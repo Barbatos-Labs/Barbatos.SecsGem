@@ -560,8 +560,8 @@ for bodies that are actually built and parsed.
 
 ## What this repository does not serve, and which measure decides it
 
-Fifty-one of the reference's **274 primaries** are declared by nothing in this repository, and 223
-are. After ten chapters spent re-reading those refusals one group at a time, the list is written
+Forty-nine of the reference's **274 primaries** are declared by nothing in this repository, and 225
+are. After eleven chapters spent re-reading those refusals one group at a time, the list is written
 down in one place and asserted as a **partition**: every refused primary appears exactly once, under
 the one measure that decides it. A row with two reasons is filed under the one that would still
 refuse it if the other were answered - which is the lesson of the refusals that fell, because in
@@ -569,15 +569,15 @@ every one of those the weaker reason was doing the work.
 
 | the measure | rows | and what it says |
 | --- | --- | --- |
-| the field the row turns on | 9 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone. `RSTC` is the whole of S2F19; `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply; stream 20's `RCPLOCK` is the lock status; and two verdict rows are refused for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are |
-| producer and reader | 12 | Some code at the far end must *act* on the value, not merely carry it: `BLKNUM`, `BLKEND`, `BLKSIZE` in every blocked transfer, where the receiver has to order what arrives; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; `SPACEAVAIL` and `SPACETOTAL`, which a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair |
+| the field the row turns on | 10 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone. `RSTC` is the whole of S2F19; `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply; stream 20's `RCPLOCK` is the lock status; and two verdict rows are refused for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are |
+| producer and reader | 9 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; `SPACEAVAIL` and `SPACETOTAL`, which a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair |
 | a name with no second instance | 2 | S7F21: its object, *Reference*, appears in two of 524 row names - this row and its own acknowledgement. And S14F23, which enables attribute change reporting: twenty-four rows name an attribute and **not one reports a change**, so it enables something nothing can send, and its reply is only an `OBJACK` |
 | a firmer row does the job | 20 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eleven of stream 20's seventeen against the stream 15 rows this repository serves - the namespace list, the directory, the attribute get and set, the delete, the namespace create, the download send, the lock, the unlock and the two event rows. **Seven of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes. Where two rows do one job, the better-documented source wins |
 | the addition is unobservable | 3 | S20F15 renames **and** moves in one transaction, where stream 15 needs a copy and a delete: what that buys is atomicity, and `RMACK` has one refusal code, so a host told *Rejected* cannot learn whether the source survived. S20F9 and S20F13 add an `RCPVER` to stream 15's download and upload requests - a readable field, so the firmer row does **less**, not the same - and neither reply echoes it, so a host can learn neither that the version it named was wrong nor which one it is getting |
 | the standard is contradicted | 4 | Stream 17's control-job four. The bodies are stream 16's with `PJ` rewritten to `CJ`, S17F1 builds a control job from a `PJID` where E94 builds one from its material, and the only two control-job items the dictionary defines are named by no row - so a codec for them would be this library inventing a wire and calling it E94 |
 | the addressing is missing | 1 | S17F7 alone. `DCID` is its whole body, undefined, named by stream 17 alone, and - unlike `RCPNS` and `CJID`, which both had a defined item in their slot - with no twin row anywhere to read a format off |
 
-**Five of the fifty-one are gap-free**, and the figure is measured rather than asserted: S7F21,
+**Five of the forty-nine are gap-free**, and the figure is measured rather than asserted: S7F21,
 S17F9, S17F13, S20F17 and S20F33. Four of those five are refused because a firmer row does their
 job and the fifth for a name, so no gap-free row anywhere here is refused on a field - and nothing
 anywhere is refused on a shape, there being no such measure left. S20F15 sits beside them, readable
@@ -710,6 +710,37 @@ rows had their reason replaced rather than removed: S15F43 and S15F45 pair a ver
 a family here four times over - where nothing in the reference declares what a recipe's attributes
 are. S14F23 moved to a different box altogether: its `ENABLE` is a flag like the other two, and what
 it has no second instance of is the *report* it enables.
+
+**The eighth measure read row by row is the one that had carried a reason since the beginning**, and
+it is the oldest refusal in this repository: no blocked transfer, because `BLKNUM`, `BLKEND` and
+`BLKSIZE` are written by the sending end and read by the receiving one - "the one thing an opaque
+field cannot be". True, and never the question. **Nothing had to be carried opaquely if the format
+could be read**, and the measure had stopped at "every block-transfer name is undefined" without
+asking whether the reference writes a block vocabulary down somewhere else.
+
+For **stream 21** it does, seven definitions deep, every one in that stream's own `ITEM` family and
+every one named by no row:
+
+| | | |
+| --- | --- | --- |
+| `ITEMPART` | `B` | a block, which settles the assembly: byte slices, not items of their own |
+| `ITEMPARTLENGTH` | `U4[1]` | `BLKSIZE` |
+| `ITEMPARTCOUNT` | `U4` | how many |
+| `ITEMINDEX` | `U4` | `BLKNUM` |
+| `ITEMLENGTH` | `U4` | the whole |
+| `ITEMACK` | `B[1]` | `BLKACK`, beside the forty-one tabled `*ACK` siblings whose zero is accepted |
+| `ITEMERROR` | `U1` | an error code |
+
+So [`Barbatos.SecsGem.ItemTransfer`](../Barbatos.SecsGem.ItemTransfer/README.md) serves S21F9 and
+S21F11 now. **Streams 8 and 13 have no such family** - the whole of stream 8's `CP*` vocabulary is
+an acknowledgement and two remote-command parameters, and stream 13's `DS*` is an identifier, a name
+and a period - so there a block number is a **shared gap**, a vocabulary the source never wrote down
+anywhere, and the rule for those is to leave the rows alone. S8F7 is firmer still and needs no
+family argument: it carries no `BLKEND` and stream 8's own inquire is **anonymous**, a bare
+`LENGTH`, so a receiver can never learn that the last block has arrived. The transfer status moved
+to the field the row turns on, because `XFRSTAT` is the one kind of undefined code with no family at
+all - a flag is a `BOOLEAN` fifteen times out of fifteen, an untabled `*ACK` reads zero off
+forty-one siblings, and `ITEMERROR` is an error code rather than a transfer state.
 
 The eleven streams that hold them are 2, 6, 7, 8, 13, 14, 15, 17, 19, 20 and 21; the other nine are
 served whole. `SecsCatalogRefusalPartitionTests` holds the table and the arithmetic, and each

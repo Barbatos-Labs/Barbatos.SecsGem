@@ -41,6 +41,98 @@ public class ItemFileStoreTests
             ItemTransferGrant.Accepted,
             await store.RequestAsync(new ItemTransferRequest { ItemId = itemId, DataId = dataId }, Token));
 
+    // ----------------------------------------------------------------- the blocked transfer
+
+    [Fact(Timeout = 20_000)]
+    public async Task A_blocked_transfer_is_written_once_and_only_when_the_last_block_arrives()
+    {
+        using var temporary = new TempDirectory();
+
+        var store = new ItemFileStore(temporary.Path);
+
+        var grant = await store.RequestBlocksAsync(
+            new ItemBlockRequest { ItemId = "FIRMWARE", DataId = 1, BlockSize = 4 },
+            Token);
+
+        Assert.Equal(ItemTransferGrant.Accepted, grant.Grant);
+        Assert.Equal(4u, grant.BlockSize);
+        Assert.Equal(1, store.BlockedCount);
+
+        // Nothing is on the disk while the transfer is in flight, which is the rule every store
+        // here keeps about what was in progress: a half-received item ends the way an interruption
+        // ends, and the sender starts again.
+        Assert.Equal(
+            ItemAcknowledgement.Accepted,
+            await store.SaveBlockAsync("FIRMWARE", 1, last: false, Bytes(0x7F, 4), Token));
+
+        Assert.Equal(0, new ItemFileStore(temporary.Path).Count);
+        Assert.Equal(0, new ItemFileStore(temporary.Path).BlockedCount);
+
+        // And the granted size is enforced here too, in the same words - a copied rule is a rule
+        // that can drift, which is why both stores are driven.
+        Assert.Equal(
+            ItemAcknowledgement.Denied,
+            await store.SaveBlockAsync("FIRMWARE", 2, last: false, Bytes(0xA1, 9), Token));
+
+        Assert.Equal(
+            ItemAcknowledgement.Accepted,
+            await store.SaveBlockAsync("FIRMWARE", 2, last: true, Bytes(0xA1, 2), Token));
+
+        Assert.Equal(0, store.BlockedCount);
+
+        // One record, written through the path S21F7 writes through - so a blocked transfer and an
+        // unblocked one leave the same thing on the disk, which is the point of assembling before
+        // writing rather than writing a record per block.
+        var reopened = new ItemFileStore(temporary.Path);
+
+        Assert.Equal(1, reopened.Count);
+        Assert.Equal(6u, reopened.Find("FIRMWARE")!.Length);
+
+        var contents = await reopened.ContentsAsync("FIRMWARE", Token);
+
+        using var decoded = contents!.Decode();
+
+        Assert.Equal(SecsFormat.Binary, decoded!.Format);
+        Assert.Equal<byte[]>([0x7F, 0x7F, 0x7F, 0x7F, 0xA1, 0xA1], decoded.GetSpan<byte>().ToArray());
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task A_blocked_transfer_the_file_store_was_in_the_middle_of_is_aborted_and_not_adopted()
+    {
+        using var temporary = new TempDirectory();
+
+        var store = new ItemFileStore(temporary.Path);
+
+        await store.RequestBlocksAsync(
+            new ItemBlockRequest { ItemId = "FIRMWARE", DataId = 7, BlockSize = 4 },
+            Token);
+
+        await store.SaveBlockAsync("FIRMWARE", 1, last: false, Bytes(0x7F, 4), Token);
+
+        // S21F15 is the only way out of a blocked transfer, and it answers one even though no
+        // unblocked grant was ever taken: S21F9 is a grant of its own.
+        Assert.Equal(ItemAcknowledgement.Accepted, await store.AbortAsync("FIRMWARE", 7, Token));
+        Assert.Equal(0, store.BlockedCount);
+        Assert.Equal(0, store.Count);
+
+        // A block for a transfer nobody granted is refused, which is also what a restart leaves
+        // behind: BlockedCount is zero on every open, so the sender has to ask again.
+        Assert.Equal(
+            ItemAcknowledgement.Denied,
+            await store.SaveBlockAsync("FIRMWARE", 2, last: true, Bytes(0xA1, 2), Token));
+    }
+
+    private static ItemPayload Bytes(byte value, int size)
+    {
+        var block = new byte[size];
+
+        block.AsSpan().Fill(value);
+
+        using var item = SecsItem.B(block);
+
+        return ItemPayload.From(item);
+    }
+
     // ----------------------------------------------------------------- what a restart keeps
 
     [Fact(Timeout = 15_000)]

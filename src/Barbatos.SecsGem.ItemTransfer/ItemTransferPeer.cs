@@ -71,6 +71,8 @@ public sealed class ItemTransferPeer
         (21, 3),    // Item Attributes Request
         (21, 5),    // Item Transfer Request
         (21, 7),    // Item Data Send
+        (21, 9),    // Block Transfer Request
+        (21, 11),   // Item Block Send
         (21, 15),   // Transfer Abort Request
         (21, 17),   // Item Delete Request
     ];
@@ -275,6 +277,147 @@ public sealed class ItemTransferPeer
         return ReadAcknowledgement(reply, "S21F8");
     }
 
+    /// <summary>Asks to send an item in blocks - S21F9, answered by S21F10.</summary>
+    /// <param name="itemId">Which item - <c>ITEMID</c>.</param>
+    /// <param name="blockSize">How large a block, in values - <c>BLKSIZE</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The grant, the size the other end will take, and the correlation number to send with.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="itemId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>GRANT</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Send blocks of the size that comes back, not the size you asked for.</strong> S21F10
+    /// echoes a <c>BLKSIZE</c> that may be smaller, and that is the one thing this row adds over
+    /// S21F5 - a receiver reduces the size instead of refusing the transfer.
+    /// </para>
+    /// <para>
+    /// Every undefined name in this half reads off <strong>this stream's own family</strong>: the
+    /// reference defines seven <c>ITEM*</c> items that describe a blocked transfer and that no row
+    /// names, so <c>BLKSIZE</c> is <c>ITEMPARTLENGTH</c>'s <c>U4</c> and <c>BLKNUM</c> is
+    /// <c>ITEMINDEX</c>'s. Streams 8 and 13 have no such family, which is why their blocked halves
+    /// are still refused and this one is not.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(ItemBlockGrant Grant, uint DataId)> RequestBlocksAsync(
+        string itemId,
+        uint blockSize,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+
+        var dataId = NextDataId();
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(21, 9, replyExpected: true)
+            {
+                Name = "BlockTransferRequest",
+                Item = ItemTransferCodec.BlockRequestBody(new ItemBlockRequest
+                {
+                    ItemId = itemId,
+                    DataId = dataId,
+                    BlockSize = blockSize,
+                }),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!ItemTransferCodec.TryReadBlockGrant(reply.Item, out var code, out var granted))
+        {
+            throw new SecsException("S21F10 carried no GRANT.");
+        }
+
+        if (code >= (byte)ItemTransferGrant.Other)
+        {
+            _logger.LogInformation(
+                "S21F10 answered GRANT {Code}, which the table reserves and does not name.",
+                code);
+
+            return (new ItemBlockGrant { Grant = ItemTransferGrant.Other, BlockSize = 0 }, dataId);
+        }
+
+        var grant = (ItemTransferGrant)code;
+
+        if (grant == ItemTransferGrant.Accepted && granted > blockSize)
+        {
+            // A receiver may only reduce the size. One that asks for more has answered something
+            // this end cannot honour, and BLKACK would refuse every block that followed.
+            _logger.LogWarning(
+                "S21F10 granted blocks of {Granted} where {Asked} was offered; sending the smaller.",
+                granted,
+                blockSize);
+
+            granted = blockSize;
+        }
+
+        return (
+            new ItemBlockGrant
+            {
+                Grant = grant,
+                BlockSize = grant == ItemTransferGrant.Accepted ? granted : 0,
+            },
+            dataId);
+    }
+
+    /// <summary>Sends one block of an item - S21F11, answered by S21F12.</summary>
+    /// <param name="itemId">Which item - <c>ITEMID</c>.</param>
+    /// <param name="blockNumber">Which block - <c>BLKNUM</c>.</param>
+    /// <param name="last">Whether this is the last one - <c>BLKEND</c>.</param>
+    /// <param name="block">The block's bytes. Stays the caller's.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The block number the other end echoed, and whether it took it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="itemId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>BLKACK</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Bytes, not an item.</strong> A block is a <c>B</c> because <c>ITEMPART</c> is
+    /// defined as a <c>B</c> - the other reading, each block an item of its own, is a nesting
+    /// nothing supports and that definition contradicts. So the blocked half carries byte strings
+    /// where S21F7 carries any item, and a sender with a list to move sends it whole.
+    /// </para>
+    /// <para>
+    /// <strong>In order, and the number is echoed.</strong> No row carries a block's offset, so a
+    /// receiver can only append - and S21F12 echoing <c>BLKNUM</c> is the only correlation a
+    /// blocked send has: a sender told about block six after sending seven knows the other end is
+    /// behind.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(uint BlockNumber, ItemAcknowledgement Acknowledgement)> SendBlockAsync(
+        string itemId,
+        uint blockNumber,
+        bool last,
+        ReadOnlyMemory<byte> block,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+
+        using var payload = SecsItem.B(block.ToArray());
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(21, 11, replyExpected: true)
+            {
+                Name = "ItemBlockSend",
+                Item = ItemTransferCodec.BlockBody(itemId, blockNumber, last, payload),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!ItemTransferCodec.TryReadBlockAcknowledge(reply.Item, out var echoed, out var code))
+        {
+            throw new SecsException("S21F12 carried no BLKACK.");
+        }
+
+        if (code == 0)
+        {
+            return (echoed, ItemAcknowledgement.Accepted);
+        }
+
+        // BLKACK has no table, so every refusal is the same refusal - zero is accepted, read off
+        // the 41 of the reference's 42 tabled *ACK items that say so and corroborated by this
+        // family's own defined ITEMACK. The code goes to the log because nothing else can report
+        // it.
+        _logger.LogInformation("S21F12 refused block {Block} with BLKACK {Code}.", echoed, code);
+
+        return (echoed, ItemAcknowledgement.Denied);
+    }
+
     /// <summary>Aborts a transfer - S21F15, answered by S21F16.</summary>
     /// <param name="itemId">Which item's transfer.</param>
     /// <param name="dataId">Which transfer of it.</param>
@@ -370,6 +513,8 @@ public sealed class ItemTransferPeer
             3 => await OnAttributesAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             5 => await OnRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             7 => await OnDataAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            9 => await OnBlockRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            11 => await OnBlockAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             15 => await OnAbortAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             17 => await OnDeleteAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             _ => null,
@@ -439,6 +584,60 @@ public sealed class ItemTransferPeer
         var acknowledgement = await _store.SaveAsync(itemId, dataId, data, cancellationToken).ConfigureAwait(false);
 
         return Reply(8, "ItemDataAcknowledge", ItemTransferCodec.CodeBody((byte)acknowledgement, "ACKC21"));
+    }
+
+    private async ValueTask<SecsMessage> OnBlockRequestAsync(
+        SecsMessage message,
+        CancellationToken cancellationToken)
+    {
+        if (!ItemTransferCodec.TryReadBlockRequest(message.Item, out var request) || request is null)
+        {
+            _logger.LogWarning(
+                "S21F9 arrived with a body this end could not read; answering GRANT {Code}.",
+                ItemTransferGrant.DuplicateOrInvalid);
+
+            return Reply(
+                10,
+                "BlockTransferGrant",
+                ItemTransferCodec.BlockGrantBody((byte)ItemTransferGrant.DuplicateOrInvalid, 0));
+        }
+
+        var grant = await _store.RequestBlocksAsync(request, cancellationToken).ConfigureAwait(false);
+
+        return Reply(
+            10,
+            "BlockTransferGrant",
+            ItemTransferCodec.BlockGrantBody((byte)grant.Grant, grant.BlockSize));
+    }
+
+    private async ValueTask<SecsMessage> OnBlockAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!ItemTransferCodec.TryReadBlock(
+                message.Item,
+                out var itemId,
+                out var blockNumber,
+                out var last,
+                out var data)
+            || data is null)
+        {
+            // The number is echoed even when it could not be read, as a zero: S21F12 has two items
+            // and no way to say "I could not read your body", so a refusal is all it can carry.
+            _logger.LogWarning("S21F11 arrived with a body this end could not read; refusing the block.");
+
+            return Reply(
+                12,
+                "ItemBlockAcknowledge",
+                ItemTransferCodec.BlockAcknowledgeBody(blockNumber, (byte)ItemAcknowledgement.Denied));
+        }
+
+        var acknowledgement = await _store
+            .SaveBlockAsync(itemId, blockNumber, last, data, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(
+            12,
+            "ItemBlockAcknowledge",
+            ItemTransferCodec.BlockAcknowledgeBody(blockNumber, (byte)acknowledgement));
     }
 
     private async ValueTask<SecsMessage> OnAbortAsync(SecsMessage message, CancellationToken cancellationToken)

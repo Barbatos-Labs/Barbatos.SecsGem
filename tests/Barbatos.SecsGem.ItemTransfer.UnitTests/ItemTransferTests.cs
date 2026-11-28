@@ -350,6 +350,15 @@ public sealed class ItemTransferTests
             using var contents = SecsItem.A("x");
             await peer.SendAsync(item, dataId, contents, ItemPair.Token);
 
+            // And the blocked half, which the chapter that read the reference's own ITEM* family
+            // let in: one block, ended at once, so what is asserted here is which function went
+            // out rather than how a transfer assembles.
+            var (_, blockId) = await peer.RequestBlocksAsync(item, blockSize: 2, ItemPair.Token);
+
+            _ = blockId;
+
+            await peer.SendBlockAsync(item, 1, last: true, new byte[] { 0x01, 0x02 }, ItemPair.Token);
+
             await peer.AbortAsync(item, dataId, ItemPair.Token);
             await peer.DeleteAsync(item, ItemPair.Token);
         }
@@ -366,15 +375,18 @@ public sealed class ItemTransferTests
     }
 
     [Fact]
-    public void A_peer_declares_six_of_the_ten_pairs()
+    public void A_peer_declares_eight_of_the_ten_pairs()
     {
         Assert.Equal<(byte, byte)>(
-            [(21, 1), (21, 3), (21, 5), (21, 7), (21, 15), (21, 17)],
+            [(21, 1), (21, 3), (21, 5), (21, 7), (21, 9), (21, 11), (21, 15), (21, 17)],
             ItemTransferPeer.HandledMessages);
 
-        // The blocked transfer and its status stay out: every block-transfer item in the reference
-        // is undefined. So does the transfer complete, which needs CHKSUM.
-        foreach (var function in new byte[] { 9, 11, 13, 19 })
+        // Every block-transfer item in the reference is undefined and that was never the question:
+        // this stream defines SEVEN ITEM* items that describe a blocked transfer and that no row
+        // names, so a block number is ITEMINDEX's U4 and a block size is ITEMPARTLENGTH's. The two
+        // still out need something no family supplies - XFRSTAT is a status with no values, and the
+        // transfer complete needs CHKSUM, which the reference defines under no spelling.
+        foreach (var function in new byte[] { 13, 19 })
         {
             Assert.DoesNotContain(function, ItemTransferPeer.HandledMessages.Select(m => m.Function));
         }

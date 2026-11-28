@@ -59,7 +59,7 @@ public class ItemTransferHostingTests
             Assert.NotNull(handler);
         }
 
-        Assert.Equal(6, ItemTransferPeer.HandledMessages.Count);
+        Assert.Equal(8, ItemTransferPeer.HandledMessages.Count);
     }
 
     [Fact]
@@ -82,19 +82,22 @@ public class ItemTransferHostingTests
     }
 
     [Fact]
-    public async Task The_four_primaries_this_package_leaves_out_are_not_claimed()
+    public async Task The_two_primaries_this_package_leaves_out_are_not_claimed()
     {
         await using var provider = Build();
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // F9 and F11 are the blocked transfer, out because every one of the catalogue's seven
-        // block-transfer items is undefined - the same measurement that kept S13F9/F10 and S8F7/F9
-        // out. F13 is the transfer status, which reports a block number and so cannot be kept
-        // without them. F19 is the transfer complete, which carries a CHKSUM: the one undefined
-        // value that cannot be carried opaquely, because what the two ends must agree on is the
-        // algorithm and the span. Measured in SecsCatalogStream21Tests, not asserted from memory.
-        foreach (byte function in (byte[])[9, 11, 13, 19])
+        // F9 and F11 were here until the chapter that asked whether the reference writes a block
+        // vocabulary down: it does, seven ITEM* definitions deep, and no row names one - so a
+        // block number is ITEMINDEX's U4 and a block size is ITEMPARTLENGTH's, and both pairs are
+        // served. F13 is the transfer status and XFRSTAT is a status with no values, no table and
+        // no family member - unlike a flag, which the reference makes a BOOLEAN fifteen times out
+        // of fifteen, and unlike an untabled *ACK, whose zero reads off forty-one siblings. F19 is
+        // the transfer complete, which carries a CHKSUM: the reference defines it under no
+        // spelling, and what the two ends must agree on is an algorithm rather than a format.
+        // Measured in SecsCatalogStream21Tests, not asserted from memory.
+        foreach (byte function in (byte[])[13, 19])
         {
             Assert.False(
                 router.TryGetHandler(21, function, out _),

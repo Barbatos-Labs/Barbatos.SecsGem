@@ -2515,6 +2515,43 @@ internal static class Program
                     + " for a transfer nobody granted");
             }
 
+            // And the BLOCKED half, which was the oldest refusal in this repository until somebody
+            // asked whether the reference writes a block vocabulary down: it does, seven ITEM*
+            // definitions deep in this stream's own family and not one of them named by a row. So
+            // a block number is ITEMINDEX's U4, a block size is ITEMPARTLENGTH's, and ITEMPART
+            // being a B settles the assembly - a block is a byte slice and the whole is one B.
+            var (blocks, _) = await items.Host.RequestBlocksAsync("FIRMWARE", blockSize: 4, cancellationToken);
+
+            Console.WriteLine($"   S21F9  -> GRANT={blocks.Grant}, blocks of {blocks.BlockSize}");
+            ok &= blocks.Grant == ItemTransferGrant.Accepted;
+
+            foreach (var (number, last, bytes) in new (uint Number, bool Last, byte[] Bytes)[]
+            {
+                (1, false, [0x7F, 0x45, 0x4C, 0x46]),
+                (2, true, [0x02, 0x01]),
+            })
+            {
+                var (sent, taken) = await items.Host.SendBlockAsync(
+                    "FIRMWARE",
+                    number,
+                    last,
+                    bytes,
+                    cancellationToken);
+
+                Console.WriteLine($"   S21F11 -> block {sent} BLKACK={taken}");
+                ok &= sent == number && taken == ItemAcknowledgement.Accepted;
+            }
+
+            if (items.MachineStore is { } assembled)
+            {
+                // Six bytes in two blocks, and the machine holds one B of six - which is what
+                // ITEMPART being a B means in practice.
+                var whole = assembled.Find("FIRMWARE");
+
+                Console.WriteLine($"   and the machine assembled {whole?.ToString() ?? "nothing"}");
+                ok &= whole?.Length == 6;
+            }
+
             if (items.MachineStore is { } machineItems)
             {
                 // What LENGTH counts, settled by looking: three values went out, so the directory

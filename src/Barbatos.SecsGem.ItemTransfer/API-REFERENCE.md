@@ -32,7 +32,7 @@ stream 4 is the only other package here that can say that.
 | Member | Notes |
 | --- | --- |
 | `ItemTransferPeer(IItemStore store, HsmsConnection connection, ILogger<ItemTransferPeer>? logger = null)` | Throws `ArgumentNullException` for a null store or connection. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S21F1, F3, F5, F7, F15 and F17 - six of stream 21's ten pairs. **Both what this end sends and what it answers**, which is true of one other list in this stack. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S21F1, F3, F5, F7, F9, F11, F15 and F17 - eight of stream 21's ten pairs. **Both what this end sends and what it answers**, which is true of one other list in this stack. |
 | `ValueTask<IReadOnlyList<Item>> ListAsync(string itemType = "", CancellationToken = default)` | S21F1. Empty `itemType` asks for every kind. An unreadable reply comes back empty and logged. |
 | `ValueTask<T> AttributesAsync<T>(ItemAttributeRequest request, Func<IReadOnlyList<ItemAttribute>, T> read, CancellationToken = default)` | S21F3. **The callback is the contract**: each value is a view into the reply, which is disposed when this returns. `SecsException` when S21F4 carried no attribute list. |
 | `ValueTask<(ItemTransferGrant Grant, uint DataId)> RequestAsync(string itemId, uint length, CancellationToken = default)` | S21F5. The correlation number comes back because the send has to quote the same one; it is this end's own, incremented per request. `SecsException` when the reply carried no `GRANT`. |
@@ -217,14 +217,16 @@ Namespace `Microsoft.Extensions.DependencyInjection`.
 | `ISecsGemBuilder AddItemTransfer(this ISecsGemBuilder builder, IItemStore store)` | Backed by a store you have already built - one with a capacity of its own, or one a peer has put items and attributes into. |
 
 **One method, because there is one kind of end** - both ends of a link call it and both declare the
-same six primaries. The store goes in with `TryAdd`, so an `IItemStore` already in the container
+same eight primaries. The store goes in with `TryAdd`, so an `IItemStore` already in the container
 wins; the end is resolved inside the handler rather than inside the factory, which is what lets the
 cycle between the end, the connection and the router close.
 
 ## What is not here
 
-- **S21F9 to S21F14**, the blocked transfer and its status. All seven of the catalogue's
-  block-transfer items are undefined, and the status reports a block number.
+- **S21F13/F14**, the transfer status. Its other two columns read - `BLKNUM` off `ITEMINDEX`,
+  `LENGTH` outright - and `XFRSTAT` is what the row is for: a **status**, the one kind of undefined
+  code with no family to read off, where a flag is a `BOOLEAN` fifteen times out of fifteen and an
+  untabled `*ACK` reads zero off forty-one siblings.
 - **S21F19/F20**, the transfer complete: `CHKSUM` and `XFRACK`, both undefined, and a checksum
   cannot be carried opaquely.
 - A store that outlives the process.

@@ -1659,8 +1659,8 @@ internal static class Program
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            ItemTransferPeer.HandledMessages.Count == 6,
-            $"the end declares {ItemTransferPeer.HandledMessages.Count} message(s), not six");
+            ItemTransferPeer.HandledMessages.Count == 8,
+            $"the end declares {ItemTransferPeer.HandledMessages.Count} message(s), not eight");
 
         foreach (var (stream, function) in ItemTransferPeer.HandledMessages)
         {
@@ -1669,13 +1669,34 @@ internal static class Program
                 $"the router has no handler for S{stream}F{function}, so AddItemTransfer did not declare it");
         }
 
-        // The blocked transfer and the checksum pair, neither of which this package implements.
-        foreach (byte function in (byte[])[9, 11, 13, 19])
+        // The blocked half, which went in when this stream's own ITEM family turned out to define
+        // the whole of it in seven items no row names. A packaging mistake would show as a route
+        // that is simply absent, and the two types gone missing as a compile error below.
+        foreach (byte function in (byte[])[9, 11])
+        {
+            Assert(
+                router.TryGetHandler(21, function, out _),
+                $"the router has no handler for S21F{function}, which this package serves");
+        }
+
+        // The transfer status and the checksum pair, neither of which it implements: XFRSTAT is a
+        // status with no family to read off, and the reference defines a checksum under no
+        // spelling.
+        foreach (byte function in (byte[])[13, 19])
         {
             Assert(
                 !router.TryGetHandler(21, function, out _),
                 $"the end declared S21F{function}, which the reference leaves undefined where it counts");
         }
+
+        Assert(
+            new ItemBlockRequest { ItemId = "FIRMWARE", DataId = 1, BlockSize = 4 }.BlockSize == 4,
+            "the packed ItemBlockRequest does not carry the block size it was given");
+
+        Assert(
+            new ItemBlockGrant { Grant = ItemTransferGrant.Accepted, BlockSize = 4 }.ToString()
+                == "Accepted, blocks of 4",
+            "the packed ItemBlockGrant does not describe itself");
 
         // The grant table this package shares with two others. One item cannot mean two things in
         // one repository, and a restore is where a version skew between packages would show.

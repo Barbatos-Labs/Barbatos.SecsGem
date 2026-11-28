@@ -67,15 +67,44 @@ Stream 21 is the first stream here to contain both, so it is where the differenc
 theoretical:
 
 - **A shared gap** is a name undefined in *every* stream that uses it - a vocabulary the source
-  never wrote down. `BLKNUM` and `BLKEND` are stream 21's two, and the rule is to leave those rows
-  alone. That is why no blocked transfer is implemented anywhere in this repository.
+  never wrote down, and the rule is to leave those rows alone. `BLKNUM` and `BLKEND` looked like
+  stream 21's two for many chapters, and **they are not**: the reference writes a block vocabulary
+  down in this stream's own `ITEM` family, seven definitions deep, and simply never uses it. See
+  below. Streams 8's and 13's blocked halves really are shared gaps and are still out.
 - **An own gap** is a hole in one row whose other fields are defined. `ITEMDATA`, `ACKC21`,
   `ABTACK` and `DELACK` are the four the implemented half meets, one field each, and the rule is to
   carry the field untouched and say so.
 
-Eighteen of the twenty-two fields the six implemented pairs carry are defined, and those eighteen
-use **all seven** of stream 21's defined names - so the half left out contributes no firm ground
-this package is missing.
+### The seven definitions nothing uses, which is why the blocked half is in
+
+The oldest refusal in this repository was *no blocked transfer*, on the ground that `BLKNUM`,
+`BLKEND` and `BLKSIZE` are written by the sending end and read by the receiving one - the one thing
+an opaque field cannot be. True, and never the question: **nothing had to be carried opaquely if the
+format could be read.** The measure had stopped at "every block-transfer name is undefined" without
+asking whether the reference writes a block vocabulary down somewhere else.
+
+For this stream it does, in its own family, and **no row names any of them**:
+
+| definition | | is |
+| --- | --- | --- |
+| `ITEMPART` | `B` | a block - which settles the assembly: byte slices, not items of their own |
+| `ITEMPARTLENGTH` | `U4[1]` | `BLKSIZE` |
+| `ITEMPARTCOUNT` | `U4` | how many |
+| `ITEMINDEX` | `U4` | `BLKNUM` |
+| `ITEMLENGTH` | `U4` | the whole item's size |
+| `ITEMACK` | `B[1]` | `BLKACK`, beside the forty-one tabled `*ACK` items whose zero is accepted |
+| `ITEMERROR` | `U1` | an error code |
+
+That is the route `CJID` read off `CTLJOBID` and `RCPATTRNAME` off `RCPATTRID`: the half of the
+reference that writes definitions describes this transfer in detail, and the half that writes
+messages reaches for `BLK*` instead. **Streams 8 and 13 have no such family** - the whole of stream
+8's `CP*` vocabulary is an acknowledgement and two remote-command parameters, and stream 13's `DS*`
+is an identifier, a name and a period - so their blocked halves stay out, and S8F7 is firmer still:
+it carries no `BLKEND` and stream 8's inquire is anonymous, so a receiver can never learn that the
+last block arrived.
+
+Twenty-six of the thirty fields the eight implemented pairs carry are either defined or read off
+that family, so the half left out contributes no firm ground this package is missing.
 
 Every figure above is asserted in `SecsCatalogStream21Tests`, so a refresh of the catalogue data has
 to walk past them rather than quietly make this file wrong.
@@ -216,12 +245,12 @@ abort that deleted would be doing S21F17's job.
 
 ## What is not here yet
 
-- **S21F9 to S21F14, the blocked transfer and its status.** They need `BLKSIZE`, `BLKNUM`,
-  `BLKEND`, `BLKACK` and `XFRSTAT`, and **every one of the catalogue's seven block-transfer items is
-  undefined** - `BLKNUM`, `BLKSIZE`, `BLKACK`, `BLKEND`, `CHECKSUM`, `CHKSUM` and `CKSUM`, seven for
-  seven. That is the same measurement that keeps S8F7 to S8F10 and S13F9/F10 out. The status pair is
-  not separable from them either, because what it reports is a block number. An item too large for
-  one message is, for now, one message.
+- **S21F13/F14, the transfer status.** Its other two columns are readable - `BLKNUM` off
+  `ITEMINDEX`, `LENGTH` outright - and `XFRSTAT` is what the row is *for*. It is a **status**, which
+  is the one kind of undefined code with no family to read off: a flag is a `BOOLEAN` fifteen times
+  out of fifteen, an untabled `*ACK` reads zero off forty-one siblings, and this stream's own
+  `ITEMERROR` is an error code rather than a transfer state. So a blocked transfer here reports its
+  progress to nobody, which is a real loss and an honest one.
 - **S21F19/F20, the transfer complete.** It needs `CHKSUM` and `XFRACK`, both undefined - and a
   checksum is the one value that carrying opaquely does not rescue, because what two ends have to
   agree on is the algorithm and the span, and the reference gives neither.

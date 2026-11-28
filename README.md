@@ -154,21 +154,21 @@ dotnet run -c Release --project benchmarks/Barbatos.SecsGem.Benchmarks -- --filt
 
 ## Coverage, and what is not here
 
-**223 of the reference's 274 primaries are declared.** The other fifty-one are not "rows nobody
+**225 of the reference's 274 primaries are declared.** The other forty-nine are not "rows nobody
 has got to": each is refused for a stated reason, written down once and asserted as a partition -
 every refused primary appears exactly once, under the one measure that decides it.
 
 | the measure | rows |
 | --- | --- |
-| the field the row turns on is undefined, and the row really does turn on it | 9 |
-| some code at the far end must act on the value, and nothing says what it means | 12 |
+| the field the row turns on is undefined, and the row really does turn on it | 10 |
+| some code at the far end must act on the value, and no family says what it means | 9 |
 | the name's object appears nowhere else, and the reply is only an acknowledgement | 2 |
 | a row this repository already serves does the same job, from a firmer source | 20 |
 | every field reads and the job is new, but what it adds cannot be seen on the wire | 3 |
 | the row describes a transaction the standard it names does not have | 4 |
 | one undefined name addresses the capability, and nothing anywhere reads it | 1 |
 
-Five of the fifty-one are gap-free, and four of those five are refused because a firmer row does
+Five of the forty-nine are gap-free, and four of those five are refused because a firmer row does
 their job - so the frontier is rows whose fields cannot honestly go on a wire, and rows that would
 say a second time what this repository already says. **Three measures have been retired outright**,
 holding thirty-seven of these rows between them: what declaring a stream claims, two readings of one
@@ -183,7 +183,12 @@ the *capability* and not the body, because only three of its twenty-two rows wer
 the row they cite; and "the field the row turns on" had never been asked whether the row turns on
 the field at all, where only three of twelve carried it alone - and for the two flags among the rest,
 the reference answers it, defining every one of its fifteen `BOOLEAN` items as a yes-or-no flag.
-Eleven of the reference's twenty streams hold the fifty-one; the other nine
+An eighth took the oldest refusal here - no blocked transfer, because a block number is written by
+one end and read by the other - and asked whether the reference writes a block vocabulary down
+somewhere else: for stream 21 it does, seven definitions deep in that stream's own `ITEM` family and
+not one of them named by a row, so its blocked half is served and streams 8's and 13's stay out for
+having no such family.
+Eleven of the reference's twenty streams hold the forty-nine; the other nine
 are served whole. The table, the arithmetic and the per-row reasons are in
 [`Barbatos.SecsGem.Catalog`](src/Barbatos.SecsGem.Catalog/README.md#what-this-repository-does-not-serve-and-which-measure-decides-it).
 

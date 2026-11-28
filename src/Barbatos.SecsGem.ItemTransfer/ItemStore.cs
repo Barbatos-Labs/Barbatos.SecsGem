@@ -89,6 +89,66 @@ public interface IItemStore
         ItemPayload data,
         CancellationToken cancellationToken);
 
+    /// <summary>Decides whether an item may be sent in blocks - S21F9, answered by S21F10.</summary>
+    /// <param name="request">Which item, whose correlation number, and how large a block the sender means to use.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The grant, and the block size this end will take.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Defaulted: refuses</strong>, so a store written against the unblocked half still
+    /// compiles and still answers - with <c>GRANT</c> 2, no space available, which is the nearest
+    /// of the four codes the table names to "I do not do this".
+    /// </para>
+    /// <para>
+    /// A store may answer with a <strong>smaller</strong> block size than it was offered and that
+    /// is an acceptance, not a refusal: it is the one thing this row adds over S21F5, and the
+    /// reason S21F10 carries a second item at all.
+    /// </para>
+    /// </remarks>
+    ValueTask<ItemBlockGrant> RequestBlocksAsync(
+        ItemBlockRequest request,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(new ItemBlockGrant
+        {
+            Grant = ItemTransferGrant.NoSpace,
+            BlockSize = 0,
+        });
+
+    /// <summary>Takes one block of an item - S21F11, answered by S21F12.</summary>
+    /// <param name="itemId">Which item - <c>ITEMID</c>.</param>
+    /// <param name="blockNumber">Which block - <c>BLKNUM</c>.</param>
+    /// <param name="last">Whether this is the last one - <c>BLKEND</c>.</param>
+    /// <param name="data">The block, already copied out of the arriving message.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the block was taken.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Defaulted: refuses.</strong> <c>BLKACK</c> has no table, so a refusal says only
+    /// that - zero is accepted, read off the 41 of the reference's 42 tabled <c>*ACK</c> items
+    /// that say so and corroborated by this family's own defined <c>ITEMACK</c>.
+    /// </para>
+    /// <para>
+    /// <strong>Blocks must arrive in order and nothing in the reference says so</strong>, which
+    /// makes it this store's rule rather than E5's - and a forced one: no row carries a block's
+    /// offset, and <c>BLKSIZE</c> is negotiated once for the whole transfer, so a receiver that
+    /// took block seven before block six would have nowhere to put it. The first block's number
+    /// sets the base, because nothing says whether counting starts at nought or one, and each
+    /// later one must be the previous plus one.
+    /// </para>
+    /// <para>
+    /// The item appears in the directory only when the last block has arrived. A transfer
+    /// interrupted half way is a transaction in flight, so nothing is written for it and a restart
+    /// ends it - the rule every grant here keeps.
+    /// </para>
+    /// </remarks>
+    ValueTask<ItemAcknowledgement> SaveBlockAsync(
+        string itemId,
+        uint blockNumber,
+        bool last,
+        ItemPayload data,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(ItemAcknowledgement.Denied);
+
     /// <summary>Aborts a transfer - S21F15.</summary>
     /// <param name="itemId">Which item's transfer.</param>
     /// <param name="dataId">Which transfer of it.</param>
@@ -131,6 +191,12 @@ public sealed class ItemInMemoryStore : IItemStore
 {
     private readonly ConcurrentDictionary<string, Held> _items = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, uint> _granted = new(StringComparer.Ordinal);
+
+    // A blocked transfer half way through: the correlation number it was granted for, the block
+    // size this end agreed to, the number of the block that arrived last, and the bytes so far.
+    // A transaction in flight like the grant above, so nothing here is durable and a restart ends
+    // it - the rule every store in this repository keeps about what was in progress.
+    private readonly ConcurrentDictionary<string, Blocks> _blocked = new(StringComparer.Ordinal);
 
     /// <summary>Gets or sets how many items may be held. Default 64.</summary>
     /// <remarks>A request beyond this is refused with <see cref="ItemTransferGrant.NoSpace"/>, which is what the code is for.</remarks>
@@ -280,6 +346,130 @@ public sealed class ItemInMemoryStore : IItemStore
         return ValueTask.FromResult(ItemAcknowledgement.Accepted);
     }
 
+    /// <summary>Gets or sets the largest block this store will take, in values.</summary>
+    /// <remarks>
+    /// Answered back at S21F10 when a sender offers more, which is what that row's second item is
+    /// for - a receiver reduces the size instead of refusing the transfer. Default 64 KiB.
+    /// </remarks>
+    public uint MaximumBlockSize { get; set; } = 64 * 1024;
+
+    /// <summary>Gets how many blocked transfers are part way through.</summary>
+    /// <remarks>
+    /// Observable for the reason <c>GrantedCount</c> is in the recipe store: a half-received
+    /// transfer is state this store keeps between two transactions, and <c>BLKACK</c> carries no
+    /// table, so a test that could only read the wire could not tell a block that was taken from
+    /// one that was refused.
+    /// </remarks>
+    public int BlockedCount => _blocked.Count;
+
+    /// <inheritdoc />
+    public ValueTask<ItemBlockGrant> RequestBlocksAsync(
+        ItemBlockRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (request.BlockSize == 0)
+        {
+            // A transfer in blocks of nothing never ends, and the table has no code for "your
+            // request does not make sense" - DuplicateOrInvalid is the nearest it names.
+            return ValueTask.FromResult(Refuse(ItemTransferGrant.DuplicateOrInvalid));
+        }
+
+        if (!_items.ContainsKey(request.ItemId) && _items.Count >= Capacity)
+        {
+            return ValueTask.FromResult(Refuse(ItemTransferGrant.NoSpace));
+        }
+
+        if (_blocked.ContainsKey(request.ItemId))
+        {
+            // One blocked transfer per item at a time: the only correlation S21F11 carries is the
+            // identifier, so two at once would be two senders appending to one buffer. S21F15
+            // aborts the one in flight.
+            return ValueTask.FromResult(Refuse(ItemTransferGrant.Busy));
+        }
+
+        // Reduced rather than refused when it is larger than this store will take, which is the
+        // whole of what the echoed BLKSIZE is for.
+        var granted = Math.Min(request.BlockSize, MaximumBlockSize);
+
+        _blocked[request.ItemId] = new Blocks(request.DataId, granted, Last: 0, Bytes: []);
+
+        return ValueTask.FromResult(new ItemBlockGrant
+        {
+            Grant = ItemTransferGrant.Accepted,
+            BlockSize = granted,
+        });
+    }
+
+    /// <inheritdoc />
+    public ValueTask<ItemAcknowledgement> SaveBlockAsync(
+        string itemId,
+        uint blockNumber,
+        bool last,
+        ItemPayload data,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        ArgumentNullException.ThrowIfNull(data);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_blocked.TryGetValue(itemId, out var blocks))
+        {
+            return ValueTask.FromResult(ItemAcknowledgement.Denied);
+        }
+
+        // In order, and the first block sets the base. Both are this store's rules; the first is
+        // forced, because no row carries a block's offset and BLKSIZE is agreed once for the whole
+        // transfer - a receiver that took block seven before block six would have nowhere to put
+        // it.
+        if (blocks.Bytes.Count > 0 && blockNumber != blocks.Last + 1)
+        {
+            return ValueTask.FromResult(ItemAcknowledgement.Denied);
+        }
+
+        if (!TryTakeBytes(data, out var bytes))
+        {
+            return ValueTask.FromResult(ItemAcknowledgement.Denied);
+        }
+
+        // Measured against what was granted, which is the rule stream 13's and stream 15's stores
+        // keep about a declared length: a block larger than the size this end agreed to is a
+        // sender that ignored S21F10, and only the last one may be shorter.
+        if (bytes.Length > blocks.BlockSize || (!last && bytes.Length != blocks.BlockSize))
+        {
+            return ValueTask.FromResult(ItemAcknowledgement.Denied);
+        }
+
+        blocks.Bytes.AddRange(bytes);
+
+        if (!last)
+        {
+            _blocked[itemId] = blocks with { Last = blockNumber };
+
+            return ValueTask.FromResult(ItemAcknowledgement.Accepted);
+        }
+
+        _blocked.TryRemove(itemId, out _);
+        _granted.TryRemove(itemId, out _);
+
+        using var assembled = SecsItem.B([.. blocks.Bytes]);
+
+        var payload = ItemPayload.From(assembled);
+        var length = (uint)blocks.Bytes.Count;
+
+        _items[itemId] = _items.TryGetValue(itemId, out var held)
+            ? held with
+            {
+                Data = payload,
+                What = new Item { Id = itemId, Type = held.What.Type, Length = length },
+            }
+            : new Held(new Item { Id = itemId, Length = length }, payload, []);
+
+        return ValueTask.FromResult(ItemAcknowledgement.Accepted);
+    }
+
     /// <inheritdoc />
     public ValueTask<ItemAcknowledgement> AbortAsync(
         string itemId,
@@ -289,9 +479,15 @@ public sealed class ItemInMemoryStore : IItemStore
         ArgumentNullException.ThrowIfNull(itemId);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // A blocked transfer is aborted by the same row, which is the only way out of one: S21F11
+        // has no "give up" and a half-received item would otherwise hold the identifier until the
+        // process ended. It is answered on its own, because a blocked transfer has no entry in the
+        // unblocked grant - S21F9 is a grant of its own.
+        var blocked = _blocked.TryRemove(itemId, out _);
+
         if (!_granted.TryGetValue(itemId, out var granted) || granted != dataId)
         {
-            return ValueTask.FromResult(ItemAcknowledgement.Denied);
+            return ValueTask.FromResult(blocked ? ItemAcknowledgement.Accepted : ItemAcknowledgement.Denied);
         }
 
         // Aborting forgets the grant and keeps whatever is already stored. S21F17 is the message
@@ -319,6 +515,40 @@ public sealed class ItemInMemoryStore : IItemStore
     /// says nothing about what it counts, so this store reports the value count of the item it was
     /// sent and says so rather than quietly measuring a header.
     /// </remarks>
+    private static ItemBlockGrant Refuse(ItemTransferGrant grant)
+        => new() { Grant = grant, BlockSize = 0 };
+
+    /// <summary>Takes a block's bytes, which is the only reading its own family supports.</summary>
+    /// <remarks>
+    /// <para>
+    /// A block has to be a <c>B</c> and the assembled item is one <c>B</c>, because
+    /// <strong><c>ITEMPART</c> is defined as a <c>B</c></strong> - one of the seven <c>ITEM*</c>
+    /// definitions this stream never uses. The other reading, each block an item of its own and
+    /// the whole a list of them, is a nesting nothing in the reference supports and
+    /// <c>ITEMPART</c> contradicts.
+    /// </para>
+    /// <para>
+    /// So blocking carries byte strings and the unblocked S21F7 carries any item. That is a real
+    /// difference between the two halves and it is the dictionary's, not this store's: a sender
+    /// with a list to move sends it whole.
+    /// </para>
+    /// </remarks>
+    private static bool TryTakeBytes(ItemPayload data, out byte[] bytes)
+    {
+        bytes = [];
+
+        using var decoded = data.Decode();
+
+        if (decoded is null || decoded.IsList || decoded.Format != SecsFormat.Binary)
+        {
+            return false;
+        }
+
+        bytes = decoded.GetSpan<byte>().ToArray();
+
+        return true;
+    }
+
     private static int Measure(SecsItem item)
     {
         using (item)
@@ -329,4 +559,11 @@ public sealed class ItemInMemoryStore : IItemStore
 
     /// <summary>A held item: what it is, its contents and its attributes.</summary>
     private sealed record Held(Item What, ItemPayload? Data, IReadOnlyList<ItemAttribute> Attributes);
+
+    /// <summary>A blocked transfer part way through.</summary>
+    /// <remarks>
+    /// <c>Last</c> is the number of the block that arrived, not a count: the first block sets the
+    /// base, because nothing in the reference says whether a block number starts at nought or one.
+    /// </remarks>
+    private sealed record Blocks(uint DataId, uint BlockSize, uint Last, List<byte> Bytes);
 }

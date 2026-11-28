@@ -120,9 +120,16 @@ Core  <-  Hsms  <-  Gem
                                *ACK items - the exception, CPACK, names a bad parameter rather
                                than a refused message. LENGTH has no units anywhere, so the store
                                reports a value count and says so, and ToString does not print
-                               "bytes". S21F9-F14 stay out on the block-item measurement - the
-                               status pair with them, because what it reports is a block number -
-                               and S21F19/F20 on CHKSUM, the one undefined value that cannot be
+                               "bytes". The BLOCKED half is in - S21F9 and S21F11 - because this
+                               stream's own ITEM family defines the whole of it and no row names
+                               any of it: ITEMPART a B, ITEMPARTLENGTH, ITEMPARTCOUNT, ITEMINDEX
+                               and ITEMLENGTH U4s, ITEMACK a B[1], ITEMERROR a U1. ITEMPART being
+                               a B settles the assembly: a block is a byte slice and the whole is
+                               one B, so the blocked half carries byte strings where S21F7 carries
+                               any item. Blocks arrive IN ORDER and the first one sets the base,
+                               both this store's rules and the first forced - no row carries an
+                               offset. S21F13 stays out on XFRSTAT, a status with no family, and
+                               S21F19/F20 on CHKSUM, the one undefined value that cannot be
                                carried opaquely. Every figure is pinned in
                                SecsCatalogStream21Tests.)
             ^----  DataSets   (E5 stream 13, and nothing else: one of two streams here whose every
@@ -368,8 +375,11 @@ Before implementing against a stream, ask the catalogue how firm it is -
 rather than implying the standard was quoted. Then ask `s.Anchoring`, which is the question that
 has actually decided the last several chapters: of the names the stream uses, which are its own and
 which are borrowed, and are its gaps its own or the whole reference's. A **shared** gap is a
-vocabulary the source never wrote down, so leave those rows alone - that is why no blocked transfer
-is implemented here. An **own** gap is a hole in one row, so carry the field untouched and say so.
+vocabulary the source never wrote down, so leave those rows alone - and **check what that means
+before believing it**, because `Anchoring` measures the names the MESSAGE ROWS use: stream 21's
+block names are shared gaps and its own `ITEM` family defines the whole transfer anyway, in seven
+items no row names, so its blocked half is served where streams 8's and 13's are not. An **own** gap
+is a hole in one row, so carry the field untouched and say so.
 And `i.Streams` on an item answers the other direction: one named by a single stream has nothing to
 check against, and one named by several usually has a package here serving it already, which a test
 must then agree with.
@@ -488,6 +498,35 @@ rows is the **list of attribute names** beside it, where nothing in the referenc
 recipe's attributes are. **When a refusal says a code cannot be read, check whether this repository
 already reads one like it.**
 
+**The ninth chapter went at the OLDEST refusal here and found the same fault one layer down.** "No
+blocked transfer, because `BLKNUM`, `BLKEND` and `BLKSIZE` are written by the sending end and read
+by the receiving one - the one thing an opaque field cannot be." True, and never the question:
+nothing had to be carried opaquely if the format could be READ, and the measure had stopped at
+"every block-transfer name is undefined" without asking whether the reference writes a block
+vocabulary down somewhere else. **For stream 21 it does - seven definitions deep, in that stream's
+own ITEM family, and no row names one of them**: ITEMPART a B, ITEMPARTLENGTH a U4[1],
+ITEMPARTCOUNT and ITEMINDEX and ITEMLENGTH U4s, ITEMACK a B[1], ITEMERROR a U1. So a block number
+is ITEMINDEX's format, a block size is ITEMPARTLENGTH's, and ITEMPART being a **B** settles the
+assembly: a block is a byte slice and the whole is one B, where the other reading - each block an
+item of its own, the whole a list - is a nesting that definition contradicts. S21F9 and S21F11 are
+served.
+
+**And streams 8 and 13 stay out for having no such family**, which is what "no blocked transfer"
+was right about: the whole of stream 8's CP* vocabulary is an acknowledgement and two
+remote-command parameters, stream 13's DS* is an identifier, a name and a period. There a block
+number is a SHARED gap - a vocabulary the source never wrote down anywhere - and the rule for those
+is to leave the rows alone. S8F7 is firmer still and needs no family argument: it carries no BLKEND
+and stream 8's own inquire is ANONYMOUS, a bare LENGTH, so a receiver can never learn that the last
+block has arrived. **So before leaving a shared gap alone, ask whether the stream's own family
+defines the vocabulary and simply never uses it** - that is the difference between the two kinds of
+gap, and it had been read off the message rows alone.
+
+**A STATUS is the one undefined code with no family**, which is where the measure's last block row
+went. A flag is a BOOLEAN fifteen times out of fifteen; an untabled *ACK reads zero off forty-one
+tabled siblings; a count is a U-type seventy-nine times over. XFRSTAT at S21F13 is none of those,
+and this stream's own ITEMERROR is an error code rather than a transfer state - so a blocked
+transfer here reports its progress to nobody, which is a real loss and an honest one.
+
 **And a GENERIC CARRIER is not a firmer row**, which is the other half of that chapter. S20F31 was
 refused against S6F11 because an event report with any reports can carry a recipe change: true of
 S6F11 and of every report row in the reference, so it proves too much - by it S7F29, a process
@@ -582,10 +621,13 @@ sharing a long stem, and half of those pairs are family members rather than spel
 `RCPATTRVAL` against `RCPATTRID` pairs a value with an identifier. So a twin **marks a place to
 look** and settles nothing, and a chapter that read it mechanically would reopen seven refusals it
 should not. `SecsCatalogMeasureLimitTests` pins that, and the companion finding: the
-**producer-and-reader** question does scale, and it explains a standing refusal that had been
-argued from a count. No blocked transfer is implemented here because `BLKNUM`, `BLKEND` and
-`BLKSIZE` are written by the end that is sending and read by the end that is receiving - the one
-thing an opaque field cannot be. Stream 20's lock passes that test exactly as stream 15's does,
+**producer-and-reader** question does scale, and it explained a standing refusal that had been
+argued from a count: no blocked transfer, because `BLKNUM`, `BLKEND` and `BLKSIZE` are written by
+the end that is sending and read by the end that is receiving - the one thing an opaque field cannot
+be. **That sentence is true and was not the reason**, which the chapter nine turns later found: a
+field whose format can be READ needs no opacity, and stream 21's own family defines a block seven
+items over. It now holds streams 8's and 13's blocked halves and nothing else. Stream 20's lock
+passes that test exactly as stream 15's does,
 and is refused for what its stream claims instead, plus an `OWNERID` the host would mint.
 Streams 19 and 20 have had that re-read and neither yielded a row, but **both stated reasons were
 wrong and have been replaced** - which is the normal outcome and still worth the chapter, because a

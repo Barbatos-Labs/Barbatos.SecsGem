@@ -80,6 +80,12 @@ public sealed class ItemFileStore : IItemStore
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, Held> _items = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, uint> _granted = new(StringComparer.Ordinal);
+
+    // A blocked transfer half way through, and NOT on the disk: a transfer in progress is a
+    // transaction in flight, so it ends the way an interruption ends and the sender starts again -
+    // the rule the grant above keeps and that every store in this repository keeps about what was
+    // in progress. Only the assembled item is written, by the same path S21F7 writes through.
+    private readonly ConcurrentDictionary<string, Blocks> _blocked = new(StringComparer.Ordinal);
     private readonly DurableRecordDirectory _records;
     private readonly ILogger _logger;
 
@@ -161,6 +167,17 @@ public sealed class ItemFileStore : IItemStore
     /// <summary>Gets how many transfers have been granted and not yet sent.</summary>
     /// <remarks>Zero on every open: a grant is a transaction in flight, so a restart ends it.</remarks>
     public int GrantedCount => _granted.Count;
+
+    /// <summary>Gets or sets the largest block this store will take, in values.</summary>
+    /// <remarks>
+    /// Answered back at S21F10 when a sender offers more. <strong>Not durable</strong>: it is this
+    /// machine's configuration, not anything a host said - as <c>Capacity</c> is.
+    /// </remarks>
+    public uint MaximumBlockSize { get; set; } = 64 * 1024;
+
+    /// <summary>Gets how many blocked transfers are part way through.</summary>
+    /// <remarks><strong>Zero on every open</strong>, because a transfer in progress is a transaction in flight.</remarks>
+    public int BlockedCount => _blocked.Count;
 
     /// <summary>Gets an item, or <see langword="null"/> when there is none.</summary>
     /// <param name="itemId">Which item.</param>
@@ -385,6 +402,116 @@ public sealed class ItemFileStore : IItemStore
     }
 
     /// <inheritdoc />
+    public async ValueTask<ItemBlockGrant> RequestBlocksAsync(
+        ItemBlockRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (request.BlockSize == 0)
+            {
+                return new ItemBlockGrant { Grant = ItemTransferGrant.DuplicateOrInvalid, BlockSize = 0 };
+            }
+
+            if (!_items.ContainsKey(request.ItemId) && _items.Count >= Capacity)
+            {
+                return new ItemBlockGrant { Grant = ItemTransferGrant.NoSpace, BlockSize = 0 };
+            }
+
+            if (_blocked.ContainsKey(request.ItemId))
+            {
+                return new ItemBlockGrant { Grant = ItemTransferGrant.Busy, BlockSize = 0 };
+            }
+
+            var granted = Math.Min(request.BlockSize, MaximumBlockSize);
+
+            _blocked[request.ItemId] = new Blocks(request.DataId, granted, Last: 0, Bytes: []);
+
+            return new ItemBlockGrant { Grant = ItemTransferGrant.Accepted, BlockSize = granted };
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<ItemAcknowledgement> SaveBlockAsync(
+        string itemId,
+        uint blockNumber,
+        bool last,
+        ItemPayload data,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        ArgumentNullException.ThrowIfNull(data);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (!_blocked.TryGetValue(itemId, out var blocks))
+            {
+                return ItemAcknowledgement.Denied;
+            }
+
+            if (blocks.Bytes.Count > 0 && blockNumber != blocks.Last + 1)
+            {
+                return ItemAcknowledgement.Denied;
+            }
+
+            if (!TryTakeBytes(data, out var bytes))
+            {
+                return ItemAcknowledgement.Denied;
+            }
+
+            if (bytes.Length > blocks.BlockSize || (!last && bytes.Length != blocks.BlockSize))
+            {
+                return ItemAcknowledgement.Denied;
+            }
+
+            blocks.Bytes.AddRange(bytes);
+
+            if (!last)
+            {
+                _blocked[itemId] = blocks with { Last = blockNumber };
+
+                return ItemAcknowledgement.Accepted;
+            }
+
+            // Written through the path S21F7 writes through, so a blocked transfer and an
+            // unblocked one leave the same record on the disk - which is the point of assembling
+            // before writing rather than writing a record per block.
+            using var assembled = SecsItem.B([.. blocks.Bytes]);
+
+            var payload = ItemPayload.From(assembled);
+            var held = _items.TryGetValue(itemId, out var existing) ? existing : null;
+
+            await WriteAsync(
+                new Item
+                {
+                    Id = itemId,
+                    Type = held?.What.Type ?? string.Empty,
+                    Length = (uint)blocks.Bytes.Count,
+                },
+                held?.Attributes ?? [],
+                payload,
+                cancellationToken).ConfigureAwait(false);
+
+            _blocked.TryRemove(itemId, out _);
+            _granted.TryRemove(itemId, out _);
+
+            return ItemAcknowledgement.Accepted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<ItemAcknowledgement> AbortAsync(
         string itemId,
         uint dataId,
@@ -396,9 +523,14 @@ public sealed class ItemFileStore : IItemStore
 
         try
         {
+            // A blocked transfer is aborted by the same row, which is the only way out of one:
+            // S21F11 has no "give up" and a half-received item would otherwise hold its
+            // identifier until the process ended.
+            var blocked = _blocked.TryRemove(itemId, out _);
+
             if (!_granted.TryGetValue(itemId, out var granted) || granted != dataId)
             {
-                return ItemAcknowledgement.Denied;
+                return blocked ? ItemAcknowledgement.Accepted : ItemAcknowledgement.Denied;
             }
 
             // Forgets the grant and keeps whatever is stored, and writes nothing: S21F17 is the
@@ -448,6 +580,32 @@ public sealed class ItemFileStore : IItemStore
     /// reports the value count of the item it was sent and says so rather than quietly measuring a
     /// header.
     /// </remarks>
+    /// <summary>A blocked transfer part way through - never written down.</summary>
+    private sealed record Blocks(uint DataId, uint BlockSize, uint Last, List<byte> Bytes);
+
+    /// <summary>Takes a block's bytes, which is the only reading its own family supports.</summary>
+    /// <remarks>
+    /// A block is a <c>B</c> and the assembled item is one <c>B</c>, because <c>ITEMPART</c> is
+    /// defined as a <c>B</c> - one of the seven <c>ITEM*</c> definitions this stream never uses.
+    /// The in-memory store says the same, in the same words, because a copied rule is a rule that
+    /// can drift.
+    /// </remarks>
+    private static bool TryTakeBytes(ItemPayload data, out byte[] bytes)
+    {
+        bytes = [];
+
+        using var decoded = data.Decode();
+
+        if (decoded is null || decoded.IsList || decoded.Format != SecsFormat.Binary)
+        {
+            return false;
+        }
+
+        bytes = decoded.GetSpan<byte>().ToArray();
+
+        return true;
+    }
+
     private static uint Measure(ItemPayload data)
     {
         using var decoded = data.Decode();

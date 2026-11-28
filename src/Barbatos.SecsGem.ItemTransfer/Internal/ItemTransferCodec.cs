@@ -346,7 +346,200 @@ internal static class ItemTransferCodec
     }
 
     /// <summary>S21F15 - <c>L,2 { ITEMID, DATAID }</c>.</summary>
+    /// <summary>S21F9 - <c>L,3 { ITEMID, DATAID, BLKSIZE }</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>Every name in the blocked half reads off this stream's own family, and that is why
+    /// the pair could be served.</strong> The reference refuses to define <c>BLKNUM</c>,
+    /// <c>BLKEND</c>, <c>BLKSIZE</c> or <c>BLKACK</c> - but it <em>does</em> define seven
+    /// <c>ITEM*</c> items that describe exactly this transfer and that <strong>no row names</strong>:
+    /// <c>ITEMPART</c> a <c>B</c>, <c>ITEMPARTLENGTH</c> a <c>U4[1]</c>, <c>ITEMPARTCOUNT</c> and
+    /// <c>ITEMINDEX</c> and <c>ITEMLENGTH</c> <c>U4</c>s, <c>ITEMACK</c> a <c>B[1]</c>, and
+    /// <c>ITEMERROR</c> a <c>U1</c>. So <c>BLKSIZE</c> is <c>ITEMPARTLENGTH</c> and
+    /// <c>BLKNUM</c> is <c>ITEMINDEX</c>, by the route <c>SPACEAVAIL</c> would have read off
+    /// <c>RMSPACE</c> and <c>CJID</c> read off <c>CTLJOBID</c>.
+    /// </para>
+    /// <para>
+    /// <strong>Streams 8 and 13 have no such family</strong>, which is why their blocked halves
+    /// stay out and this one does not: the whole of stream 8's <c>CP*</c> vocabulary is
+    /// <c>CPNAME</c> and <c>CPVAL</c>, two remote-command parameters, and stream 13's <c>DS*</c> is
+    /// an identifier, a name and a period. There a block number is a <strong>shared gap</strong> -
+    /// a vocabulary the source never wrote down - and the working agreement says to leave those
+    /// rows alone. Here it is an own gap with seven definitions behind it.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem BlockRequestBody(ItemBlockRequest request)
+        => SecsItem.L(
+            SecsItem.A(request.ItemId).Named("ITEMID"),
+            SecsItem.U4(request.DataId).Named("DATAID"),
+            SecsItem.U4(request.BlockSize).Named("BLKSIZE"));
+
+    /// <summary>Reads S21F9.</summary>
+    /// <returns>Whether an identifier was there.</returns>
+    internal static bool TryReadBlockRequest(SecsItem? body, out ItemBlockRequest? request)
+    {
+        request = null;
+
+        if (body is null || !body.IsList || body.Count < 2)
+        {
+            return false;
+        }
+
+        var itemId = Word(body.Items[0]);
+
+        if (itemId.Length == 0)
+        {
+            return false;
+        }
+
+        request = new ItemBlockRequest
+        {
+            ItemId = itemId,
+            DataId = UInt32(body.Items[1]),
+            BlockSize = body.Count > 2 ? UInt32(body.Items[2]) : 0,
+        };
+
+        return true;
+    }
+
+    /// <summary>S21F10 - <c>L,2 { GRANT, BLKSIZE }</c>.</summary>
+    /// <remarks>
+    /// The size is echoed because the grant may reduce it: a receiver that cannot take blocks of
+    /// the size offered says so here rather than refusing the transfer, which is the one thing
+    /// this row adds over S21F6 and the reason it carries a second item at all.
+    /// </remarks>
+    internal static SecsItem BlockGrantBody(byte grant, uint blockSize)
+        => SecsItem.L(
+            SecsItem.B(grant).Named("GRANT"),
+            SecsItem.U4(blockSize).Named("BLKSIZE"));
+
+    /// <summary>Reads S21F10.</summary>
+    /// <returns>Whether a code was there.</returns>
+    internal static bool TryReadBlockGrant(SecsItem? body, out byte grant, out uint blockSize)
+    {
+        grant = 0;
+        blockSize = 0;
+
+        if (body is null || !body.IsList || body.Count < 1)
+        {
+            return false;
+        }
+
+        if (ReadCode(body.Items[0]) is not { } code)
+        {
+            return false;
+        }
+
+        grant = code;
+        blockSize = body.Count > 1 ? UInt32(body.Items[1]) : 0;
+
+        return true;
+    }
+
+    /// <summary>S21F11 - <c>L,4 { ITEMID, BLKNUM, BLKEND, ITEMDATA }</c>.</summary>
+    /// <remarks>
+    /// <c>BLKEND</c> is a <strong>flag</strong>, and the reference's own word for a flag is a
+    /// <c>BOOLEAN</c> - fifteen times out of fifteen, which is what let stream 15's two flags in
+    /// one chapter earlier. The alternative reading, a count the receiver measures against
+    /// <c>ITEMPARTCOUNT</c>, needs a row that carries one and there is none.
+    /// </remarks>
+    internal static SecsItem BlockBody(string itemId, uint blockNumber, bool last, SecsItem? data)
+        => SecsItem.L(
+            SecsItem.A(itemId).Named("ITEMID"),
+            SecsItem.U4(blockNumber).Named("BLKNUM"),
+            SecsItem.Boolean(last).Named("BLKEND"),
+            (data ?? SecsItem.L()).Named("ITEMDATA"));
+
+    /// <summary>Reads S21F11.</summary>
+    /// <returns>Whether the identifier, the number and the flag were all there.</returns>
+    /// <remarks>
+    /// <para>
+    /// The flag has to be a <c>BOOLEAN</c> to be read at all, for the reason S15F41's is: an item
+    /// of some other format is a body this end cannot use, and S21F12 has a <c>BLKACK</c> to say
+    /// so with.
+    /// </para>
+    /// <para>
+    /// <strong>The payload is copied</strong>, as S21F7's is: a store keeps what it is given, and a
+    /// block of <see cref="SecsCodecOptions.PooledPayloadThreshold"/> bytes or more arrives in a
+    /// buffer the codec hands back when the message is disposed.
+    /// </para>
+    /// </remarks>
+    internal static bool TryReadBlock(
+        SecsItem? body,
+        out string itemId,
+        out uint blockNumber,
+        out bool last,
+        out ItemPayload? data)
+    {
+        itemId = string.Empty;
+        blockNumber = 0;
+        last = false;
+        data = null;
+
+        if (body is null || !body.IsList || body.Count < 3)
+        {
+            return false;
+        }
+
+        itemId = Word(body.Items[0]);
+
+        if (itemId.Length == 0)
+        {
+            return false;
+        }
+
+        var flag = body.Items[2];
+
+        if (flag.IsList || flag.Format != SecsFormat.Boolean || flag.Count == 0)
+        {
+            return false;
+        }
+
+        blockNumber = UInt32(body.Items[1]);
+        last = flag.GetSpan<bool>()[0];
+        data = body.Count > 3 ? ItemPayload.From(body.Items[3]) : ItemPayload.From(SecsItem.L());
+
+        return true;
+    }
+
+    /// <summary>S21F12 - <c>L,2 { BLKNUM, BLKACK }</c>.</summary>
+    /// <remarks>
+    /// The number is echoed, which is the only correlation a blocked send has: a sender that sent
+    /// block seven and is told about block six knows the receiver is behind. <c>BLKACK</c> has no
+    /// table, so zero is accepted - read off the 41 of the reference's 42 tabled <c>*ACK</c> items
+    /// that say so, and corroborated by this family's own <c>ITEMACK</c>, a defined <c>B[1]</c>
+    /// that no row names.
+    /// </remarks>
+    internal static SecsItem BlockAcknowledgeBody(uint blockNumber, byte code)
+        => SecsItem.L(
+            SecsItem.U4(blockNumber).Named("BLKNUM"),
+            SecsItem.B(code).Named("BLKACK"));
+
+    /// <summary>Reads S21F12.</summary>
+    /// <returns>Whether both items were there.</returns>
+    internal static bool TryReadBlockAcknowledge(SecsItem? body, out uint blockNumber, out byte code)
+    {
+        blockNumber = 0;
+        code = 0;
+
+        if (body is null || !body.IsList || body.Count < 2)
+        {
+            return false;
+        }
+
+        if (ReadCode(body.Items[1]) is not { } acknowledgement)
+        {
+            return false;
+        }
+
+        blockNumber = UInt32(body.Items[0]);
+        code = acknowledgement;
+
+        return true;
+    }
+
     internal static SecsItem AbortBody(string itemId, uint dataId)
+
         => SecsItem.L(
             SecsItem.A(itemId).Named("ITEMID"),
             SecsItem.U4(dataId).Named("DATAID"));

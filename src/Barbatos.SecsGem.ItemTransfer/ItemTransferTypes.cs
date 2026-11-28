@@ -262,6 +262,68 @@ public sealed class ItemAttributeRequest
         => Attributes.Count == 0 ? $"{ItemId}, every attribute" : $"{ItemId}, {Attributes.Count} attribute(s)";
 }
 
+/// <summary>What S21F9 is asking permission for - a transfer in blocks.</summary>
+/// <remarks>
+/// <para>
+/// <strong>The blocked half of stream 21 is served where streams 8's and 13's are not, and the
+/// difference is a family.</strong> The reference defines none of <c>BLKNUM</c>, <c>BLKEND</c>,
+/// <c>BLKSIZE</c> or <c>BLKACK</c> - but it defines <strong>seven</strong> <c>ITEM*</c> items that
+/// describe exactly this transfer and that no row names: <c>ITEMPART</c>, <c>ITEMPARTLENGTH</c>,
+/// <c>ITEMPARTCOUNT</c>, <c>ITEMINDEX</c>, <c>ITEMLENGTH</c>, <c>ITEMACK</c> and <c>ITEMERROR</c>.
+/// So a block size is <c>ITEMPARTLENGTH</c>'s <c>U4</c> and a block number is <c>ITEMINDEX</c>'s,
+/// read off this stream's own vocabulary the way <c>CJID</c> read off <c>CTLJOBID</c>.
+/// </para>
+/// <para>
+/// Stream 8's whole <c>CP*</c> vocabulary is <c>CPNAME</c> and <c>CPVAL</c> - two remote-command
+/// parameters - and stream 13's <c>DS*</c> is an identifier, a name and a period. There a block
+/// number is a <strong>shared gap</strong>, a vocabulary the source never wrote down, and the rule
+/// is to leave those rows alone.
+/// </para>
+/// </remarks>
+public sealed class ItemBlockRequest
+{
+    /// <summary>Gets which item - <c>ITEMID</c>.</summary>
+    public required string ItemId { get; init; }
+
+    /// <summary>Gets the sender's own correlation number - <c>DATAID</c>.</summary>
+    public required uint DataId { get; init; }
+
+    /// <summary>Gets how large a block the sender means to use - <c>BLKSIZE</c>.</summary>
+    /// <remarks>
+    /// <strong>A count of values and not of bytes</strong>, for the reason <see cref="Item.Length"/>
+    /// is: the reference gives this stream's sizes no units, so a store reports what it was handed
+    /// and says so. The receiver may answer with a smaller one, which is the whole of what S21F10
+    /// adds over S21F6.
+    /// </remarks>
+    public required uint BlockSize { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The item, the transfer and the block size.</returns>
+    public override string ToString() => $"{ItemId} (transfer {DataId}, blocks of {BlockSize})";
+}
+
+/// <summary>What S21F10 answers: a grant and the block size the receiver will take.</summary>
+/// <remarks>
+/// A type rather than a tuple because both halves are the receiver's decision and a caller has to
+/// read them together: a grant of <see cref="ItemTransferGrant.Accepted"/> with a smaller size is
+/// an acceptance, and sending blocks of the size that was asked for anyway is the one mistake this
+/// row exists to prevent.
+/// </remarks>
+public sealed class ItemBlockGrant
+{
+    /// <summary>Gets whether the transfer may go ahead - <c>GRANT</c>.</summary>
+    public required ItemTransferGrant Grant { get; init; }
+
+    /// <summary>Gets the block size the receiver will take - <c>BLKSIZE</c>.</summary>
+    /// <remarks>Never larger than the one asked for. Zero when the grant refuses.</remarks>
+    public required uint BlockSize { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The grant and the size.</returns>
+    public override string ToString()
+        => Grant == ItemTransferGrant.Accepted ? $"{Grant}, blocks of {BlockSize}" : Grant.ToString();
+}
+
 /// <summary>What S21F5 is asking permission for, and what S21F7 sends.</summary>
 public sealed class ItemTransferRequest
 {

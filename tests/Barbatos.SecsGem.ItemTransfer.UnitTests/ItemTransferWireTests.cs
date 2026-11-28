@@ -596,22 +596,22 @@ public sealed class ItemTransferWireTests
     }
 
     [Fact]
-    public async Task A_function_outside_the_six_is_logged_and_left_alone()
+    public async Task A_function_outside_the_eight_is_logged_and_left_alone()
     {
         // Only reachable if an application routes a function the package does not declare, since
-        // the router answers S9F5 for anything undeclared - so the harness routes one. S21F11 is
-        // the blocked send, which is exactly what this package leaves out.
-        await using var pair = ItemPair.Start(alsoRouteRight: [(21, 11)]);
+        // the router answers S9F5 for anything undeclared - so the harness routes one. S21F13 is
+        // the transfer status, which is one of the two this package leaves out: XFRSTAT is a status
+        // with no values and no family member to read one off. It used to be S21F11, and that row
+        // is served now.
+        await using var pair = ItemPair.Start(alsoRouteRight: [(21, 13)]);
         await pair.OpenAsync();
 
-        using var primary = new SecsMessage(21, 11, replyExpected: false)
+        using var primary = new SecsMessage(21, 13, replyExpected: false)
         {
-            Name = "ItemBlockSend",
+            Name = "TransferStatusRequest",
             Item = SecsItem.L(
                 SecsItem.A("ITEM").Named("ITEMID"),
-                SecsItem.U2(1).Named("BLKNUM"),
-                SecsItem.Boolean(false).Named("BLKEND"),
-                SecsItem.A("one block").Named("ITEMDATA")),
+                SecsItem.U4(7).Named("DATAID")),
         };
 
         await pair.LeftLink.PostAsync(primary, ItemPair.Token);
@@ -630,7 +630,7 @@ public sealed class ItemTransferWireTests
         // function this end does not implement from one it implements and had nothing to do about.
         Assert.Contains(
             pair.RightLog.From(LogLevel.Warning),
-            message => message.Contains("S21F11", StringComparison.Ordinal)
+            message => message.Contains("S21F13", StringComparison.Ordinal)
                 && message.Contains("nothing to answer it", StringComparison.Ordinal));
     }
 
