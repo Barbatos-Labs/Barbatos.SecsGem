@@ -725,6 +725,10 @@ internal static class Program
             "DESCRIPTION",
             SecsItem.A("the recipes this tool runs in production"));
 
+        // And the version, which is the other half of a capability the standard gives only half
+        // of: S15F4 and S15F36 both report RCPVER and no row anywhere sets one.
+        recipeStore.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"));
+
         // Neither end of stream 15 is disposable, and the equipment end takes no connection at all.
         var recipeEquipment = new RecipeEquipment(recipeStore);
         var recipeHost = new RecipeHost(hostLink);
@@ -2777,6 +2781,24 @@ internal static class Program
                 ok &= description?.GetString() == "the recipes this tool runs in production";
                 ok &= unsetSpace is null;
             }
+
+            // The version, read off BOTH rows that report it - which is what makes the store's
+            // own door worth having: until it existed, every RCPVER this library sent was a
+            // zero-length item, because the only two rows in the reference that set one belong to
+            // the other two Recipe Management streams.
+            var versioned = (await recipes.Host.RequestDirectoryAsync("PROD", cancellationToken))
+                .FirstOrDefault(entry => entry.Id == "ETCH-7");
+
+            await recipes.Host.SelectAsync("PROD", "ETCH-7", cancellationToken);
+
+            var current = await recipes.Host.RequestCurrentRecipeAsync("PROD", cancellationToken);
+
+            Console.WriteLine(
+                $"   S15F3  -> PROD/ETCH-7 is version {versioned?.Version?.ToString() ?? "nothing"}, "
+                + $"and S15F35 says the selected one is {current?.Version?.ToString() ?? "nothing"}");
+
+            ok &= versioned?.Version?.ToString() == "1.4.2";
+            ok &= current?.Version?.ToString() == "1.4.2";
 
             // The guard that matters most: S15F17 names no recipe, so deleting a namespace that
             // still holds one would take a whole directory with a single message. The in-memory

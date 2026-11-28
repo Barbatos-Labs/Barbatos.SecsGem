@@ -1037,6 +1037,25 @@ internal static class Program
                 .ConfigureAwait(false))?.GetString() == "production",
             "the packed store did not keep the namespace attribute it was given");
 
+        // And the third door of that kind: S15F4 and S15F36 both report RCPVER and no row in the
+        // reference sets one, so a packaging mistake that dropped this would leave every version
+        // this library sends a zero-length item with every ProjectReference build green.
+        Assert(
+            packedStore.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2")),
+            "the packed store refused a version for a recipe it holds");
+
+        Assert(
+            packedStore.Version("PROD", "ETCH-7")?.ToString() == "1.4.2",
+            "the packed store did not keep the version it was given");
+
+        var packedDirectory = await packedStore
+            .ListRecipesAsync("PROD", CancellationToken.None)
+            .ConfigureAwait(false);
+
+        Assert(
+            packedDirectory?.Count == 1 && packedDirectory[0].Version?.ToString() == "1.4.2",
+            "the packed directory does not report the version the store holds");
+
         // And the recipe verify, which is the one refusal in this stream with nothing left to
         // re-read: a recipe checksum is CHECKSUM here, CKSUM in stream 19 and CHKSUM in stream 21,
         // the reference defines none of the three, and the machine would have to RECOMPUTE one to

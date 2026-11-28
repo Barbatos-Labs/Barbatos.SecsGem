@@ -421,8 +421,26 @@ nothing in it.
 
 **The version is `RCPVER`, carried untouched**, because the reference never defines it - see
 [`RecipeVersion`](API-REFERENCE.md#recipeversion). A `null` version is a machine that keeps none,
-which is a different fact from nothing being selected and arrives as a different body;
-`RecipeInMemoryStore` always answers that way, since nothing in stream 15 *sets* a recipe's version.
+which is a different fact from nothing being selected and arrives as a different body.
+
+**And setting one is the store's own door, because no row in the reference has it.** S15F4 and
+S15F36 both carry `RCPVER` and nothing anywhere sets it: the two rows that do are S19F7 and S20F11,
+each refused because stream 15's download does the job - and stream 15's download carries no
+version, so it does not. That is what reading the firmer-row measure one row at a time turned up,
+and until it did, every `RCPVER` this package sent was a zero-length item whatever the store held.
+
+```csharp
+// The machine's side, set wherever the application knows: the in-memory store takes it directly,
+// and RecipeFileStore writes it down, because a version moves when a recipe is downloaded again
+// and a start-up cannot put it back the way it puts configuration back.
+machineRecipes.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"));
+
+await fileRecipes.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"), token);
+```
+
+It takes a `RecipeVersion` and not a string for the reason the owner takes a `SecsItem`: the item
+goes out as whatever came in, so a version set as a `U4` reads back as a `U4`. `FromText` is the
+shortest way in and is the reading the dictionary's unused `RCPVERS` would give.
 
 And the rest:
 
@@ -744,10 +762,10 @@ what a recipe checksum is - so there is nothing to carry and nothing to compare.
 
 ## What is not here yet
 
-- A recipe's **version**, which nothing in stream 15 sets. `CurrentAsync` carries one when a store
-  has it and so does every `RecipeDirectoryEntry`; neither store here has one, because a download is
-  a namespace, an identifier and a body. An application that versions its recipes implements those
-  two members over whatever already knows, and the rows send a zero-length `RCPVER` until it does.
+- A recipe's version **set by a host**. Both stores here hold one now and both served rows report
+  it, but the setting is the application's: the only two rows in the reference that carry a version
+  beside a body are S19F7 and S20F11, and both belong to the other two Recipe Management streams.
+  A host that must name the version it is sending is speaking one of those.
 - A recipe's **revision history**, for the same reason one step further: S15F47 would report a list
   of revisions and nothing in the stream creates one. Its third column is the part that keeps it
   out - see the row-by-row table above.

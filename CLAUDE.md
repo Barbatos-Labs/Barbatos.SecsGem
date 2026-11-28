@@ -66,6 +66,15 @@ Core  <-  Hsms  <-  Gem
                                column repeats, which is S7F36 exactly - the formatted process
                                program directory, served here, entry by entry its row's items in
                                order and then a nested list. Every item of S15F4 was already
+                               ONE more thing came out of reading the firmer-row measure, and it
+                               is about this package rather than about the reference: S19F7 and
+                               S20F11 are the ONLY two rows anywhere that carry a recipe version
+                               beside a body, so nothing served sets one and every RCPVER this
+                               package sent was a zero-length item. Both stores hold one now,
+                               through their own door - stream 21's position for an item
+                               attribute, and durable in the file store because a version tracks
+                               a body a host sent where a namespace attribute is configuration a
+                               start-up puts back.
                                carried in the package, so the nesting was all that was left. TWO
                                more came in when producer and reader was read row by row - the
                                OWNER above and the NAMESPACE ATTRIBUTE, whose refusal said the
@@ -436,6 +445,26 @@ not what the stream is about, so re-read it per row. And provenance
 alone is not a verdict either - stream 15 was swept into stream 19's refusal on a shared figure and
 the dictionary overturned it, and two more refusals have been reopened since.
 
+
+**The seventh chapter went at the largest measure left and found it had never been checked against
+an item** - which is the retired stream measure's fault happening again one measure along. "A
+firmer row does the job" held twenty-two and holds twenty, and of the twenty-two exactly THREE were
+item for item the row they cite, three more differing only by a name the dictionary spells twice.
+So the measure means the CAPABILITY and not the body, and each row's additions have to be read on
+their own: one a host cannot read leaves it standing, one a host CAN read means the cited row does
+*less*. Two rows went that way, to the unobservable addition. **So before refusing a row as a
+duplicate, diff the two bodies** - the measure that sounds the most mechanical here was the one
+nobody had measured. It is still the largest, at twenty.
+
+**And a GENERIC CARRIER is not a firmer row**, which is the other half of that chapter. S20F31 was
+refused against S6F11 because an event report with any reports can carry a recipe change: true of
+S6F11 and of every report row in the reference, so it proves too much - by it S7F29, a process
+program change notify, would be refused too, and `Barbatos.SecsGem.Gem` serves that row. What
+discriminates is the **key**: all eighteen rows in the reference that name `CEID` are event-model
+rows, and that model is GEM's here. S7F29 and S7F39 carry no `CEID` at all, just a `PPID`, which is
+why a plain notify is served as its own row and an event report is not. So ask what a citation
+would refuse if it were applied everywhere.
+
 **The pair of measures that has actually decided it is gaps and own anchors.** Measured across all
 twenty streams they never disagree: seven streams have no gaps of either kind, six have no
 vocabulary of their own, and **no stream is both rootless and whole**. Every stream refused here is
@@ -459,7 +488,7 @@ primaries are declared and the other **fifty-three are a partition** - each appe
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
 row turns on (12), producer and reader (12), a name with no second instance (1), a firmer row does
-the job (22), the addition is unobservable (1), the standard is contradicted (4), the addressing is
+the job (20), the addition is unobservable (3), the standard is contradicted (4), the addressing is
 missing (1). Eleven streams hold them and the other
 nine are served whole. **Five of the fifty-three are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
@@ -469,11 +498,11 @@ left.
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
 now, and why the figure above reads five where it read twenty-five. **Six chapters have
-re-read a measure and all six moved rows out of it.** The sixth is the first where the measure
+re-read a measure and all seven moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds twelve. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
-field. **The largest measure is now "a firmer row does the job", at twenty-two.** Two were stream-level verdicts holding
+field. Two were stream-level verdicts holding
 thirty-eight rows between them and both collapsed, which retired the rule they taught: a measure
 that names a stream rather than a row is the one to re-read next, and there is none left. The third
 went at the largest row-level measure with the question those two had sharpened - what stands in the

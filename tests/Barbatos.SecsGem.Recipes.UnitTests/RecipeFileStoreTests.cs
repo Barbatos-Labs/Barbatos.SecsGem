@@ -114,6 +114,86 @@ public class RecipeFileStoreTests
         Assert.Equal(Body, body.ToArray());
     }
 
+    [Fact(Timeout = 20_000)]
+    public async Task A_version_is_written_down_where_a_namespace_attribute_is_not()
+    {
+        using var temporary = new TempDirectory();
+
+        var store = new RecipeFileStore(temporary.Path);
+
+        await SeedAsync(store, "PROD", "ETCH-7", Body);
+
+        // Both of these reach the store from the application and neither has a row that sets it,
+        // so the rule "what a host told the machine comes back" decides neither on its own. What
+        // does is whether an application could put it back: a namespace attribute is the same
+        // every start and comes from wherever the configuration does, where a version moves when a
+        // recipe is downloaded again, so a start-up cannot reconstruct it.
+        Assert.True(await store.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"), Token));
+        store.SetNamespaceAttribute("PROD", "DESCRIPTION", SecsItem.A("production recipes"));
+
+        var reopened = new RecipeFileStore(temporary.Path);
+
+        Assert.Equal("1.4.2", reopened.Version("PROD", "ETCH-7")!.ToString());
+        Assert.Null(await reopened.GetNamespaceAttributeAsync("PROD", "DESCRIPTION", Token));
+
+        // And the served rows report it after the restart, which is the point of writing it down:
+        // S15F4 would otherwise answer with a different directory than it did a minute earlier.
+        var directory = await reopened.ListRecipesAsync("PROD", Token);
+
+        Assert.Equal("1.4.2", Assert.Single(directory!).Version!.ToString());
+
+        Assert.Equal(RecipeAcknowledgement.Accepted, await reopened.SelectAsync("PROD", "ETCH-7", Token));
+        Assert.Equal("1.4.2", (await reopened.CurrentAsync("PROD", Token))?.Version?.ToString());
+
+        // The item, not its text: a version set as a U4 comes back a U4, because RCPVER is carried
+        // untouched to the disk for the reason it is carried untouched on the wire.
+        using var asItem = SecsItem.U4(142u);
+
+        Assert.True(await reopened.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.From(asItem), Token));
+
+        var third = new RecipeFileStore(temporary.Path);
+
+        Assert.Equal(SecsFormat.U4, third.Version("PROD", "ETCH-7")!.Format);
+        Assert.False(await third.SetVersionAsync("PROD", "NOT-THERE", RecipeVersion.FromText("1.0.0"), Token));
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task A_version_and_an_owner_move_together_because_one_answer_carries_both()
+    {
+        using var temporary = new TempDirectory();
+
+        var store = new RecipeFileStore(temporary.Path);
+
+        await SeedAsync(store, "PROD", "ETCH-7", Body);
+
+        await store.SetOwnerAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), Token);
+        await store.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"), Token);
+
+        // Two side files behind one answer from the mover, which is the hazard this test is for: a
+        // rename that wrote whichever file it happened to remember would leave the other claiming
+        // a name that is gone, and only a restart would show it.
+        Assert.Equal(RecipeAcknowledgement.Accepted, await store.RenameAsync("PROD", "ETCH-7", "ETCH-8", Token));
+
+        var reopened = new RecipeFileStore(temporary.Path);
+
+        Assert.Equal("mes-7", reopened.Owner("PROD", "ETCH-8")!.GetString());
+        Assert.Equal("1.4.2", reopened.Version("PROD", "ETCH-8")!.ToString());
+        Assert.Null(reopened.Owner("PROD", "ETCH-7"));
+        Assert.Null(reopened.Version("PROD", "ETCH-7"));
+
+        // And a version alone moves too, where the first draft of the mover only answered about
+        // the owner.
+        await SeedAsync(reopened, "DEV", "TRY-1", Other);
+        await reopened.SetVersionAsync("DEV", "TRY-1", RecipeVersion.FromText("0.1"), Token);
+
+        Assert.Equal(RecipeAcknowledgement.Accepted, await reopened.RenameAsync("DEV", "TRY-1", "TRY-2", Token));
+
+        var last = new RecipeFileStore(temporary.Path);
+
+        Assert.Equal("0.1", last.Version("DEV", "TRY-2")!.ToString());
+        Assert.Null(last.Version("DEV", "TRY-1"));
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task An_owner_a_host_set_comes_back_and_a_namespace_attribute_deliberately_does_not()
     {
@@ -192,7 +272,7 @@ public class RecipeFileStoreTests
     }
 
     [Fact(Timeout = 20_000)]
-    public async Task An_owner_naming_a_recipe_that_is_no_longer_there_is_dropped_on_adoption()
+    public async Task A_side_file_naming_a_recipe_that_is_no_longer_there_is_dropped_on_adoption()
     {
         using var temporary = new TempDirectory();
 
@@ -200,6 +280,11 @@ public class RecipeFileStoreTests
 
         await SeedAsync(store, "PROD", "ETCH-7", Body);
         await store.SetOwnerAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), Token);
+
+        // BOTH side files, because the rule is one rule and a control found it asserted for only
+        // one of them: adopting a version whose recipe was gone broke nothing, since nothing here
+        // looked.
+        await store.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"), Token);
 
         // Somebody takes the recipe's record away and leaves the owners file behind, which is what
         // a half-restored backup looks like. The locks and the selection are read the same way:
@@ -213,10 +298,12 @@ public class RecipeFileStoreTests
         var reopened = new RecipeFileStore(temporary.Path);
 
         Assert.Null(reopened.Owner("PROD", "ETCH-7"));
+        Assert.Null(reopened.Version("PROD", "ETCH-7"));
 
-        // And the file is still there until something rewrites it, which is why the index is what
-        // answers rather than the disk.
+        // And the files are still there until something rewrites them, which is why the index is
+        // what answers rather than the disk.
         Assert.True(File.Exists(Path.Combine(temporary.Path, RecipeFileStore.OwnersFile)));
+        Assert.True(File.Exists(Path.Combine(temporary.Path, RecipeFileStore.VersionsFile)));
     }
 
     [Fact(Timeout = 20_000)]

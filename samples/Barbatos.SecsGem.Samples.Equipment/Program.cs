@@ -505,6 +505,20 @@ internal sealed class ChamberRunner(
                 "PROD",
                 "DESCRIPTION",
                 SecsItem.A("the recipes this tool runs in production"));
+
+            // And the version S15F4 and S15F36 both report, which no row in the reference sets -
+            // the two that do, S19F7 and S20F11, belong to the other two Recipe Management
+            // streams. Written down, unlike the attribute above: a version follows a body a host
+            // sent, so a restart cannot put it back out of configuration. Set only if the recipe
+            // has none, for the reason the seed asks first.
+            if (configured.Version("PROD", "ETCH-7") is null)
+            {
+                await configured.SetVersionAsync(
+                    "PROD",
+                    "ETCH-7",
+                    RecipeVersion.FromText("1.4.2"),
+                    stoppingToken);
+            }
         }
 
         // What running a service program means on this machine, set here because it is the one

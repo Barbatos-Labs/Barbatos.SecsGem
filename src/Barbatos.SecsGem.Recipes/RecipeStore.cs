@@ -509,6 +509,13 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     // SetNamespaceAttribute. RecipeFileStore writes the first down and not the second, and says
     // why.
     private readonly ConcurrentDictionary<(string Namespace, string Id), SecsItem> _owners = new();
+
+    // The version of a recipe - RCPVER, which S15F4 and S15F36 both carry and which NO ROW IN THE
+    // REFERENCE SETS. The two rows that do are S20F11 and S19F7, each refused because stream 15's
+    // download does the job - and stream 15's download carries no version, so it does not. What
+    // reaches a store is therefore the application's, which is stream 21's position for an item
+    // attribute and stream 8's for a named control program.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeVersion> _versions = new();
     private readonly ConcurrentDictionary<(string Namespace, string Attribute), SecsItem> _namespaceAttributes = new();
 
     private long _minted;
@@ -650,6 +657,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             entries.Add(new RecipeDirectoryEntry
             {
                 Id = key.Id,
+                Version = _versions.TryGetValue(key, out var version) ? version : null,
                 Length = (uint)body.Length,
                 Attributes = AttributesOf(key.Namespace, key.Id),
             });
@@ -1033,12 +1041,17 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             }
         }
 
-        // The owner travels with the attributes, for the reason they travel together: it is the
-        // same kind of fact about the same recipe, and a rename that left one behind would answer
-        // S15F49's own question wrong afterwards.
+        // The owner and the version travel with the attributes, for the reason they travel
+        // together: each is the same kind of fact about the same recipe, and a rename that left
+        // one behind would answer S15F49's or S15F3's own question wrong afterwards.
         if (_owners.TryRemove((fromSpace, fromId), out var owner) && toSpace is not null && toId is not null)
         {
             _owners[(toSpace, toId)] = owner;
+        }
+
+        if (_versions.TryRemove((fromSpace, fromId), out var version) && toSpace is not null && toId is not null)
+        {
+            _versions[(toSpace, toId)] = version;
         }
     }
 
@@ -1057,6 +1070,13 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         if (_owners.TryGetValue((fromSpace, fromId), out var owner))
         {
             _owners[(toSpace, toId)] = owner;
+        }
+
+        // A copy keeps the version, because S15F21 copies a recipe and a copy of version 1.4.2 is
+        // version 1.4.2 of something else. An application that means otherwise sets it afterwards.
+        if (_versions.TryGetValue((fromSpace, fromId), out var version))
+        {
+            _versions[(toSpace, toId)] = version;
         }
     }
 
@@ -1138,10 +1158,15 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         // Per namespace, because S15F35 carries one RCPSPEC and asks about it. A selection in
         // another namespace is not this namespace's answer, and a host asking about an empty one
         // must not be told about a recipe it did not ask about.
-        return ValueTask.FromResult(
-            Selected is { } selected && string.Equals(selected.Namespace, recipeNamespace, StringComparison.Ordinal)
-                ? ((string, RecipeVersion?)?)(selected.Id, null)
-                : null);
+        if (Selected is not { } selected
+            || !string.Equals(selected.Namespace, recipeNamespace, StringComparison.Ordinal))
+        {
+            return ValueTask.FromResult<(string, RecipeVersion?)?>(null);
+        }
+
+        return ValueTask.FromResult<(string, RecipeVersion?)?>((
+            selected.Id,
+            _versions.TryGetValue((selected.Namespace, selected.Id), out var version) ? version : null));
     }
 
     /// <summary>Sets an attribute without a host - the store's own door.</summary>
@@ -1232,6 +1257,68 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         ArgumentNullException.ThrowIfNull(recipeId);
 
         return _owners.TryGetValue((recipeNamespace, recipeId), out var owner) ? owner : null;
+    }
+
+    /// <summary>Sets a recipe's version - the only door there is.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <param name="version">The version - <c>RCPVER</c>, as the item it should go on the wire as.</param>
+    /// <returns>Whether the recipe was there to carry it.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Not a convenience, and that took a chapter to see.</strong> S15F4 and S15F36 both
+    /// carry <c>RCPVER</c> and <strong>no row in the reference sets one</strong> - so until this
+    /// method existed, every directory and every current-recipe reply this package sent carried a
+    /// zero-length version, whatever the store held. That is <c>ItemStore.Add</c>'s position in
+    /// stream 21 and <c>ControlProgramStore.Add</c>'s in stream 8: the half of a capability the
+    /// standard leaves to the machine.
+    /// </para>
+    /// <para>
+    /// The two rows that <em>do</em> set a version are S20F11 and S19F7, and both were refused
+    /// because stream 15's download does the job. Stream 15's download carries no version, so it
+    /// does not do their job - which is what reading the firmer-row measure one row at a time
+    /// found. What is still true is the tie-break those rows lose on: one capability under three
+    /// stream numbers, and this package serves stream 15's.
+    /// </para>
+    /// <para>
+    /// A version is <strong>carried untouched</strong>, so this takes a
+    /// <see cref="RecipeVersion"/> rather than a string: <c>RCPVER</c> is undefined, the
+    /// dictionary's unused <c>RCPVERS</c> reads it as an <c>A[n]</c>, and nothing here depends on
+    /// that. <see cref="RecipeVersion.FromText"/> is the shortest way in.
+    /// </para>
+    /// </remarks>
+    public bool SetVersion(string recipeNamespace, string recipeId, RecipeVersion version)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+
+        if (!_recipes.ContainsKey((recipeNamespace, recipeId)))
+        {
+            return false;
+        }
+
+        _versions[(recipeNamespace, recipeId)] = version;
+        return true;
+    }
+
+    /// <summary>Gets a recipe's version, or <see langword="null"/> when nobody has set one.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <returns>It, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// S15F36 reports the selected recipe's version and S15F4 every recipe's, so unlike the owner
+    /// this one is readable from the wire as well - this is the direct way for a test or a
+    /// simulator.
+    /// </remarks>
+    public RecipeVersion? Version(string recipeNamespace, string recipeId)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        return _versions.TryGetValue((recipeNamespace, recipeId), out var version) ? version : null;
     }
 
     /// <summary>Sets an attribute of a namespace - the only door there is.</summary>

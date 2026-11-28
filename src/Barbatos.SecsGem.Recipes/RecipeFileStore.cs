@@ -101,6 +101,17 @@ public sealed class RecipeFileStore : IRecipeStore
     /// </remarks>
     public const string OwnersFile = "owners";
 
+    /// <summary>The file the recipe versions are kept in.</summary>
+    /// <remarks>
+    /// <strong>Written down where a namespace attribute is not</strong>, and the line between them
+    /// is whether an application could put it back. A namespace attribute is configuration: the
+    /// same every start, so it comes from wherever the rest of the configuration does. A version
+    /// tracks a <em>body a host sent</em> - it moves when a recipe is downloaded again - so a
+    /// start-up cannot reconstruct it, and a store that forgot it would answer S15F4 and S15F36
+    /// with a different directory than it did a minute earlier.
+    /// </remarks>
+    public const string VersionsFile = "versions";
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly DurableRecordDirectory _records;
     private readonly ConcurrentDictionary<string, bool> _namespaces = new(StringComparer.Ordinal);
@@ -118,6 +129,10 @@ public sealed class RecipeFileStore : IRecipeStore
 
     // The owner a host set at S15F49, encoded, for the reason the attributes are encoded.
     private readonly ConcurrentDictionary<(string Namespace, string Id), byte[]> _owners = new();
+
+    // And the version an application set - RCPVER, which S15F4 and S15F36 carry and no row in the
+    // reference sets. Encoded too, so what comes back is the item that was given.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), byte[]> _versions = new();
 
     // And the attributes of a NAMESPACE, which are NOT written down. No row in the reference sets
     // one, so this is not what a host told the machine: it is the application's own wiring,
@@ -231,6 +246,16 @@ public sealed class RecipeFileStore : IRecipeStore
             if (entry.Length == 3 && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
             {
                 _owners[(Text(entry[0]), Text(entry[1]))] = entry[2];
+            }
+        }
+
+        // Same rule as the owners: a version naming a recipe that is no longer on the disk is
+        // dropped, because the judgement belongs in the reading.
+        foreach (var entry in _records.ReadEntries(VersionsFile).Chunk(3))
+        {
+            if (entry.Length == 3 && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
+            {
+                _versions[(Text(entry[0]), Text(entry[1]))] = entry[2];
             }
         }
 
@@ -390,6 +415,7 @@ public sealed class RecipeFileStore : IRecipeStore
             entries.Add(new RecipeDirectoryEntry
             {
                 Id = key.Id,
+                Version = VersionOf(key.Namespace, key.Id),
                 Length = entry.Length,
                 Attributes = AttributesOf(key.Namespace, key.Id),
             });
@@ -652,7 +678,7 @@ public sealed class RecipeFileStore : IRecipeStore
 
             if (MoveAttributes(recipeNamespace, recipeId, null, null))
             {
-                await WriteOwnersAsync(cancellationToken).ConfigureAwait(false);
+                await WriteMovedAsync(cancellationToken).ConfigureAwait(false);
             }
 
             // A recipe that was selected and is now gone leaves nothing selected, where a rename
@@ -769,7 +795,7 @@ public sealed class RecipeFileStore : IRecipeStore
 
             if (moved)
             {
-                await WriteOwnersAsync(cancellationToken).ConfigureAwait(false);
+                await WriteMovedAsync(cancellationToken).ConfigureAwait(false);
             }
 
             // The whole entry moves: a rename does not touch the body, so the length it recorded is
@@ -833,7 +859,7 @@ public sealed class RecipeFileStore : IRecipeStore
 
             if (copied)
             {
-                await WriteOwnersAsync(cancellationToken).ConfigureAwait(false);
+                await WriteMovedAsync(cancellationToken).ConfigureAwait(false);
             }
 
             _next = copy + 1;
@@ -943,11 +969,14 @@ public sealed class RecipeFileStore : IRecipeStore
         cancellationToken.ThrowIfCancellationRequested();
 
         // Per namespace, because S15F35 carries one RCPSPEC and asks about it.
-        return ValueTask.FromResult(
-            _selected is { } selected
-                && string.Equals(selected.Namespace, recipeNamespace, StringComparison.Ordinal)
-                    ? ((string, RecipeVersion?)?)(selected.Id, null)
-                    : null);
+        if (_selected is not { } selected
+            || !string.Equals(selected.Namespace, recipeNamespace, StringComparison.Ordinal))
+        {
+            return ValueTask.FromResult<(string, RecipeVersion?)?>(null);
+        }
+
+        return ValueTask.FromResult<(string, RecipeVersion?)?>(
+            (selected.Id, VersionOf(selected.Namespace, selected.Id)));
     }
 
     // ---------------------------------------------------------------- the files
@@ -1012,6 +1041,29 @@ public sealed class RecipeFileStore : IRecipeStore
         }
 
         return _records.WriteEntriesAsync(OwnersFile, flat, cancellationToken);
+    }
+
+    // Both side files at once, because the movers below carry an owner AND a version behind one
+    // answer: a caller that wrote whichever one it happened to remember would leave the other
+    // claiming a name that is gone. Two tiny files, written on the paths that move a recipe.
+    private async ValueTask WriteMovedAsync(CancellationToken cancellationToken)
+    {
+        await WriteOwnersAsync(cancellationToken).ConfigureAwait(false);
+        await WriteVersionsAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private ValueTask WriteVersionsAsync(CancellationToken cancellationToken)
+    {
+        List<ReadOnlyMemory<byte>> flat = [];
+
+        foreach (var ((space, id), version) in _versions.OrderBy(pair => pair.Key.Id, StringComparer.Ordinal))
+        {
+            flat.Add(DurableRecordDirectory.Bytes(space));
+            flat.Add(DurableRecordDirectory.Bytes(id));
+            flat.Add(version);
+        }
+
+        return _records.WriteEntriesAsync(VersionsFile, flat, cancellationToken);
     }
 
     /// <summary>Writes one recipe's record: the namespace and the identifier, then the body.</summary>
@@ -1144,6 +1196,115 @@ public sealed class RecipeFileStore : IRecipeStore
         return _owners.TryGetValue((recipeNamespace, recipeId), out var owner) ? SecsItem.Decode(owner) : null;
     }
 
+    /// <summary>Sets a recipe's version - the only door there is, and a durable one.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <param name="version">The version - <c>RCPVER</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the recipe was there to carry it.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="IOException">The write failed.</exception>
+    /// <remarks>
+    /// <para>
+    /// S15F4 and S15F36 both carry <c>RCPVER</c> and no row in the reference sets one, so this is
+    /// the half of the capability the standard leaves to the machine - <c>ItemStore.Add</c>'s
+    /// position in stream 21.
+    /// </para>
+    /// <para>
+    /// <strong>Written to the disk, unlike a namespace attribute</strong>, because a version tracks
+    /// a body a host sent rather than describing this machine: an application cannot put it back at
+    /// start-up the way it puts its configuration back. See <see cref="VersionsFile"/>.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<bool> SetVersionAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (!_recipes.ContainsKey((recipeNamespace, recipeId)))
+            {
+                return false;
+            }
+
+            var previous = _versions.TryGetValue((recipeNamespace, recipeId), out var held) ? held : null;
+
+            _versions[(recipeNamespace, recipeId)] = version.Encoded.ToArray();
+
+            try
+            {
+                await WriteVersionsAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (RollbackVersion(recipeNamespace, recipeId, previous))
+            {
+                throw;
+            }
+
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Gets a recipe's version, or <see langword="null"/> when nobody has set one.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <returns>It, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    public RecipeVersion? Version(string recipeNamespace, string recipeId)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        return VersionOf(recipeNamespace, recipeId);
+    }
+
+    // Rebuilt from the bytes that were written down, which is what makes a restored version the
+    // same version: RCPVER is carried untouched on the wire, so it is carried untouched to the
+    // disk.
+    //
+    // Through the ITEM rather than through FromEncoded, which takes the format and the count as
+    // optional and keeps neither in this store's file. A version rebuilt without them is the same
+    // bytes and the same wire, so no host could tell - but RecipeVersion.Format, Count and
+    // ToString all answer "unknown", and ToString is what an operator reads in a log. Decoding is
+    // what a version is small enough for; the lock token next door keeps FromEncoded because
+    // nothing ever prints a lock.
+    private RecipeVersion? VersionOf(string recipeNamespace, string recipeId)
+    {
+        if (!_versions.TryGetValue((recipeNamespace, recipeId), out var version))
+        {
+            return null;
+        }
+
+        using var item = SecsItem.Decode(version);
+
+        return RecipeVersion.From(item);
+    }
+
+    // Puts a version back when the write failed, as RollbackOwner does for an owner.
+    private bool RollbackVersion(string recipeNamespace, string recipeId, byte[]? previous)
+    {
+        if (previous is null)
+        {
+            _versions.TryRemove((recipeNamespace, recipeId), out _);
+        }
+        else
+        {
+            _versions[(recipeNamespace, recipeId)] = previous;
+        }
+
+        return false;
+    }
+
     /// <summary>Sets an attribute of a namespace - the only door there is, and not a durable one.</summary>
     /// <param name="recipeNamespace">Which namespace. Created if it is not there, and the list is not written.</param>
     /// <param name="attributeName">Which attribute - <c>RCPATTRNAME</c>.</param>
@@ -1262,10 +1423,11 @@ public sealed class RecipeFileStore : IRecipeStore
         return false;
     }
 
-    // Both movers return whether the OWNER moved, and the caller writes the owners file when it
-    // did. The attributes need no such answer because they are inside the record the caller is
-    // about to rewrite; an owner is in a side file, so the two have to be kept in step by hand -
-    // the one cost of keeping the record's field count even.
+    // Both movers return whether anything in a SIDE FILE moved - the owner, the version, or
+    // both - and the caller then writes both files through WriteMovedAsync. The attributes need no
+    // such answer because they are inside the record the caller is about to rewrite; an owner and
+    // a version are not, so they have to be kept in step by hand - the one cost of keeping the
+    // record's field count even.
     private bool MoveAttributes(string fromSpace, string fromId, string? toSpace, string? toId)
     {
         foreach (var key in _attributes.Keys)
@@ -1283,17 +1445,29 @@ public sealed class RecipeFileStore : IRecipeStore
             }
         }
 
-        if (!_owners.TryRemove((fromSpace, fromId), out var owner))
+        var moved = false;
+
+        if (_owners.TryRemove((fromSpace, fromId), out var owner))
         {
-            return false;
+            moved = true;
+
+            if (toSpace is not null && toId is not null)
+            {
+                _owners[(toSpace, toId)] = owner;
+            }
         }
 
-        if (toSpace is not null && toId is not null)
+        if (_versions.TryRemove((fromSpace, fromId), out var version))
         {
-            _owners[(toSpace, toId)] = owner;
+            moved = true;
+
+            if (toSpace is not null && toId is not null)
+            {
+                _versions[(toSpace, toId)] = version;
+            }
         }
 
-        return true;
+        return moved;
     }
 
     private bool CopyAttributes(string fromSpace, string fromId, string toSpace, string toId)
@@ -1308,14 +1482,21 @@ public sealed class RecipeFileStore : IRecipeStore
             }
         }
 
-        if (!_owners.TryGetValue((fromSpace, fromId), out var owner))
+        var copied = false;
+
+        if (_owners.TryGetValue((fromSpace, fromId), out var owner))
         {
-            return false;
+            _owners[(toSpace, toId)] = owner;
+            copied = true;
         }
 
-        _owners[(toSpace, toId)] = owner;
+        if (_versions.TryGetValue((fromSpace, fromId), out var version))
+        {
+            _versions[(toSpace, toId)] = version;
+            copied = true;
+        }
 
-        return true;
+        return copied;
     }
 
     /// <summary>Reads one recipe's record.</summary>

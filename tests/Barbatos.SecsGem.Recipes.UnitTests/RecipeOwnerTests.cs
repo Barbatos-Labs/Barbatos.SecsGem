@@ -347,6 +347,82 @@ public sealed class RecipeOwnerTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task A_version_an_application_set_is_what_two_served_rows_report()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.Add("PROD", "ETCH-7", Body);
+        pair.Store.Add("PROD", "CLEAN-1", Body);
+
+        // The door no row in the reference gives. S15F4 and S15F36 both carry RCPVER and NOTHING
+        // SETS ONE - the two rows that do are S19F7 and S20F11, each refused because stream 15's
+        // download does the job, and stream 15's download carries no version. So until this
+        // existed, every directory and every current-recipe reply this package sent carried a
+        // zero-length version whatever the store held.
+        Assert.True(pair.Store.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2")));
+        Assert.False(pair.Store.SetVersion("PROD", "NOT-THERE", RecipeVersion.FromText("1.0.0")));
+
+        await pair.OpenAsync();
+
+        var directory = await pair.Host.RequestDirectoryAsync("PROD", RecipePair.Token);
+
+        // One of the two has a version and the other has none, which is a difference a host can
+        // see: S15F4 sends a zero-length item for a recipe nobody versioned.
+        Assert.Equal<string?[]>(
+            [null, "1.4.2"],
+            [.. directory.OrderBy(entry => entry.Id, StringComparer.Ordinal).Select(entry => entry.Version?.ToString())]);
+
+        Assert.Equal(RecipeAcknowledgement.Accepted, await pair.Host.SelectAsync("PROD", "ETCH-7", RecipePair.Token));
+
+        var current = await pair.Host.RequestCurrentRecipeAsync("PROD", RecipePair.Token);
+
+        Assert.Equal("ETCH-7", current?.RecipeId);
+        Assert.Equal("1.4.2", current?.Version?.ToString());
+
+        // And it goes out as the ITEM it was given, which is why RecipeVersion takes one: RCPVER
+        // is undefined, the dictionary's unused RCPVERS reads it as text, and nothing here depends
+        // on that.
+        using var asItem = SecsItem.U4(142u);
+
+        Assert.True(pair.Store.SetVersion("PROD", "CLEAN-1", RecipeVersion.From(asItem)));
+
+        var again = await pair.Host.RequestDirectoryAsync("PROD", RecipePair.Token);
+        var versioned = again.Single(entry => entry.Id == "CLEAN-1").Version;
+
+        Assert.Equal(SecsFormat.U4, versioned!.Format);
+        Assert.Equal(142u, versioned.Decode()!.GetSpan<uint>()[0]);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_version_follows_its_recipe_through_a_rename_a_copy_and_a_delete()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.AddNamespace("DEV");
+        pair.Store.Add("PROD", "ETCH-7", Body);
+        pair.Store.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"));
+
+        await pair.OpenAsync();
+
+        await pair.Host.RenameAsync("PROD", "ETCH-7", "ETCH-8", RecipePair.Token);
+
+        Assert.Null(pair.Store.Version("PROD", "ETCH-7"));
+        Assert.Equal("1.4.2", pair.Store.Version("PROD", "ETCH-8")!.ToString());
+
+        // A copy keeps it, because a copy of version 1.4.2 is version 1.4.2 of something else -
+        // the store's own choice, since S15F21 says nothing about versions and has one refusal
+        // code to say anything with.
+        await pair.Host.CopyAsync("PROD", "ETCH-8", "DEV", "ETCH-8", RecipePair.Token);
+
+        Assert.Equal("1.4.2", pair.Store.Version("DEV", "ETCH-8")!.ToString());
+
+        await pair.Host.DeleteAsync("PROD", "ETCH-8", RecipePair.Token);
+
+        Assert.Null(pair.Store.Version("PROD", "ETCH-8"));
+        Assert.Equal("1.4.2", pair.Store.Version("DEV", "ETCH-8")!.ToString());
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task A_store_that_implements_neither_row_refuses_one_and_empties_the_other()
     {
         await using var pair = RecipePair.Start(store: new BareStore());

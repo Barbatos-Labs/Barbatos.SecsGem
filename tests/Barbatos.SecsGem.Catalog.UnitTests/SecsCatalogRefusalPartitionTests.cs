@@ -52,11 +52,12 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </para>
 /// <para>
 /// Three measures replaced them and the working agreement had already stated all three.
-/// <strong>A firmer row does the job</strong> decides twenty-two and is now the largest measure
-/// here - seven of stream 19's ten pairs and thirteen of stream 20's seventeen, which are stream
+/// <strong>A firmer row does the job</strong> decides twenty and is still the largest measure
+/// here - seven of stream 19's ten pairs and eleven of stream 20's seventeen, which are stream
 /// 15's rows under other numbers, plus S17F9 and
-/// S17F13 which are S2F23's; <strong>the addition is unobservable</strong> decides S20F15,
-/// whose single transaction buys atomicity that <c>RMACK</c>'s one refusal code cannot report; and
+/// S17F13 which are S2F23's; <strong>the addition is unobservable</strong> decides three, S20F15's
+/// atomicity and the two version-named requests, each of them something <c>RMACK</c>'s one refusal
+/// code cannot report; and
 /// <strong>the standard is contradicted</strong> decides stream 17's control-job four, which build
 /// a control job from a <c>PJID</c> where E94 builds one from its material.
 /// </para>
@@ -114,6 +115,32 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// S15F47, whose third column is a value with <strong>no name beside it</strong> where both served
 /// attribute replies carry the pair - a value only the machine understands is exactly what it is
 /// about.
+/// </para>
+/// <para>
+/// <strong>And the sixth measure read row by row had never been checked against an item at
+/// all.</strong> "A firmer row does the job" held twenty-two - the largest count after producer
+/// and reader shrank - and holds twenty. Of the twenty-two, exactly <strong>three</strong> are item
+/// for item the row they cite, and three more differ only by a name the dictionary spells twice. So
+/// the measure cannot mean "the same body", and it never did: it means the <em>capability</em> is
+/// served under the better-documented of two numbers, which is the tie-break E39's half of stream 2
+/// wins over stream 18's re-addressed rows. Everything else each row adds has to be read on its
+/// own, and that is where two were wrong. S20F9 and S20F13 are stream 15's download and upload
+/// requests with an <c>RCPVER</c> added, and a version is readable - carried untouched at S15F36
+/// and in every entry of S15F4 - so S15F5 and S15F9 do not do their job, they do less. What is
+/// true of them is that naming a version buys nothing a host can see: neither reply echoes it and
+/// <c>RMACK</c> has one refusal code, so both are filed under the unobservable addition.
+/// </para>
+/// <para>
+/// <strong>The same reading found the one citation that was wrong in kind.</strong> S20F31 was
+/// refused against S6F11 because an event report with any reports can carry a recipe change -
+/// which is true of S6F11 and of every report row in the reference, so it proves too much: by it
+/// S7F29, a process program change notify, would be refused too, and <c>Barbatos.SecsGem.Gem</c>
+/// serves that row. What discriminates is the <strong>key</strong>. Every row in the reference that
+/// names <c>CEID</c> is an event-model row - eighteen of them, from stream 1's namelist to stream
+/// 18's subsystem report - and that model is GEM's here, where S2F37 enables an event and S6F11
+/// reports one. S7F29 and S7F39 carry no <c>CEID</c> at all, just a <c>PPID</c>, which is why a
+/// plain notify is served as its own row and an event report is not. S20F29 now cites S2F37, the
+/// enable it duplicates, rather than S6F29, which is stream 6's own re-addressing of it.
 /// </para>
 /// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
@@ -263,9 +290,7 @@ public class SecsCatalogRefusalPartitionTests
         // job, the better-documented source wins. Decides is the row that already does it.
         new(17, 9, Reason.FirmerRow, "S2F23"),
         new(17, 13, Reason.FirmerRow, "S2F23"),
-        new(20, 9, Reason.FirmerRow, "S15F5"),
         new(20, 11, Reason.FirmerRow, "S15F7"),
-        new(20, 13, Reason.FirmerRow, "S15F9"),
         new(20, 17, Reason.FirmerRow, "S15F13"),
         new(20, 23, Reason.FirmerRow, "S15F25"),
         new(20, 33, Reason.FirmerRow, "S15F15"),
@@ -313,18 +338,41 @@ public class SecsCatalogRefusalPartitionTests
         new(20, 5, Reason.FirmerRow, "S15F27"),
         new(20, 7, Reason.FirmerRow, "S15F29"),
 
-        // And the two that cite rows this repository served in the very chapter that moved them.
-        // S20F29 is a notification enable keyed by a CEID, which is S6F29's two items with the
-        // order swapped; S20F31 is a change report keyed by a CEID, which is an event report, and
-        // S6F11 carries any event with any reports. Both were filed on an undefined name -
-        // NOTIFYENABLE and CHANGETYPE - and both names turned out to be readable: the first off
-        // S2F37's and S6F29's defined BOOLEAN, the second off RMCHGTYPE, the RM family's own
-        // change type, a defined U1 with four code values that names no row.
-        new(20, 29, Reason.FirmerRow, "S6F29"),
+        // And the two event-model rows, whose reason had to be restated twice. Both were first
+        // filed on an undefined name - NOTIFYENABLE and CHANGETYPE - and both names are readable:
+        // the first off S2F37's and S6F29's defined BOOLEAN, the second off RMCHGTYPE, the RM
+        // family's own change type, a defined U1 with three named codes that no row carries. Then
+        // they were filed against the rows that do their job, and S20F31's citation was wrong in
+        // KIND: S6F11 carries any event with any report, so citing a generic carrier proves too
+        // much - by it S7F29, a process program change notify, would be refused too, and
+        // Barbatos.SecsGem.Gem serves that row at the host end.
+        //
+        // What discriminates is the KEY. Every row in the reference that names CEID is an
+        // event-model row - stream 1's namelist, stream 2's link and enable, stream 6's eight
+        // reports, stream 17's collection plan, stream 18's subsystem report, and these two - and
+        // that model is GEM's here: S2F37 enables an event and S6F11 reports one, both served.
+        // S7F29 and S7F39 carry no CEID at all, just a PPID, which is why a plain notify is served
+        // as its own row and an event report is not.
+        new(20, 29, Reason.FirmerRow, "S2F37"),
         new(20, 31, Reason.FirmerRow, "S6F11"),
 
         // ---------------------------------------------------------- the addition is unobservable
         new(20, 15, Reason.UnobservableAddition, "RMACK has one refusal code"),
+
+        // The two rows that NAME a version, moved here when the firmer-row measure was read one
+        // row at a time. S20F9 and S20F13 are stream 15's download request and upload request
+        // with an RCPVER added - and a version is readable, carried untouched at S15F36 and in
+        // every entry of S15F4, so "a firmer row does the job" was false about these two: S15F5
+        // and S15F9 carry no version and cannot ask for one.
+        //
+        // What is true is that naming it buys nothing a host can see. S20F10 is RMACK alone and
+        // S20F14 is RMACK and the body: neither echoes the version, and RMACK has one refusal
+        // code - so a host told Rejected cannot learn whether the version it named was the wrong
+        // one, and a host told Accepted cannot learn which version it is getting. S20F11 is the
+        // other half and stays where it was: it SETS a version, which is observable, and loses on
+        // the tie-break instead.
+        new(20, 9, Reason.UnobservableAddition, "S20F10 does not echo RCPVER"),
+        new(20, 13, Reason.UnobservableAddition, "S20F14 does not echo RCPVER"),
 
         // ---------------------------------------------------------- the standard is contradicted
         //
@@ -472,8 +520,8 @@ public class SecsCatalogRefusalPartitionTests
             (Reason.FieldTheRowTurnsOn, 12),
             (Reason.ProducerAndReader, 12),
             (Reason.NameAlone, 1),
-            (Reason.FirmerRow, 22),
-            (Reason.UnobservableAddition, 1),
+            (Reason.FirmerRow, 20),
+            (Reason.UnobservableAddition, 3),
             (Reason.StandardContradicted, 4),
             (Reason.AddressingMissing, 1),
         })
@@ -884,7 +932,158 @@ public class SecsCatalogRefusalPartitionTests
         // Twelve, measured rather than asserted - and the largest measure is the firmer row now,
         // which is where the next chapter should look.
         Assert.Equal(12, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
-        Assert.Equal(22, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+        Assert.Equal(20, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+    }
+
+    [Fact]
+    public void A_firmer_row_is_about_the_capability_because_only_three_of_them_share_a_body()
+    {
+        // The sixth measure read row by row, and the first whose rows were never checked against
+        // an item at all. "A firmer row does the job" held twenty-two and holds twenty, and what
+        // the reading changed is mostly what the measure SAYS: of the twenty-two, exactly THREE
+        // are item for item the row they cite.
+        var identical = new[]
+        {
+            ("S20F17", "S15F13"),
+            ("S20F33", "S15F15"),
+            ("S20F7", "S15F29"),
+        };
+
+        foreach (var (refused, firmer) in identical)
+        {
+            Assert.Equal<string[]>([.. Items(firmer)], [.. Items(refused)]);
+            Assert.Equal<string[]>([.. Reply(firmer)], [.. Reply(refused)]);
+        }
+
+        // So the measure cannot mean "the same body", and it never did: it means the CAPABILITY is
+        // served under the better-documented of two numbers - the tie-break E39's half of stream 2
+        // wins over stream 18's re-addressed rows. Five more differ by a name the dictionary
+        // spells twice and by nothing else, which is the same thing one layer down.
+        foreach (var (refused, firmer, theirs, ours) in new (string Refused, string Firmer, string Theirs, string Ours)[]
+        {
+            ("S19F1", "S15F1", "RCPNS", "RCPSPEC"),
+            ("S19F11", "S15F13", "RCPNS", "RCPSPEC"),
+            ("S20F23", "S15F25", "LOCKID", "RCPLOCKID"),
+        })
+        {
+            Assert.Equal<string[]>(
+                [.. Items(firmer).Select(name => name == ours ? theirs : name)],
+                [.. Items(refused)]);
+
+            Assert.Equal<string[]>(
+                [.. Reply(firmer).Select(name => name == ours ? theirs : name)],
+                [.. Reply(refused)]);
+        }
+
+        // And the rest add something, which is why each had to be read on its own. The additions
+        // that a host cannot read leave the measure standing - S20F3's RCPLOCK is the field S20F25
+        // is refused for, and S20F5's RMACK says only what S15F28 already says with a zero-length
+        // value.
+        Assert.Equal<string[]>(["RCPID", "RCPVER", "LENGTH", "RCPLOCK", "RCPATTRNAME", "RCPATTRVAL"], [.. Reply("S20F3")]);
+        Assert.Equal<string[]>(["RCPID", "RCPVER", "LENGTH", "RCPATTRNAME", "RCPATTRVAL"], [.. Reply("S15F4")]);
+        Assert.Contains(Refused, refusal => refusal is { Stream: 20, Function: 25, Reason: Reason.FieldTheRowTurnsOn });
+
+        // The additions a host CAN read are where the measure was wrong, and there were two: a
+        // version named on a request. It is readable - carried untouched at S15F36 and in every
+        // entry of S15F4 - so S15F5 and S15F9 do not do those rows' job, they do less. Both are
+        // filed under the unobservable addition now, because neither reply echoes it.
+        Assert.Equal<string[]>(["RCPSPEC", "RCPID", "RCPVER", "LENGTH"], [.. Items("S20F9")]);
+        Assert.Equal<string[]>(["RMACK"], [.. Reply("S20F9")]);
+        Assert.Equal<string[]>(["RMACK", "PPBODY"], [.. Reply("S20F13")]);
+        Assert.Contains("RCPVER", Items("S15F36"));
+
+        foreach (var function in (byte[])[9, 13])
+        {
+            Assert.Contains(
+                Refused,
+                refusal => refusal.Stream == 20
+                    && refusal.Function == function
+                    && refusal.Reason == Reason.UnobservableAddition);
+        }
+
+        // S20F11 is the other half and keeps the measure: it SETS a version, which a served
+        // directory reports, so the addition is observable - and it loses on the tie-break, one
+        // capability under three stream numbers. Which is also why nothing else in the reference
+        // sets a recipe version: S19F7 is the only other row that does.
+        Assert.Equal<string[]>(["RCPSPEC", "RCPID", "RCPVER", "PPBODY"], [.. Items("S20F11")]);
+        Assert.Contains(Refused, refusal => refusal is { Stream: 20, Function: 11, Reason: Reason.FirmerRow });
+
+        var versioned = SecsCatalog.Messages
+            .Where(message => message.DataItems.Contains("RCPVER", StringComparer.Ordinal)
+                || message.DataItems.Contains("RCPREV", StringComparer.Ordinal))
+            .ToArray();
+
+        // Eight rows across the two refused streams carry a version under one spelling or the
+        // other, and stream 15 carries it in two - S15F4 and S15F36, both served and both
+        // reporting.
+        Assert.Equal<string[]>(
+            ["S15F4", "S15F36", "S15F45", "S15F48", "S19F4", "S19F6", "S19F7", "S19F20",
+             "S20F4", "S20F9", "S20F11", "S20F13"],
+            [.. versioned.Select(message => $"S{message.Stream}F{message.Function}")]);
+
+        // And exactly TWO of all of them SET one: a primary that carries a version beside a body.
+        // Neither is served, so until a store was given its own door, every RCPVER this repository
+        // ever sent was a zero-length item - which is what reading this measure turned up.
+        Assert.Equal<string[]>(
+            ["S19F7", "S20F11"],
+            [..
+                versioned
+                    .Where(message => message.IsPrimary
+                        && message.DataItems.Contains("PPBODY", StringComparer.Ordinal))
+                    .Select(message => $"S{message.Stream}F{message.Function}"),
+            ]);
+
+        Assert.Equal(20, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+        Assert.Equal(3, Refused.Count(refusal => refusal.Reason == Reason.UnobservableAddition));
+    }
+
+    [Fact]
+    public void A_row_keyed_on_a_CEID_is_an_event_report_and_the_event_model_is_GEMs()
+    {
+        // The citation that was wrong in KIND, and the discriminator that replaces it. S20F31 was
+        // refused against S6F11 on the ground that an event report with any reports can carry a
+        // recipe change - which is true of S6F11 and true of every report row in the reference, so
+        // it proves too much. S7F29 is a process program change notify and Barbatos.SecsGem.Gem
+        // serves it at the host end; by the generic-carrier reading it would be refused too.
+        Assert.Equal<string[]>(["PPID"], [.. Items("S7F29")]);
+        Assert.Equal<string[]>(["PPID"], [.. Items("S7F39")]);
+        Assert.Contains(((byte)7, (byte)29), GemHost.HandledMessages);
+
+        // What discriminates is the key: neither of those carries a CEID, and EVERY row in the
+        // reference that names one is an event-model row.
+        Assert.DoesNotContain("CEID", Items("S7F29"));
+        Assert.DoesNotContain("CEID", Items("S7F39"));
+
+        var keyed = SecsCatalog.Messages
+            .Where(message => message.DataItems.Contains("CEID", StringComparer.Ordinal))
+            .Select(message => $"S{message.Stream}F{message.Function}")
+            .ToArray();
+
+        Assert.Equal<string[]>(
+            ["S1F23", "S1F24", "S2F35", "S2F37", "S6F3", "S6F11", "S6F13", "S6F15", "S6F16",
+             "S6F21", "S6F25", "S6F27", "S6F28", "S6F29", "S17F8", "S18F11", "S20F29", "S20F31"],
+            keyed);
+
+        // And that model is GEM's here - the enable and the report both served - so a recipe
+        // change report in Barbatos.SecsGem.Recipes would need a second event model beside it, in
+        // a package that deliberately does not depend on GEM.
+        foreach (var declared in new (byte Stream, byte Function)[] { (2, 37), (6, 15), (6, 27) })
+        {
+            Assert.Contains(declared, GemEquipment.HandledMessages);
+        }
+
+        Assert.Contains(((byte)6, (byte)11), GemHost.HandledMessages);
+
+        Assert.Equal<Reason[]>(
+            [Reason.FirmerRow, Reason.FirmerRow],
+            [..
+                Refused
+                    .Where(refusal => refusal.Stream == 20 && refusal.Function is 29 or 31)
+                    .OrderBy(refusal => refusal.Function)
+                    .Select(refusal => refusal.Reason),
+            ]);
+
+        Assert.Equal("S2F37", Refused.Single(r => r is { Stream: 20, Function: 29 }).Decides);
     }
 
     [Fact]
@@ -984,16 +1183,15 @@ public class SecsCatalogRefusalPartitionTests
             Assert.DoesNotContain(Refused, other => other.Stream == stream && other.Function == function);
         }
 
-        // Five of the eight are the firmer row's body plus zero or more items, which is the
-        // strongest form the relation takes: S20F9, S20F11 and S20F13 add RCPVER to stream 15's
-        // download and upload, and S20F17 and S20F33 are item for item the delete and the
-        // namespace create.
+        // The strongest form the relation takes: the firmer row's body plus zero or more items.
+        // S20F11 adds RCPVER to stream 15's download send, and S20F17 and S20F33 are item for item
+        // the delete and the namespace create. S20F9 and S20F13 used to be in this list and are
+        // now filed under the unobservable addition, because a version their reply never echoes is
+        // an addition a host cannot see.
         foreach (var (refused, firmer) in new (string Refused, string Firmer)[]
         {
             ("S17F9", "S2F23"),
-            ("S20F9", "S15F5"),
             ("S20F11", "S15F7"),
-            ("S20F13", "S15F9"),
             ("S20F17", "S15F13"),
             ("S20F33", "S15F15"),
         })
@@ -1123,6 +1321,14 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     private static IReadOnlyList<string> Items(string designator) => Row(designator).DataItems;
+
+    /// <summary>The items of a primary's REPLY, which is where half of these additions sit.</summary>
+    private static IReadOnlyList<string> Reply(string designator)
+    {
+        var row = Row(designator);
+
+        return row.IsPrimary ? Items($"S{row.Stream}F{row.Function + 1}") : row.DataItems;
+    }
 
     private static string NameOf(string designator) => Row(designator).Name;
 

@@ -163,8 +163,8 @@ every refused primary appears exactly once, under the one measure that decides i
 | the field the row turns on is undefined | 12 |
 | some code at the far end must act on the value, and nothing says what it means | 12 |
 | the name's object appears nowhere else, and the reply is only an acknowledgement | 1 |
-| a row this repository already serves does the same job, from a firmer source | 22 |
-| every field reads and the job is new, but what it adds cannot be seen on the wire | 1 |
+| a row this repository already serves does the same job, from a firmer source | 20 |
+| every field reads and the job is new, but what it adds cannot be seen on the wire | 3 |
 | the row describes a transaction the standard it names does not have | 4 |
 | one undefined name addresses the capability, and nothing anywhere reads it | 1 |
 

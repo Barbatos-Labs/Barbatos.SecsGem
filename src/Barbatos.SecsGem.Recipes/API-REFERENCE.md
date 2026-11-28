@@ -129,6 +129,8 @@ default implementations that refuse, so a store written against the nine still c
 | `int LockedCount { get; }` | How many recipes are locked. Observable for the reason `GrantedCount` is: a lock is state kept between two transactions, and S15F24 and S15F26 each carry one code, so a test reading only the wire could not tell a lock that was taken from one that was refused. |
 | `bool IsLocked(string recipeNamespace, string recipeId)` | Whether it is. Says nothing about **which** lock, deliberately: handing the token to whoever asks would make it worthless, and S15F23 has no way to ask for a lock somebody else holds. |
 | `SecsItem? Owner(string recipeNamespace, string recipeId)` | What a host set at S15F49, or `null`. **The read-back the stream does not have**: `RCPOWNER` is named by exactly one row in the reference, so nothing asks who owns a recipe. The item is the store's; copy it before keeping it past the next set. |
+| `bool SetVersion(string recipeNamespace, string recipeId, RecipeVersion version)` | Sets what S15F4 and S15F36 report; `false` when the recipe is not there. **The only door there is**: both rows carry `RCPVER` and no row in the reference sets one - the two that do, S19F7 and S20F11, belong to the other Recipe Management streams. Until this existed every `RCPVER` this package sent was a zero-length item. |
+| `RecipeVersion? Version(string recipeNamespace, string recipeId)` | It, or `null`. Readable from the wire as well, at S15F4 and S15F36, which is the difference from `Owner`. |
 | `void SetNamespaceAttribute(string recipeNamespace, string attributeName, SecsItem value)` | Sets what S15F51 reads, **creating the namespace** if it is not there. Not a convenience like `SetAttribute`: no row sets a namespace attribute, so without this a store could answer only with nothing. |
 | `bool SetAttribute(string recipeNamespace, string recipeId, string attributeName, SecsItem value)` | Sets a recipe's attribute without a transaction; `false` when the recipe is not there. A convenience, since S15F29 exists. |
 
@@ -163,8 +165,10 @@ and the rules.
 | `const string RecordExtension` | `.recipe` - what a finished record carries. |
 | `const string PartialExtension` | `.writing` - appended to any file while it is being written. |
 | `SecsItem? Owner(string recipeNamespace, string recipeId)` | What a host set at S15F49, **decoded fresh** out of what was written down, so two callers never share one item - `GetAttributeAsync`'s rule, and the one difference from the in-memory store. |
+| `ValueTask<bool> SetVersionAsync(string recipeNamespace, string recipeId, RecipeVersion version, CancellationToken = default)` | As the in-memory store's `SetVersion`, and **durable**: a version tracks a body a host sent, so a start-up cannot put it back the way it puts configuration back. Rolled back in memory if the write fails, as an attribute set is. |
+| `RecipeVersion? Version(string recipeNamespace, string recipeId)` | It, or `null`, rebuilt by **decoding** what was written down rather than through `RecipeVersion.FromEncoded` - the bytes and the wire are identical either way, but `Format`, `Count` and `ToString` answer "unknown" without the decode, and `ToString` is what an operator reads in a log. The lock token keeps `FromEncoded` because nothing prints a lock. |
 | `void SetNamespaceAttribute(string recipeNamespace, string attributeName, SecsItem value)` | As the in-memory store's, and **not durable**. A namespace attribute is set by no row in the reference, so it is not what a host told the machine: it is configuration, reaching the store the way the directory path does. This is the one place this store answers a host differently after a restart, and the README says so. |
-| `const string NamespacesFile`, `LocksFile`, `SelectedFile`, `OwnersFile` | The four small files, each rewritten whole and renamed into place. An owner naming a recipe that is no longer there is dropped on adoption, which is the locks' rule and `Restore`'s. |
+| `const string NamespacesFile`, `LocksFile`, `SelectedFile`, `OwnersFile`, `VersionsFile` | The five small files, each rewritten whole and renamed into place. An owner or a version naming a recipe that is no longer there is dropped on adoption, which is the locks' rule and `Restore`'s. A rename, a copy and a delete rewrite **both** of the last two, because the mover answers about either. |
 
 A file name is **a sequence number and nothing else**; the namespace and the identifier are inside
 the record. So no name a host chose is ever part of a path, and a rename is one atomic rewrite of
@@ -333,6 +337,10 @@ until the owner and the namespace attribute went in. In brief:
   the message, so carrying it untouched leaves the row uninterpretable. `RCPSTATE` and `RCPEXIST`
   are the whole reply; `AUTOSEL` is the flag the row turns on; `VALACK` is a verdict whose
   anagram's table belongs to S2F46, a row `Barbatos.SecsGem.Gem` serves; `CMPRESULT` has no table.
+A recipe's **version** is now set through the store rather than through a row, which is where
+reading the firmer-row measure one row at a time left it: S15F4 and S15F36 carry `RCPVER`, no row
+in the reference sets one, and the two that do - S19F7 and S20F11 - are the other streams'.
+
 - **S15F11/F12, S15F39/F40 and S15F47/F48**: a value only the machine could produce, and it would
   have to produce it for a host to act on. A checksum is a **computation** nobody specifies - and
   stream 7's three verify rows send the whole body instead, which is why all three are served;
@@ -344,7 +352,10 @@ until the owner and the namespace attribute went in. In brief:
   by exactly one row in the whole reference, and a namespace attribute's value comes from the
   application rather than from the machine, which is stream 21's position for an item attribute.
 - **Stream 19 and stream 20**, which are the same capability under other numbers. Seven of stream
-  19's ten pairs and thirteen of stream 20's seventeen are rows this package already answers.
+  19's ten pairs and eleven of stream 20's seventeen are rows this package already answers - and
+  the measure means the *capability*, not the body: only three of its twenty-two rows are item for
+  item the row they cite. Two more name a version their own reply never echoes, which is an
+  addition a host cannot see.
 
 And **no row here is refused for its shape**, which is a change: the directory was the last one, and
 its nesting came from S7F36 the way every body in this library comes from a served sibling.
