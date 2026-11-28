@@ -24,7 +24,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// <c>RMACK</c> is defined, with 0 accepted, 1 rejected and 2 to 63 reserved. After three chapters
 /// of acknowledgements with no table, this one needs no inference; what it still cannot do is say
 /// <em>why</em> a recipe was rejected, because there is one refusal code and the rows that would
-/// have carried a reason are among the eight left out.
+/// have carried a reason are among the six left out.
 /// </para>
 /// </remarks>
 public sealed class RecipeHost
@@ -669,6 +669,81 @@ public sealed class RecipeHost
             ?? throw new SecsException("S15F30 carried no RMACK.");
 
         return Read(code, "S15F30");
+    }
+
+    /// <summary>Asks whether a recipe is there - S15F37, answered by S15F38.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine says it has it.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// The cheap question where S15F3 is the whole directory. <c>RCPEXIST</c> is undefined and goes
+    /// out as a <c>BOOLEAN</c>, read off the fifteen the reference defines - every one of them a
+    /// yes-or-no flag, three of them the recipe family's own that no row names.
+    /// </para>
+    /// <para>
+    /// <strong>Never throws for a body it cannot read.</strong> S15F38 carries one boolean, no
+    /// acknowledgement and no zero-length convention, so there is no third answer to report:
+    /// anything this end cannot read is <see langword="false"/>, which is also what a machine
+    /// without the recipe says.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<bool> RequestExistenceAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(15, 37, replyExpected: true)
+            {
+                Name = "RecipeExistenceRequest",
+                Item = RecipeCodec.RecipeNameBody(recipeNamespace, recipeId),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return RecipeCodec.ReadExistenceReply(reply.Item);
+    }
+
+    /// <summary>Sets whether a recipe is selected automatically - S15F41, answered by S15F42.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="automatic">The flag - <c>AUTOSEL</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was set.</returns>
+    /// <exception cref="ArgumentNullException">Either identifier is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <remarks>
+    /// <c>AUTOSEL</c> is <c>RCPEXIST</c>'s case and goes out the same way. <strong>What the flag
+    /// means is the machine's own business</strong>: E5 defines the transaction and never says when
+    /// an auto-selected recipe would be selected, so a store records it and nothing in this package
+    /// acts on it - the recipe lock's position, where every consequence is the store's invention.
+    /// </remarks>
+    public async ValueTask<RecipeAcknowledgement> SetAutoSelectAsync(
+        string recipeNamespace,
+        string recipeId,
+        bool automatic,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(15, 41, replyExpected: true)
+            {
+                Name = "RecipeAutoSelectRequest",
+                Item = RecipeCodec.AutoSelectBody(recipeNamespace, recipeId, automatic),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var code = RecipeCodec.ReadCode(reply.Item)
+            ?? throw new SecsException("S15F42 carried no RMACK.");
+
+        return Read(code, "S15F42");
     }
 
     /// <summary>Records who owns a recipe - S15F49, answered by S15F50.</summary>

@@ -405,9 +405,13 @@ public class RecipeTests
         await pair.Host.SetOwnerAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), RecipePair.Token);
         await pair.Host.RequestNamespaceAttributeAsync("PROD", "DESCRIPTION", RecipePair.Token);
 
+        // And the two flags, read off the fifteen BOOLEANs the reference defines.
+        await pair.Host.RequestExistenceAsync("PROD", "ETCH-7", RecipePair.Token);
+        await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, RecipePair.Token);
+
         await pair.Host.DeleteNamespaceAsync("PROD", RecipePair.Token);
 
-        // "Every" asserted rather than claimed: nineteen methods, nineteen declared primaries,
+        // "Every" asserted rather than claimed: twenty-one methods, twenty-one declared primaries,
         // and the host half declares none of its own.
         Assert.Equal(
             [.. RecipeEquipment.HandledMessages.Order()],
@@ -415,20 +419,22 @@ public class RecipeTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_nineteen_of_the_twenty_seven_pairs()
+    public void The_equipment_declares_twenty_one_of_the_twenty_seven_pairs()
     {
-        Assert.Equal(19, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(21, RecipeEquipment.HandledMessages.Count);
 
-        // Nine whose primary and reply are made entirely of defined items and ten that each carry
-        // a name the reference never defines - and each of those ten is here for where the name
-        // sits, which is the whole of this package's reasoning. Three extend a defined name two
-        // positions earlier in the same body (the rename and the copy); two are a token this end
-        // mints and reads back (the lock and the unlock); four are values a SECS-II item carries
-        // the format of (the attribute pair, the namespace attribute and the owner); and RCPVER is
-        // a label carried untouched (the current recipe and the directory, whose nesting is
-        // S7F36's). The figures are measured in SecsCatalogStream15Tests.
+        // Nine whose primary and reply are made entirely of defined items and twelve that each
+        // carry a name the reference never defines - and each of those twelve is here for where
+        // the name sits, which is the whole of this package's reasoning. Three extend a defined
+        // name two positions earlier in the same body (the rename and the copy); two are a token
+        // this end mints and reads back (the lock and the unlock); four are values a SECS-II item
+        // carries the format of (the attribute pair, the namespace attribute and the owner);
+        // RCPVER is a label carried untouched (the current recipe and the directory, whose nesting
+        // is S7F36's); and two are FLAGS, read as BOOLEANs off the fifteen the reference defines -
+        // the existence question and the auto-select. The figures are measured in
+        // SecsCatalogStream15Tests.
         Assert.Equal<byte[]>(
-            [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 49, 51, 53],
+            [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 41, 49, 51, 53],
             [.. RecipeEquipment.HandledMessages.Select(pair => pair.Function)]);
 
         Assert.All(RecipeEquipment.HandledMessages, pair => Assert.Equal(15, pair.Stream));

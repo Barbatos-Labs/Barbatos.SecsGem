@@ -115,6 +115,75 @@ public class RecipeFileStoreTests
     }
 
     [Fact(Timeout = 20_000)]
+    public async Task An_auto_select_flag_a_host_set_comes_back_and_the_three_side_files_stay_in_step()
+    {
+        using var temporary = new TempDirectory();
+
+        var store = new RecipeFileStore(temporary.Path);
+
+        await SeedAsync(store, "PROD", "ETCH-7", Body);
+        await SeedAsync(store, "DEV", "TRY-1", Other);
+
+        // This one needs no argument about durability: a HOST sets it, at S15F41, so the rule
+        // applies as written - what a host told the machine comes back.
+        Assert.Equal(
+            RecipeAcknowledgement.Accepted,
+            await store.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, Token));
+
+        await store.SetOwnerAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), Token);
+        await store.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"), Token);
+
+        var reopened = new RecipeFileStore(temporary.Path);
+
+        Assert.True(reopened.IsAutomatic("PROD", "ETCH-7"));
+        Assert.False(reopened.IsAutomatic("DEV", "TRY-1"));
+
+        // THREE side files behind one answer from the mover now, which is why this is asserted
+        // after a restart: a rename that wrote whichever ones it happened to remember would leave
+        // the others claiming a name that is gone, and nothing before the next start would show it.
+        Assert.Equal(RecipeAcknowledgement.Accepted, await reopened.RenameAsync("PROD", "ETCH-7", "ETCH-8", Token));
+
+        var renamed = new RecipeFileStore(temporary.Path);
+
+        Assert.True(renamed.IsAutomatic("PROD", "ETCH-8"));
+        Assert.False(renamed.IsAutomatic("PROD", "ETCH-7"));
+        Assert.Equal("mes-7", renamed.Owner("PROD", "ETCH-8")!.GetString());
+        Assert.Equal("1.4.2", renamed.Version("PROD", "ETCH-8")!.ToString());
+
+        // Turning it off is written down too, where a store that only ever added entries would
+        // bring the flag back on the next open.
+        Assert.Equal(
+            RecipeAcknowledgement.Accepted,
+            await renamed.SetAutoSelectAsync("PROD", "ETCH-8", automatic: false, Token));
+
+        Assert.False(new RecipeFileStore(temporary.Path).IsAutomatic("PROD", "ETCH-8"));
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task The_existence_question_comes_out_of_the_index_and_needs_no_disk()
+    {
+        using var temporary = new TempDirectory();
+
+        var store = new RecipeFileStore(temporary.Path);
+
+        await SeedAsync(store, "PROD", "ETCH-7", Body);
+
+        Assert.True(await store.ExistsAsync("PROD", "ETCH-7", Token));
+        Assert.False(await store.ExistsAsync("PROD", "NOT-THERE", Token));
+        Assert.False(await store.ExistsAsync("NOBODY", "ETCH-7", Token));
+
+        // And after a restart, because the index is rebuilt from the records rather than from the
+        // small files: this is the one question in the package that a store with no side files at
+        // all can still answer.
+        var reopened = new RecipeFileStore(temporary.Path);
+
+        Assert.True(await reopened.ExistsAsync("PROD", "ETCH-7", Token));
+
+        Assert.Equal(RecipeAcknowledgement.Accepted, await reopened.DeleteAsync("PROD", "ETCH-7", Token));
+        Assert.False(await reopened.ExistsAsync("PROD", "ETCH-7", Token));
+    }
+
+    [Fact(Timeout = 20_000)]
     public async Task A_version_is_written_down_where_a_namespace_attribute_is_not()
     {
         using var temporary = new TempDirectory();
@@ -281,10 +350,11 @@ public class RecipeFileStoreTests
         await SeedAsync(store, "PROD", "ETCH-7", Body);
         await store.SetOwnerAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), Token);
 
-        // BOTH side files, because the rule is one rule and a control found it asserted for only
-        // one of them: adopting a version whose recipe was gone broke nothing, since nothing here
-        // looked.
+        // ALL THREE side files, because the rule is one rule and a control found it asserted for
+        // only one of them: adopting a version whose recipe was gone broke nothing, since nothing
+        // here looked.
         await store.SetVersionAsync("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"), Token);
+        await store.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, Token);
 
         // Somebody takes the recipe's record away and leaves the owners file behind, which is what
         // a half-restored backup looks like. The locks and the selection are read the same way:
@@ -299,11 +369,13 @@ public class RecipeFileStoreTests
 
         Assert.Null(reopened.Owner("PROD", "ETCH-7"));
         Assert.Null(reopened.Version("PROD", "ETCH-7"));
+        Assert.False(reopened.IsAutomatic("PROD", "ETCH-7"));
 
         // And the files are still there until something rewrites them, which is why the index is
         // what answers rather than the disk.
         Assert.True(File.Exists(Path.Combine(temporary.Path, RecipeFileStore.OwnersFile)));
         Assert.True(File.Exists(Path.Combine(temporary.Path, RecipeFileStore.VersionsFile)));
+        Assert.True(File.Exists(Path.Combine(temporary.Path, RecipeFileStore.AutoSelectFile)));
     }
 
     [Fact(Timeout = 20_000)]
@@ -1023,7 +1095,7 @@ public class RecipeFileStoreTests
                 $"S{stream}F{function} should have a handler.");
         }
 
-        Assert.Equal(19, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(21, RecipeEquipment.HandledMessages.Count);
     }
 
     private sealed class TempDirectory : IDisposable

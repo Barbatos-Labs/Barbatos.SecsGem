@@ -728,10 +728,10 @@ public sealed class RecipeWireTests
         Assert.Equal(1, reply.Item?.Count);
     }
 
-    // -------------------------------------------------------- outside the nineteen
+    // -------------------------------------------------------- outside the twenty-one
 
     [Fact(Timeout = 15_000)]
-    public async Task A_function_outside_the_nineteen_is_logged_and_left_alone()
+    public async Task A_function_outside_the_twenty_one_is_logged_and_left_alone()
     {
         // Only reachable if an application routes a function the package does not declare, since
         // the router answers S9F5 for anything undeclared - so the harness routes one. S15F11 is

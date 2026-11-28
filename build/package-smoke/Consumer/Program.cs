@@ -968,8 +968,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 19,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not nineteen");
+            RecipeEquipment.HandledMessages.Count == 21,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-one");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -1005,7 +1005,7 @@ internal static class Program
         // sitting in the same body two positions earlier. S15F49 and S15F51 are the newest two -
         // the owner and a namespace attribute - and both went in because nothing in the reference
         // has to READ the field, which is what producer and reader actually asks.
-        foreach (byte function in (byte[])[19, 21, 23, 25, 49, 51])
+        foreach (byte function in (byte[])[19, 21, 23, 25, 37, 41, 49, 51])
         {
             Assert(
                 equipmentRouter.TryGetHandler(15, function, out _),
@@ -1055,6 +1055,27 @@ internal static class Program
         Assert(
             packedDirectory?.Count == 1 && packedDirectory[0].Version?.ToString() == "1.4.2",
             "the packed directory does not report the version the store holds");
+
+        // And the two flags, which went in on the reference's own vocabulary rather than on a
+        // slot: a packaging mistake that dropped either would leave two served rows unanswerable
+        // with every ProjectReference build green.
+        Assert(
+            await packedStore.ExistsAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false),
+            "the packed store says it does not hold a recipe it holds");
+
+        Assert(
+            !await packedStore.ExistsAsync("PROD", "NOT-THERE", CancellationToken.None).ConfigureAwait(false),
+            "the packed store says it holds a recipe it does not");
+
+        Assert(
+            await packedStore
+                .SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
+            "the packed store refused an auto-select flag for a recipe it holds");
+
+        Assert(
+            packedStore.IsAutomatic("PROD", "ETCH-7"),
+            "the packed store did not keep the auto-select flag it was given");
 
         // And the recipe verify, which is the one refusal in this stream with nothing left to
         // re-read: a recipe checksum is CHECKSUM here, CKSUM in stream 19 and CHKSUM in stream 21,

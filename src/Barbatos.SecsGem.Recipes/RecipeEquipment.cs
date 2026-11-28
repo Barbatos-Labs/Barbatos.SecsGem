@@ -21,10 +21,10 @@ namespace Barbatos.SecsGem.Recipes;
 /// a machine's recipes changed.
 /// </para>
 /// <para>
-/// <strong>Nineteen of the stream's twenty-seven pairs.</strong> Nine are every pair whose primary
-/// and reply are made entirely of defined items. The other ten each carry a name the reference
-/// never defines, and each is here for <em>where</em> that name sits - which is the measurement
-/// this package is made of:
+/// <strong>Twenty-one of the stream's twenty-seven pairs.</strong> Nine are every pair whose
+/// primary and reply are made entirely of defined items. The other twelve each carry a name the
+/// reference never defines, and each is here for <em>where</em> that name sits - which is the
+/// measurement this package is made of:
 /// </para>
 /// <list type="bullet">
 /// <item><description>
@@ -44,10 +44,16 @@ namespace Barbatos.SecsGem.Recipes;
 /// <c>RCPVER</c> is a label a host prints, carried untouched - the current recipe and the
 /// directory, which also reads its nesting off S7F36.
 /// </description></item>
+/// <item><description>
+/// <c>RCPEXIST</c> and <c>AUTOSEL</c> are <strong>flags</strong>, and the reference's own
+/// vocabulary for a flag is a <c>BOOLEAN</c> - fifteen times out of fifteen, three of them the
+/// recipe family's own that no row names. A boolean needs no code table to be told from its
+/// opposite, which is S6F29's finding reached by a family instead of by a slot.
+/// </description></item>
 /// </list>
 /// <para>
 /// See <c>RecipeCodec</c> and <see cref="RecipeLockToken"/> for each measurement at its row, and
-/// the package README for the eight pairs still out, row by row.
+/// the package README for the six pairs still out, row by row.
 /// </para>
 /// </remarks>
 public sealed class RecipeEquipment
@@ -67,12 +73,12 @@ public sealed class RecipeEquipment
 
     /// <summary>Every primary this end answers.</summary>
     /// <remarks>
-    /// Nineteen of stream 15's twenty-seven pairs. <strong>Ten of the nineteen</strong> - the copy,
-    /// the lock, the unlock, the two attribute rows, the select, the current recipe, the owner, the
-    /// namespace attribute and the operation abort - lie outside the function range stream 19
-    /// reaches at all, since stream 19 stops at F20; it was two of nine before the rename and the
-    /// copy went in. Worth knowing when reading a tool's manual: see the package README on the name
-    /// clash.
+    /// Twenty-one of stream 15's twenty-seven pairs. <strong>Twelve of the twenty-one</strong> -
+    /// the copy, the lock, the unlock, the two attribute rows, the select, the current recipe, the
+    /// existence question, the auto-select flag, the owner, the namespace attribute and the
+    /// operation abort - lie outside the function range stream 19 reaches at all, since stream 19
+    /// stops at F20; it was two of nine before the rename and the copy went in. Worth knowing when
+    /// reading a tool's manual: see the package README on the name clash.
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
     [
@@ -92,6 +98,8 @@ public sealed class RecipeEquipment
         (15, 29),   // Recipe Attribute Set Request
         (15, 31),   // Recipe Select Request
         (15, 35),   // Current Recipe Request
+        (15, 37),   // Recipe Existence Request
+        (15, 41),   // Recipe Auto-Select Request
         (15, 49),   // Recipe Owner Set Request
         (15, 51),   // Recipe Namespace Attribute Request
         (15, 53),   // Recipe Operation Abort Request
@@ -151,6 +159,8 @@ public sealed class RecipeEquipment
             29 => await OnAttributeSetAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             31 => await OnSelectAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             35 => await OnCurrentAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            37 => await OnExistenceAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            41 => await OnAutoSelectAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             49 => await OnOwnerSetAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             51 => await OnNamespaceAttributeAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             53 => await OnAbortAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
@@ -338,6 +348,43 @@ public sealed class RecipeEquipment
             .ConfigureAwait(false);
 
         return Reply(30, "RecipeAttributeSetAcknowledge", RecipeCodec.CodeItem(acknowledgement));
+    }
+
+    private async ValueTask<SecsMessage> OnExistenceAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadRecipeName(message.Item, out var recipeNamespace, out var recipeId))
+        {
+            // S15F38 is one BOOLEAN and nothing else - no acknowledgement, and no zero-length
+            // convention that could mean a third thing - so a body this end cannot read is
+            // answered the only way the row can answer: it does not have that recipe.
+            _logger.LogWarning("S15F37 arrived with a body this end could not read; answering RCPEXIST false.");
+
+            return Reply(38, "RecipeExistenceData", RecipeCodec.ExistenceReplyBody(exists: false));
+        }
+
+        var exists = await _store
+            .ExistsAsync(recipeNamespace, recipeId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(38, "RecipeExistenceData", RecipeCodec.ExistenceReplyBody(exists));
+    }
+
+    private async ValueTask<SecsMessage> OnAutoSelectAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadAutoSelect(
+            message.Item,
+            out var recipeNamespace,
+            out var recipeId,
+            out var automatic))
+        {
+            return Refuse(42, "RecipeAutoSelectAcknowledge", "S15F41");
+        }
+
+        var acknowledgement = await _store
+            .SetAutoSelectAsync(recipeNamespace, recipeId, automatic, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(42, "RecipeAutoSelectAcknowledge", RecipeCodec.CodeItem(acknowledgement));
     }
 
     private async ValueTask<SecsMessage> OnOwnerSetAsync(SecsMessage message, CancellationToken cancellationToken)

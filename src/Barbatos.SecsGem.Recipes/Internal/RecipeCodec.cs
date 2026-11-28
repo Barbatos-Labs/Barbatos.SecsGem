@@ -66,10 +66,10 @@ namespace Barbatos.SecsGem.Recipes;
 /// to end the other way round.
 /// </para>
 /// <para>
-/// <strong>What keeps the other eight pairs out</strong> is one of two things now, and the
+/// <strong>What keeps the other six pairs out</strong> is one of two things now, and the
 /// package README gives them row by row: an undefined name that <em>is</em> the message, so
-/// carrying it untouched leaves the row uninterpretable (<c>RCPEXIST</c>, <c>AUTOSEL</c>,
-/// <c>RCPSTATE</c>, <c>VALACK</c>, <c>CMPRESULT</c>); or a value the machine must mint for a host
+/// carrying it untouched leaves the row uninterpretable (<c>RCPSTATE</c>, and a verdict beside a
+/// list of attribute names nothing anywhere declares); or a value the machine must mint for a host
 /// to act on, which is <c>CHECKSUM</c> - never defined under any spelling in any of the three
 /// streams that ask for it, and a computation rather than a field, since the machine has to
 /// reproduce what the host produced - <c>SPACEAVAIL</c>, a quantity with no unit, and S15F48's
@@ -629,6 +629,90 @@ internal static class RecipeCodec
             SecsItem.A(attributeName).Named("RCPATTRNAME"),
             (value is null ? SecsItem.L() : SecsItem.Decode(value.ToByteArray())).Named("RCPATTRVAL"));
 
+    // --------------------------------------------------------------------- the flags
+
+    /// <summary>S15F38 - a bare <c>RCPEXIST</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>A <c>BOOLEAN</c>, read off the reference's own family rather than guessed.</strong>
+    /// <c>RCPEXIST</c> is undefined and has no twin row to read a slot off - which is what kept
+    /// this pair out, on the ground that a flag nobody defines cannot be told from its opposite.
+    /// The reference defines <strong>fifteen</strong> items as <c>BOOLEAN</c> and every one of them
+    /// is a yes-or-no flag, including three of the recipe family's own that no row names -
+    /// <c>RCPOWCODE</c>, <c>RCPRENAME</c> and <c>RCPUPDT</c>. So the format comes off a family the
+    /// way <c>ACKC8</c>'s zero came off eight defined <c>ACKCn</c> siblings, and a boolean needs no
+    /// code table to be told from its opposite - which is what S6F29's <c>NRED</c> went in on, by
+    /// the narrower route of a slot.
+    /// </para>
+    /// <para>
+    /// There is no acknowledgement in this reply and no third value, so a store that does not
+    /// answer says it holds nothing. That is the only answer the row has.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem ExistenceReplyBody(bool exists)
+        => SecsItem.Boolean(exists).Named("RCPEXIST");
+
+    /// <summary>Reads S15F38.</summary>
+    /// <returns>Whether the machine says it has the recipe.</returns>
+    /// <remarks>
+    /// A body this reader cannot use is <see langword="false"/>, because the row has no way to say
+    /// anything else: one boolean, no acknowledgement, and no zero-length convention that could
+    /// mean a third thing.
+    /// </remarks>
+    internal static bool ReadExistenceReply(SecsItem? body)
+    {
+        var item = body is { IsList: true, Count: 1 } ? body.Items[0] : body;
+
+        return item is { IsList: false, Count: > 0 }
+            && item.Format == SecsFormat.Boolean
+            && item.GetSpan<bool>()[0];
+    }
+
+    /// <summary>S15F41 - <c>L,3 { RCPSPEC, RCPID, AUTOSEL }</c>.</summary>
+    /// <remarks>
+    /// <c>AUTOSEL</c> is the same case as <c>RCPEXIST</c> and goes out as a <c>BOOLEAN</c> for the
+    /// same reason. What the flag <em>means</em> is this store's own business: E5 gives the
+    /// transaction and never says when an auto-selected recipe would be selected, which is the
+    /// recipe lock's position exactly.
+    /// </remarks>
+    internal static SecsItem AutoSelectBody(string recipeNamespace, string recipeId, bool automatic)
+        => SecsItem.L(
+            SecsItem.A(recipeNamespace).Named("RCPSPEC"),
+            SecsItem.A(recipeId).Named("RCPID"),
+            SecsItem.Boolean(automatic).Named("AUTOSEL"));
+
+    /// <summary>Reads S15F41.</summary>
+    /// <returns>Whether all three items were there.</returns>
+    /// <remarks>
+    /// The flag has to be a <c>BOOLEAN</c> to be read at all - an item of some other format is a
+    /// body this end cannot use, and S15F42 has an <c>RMACK</c> to say so with, which is the
+    /// difference from S15F38.
+    /// </remarks>
+    internal static bool TryReadAutoSelect(
+        SecsItem? body,
+        out string recipeNamespace,
+        out string recipeId,
+        out bool automatic)
+    {
+        automatic = false;
+
+        if (!TryReadRecipeName(body, out recipeNamespace, out recipeId) || body!.Count < 3)
+        {
+            return false;
+        }
+
+        var flag = body.Items[2];
+
+        if (flag.IsList || flag.Format != SecsFormat.Boolean || flag.Count == 0)
+        {
+            return false;
+        }
+
+        automatic = flag.GetSpan<bool>()[0];
+
+        return true;
+    }
+
     // -------------------------------------------------------------------- the owner
 
     /// <summary>S15F49 - <c>L,3 { RCPSPEC, RCPID, RCPOWNER }</c>.</summary>
@@ -963,7 +1047,7 @@ internal static class RecipeCodec
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The only number in the nineteen rows this package implements is a length, so a value
+    /// The only number in the twenty-one rows this package implements is a length, so a value
     /// too large for its field is clamped rather than refused - the same rule the other E5
     /// packages here keep.
     /// </remarks>

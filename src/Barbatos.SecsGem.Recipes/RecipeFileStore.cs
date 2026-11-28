@@ -112,6 +112,15 @@ public sealed class RecipeFileStore : IRecipeStore
     /// </remarks>
     public const string VersionsFile = "versions";
 
+    /// <summary>The file the auto-select flags are kept in.</summary>
+    /// <remarks>
+    /// Durable with no argument needed: <strong>a host sets this one</strong>, at S15F41, so the
+    /// rule applies as written - what a host told the machine comes back. Two entries per recipe
+    /// whose flag is on, and nothing for the rest, because a boolean per recipe is a set of the
+    /// ones it is true for.
+    /// </remarks>
+    public const string AutoSelectFile = "autoselect";
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly DurableRecordDirectory _records;
     private readonly ConcurrentDictionary<string, bool> _namespaces = new(StringComparer.Ordinal);
@@ -133,6 +142,9 @@ public sealed class RecipeFileStore : IRecipeStore
     // And the version an application set - RCPVER, which S15F4 and S15F36 carry and no row in the
     // reference sets. Encoded too, so what comes back is the item that was given.
     private readonly ConcurrentDictionary<(string Namespace, string Id), byte[]> _versions = new();
+
+    // The auto-select flag a host set at S15F41 - the recipes it is ON for and no others.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), bool> _automatic = new();
 
     // And the attributes of a NAMESPACE, which are NOT written down. No row in the reference sets
     // one, so this is not what a host told the machine: it is the application's own wiring,
@@ -256,6 +268,15 @@ public sealed class RecipeFileStore : IRecipeStore
             if (entry.Length == 3 && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
             {
                 _versions[(Text(entry[0]), Text(entry[1]))] = entry[2];
+            }
+        }
+
+        // Two entries apiece here, not three: the flag is the presence of the pair.
+        foreach (var entry in _records.ReadEntries(AutoSelectFile).Chunk(2))
+        {
+            if (entry.Length == 2 && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
+            {
+                _automatic[(Text(entry[0]), Text(entry[1]))] = true;
             }
         }
 
@@ -1043,13 +1064,28 @@ public sealed class RecipeFileStore : IRecipeStore
         return _records.WriteEntriesAsync(OwnersFile, flat, cancellationToken);
     }
 
-    // Both side files at once, because the movers below carry an owner AND a version behind one
-    // answer: a caller that wrote whichever one it happened to remember would leave the other
-    // claiming a name that is gone. Two tiny files, written on the paths that move a recipe.
+    // All THREE side files at once, because the movers below carry an owner, a version and an
+    // auto-select flag behind one answer: a caller that wrote whichever one it happened to
+    // remember would leave the others claiming a name that is gone. Three tiny files, written on
+    // the paths that move a recipe.
     private async ValueTask WriteMovedAsync(CancellationToken cancellationToken)
     {
         await WriteOwnersAsync(cancellationToken).ConfigureAwait(false);
         await WriteVersionsAsync(cancellationToken).ConfigureAwait(false);
+        await WriteAutoSelectAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private ValueTask WriteAutoSelectAsync(CancellationToken cancellationToken)
+    {
+        List<ReadOnlyMemory<byte>> flat = [];
+
+        foreach (var (space, id) in _automatic.Keys.OrderBy(key => key.Id, StringComparer.Ordinal))
+        {
+            flat.Add(DurableRecordDirectory.Bytes(space));
+            flat.Add(DurableRecordDirectory.Bytes(id));
+        }
+
+        return _records.WriteEntriesAsync(AutoSelectFile, flat, cancellationToken);
     }
 
     private ValueTask WriteVersionsAsync(CancellationToken cancellationToken)
@@ -1253,6 +1289,99 @@ public sealed class RecipeFileStore : IRecipeStore
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Gets whether a recipe is flagged for automatic selection.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <returns>Whether a host set the flag at S15F41.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The read-back the stream does not have, and the only reader there is: nothing in this
+    /// package acts on the flag, because E5 never says what acting on it would be.
+    /// </remarks>
+    public bool IsAutomatic(string recipeNamespace, string recipeId)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        return _automatic.ContainsKey((recipeNamespace, recipeId));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> ExistsAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // No gate and no disk: the index knows, which is the whole reason this store keeps one.
+        return ValueTask.FromResult(_recipes.ContainsKey((recipeNamespace, recipeId)));
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<RecipeAcknowledgement> SetAutoSelectAsync(
+        string recipeNamespace,
+        string recipeId,
+        bool automatic,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (!_recipes.ContainsKey((recipeNamespace, recipeId))
+                || _locks.ContainsKey((recipeNamespace, recipeId)))
+            {
+                return RecipeAcknowledgement.Rejected;
+            }
+
+            var previous = _automatic.ContainsKey((recipeNamespace, recipeId));
+
+            if (automatic)
+            {
+                _automatic[(recipeNamespace, recipeId)] = true;
+            }
+            else
+            {
+                _automatic.TryRemove((recipeNamespace, recipeId), out _);
+            }
+
+            try
+            {
+                await WriteAutoSelectAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (RollbackAutoSelect(recipeNamespace, recipeId, previous))
+            {
+                throw;
+            }
+
+            return RecipeAcknowledgement.Accepted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // Puts the flag back when the write failed, as RollbackOwner does for an owner.
+    private bool RollbackAutoSelect(string recipeNamespace, string recipeId, bool previous)
+    {
+        if (previous)
+        {
+            _automatic[(recipeNamespace, recipeId)] = true;
+        }
+        else
+        {
+            _automatic.TryRemove((recipeNamespace, recipeId), out _);
+        }
+
+        return false;
     }
 
     /// <summary>Gets a recipe's version, or <see langword="null"/> when nobody has set one.</summary>
@@ -1467,6 +1596,16 @@ public sealed class RecipeFileStore : IRecipeStore
             }
         }
 
+        if (_automatic.TryRemove((fromSpace, fromId), out _))
+        {
+            moved = true;
+
+            if (toSpace is not null && toId is not null)
+            {
+                _automatic[(toSpace, toId)] = true;
+            }
+        }
+
         return moved;
     }
 
@@ -1493,6 +1632,15 @@ public sealed class RecipeFileStore : IRecipeStore
         if (_versions.TryGetValue((fromSpace, fromId), out var version))
         {
             _versions[(toSpace, toId)] = version;
+            copied = true;
+        }
+
+        // A copy does NOT inherit the flag, as it does not in the in-memory store: a version
+        // describes the bytes the copy has, where auto-select says which recipe this machine
+        // reaches for, and two recipes both claiming it is a state no host asked for. The removal
+        // is why this still reports true - the file has to be written either way.
+        if (_automatic.TryRemove((toSpace, toId), out _))
+        {
             copied = true;
         }
 

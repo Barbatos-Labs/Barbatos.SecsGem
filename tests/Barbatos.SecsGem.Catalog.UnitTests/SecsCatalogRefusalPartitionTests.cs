@@ -12,7 +12,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Fifty-three of the reference's two hundred and seventy-four primaries are not declared anywhere
+/// Fifty-one of the reference's two hundred and seventy-four primaries are not declared anywhere
 /// here. <strong>This file is that list, and it is a partition</strong>: every refused primary
 /// appears exactly once, under the one measure that decides it. A row with two reasons is filed
 /// under the one that would still refuse it if the other were answered - which is the lesson of the
@@ -144,7 +144,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </para>
 /// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
-/// fifty-three are gap-free, and the figure is measured here rather than asserted: the claim this
+/// fifty-one are gap-free, and the figure is measured here rather than asserted: the claim this
 /// file used to make - twenty-five refused although every field of them reads - counted reason
 /// labels and was never checked against an item. Four of the five gap-free rows are refused because
 /// a better-documented row does their job and the fifth for a name whose object appears nowhere
@@ -201,11 +201,18 @@ public class SecsCatalogRefusalPartitionTests
         // and a reading the row refutes is no reading at all. S6F29's NRED went the other way and
         // is served.
         new(6, 21, Reason.FieldTheRowTurnsOn, "CELLNAME"),
-        new(14, 23, Reason.FieldTheRowTurnsOn, "ENABLE"),
         new(15, 33, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
-        new(15, 37, Reason.FieldTheRowTurnsOn, "RCPEXIST"),
-        new(15, 41, Reason.FieldTheRowTurnsOn, "AUTOSEL"),
-        new(15, 45, Reason.FieldTheRowTurnsOn, "CMPRESULT"),
+
+        // The revision compare, whose reply is a verdict AND a list of attribute names. The
+        // verdict was the stated reason and is not one: CMPRESULT is a code with no values, and
+        // this repository reads an untabled code's zero off a family four times over - ACKC8 off
+        // eight defined ACKCn siblings, and stream 21's ACKC21, ABTACK and DELACK off the 42
+        // tabled *ACK items. What refuses the row is the second column. A list of the attributes
+        // that DIFFER needs a notion of which attributes a recipe has, and nothing in the
+        // reference declares one: RCPATTRNAME is a name a host invents at S15F29 with any value it
+        // likes, and no row anywhere lists them. So the machine cannot name an attribute as
+        // differing, and the primary asks for two revisions it never has two of.
+        new(15, 45, Reason.FieldTheRowTurnsOn, "RCPATTRNAME"),
 
         // A lock status whose lock state is undefined cannot tell locked from unlocked, which is
         // the whole row; OWNERID refuses it too and is filed where it decides something alone.
@@ -214,17 +221,15 @@ public class SecsCatalogRefusalPartitionTests
         // S20F27 is S15F33 under an OBJSPEC, and its twin is filed on this measure for this name.
         new(20, 27, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
 
+        // The validate, for the second column and not the first. VALACK reads zero off the same
+        // family CMPRESULT would, so a verdict was never what kept this row out; what does is that
+        // its reply names which attributes failed, and nothing declares what a recipe's attributes
+        // are.
+        new(15, 43, Reason.FieldTheRowTurnsOn, "RCPATTRNAME"),
+
         // Stream 19's validate and status rows report the same undefined state. S19F17 is named
         // identically to S15F43, whose own reason is VALACK - a name S19F18 does not carry - so it
         // is filed on the name it does carry, which is the one its reply turns on.
-        // The validate verdict, moved here when the two-readings measure was retired. VALACK has a
-        // true rival - VLAACK is an anagram of it and a defined B[1] with two codes - and that is
-        // exactly why it is no use: S2F46 names VLAACK and this repository serves that row, so the
-        // definition belongs to the variable limit acknowledgement and not to a recipe validate.
-        // A rival whose definition the messages themselves use is a modifier and not a spelling.
-        // What is left is a code with no meanings, which is the one kind of undefined field a
-        // self-describing item cannot rescue: a B[1] whose values nobody wrote down is a number.
-        new(15, 43, Reason.FieldTheRowTurnsOn, "VALACK"),
         new(19, 17, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
         new(19, 19, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
 
@@ -283,6 +288,16 @@ public class SecsCatalogRefusalPartitionTests
 
         // ---------------------------------------------------------- a name with no second instance
         new(7, 21, Reason.NameAlone, "Reference"),
+
+        // S14F23 enables attribute change reporting, and the chapter that read "the field the row
+        // turns on" one row at a time moved it here. ENABLE is readable now - the reference's own
+        // vocabulary for a flag is a BOOLEAN, fifteen times out of fifteen - so the field was not
+        // the reason. What it has no second instance of is the REPORT: of the reference's 524
+        // rows, twenty-four name an attribute and they are gets, sets, namelists and relations.
+        // None reports a change, and this row's reply is only an acknowledgement - S7F21's
+        // position exactly, where answering OBJACK 0 would claim a capability nothing can perform
+        // and S9F5 says "I do not do that function" and is true.
+        new(14, 23, Reason.NameAlone, "Change"),
 
         // ---------------------------------------------------------- a firmer row does the job
         //
@@ -401,15 +416,15 @@ public class SecsCatalogRefusalPartitionTests
     ];
 
     [Fact]
-    public void Fifty_three_of_the_references_primaries_are_not_served_and_each_is_here_once()
+    public void Fifty_one_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
         // The arithmetic first, measured off the catalogue rather than carried forward: the
-        // reference has 274 primaries and this repository declares 221 of them.
+        // reference has 274 primaries and this repository declares 223 of them.
         var primaries = SecsCatalog.Messages.Count(message => message.IsPrimary);
 
         Assert.Equal(274, primaries);
-        Assert.Equal(53, Refused.Length);
-        Assert.Equal(221, primaries - Refused.Length);
+        Assert.Equal(51, Refused.Length);
+        Assert.Equal(223, primaries - Refused.Length);
 
         // Exactly once each, which is what makes this a partition rather than a list of notes.
         Assert.Equal(
@@ -431,7 +446,7 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void The_fifty_three_fall_in_eleven_streams_and_three_of_them_are_refused_whole()
+    public void The_fifty_one_fall_in_eleven_streams_and_three_of_them_are_refused_whole()
     {
         // Per stream, pinned. The three streams nothing here serves at all are 17, 19 and 20 - and
         // 19 and 20 are the two the reference calls Recipe Management beside stream 15.
@@ -447,7 +462,7 @@ public class SecsCatalogRefusalPartitionTests
             (8, [7, 9]),
             (13, [9]),
             (14, [23]),
-            (15, [11, 33, 37, 39, 41, 43, 45, 47]),
+            (15, [11, 33, 39, 43, 45, 47]),
             (17, [1, 3, 5, 7, 9, 11, 13]),
             (19, [1, 3, 5, 7, 9, 11, 13, 15, 17, 19]),
             (20, [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33]),
@@ -460,7 +475,7 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the other nine streams of the twenty are served whole, which is the figure worth
-        // keeping beside the fifty-three: the refusals are in eleven streams, not spread thin.
+        // keeping beside the fifty-one: the refusals are in eleven streams, not spread thin.
         Assert.Equal(20, SecsCatalog.Streams.Count);
         Assert.Equal(9, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
 
@@ -478,23 +493,23 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the counter-example that retired it, which needs no package to see. Stream 15 has
-        // twenty-seven primaries and eight of them are in this table, so a machine serving
-        // stream 15 answers S9F5 for eight pairs - which is exactly what declaring one row of
+        // twenty-seven primaries and six of them are in this table, so a machine serving
+        // stream 15 answers S9F5 for six pairs - which is exactly what declaring one row of
         // stream 17 or 20 was said to claim. HsmsConnection chooses S9F5 over S9F3 on the stream
         // being known, so that is the dispatcher's behaviour and not a reading of it: a measure
         // true of a stream this repository serves cannot be what refuses another.
         Assert.True(SecsCatalog.TryGetStream(15, out var fifteen));
         Assert.Equal(27, fifteen!.Messages.Count(message => message.IsPrimary));
-        Assert.Equal(8, Refused.Count(refusal => refusal.Stream == 15));
+        Assert.Equal(6, Refused.Count(refusal => refusal.Stream == 15));
     }
 
     [Fact]
-    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_forty_eight()
+    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_forty_six()
     {
         // Measured, not labelled. This test used to be called "twenty-five of them carry no field
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
-        // Five of the fifty-three are gap-free and here they are.
+        // Five of the fifty-one are gap-free and here they are.
         var gapFree = Refused
             .Where(refusal =>
                 SecsCatalog.TryGetMessage(refusal.Stream, refusal.Function, out var primary)
@@ -517,9 +532,9 @@ public class SecsCatalogRefusalPartitionTests
 
         foreach (var (reason, count) in new (Reason Reason, int Count)[]
         {
-            (Reason.FieldTheRowTurnsOn, 12),
+            (Reason.FieldTheRowTurnsOn, 9),
             (Reason.ProducerAndReader, 12),
-            (Reason.NameAlone, 1),
+            (Reason.NameAlone, 2),
             (Reason.FirmerRow, 20),
             (Reason.UnobservableAddition, 3),
             (Reason.StandardContradicted, 4),
@@ -1035,6 +1050,104 @@ public class SecsCatalogRefusalPartitionTests
 
         Assert.Equal(20, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
         Assert.Equal(3, Refused.Count(refusal => refusal.Reason == Reason.UnobservableAddition));
+    }
+
+    [Fact]
+    public void The_references_own_vocabulary_for_a_flag_is_a_BOOLEAN_fifteen_times_out_of_fifteen()
+    {
+        // The seventh measure read row by row, and the question was not the one the sixth asked.
+        // "The field the row turns on" was re-read once already, for WHAT STANDS IN THE GAP'S
+        // SLOT. What had never been asked is whether the row turns on that field at all: of the
+        // twelve it held, only THREE carry it alone.
+        foreach (var (designator, alone) in new (string Designator, string[] Alone)[]
+        {
+            ("S2F19", ["RSTC"]),
+            ("S15F34", ["RCPSTATE"]),
+            ("S15F38", ["RCPEXIST"]),
+        })
+        {
+            Assert.Equal<string[]>(alone, [.. Items(designator)]);
+        }
+
+        // The other nine are one column among several, and two of those columns were flags with no
+        // twin row to read a slot off - which is what kept them out, on the ground that a flag
+        // nobody defines cannot be told from its opposite. The reference answers that itself:
+        // every item it defines as a BOOLEAN is a yes-or-no flag, and there are fifteen.
+        var booleans = SecsCatalog.DataItems
+            .Where(item => item.FormatToken == "BOOLEAN")
+            .Select(item => item.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal<string[]>(
+            ["ABS", "ACKA", "AUTOCLEAR_DISABLE", "AUTOCLOSE", "AUTOPOST_DISABLE", "CEED", "EPD",
+             "ITEMTYPESUPPORT", "PRPROCESSSTART", "RCPOWCODE", "RCPRENAME", "RCPUPDT", "TRAUTOD",
+             "TRAUTOSTART", "VERIFYSUCCESS"],
+            booleans);
+
+        // Three of the fifteen are the recipe family's own and no row names any of them, which is
+        // the CTLJOBID route: the half of the reference that writes definitions says a recipe flag
+        // is a BOOLEAN, and the half that writes messages never asks for one.
+        foreach (var name in new[] { "RCPOWCODE", "RCPRENAME", "RCPUPDT" })
+        {
+            Assert.True(SecsCatalog.TryGetDataItem(name, out var item), name);
+            Assert.Equal("BOOLEAN", item!.FormatToken);
+            Assert.True(item.IsNamedByNoMessage, name);
+        }
+
+        // So RCPEXIST and AUTOSEL are read as BOOLEANs off a family, the way ACKC8's zero was read
+        // off eight defined ACKCn siblings - and a boolean needs no code table to be told from its
+        // opposite, which is what S6F29's NRED went in on by the narrower route of a slot. Both
+        // pairs are served and neither is in this table.
+        foreach (var name in new[] { "RCPEXIST", "AUTOSEL", "NRED" })
+        {
+            Assert.False(SecsCatalog.TryGetDataItem(name, out _), name);
+        }
+
+        Assert.Equal<string[]>(["RCPSPEC", "RCPID", "AUTOSEL"], [.. Items("S15F41")]);
+        Assert.Equal<string[]>(["RMACK"], [.. Items("S15F42")]);
+
+        foreach (var function in (byte[])[37, 41])
+        {
+            Assert.DoesNotContain(Refused, refusal => refusal.Stream == 15 && refusal.Function == function);
+        }
+
+        // S14F23's ENABLE is the same flag and reads the same way, so the field was not its reason
+        // either - and what it has no second instance of is the REPORT. Twenty-four rows of the
+        // reference name an attribute and not one of them reports a change, so this row enables
+        // something nothing can send, and its reply is only an acknowledgement. That is S7F21's
+        // position, and it is filed beside it now.
+        Assert.Equal<string[]>(["OBJSPEC", "OBJTYPE", "ENABLE", "ATTRID"], [.. Items("S14F23")]);
+        Assert.Equal<string[]>(["OBJACK"], [.. Items("S14F24")]);
+
+        var attributeRows = SecsCatalog.Messages
+            .Where(message => message.Name.Contains("Attribute", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Equal(24, attributeRows.Length);
+        Assert.DoesNotContain(attributeRows, message => message.Name.Contains("Change", StringComparison.Ordinal));
+
+        Assert.Contains(Refused, refusal => refusal is { Stream: 14, Function: 23, Reason: Reason.NameAlone });
+
+        // And the two verdict rows keep the measure for their SECOND column. CMPRESULT and VALACK
+        // are codes with no values, which this repository reads zero off a family for four times
+        // over, so neither was the reason; what refuses both is a list of the attributes that
+        // failed or differ, where nothing in the reference declares what a recipe's attributes
+        // are - RCPATTRNAME is a name a host invents at S15F29 and no row lists them.
+        Assert.Equal<string[]>(["VALACK", "RCPATTRNAME"], [.. Items("S15F44")]);
+        Assert.Equal<string[]>(["CMPRESULT", "RCPATTRNAME"], [.. Items("S15F46")]);
+
+        Assert.Equal<byte[]>(
+            [43, 45],
+            [..
+                Refused
+                    .Where(refusal => refusal.Stream == 15 && refusal.Decides == "RCPATTRNAME")
+                    .Select(refusal => refusal.Function)
+                    .Order(),
+            ]);
+
+        Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
+        Assert.Equal(2, Refused.Count(refusal => refusal.Reason == Reason.NameAlone));
     }
 
     [Fact]

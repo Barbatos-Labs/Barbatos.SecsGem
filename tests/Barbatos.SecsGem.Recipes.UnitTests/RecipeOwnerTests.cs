@@ -5,6 +5,7 @@
 
 using System.Buffers;
 using System.Text;
+using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.Recipes.UnitTests;
 
@@ -420,6 +421,160 @@ public sealed class RecipeOwnerTests
 
         Assert.Null(pair.Store.Version("PROD", "ETCH-8"));
         Assert.Equal("1.4.2", pair.Store.Version("DEV", "ETCH-8")!.ToString());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task The_existence_question_is_a_boolean_and_has_no_third_answer()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.AddNamespace("DEV");
+        pair.Store.Add("PROD", "ETCH-7", Body);
+
+        await pair.OpenAsync();
+
+        // RCPEXIST is undefined and has no twin row to read a slot off, which is what kept this
+        // pair out. The reference's own vocabulary answers it: fifteen items are defined as
+        // BOOLEAN and every one is a yes-or-no flag, three of them the recipe family's own that no
+        // row names. A boolean needs no code table to be told from its opposite.
+        Assert.True(await pair.Host.RequestExistenceAsync("PROD", "ETCH-7", RecipePair.Token));
+        Assert.False(await pair.Host.RequestExistenceAsync("PROD", "NOT-THERE", RecipePair.Token));
+
+        // A namespace that is there with no such recipe, and one that is not there at all, are the
+        // same answer - S15F38 is one boolean with no acknowledgement beside it, so there is no
+        // third thing to say.
+        Assert.False(await pair.Host.RequestExistenceAsync("DEV", "ETCH-7", RecipePair.Token));
+        Assert.False(await pair.Host.RequestExistenceAsync("NOBODY", "ETCH-7", RecipePair.Token));
+
+        // And it is a BOOLEAN on the wire, not a code.
+        using var reply = await pair.HostLink.SendAsync(
+            new SecsMessage(15, 37, replyExpected: true)
+            {
+                Item = SecsItem.L(SecsItem.A("PROD"), SecsItem.A("ETCH-7")),
+            },
+            RecipePair.Token);
+
+        Assert.Equal(SecsFormat.Boolean, reply.Item!.Format);
+        Assert.True(reply.Item.GetSpan<bool>()[0]);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_body_the_existence_row_cannot_read_is_false_because_the_row_has_no_other_answer()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.Add("PROD", "ETCH-7", Body);
+
+        await pair.OpenAsync();
+
+        using var reply = await pair.HostLink.SendAsync(
+            new SecsMessage(15, 37, replyExpected: true) { Item = SecsItem.A("not a list") },
+            RecipePair.Token);
+
+        Assert.Equal(SecsFormat.Boolean, reply.Item!.Format);
+        Assert.False(reply.Item.GetSpan<bool>()[0]);
+
+        await RecipePair.WaitUntilAsync(
+            () => pair.EquipmentLog.From(LogLevel.Warning).Count > 0,
+            "the equipment to say why");
+
+        Assert.Contains(
+            pair.EquipmentLog.From(LogLevel.Warning),
+            message => message.Contains("S15F37", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_auto_select_flag_is_recorded_and_acts_on_nothing()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.Add("PROD", "ETCH-7", Body);
+
+        await pair.OpenAsync();
+
+        Assert.False(pair.Store.IsAutomatic("PROD", "ETCH-7"));
+
+        Assert.Equal(
+            RecipeAcknowledgement.Accepted,
+            await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, RecipePair.Token));
+
+        Assert.True(pair.Store.IsAutomatic("PROD", "ETCH-7"));
+
+        // What the flag MEANS is this store's invention, because E5 defines the transaction and
+        // never says when an auto-selected recipe would be selected - the recipe lock's position.
+        // So nothing is selected because of it, and a test says so rather than leaving it to the
+        // remark.
+        Assert.Null(pair.Store.Selected);
+        Assert.Null(await pair.Host.RequestCurrentRecipeAsync("PROD", RecipePair.Token));
+
+        // And it turns off again, which is the other half of a boolean: the row carries false as
+        // readily as true, where a store that only ever set the flag would need a second row.
+        Assert.Equal(
+            RecipeAcknowledgement.Accepted,
+            await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: false, RecipePair.Token));
+
+        Assert.False(pair.Store.IsAutomatic("PROD", "ETCH-7"));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_auto_select_flag_is_refused_for_a_missing_recipe_a_locked_one_and_a_bad_format()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.Add("PROD", "ETCH-7", Body);
+
+        await pair.OpenAsync();
+
+        Assert.Equal(
+            RecipeAcknowledgement.Rejected,
+            await pair.Host.SetAutoSelectAsync("PROD", "NOT-THERE", automatic: true, RecipePair.Token));
+
+        var (code, token) = await pair.Host.LockAsync("PROD", "ETCH-7", RecipePair.Token);
+
+        Assert.Equal(RecipeAcknowledgement.Accepted, code);
+        Assert.Equal(
+            RecipeAcknowledgement.Rejected,
+            await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, RecipePair.Token));
+
+        await pair.Host.UnlockAsync("PROD", "ETCH-7", token!, RecipePair.Token);
+
+        // A flag of some other format is a body this end cannot use - and S15F42 has an RMACK to
+        // say so with, which is the difference from S15F38.
+        using var reply = await pair.HostLink.SendAsync(
+            new SecsMessage(15, 41, replyExpected: true)
+            {
+                Item = SecsItem.L(SecsItem.A("PROD"), SecsItem.A("ETCH-7"), SecsItem.U1(1)),
+            },
+            RecipePair.Token);
+
+        Assert.Equal((byte)RecipeAcknowledgement.Rejected, reply.Item!.GetSpan<byte>()[0]);
+        Assert.False(pair.Store.IsAutomatic("PROD", "ETCH-7"));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_auto_select_flag_follows_a_rename_and_is_dropped_by_a_copy()
+    {
+        await using var pair = RecipePair.Start();
+
+        pair.Store.AddNamespace("DEV");
+        pair.Store.Add("PROD", "ETCH-7", Body);
+
+        await pair.OpenAsync();
+
+        await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, RecipePair.Token);
+        await pair.Host.RenameAsync("PROD", "ETCH-7", "ETCH-8", RecipePair.Token);
+
+        Assert.False(pair.Store.IsAutomatic("PROD", "ETCH-7"));
+        Assert.True(pair.Store.IsAutomatic("PROD", "ETCH-8"));
+
+        // A copy does NOT inherit it, where it does inherit the version: a version describes the
+        // bytes the copy has, and auto-select says which recipe this machine reaches for, so two
+        // recipes both claiming it is a state no host asked for. The store's own choice - S15F21
+        // says nothing about either and has one refusal code to say anything with.
+        await pair.Host.CopyAsync("PROD", "ETCH-8", "DEV", "ETCH-8", RecipePair.Token);
+
+        Assert.True(pair.Store.IsAutomatic("PROD", "ETCH-8"));
+        Assert.False(pair.Store.IsAutomatic("DEV", "ETCH-8"));
     }
 
     [Fact(Timeout = 15_000)]

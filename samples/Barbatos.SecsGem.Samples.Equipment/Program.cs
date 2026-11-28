@@ -519,6 +519,10 @@ internal sealed class ChamberRunner(
                     RecipeVersion.FromText("1.4.2"),
                     stoppingToken);
             }
+
+            // The auto-select flag is NOT set here, on purpose: a host sets it at S15F41 and the
+            // store writes it down, so seeding one would overwrite what the last host asked for -
+            // the reason the recipe seed above asks first.
         }
 
         // What running a service program means on this machine, set here because it is the one

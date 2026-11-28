@@ -2800,6 +2800,28 @@ internal static class Program
             ok &= versioned?.Version?.ToString() == "1.4.2";
             ok &= current?.Version?.ToString() == "1.4.2";
 
+            // The two flags, which went in on the reference's own vocabulary: every one of the
+            // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL
+            // need no twin row to read a slot off.
+            var there = await recipes.Host.RequestExistenceAsync("PROD", "ETCH-7", cancellationToken);
+            var absent = await recipes.Host.RequestExistenceAsync("PROD", "NO-SUCH-RECIPE", cancellationToken);
+
+            Console.WriteLine($"   S15F37 -> PROD/ETCH-7 is here: {there}, and PROD/NO-SUCH-RECIPE: {absent}");
+
+            ok &= there && !absent;
+
+            // And the flag whose meaning is the machine's own: E5 defines the transaction and
+            // never says when an auto-selected recipe would be selected, so the store records it
+            // and selects nothing because of it.
+            Console.WriteLine(
+                "   S15F41 -> RMACK="
+                + await recipes.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, cancellationToken));
+
+            if (recipes.Store is { } flags)
+            {
+                ok &= flags.IsAutomatic("PROD", "ETCH-7");
+            }
+
             // The guard that matters most: S15F17 names no recipe, so deleting a namespace that
             // still holds one would take a whole directory with a single message. The in-memory
             // store refuses, which is its own choice - RMACK has no code to explain it.

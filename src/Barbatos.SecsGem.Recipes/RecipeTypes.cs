@@ -14,7 +14,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// <c>RMACK</c> has a dictionary entry: a <c>B[1]</c> with 0 meaning accepted, 1 meaning rejected,
 /// and 2 to 63 reserved. Streams 13, 8 and 21 all had to read a zero off something else -
 /// <c>ACKC8</c>, <c>ACKC21</c>, <c>ABTACK</c> and <c>DELACK</c> have no tables at all. This one
-/// does, and it covers every one of the nineteen pairs this package implements.
+/// does, and it covers every one of the twenty-one pairs this package implements.
 /// </para>
 /// <para>
 /// <strong>So <see cref="Other"/> is honest here where it would not have been there.</strong> The
@@ -26,7 +26,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// <para>
 /// There is still only <em>one</em> refusal, so a rejected recipe comes back with no reason. The
 /// rows that would have carried one - the verify data's <c>VFACK</c>, the validate data's
-/// <c>VALACK</c> - are among the eight this package leaves out.
+/// <c>VALACK</c> - are among the six this package leaves out.
 /// </para>
 /// </remarks>
 public enum RecipeAcknowledgement : byte

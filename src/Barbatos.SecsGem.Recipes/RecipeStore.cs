@@ -13,12 +13,12 @@ namespace Barbatos.SecsGem.Recipes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nineteen methods, one per pair this package implements. Each is awaited inside the transaction
+/// Twenty-one methods, one per pair this package implements. Each is awaited inside the transaction
 /// the host is waiting on, so none should be slow - writing a recipe to flash while a host holds
 /// its T3 open is how a download times out.
 /// </para>
 /// <para>
-/// <strong>Nine of the nineteen have no body and ten do</strong>, and the line between them is
+/// <strong>Nine of the twenty-one have no body and twelve do</strong>, and the line between them is
 /// when they arrived rather than what they do. The nine shipped with this interface; everything
 /// from the rename onwards came later, so they are
 /// <see href="https://learn.microsoft.com/dotnet/csharp/language-reference/proposals/csharp-8.0/default-interface-methods">default
@@ -455,6 +455,61 @@ public interface IRecipeStore
         string attributeName,
         CancellationToken cancellationToken)
         => ValueTask.FromResult<SecsItem?>(null);
+
+    /// <summary>Says whether a recipe is there - S15F37, answered by S15F38.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it is. The default says it is not.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Served on a family rather than on a slot.</strong> <c>RCPEXIST</c> is undefined and
+    /// has no twin row to read a slot off, which is what kept this pair out: a flag nobody defines
+    /// cannot be told from its opposite. The reference defines <strong>fifteen</strong> items as
+    /// <c>BOOLEAN</c> and every one is a yes-or-no flag - three of them the recipe family's own,
+    /// named by no row: <c>RCPOWCODE</c>, <c>RCPRENAME</c> and <c>RCPUPDT</c>. So the format comes
+    /// off a family the way <c>ACKC8</c>'s zero came off eight defined <c>ACKCn</c> siblings, and a
+    /// boolean needs no code table to be told from its opposite.
+    /// </para>
+    /// <para>
+    /// A host could already learn this from S15F3, which lists a namespace - so this row is the
+    /// cheap question where that is the whole directory. <strong>The default is
+    /// <see langword="false"/></strong> because S15F38 carries one boolean, no acknowledgement and
+    /// no zero-length convention: a store that does not answer has no third thing to say.
+    /// </para>
+    /// </remarks>
+    ValueTask<bool> ExistsAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(false);
+
+    /// <summary>Sets whether a recipe is selected automatically - S15F41, answered by S15F42.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="automatic">The flag - <c>AUTOSEL</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was set. The default refuses.</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>AUTOSEL</c> is <c>RCPEXIST</c>'s case and reads the same way, off the same family of
+    /// fifteen. What the flag <em>means</em> is this store's invention, because E5 defines the
+    /// transaction and never says when an auto-selected recipe would be selected - the recipe
+    /// lock's position exactly, where the standard gives the transaction and leaves out every
+    /// consequence. <see cref="RecipeInMemoryStore.IsAutomatic"/> is how an application reads the
+    /// flag and decides for itself; nothing in this package selects anything because of it.
+    /// </para>
+    /// <para>
+    /// Refused for a recipe that is not there and for one that is locked, like every other
+    /// mutation here.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeAcknowledgement> SetAutoSelectAsync(
+        string recipeNamespace,
+        string recipeId,
+        bool automatic,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(RecipeAcknowledgement.Rejected);
 }
 
 /// <summary>
@@ -516,6 +571,10 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     // reaches a store is therefore the application's, which is stream 21's position for an item
     // attribute and stream 8's for a named control program.
     private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeVersion> _versions = new();
+
+    // The auto-select flag a host set at S15F41. Only the recipes whose flag is ON are in here,
+    // because a boolean per recipe is a set of the ones it is true for.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), bool> _automatic = new();
     private readonly ConcurrentDictionary<(string Namespace, string Attribute), SecsItem> _namespaceAttributes = new();
 
     private long _minted;
@@ -1053,6 +1112,11 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         {
             _versions[(toSpace, toId)] = version;
         }
+
+        if (_automatic.TryRemove((fromSpace, fromId), out var automatic) && toSpace is not null && toId is not null)
+        {
+            _automatic[(toSpace, toId)] = automatic;
+        }
     }
 
     private void CopyAttributes(string fromSpace, string fromId, string toSpace, string toId)
@@ -1078,6 +1142,11 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         {
             _versions[(toSpace, toId)] = version;
         }
+
+        // A copy does NOT inherit the flag, where it does inherit the version. A version describes
+        // the bytes, which the copy has; auto-select says which recipe this machine reaches for,
+        // and two recipes both claiming it is a state the host did not ask for.
+        _automatic.TryRemove((toSpace, toId), out _);
     }
 
     /// <inheritdoc />
@@ -1348,6 +1417,65 @@ public sealed class RecipeInMemoryStore : IRecipeStore
 
         _namespaces[recipeNamespace] = true;
         _namespaceAttributes[(recipeNamespace, attributeName)] = value;
+    }
+
+    /// <summary>Gets whether a recipe is flagged for automatic selection.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <returns>Whether a host set the flag at S15F41.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <strong>The read-back the stream does not have</strong>, like the owner's: nothing in the
+    /// reference asks which recipes are auto-selected. And the only reader there is - nothing in
+    /// this package acts on the flag, because E5 never says what acting on it would be.
+    /// </remarks>
+    public bool IsAutomatic(string recipeNamespace, string recipeId)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        return _automatic.ContainsKey((recipeNamespace, recipeId));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<bool> ExistsAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_recipes.ContainsKey((recipeNamespace, recipeId)));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<RecipeAcknowledgement> SetAutoSelectAsync(
+        string recipeNamespace,
+        string recipeId,
+        bool automatic,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_recipes.ContainsKey((recipeNamespace, recipeId)) || IsLocked(recipeNamespace, recipeId))
+        {
+            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+        }
+
+        if (automatic)
+        {
+            _automatic[(recipeNamespace, recipeId)] = true;
+        }
+        else
+        {
+            _automatic.TryRemove((recipeNamespace, recipeId), out _);
+        }
+
+        return ValueTask.FromResult(RecipeAcknowledgement.Accepted);
     }
 
     /// <inheritdoc/>

@@ -42,7 +42,7 @@ Core  <-  Hsms  <-  Gem
                                capability, serve one or the other - and declaring two rows of
                                seventeen would answer S9F5 for the other fifteen functions where
                                leaving the stream alone answers S9F3.
-                               Nineteen of twenty-seven pairs. Nine have a primary and a reply made
+                               Twenty-one of twenty-seven pairs. Nine have a primary and a reply made
                                entirely of defined items - which is what overturned chapter 42's
                                sweep of this stream into stream 19's refusal, since stream 19 has
                                none and provenance is not a veto. The body is PPBODY, stream 7's
@@ -74,7 +74,14 @@ Core  <-  Hsms  <-  Gem
                                through their own door - stream 21's position for an item
                                attribute, and durable in the file store because a version tracks
                                a body a host sent where a namespace attribute is configuration a
-                               start-up puts back.
+                               start-up puts back. TWO more came in when "the field the row turns
+                               on" was read for whether the row turns on the field at all: the
+                               EXISTENCE question and the AUTO-SELECT flag, whose RCPEXIST and
+                               AUTOSEL read as BOOLEANs off the fifteen the reference defines -
+                               every one a yes-or-no flag, three of them this family's own that no
+                               row names. The six still out are three that need a value only the
+                               machine could produce and three that turn on a field nothing
+                               declares.
                                carried in the package, so the nesting was all that was left. TWO
                                more came in when producer and reader was read row by row - the
                                OWNER above and the NAMESPACE ATTRIBUTE, whose refusal said the
@@ -456,6 +463,31 @@ their own: one a host cannot read leaves it standing, one a host CAN read means 
 duplicate, diff the two bodies** - the measure that sounds the most mechanical here was the one
 nobody had measured. It is still the largest, at twenty.
 
+**The eighth chapter re-read a measure that had already been re-read once - and not for this
+question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
+had asked is whether the row turns on the field at all. Of its twelve rows only THREE carry it
+alone, and the other nine are one column among several. **So ask whether the row turns on the field
+before asking what the field reads as** - a measure can be re-read twice and the second question be
+the one that moves rows.
+
+**And for a FLAG the reference answers the slot question itself: every one of the fifteen items it
+defines as a BOOLEAN is a yes-or-no flag**, three of them the recipe family's own that no row names
+- `RCPOWCODE`, `RCPRENAME`, `RCPUPDT`. So `RCPEXIST` and `AUTOSEL` read off a family the way
+`ACKC8`'s zero read off eight defined `ACKCn` siblings, and a boolean needs no code table to be told
+from its opposite. That is S6F29's finding reached without a slot, and it retires the narrower route:
+a flag does not need a twin row. Two pairs went in on it, and `ENABLE` at S14F23 became readable too
+- which moved that row rather than serving it, because twenty-four rows of the reference name an
+attribute and **not one reports a change**, so it enables something nothing can send and its reply
+is only an `OBJACK`. S7F21's position, filed beside it.
+
+**An untabled code's zero reads off a family too, and that had been written down and then
+contradicted.** S15F43 and S15F45 were refused because a verdict with no values is a number - while
+stream 8's `ACKC8` and stream 21's `ACKC21`, `ABTACK` and `DELACK` are all read as zero-is-accepted
+off their families in this very repository. So the verdict was never the reason; what refuses both
+rows is the **list of attribute names** beside it, where nothing in the reference declares what a
+recipe's attributes are. **When a refusal says a code cannot be read, check whether this repository
+already reads one like it.**
+
 **And a GENERIC CARRIER is not a firmer row**, which is the other half of that chapter. S20F31 was
 refused against S6F11 because an event report with any reports can carry a recipe change: true of
 S6F11 and of every report row in the reference, so it proves too much - by it S7F29, a process
@@ -483,14 +515,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 221 of the reference's 274
-primaries are declared and the other **fifty-three are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 223 of the reference's 274
+primaries are declared and the other **fifty-one are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (12), producer and reader (12), a name with no second instance (1), a firmer row does
+row turns on (9), producer and reader (12), a name with no second instance (2), a firmer row does
 the job (20), the addition is unobservable (3), the standard is contradicted (4), the addressing is
 missing (1). Eleven streams hold them and the other
-nine are served whole. **Five of the fifty-three are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+nine are served whole. **Five of the fifty-one are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
