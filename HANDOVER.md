@@ -1,19 +1,21 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter. **Read [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement and it holds
-the reasoning this file only points at.
+transfer chapter, and brought up to date by chapter 85. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+is the working agreement and it holds the reasoning this file only points at. Every chapter's own
+account is in [`CHAPTERS.md`](CHAPTERS.md).
 
 ## The state, measured
 
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3324 tests, 0 failures** on net10.0 |
+| Test projects | 24 under `tests/`, **3350 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
+| Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
-| Working tree | clean; `main` is pushed |
+| Working tree | clean at each chapter's commit |
 
 **The reference's 274 primaries: 225 declared, 49 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
@@ -32,68 +34,21 @@ Eleven streams hold those 49; the other nine are served whole.
 
 ## What is unfinished
 
-### 1. The roadmap in `README.md` stops at chapter 47
+### 1. The roadmap and the figures - done in chapters 84 and 85
 
-This is the one real gap in the documentation, and it is the largest. The table at
-*Roadmap* has a row per chapter up to **47** (`0af5ecd`, "one item cannot mean two things").
-**Thirty-five chapters have landed since and none has a row.** They are, oldest first:
+The handover's first two items are closed. The roadmap is twelve groups pointing at
+[`CHAPTERS.md`](CHAPTERS.md), where chapters 0 to 47 are the old rows and 48 on are the commit
+messages; `CLAUDE.md` says a chapter is not done until that file has it, and that the next chapter
+adds the previous one's hash. And `SecsCatalogDocumentedFiguresTests` reads every partition figure
+in `CLAUDE.md`, the root README, the Catalog README and the Recipes and Gem READMEs back against the
+partition, computed - so **a chapter that moves a row now fails at every stale sentence** instead of
+having to grep for them. Writing it found two more stale figures, both about stream 15.
 
-```
-0d8718d  the last seven primaries the reference documents
-e815875  nine of stream 7's fifteen illustrated rows
-3148ed3  stream 4's handoff protocol
-76d661d  the gapless streams finished
-a7ec5a4  stream 14's last two pairs
-ed34e84  stream 6 finished
-6e2172d  stream 2 finished
-37d10e4  streams 19 and 20 re-read
-ea28053  stream 17 re-read
-218c5e4  stream 4's job half
-91292f2  stream 7's command cancel
-7c13e85  stream 15's rename, copy and lock
-c7b75e1  stream 1's last row
-6968987  stream 6's notification report
-15be471  stream 7's formatted directory
-a223e64  stream 7's matrix family
-4f45511  S7F21 re-read and confirmed
-622818b  stream 15's current recipe
-7c50156  stream 20 re-read a second time
-35a7ec5  the refusals as one partition
-144cbb5  a recipe store that outlives the process
-390e4fb  the other three transfer stores
-dc2f0b3  stream 7's three stores on a disk
-2c90fb2  service programs that outlive the process
-d663c01  the spool takes the shared write
-0fffac8  all 524 rows audited against the reference
-ca91e0d  the routing-table measure retired
-7c00ccd  the addressing measure down to one row
-f2e0ebe  S6F29
-004a9f0  the recipe attribute pair
-3088c38  the recipe directory
-6762ae3  the owner and the namespace attribute
-fc69ddd  the recipe version
-5e34ca8  the two recipe flags
-2e9c1af  the blocked transfer
-```
+Chapter 84 was found on the way: the suite had been red on Linux in two projects, the JSON writer
+ignoring `SecsWriteOptions.NewLine` and a file-store test relying on Windows file locking. Both are
+fixed and `CLAUDE.md` says to run on both platforms.
 
-Each commit message is written as that chapter's own account, so the rows can be built from
-`git log` without re-deriving anything. **Decide first whether the table should still be per
-chapter**: rows 0 to 41 are milestones and 42 onwards are chapter narratives, so it had already
-drifted before it stopped. A per-chapter log may belong somewhere other than a roadmap.
-
-### 2. `CLAUDE.md`'s figures go stale silently
-
-Four of its partition figures were a chapter out of date and were corrected in this commit - the
-declared count, the refused count, two measure counts and a "holds twelve" that holds nine. Nothing
-asserts them: `SecsCatalogRefusalPartitionTests` pins the numbers in code, and the prose repeats
-them by hand in four files (`CLAUDE.md`, the root `README.md`,
-`src/Barbatos.SecsGem.Catalog/README.md`, and each served package's own docs).
-
-**A chapter that moves a row has to grep for every figure it changes.** The counts that drift are:
-the two totals, the seven measure counts, the per-stream served/refused counts, and each package's
-"N of the stream's M pairs".
-
-### 3. What the next chapter would be
+### 2. What the next chapter would be
 
 The partition is the frontier, and the measure to re-read is **"a firmer row does the job" at 20
 rows** - it is the largest, and it has been read once (so the easy half is gone). The questions
@@ -119,7 +74,7 @@ first thing a sceptical reader asks about:
   `*ACK` family, so the verdict was never the reason; what refuses both is the **list of attribute
   names** beside it, where nothing in the reference declares what a recipe's attributes are.
 
-### 4. Smaller, genuinely open
+### 3. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47) and **a per-recipe `TIME`**: stream 19's directory carries
   a timestamp per recipe that stream 15's cannot. Nothing in stream 15 creates a revision, so the
@@ -147,6 +102,13 @@ green:
 3. **Documentation is part of the change**: the package `README.md`, its `API-REFERENCE.md`, the
    sample, and the `.csproj` description.
 4. **Run the smoke test** after anything that changes what gets packed, including a README.
+
+5. **Add the chapter to `CHAPTERS.md`**, put the previous chapter's hash on its entry, and check
+   the README's roadmap has a group for it.
+
+Running the smoke test needs `pwsh`. Where it is not installed, `dotnet tool install --global
+PowerShell --version 7.4.6` worked on Linux; the latest version of that tool failed to install
+against the .NET 10 SDK.
 
 Two traps that have each cost more than one chapter, both recorded in `CLAUDE.md` at length:
 

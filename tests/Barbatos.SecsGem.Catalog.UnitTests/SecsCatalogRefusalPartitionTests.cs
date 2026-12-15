@@ -155,7 +155,11 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 public class SecsCatalogRefusalPartitionTests
 {
     /// <summary>The one measure that decides a refusal.</summary>
-    private enum Reason
+    /// <remarks>
+    /// Internal rather than private so <see cref="SecsCatalogDocumentedFiguresTests"/> can count
+    /// the same rows the prose counts, instead of a second copy of them.
+    /// </remarks>
+    internal enum Reason
     {
         /// <summary>The undefined name is what the message is for, so carrying it opaquely leaves the row unreadable.</summary>
         FieldTheRowTurnsOn,
@@ -188,9 +192,10 @@ public class SecsCatalogRefusalPartitionTests
     /// three. Each form is checked by its own test below, which is what keeps an entry here from
     /// being a label somebody typed.
     /// </remarks>
-    private sealed record Refusal(byte Stream, byte Function, Reason Reason, string Decides);
+    internal sealed record Refusal(byte Stream, byte Function, Reason Reason, string Decides);
 
-    private static readonly Refusal[] Refused =
+    /// <summary>Every refused primary, once each.</summary>
+    internal static readonly Refusal[] Refused =
     [
         // ---------------------------------------------------------- the field the row turns on
         new(2, 19, Reason.FieldTheRowTurnsOn, "RSTC"),
@@ -435,6 +440,20 @@ public class SecsCatalogRefusalPartitionTests
         new(17, 7, Reason.AddressingMissing, "DCID"),
     ];
 
+    /// <summary>
+    /// The refused primaries whose primary and reply carry only defined items, as designators in
+    /// stream and function order.
+    /// </summary>
+    internal static string[] GapFree() => Refused
+        .Where(refusal =>
+            SecsCatalog.TryGetMessage(refusal.Stream, refusal.Function, out var primary)
+            && SecsCatalog.TryGetMessage(refusal.Stream, (byte)(refusal.Function + 1), out var reply)
+            && primary!.DataItems.Concat(reply!.DataItems).All(name => SecsCatalog.TryGetDataItem(name, out _)))
+        .OrderBy(refusal => refusal.Stream)
+        .ThenBy(refusal => refusal.Function)
+        .Select(refusal => $"S{refusal.Stream}F{refusal.Function}")
+        .ToArray();
+
     [Fact]
     public void Forty_nine_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
@@ -530,15 +549,7 @@ public class SecsCatalogRefusalPartitionTests
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
         // Five of the forty-nine are gap-free and here they are.
-        var gapFree = Refused
-            .Where(refusal =>
-                SecsCatalog.TryGetMessage(refusal.Stream, refusal.Function, out var primary)
-                && SecsCatalog.TryGetMessage(refusal.Stream, (byte)(refusal.Function + 1), out var reply)
-                && primary!.DataItems.Concat(reply!.DataItems).All(name => SecsCatalog.TryGetDataItem(name, out _)))
-            .OrderBy(refusal => refusal.Stream)
-            .ThenBy(refusal => refusal.Function)
-            .Select(refusal => $"S{refusal.Stream}F{refusal.Function}")
-            .ToArray();
+        var gapFree = GapFree();
 
         Assert.Equal<string[]>(["S7F21", "S17F9", "S17F13", "S20F17", "S20F33"], gapFree);
 

@@ -1,0 +1,2768 @@
+# Chapters
+
+How this repository got where it is, one chapter at a time. The [roadmap](README.md#roadmap)
+groups these by what they delivered; this file is the account of each.
+
+**Read a chapter as what was true when it landed.** Its figures are that chapter's figures - the
+count of declared primaries, of tests, of refusals - and several of the reasons it states were
+overturned by a later one, which is most of what the later chapters are about. The current reasons
+live in [`CLAUDE.md`](CLAUDE.md), in each package's own `README.md`, and in
+`SecsCatalogRefusalPartitionTests`, which is the one place every refused row is filed. A chapter
+here is never edited to agree with a later one: a correction is the later chapter's to make.
+
+**The two halves read differently, and that is deliberate.** Chapters 0 to 47 were rows of the
+roadmap table in the root README and are kept word for word. The table stopped there while the
+chapters went on, and by then its rows had become chapter narratives rather than milestones - rows
+0 to 41 each name something built, 42 onwards each argue a measurement - so a table was the wrong
+shape for them. From 48 on, each chapter is its commit message, which this repository writes as
+that chapter's own account; the short hash under each heading is the commit, and `git show` on it
+is the change. Aligned blocks in those messages are fenced so they keep their columns; nothing else
+was reworded.
+
+## Contents
+
+- 0. The repository and its build
+- 1. Core, the serialization contracts and four formats
+- 2. The HSMS frame codec
+- 3. The connection state machine and the transaction manager
+- 4. The format round-trip matrix and the conformance fixtures
+- 5. The source generator and its analyzer
+- 6. Benchmarks, and a README and an API reference for every package
+- 7. GEM (E30): the equipment layer
+- 8. The deferred E30 messages, and the catalogue
+- 9. Spooling
+- 10. A consumer of the packed packages
+- 11. Formatted process programs
+- 12. A spool that survives the equipment's own restart
+- 13. GemHost: the host side of every primary
+- 14. Terminal services (stream 10)
+- 15. Trace data collection
+- 16. Limits monitoring
+- 17. Wafer mapping (stream 12)
+- 18. Material status (stream 3)
+- 19. Object services (stream 14)
+- 20. Carrier management (E87)
+- 21. Substrate tracking (E90)
+- 22. Control jobs (E94)
+- 23. Processing management (E40)
+- 24. The E87-E90 join
+- 25. The E40-E90 join
+- 26. Equipment performance tracking (E116)
+- 27. The rest of E39
+- 28. Equipment productivity (E10 and E79)
+- 29. The E116-E10 join
+- 30. The E87-E94 join
+- 31. Stream 17, refused
+- 32. State that outlives the process
+- 33. Two more of E87's stream 3, and two that stay out
+- 34. Storage status, and the model under it
+- 35. S3F19/F20, and E87's stream 3 complete
+- 36. The storage location as a third object type
+- 37. E88, refused
+- 38. Stream 4's interlocked handoff, chosen by measurement
+- 39. Stream 13, data set transfer
+- 40. Stream 18, subsystem control and data
+- 41. Stream 8, control program transfer
+- 42. Stream 19, refused
+- 43. Stream 21, item transfer
+- 44. Stream 15, recipe management
+- 45. The fourth provenance measure
+- 46. The fourth measure's first sweep
+- 47. One item cannot mean two things
+- 48. The last seven primaries the reference documents - and the hole they found
+- 49. Nine of stream 7's fifteen illustrated rows, on the measure that overturned them
+- 50. Stream 4's handoff protocol, and two refusals argued from the wrong place
+- 51. The gapless streams finished, and one row of the nine that stays out
+- 52. Stream 14's last two pairs, and the gap that is the message it sits in
+- 53. Stream 6 finished, and one byte that had three names
+- 54. Stream 2 finished, and the end of the rows nobody had argued about
+- 55. Streams 19 and 20 re-read, and two refusals argued from the wrong place
+- 56. Stream 17 re-read, confirmed, and the tie-break that was missing
+- 57. Stream 4's job half, and a refusal that was wrong three times
+- 58. Stream 7's command cancel, and the stream where the item list stopped discriminating
+- 59. Stream 15's rename, copy and lock, and the measure that reports a relation
+- 60. Stream 1's last row, and the sweep that found two of three measures do not scale
+- 61. Stream 6's notification report, and how to break a tie about a body
+- 62. Stream 7's formatted directory, and the item measure that was not spent
+- 63. Stream 7's matrix family, and the four readers nobody had driven
+- 64. S7F21 re-read and confirmed, on the dictionary instead of an analogy
+- 65. Stream 15's current recipe, and the size a shape argument needs
+- 66. Stream 20 re-read a second time, and two of its own reasons moved
+- 67. The fifty-nine refusals as one partition, measured and pinned
+- 68. A recipe store that outlives the process, and the rule the spool had no need of
+- 69. The other three transfer stores, and one mechanism under all four
+- 70. Stream 7's three stores on a disk, and the code nothing ever sent
+- 71. Service programs that outlive the process, and results that do not
+- 72. The spool takes the shared write, and two reasons are replaced by measurements
+- 73. All 524 rows audited against the reference, and the invariant nobody had pinned
+- 74. The routing-table measure is retired, and twenty-four rows get a name
+- 75. The addressing measure held fifteen rows and holds one
+- 76. S6F29, because a flag in a defined boolean's slot needs no code table
+- 77. The recipe attribute pair, because a SECS-II item carries its own format
+- 78. The recipe directory, because a nesting comes from a served sibling
+- 79. The owner and the namespace attribute, because producer and reader asks who must READ
+- 80. A store's own ATTRDATA went into S21F4, and a sweep of the other twenty-six
+- 81. The recipe version, because a firmer row means the capability and not the body
+- 82. The two recipe flags, because the reference's own word for a flag is BOOLEAN
+- 83. The blocked transfer, because stream 21's own family defines every block of it
+- 84. The newline a caller asks for on every machine, and a delete refused in Linux's terms
+- 85. The chapter log out of the roadmap, and the prose's figures read back by a test
+
+## 0. The repository and its build
+
+Repository, build infrastructure, 22 projects.
+
+## 1. Core, the serialization contracts and four formats
+
+Core AST, serialization contracts + `SecsTranscoder`, `SecsSerializer`, `AddSecsGem`, and all four format spokes - which ran ahead of schedule.
+
+## 2. The HSMS frame codec
+
+HSMS frame codec: two decode paths, T8 on `TimeProvider`, chunk-boundary and framing tests.
+
+## 3. The connection state machine and the transaction manager
+
+Connection state machine, transaction manager, T3/T5/T6/T7, automatic S9Fx, loopback integration tests.
+
+## 4. The format round-trip matrix and the conformance fixtures
+
+The 25-pair format round-trip matrix, committed conformance fixtures, per-spoke reader tests.
+
+## 5. The source generator and its analyzer
+
+Source generator, analyzer BSG001, generated-against-reflection parity tests.
+
+## 6. Benchmarks, and a README and an API reference for every package
+
+BenchmarkDotNet suite, and a README plus an API reference for every shipping package. The benchmarks found a missing contract cache that made the source generator slower than the reflection it replaces.
+
+## 7. GEM (E30): the equipment layer
+
+GEM (E30) equipment layer: both state models as actors, the standard message set, host-configured report definitions, alarms, remote commands gated on the control state. Brought `DeselectAsync` and container-resolved message handlers back into the HSMS package.
+
+## 8. The deferred E30 messages, and the catalogue
+
+The deferred E30 messages - namelists, alarm listings, host-requested reports, and opt-in process program management (stream 7) - plus `Barbatos.SecsGem.Catalog`, the 524-message reference table.
+
+## 9. Spooling
+
+Spooling: holding reports while the host is away, and handing them over - or throwing them away - when it asks with S6F23.
+
+## 10. A consumer of the packed packages
+
+A consumer that restores the packed `.nupkg` files rather than the projects, on all three runtimes and both CI legs. The first check of `lib/` layout, declared dependencies, embedded resources, and whether the compiler loads the generator out of `analyzers/dotnet/cs`.
+
+## 11. Formatted process programs
+
+Formatted process programs (S7F23-S7F26): a recipe as the structure E5 defines rather than a block of bytes, refused rather than reshaped when it carries something this stack cannot represent. Completes the stream 7 that E30 asks for - what is left of the stream is outside the GEM capability and is flagged representative in the catalogue.
+
+## 12. A spool that survives the equipment's own restart
+
+A spool that survives the equipment's own restart: one file per held message, committed with an atomic rename, written through to the disk. The equipment adopts what it finds, reports `SpoolStartTime` from the oldest message rather than from the restart, and stays up when the filesystem does not.
+
+## 13. GemHost: the host side of every primary
+
+`GemHost`: the host side of every primary the equipment answers, with a test that asserts "every" rather than a comment claiming it. Acknowledgement codes come back as enums, replies E5 pins down come back decoded, and the host sample now drives the conversation through it instead of hand-building bodies.
+
+## 14. Terminal services (stream 10)
+
+Terminal services (stream 10), both ends: text in front of the operator and text back from them, behind a one-method `IGemTerminal`. Three acknowledgement codes a host can act on differently, and S10F1 deliberately not spooled.
+
+## 15. Trace data collection
+
+Trace data collection (S2F23/S6F1), both ends: variables sampled on the equipment's own loop, reported in groups, every sample carrying the value at its own moment. It also corrected the catalogue - S6F1 and S6F2 carried S6F11's name and items - and added the invariant that found it.
+
+## 16. Limits monitoring
+
+Limits monitoring (S2F45-S2F48), both ends, which completes E30's data collection: a band per variable, a crossing reported as a collection event, and a deadband rather than a threshold so a wobble is silent. Three of its four message rows are representative in the catalogue, and the implementation says where to check.
+
+## 17. Wafer mapping (stream 12)
+
+Wafer mapping, stream 12, as its own package: all nineteen functions at both ends, the three map data formats, and the directions inverted - here the *equipment* sends every odd function and the host answers. E5 rather than E30, so it depends on Hsms and not on Gem, and a prober that maps wafers without implementing GEM can use it alone. The one thing a flat item list cannot pin down is nesting, so the four repeating bodies are written one way and read three.
+
+## 18. Material status (stream 3)
+
+Material status, stream 3, as its own package - the first stream here where *both* ends send primaries: the host asks five questions and the equipment reports four things unasked. It also comes with a warning the other chapters did not need. Not one of stream 3's thirty-six catalogue rows is a definition rather than a representative subset, and five of its item names have no dictionary entry at all, so two fields are inferred outright and the package says which. S3F17-S3F34, the carrier half, is E87's and is left out rather than guessed at.
+
+## 19. Object services (stream 14)
+
+Object services, stream 14: `GetAttr` and `SetAttr` for one object or many, and the three namelists - one class, because E5 lets either end ask and either answer, and a pair of them can each ask the other. The package ships the protocol and no object types at all: those belong to E87, E90 and E94, so they live behind an interface the application implements. `ATTRDATA` has no format of its own, so an attribute value is a whole item, and the two ownership rules for one are written down where they can be read. One of the stream's twenty-eight rows is a definition; the implemented subset touches no undefined item.
+
+## 20. Carrier management (E87)
+
+Carrier management, SEMI E87 - the first standard here that is behaviour rather than a message set. The carrier and load port objects, their seven state machines, and the actions that drive them over S3F17, with every transition enforced and every refusal naming the state that refused it. It also resolves what stream 3 could not: S3F20, S3F22, S3F28 and S3F32 need items the catalogue never defines, and E87 puts that content in object attributes on stream 14, which the previous chapter built. The caveat is sharper than elsewhere and the package says so - E87 is not in the catalogue, so these transitions are checked by tests rather than against reference data.
+
+## 21. Substrate tracking (E90)
+
+Substrate tracking, SEMI E90: where each wafer is, what has happened to it, and which transitions may follow which - enforced, with the transport state derived from the geography rather than asked for twice. E90 has no message set at all, so a substrate is an object and the stream 14 of chapter 19 is its whole wire presence; the catalogue has no mention of a substrate, which makes this the thinnest provenance in the repository and the package says so. Building it also found two real faults in the previous chapters: two packages each registering an object provider silently kept one and dropped the other, and declaring stream 14 twice threw. Providers now compose.
+
+## 22. Control jobs (E94)
+
+Control jobs, SEMI E94 - the host's instruction to run some material, and the standard that completes the material-flow set. One job at a time, cancel only before it has run and abort or stop only after, one terminal state with the reason beside it, and every refusal naming the state that refused it. E94 has no messages either, so this chapter had to build the *actionable* half of stream 14 first - S14F5 create, S14F7 delete, S14F9 and S14F27 act - which is the half E87 and E90 never needed, and E94 is the standard that asked for it rather than completeness. Three packages now answer one stream for five object types, which is also the first real check that composition was not fixed for exactly two.
+
+## 23. Processing management (E40)
+
+Processing management, SEMI E40, and the first standard in this group with a message set of its own: stream 16's fourteen transactions at both ends - create, command, status, list, deselect, event report, additional material, parameter change, queue position, reorder, multi-command, material binding, parameter report, queue status. Nine states, and this time the names and the numbers are quoted rather than read: the catalogue defines `PRSTATE` as `U1` with ten code values, and the gap at 5 in the enum is the one it reserves. Most of a job's attributes are defined too, which makes this the first provider in the stack whose whole vocabulary is the dictionary's. What is not defined is any of stream 16's twenty-eight rows - none is a definition - so five item names were inferred, each from a defined item doing the same job. Measuring that also turned up a mistake in chapter 22, fixed in its own commit first: E94's commands are `CTLJOBCMD`'s six spellings, not PascalCase.
+
+## 24. The E87-E90 join
+
+The join between E87 and E90, as the nineteenth package rather than a method in either: a verified slot map becomes one tracked substrate per occupied slot, at a location named for the slot, with the carrier's lot on it and its own slot as its destination - and the whole of that is nine replaceable options, because neither standard says how one becomes the other and both packages say so. It only acts on a map the host has agreed, reports the slots the tracker refused instead of rolling back, and forgets a carrier's wafers only where E90 allows forgetting them. It also deletes the loop this repository's own sample had written twice.
+
+## 25. The E40-E90 join
+
+The second join, in the same package: E40's endings reaching E90's. A stopped job stops the work in progress and skips the wafers nobody got to - stopped for stopped and aborted for aborted, the one mapping here that needed no choosing, since both standards use the same two words - because without it E90's own rules leave a half-run lot untouchable for ever: work ends only from `InProcess` and skipping only from `NeedsProcessing`. What it refuses to do is tidy up: a completed job with an unprocessed wafer is a machine telling two stories, and both are reported rather than one being quietly picked.
+
+## 26. Equipment performance tracking (E116)
+
+Equipment performance tracking, SEMI E116, as the twentieth package: the first standard here whose output is a *number* rather than a state, and the first whose correctness is a question about clocks. Three states per module, and the whole standard is the distinction between the second and the third - a machine with nothing to do is the factory's problem and a machine something is stopping is the machine's, so a figure that adds them together cannot be acted on by anybody. A block keeps the task it interrupted, which is what lets a recipe that is slow be told from a recipe that keeps waiting; ending that task leaves the module blocked, because an interlock does not close when a host cancels a job. Durations are measured from `TimeProvider.GetElapsedTime` and only the timestamps a host reads come off the wall clock, so an operator correcting the machine's clock cannot push a chamber's utilisation past one - and the control that broke exactly that found the test written for it was watching only half the code. Nothing on stream 14 is writable or actionable here, which is a first in the stack and the point: a host that could assign an EPT state could record a chamber as productive while it stood empty. E10's six states and the mapping onto them are deliberately absent - *engineering* versus *productive* is a statement about intent, and only the factory knows.
+
+## 27. The rest of E39
+
+The rest of SEMI E39, and the first chapter here that widens a shipped package rather than adding one - because stream 14 was already E39's binding and its other half belongs beside it. S2F49 to S2F64, both ends: GEM's own questions with an `OBJSPEC` in front, which is the whole of the difference and the whole of the point - a cluster tool has four chambers and S1F3 can only address the machine. The best provenance in this repository and a reminder of how thin it is elsewhere: **two** of these sixteen rows are definitions rather than a representative subset, and the fourteen others have a pattern to check instead of prose, every one being the GEM message it scopes with an object in front - checked against this repository's own GEM package, which won wherever the two readings disagreed. Three item names have no dictionary entry at all, and the codec says which defined item each was inferred from. `HCACK` settles whether the reading is a guess: the catalogue gives it a sixth code, *no such object exists*, that nothing in GEM can ever return, because S2F41 commands the equipment and there is only one of those. Two asymmetries with stream 14 are deliberate and both are written down - one provider rather than several, because these replies are positional and two halves of one cannot be merged; and the control-state gate stays the application's, because this package still does not depend on GEM.
+
+## 28. Equipment productivity (E10 and E79)
+
+Equipment productivity, SEMI E10 and E79, as the twenty-first package - and the first chapter here with no wire presence at all, which for once is not thin reference data but the right answer: these two standards define *measurements*, so there is nothing for SECS-II to carry and the catalogue's silence about them is correct. Six states, and the distinction that pays for the whole standard is that standby is not downtime - a tool with nothing to do is the factory's problem and a tool that cannot work is the tool's - with non-scheduled a third thing again, which is why every ratio exists over an operations denominator and a total one. A tool that ran perfectly through one staffed shift of three is at 100% and at 33%, and both are right; confusing them is the commonest mistake made against E10, so the names say which and E79's first factor is deliberately not the one called `Availability`. The counts are the transitions - a failure is an entry into unscheduled downtime, a repair an exit from it *into a state the tool can work in* - so nothing is counted by hand and MTBF cannot drift from the availability over the same window. A shift that ends mid-repair is not a completed repair, and MTTR divides only finished ones, because dividing all the downtime would make a tool that is broken right now look quicker at being fixed the longer it stays broken. E79's four factors telescope to the overall efficiency, so their product is a free check on each of them, asserted on a worked day and on forty random moves. What is absent is the mapping from E116's three states onto these six: every one of those needs intent or a schedule, and neither is observable from a tool.
+
+## 29. The E116-E10 join
+
+The join three chapters in a row said could not be made - and they were right about the *states*. Nothing about the word *executing* says whether a tool was producing or learning, which is why E116 and E10 ship with no mapping between them. What makes it possible is the **task type**: E116 does not only record that a module is executing, it records what it is executing, and a task type is exactly the intent E10 is asking after. So the mapping is from a task to a state rather than a state to a state, and two of its entries need no choosing at all - a `Process` task is productive time and an `Engineering` task is engineering time, in both standards' own words. The rest is asked for rather than guessed: which module *is* the tool (E116 tracks many, E10 measures one, and deriving one from four chambers has more than one answer), what the machine's task types and blocked reason codes mean, and whether anybody staffed the shift. Where a default could not be avoided it is the one that cannot flatter: an unmapped reason is charged to unscheduled downtime and reported *every time*, because one warning at start-up is how a half-finished mapping survives a year. The headline is the blocked reason - E116 reports it changing without moving, which is right for E116 and wrong for E10 when `NO_MATERIAL` and `INTERLOCK` mean standby and a failure - and when two reasons map to the same E10 state, E10's own reason-change rule keeps the stretch whole without anybody arranging it. A whole shift driven entirely through E116 now adds up in E10 with no application code between them.
+
+## 30. The E87-E94 join
+
+The join `MaterialFlow`'s README recorded a refusal to make, now made in the same package rather than a new one: **E87 to E94**, a control job learning that its boxes turned up. E94 gives a job two transitions the machine makes rather than the host - its material is ready, and its material is all dealt with - and the E94 package has both of them and nothing that calls either, because E94 does not say what the material *is*. E87 does. So the shape needed no guessing after all: the answer is a quorum over a list of identifiers E94 already keeps, and the parts a fab must decide became options instead of a paragraph explaining their absence. The headline is what a negative control found: naming foreign material began as a flag meaning "tolerate the identifiers you do not know", and E87 cannot tell an identifier it is not responsible for from **a carrier that has not arrived yet** - both are simply absent from it - so the flag would also have started a lot whose second carrier was still on a conveyor. Six tests failed instead of one, and it is a predicate now, with everything unrecognised treated as material on its way. The other decision is a lock order: both managers raise their events inside their own lock, and on a machine the receive loop carrying a host command and the control software reading a port are two real threads, so a bridge listening to both would be the one deadlock this package exists to prevent. One direction listens - the one whose trigger is a quorum nobody outside can see - and the other is two methods that hold no lock when they begin. A stopped carrier does not quietly complete a lot, and says so rather than leaving a job that never ends.
+
+## 31. Stream 17, refused
+
+The chapter that implements nothing, because the evidence said not to. The previous one turned up stream 17 in the catalogue: fourteen rows, eight of them named *Control Job* something, next to a CLAUDE.md line claiming E94 has no messages at all - so either the claim or the package was wrong. Neither was. **The catalogue's stream 17 describes a control job E94 does not have**: every function number, direction, reply partner and body in the control job half is stream 16's process job set with `PJ` rewritten to `CJ`, the other half carries S2F23's trace body unchanged, and nothing in the stream goes beyond either template. Its key items `CJID`, `CJACK`, `CJSTATE` are defined nowhere - while `CTLJOBID` and `CTLJOBCMD`, the two control job items the dictionary *does* define, are named by no message in the catalogue at all. Two halves of one reference disagreeing about one standard's own item names is what an extrapolation looks like from the outside, and `S17F1` settles it by creating a control job from a `PJID`, which is backwards. What ships instead is the measurement: `SecsStreamInfo.Provenance`, because every chapter here began with an awk script over the data file, and it immediately disproved something this repository had in writing - the Catalog README said the streams implemented here were the well-covered ones, and **stream 3 and stream 16 have no definitions at all**. So "entirely representative" was never the bar; it means check against the item dictionary and against the standard's subject matter, and stream 17 is the first to fail both. Eleven negative controls, one of which confirms the single line of the new type no test can reach, and why it stays.
+
+## 32. State that outlives the process
+
+State that outlives the process, across all six state machines at once - nine READMEs had been recording the same gap. `Capture()` and `Restore()` on E87's carriers, E90's substrates, E94's and E40's queues, E116's modules and E10's buckets, with no new package and no serializer dependency: a snapshot is a plain object and where it goes is the application's, the same way its container is. Two rules hold across all six. **The snapshot is faithful and the judgement is in `Restore`** - the file says what was true, including what a restart will not claim again, because filtering in `Capture` would hide the rules in the data instead of in testable code. And **what a host told the machine comes back while what the machine observed does not**: a port's service status and reservations survive, its association does not; a carrier's lot survives, its identifier verification goes back to unread, because E87 wants the label re-read and a machine claiming a verification it never performed would process a lot nobody confirmed. There is exactly one exception, documented as one - E90 keeps a wafer's position, because nothing can re-sense what is on a chuck and a tracker that forgot would lose twenty-five wafers inside a machine. Anything in progress ends the way an interruption ends rather than the way it started: a carrier `InAccess` comes back `CarrierStopped`, which is E87's own word for a fault and the only honest option since E87 itself forbids going back to never-accessed; a lot that was executing ends aborted and one whose material was still arriving ends cancelled, because a host reading "queued" would expect fresh material. Where the hours a machine was off go is the standard's answer and not a house style, which is the sharpest thing here: **E10 charges them to a bucket the caller names** (default unscheduled downtime, the reading that cannot flatter) because every E10 ratio divides by some sum of the six, so an hour in none of them silently improves one of them - and **E116 charges them to nothing and hands them back**, because its three states have nowhere honest to put it. The test that earned the most was a day run twice, once through a capture and a restore, compared figure for figure: it found that the restart counted a repair with no failure to match it, so a tool could end a day with more repairs than failures. 74 tests and 22 negative controls, two of which found test gaps rather than bugs - both guards that only a hand-written snapshot can reach, now pinned by tests that write one.
+
+## 33. Two more of E87's stream 3, and two that stay out
+
+Two more of E87's stream 3, and two that stay out - the four pairs the Carriers README had listed together under one reason. **S3F21/F22 Storage Port Status and S3F27/F28 Slot Map**, both ends. Each carries exactly one item the catalogue defines nowhere, `PORTSTATUS` and `SLOTMAP`, and neither reading is invented: **this same package already serves both values as stream 14 attributes**, so there was something to check against. `SLOTMAP` needed no choosing - a `B` item of one byte a slot is what `Carrier.SlotMap` already holds. `PORTSTATUS` is the transfer state out of a port's four state machines, because that is the one E87 calls what a material handler actually looks at and the one the `CARRIERID` beside it is about. A test for each asserts S3F22 and S3F28 agree with the stream 14 attribute byte for byte, so the machine cannot answer differently depending on which question it was asked. The other two pairs stay out, and the one vague reason became two specific ones: **S3F19/F20** because `CARRIERSTATUS` is one item where a carrier here has three state machines and nothing in E87 crowns one of them - the asymmetry with the port is real and documented in E87's own words; **S3F31/F32** because its request is empty, meaning *all your storage locations*, and this package has none to report, which is a model to design rather than a message to encode. The chapter's find was a C# trap: `cond ? null : slotMap` compiles with no warning and does **not** give a null, because `ReadOnlyMemory<byte>` has an implicit conversion from `byte[]`, so the `null` goes through `(byte[])null` and arrives as an *empty map* inside a nullable that has a value - inverting the exact distinction the method promises, between a map nobody agreed and a map that is genuinely empty. Two tests caught it and a control pins it. 14 tests and 11 controls; one control hangs the suite rather than failing it, because an undeclared primary gets no reply and T3 never elapses on a fake clock, and that is worth knowing about the declaration guard.
+
+## 34. Storage status, and the model under it
+
+The model the previous chapter refused to invent, and with it the one request in E87's half of stream 3 that **names nothing**. **S3F31/F32 Storage Status**, both ends, on top of a storage model: a `CarrierStorageLocation` is somewhere inside the machine a carrier can sit that is not a load port - a stocker shelf, a buffer, an internal station - addressed by `LOC` rather than `PTN` and declared from configuration the way a port is. **One state machine, and not an eighth**: its state is a `PortTransferState`, the same type a port's is, because S3F32 carries `PORTSTATUS` - the same item name S3F22 carries - and an item means one thing in a message set, so a shelf with a vocabulary of its own would be this library inventing a second meaning for an item that already has one here. No access mode, no reservation, no association state, each left out with its own reason. The rules are a port's rules for a port's reasons, plus one that is new: **a carrier is in one place**, so `StoreCarrier` refuses a carrier that is on a port and `PlaceCarrier` refuses one that is on a shelf, because two answers to *where is CAR-001* is one more than S3F24 can give. The provenance is better and worse than the last chapter's at once - `LOC` and `CARRIERID` are both defined, where S3F22 had one undefined item of three, but `PORTSTATUS` here has **no stream 14 attribute to check against**, only the item name it shares with the transaction three functions earlier. That is one hop further from firm ground, the docs say so out loud, and a test pins it by asserting that a port and a shelf in the same state report the same word. The find was in a default nobody touched: `CarrierEquipment.LocationOf` answered S3F24 with `carrier.PortId ?? 0`, which was honest while a port was the only place a carrier could be - a carrier the host has merely announced is nowhere, and S3F24 has no acknowledgement code to say *I do not know* with - but the moment a shelf exists, that same expression reports a carrier that is **somewhere** as being **nowhere**, because zero is a location. Adding storage made an untouched line wrong. Also swept up eleven stale counts the previous chapter left in the XML docs across four files, which had gone from five primaries to seven while the comments still said five, plus an API reference row still listing the five old function numbers. 28 tests and 23 negative controls, all 23 landing, twenty of them on exactly the test written for the rule.
+
+## 35. S3F19/F20, and E87's stream 3 complete
+
+S3F19/F20 for the third time, and this time it goes in - which makes E87's half of stream 3 **complete, all nine pairs, both ends**. Twice refused on the grounds that `CARRIERSTATUS` is one item where a carrier has three state machines and nothing in E87 crowns one, and that part was right: all three are called *carrier something status*, so unlike `PORTSTATUS` the item's own name settles nothing. What was missing was a measurement. **Across those three enums, eleven of the twelve state names are unique to one of them - and the twelfth is `WaitingForHost`, which belongs to the identifier and to the slot map both.** So a state can travel as a single word only if the word says which machine it came from, which means the two verification states **cannot** honestly be one item at all, while every access state names itself. That is a fact about E87's own vocabulary rather than a preference, it is now a test, and with the second ground - stream 3 is *Material Status*, and of a carrier's three states the access status is the one about the material rather than about what the machine managed to read - it is enough to default. Enough to default, not enough to fix: `CarrierEquipment.StatusOf` is `LocationOf`'s sibling, the second place this package hands back a choice E87 declined to make. So S3F20 says how far through the boxes a machine has got and does **not** say whether a carrier is verified; a host that needs that asks stream 14 for `IDStatus` and `SlotMapStatus` by name, where they cannot be confused - which is why E87 put them there. The find came out of asking what reads a status word back: **`Enum.TryParse` accepts the number as well as the name**, so the text `"2"` was read as whichever state happens to be 2 - a second inference, about numbering, stacked on top of reading an item nobody defined, and flatly against what four doc comments already promised. Worse where it was not even a reading: the `ChangeAccess` argument took the same path, and the one numeric vocabulary here that the catalogue *does* define disagrees with this library's - `ACCESSMODE` has 0 for automatic where `PortAccessMode.Manual` is 0 - so a host sending the dictionary's number for manual was put into automatic, silently, by a reader meaning to be generous. `CarrierWords.ReadName` is now the one rule: names only, in E87's own spelling, everywhere a state is read. 13 tests and 10 negative controls, all 10 landing; one of them fails both number tests at once, which is the point of there being one rule rather than three readings. Then the full suite caught something no single package could: `MaterialFlow`'s guard that *the bridge declares no message of its own* ended with "and S3F19 is nobody's" - true until this chapter, so a correct statement about MaterialFlow began failing for a reason that had nothing to do with MaterialFlow. It now derives the whole expected routing table from what the two registrations declare and sweeps every stream and odd function against it, which cannot go stale that way, and the tenth control confirms it still catches a bridge that declares a message.
+
+## 36. The storage location as a third object type
+
+The third object type, which the storage chapter had refused: a storage location is now a stream 14 object as well as an S3F31 row. The refusal said a third type would be "attributes nobody can check against anything", and that was simply wrong about this one - **S3F32 already reports every storage location as `LOC`, `PORTSTATUS` and `CARRIERID`, which is an attribute list written by the one transaction E5 has on the subject.** So the type is read off a wire format rather than invented, and the direction is the reverse of S3F22's: there stream 14 came first and the transaction had to agree with it, here the transaction came first. The test is the same either way - two routes, one answer, item for item. The shape is also the one `Barbatos.SecsGem.Substrates` already serves for E90's substrate location, an identity and a state and what is in it, which is a second in-repo check the refusal never looked for. Three decisions worth naming. The type is **advertised only by a machine that has one**, where a carrier and a load port are advertised always - the same asymmetry S3F31 keeps, because a load port is hardware E87 assumes every machine has and a shelf is hardware it does not, so "no storage locations" is a fact about the machine rather than a gap in what it implements. It is the **first object type here with nothing a host may write**: a carrier has `LotID` and `Usage`, a port has `AccessMode`, and a shelf has an identity it was configured with, a state that means material has moved, and the name of whatever is sitting in it - none of them a host's to assign, and writing the state would move a box by saying so. And the objspec convention fixes what the storage chapter could not: a shelf numbered 1 beside a load port 1 is `StorageLocation1` and `LoadPort1`, two names that cannot be confused, where `LOC` has room for one number and no way to say which kind of place it means. What stays out is the other half of that old gap - a `Location` attribute on a carrier - and now for a reason instead of a shrug: it would be a third route to a question that already has two, and the only one of the three that could disagree, because `LOC` for a carrier is decided by `CarrierEquipment.LocationOf`, a hook an application may replace and the object provider is built from the manager and cannot see. Serving it would mean coupling stream 14 to a stream 3 decision or duplicating the fallback, and a duplicate is wrong the moment somebody replaces the hook. 12 tests and 11 negative controls, all 11 landing, and three stale comments swept up on the way - the object provider class, its tests and one in the pair tests, all still describing the transactions this package "does not implement", three chapters after it started implementing them.
+
+## 37. E88, refused
+
+A stocker was asked for - **E88**, a storage service standard of its own - and it is not here, with the measurement that settles it rather than a preference. Three findings, in order. **No stream in the catalogue carries a storage service**: twenty streams, 524 messages, and nothing names a stocker, a zone, a shelf or a storage capacity. **The two items it would be built on are defined and named by nothing**: `LOCID`, an `A` item, and `SLOTID`, a `U1` - the same signature stream 17's control job items have, and it means there is no message to read either item *in*, no neighbours and no direction and no reply. And **the storage model this stack has already exists**, in `Barbatos.SecsGem.Carriers`, because S3F31 demanded one; a second storage model in a second package would be a machine with two answers about one shelf, and E87's stream 3 cannot hand storage over while S3F31/F32 is still its transaction to answer. So a stocker here is a `CarrierStorageLocation` - a `LOC`, a transfer state, what is in it - and what E88 adds on top is a standard to buy and read, not one to extrapolate. What ships instead is the second half of the provenance question, which this chapter needed and the repository could not ask. `SecsStreamInfo.Provenance` answers *how firm is this stream*; nothing answered *does any message use this item*, and no per-stream measure could, because an item nothing names is invisible from every stream at once. `SecsCatalog.Provenance` and `SecsDataItemInfo.IsNamedByNoMessage` answer it, and the numbers are worth knowing before anybody treats a dictionary entry as a specification: of **375 definitions, 213 are named by no message**; of the **236 names messages use, 74 have no definition**; **162** are both. Each unanchored set is larger than the anchored one. The flag is evidence and not a verdict, and the docs say so with the counterexample - `CARRIERSPEC`, `CATTRID`, `CATTRDATA`, `PORTACTION` and `PODID` are E87's own object items, all unused, and E87 ships here on stream 3 and the stream 14 object services, neither of which needs those five names. 12 tests and 10 negative controls. Eight landed; **two found nothing and both stay**, each documented as a line no test reaches and why - dropping an empty item name, which no row in this data has, and sorting a list the reference already sorts. The second was worth a tenth control to prove the ordering assertion is not vacuous: removing the same sort from the undefined list does fail it, because that one comes out of a hash set.
+
+## 38. Stream 4's interlocked handoff, chosen by measurement
+
+The next stream, chosen by measurement rather than by taste. Nine streams in the catalogue had nothing implemented against them, and the question *which one* now has an answer the repository can compute: **stream 4, Material Control, is the best-covered stream nothing here had touched** - 27 rows, and **every item name in all of them defined in the dictionary**, which is true of no other stream in this stack, the implemented ones included. The two with firm *rows* (8 and 13, four definitions each) both need an undefined body item; the recipe streams need eighteen, thirteen and six; stream 17 was already refused. So **S4F1 to S4F18, the interlocked material handoff**, into `Barbatos.SecsGem.Material` beside stream 3 - an offer, an acceptance, sending, received, finished, and the four things E5 says can go wrong, including material stuck at either end. **One type, not two, and the catalogue is why.** Every other pair in this stack has a direction, which is how this repository ends up with a `…Host` and an `…Equipment` answering each other's primaries; all eleven rows here are marked as travelling **either** way, because the two parties to a handoff are a sender and a receiver of material - two machines, or a machine and a handling system, and no host need be involved. So `MaterialHandoff` is the first type here that is neither end of anything: both ends call the same registration, both declare the same nine primaries, and a test runs the whole handshake in each direction. **Seven of the nine have no reply at all** - E5 gives them no secondary - so they are posted and what tells a sender it was heard is the next step coming back, which is what *interlocked* means. For once almost nothing is inferred: `RSACK` and `RRACK` arrive **with their own tables of values**, so the two acknowledgement enums are quoted, and E5's four reasons to refuse a box (no such port, port occupied, busy, not in a mode anybody may drive) are more than the rest of this stream says out loud - stream 3's only denial carries no reason at all. The equipment-specific ranges read as `Other` with the code logged, never as the zero of the enum, which here would turn somebody else's refusal into *will accept*. What stays out is stream 4's other two halves, each with its own reason: the transfer **jobs** of S4F19-F26 are a model and not a format - every item is defined, but the behaviour is nowhere in this reference, where E94 and E40 each own a state machine their standard defines - and the handoff commands of S4F27-F41 are addressed by a `TRLINK` that S4F19 creates, so that half **depends** on the half above it and cannot go in first. 22 tests and 12 negative controls - ten landing on their own test, one that found a gap between the code and its own remarks, one that found nothing and stays documented as the line no test reaches, and one that hangs the suite rather than failing it, because the body it breaks leaves an offer unanswered on a clock that never advances.
+
+## 39. Stream 13, data set transfer
+
+**Stream 13, data set transfer, as its own package** - the stream the previous chapter had measured and set aside, and the measurement held up: 16 rows, four of them definitions, and of seven item names five are defined including **both** code tables, `GRANT6` with its three codes and a reserved range and `ACKC13` with four and none. `DATAID` has an in-repo route as well, served as a `U4` by three packages already. The two undefined names turned out to be undefined for **different** reasons, and separating them is what made the chapter possible. `BLKNUM` is one of **seven** block-transfer items in this catalogue and **all seven are undefined** - `BLKNUM`, `BLKSIZE`, `BLKACK`, `BLKEND`, `CHECKSUM`, `CHKSUM`, `CKSUM` - so that is a vocabulary the source never wrote down, and S13F9/F10 stays out on the same measurement that keeps streams 8 and 21 out entirely. `DSDATA` is the payload, and the source *does* define payloads when it has them (`PPBODY` is a `B`, `ATTRDATA` an `L`), so that one is a gap in its row - but **a payload needs no definition to be carried honestly**: carry the item that arrived. So fourteen of sixteen rows, both ends. Stream 13 also completes a set: every one of its primaries is the host's, where stream 12 is all the equipment's, stream 3 is both and stream 4 is either - four streams, four answers to who begins. Two consequences, and both are asserted rather than described: `DataSetHost.HandledMessages` is **empty** and `AddDataSetHost` is the only registration here that adds no route, and `DataSetEquipment` takes **no connection**, so it is also the only end with no DI cycle to break. The design is forced by something concrete rather than chosen: a `SecsItem` is `IDisposable`, borrows pooled memory and **has no clone**, so a store that kept the item it was handed would hold a buffer the next message is about to reuse - which is exactly the problem the GEM spool met first and answered the same way, `GemSpooledMessage.Body` being the encoded item tree. Hence `DataSetPayload`, the encoded item with its headers; and hence a named type rather than a bare `ReadOnlyMemory<byte>`, because `Barbatos.SecsGem.Gem` hands a process program about as plain bytes *for the opposite reason* - `PPBODY` **is** defined - and the same C# type meaning two things one package apart is a trap. The same undefined item costs something concrete: **`LENGTH` cannot be checked.** Stream 7 does check it and can, because `PPBODY` is a `B` and `ACKC7` has a length-error code; `ACKC13` has none, so the declared length is handed to the store and never compared with what arrives. Two more findings are the reference's own. **`GRANT6` has no word for "no such data set"** - three codes, none of them that - so an open to read is refused `NoSpace` whether the equipment is unwilling or has never heard of it, which is why S13F15 is the transaction to send first: of seven replies it is the only one carrying a length *and* an acknowledgement. And `ACKC13` **declares no reserved range at all**, where `GRANT6`, `ACKC7`, `PPGNT`, `RSACK` and `RRACK` all do - but that is this source's habit rather than a promise, 53 of its 88 code tables saying nothing, so `Other` here is the library covering for a table instead of quoting one, and the docs say which. The chapter's own bug was found by its own test on the first run: **an encoded empty item is not zero bytes.** A zero-length list carries a format byte and a length byte, so it encodes to two - and since S13F8 has no acknowledgement code, an empty `DSDATA` *is* how an equipment says it has not got the data set asked for, which made `IsEmpty` answer the wrong question. It now asks about values, not bytes. 53 tests and 31 negative controls, all 31 landing - though one only after the test it should have failed was rewritten: **a `ConcurrentDictionary` of small `uint` keys enumerates them in ascending order by accident**, because a `uint` hashes to itself, so an ordering assertion over 9, 2 and 5 passed with the sort removed and proved nothing. Identifiers spread across the range do not agree by luck, and that test now uses some.
+
+## 40. Stream 18, subsystem control and data
+
+**Stream 18, subsystem control and data, as its own package** - and the chapter is mostly the argument for why it is not a second refusal. Stream 18 looks exactly like stream 17 did: another stream's rows with letters changed. **Not one of its sixteen rows is a definition**, and three of the twenty item names it uses are defined nowhere - `SSID`, `SSNAME`, `SSSTATE`, which are the subsystem's identity, name and state. Stream 17 was refused on that signature. Two measurements separate them. Stream 17's rows were **one** stream's set rewritten (stream 16's, `PJ` to `CJ`) while stream 18's are drawn from **five** GEM streams - S2F41's command, S1F3's variable read, S2F15's write shape, S1F11's namelist, S5F1's alarm, S6F11's event - which is a composition and not a template. And **`SSACK` is defined**, with four codes whose three refusals *name stream 18's own data-write transaction*: "unknown VID (data-write context)" and the rest. A stream nobody meant does not get an acknowledgement item of its own with its own transaction written into the code descriptions - where stream 17's own items were undefined *and* the two the dictionary did define were named by no message. So: all sixteen rows, both ends. The package says out loud what the measurement also shows: **six of the eight pairs are the same capability SEMI E39's enhanced stream 2 already gives** by an `OBJSPEC` instead of an `SSID`, `Barbatos.SecsGem.Objects` ships it, and **E39's route is the firmer one** because S2F49/F50 are definitions where every stream 18 row is representative. Serve one or the other. Stream 18 earns its place on the three things E39 does not reach: a **variable write per subsystem** (the enhanced stream 2 is all getters), a **list of subsystems with their states**, and the **2D code condition read**, which is in no other stream at all and - not by coincidence worth leaning on - is the only pair here whose every item the dictionary defines. The identifier is the chapter's real work. `SSID` is the spine (eleven of sixteen rows) and has two readings with nothing to choose between them: of the catalogue's eight identifier-and-name pairs, **five are a `U4` beside an `A` and three are an `A` beside an `A`**, and stream 18 contradicts itself from inside, `TARGETID` being `A` and `ALID` being `U4`. A wrong guess is total rather than partial, so `SubsystemId` carries **either** reading - the caller says which, this library writes exactly that - and equality is strict **by format and never by content**: an `A` carrying "7" is the name "7" and not the number 7, the rule the carrier chapters arrived at when `Enum.TryParse` read a number where a name was promised. Its own test caught the mistake it made first: with the discriminator inferred from a null name, **`default(SubsystemId)` was the number zero**, so an unset identifier addressed subsystem 0 - and some machine somewhere numbers from zero. The empty name is the safe default; no machine has a subsystem called nothing. `SSSTATE` is written as text and the package owns that as an inference, with the measurement that makes it a small one: **every item a message uses whose name ends in `STATE` is undefined** - `CJSTATE`, `JOBSTATE`, `RCPSTATE`, `SSSTATE`, four for four - so the gap is the source's habit, and `PRSTATE` is defined with ten codes and named by no message at all. Three more findings are E5's own. **`SSACK` serves four replies and its table was written for one**: its three refusals only mean anything in a write, so an event report, an alarm report and a failed code read can only be answered accepted-or-unnamed. **`CPACK` has no code zero** - the table starts at 1, because the list carries the parameters that were *wrong* - so the enum has no success member and a machine that sends a zero is logged. And **a write can be refused where a read of the same variable cannot**, because S18F4, S18F6 and S18F10 carry no acknowledgement code at all. Serving `HCACK` a second time also closed a hole in an older package: `GemHostCommandAcknowledgement` stopped at 6 while the table reserves 7 to 63, and `GemHost` cast the arriving byte straight to the enum, so an equipment-specific code came back as a value with no name on it. Never the dangerous direction, since an unnamed code is not a success either way - but one item cannot be read two ways in one repository, so `Other` now exists and a test asserts the two enums agree member for member. 58 tests and 34 negative controls. 33 landed; one **hangs** the suite rather than failing it, which is the finding that a report left unanswered leaves the machine on a T3 a fake clock never advances, and is exactly why the host acknowledges a report it could not read. The last control is the one worth the most: it **found nothing**, because the test returned `Other` from a handler, the machine wrote 7, and the reverted cast gave `Other` straight back. The test was rewritten to play a machine by hand that answers 40 - a code the enum cannot express - and the control then landed. A guard whose own test passes means the test is weak, not the guard.
+
+## 41. Stream 8, control program transfer
+
+**Stream 8, control program transfer, as its own package** - and the thing that made it implementable is that it is somebody else's design. Sixteen rows, four of them definitions, and of eight item names **three are undefined**: `CPID`, `CPBODY` and `ACKC8` - the identifier, the program and the acknowledgement, which is to say everything that matters. What rescues it: **stream 8 is stream 7's transfer design applied to firmware instead of recipes.** The load inquire and grant, the send and its acknowledgement, the request and its data, the directory, all in the same order with the same shapes - so `CPID` sits where `PPID` sits and `CPBODY` sits where `PPBODY` sits, and those two **are** defined, as an `A[120]` and a `B`. So the formats are read off a slot rather than guessed, and **two tests pin them on the wire** rather than through this package's own reader, because a round trip through a tolerant reader cannot tell a `B` from an `A` - which is exactly how the first negative control found nothing. **That is a different answer from stream 13's, and the difference is the template**: `DSDATA` is also an undefined payload, but stream 13 is nobody's copy, so there was no slot to read a format off and `Barbatos.SecsGem.DataSets` carries a data set as the encoded item that arrived. Same C# type, two different things, one package apart - and the READMEs of both now say so. The consequence runs further than the type: **`LENGTH` can be checked here and in stream 13 it could not**, because `CPBODY` has a format and therefore a byte count, so the store refuses a program that is not the length the inquire declared. Two structural findings. **The firm half of the stream is the half with no identifier** - S8F1 to S8F4 are exactly the four rows the reference documented and exactly the rows that carry no `CPID`, because they are the *boot* program and a machine has one of it. So **you cannot name what you send and you must name what you ask for**, which is why `SaveAsync` takes bytes and no identifier and why the boot program is not in the directory. And **stream 8 runs one way**, all eight primaries the host's, which makes it the second such stream after 13 - so four claims in `Barbatos.SecsGem.DataSets` about being the only one of its kind were stale the moment this shipped, and are fixed. The codes split three ways. `GRANT` is **quoted from a row that is a definition** - it is named by seven messages across five streams and S8F2 is the only one of the seven the reference documented, so the table is anchored here; it also already exists in this repository as `MaterialGrant`, and a test asserts the two agree member for member. `SOFTREV` is defined. And `ACKC8` **has no dictionary entry and no table at all**, so zero is accepted on the strength of a family measurement - the catalogue defines eight items named `ACKCn` and **every one has 0 = accepted**, eight for eight - while everything above it is a refusal with no reason, logged, with deliberately no `Other` member: one named code makes a third member a distinction between kinds of silence. The blocked half, S8F7 to S8F10, stays out on the measurement that has now kept three stream halves out of this repository: all seven of the catalogue's block-transfer items are undefined. 55 tests and 33 negative controls, all 33 landing - but **six only after something was fixed**, which is the most this method has turned up in one chapter. One was a no-op control of my own writing. One proved a guard existed in two places and was live in one, so the duplicate came out of the handler. Three were masked by things between the store and the assertion - the codec drops an empty `CPID` on the way back, and a program the store never heard of is absent with or without the revision check - so those three rules are now tested on the store, where they live. And one proved the whole `CPBODY` inference was unpinned. The ordering control needed eight keys rather than three to land, for the reason the last chapter found with integers and this one found again with strings.
+
+## 42. Stream 19, refused
+
+**The second chapter that implements nothing, and the evidence is the sharpest this repository has produced.** Stream 19 is one of three streams the catalogue calls Recipe Management - and the measurement starts there, because **two of them carry the identical name**: streams 15 and 19, the only name collision among the twenty. Underneath that, three facts. **108 rows across streams 15, 19 and 20, and not one is a definition** - the source documented none of the recipe management it lists. **Streams 15 and 19 use all twenty of the same function numbers**, four carrying the identically named transaction (the directory pair and the download send pair) and two more differing by one word, with the rest shifted - so **S19F11 is a recipe delete where S15F11 is a recipe verify.** And **four roles have two vocabularies**: the namespace is `RCPSPEC` in 15 and 20 and `RCPNS` in 19, the revision is `RCPVER` or `RCPREV`, the parameter pair is `RCPATTRNAME`/`RCPATTRVAL` or `RCPPNAME`/`RCPPVAL`, the checksum is `CHECKSUM` or `CKSUM` - and of those eight names the dictionary defines exactly one, `RCPSPEC`, which is the one stream 19 does not use. So implementing stream 19 would mean choosing the undefined vocabulary over the defined one, and answering S19F11 as a delete while a machine built from the other half of the same reference means it as a verify. **That is a recipe deleted when a host asked to check one**, which is a sharper reason to stop than stream 17's and is the first refusal here that rests on harm rather than on tidiness. What ships instead is the measure that makes it checkable, and it is the one every chapter of this session computed by hand before writing a line: **`SecsStreamInfo.Anchoring`**. Two independent facts about each item name a stream uses - does the dictionary define it, and does any other stream name it - give four buckets that partition exactly: own anchors (its own documented vocabulary), borrowed anchors (firm ground that is somebody else's), shared gaps (the source's habit) and own gaps (nothing anywhere to read them against). **The gap half had already decided two questions without being a property**: `BLKNUM` is a shared gap, one of seven block-transfer items defined nowhere, which is why no blocked transfer is implemented here; `DSDATA` is an own gap, a hole in one row of a stream whose siblings' payloads are defined, which is why a data set is carried untouched instead. The anchor half is what stream 19 needed: it has **no own anchor at all**, and its five borrowed ones are a length, a timestamp, a process program body and the two items it shares with the streams that spell everything else differently. Also shipped: **`SecsDataItemInfo.Streams`**, the most-reused measurement in this repository's history finally made a property - `GRANT` across five streams, `DATAID` across seven, `SSID` across one - and **`SecsCatalogProvenance.StreamNameClashes`**, one line that is the headline of this refusal. The new measure immediately corrected something shipped one chapter earlier: the control program docs said `GRANT` was named across **six** streams, and it is five. 79 tests and 15 negative controls. Twelve landed; **three found nothing and all three are the same kind of line** - two empty-name filters that the reader makes unreachable by turning an empty item field into no items, and the case-insensitive grouping of stream names, which is the one non-ordinal comparison in this repository and is deliberate: every other one is over an identifier where `PUMP` and `pump` are two things, and a stream name is prose. All three are kept and documented as lines no test reaches, which is three in one chapter and worth saying out loud rather than glossing.
+
+## 43. Stream 21, item transfer
+
+**Stream 21, item transfer, as its own package** - and it is the first stream in this repository that split *cleanly*. Twenty rows, **not one of them a definition**, and eighteen item names of which seven are defined; on the measurement that refused stream 17 that is an unpromising start, and it turned out not to matter, because **of the eleven undefined names only four fall in the half worth implementing, one field per row.** Three pairs need no inference at all - the directory, the attributes and the transfer request - which has not happened before here. Eighteen of the twenty-two fields the six implemented pairs carry are defined, and those eighteen use **all seven** of the stream's defined names, so the half left out gives up no firm ground. The structural finding is **one end type**: every row of stream 21 is marked as travelling either way, so there is no host and no equipment, one registration that both ends call, and a store at both ends - a process that only ever sends still has to answer a directory request. `MaterialHandoff` for stream 4 is the only other type here like that. Three inferences, each by a route already used in this repository. `ITEMDATA` is carried as **the encoded item that arrived**, which is stream 13's answer and not stream 8's, and the difference is the template: stream 8 could read `CPBODY` off `PPBODY`'s slot because stream 8 *is* stream 7's design, and nothing was copied to make stream 21. The attribute body follows **S14F2's nesting**, because `ATTRID` and `ATTRDATA` are E39's items and `Barbatos.SecsGem.Objects` already writes them that way - a flat item list cannot say what the nesting is, so the shape comes from the stream that owns the vocabulary. And `ACKC21`, `ABTACK` and `DELACK` have no tables at all, so zero is accepted off a family measurement that is now exact: **fifty** `*ACK` items, **forty-two** with a table, **forty-one of those with 0 = accepted**, and the one exception is `CPACK`, whose table starts at 1 because its job is to name a bad *parameter* rather than a refused message - which strengthens the inference instead of denting it, since nothing in stream 21 has that role. `GRANT` makes this the **third** package to serve one item's table, and a test asserts all three agree. `LENGTH` is the one figure nobody can interpret: the reference gives it no units, so the store reports the value count of what arrived and says so, and `Item.ToString` deliberately does not print "bytes". 59 tests and **43 negative controls, every one landing - but eleven only after something was fixed**, the most this method has turned up in one chapter. Four were coverage holes with no test at all, three were second-order properties whose whole effect is a log line (so the harness now records both ends' logs, not just the asker's), and the other four could not be expressed as written: an abort refused by the store either way, a delete whose two failures answer the same byte, an acknowledgement item with no value, and a two-field transfer request. **Two controls did not fail but hung**, which is worse than either, and both are now written down where the next chapter will read them: a reader that throws leaves the sender on a T3 a fake clock never advances, and resolving the end inside the router's factory closes the cycle and stops the container dead - no failure, no summary, the whole run gone. The patience in the wait helper came down from five thousand attempts to four hundred for the same reason: `Task.Delay(1)` waits a Windows timer tick, so a wait that will never come good was costing seventy-eight seconds and reading like a hang. Measured and pinned, in `SecsCatalogStream21Tests`, so the README's figures are checkable rather than remembered - which immediately caught two of my own: the pairs left out are the transfer *status* and the transfer *complete*, not a "hash pair", and there is no `ITEMHASH` anywhere in the reference. The sample's missing-stream probe moved for the fourth time, to stream 20, and this is the last time it can move for free: the four streams nothing here implements - 15, 17, 19 and 20 - have all been **refused for cause**, so the next chapter to touch one will be overturning an argument rather than getting round to it.
+
+## 44. Stream 15, recipe management
+
+**Stream 15, recipe management, as its own package - and the first chapter here that reopens a refusal.** Chapter 42 refused stream 19 on sharp evidence and swept streams 15 and 20 in on a figure the three share: 108 rows, not one a definition. That figure is provenance, and the working agreement says provenance is not a veto - stream 21 has the same zero and shipped. The measure that decides is the item dictionary, and the four remaining streams are nothing alike on it: counting pairs whose primary **and** reply are made entirely of defined items gives stream 15 **nine**, stream 20 two, stream 17 two and stream 19 **none**. Nine is three times what stream 21 shipped on, so the refusal did not survive its own measurement. The nine lean on five items and **the recipe body needs no inference at all** - a first here. Stream 15 carries it in `PPBODY`, stream 7's own defined `B`, in a row whose stream 7 siblings S7F3, S7F6, S7F23 and S7F26 the reference *documented*. Stream 8 had to read `CPBODY` off `PPBODY`'s **slot**; streams 13 and 21 had no slot and carry the encoded item that arrived. Four packages, three answers, and the difference is how much the source wrote down - which also means `LENGTH` can be compared with what arrives here, as in stream 8 and unlike 13 and 21. `RMACK` is **defined, with a table**, so this is the first acknowledgement in four chapters that is quoted rather than read off siblings - and `RecipeAcknowledgement` gets a third member honestly, because the table names a reserved range the way `GRANT` does. **The chapter's finding cost it two pairs it had planned.** Rename and copy were going in on a suffix route - read `RCPIDNEW` off `RCPID` as stream 8 read `CPID` off `PPID`. The measurement refused it. **The reference defines twenty-four items whose names begin `RCP` and its messages use two of them**; every row left out reaches for an undefined name while a near-twin sits in the dictionary unused - `RCPSTATE` against `RCPSTAT`, `RCPVER` against `RCPVERS`, and `RCPIDNEW` against `RCPNEWID`, which is an **exact anagram**. Of 74 names used by a message and defined nowhere, exactly **three** are anagrams of a definition, and **two of the three are recipe names**: the same concept is `RCPIDNEW` in stream 15, `NEWRCPID` in stream 20 and `RCPNEWID` in the dictionary. That is not a gap in a vocabulary, it is one vocabulary spelled several ways, and choosing a spelling would be correcting the source - get it backwards on a rename and a recipe is written under a name nobody asked for. The suffix route is weak anyway: of 25 pairs where the dictionary defines a name and that name plus a suffix, only **eleven** keep the format, and the counter-example is inside this vocabulary, `RCPBODYA` being an `A[n]` where `RCPBODY` is a `B[n]`. Stream 15 also runs one way - all 27 primaries the host's - making it the third such package, and it is the only one of the four transfer streams with a **two-level space**, so the store gets two rules the others cannot have: a namespace must exist (checked at the grant **and again** at the send, because two transactions mean the state can change between them) and a namespace holding recipes is not deleted, since S15F17 names no recipe and one message could take a directory with it. 78 tests and **54 negative controls, every one landing - four only after a fix**. Three were the stream 8 chapter's pattern exactly: the store's length check sat between the broken codec and the assertion and refused for the wrong reason, so those tests now declare a length the broken reader would satisfy. The fourth guard was unreachable because an earlier one caught the same body first. Every figure quoted is pinned in `SecsCatalogStream15Tests`, which also records why stream 17's refusal stands where stream 15's did not: its only two readable pairs are a trace, which stream 2 already does, and the rest is control jobs that E94 already serves through stream 14.
+
+## 45. The fourth provenance measure
+
+**The fourth provenance measure, and the first that audits this repository rather than the reference.** The three before it are all about what is missing: how much of a stream the source documented, whether a definition is used at all, and whose vocabulary a stream's firm ground is. This one is about what is present **twice**. `UndefinedDataItems` and `UnusedDefinitions` are the two unanchored sets - 74 names messages use with no definition, 213 definitions no message names - and `RivalSpellings` is the overlap the names themselves reveal: a gap whose field the source *did* write down, under another spelling. **That changes what a gap means.** With no rival it is a field never recorded, so carry it untouched and say so, which is what two packages here do with `DSDATA` and `ITEMDATA`. With a rival it cannot be treated that way at all: reading a format off a sibling would mean choosing between two spellings of one item while the source's own sits unused, and that is correcting the reference rather than reading it. **Eight rivals in twenty streams, and every one is a recipe name** - which is why nine packages were built before anybody met this hazard, and why stream 15 carries seven of the eight and lost its rename and its copy to them. Three relations are anagrams, including `RCPIDNEW` against the defined-and-unused `RCPNEWID`; four name a definition messages *also* use, which is worse, since both spellings are then live and nothing says they mean the same thing. The companion figure explains several standing refusals at once: **44 of the 213 unused definitions carry a full table of code values**, specified in detail and wired to nothing - `ACKC15` names the four reasons a recipe download can be refused, and no row names the item, which is why stream 15 carries `RMACK` with one refusal and no reason. `RMNSCMD` enumerates create, delete, rename and list for a namespace in one item, where stream 15 spends four pairs reaching three of them. **And two of those unused tables describe things already shipped here**, which is what takes this chapter outside the Catalog: `PRSTATE` against `ProcessJobState` and `CTLJOBCMD` against `ControlJobCommands`, each stated twice from different sources with nothing connecting them - the shape of mistake that let a stale `GRANT` figure survive chapter 41. Both now meet in a test. `PRSTATE` has ten rows with **5 reserved** and `ProcessJobState` is numbered 0 to 4 and 6 to 9: it agrees exactly, hole and all, where an enum written by counting would have put every state after `ProcessComplete` one too low. `ControlJobCommands` already said of two members that they are "not one of `CTLJOBCMD`'s six" - a claim in a doc comment with nothing asserting it - so the six are now driven through `ControlJobManager.Command` and the two extras named. Those test projects reference the Catalog; the libraries do not and must not. 18 negative controls, **14 landing and 4 provably unable to**, which is the honest part: three of the four bounds that keep the measure from being noise cannot fire on this data, and my own doc comment had claimed all of them were chosen against it. Only the four-character stem floor bites - it drops `LOC` against `LOCKID`, a location against a lock. The other three are kept for a refreshed reference and **a test now asserts the arithmetic that makes them idle**, so a refresh that makes one matter fails it and says which. Also fixed a claim this chapter made stale: the Catalog README said no package here implements any of the three recipe streams.
+
+## 46. The fourth measure's first sweep
+
+**The fourth measure's first sweep, and it found a live defect in the oldest package here.** Chapter 45 audited two of the forty-four definitions the reference specifies with a full code table and names from no message. This is the rest of that sweep, and it turned up something bigger than more agreements: **E5 gives thirteen of the acknowledgement items `Barbatos.SecsGem.Gem` reads a reserved range** - 7 to 63 for `ACKC7`, 3 to 63 for `ONLACK`, and so on - **and twelve of them were cast straight to their enum.** An equipment answering S1F18 with 40 produced an `ONLACK` value with no name, and a caller switching on it fell through every case. `HCACK` was fixed on its own in chapter 40, in the same file, and the other twelve were not, because nothing compared the enums with the tables. Ten enums gained an `Other` member at the first reserved code; `ACKC5` and `RSPACK` needed none, since each names only a zero and the single non-zero member already was the range. One helper now folds the range and logs the arriving code, which is the only place it survives. **Both halves are tested, and the division matters**: one file compares every enum's boundary with its item's table, so the fourteenth cannot be missed the way the twelve were, and another makes a machine answer 40 and drives every reader that can meet one - because a boundary that is right in the enum and unused in the reader passes the comparison and fails a fab. Two acknowledgements are deliberately left unfolded and say why: `COMMACK` reserves nothing, and `TRACK` has **no table at all**, so that enum's six members are E30's prose rather than the dictionary's. 11 negative controls, all landing - one as a build failure, since deleting a member stops the tests compiling. **Two found nothing first.** One deleted the log line and nothing noticed, because the driving test asserted the value and not the diagnostic - so the Gem suite now has a recording logger and the assertion. The other moved the `ACKC7` boundary at one of its three read sites while the test drove a different one; all three are driven now. The harness needed fixing too: `GemHost.cs` is CRLF where the newer files are LF, so four controls reported "matched 0 times" until the patch text was converted - a one-line fix in the runner and worth recording, because the next chapter to touch an older file will meet it. Also noted and not chased: `GemSpoolingTests.A_full_spool_can_be_told_to_keep_the_newest_instead` failed once in six runs of the suite and passes alone, so there is a flake in that file that predates this chapter.
+
+## 47. One item cannot mean two things
+
+**One item cannot mean two things in one repository - asserted for all six of them, not one.** Thirty-four defined items are served from more than one package here, and six carry code tables, which is where a disagreement does damage: `GRANT` (Material, ControlPrograms, ItemTransfer), `HCACK` (Gem, Subsystems, ProcessJobs), `CPACK` (Subsystems, ProcessJobs), and `ALCD`, `CMDA` and `GRANT6` in one package each. The working agreement has stated that rule since the stream 8 chapter and it was asserted for **`GRANT` alone**; the other five were correct by nobody having touched them. They are asserted now - and asserted **against the reference's table rather than against each other's enums**, which is what makes three packages agree transitively without a pairwise list to keep in step. **The chapter is also a correction.** I opened it claiming three disagreements and measurement left one. `ProcessJobCommandAcknowledgement` turned out to model `CMDA`, not `HCACK` - stream 16 carries both, S16F4 and S16F24 the first and S16F22 the second - and its three members are `CMDA`'s three exactly, name for name. `ProcessJobQueueAcknowledgement` does read `HCACK`, and was already guarded and logged. Both fold the reserved range onto a meaningful refusal rather than onto an `Other`, with the reasoning written down - *a machine answering a code this library cannot read has the command, or it would have said 1 itself* - so that is now asserted too, to stop a later tidy-up towards the house pattern changing the answer silently. Reading enum member lists and not the readers is what produced the wrong claim; the readers were right. **The one real difference is `CPACK`, and it is a decision rather than a fault.** That item has no code zero - the single exception in the reference's whole family of forty-two tabled acknowledgements, which chapter 45 asserts - because the list in S18F2 and S2F42 carries the parameters that were *wrong*. `Barbatos.SecsGem.Subsystems` therefore has no member at zero and says so at length. `Barbatos.SecsGem.ProcessJobs` reads S16F18 as one code per parameter *named*, successes included, so it needs one, and says that at length too. Neither shape is in the catalogue, which records which items a row carries and not how the row is built. Both were reasoned out independently and **neither mentioned that the other existed**, so a reader comparing them found a contradiction where there was a choice. Each side now cross-references the other and asserts the difference as deliberate. Six negative controls, all landing, and two of them also tripped tests the stream 18 chapter had already written from literal lists - so the reference is now the common anchor underneath those rather than a second opinion beside them. No production code changed in this chapter, which is the honest outcome: five accidental agreements became tested ones and one contradiction became a documented decision.
+
+## 48. The last seven primaries the reference documents - and the hole they found
+
+`0d8718d` - feat(gem)
+
+The inventory first, because the number is the point. Of the 274 primaries in
+the catalogue this repository implemented 152 and left 122, but only seven of
+those 122 are rows the source behind Barbatos.SecsGem.Catalog documents rather
+than illustrates. All seven are here now, all seven in Barbatos.SecsGem.Gem,
+and the other 115 remain representative - a starting point for reading E5, not
+a table to copy.
+
+```text
+  S1F21/F22  the data variable namelist. Not S1F11's: E30 keeps status and data
+             variables apart, so a status variable asked for here comes back
+             named nothing, exactly as an identifier the machine has never had.
+  S1F23/F24  the collection event namelist, and what each event is about. The
+             machine's own description, declared beside the event, which does
+             not move when the host relinks its reports with S2F35.
+  S2F21/F22  the remote command with no parameters. The same command table and
+             the same control-state rule as S2F41 - the shorter message is not
+             the safer one - and CMDA's three codes where a handler answers in
+             HCACK's seven, so the narrowing is written down rather than left
+             to be inferred.
+  S2F25/F26  the loopback, at both ends, answered off-line as well as on:
+             refusing it would make the link untestable in exactly the state
+             where a host most wants to test it.
+  S5F9/F10   the exception post, which is not an alarm. An alarm is a condition
+             with a numeric ALID, an enable message and S5F6 to serve it again;
+             an exception is an occurrence named by free text that nothing in
+             stream 5's documented half will mention twice. So three strings
+             instead of an identifier into a table, its own event on the host,
+             its own W setting, and spooled for precisely that reason.
+  S6F3/F4    the discrete variable data send, carrying DATAID and CEID and
+             nothing else.
+  S6F5/F6    the multi-block inquire. A question rather than news, so it is the
+             one outbound message here that is never spooled: permission nobody
+             is there to give is not permission.
+```
+
+Two of those needed a measurement rather than a memory, and both are pinned in
+SecsCatalogStream6Tests.
+
+E5 as it is usually quoted has S6F3 carrying values nested under DSID, DVNAME
+and DVVAL. This reference defines the last two and then names neither of them
+in any of its 524 rows, and DSID only in stream 13 - so there is nowhere in it
+to read the nesting off. A gap the whole reference shares is a vocabulary it
+never wrote down, and those rows are left alone, which here means the row ships
+exactly as given rather than filled in from memory. Because the message is
+thinner it is easy to confuse with an S6F11 for an event nothing is linked to,
+both arriving with no reports, so GemEventReportEventArgs.Function now says
+which primary brought it - which also tells the annotated report from the plain
+one, a smaller version of the same hole.
+
+And S6F5 is the only one of the reference's three multi-block inquires that is
+a definition: S2F39 and S4F25 are representative, and both answer with GRANT
+where this one answers with GRANT6. DATALENGTH therefore gets its first reading
+here with nothing to check it against, so it is passed through as the caller
+gave it - the reference records no units, and this layer does not invent any.
+
+Then the shared-item rule found a defect in work this chapter had just written.
+
+CMDA is read in two packages now, and neither reading had a member at 3 where
+the table reserves 3 to 63. The new GemRemoteCommandAcknowledgement did not,
+because nobody consulted the table for a brand-new enum - the author of the
+enum being the author of its reader in the same sitting, two chapters after the
+sweep that closed twelve of these. ProcessJobCommandAcknowledgement did not
+either, and in its case deliberately: it folded the reserved range onto
+CannotPerformNow, with the reasoning written down and a test asking that a
+later tidy-up argue with it rather than change the answer quietly.
+
+So, the argument. What that reasoning establishes is that a reserved code is
+not DoesNotExist. It does not establish that the code is a refusal, because
+those are not the only two readings left - the table's own first code is
+"performed / completed", and an equipment-specific code can qualify an
+acceptance as easily as deny one. Folding onto 2 reported a refusal the machine
+had not made, and the distinction thrown away is one a caller can act on: "not
+now" is a state to wait out, where "I cannot read your answer" is a
+disagreement about vocabulary. Both have Other = 3 now, both fold onto it, both
+say so in their docs and point at each other, and both are driven by a machine
+answering a reserved code rather than only compared with a table. The rule that
+a code E5 does not define never reads as success is untouched.
+
+GRANT6 is the other item that became shared, and it agrees with DataSetGrant
+member for member and name for name - Ok, Busy, NoSpace, Other. The names are
+the half a table cannot settle, so each side asserts them directly, and the
+remark in DataSets claiming Gem did not model the item is corrected rather than
+left to mislead.
+
+Twenty-six negative controls, each one caught by the test that should catch it.
+Three earned a change rather than a tick.
+
+  - Control 19 found nothing. GemMultiBlockInquiryEventArgs.Grant's documented
+    default was unreachable, because the handler wrote the property on every
+    path; changing the initialiser to NoSpace left the suite green. The handler
+    writes only the refusal now, so the default a host reads is the one that
+    runs.
+  - Controls 7 and 22 hung instead of failing. Delete the guard in front of
+    either send and the machine waits on a T3 the FakeTimeProvider never
+    advances, so a broken rule killed the run rather than reporting itself.
+    Both tests bound the await on a real clock now.
+  - GemPair.WaitUntilAsync and GemLink.WaitUntilAsync went from 5,000 attempts
+    to 400. Task.Delay(1) is about 15.6 ms on Windows, so a wait that never
+    came cost 78 seconds - free while tests pass and ruinous when one does not,
+    and a control that breaks an event makes four of them wait at once.
+
+2,862 tests across 24 projects, no failures. The package smoke test passes on
+net8.0, net9.0 and net10.0. Both sample modes end OK, in process and over a
+socket, and the socket run is what caught an assertion of mine that counted
+events instead of naming one.
+
+## 49. Nine of stream 7's fifteen illustrated rows, on the measure that overturned them
+
+`e815875` - feat(gem)
+
+The second time "representative" has been reopened, and for the same reason as the first.
+Provenance says what it said about stream 15: fifteen of stream 7's twenty-two primaries are rows
+the reference illustrates rather than defines. The measure that decided it says the opposite.
+
+**Stream 7 has no gaps at all.** Every one of the nine names it uses is defined, and two of them -
+PPGNT and ACKC7 - are named by no other stream in the whole reference, so its firm ground is its
+own vocabulary. That is the inverse of the four streams this repository has refused, every one of
+which has gaps AND nothing of its own: stream 15 has eighteen gaps and no own anchors, stream 20
+thirteen and none, streams 17 and 19 five and six. Measured across all twenty streams the two
+tests never disagree - seven are gapless, six are rootless, and no stream is both. That figure is
+new and it is pinned in SecsCatalogStream7Tests.
+
+So nine pairs, and what let each in:
+
+```text
+  S7F7/F8    the directory. The reference names S7F8 "Process Program Directory Data" and S7F20
+             "Current EPPD Data" and gives both bodies one item, a list of PPID - nothing in it
+             tells them apart, so one handler serves both and answering them differently would be
+             inventing a distinction. S7F19/F20 is the documented pair and the one to prefer; this
+             is for a machine that answers S9F5 to it
+  S7F9/F10   the verify, and the one row in the stream that cannot report its own finding
+  S7F27/F28  the formatted verify, which compares MDLN and SOFTREV as well as the commands: a
+             program whose commands match but which was written for another machine is not this one
+  S7F29/F30  a program changed - one of only two things a machine says first in stream 7
+  S7F31/F32  is it here at all, in two of PPGNT's six codes
+  S7F33/F34  the formatted load inquire, which cannot refuse on capacity and says so
+  S7F37/F38  a remote command about a program
+  S7F39/F40  a program was selected
+  S7F41/F42  ... and the command with parameters
+```
+
+Six of those read their body off a documented row in stream 7 itself. The three command pairs
+borrow RCMD, CPNAME, CPVAL and CMDA from stream 2, where this library already serves them from
+rows the reference documents - which is the same loan S21F4 takes from S14F2. The first version of
+the test asserting this claimed all nine stayed inside stream 7's own five names, and the test
+failed on RCMD: stream 7's documented rows never carry it. The claim is now two assertions, which
+is what it should have been.
+
+**ACKC7 has no code for "those bytes are not these bytes"**, which is the one thing a verify exists
+to discover. Its seven names are acceptance, permission not granted, a length error, matrix
+overflow, PPID not found, mode unsupported and performed later. So the mapping is stated rather
+than derived - NotFound for an unknown identifier, LengthError for the wrong length, and
+PermissionNotGranted for the right length with the wrong contents, the table's nearest word for "I
+will not confirm that" - and the comparison is logged, because the code cannot carry it. The host
+side says to read anything but Accepted as "not verified" rather than as a reason.
+
+Five messages added and not one method on IGemProcessProgramStore, which was a constraint rather
+than luck: that interface is public, so a new member breaks every store anybody has written. The
+verify compares with LoadAsync and the equipment does the comparing; the availability question and
+the program-related commands ask LoadAsync whether a program exists rather than scanning ListAsync.
+S7F33 is where the asymmetry shows - the unformatted store has an InquireAsync whose whole purpose
+is to refuse on capacity and the formatted one has none, so NoSpace is unreachable there and an Ok
+is not a promise that S7F23 will be accepted. Said in the docs rather than papered over.
+
+Six pairs stayed out, each refused on evidence:
+
+```text
+  S7F11-F16  the matrix family. No item in the reference is named for a matrix - 375 items, not
+             one - and the only matrix word anywhere is ACKC7 3, "Matrix overflow". That was the
+             strongest evidence FOR implementing them and it is not enough: a capability's failure
+             mode is not its definition, and what these rows transfer is a vocabulary the source
+             never wrote down
+  S7F21/F22  whose name is the whole of what the reference says about it. A one-item body answered
+             with an ACKC7 could be made to mean anything, and "reference" is not a transaction
+  S7F35/F36  a directory reply that carries bodies. Either the reference abbreviated and it is
+             PPID alone, like S7F8 and S7F20, or a directory request returns every formatted
+             program whole - which is not a directory. The two readings put different bytes on the
+             wire and nothing here chooses between them
+  S7F43/F44  cancelling a command sent earlier, which needs a register of commands in flight that
+             neither this library nor the reference has
+```
+
+Twenty-eight negative controls. Twenty-six bit on the first run; the two that did not were both my
+own fault and both worth recording. One did not compile, because the control was malformed. The
+other changed nothing at all - I had written it as a substitution with no behavioural difference,
+which is not a control, and rewriting it to drop the PPID from the command context made two tests
+fail at once.
+
+**And one control found a real hole: CMDA is read at three sites now and only one was driven.** The
+enum had its member at 3 and its row in the comparison file, both added last chapter, and moving
+the boundary in SendProgramCommandAsync left the whole suite green. ACKC7 had exactly this once,
+with one of three sites driven, and the fix then was the same: drive every site. So the working
+agreement gains the general form of it - the rule is per reader and not per item, because a new
+reader of an old item escapes both the enum-versus-table comparison and the drive. ACKC7 is read
+at four sites and CMDA at three, and the counts are in the API reference so a sweep can check them.
+
+The sample timed out before it printed anything, which turned out to be the design working. Four
+of these rows are about a *program* rather than a flavour - the directory, the availability
+question and the two commands consult whichever stores are configured - and a stream and function
+may be declared only once, so they live with the unformatted capability, as S7F17 and S7F19 always
+have. The sample's machine had only a formatted store, so the functions were undeclared, and an
+undeclared function is answered with an S9F5 that arrives as a new primary while the host is still
+waiting for a reply: a T3 timeout rather than an error. The sample registers both capabilities now
+and says why, and so does the README.
+
+Stream 7 goes from 7 of 22 primaries to 16. Across the reference, 168 of 274 primaries are
+declared and all 64 definitions remain complete. 2,892 tests across 24 projects, no failures;
+package smoke test passes on net8.0, net9.0 and net10.0; both sample modes end OK.
+
+## 50. Stream 4's handoff protocol, and two refusals argued from the wrong place
+
+`3148ed3` - feat(material)
+
+The handoff half of stream 4 - S4F27 to S4F41 - was refused in this package's README for two
+stated reasons, and both were arguments about the message rows where the answer was in the item
+dictionary. That is the same error the stream 15 chapter corrected, made twice more.
+
+**"Every one of them is addressed by a TRLINK, which is created by S4F19"**, so the handoff rows
+could not go in before the transfer jobs. Nine rows name TRLINK and S4F19 is one of them - and
+S4F27 is another. It carries the same descriptor the job does, and it travels either way where the
+job is the host's alone. Nothing in the reference reserves link naming to a job: two ends can agree
+a handoff between themselves, which is what a stream whose every row travels either way is for.
+
+**"A transfer job has no state machine anywhere in this reference"**, against E94's and E40's.
+True of the message rows; false of the dictionary. TRJOBMS names six states - Queued, Selected,
+Executing, Paused, Completed, Cancelled - and S4F23 carries it. Six state names are not a
+transition model, which is a reason not to *enforce* a sequence; this package had already made
+that choice for stream 4 and written it down, so it was never a reason to leave the messages
+unserved.
+
+So eight primaries, served from the type that already serves the interlocked handshake, because
+they are the same design one stream further on: none of them answered, every one travelling either
+way, seventeen declared at both ends with disjoint function numbers.
+
+```text
+  S4F27  here is a link - the nine descriptor items, and where a TRLINK comes from
+  S4F29  run this on it, by index, with CPNAME/CPVAL parameters
+  S4F31  that command finished
+  S4F33  the handoff is verified, or is not - the one row that can say why
+  S4F35  cancel, answered by S4F37, a primary of its own
+  S4F39  halt, answered by S4F41 - two ways to stop, named differently, and the reference says
+         nothing about the difference, so both are carried and neither is defined here
+```
+
+TRROLE turned out to carry the argument for what stays out as well as its own reading. It is an A
+that arrives *with* a table - SOURCE and DESTINATION - so the wire carries the word, the comparison
+is ordinal, and an unrecognised word reads as Other rather than as a guess at which end holds the
+material. And it proves the source writes values down for a text item when it knows them, which is
+what makes the silence around TRACK a measurement instead of a shrug.
+
+**The job half stays out, on TRACK rather than on a missing state model.** S4F20 and S4F22 are the
+only answers to a job create and a job command, and TRACK is the whole of the outcome in both: an A
+with no table of values, beside an ERRCODE that is a U4 with none either. A host cannot tell whether
+its job was created. S4F23 goes with them, since it reports the state of jobs that do not exist, and
+S4F25/F26 with them too - the multi-block handshake in front of a message this library does not
+send, and the host's alone where this package's stream 4 type is one type for both ends. Its format
+is not the reason and the README says so, which is what makes it reopenable.
+
+HOACK, HOCANCELACK and HOHALTACK have no tables between them, so one enum serves all three: zero is
+the favourable answer, read off this stream's own RSACK and RRACK rather than invented, and every
+non-zero code is a refusal the reference names no reason for. That is the ACKC8 reading, in a better
+position than ACKC8 was - its siblings are in the same stream.
+
+**And the measurement found a four-chapter mistake in another package.** GEM documents its trace
+acknowledgement as TRACK and asserts a test against it, on the ground that TRACK has no table "so
+this package's six trace codes come from E30's prose". Every word of that is true of TRACK and none
+of it is about S2F24, which carries TIAACK - TRACK being an A[n] in streams 4 and 17, where it is a
+*transfer* acknowledgement. The test passed for four chapters because the wrong item exists. TIAACK
+does have a table and it names two codes, so the claim changes from "a gap in the dictionary" to "a
+disagreement with it", and the interoperability half is now written down: a machine built to the
+dictionary answers 1 for every denial, which this package reports as TooManyVariables. The six names
+are trustworthy only from a machine built to E30; non-zero means denied either way.
+
+Twenty negative controls. Eighteen bit on the first run, and the three that did not each earned
+something:
+
+  - One found the arity guard on S4F27 unassertable: relax it and the reader walks off the end of a
+    short list, which throws inside the dispatch loop instead of dropping the body with a reason -
+    and no test could tell the two apart, because the event goes unraised either way. The harness
+    gained a logger and the test asserts the reason.
+  - One found that nothing watched the wire for an unnamed TRROLE. Both spellings read back as
+    Other, so a round-trip cannot see it; the test reads the bytes instead.
+  - One found no test asserting that a link cannot be announced under no name.
+  - One is recorded as unassertable on purpose: SECS-II does not carry item names on the wire at
+    all, so giving S4F37's code HOCANCELACK or HOHALTACK changes nothing any test can reach. That
+    is true of every .Named(...) in this repository, so it is written down once rather than chased.
+
+**The package smoke test caught what 2,916 tests could not**, which is the third time it has earned
+its place: the consumer asserts the packed assembly declares all of stream 4, and it still said
+nine. A ProjectReference build cannot see that, because the count lives in the package.
+
+Also in the working agreement, because it has now decided three chapters: the pair of measures that
+matters is gaps and own anchors. Across twenty streams they never disagree - seven are gapless, six
+are rootless, and no stream is both - every stream refused here is rootless, and streams 4 and 7 are
+gapless, which is why both had refusals overturned once somebody asked. And a refusal's stated
+reason is part of the API: it goes stale like the rest of it, so a chapter that reopens a stream
+re-reads every reason its packages give and replaces the wrong ones rather than deleting them.
+
+Stream 4 goes from 9 of 21 primaries to 17. Across the reference, 176 of 274 primaries are declared
+and all 64 definitions remain complete. 2,916 tests across 24 projects, no failures; package smoke
+test passes on net8.0, net9.0 and net10.0; both sample modes end OK.
+
+## 51. The gapless streams finished, and one row of the nine that stays out
+
+`76d661d` - feat(gem, objects)
+
+Streams 1, 5 and 10 were the last of the seven streams in this reference with no gaps of either
+kind that still had rows left. Eight of their nine went in; the ninth is a refusal measured rather
+than assumed. **All seven gapless streams are now finished**, which retires the measure that has
+decided the last three chapters: everything still unimplemented is in a stream with gaps, so what
+is left needs measuring row by row rather than as a group.
+
+The test that let these in is the one stream 7's rows passed: every item they carry is one an
+implemented sibling in the same stream already carries.
+
+```text
+  S5F11/F12   an exception has gone
+  S5F13/F14   ... the machine is recovering
+  S5F15/F16   ... the recovery finished, with a message
+  S5F17/F18   a host asking that a recovery stop - the only message a host sends about an exception
+  S10F7       a terminal nobody can reach
+  S1F5/F6     status in one of the machine's own forms
+  S1F7/F8     ... with the names beside the values
+  S1F19/F20   an attribute get, on Barbatos.SecsGem.Objects
+```
+
+**An exception has four stages and now one event.** The coverage chapter served the post; these are
+the other three, and they arrive on ExceptionReceived with a GemExceptionStage saying which -
+because an application watching an exception wants its life, not four unrelated notifications, and
+the bodies are nearly one body. The post is the only stage with an EXTYPE; the post and the
+recovery are the only ones with an EXMESSAGE, and because the two sit at different positions the
+reader works by stage rather than by position. The arity guard is per stage too: a clear shaped
+like a post is a body this end did not understand, and nothing in stream 5 will repeat any of them.
+
+S5F17's answer refuses by default, which is the opposite way round from this stack's other answer
+delegates and deliberate. Those accept because what is being asked costs nothing to take; this one
+stops something the machine is in the middle of, so a machine nobody told how to abort a recovery
+cannot abort one, and answering TRUE would tell a host the recovery had stopped when nothing
+stopped it. ACKA is a BOOLEAN that arrives WITH a table - unusual twice over - so that reading is
+quoted, and the ERRCODE and ERRTEXT beside it are the only place a refusal can say why.
+
+**S10F7 is not ACKC10 2 by another route**, which was the reason it used to be left out and does
+not survive reading the row. That code answers a display request; this is a primary with no reply
+at all, volunteered before anybody tries - so a host stops sending to terminal 2 without making the
+failing request. It needs no IGemTerminal and is not spooled. The machine sends it and does not
+answer it: a host telling a machine that one of the HOST's terminals had gone would be a message
+nothing here answers, which the Gem README says a host method must not be.
+
+**A form is the machine's where a report is the host's.** SFCD has no table, so which form a code
+selects is the machine's to document and this library carries the byte - the treatment HOCMDNAME
+got last chapter. So the model declares forms, a host cannot define one with S2F33, a re-establish
+does not clear them, and Build() refuses a form naming a variable that does not exist or one that
+is a DATA variable, since those rows ask for status. The two rows differ by one item and that is
+the whole difference, so one model concept answers both.
+
+**S1F19/F20 is on Objects, not Gem, and it is not a duplicate of S14F1.** Every item it names -
+OBJTYPE, OBJID, ATTRID, ATTRDATA - is shared with stream 14, so its vocabulary is E39's and Gem
+must not depend on that package; Objects already reaches into stream 2 on the same reasoning. What
+makes it worth serving rather than refusing is that **S1F20 can say why**: S14F2 carries no
+acknowledgement at all, so an object the other end has not got comes back as an empty list and a
+caller cannot tell that from an object with no attributes or from a provider that declined. This
+reply carries an ERRCODE and an ERRTEXT. The contrast is asserted, not argued.
+
+**S1F9/F10 stays out**, on two independent reasons. Its items TSIP and TSOP are A[n] with no
+tables, named by stream 1 alone - so there is no sibling anywhere to read a reading off, which is
+exactly the test the other eight passed. And what it reports is material transfer, a subject this
+repository serves properly in stream 3 and in E87: a pass-through of two string lists whose meaning
+nobody states would be an API with nothing behind it, beside two packages that have something.
+
+Twenty-four negative controls. Twenty-one bit on the first run and the three that did not each
+earned something, two of them a harness change that outlives this chapter:
+
+  - Two controls hung the run instead of failing it, which is the third chapter in a row to meet
+    that. The cause is always the same - a handler that throws or answers on the wrong function
+    leaves the other end waiting on a T3 the FakeTimeProvider never advances - and the fix is now
+    in the harness rather than in the tests: GemPair.AskEquipmentAsync and GemPair.SentAsync bound
+    the wait on the real clock, and every hand-written primary in the Gem suite goes through them.
+    A control that reports "TIMED OUT" says nothing about which rule broke.
+  - One found that nothing watched the wire for ACKA's format. The host's reader tolerates a B[1]
+    from a machine that encoded it narrowly - deliberately - so a round-trip reads either spelling
+    the same way and only the bytes differ. The test reads the bytes.
+  - Two found that nothing asserted S1F20's reason at all: I added the capability and exercised it
+    only through the generic completeness test, which ignores the error. That is the whole point of
+    the row, so it now has tests of its own including the contrast with S14F1.
+
+**The package smoke test caught what 2,948 tests could not**, for the fourth chapter running: the
+consumer asserts the packed assembly declares all of object services, and it still said eleven. A
+ProjectReference build cannot see that, because the count lives in the package.
+
+184 of 274 primaries are declared and all 64 definitions remain complete. 2,948 tests across 24
+projects, no failures; package smoke test passes on net8.0, net9.0 and net10.0; both sample modes
+end OK.
+
+## 52. Stream 14's last two pairs, and the gap that is the message it sits in
+
+`a7ec5a4` - feat(objects)
+
+The gapless streams are finished, so this is the first chapter measuring a stream that has a gap -
+and stream 14's is the smallest of any stream with work left: **one undefined name in twenty-eight
+rows**. That makes it the worked example of the rule the last chapter could only state, because the
+gap decided exactly one of the three rows left.
+
+```text
+  S14F11/F12   which objects of a type stand in a relation - a filtered instance namelist
+  S14F25/F26   what is wrong with an object
+  S14F23/F24   the attribute enable, and the one that stays out
+```
+
+**An own gap is read twice**, which is what this stream shows: once for whether the field is
+defined, and once for what the field is *to the message*. The normal answer is to carry it
+untouched and three packages here do. It does not apply when the undefined field is the one the
+message turns on. `ENABLE` is the enable-or-disable flag of S14F23, so carrying it opaquely would
+leave this library unable to tell an enable from a disable - the same reason stream 21's S21F19
+stays out on CHKSUM, and worse than that one: ENABLE has no dictionary entry at all, so serving
+the row would mean inventing its format as well as its meaning. Every other item in it is defined
+and already served here, which is what makes the refusal about one name rather than about the row.
+
+**What let S14F11 in is that ATTRRELN arrives with its table** - eight relations, quoted: equal,
+not equal, the four orderings, and present and absent, which compare against nothing. The operator
+is the verb of the query, so a table for it is the difference between a row that can be served and
+one that cannot. What the reference does not say is how two ATTRDATA items stand in one of those
+relations, because that item has no format - so the comparison is this library's decision, and it
+is tabulated in the package README rather than left in a reader's head: numbers as numbers whatever
+widths they arrived in, text ordinally, binaries for equality of their bytes and no ordering, and
+anything else matching nothing at all including equality. An attribute the object has not got
+matches no value relation, "not equal to" included - an object with no slot count is not an object
+whose slot count differs.
+
+IObjectProvider grew two members and broke nobody, because that interface already uses default
+implementations and three of its members have them. FindAsync's default answers the query out of
+GetInstancesAsync and GetAttributesAsync, so every provider already written gets the capability for
+nothing and one with an index over its attributes overrides it; GetErrorAsync's reports none, which
+is the honest answer from a provider that keeps no errors.
+
+S14F26 carries the same ERRCODE and ERRTEXT pair S1F20 does, so **the same type comes back from
+both** - one item means one thing, and a second type for the same two fields would be two ways to
+read one reading.
+
+Twenty negative controls, and **five of them found nothing at once for a single reason worth
+recording**: S14F12 carries no acknowledgement, so "I could not read your query" is the same
+zero-length list as "nothing matched". Every reader guard in that row is therefore unobservable
+through the reply, and a guard that fails open looks exactly like a legitimate empty result. The
+tests assert the log instead, and that is not a workaround - the log is where the distinction
+lives, because the message has nowhere to put it. Two more controls earned assertions the suite
+did not have: the case had to decide a text ordering (every lot in the fixture was upper case, so
+folding case changed no answer), and the reply function had to be read off a frame on the *success*
+path, because the connection matches a reply by its system bytes and not by its function. One
+control still finds nothing and is recorded rather than chased: the reader drops the value for
+Present and Absent, and the comparison answers those two before it ever looks at a value.
+
+**And a sample run caught a real design flaw that 2,967 tests did not.** The S14F25 handler decided
+"no such object" by asking GetAttributeNamesAsync, which takes an object type as well as a
+specification - and what a provider does with an empty type is its own business. A composite over
+several providers answered for an object nobody held, so a missing object reported nothing wrong.
+It asks GetAttributesAsync now, whose "an empty result means not here" contract is already written
+down and already relied on by S14F1. The in-memory provider the unit tests use happened to answer
+either way; the sample composes four.
+
+The package smoke test caught the declaration count for the fifth chapter running.
+
+186 of 274 primaries are declared and all 64 definitions remain complete. 2,967 tests across 24
+projects, no failures; package smoke test passes on net8.0, net9.0 and net10.0; both sample modes
+end OK.
+
+## 53. Stream 6 finished, and one byte that had three names
+
+`ed34e84` - feat(gem)
+
+Stream 6 had seven rows left and four of them go in. The measurement that decided them overturned
+a reading made at the end of the last chapter, which had looked only at the primaries: `V` has no
+definition anywhere, so the obvious conclusion was that no row carrying it could be served - except
+that S6F11 carries `V` too, is a row the reference illustrates in full, and this repository has been
+handing it over as the item that arrived since long before this chapter. A gap cannot block a row
+when the reference illustrates the gap.
+
+```text
+  S6F17/F18   a report with every value identified and its units - what S6F19 cannot say
+  S6F27/F28   the read-back of S2F35, which nothing here could do
+  S6F9/F10    data the machine pushes with no CEID in the row at all
+  S6F7/F8     ... and the same data pulled back by the number it was filed under
+```
+
+**The three refusals are two kinds.** S6F21/F22 and S6F29/F30 are the familiar one: `CELLNAME` is
+what makes a data cell report a *cell* report rather than the event report it is otherwise identical
+to, and `NRED` is the enable-or-disable flag S6F29 exists to carry. Both undefined, both named by
+one row, and an own gap is carried untouched only when the field is not the one the message turns
+on - S14F23's reason exactly.
+
+**S6F25/F26 is new: not a field but a body.** Its two items are both defined and both already read
+here, and it still cannot be served, because the catalogue records *the names a row's table
+mentions* and not a nesting. S6F11 is recorded with four items and S6F16 with two, and both carry a
+whole event report - this package builds them from one method. So a row's body has always come from
+a served sibling, which is fine while the siblings agree; S6F25 is recorded exactly as S6F16 is, so
+whether a report list follows cannot be settled, and a body guessed wrong is unparseable rather than
+merely uninterpretable. That ranks below an item gap and above nothing, and it is written into
+CLAUDE.md as such.
+
+**And the chapter found a defect in a row that shipped chapters ago.** The spool reply's
+acknowledgement was read as `RSPACK`, compared against `RSPACK`'s table, and documented as `RSDA` -
+while the equipment half of this very package wrote `RSDA` on the wire. One byte, three names, and
+a green suite, because `RSPACK`'s table is real: it belongs to S2F44, reset spooling streams, a row
+nothing here serves. What S6F24 carries is `SPACK`, which the reference does not define at all. The
+codes are unchanged and now grounded on `ACKC6` - stream 6's own acknowledgement, four rows of the
+same stream, an identical table - so the correction moves a name and not a byte. The same class of
+mistake as the TRACK/TIAACK one two chapters back, found by the same question, and CLAUDE.md now
+says to ask it: check the item *name* before the table, because a true table can belong to another
+row.
+
+Two measures were sharpened by this. The rival-spelling measure has exactly two textual relations,
+anagram and prefix either way, so a definition extending a used name at the *front* is invisible to
+it - `SPACK` against `RSPACK` is a suffix pair and the measure reports nothing. And the reserved-code
+rule is per site, which turned up a site that had been undriven since it was written: the spool
+reply's. It has a drive now, and reverting the name fails it.
+
+Twenty negative controls, nineteen caught. **The one that found nothing found dead code**: the
+"is this report defined" branch cannot change S6F18's body, because a report the machine does not
+define has no variables and the body comes out as the same empty list either way. It is gone, and
+the sibling handler's identical dead branch is documented rather than quietly copied again. Three
+controls reported badly before they reported at all - two were malformed substitutions of mine, and
+one *hung* instead of failing, because removing a declaration leaves a host request waiting on a T3
+the fake clock never advances. That earned the bound on the new host calls and a correction to a
+harness method that had been named the wrong way round since chapter 51: `AskEquipmentAsync` sent to
+the host, and every one of its callers handed it an equipment primary.
+
+Three smaller things found on the way and fixed: a public member shipping with no XML docs at all
+(`NotifyProgramChangedAsync`, whose doc block had come to rest on a property two hundred lines
+above), the same doc block leaving the build with three warnings, and the unreachable fallback in
+`ReportValues` now stated as unreachable where it had read as behaviour.
+
+190 of 274 primaries are declared and all 64 definitions remain complete. 2,987 tests across 24
+projects, no failures; package smoke test passes on net8.0, net9.0 and net10.0; both sample modes
+end OK.
+
+## 54. Stream 2 finished, and the end of the rows nobody had argued about
+
+`6e2172d` - feat(gem)
+
+Stream 2 had the most undefined names of any stream in the reference - seven - and ten rows nobody
+had ever measured. Nine of the ten go in, which is the opposite of what the gap count suggested, and
+the reason is where each gap sits rather than how many there are: six of the rows carry no undefined
+name at all, and three carry one that is only the acknowledgement. Three of the seven gaps were
+already being carried before the chapter started, by `Barbatos.SecsGem.Objects` on the enhanced
+half, so the treatment was precedent rather than proposal.
+
+```text
+  S2F1-S2F12   the service program family: send, fetch, run, read the results, list
+  S2F27/F28    start processing a named recipe
+  S2F39/F40    the multi-block inquire - S6F5 the other way round
+  S2F43/F44    reset spooling for named streams and functions
+```
+
+**A service program is not a recipe, and two item formats decide it.** `SPD` is an `A[n]` where
+stream 7's `PPBODY` is a `B`, so the body is source text and the store takes a string; `SPID` is a
+`U4` where `PPID` is an `A[120]`, so it is identified by a number. And it *runs* - S2F7 and S2F9
+have no stream 7 equivalent at all, which is why this is a capability of its own with its own
+`IGemServiceProgramStore` rather than a second flavour of recipes. Worth contrasting with stream 8,
+whose `CPBODY` has no definition and had to be read off `PPBODY`'s slot: here nothing was inferred,
+because the reference states the format.
+
+**S2F3 carries no identifier**, only the text, so the `SPID` a program is filed under is the one
+from the S2F1 before it - and the grant is consumed rather than held, one send per inquire. That
+correlation is the row's and not this library's, which the catalogue test pins by showing S7F3 does
+carry its own identifier where S2F3 does not.
+
+**The one refusal is the clearest in the reference.** S2F19's entire body is `RSTC`, a name nobody
+wrote down, and `RIACK` is undefined too - the only row in the stream where both halves are gaps.
+There is no second field to anchor a reading against, and a reset code is *which* reset, so this is
+the ENABLE rule with nothing left over.
+
+**And S2F43 closes a loop from two chapters back.** The spool chapter found that `RSPACK` was being
+read at S6F24, whose item is an undefined `SPACK`, and that `RSPACK`'s real table belongs to S2F44 -
+a row nothing served. It removed the entry from the guarded table for exactly that reason. S2F44 is
+served now, so `RSPACK` is read where it is defined and the entry is back, with `STRACK` beside it.
+`GRANT` gained its fourth reader in this repository at the same time, so the three other packages'
+remarks about who reads it have been corrected and the member names are asserted name for name.
+
+Two readings had to be invented and both are written down rather than left in a handler. A stream
+named with **no functions means the whole stream**, because an entry naming a stream and no
+functions would otherwise mean nothing; an **empty request means nothing**, because reading
+"everything" into it would invent a meaning the row does not carry. Those are the same rule applied
+twice - take the reading that does not leave the data pointless - and they point opposite ways.
+
+Twenty-two negative controls, **all twenty-two caught**, which is a first here - but two of them
+only after they found real gaps in the tests rather than in the code. A refused inquire was being
+checked against a store that refused the save as well, so nothing could tell which of the two said
+no; and the `PPID` trim was unobservable because this library's own host sends an unpadded `A[n]`,
+where a real machine's host pads to `A[120]`. Both tests were rewritten to make the claim checkable,
+one with a counting store and one with a hand-written padded identifier.
+
+199 of 274 primaries are declared and all 64 definitions remain complete. **Every row of every
+stream has now been either served or refused with a reason on the record**, so what a chapter does
+from here is re-read a refusal rather than find a row - and two refusals have been overturned that
+way already. 3,025 tests across 24 projects, no failures; package smoke test passes on net8.0,
+net9.0 and net10.0; both sample modes end OK.
+
+## 55. Streams 19 and 20 re-read, and two refusals argued from the wrong place
+
+`37d10e4` - docs(recipes, catalog)
+
+The first chapter with no row to serve, and it is the shape every chapter from here takes: every row
+of every stream is already served or refused, so what is left is re-reading the refusals. Streams 19
+and 20 were the largest block of them - 27 primaries - and neither yields anything. **Both stated
+reasons were wrong.**
+
+Both were refused as *rootless*: no vocabulary of their own. True of them, and true of five other
+streams, and the working agreement already says provenance is not a veto - the same figure swept
+stream 15 into this refusal and the item dictionary overturned it. So the figure was never the
+reason, and these two had been sitting on it for twelve chapters.
+
+**Stream 19's reason is one name.** `RCPNS`, the recipe namespace, is undefined, has no rival
+spelling anywhere in the reference, and addresses every transaction in the stream: nine of its ten
+primaries carry it, and the tenth is S19F1, which has no body because it is the request that asks
+for the *list* of namespaces - and its reply is a list of `RCPNS`. Stream 19 is not a
+worse-documented stream 15; it is a stream whose addressing is missing. (My own first draft of that
+test claimed ten of ten and failed on S19F1, which is how the sharper statement was found.)
+
+**Stream 20's reason is that its two serveable rows are already here.** The figure "stream 20: 2"
+has been on the Recipes page since it was written and nobody had asked which two. They are:
+
+```text
+  S20F17/F18  Recipe Delete       RCPSPEC, RCPID -> RMACK   = S15F13/F14, served
+  S20F33/F34  Directory Create    RCPSPEC -> RMACK          = S15F15/F16, served
+```
+
+Item for item, in order, with the same names. So this is the stream 18 situation again - one
+capability, two stream numbers, serve one or the other - and stream 15's is the firmer because it is
+whole: nine pairs against two of seventeen. There is a second reason and it is about what a routing
+table *says*: declaring two rows of stream 20 would make the connection answer **S9F5** for the
+other fifteen functions - "I do stream 20, but not that function" - where leaving the stream alone
+answers **S9F3**, "I do not do stream 20". The first invites a host to keep asking. The guard that
+was already asserting no stream 19 route now covers stream 20 as well, which is the decision as a
+routing fact rather than a paragraph.
+
+**One finding is new and it is the mirror of one that was not.** The rename being spelled three ways
+- `RCPIDNEW`, `NEWRCPID`, and the `RCPNEWID` that only the dictionary uses - was recorded by the
+stream 15 chapter as prose and is now asserted. The verify had never been looked at the same way:
+`CHECKSUM` in streams 15 and 20, `CKSUM` in 19, `CHKSUM` in 21, and **the reference defines none of
+the three**. So unlike the rename there is nothing to be a rival of and nothing to correct - it
+simply never says what a recipe checksum is - and all three verify rows are refused under three
+names for one reason, which until now was stated once per package and never in one breath.
+
+Ten negative controls, all ten caught, and nine of them perturb the reference data rather than
+library code - because that is where the rules this chapter asserts actually live. Defining `RCPNS`
+breaks stream 19's refusal; making S20F17 carry one more item breaks the duplication claim; defining
+a checksum under any of its three spellings breaks the last finding. The tenth routes S20F17 into
+the recipe package and two tests notice.
+
+No public API changed and no row was added: 199 of 274 primaries, all 64 definitions. 3,034 tests
+across 24 projects, no failures; package smoke test passes on net8.0, net9.0 and net10.0.
+
+## 56. Stream 17 re-read, confirmed, and the tie-break that was missing
+
+`ea28053` - docs(catalog)
+
+The first re-read that changes nothing, and the first that finds the refusal was already right.
+Stream 17 turns out to be the best-argued refusal in the repository: four measurements in
+`SecsCatalogTests`, one more in `SecsCatalogStream15Tests`, and the Catalog README arguing it at
+length. So this chapter is a confirmation, and the honest report is that it adds three things to a
+case that did not need rescuing.
+
+**What the recorded verdict got wrong is its scope, not its conclusion.** "Stream 17 failed both
+checks" is a verdict about a stream, and stream 17 is not one thing: four of its seven primaries are
+the control job extrapolation those checks are about - `CJID`, `CJACK` and `CJSTATE` undefined while
+`CTLJOBID` and `CTLJOBCMD` are defined, carry E94's six commands and are named by no row at all -
+and the other three are a data collection plan and two tracing rows, which is E5's own subject and
+one this repository serves. The dictionary measure had already found those two trace pairs clean;
+what nothing had done was say why they still lose.
+
+**The tie-break.** S17F9 carries S2F23's five items in S2F23's order, so it is the stream 18
+situation - one capability, two stream numbers, serve one or the other - and the rule there is that
+the firmer source wins. It does: **S2F23 is one of the reference's definitions where S17F9 is one of
+its illustrations.** That comparison is new, and it is now the thing the refusal rests on rather
+than a bare "it duplicates GEM's trace".
+
+**The row that is not a duplicate, weighed.** S17F13/F14 is the one pair in the stream whose items
+do not match a served row. Stopping a trace is still already here - S2F23 asking for no samples,
+which `GemHost.StopTraceAsync` sends - so what it would add is a *reason*: `ACKA` arrives with a
+table and `ERRCODE` and `ERRTEXT` beside it, where `TIAACK` has two codes and nowhere to put one.
+That is the S1F19 argument, and it did let that row in. What differs is the cost of declaring the
+stream, which is this chapter's general finding: **a routing table is a claim about the stream, not
+about the row.** S1F19 is one row of a stream served almost entirely; this would be one pair of
+seven in a stream whose other four primaries this very package documents as somebody else's
+invention, and declaring it answers S9F5 for those - "I do stream 17, but not that function" - where
+silence answers S9F3 and is true.
+
+**And the last loose end of the TIAACK correction.** That chapter recorded `TRACK` as belonging to
+streams 4 and 17 and never said what it is in each. It is a transfer *job* acknowledgement twice in
+stream 4 - the half of that stream still refused, and refused on this very item - and a *trace*
+acknowledgement once in stream 17, with no table either way. In stream 4 it at least sits beside an
+`ERRCODE` and an `ERRTEXT`; in S17F10 it is alone with the trace identifier. So the name GEM reached
+for is real and means two other things in two other streams.
+
+The new test file holds only those three findings and names the five tests that already own the
+rest, because a third file re-asserting `CJID` would be the duplication this repository avoids - the
+first draft did exactly that and four of its seven tests were deleted. `ControlJobs` now has the
+stream 17 routing guard that `Recipes` has for streams 19 and 20; it had only an unrelated
+`S3F17` check.
+
+Eleven negative controls, all eleven caught, and the distribution is the finding restated: eight are
+caught by tests that were already there, and only the `S2F23`-is-a-definition assertion and the
+`TRACK` row list needed the new ones. The eleventh routes S17F13 through object services and four
+tests notice.
+
+No public API changed and no row was added: 199 of 274 primaries, all 64 definitions. 3,037 tests
+across 24 projects, no failures; package smoke test passes on net8.0, net9.0 and net10.0.
+
+## 57. Stream 4's job half, and a refusal that was wrong three times
+
+`218c5e4` - feat(material)
+
+Stream 4 is served whole. Four pairs went in - S4F19 to S4F26 - and the refusal they had been
+sitting under was wrong three times over, each time for the same reason: it was argued from the
+message rows while the answer sat in the item dictionary.
+
+```text
+  given                                                    why it was wrong
+  a transfer job has no state model in the reference        TRJOBMS names six states
+  only S4F19 can mint a TRLINK                             S4F27 carries one and travels either way
+  TRACK                                                    TRACK *is* defined - an A[n] with no values
+```
+
+**Untabled is not undefined**, and that distinction is the whole chapter. Every one of the twenty
+item names across these four pairs is in the dictionary - no gaps at all, which makes this the only
+capability in the package whose rows were clean from the start. The warning in CLAUDE.md that a
+refusal's stated reason goes stale had *this* refusal as its worked example; the example went stale,
+which is the best argument for the warning there is.
+
+**What stayed true became a design rule.** `TRACK` has no values and `ERRCODE` has none either, so
+S4F20 and S4F22 carry no tabled item and a host cannot read a verdict off them. That is a reason to
+invent no verdict, not a reason to leave the rows out - carrying an undefined field is what this
+repository does for every own gap, and a row is refused for an uninterpretable field only when that
+field is the one the message turns on. What S4F19 turns on is its job and its link, and both are
+defined.
+
+**And the first draft got that wrong in the other direction.** `MaterialTransferJobResult` shipped
+in my working tree with an `IsAccepted` reading nought from `ERRCODE` - which contradicted what this
+very package says about the same item at the S4F33 it already serves: "untabled in the reference, so
+nothing here interprets it". Re-reading the two remarks against each other is what caught it. All
+three fields come back as they arrived now, `ERRCODE` is a **reason and never a verdict**, and the
+rule is in CLAUDE.md with both sides of it: read a tabled item where the row has one, as
+`GemExceptionAbortResult` does with `ACKA`; hand everything back untouched where it has none.
+
+`MaterialTransferJobs` is a type of its own rather than more rows on `MaterialHandoff`, because
+these four pairs are **directional** - three primaries are the host's and S4F23 is the machine's -
+where that type's seventeen all travel either way and one list serves both ends. Putting them there
+would have cost it the property its own documentation claims. So `AddMaterialTransferJobs` declares
+what a machine answers and `AddMaterialTransferJobHost` what a host answers, which is the only such
+split in the stream.
+
+S4F25 is served here rather than left to the S2F39 added two chapters ago, because this package does
+not depend on `Barbatos.SecsGem.Gem`: a machine doing material handoff and nothing else has no
+S2F39 to fall back on. `GRANT` is `MaterialGrant` again - S3F16's enum, already asserted against the
+reference's table - so one item still means one thing inside the package.
+
+Eighteen negative controls, all eighteen caught. Two needed a second pass: one was my own
+substitution leaving a variable unassigned, and one *hung* instead of failing, because removing
+S4F25 from the declaration list left an undeclared primary waiting on a T3 the fake clock never
+advances. That earned `MaterialPair.SentAsync` - the same bound `GemPair` grew four chapters ago,
+for the same reason, in the second suite to need it.
+
+203 of 274 primaries are declared and all 64 definitions remain complete. **Stream 4 now has
+nothing left**, which makes it the eighth stream served whole. 3,055 tests across 24 projects, no
+failures; package smoke test passes on net8.0, net9.0 and net10.0; both sample modes end OK.
+
+## 58. Stream 7's command cancel, and the stream where the item list stopped discriminating
+
+`91292f2` - feat(gem)
+
+One of stream 7's six refusals falls and the other five are re-argued, because every one of them had
+been stated as though the row's items were the evidence - and in this stream they cannot be.
+
+**Nine of stream 7's rows carry the item list `PPID, PPBODY`, and six of those are served. Seven of
+its primaries carry `PPID` alone, and six of those are served.** So "every item in this row is
+defined" is true of all six refusals and discriminates none of them. That is new, and it is the
+chapter: the measure that decided the other nineteen streams is silent here, and what decides
+instead is whether the row's *name* names an action on its fields.
+
+**S7F43/F44 goes in.** The refusal said cancelling "needs a register of commands in flight that
+neither this library nor the reference has". The second half is true and the first is a confusion:
+*this library* needs no register. S7F43 carries a `PPID` and an `RCMD` - item for item what S7F37
+carries, which has been served since the stream 7 sweep - and whether a command can be stopped is
+the machine's to answer. An application that starts long-running commands already tracks them,
+exactly as it must for S7F37. The same error `TRJOBMS` exposed in stream 4 one chapter ago: an
+argument about what an application must track, mistaken for one about what the row carries.
+
+Two decisions in it are worth the lines they cost. It **refuses by default with `CannotPerformNow`
+and not `DoesNotExist`**, because a machine tracking nothing in flight is not saying the command
+never existed - it is saying it will not stop it, and a host choosing between waiting and giving up
+needs those apart. And it does **not** check the command against the model, unlike S7F37's path: a
+command withdrawn since it started still has to be cancellable, or a host is stuck with something
+running that nothing can stop. It also gets its own handler rather than a flag on S7F37's, because
+the item lists are identical and one line of dispatch is the whole difference between stopping a
+recipe and starting one.
+
+**The other five are refused better than before.** The matrix family is **write-only** - a send, a
+load inquire and a verify, with no request and no directory anywhere in the reference - so a matrix
+program could be stored and never read back, under a `PPID` that S7F5 would hand back as a plain
+program, because the rows are item for item the plain ones. S7F13 also loses to S7F1 on the stream
+17 tie-break: a definition against an illustration. S7F21's shape is six served rows' shape, so the
+word "Reference" is all that is left and a handler would get an identifier and no action - S1F9's
+position. And S7F35/F36 is a body whose two readings put different bytes on the wire, which is the
+rule the stream 6 chapter named and this refusal predates.
+
+Thirteen negative controls, all thirteen caught - but two of them **hung instead of failing**, and
+the second one found the trap in the file built to catch exactly this class of mistake:
+`GemReservedAcknowledgementTests.DriveAsync` awaited its host call unbounded, so a control that made
+a host send the wrong function left the hand-built machine with nothing to answer and the run died
+on a T3 with no summary. That is the fourth place this trap has turned up, so CLAUDE.md now carries
+it as a rule rather than an anecdote: in a suite on a fake clock every await of a reply needs a
+real-clock bound, and a control runner that counts "Failed: 0" must also notice a run with no
+summary line. My runner did not, and reported both hangs as "found nothing".
+
+`CMDA` is read at four sites now, which is a line in the drive file rather than a comment. The
+declaration count caught the eleventh stream 7 primary, as it has in six of the last eight chapters.
+
+204 of 274 primaries are declared and all 64 definitions remain complete. 3,067 tests across 24
+projects, no failures; package smoke test passes on net8.0, net9.0 and net10.0; both sample modes
+end OK.
+
+## 59. Stream 15's rename, copy and lock, and the measure that reports a relation
+
+`7c13e85` - feat(recipes)
+
+Four of stream 15's eighteen refusals fall. They were refused on the rival-spelling measure, which
+is the firmest kind of evidence this repository has - and the measure records two different things
+while the chapter that read it took one of them for a verdict.
+
+**`RivalSpellings` says, per rival, whether the definition being rivalled is one the messages
+THEMSELVES use.** Four of the reference's eight rivals are that kind, and in three of those the
+definition sits in the same body two positions earlier:
+
+```text
+    S15F19  RCPSPEC, RCPID, RCPIDNEW              RCPIDNEW extends the RCPID beside it
+    S15F21  RCPSPEC, RCPID, RCPSPECDST, RCPIDDST  each extends the name two earlier
+```
+
+A name whose base is live and in the same message is a **modifier, not a misspelling**, and its
+format is read off the row rather than chosen. `RCPIDNEW` has both relations at once - it extends
+the used `RCPID` and is an exact anagram of the unused `RCPNEWID` - and **both candidates are an
+`A[n]`**, so the rivalry puts no byte in doubt. A SECS-II body is positional; item names are
+documentation and never travel, so the worst a wrong spelling can do to a rename is mislabel a
+comment. The refusal's own fear - "get it backwards and a recipe is written under a name nobody
+asked for" - was about a field that cannot be got backwards.
+
+**The statistic it leaned on is measured over a population with one member in common with this
+case.** Of the thirty pairs where the dictionary defines a name and that name plus a suffix, only
+thirteen keep the format, which is worse than a coin flip and true. But **exactly one of those
+thirty is ever named by a single message** - `SV` and `SVNAME`, in S1F8 - and it keeps its format.
+The coin flip is about names that never stand beside each other, where a format has to be guessed
+from the dictionary instead of read off the row. (The prose said twenty-five and eleven; it was a
+count nobody had asserted. The figure is asserted now.)
+
+**The lock is a third argument.** `RCPLOCKID` is a spelling of nothing - no anagram, no stem, no
+base in the body, and the longest prefix it shares with any definition is `RCP`, which all
+twenty-four recipe definitions share. So nothing is inferred and it travels as the encoded item
+that arrived, through a `RecipeLockToken`, which is stream 13's answer rather than stream 8's. That
+loses nothing here, and the reason is the rule:
+
+> **An opaque field is safe when the end that must read it is the end that produced it.**
+
+A lock token is minted by the machine in S15F24 and handed back to it in S15F25, so nothing in
+between needs to know what it is. S15F49's `RCPOWNER` fails that test and stays out: the host would
+choose the format and the machine would parse it, and `RCPOWCODE` is a `BOOLEAN` where a name would
+be text. The two bodies needed no guessing either - S15F24 is S15F10's item for item and S15F25 is
+S15F7's, both served here already, including what a refusal carries.
+
+**And the measure has a second blind spot, which is what keeps the other fourteen out.** CLAUDE.md
+already records that a definition extending a used name at the front is invisible to it
+(`SPACK`/`RSPACK`). So is a **tail-divergent twin** - a used name and a definition sharing a long
+stem and then parting, neither a prefix of the other. There are **ten**, seven of them recipe names,
+and they are refusals rather than readings because the two candidates **differ**: `RCPATTRVAL`
+against `RCPATTRDATA` is a list against text, since E39's `ATTRDATA` - which this repository does
+serve - is any format at all; `RCPOWNER` against `RCPOWCODE` is text against a BOOLEAN. The
+fourteen are now refused one of four ways, row by row in the README: a twin whose format disagrees,
+an undefined field that IS the message, a reply whose nesting no served sibling settles, and a
+checksum the reference defines under no spelling in any of the three streams that ask for it.
+S15F35/F36 moved from the field to the shape - its only gap could be carried untouched, but no
+served row here answers a request with a multi-item body carrying no acknowledgement, so there is
+no way to read "nothing is selected".
+
+The four new `IRecipeStore` members are **default implementations that refuse**, so a store written
+against the nine still compiles - `IObjectProvider`'s arrangement, for the same reason. The
+in-memory store's rules go from four to seven: a taken name is not written over, a locked recipe is
+not changed, and a lock is released only by the token it was taken with. Everything a lock prevents
+is that class's invention, because E5 defines the transaction and never says what it stops.
+
+**Thirty-four negative controls, all thirty-four landing - three only after a fix, and all three
+were real.** Two store guards were the same question asked twice, so a control against the second
+found nothing: the lock's `ContainsKey` ahead of its `TryAdd` is gone, and the rename's arity guard
+turned out to be an index guard rather than a redundancy. The third was a test watching the wrong
+end - the equipment's refusal-carries-no-token clamp was masked by the host doing the same thing, so
+that test now reads the wire, and a second test covers the host's half with a machine played by
+hand.
+
+**`[Fact(Timeout = n)]` is the blanket version of the fake-clock bound**, verified rather than
+assumed: xUnit v3 races the test and reports a real failure, and it cancels the test's own token, so
+it catches awaits inside the library as well as the ones a test can see. Every test in this
+package's project carries it. That is the fifth chapter to meet this trap and the first to have a
+measure that does not need remembering at every await site.
+
+Also fixed, all left by earlier chapters: the host sample crashed in socket mode on S1F7, because
+stream 1's chapter declared a status form in the in-memory half and not in the equipment sample; an
+orphaned doc block in `GemEquipment` from the stream 7 chapter (CS1572); and four analyser warnings
+in test projects, one of them a `.cs` file whose MIT header was wrong, which is a non-negotiable.
+
+208 of 274 primaries are declared and all 64 definitions remain complete. 3,105 tests across 24
+projects, no failures and no warnings anywhere; package smoke test passes on net8.0, net9.0 and
+net10.0; both sample modes end OK.
+
+## 60. Stream 1's last row, and the sweep that found two of three measures do not scale
+
+`c7b75e1` - feat(gem)
+
+Three chapters in a row produced a new measure and applied it to the one stream that produced it.
+This is the sweep that applied all three to **every one of the 66 refusals left in the repository**,
+and most of what it found is about the measures.
+
+**Two of the three do not scale into verdicts.** `RivalSpellings` reads, because its relations are
+exact - an anagram, or a prefix either way. The **tail-divergent twin** does not: it pairs a used
+name with any definition sharing a long stem, and run mechanically it calls 27 of the 66 readable.
+Half of those pairs are family members rather than spellings of one field - `RCPATTRVAL` against
+`RCPATTRID` pairs a value with an identifier, and `RCPATTRNAME` against `RCPATTRDATA` pairs a name
+with data. A twin **marks a place to look** and settles nothing, and a chapter that read it the way
+this sweep first did would have reopened seven refusals it should not.
+
+**The third does scale, and it explains a standing refusal that had been argued from a count.** No
+blocked transfer is implemented here, and the reason on the record was that all seven of the
+catalogue's block-transfer items are undefined - true, and equally true of a lock token. What
+separates them is the direction: `BLKNUM`, `BLKEND` and `BLKSIZE` are written by the end that is
+sending and read by the end that is receiving, which is the one thing an opaque field cannot be.
+Stream 20's lock passes that test exactly as stream 15's does, and is refused for what its stream
+claims plus an `OWNERID` the host would mint. S21F19's `CHKSUM` fails it the other way round: a
+value the receiver must compute and compare cannot be carried untouched at all.
+
+**One refusal falls: S1F9/F10, the material transfer status - and stream 1 is served whole, which
+makes all seven gapless streams whole with no exceptions left.** It had two reasons and the sweep
+found both wrong.
+
+The first was that `TSIP` and `TSOP` are text with no table, named by stream 1 alone, so there is
+no sibling to read a reading off. That is **`TRACK`'s mistake again**: both items are *defined* -
+`A[n]` - and untabled is not undefined. Stream 4's job half sat behind the same error for nine
+chapters. Carrying a field nobody wrote values for is what this repository does for every own gap.
+
+The second is where the chapter had to think, and it is the better lesson: the subject is material
+transfer, which `Barbatos.SecsGem.Material` and `Barbatos.SecsGem.Carriers` serve properly, so two
+strings with no vocabulary would be an API with nothing behind it. **It loses to stream 17's
+tie-break.** E87's storage port status, S3F21/F22, carries `PORTSTATUS`, which has **no dictionary
+entry at all**, and Carriers serves that row by choosing a meaning and saying so. Two rows, one
+job, and the firmer source wins - so the repository was serving the weaker of the pair and refusing
+the better. **Ask what the row this one duplicates is made of before refusing it as a duplicate.**
+
+So the vocabulary is the machine's, as it is there: `AnswerMaterialTransferStatus` at one end and
+`RequestMaterialTransferStatusAsync` at the other, two strings carried untouched. Both empty is the
+default and the only "no" the row has, because S1F10 carries no acknowledgement code - and
+`IsEmpty` is about the whole answer, since one port named is a machine that said something.
+
+**What the sweep confirmed, which is most of it.** Ten refused rows have no undefined item at all,
+and after this chapter none of them is refused on an item: S6F25 and S7F35 on a shape, S7F11/F13/F15
+on a family with no request and no directory, S7F21 on a name that names no action, S17F9/F13 on
+what a routing table claims, S20F17/F33 on being rows served here under stream 15's numbers. Stream
+7 is the extreme case and the reason the rule exists - all twenty-two of its pairs are gap-free, so
+"every item in this row is defined" discriminated none of its six refusals. Stream 19's ten stay
+out on `RCPNS`, which has no rival of any kind and addresses every transaction in the stream.
+
+Twenty negative controls, all twenty landing - but **the tenth hung the suite instead of failing
+it**, and it is the fifth time this repository has met that trap. Remove S1F9 from the equipment's
+routing table and the host waits on a T3 the `FakeTimeProvider` never advances, so the run dies
+with no summary and reads exactly like a control that found nothing. My own control runner had no
+timeout on the test exe either, so it sat for fifty minutes. Both are fixed, and the fix is the one
+the stream 15 chapter wrote down: **`[Fact(Timeout = 15_000)]` on every test in the GEM project**,
+349 of them, with xUnit1069 suppressed in the `.csproj` and the reason recorded there. Control 10
+landed on the first run afterwards. Three earlier chapters paid for this one await at a time.
+
+The figures are pinned in `SecsCatalogMeasureLimitTests`, which is new, and in
+`SecsCatalogGaplessTests`, whose S1F9 test now says why the row goes in rather than why it stays
+out. `GemPair` gained the hand-played-machine hook `RecipePair` has had since stream 15, which is
+the only way to test a reader against a shape this library tolerates and never writes.
+
+209 of 274 primaries are declared - counted off the routing tables rather than carried forward, and
+the count agrees with the arithmetic - and all 64 definitions remain complete. 3,116 tests across 24
+projects, no failures and no warnings; package smoke test passes on net8.0, net9.0 and net10.0; both
+sample modes end OK.
+
+## 61. Stream 6's notification report, and how to break a tie about a body
+
+`6968987` - feat(gem)
+
+The last chapter swept all 66 refusals left in the repository and found that ten of them have no
+undefined item at all, so nothing the dictionary can say will ever decide them: each is refused on
+a shape, a name, or what a routing table claims. **This is the first of those ten to fall**, and it
+is the one refused on a shape - which this repository had exactly two of.
+
+**S6F25/F26, the notification report send.** Two items, `DATAID` and `CEID`, both defined and both
+already read here. What was open is whether a report list follows them, because the reference
+records this row **exactly as it records S6F16** - and S6F16 is served here carrying a whole event
+report. Two served siblings, two shapes, and a body guessed wrong is unparseable rather than merely
+uninterpretable. That refusal stood for seven chapters.
+
+**The tie-break is to ask why the sibling's body exceeds its record.** S6F15 is the Event Report
+*Request*, and a reply to a request for a report has to carry one: S6F16 is the only row of the
+stream served carrying an `RPTID` its own record does not name, and that reason cannot reach a
+primary, because nothing asks a primary for anything. Three rows of the stream carry S6F25's
+record - F3, F16 and F25 - the only secondary among them is the explained one, and the primary
+among them is S6F3, served as exactly those two items since the chapter that measured `DVNAME` and
+`DVVAL`. So **compare a row with the sibling that plays the same part in its pair, and make the odd
+one explain itself**; where nothing explains it the shape really is open, which is where S7F35
+still is.
+
+The second half of the measurement rules out a third reading. `RPTID` is the item that makes a
+report list a report list, and this stream names it in seven rows - **S6F28 among them**, which is
+S6F25's own family: the Notification Report *Data* row carries report identifiers and the reference
+says so outright. A family that names `RPTID` where it means one is a family whose send does not
+mean one, and the record that looked like it supported the third reading is the record that refuses
+it.
+
+**So the bytes are S6F3's and the row is still its own.** E5 gives the notification report its own
+request - S6F27, served here - and its own enable, S6F29, which stays out because `NRED` is the
+flag that row exists to carry and nothing defines it. A machine implementing that family announces
+with F25 rather than F3, and which form to send is the application's, because the switch that would
+choose it is the one message of the family this library cannot carry.
+`GemEventReportEventArgs.Function` now separates four rows rather than three, and for the last two
+it is the only thing that can: they are identical on the wire down to the item formats. Refusing
+the row as a duplicate would have been S1F9's mistake again - ask what the row you are calling a
+duplicate is made of.
+
+**A control found a dead condition, and the fix is this class's own answer to one.** The gate was
+copied from S6F3: the event must be declared, and the host must not have disabled it. But an event
+the model does not hold can never be in the enabled set, because `GemEquipmentModel` answers S2F37
+with `UnknownEvent` rather than enabling an identifier it does not know - so the declared half is a
+condition that cannot change the answer, which is exactly what
+`OnAnnotatedIndividualReportRequest` records about its own sibling a few hundred lines away. One
+test here with the line that says why, and two controls in place of the one that found nothing: the
+dead clause put in place of the live one, and the model made to call an unknown event enabled.
+
+**And one control cannot land at all.** Renaming the host's S6F26 changes nothing any test can see,
+because a message name never travels - no more than an item name does, which this repository has
+had written down since the rival-spellings chapter. The equipment's name *is* observable, in the
+one place a message has to come back as itself: the spool. So that assertion went in and the name's
+control lands at the sending end, while the reply's is reported as what it is rather than left
+looking like a weak test.
+
+19 negative controls, 18 landing. 3,122 tests across 24 projects, no failures and no warnings;
+package smoke test passes on net8.0, net9.0 and net10.0; both sample modes end OK. 210 of 274
+primaries are declared and all 64 definitions remain complete.
+
+## 62. Stream 7's formatted directory, and the item measure that was not spent
+
+`15be471` - feat(gem)
+
+The sweep two chapters ago found ten refusals with no undefined item anywhere in them, and said
+nothing the dictionary can say will decide them. **Two of the ten were refused on a shape and both
+have now fallen, so that kind of reason is gone from the repository.** The stream 6 chapter broke
+the first by asking why a sibling's body exceeds its record. This one breaks the second by asking a
+question the sweep had ruled out: not *whether* a row's items are defined, but *which item the row
+names*.
+
+**S7F35/F36, the formatted process program directory.** The reference has three directory requests
+and they are the same row three times - S7F7, S7F19 and S7F35, each with **no items at all**. Two
+of the three replies are recorded as `PPID` and nothing else. The third is recorded as `PPID` and
+`PPBODY`. So either the reference abbreviated and a formatted directory is a list of names like its
+siblings, or it answers with every formatted program whole - two readings that put different bytes
+on the wire, which is what the row was refused for.
+
+**It answers with the programs.** `PPBODY` is named by nine rows of stream 7, seven of them served
+here, and in every one of the seven the item is the program itself - never a name, never absent.
+Three of the seven are the formatted rows, where this library writes `PPID`, `MDLN`, `SOFTREV` and
+a list of `CCODE` commands under that one recorded name, because the formatted half of the stream
+is structure by definition. So the record speaks at this row and is silent at its two siblings, and
+**the silence is evidence about them, not about a row that speaks.** (`PPBODY` is also *defined* - a
+`B` with no length - which the first draft of this chapter had wrong and a test corrected.)
+
+**And the other reading would have refused the row rather than shaped it.** A formatted directory
+of identifiers alone does the job S7F20 does; S7F20 is one of the reference's definitions where
+this row is one of its illustrations, and the firmer source wins. That tie-break would have thrown
+the row away - which is the argument backwards, because the reference wrote the row anyway. **A
+reading that makes a row redundant is a reading to doubt.**
+
+The capability is real and was missing. S7F19 is not per-format and is answered for both halves of
+stream 7 at once, so until now nothing here let a host ask which of a machine's programs are
+structured, let alone fetch them in one message. `ListAsync` and `LoadAsync` were already on
+`IGemFormattedProcessProgramStore`; the row needed no new store method, and S7F35 goes in
+`FormattedProcessProgramMessages` rather than beside S7F19, which is the one place the two
+directories part company.
+
+**This end writes one reading and reads two**, since the nesting is an inference: a machine that
+answers with a single unwrapped program is understood too, and that cannot be confused with a
+directory of exactly four, because a program's first item is text where a directory's is a list -
+`One_unwrapped_program_is_read_too_and_four_wrapped_ones_are_not_mistaken_for_one` drives both.
+Entries that read as neither are counted and logged rather than guessed at, because S7F36 carries
+no acknowledgement item: a machine using the reading this chapter rejected looks, from here, like
+an empty directory and a warning saying how many entries it could not read.
+
+**Two stale citations, both found by grepping the row rather than by looking for them.**
+`SecsCatalogStream7Tests` still called S7F43 refused, with the reason the stream 7 chapter had
+already overturned - it needs "a register of commands in flight", an argument about what an
+application must track. And `IGemFormattedProcessProgramStore`'s remarks still said S7F33 "is not
+implemented rather than guessed at" because the reference flags it representative; S7F33 has been
+served for chapters, and that reason is exactly the one this chapter needed to be no veto. Both are
+rewritten rather than deleted.
+
+**The host sweep earned its keep again.** `The_host_can_send_every_primary_the_equipment_declares`
+failed the moment the equipment declared S7F35, with "No GemHost method sends S7F35" - the same way
+it caught S1F9 two chapters ago. A sweep written against the declaration rather than against a list
+somebody maintains is a sweep that cannot go stale.
+
+18 negative controls, all eighteen landing. 3,130 tests across 24 projects, no failures and no warnings; package smoke test
+passes on net8.0, net9.0 and net10.0; both sample modes end OK. 211 of 274 primaries are declared,
+stream 7 is at eighteen of its twenty-two, and the four left out are the matrix family and the
+reference send.
+
+## 63. Stream 7's matrix family, and the four readers nobody had driven
+
+`a223e64` - feat(gem)
+
+**S7F11, S7F13 and S7F15 - the process program matrix, stream 7's third capability.** Refused for a
+dozen chapters on two reasons, and both were answered by one decision. Stream 7 is now twenty-one of
+its twenty-two primaries, with S7F21 the only row left out.
+
+**The first reason was that a matrix "could be written and never read".** The family has a send, a
+load inquire and a verify, and no request and no directory anywhere in the reference - so a matrix
+goes up and nothing brings it back. What that refusal had actually measured was whether any row of
+the family has a *name* containing Request or Directory. **S7F15 says Verify, and a verify is a
+read**: the host holds the bytes already, so what it needs answered is not "send it back" but "do
+you hold these". This library serves exactly that row for the plain half at S7F9 and for the
+formatted half at S7F27, and values it in both places. A capability with no read-back at all has
+also been here since stream 10, where `IGemTerminal` has one method and nothing reads a terminal.
+
+**The second was that the rows are item for item the plain ones**, so a matrix would be stored under
+a `PPID` that S7F5 hands straight back as a plain process program. That is true of a *shared* store
+and it is a fact about the store rather than about the rows. The matrix is its own capability now,
+with its own interface, its own in-memory store and its own opt-in list - and S7F5, S7F19 and S7F31
+have never seen it. `A_matrix_is_in_no_directory_no_availability_answer_and_no_program_request`
+makes that objection impossible rather than arguing it would not happen. So **a duplicate body is a
+reason to separate the stores, not to refuse the rows** - and once they are separate, S7F13 and
+S7F1 no longer do one job, which is what the firmer-source tie-break had been applied to.
+
+Three methods on the interface, because the reference gives the family three transactions. No
+`ListAsync` and no `DeleteAsync`: there is no matrix directory and no matrix delete, so a host that
+wants one gone sends another.
+
+**A test caught a bug the sibling store had predicted in a comment.** The first draft wrote
+`LoadAsync` as `TryGetValue(id, out var body) ? body : null`, whose type is `byte[]` - so the null
+takes the implicit conversion to `ReadOnlyMemory<byte>`, becomes an **empty** memory, and is wrapped
+in a non-null nullable. "No such matrix" reached S7F15 as "a matrix of zero bytes" and the verify
+answered `LengthError` where it owed `NotFound`. `GemInMemoryProcessProgramStore` records that exact
+trap at its own `LoadAsync`, in a comment written chapters ago, and this chapter walked into it
+anyway: **copying a sibling means copying its fix, not its shape.** The comment is now in both
+files.
+
+**And counting the reader sites found four that had never been driven.** Adding two `ACKC7` readers
+and one `PPGNT` reader meant recounting, and the count was wrong in the docs as well as in the
+suite: `ACKC7` is read at seven sites and three were driven; `PPGNT` at four and one was driven. The
+four undriven ones are the plain verify, the formatted verify, the availability question and the
+formatted load inquire - each added by a different chapter, each passing every comparison, because a
+comparison looks at the enum and the table and not at the call. **None of them was wrong.** What was
+missing was the proof, and `GemReservedAcknowledgementTests` now drives all eleven.
+
+**The constructor took a sixth optional capability, and the paragraph that said not to do that has
+been rewritten rather than ignored quietly.** It used to say the next one wants a record of
+capabilities instead; the reason this chapter appended anyway is that a capabilities record changes
+a public constructor - an `[Obsolete]` overload and every caller moved - and riding it along with
+three rows of stream 7 would make one change reviewable as neither. The record is now overdue rather
+than next, and the remark says so.
+
+Two stale counts in the Gem package's API reference went with it: `ProcessProgramMessages` was
+described as ten pairs and has had eleven since the command cancel, and the `ACKC7` site count was
+one short of the readers that existed.
+
+21 negative controls, all twenty-one landing. 3,139 tests across 24 projects, no failures and no warnings; package smoke test passes
+on net8.0, net9.0 and net10.0; both sample modes end OK. 214 of 274 primaries are declared.
+
+## 64. S7F21 re-read and confirmed, on the dictionary instead of an analogy
+
+`4f45511` - docs(catalog, gem)
+
+The third chapter in a row to re-read a stream 7 refusal, and the first of the three that implements
+nothing. **S7F21 stays out, and both halves of the reason it had been given are replaced.** Stream 7
+is twenty-one of twenty-two, and the one row left out now has a reason argued from the reference
+rather than from a comparison that had gone stale under it.
+
+**The measure was wrong about what the name is missing.** It said S7F21's name "names no action on
+the row's fields", where S7F43's does. But the name is *Process Program Reference Send*: the verb is
+`Send` and there is nothing wrong with it. What has no second instance anywhere is the **object**.
+Of the reference's 524 row names, **exactly two say Reference** - this row and its own
+acknowledgement - so there is no sibling row to read the word off, where the matrix family served
+last chapter had three rows to read its verb off. So ask whether the name's object has a second
+instance, not only whether the name has a verb.
+
+**And the dictionary wrote a name for the idea, then never put it on a wire.** `PDEREF` - a
+reference to a process definition element - is defined as text and named by **no message at all**,
+one of the 213. The only item whose name contains REF and is actually carried belongs somewhere
+else entirely: `REFP` is a wafer map's reference point, in stream 12. So the vocabulary for a recipe
+reference exists in the reference and nothing carries it, while the row that says Reference carries
+a bare `PPID`.
+
+**The second half of the refusal was a comparison that has since been served.** It ended "the same
+position S1F9 is in - a pass-through whose meaning nobody states would be an API with nothing behind
+it", and S1F9 went in four chapters ago when somebody read `TRACK` properly. It is not this row's
+position, and the difference is what the comparison hid: **S1F10 answers with two items of data**,
+so a host sending S1F9 gets content back and the machine reports rather than acts. S7F22 carries one
+code.
+
+Which is the rule worth keeping: **a row answered by nothing but an acknowledgement has to name what
+it does**, because the acknowledgement is the whole of what the host gets back. Serving S7F21 would
+mean answering `ACKC7` 0 - done - to an instruction this library cannot perform, where S9F5 says "I
+do not do that function" and is true. That is the same distinction the spool draws between S9F5 and
+an `RSDA` of 1.
+
+The company the row keeps is also sharper than it was. Seven of stream 7's primaries carry `PPID`
+alone, and splitting them by what answers them puts six into three kinds and S7F21 into none:
+**three** are requests whose reply carries the answer, **two** are news the machine sends unprompted,
+and **one** is the delete, whose name says what it does to the store. S7F21 is the only one the host
+sends that is answered by an acknowledgement alone.
+
+16 negative controls, all sixteen landing. 3,140 tests across 24 projects, no failures and no warnings. Nothing in `src/`
+changed except the Gem package's README, so there is no new API and the figures are unmoved: 214 of
+274 primaries are declared, and stream 7's last row is refused on the record rather than by
+omission.
+
+## 65. Stream 15's current recipe, and the size a shape argument needs
+
+`622818b` - feat(recipes)
+
+Stream 15's fourteen remaining refusals, read row by row rather than as a list. **One falls -
+S15F35/F36, the current recipe - and the other thirteen are confirmed**, each against the measures
+the last six chapters produced. Fourteen of twenty-seven pairs now, and 215 of 274 primaries in the
+repository.
+
+**What it is for is the argument that served S6F27 and S7F35.** The package has served the select
+since it shipped and had no way to ask what is selected, so a host that restarts could set a machine
+up and never read it back - and sending S15F31 again changes the selection rather than reporting it.
+`RecipeInMemoryStore` has cleared its selection on delete since that class was written, with a
+comment naming the host that would otherwise be told the machine is set up to run something deleted.
+Until this row went in, nothing could be that host; `A_deleted_recipe_stops_being_the_selected_one_where_a_host_can_see_it`
+is that comment's first test.
+
+**It was refused on a shape, and a shape argument needs a size.** The refusal had two halves and
+both were measured correctly:
+
+- no row this package serves answers a request with a multi-item body carrying no acknowledgement -
+  true, and S15F36 is still the only one;
+- so there is no row to read a nesting off and no way to read "nothing is selected".
+
+The first half scopes the sibling to the wrong place. A nesting comes from a *served* sibling and
+need not be in this package: **S7F6 is an identifier and a second field, flat**, recorded exactly as
+this row is, and `Barbatos.SecsGem.Gem` has served it since stream 7 went in. The second half is
+answered by five served rows in three packages - **a reply with no acknowledgement item says no with
+a zero-length body**, which S7F6, S7F26, S6F16, S6F20 and S6F28 all do. A refusal that says there is
+no way to read "no" has to count those first.
+
+Which leaves the rule with a size attached: **a flat body of two items has one reading, where a list
+of entries has as many readings as there are nestings.** That is why stream 15's directory and
+revision history are still out on their shapes while this went in.
+
+**`RCPVER` is carried untouched, and the direction it travels is worth the line.** The machine writes
+a version and the host reads it, which is what keeps S15F49's `RCPOWNER` out - so `RecipeVersion` says
+why that is not the same case. An owner is a field the far end must *parse* to act on, and its two
+readings put different bytes out. A version is a label: a host prints it or compares it for equality,
+and neither needs a format. That is `V`'s position in stream 6, carried untouched in six rows. The
+dictionary's one version item, `RCPVERS`, is an `A[n]` that no message names - and S15F45 needs *two*
+distinct version formats from it, which is why the revision compare stays out and this does not.
+
+`IRecipeStore` is fourteen methods, the fifth of them defaulted - and the first whose default is not
+a refusal, because S15F36 has no code to refuse with. `RecipeInMemoryStore` reports no version at
+all, which is honest rather than incomplete: nothing in stream 15 *sets* a recipe's version, so a
+store holding only what the wire gave it has none.
+
+**The thirteen confirmed.** Each was re-read against the newest measures and each held: `CHECKSUM`
+is defined nowhere under any of its three spellings; `RCPATTRNAME`/`RCPATTRVAL` have unused rivals
+saying `A[n]` where E39's served `ATTRDATA` is a list; `RCPSTATE`'s only twin is a `U1[1]` with no
+code table, so even taking the spelling there are no states to report; `RCPEXIST`, `SPACEAVAIL`,
+`SPACETOTAL` and `AUTOSEL` are each the whole of what their row is for; `VALACK` is an anagram of
+`VLAACK`, whose table is real and whose row is S2F46, so reading it imports another row's
+vocabulary; `CMPRESULT` is a verdict with no table; and the directory and the history are lists
+whose nesting nothing settles.
+
+A paragraph of CLAUDE.md written two chapters ago said **no refusal anywhere rests on a shape any
+more**, and that was an overclaim: it was true of the gap-free rows the sweep had measured, and
+stream 15 had three shape refusals on rows that carry an item gap as well. It says the narrower
+thing now, and names the two that are left.
+
+Two stale counts went with the chapter: the Recipes README said eleven of thirteen replies carry one
+`RMACK` where ten of fourteen do, and the store's method count was thirteen in four places.
+
+17 negative controls, all seventeen landing - two of them re-aimed after one broke the build and one matched twice. 3,148 tests across 24 projects, no failures and no warnings; package smoke test
+passes on net8.0, net9.0 and net10.0; both sample modes end OK.
+
+## 66. Stream 20 re-read a second time, and two of its own reasons moved
+
+`7c50156` - docs(catalog, recipes)
+
+Stream 20 stays out. **Three of the reasons it was given have changed, and the one it now rests on
+is a single argument rather than a mix** - which is the point of re-reading a refusal that has
+already been re-read once.
+
+**Its readable rows are three and not two.** S20F17 and S20F33 are item for item the delete and the
+namespace create `Barbatos.SecsGem.Recipes` already serves, and that was the finding of the first
+re-read. **S20F15 joins them**, and it is readable without being gap-free: `NEWRCPSPEC` and
+`NEWRCPID` are each a name the dictionary *does* define with a word in front, sitting in the same
+body two positions earlier - which is `RCPIDNEW`'s position exactly, and `RCPIDNEW` has been served
+since the chapter that read the rival measure properly. The measure sees neither pair, because its
+relations are anagram and prefix and these extend at the **front**: the `RSPACK`-against-`SPACK`
+blindness, which means the reading comes from the row and not from the measure.
+
+**And the sentence saying a rival makes a refusal firmer is gone**, because two chapters overturned
+it for the identical cases: `RCPIDNEW` is served, and `RCPVER` is carried untouched at S15F36 as of
+last chapter. Of stream 20's three rival-spelled gaps only `RCPSTATE` still stands, and for the
+other reason - its twin `RCPSTAT` is a `U1[1]` with **no code table**, so the two readings differ
+and one of them is a number with no meanings.
+
+**The third row is not a duplicate, and saying so is what makes the refusal honest.** S20F15 carries
+two namespaces where S15F19 carries one, so a recipe can change its name *and* its namespace in one
+transaction; stream 15 cannot do that in one, because its rename stays inside a namespace and its
+copy leaves the original where it was. A host does it as a copy and a delete, both served.
+
+What the single transaction would add is **atomicity** - and that is the one thing its reply cannot
+report. `RMACK` has a single refusal code, so a host told `Rejected` cannot learn whether the source
+is still there. **The advantage is unobservable on the wire**, which is `ACKC7`'s missing mismatch
+code in another stream.
+
+So the verdict rests on the routing table alone: three of seventeen primaries, where declaring the
+stream turns an honest S9F3 into an S9F5 for the other fourteen functions and invites a host to keep
+asking. **And the gap count decides nothing either way** - eighteen of stream 20's thirty-four rows
+carry an undefined name against twenty-two of stream 15's fifty-four, so the stream this repository
+serves has *more* gapped rows than the one it refuses. That figure is also a correction: a test name
+here said fifteen.
+
+16 negative controls, all sixteen landing - one re-aimed after it broke two of the catalogue's own
+invariants instead of the assertion it was aimed at, because the count it attacked is of odd
+function numbers and marking a secondary primary does not change one. 3,148 tests across 24
+projects, no failures and no warnings; package smoke test passes on net8.0, net9.0 and net10.0.
+Nothing in `src/` changed except the Recipes package README, so the figures are unmoved: 215 of 274
+primaries are declared.
+
+## 67. The fifty-nine refusals as one partition, measured and pinned
+
+`35a7ec5` - test(catalog)
+
+Seven chapters have each re-read one group of refusals, and the list of what is left had never been
+written down in one place. **This is that list, and it is a partition**: every primary this
+repository does not serve appears exactly once, under the one measure that decides it. A row with
+two reasons is filed under the one that would still refuse it if the other were answered - which is
+the lesson of the refusals that fell, because in every one of those the weaker reason was doing the
+work.
+
+**215 of the reference's 274 primaries are declared**, both figures measured off the catalogue and
+the routing tables rather than carried forward, and the other fifty-nine split seven ways:
+
+| the measure | rows |
+| --- | --- |
+| the field the row turns on is undefined | 9 |
+| the undefined field is written by one end and must be understood by the other | 9 |
+| a rival or a twin gives it a second reading, and the two put different bytes out | 4 |
+| the body is a list of entries whose nesting no served row settles | 2 |
+| the name's object appears nowhere else, and the reply is only an acknowledgement | 1 |
+| every field reads, and what keeps it out is what declaring its stream would claim | 24 |
+| one undefined name addresses every transaction of the stream | 10 |
+
+**Twenty-five of the fifty-nine carry no field this library cannot read** - the twenty-four stream
+claims and S7F21 - so what is left is two kinds of claim and not a backlog. Eleven of the twenty
+streams hold them; the other nine are served whole. The gap-free rows among the stream claims are
+S17F9, S17F13, S20F17 and S20F33, and S20F15 is readable without being gap-free.
+
+**What each entry carries is the name that decides it**, and that is what makes the table checkable
+rather than a set of labels: for the four item measures the test asserts the name is one the
+reference never defines *and* that the row it is cited for actually carries it - in the primary or
+in the reply, since a reply's gap refuses the pair as surely as a primary's. S21F9's entry was
+wrong on the first run and the test said so: the block transfer request carries `BLKSIZE` where its
+send carries `BLKNUM`.
+
+**Two controls had to be re-aimed, and what they found is worth the line.** The per-stream lists are
+the table against a constant, so renumbering a row cannot break them - only the whole-stream count
+ties to the data, which is why the control had to add an eighth primary to stream 17 rather than
+move one. And renumbering a served row is caught by the test that checks the GEM layer's
+declarations against the catalogue, not by this file: **the declaration half of the partition is
+asserted package by package**, where each one already has a test that its own leave-outs reach no
+routing table. The class remarks say so rather than leaving it implied.
+
+12 negative controls, all twelve landing. 3,154 tests across 24 projects, no failures and no
+warnings; package smoke test passes on net8.0, net9.0 and net10.0; the sample ends OK. Nothing in
+`src/` changed except two READMEs, so the figures are unmoved.
+
+## 68. A recipe store that outlives the process, and the rule the spool had no need of
+
+`144cbb5` - feat(recipes)
+
+`RecipeFileStore` is the item the Recipes README had been listing under what is not here yet, and
+the second store here that is **durable through an implementation rather than through a snapshot** -
+so it gets no `Capture`/`Restore` pair either, which makes that a pattern rather than the GEM
+spool's exception. The shape is `GemFileSpool`'s and so are its reasons: one file per recipe rather
+than one log, written through, renamed into place, and adopted on the next open.
+
+**What it had to add is a rule the spool had no need of: identity belongs inside the record and not
+in the file name.** A spooled message is the machine's own; a recipe is named by the host, and
+`RCPID` is an `A[n]` nothing constrains. So a file name is a sequence number and nothing else, and
+that buys two separate things. No name a host chose is ever part of a path - `CON`, `NUL.recipe`,
+`a/b\c`, `../escape`, `abc` against `ABC`, a single space and `ETCH 7` are eight ordinary recipes in
+a test rather than eight defects. And because the name says nothing about which recipe the file
+holds, a rename and an overwriting save are each **one atomic rewrite of one file**, so a recipe can
+never have two records for a later start to choose between.
+
+**The three rules of "State that outlives the process" apply to a store and not only to a state
+machine**, and the one that bites is the second: a download grant is a transaction in flight, so
+nothing is written for it and `GrantedCount` is zero on every open - an S15F5 answered and an S15F7
+that never came ends the way an interruption ends, and the host asks again. The recipes, the
+namespaces, the locks and the selection are all what a host told the machine, so all four come back.
+The judgement stays in the reading, too: a lock or a selection naming a recipe that is no longer on
+the disk is dropped on adoption, where filtering at the write would have hidden the rule in the
+file.
+
+**The lock is written as the encoded item it arrived in**, which `RecipeLockToken.FromEncoded`'s own
+remark had already anticipated - "the way back in for a store that wrote its locks to disk". A store
+that wrote the text would have chosen a format for a name the reference never defines, which is what
+this package refuses to do with `RCPOWNER`. One consequence had to be worked out rather than copied:
+the mint counter restarts with the process where the locks do not, so a token of a number alone
+would collide with one a host is still holding, and whoever held the first could then release the
+second. The recipe is in the token now, and the pair cannot repeat while it is locked.
+
+**And the selection is a record rather than the nullable tuple it wants to be**, because
+`CurrentAsync` and `SelectedId` read it without the gate - the questions that only read are meant to
+cost nothing here - and two references beside a bool are not read atomically. A torn read could
+answer S15F36 with a recipe that is not in the namespace asked about.
+`RecipeInMemoryStore.Selected` needs none of that: a `Recipe` is already one reference.
+
+Four ways into one registration now, which is `DeclareSpooling`'s arrangement in the GEM package:
+`AddRecipeEquipment()`, `AddRecipeFileEquipment(directory)`, `AddRecipeEquipment<TStore>()` and
+`AddRecipeEquipment(store)`. The routes are the same whichever store answered, and a second copy of
+`HandledMessages` in a second overload is a list that can fall behind the first.
+
+**The equipment sample seeds through the transactions and asks first**, which a durable store makes
+necessary - there is no `Add` back door - and the effect is worth more than the tidiness: a
+restarted machine comes back to the state the host sample expects, so a **second** host run against
+a restarted equipment ends OK where stream 15's part of it used to report UNEXPECTED. Verified by
+hand as well as by the suite: equipment up, host over a socket, equipment killed with
+`taskkill /F`, four files on the disk, equipment up again logging "1 recipe(s) in 1 namespace(s)",
+host over the socket again, OK.
+
+17 negative controls, all 17 landing, and two of them paid for themselves. **One found a test gap
+rather than a bug**: removing the selection clear from `DeleteAsync` failed nothing, because the
+adoption guard drops a selection whose recipe is gone - so the durability assertion had been doing
+both jobs and therefore neither, and the live store is asserted now. **One had to be re-aimed, and
+the re-aiming is the finding**: never writing the namespaces file does not break the wire test,
+because a namespace that holds a recipe comes back off the record. Only an *empty* namespace needs
+the small file, which is what the other test says.
+
+25 new tests; 143 in the package and 3,179 across 24 projects, no failures and no warnings. Package
+smoke test passes on net8.0, net9.0 and net10.0 - with a new check that needs two stores over one
+directory, which no in-memory store can be asked for. Coverage is unmoved at 215 of 274 primaries:
+this chapter declares no new message.
+
+## 69. The other three transfer stores, and one mechanism under all four
+
+`390e4fb` - feat(controlprograms, datasets, itemtransfer)
+
+Streams 8, 13 and 21 each had a store that said "anything that must survive a restart writes its
+own". They have one now - `ControlProgramFileStore`, `DataSetFileStore`, `ItemFileStore` - and the
+chapter is mostly about what the four of them share and where each had to differ.
+
+**The mechanism is one compile-linked file, `src/Shared/DurableRecordDirectory.cs`.** Write through
+under a temporary name, commit with a rename, name the file by a sequence number and nothing else,
+adopt the directory on the next construction. It is **shared source rather than a package because no
+one of the four may depend on another**: they sit side by side on Hsms, and the only package all four
+could take it from is the transport, which has no business holding a file format -
+`SecsSerializationRegistration` is the same arrangement for a related reason. The argument for
+sharing rather than copying is not taste: the first draft of `RecipeFileStore.TryDelete` caught
+`IOException` where `GemFileSpool`'s catches `UnauthorizedAccessException` too, which is a read-only
+file throwing out of a transaction in one store and not the other. **The spool keeps its own copy on
+purpose** - it is a queue with a head, a capacity and an overflow policy that never parses a record
+to know what it holds, where these four parse every record on the way in because the key is inside
+it.
+
+**A record is a list of fields and an optional payload, which is what lets one format serve four
+stores.** A control program is an identifier and a revision, a data set a number and a declared
+length, a recipe a namespace and an identifier, an item an identifier, a type, a length and any
+number of attributes: no fixed header fits all four and a count plus length-prefixed fields fits
+each. A field's meaning is its position, which is what a SECS-II body is, so the record mirrors the
+message it came out of. The **tail** is the one field written straight from the caller's memory
+rather than copied in beside the others, for the large-object-heap reason the spool gives, and
+whether a record has one is a byte in the header - which stream 21 needs, because an item that was
+listed and described and never sent is a record with **no** payload rather than one with an empty
+payload.
+
+**`RecipeFileStore` moved onto it in the same chapter rather than keeping its own copy**, which is
+what makes this one mechanism and not two. Its 143 tests and its 17 controls passed unchanged, which
+is better evidence for the shared file than three fresh stores with three fresh suites: the
+truncation, the duplicate records, the sweep and the identifiers a file system would mangle are all
+exercising the shared code now.
+
+**What each store writes down differs, and in every case the question is which end said it.** The
+grants - stream 8's single anonymous one, stream 21's per item - and stream 13's open are
+transactions in flight, so none is written and all three read zero on every open. Stream 13 is the
+sharp case: between an S13F1 and the data there is **a declared length and no data set**, because
+S13F3 carries no length, and that number is written *with* the payload or not at all - a record
+whose length field disagreed with its own payload would be a machine reporting S13F16 figures it
+cannot stand behind. It is also the only store that is deliberately tidier than its in-memory
+sibling, in two ways that no host can see: `Count` is what is on the disk, and `CloseAsync` forgets
+a declaration the in-memory store keeps for the life of the process with nothing behind it.
+
+**Two of the three found something the stream cannot do.** Stream 8 has **no row that names a
+program**: S8F3 is anonymous, so a named control program can only come from the store's own
+`AddAsync` and nothing a host sends will ever create one. Stream 21 has no row that sets an
+**attribute**: S21F3 only asks. So `AddAsync` on those two is not the convenience `Add` is on an
+in-memory store - it is the only door, and a durable store without one could serve only what was
+already on the disk. A test pins the sharper consequence of stream 8's gap: **the boot program is
+write-only over the wire**, because the only name it has is this library's convention for a slot and
+`TryReadId` reads an empty `CPID` as a body that names nothing. The machine has the firmware either
+way.
+
+**And one claim in a remark had to be corrected, which is the part worth keeping.** `ItemFileStore`'s
+remarks said a store keeping attribute values as live items would hand out a buffer that had gone
+back to the pool. Probing it found nothing: a list does dispose its children, but only a *pooled*
+payload owns anything to release, so a short attribute survives being put into a reply and disposed.
+The remark now says what is true - the hazard needs a value past
+`SecsCodecOptions.PooledPayloadThreshold` - the test asserts the property that is actually testable
+(a value this store hands out is the caller's to dispose and the next request answers anyway), and
+`ItemInMemoryStore.Add` now documents the lifetime it has always required. A remark is part of the
+API and has to be as true as the code.
+
+17 negative controls, all 17 landing, and the two that found nothing first are both findings.
+**One was the control's aim**: relaxing the record's length check from `==` to `<=` catches nothing,
+because a truncation makes the declared tail *longer* than what is there rather than shorter - the
+control has to make the reader take what is left. **One was a gap in the tests**: dropping the
+boot-program clause from stream 8's capacity check broke nothing, because the limits test never
+holds a boot program while it is at capacity, which is the only case the clause exists for. That
+case has its own test now, and the control lands on it.
+
+Four ways into each registration and one declaration behind them, which is `DeclareSpooling`'s
+arrangement in the GEM package. The equipment sample now keeps all four stores in directories and
+seeds through the store API, asking first - so a restarted machine comes back to what the last host
+left. Verified by hand as well as by the suite: equipment up, host over a socket (OK), `taskkill /F`,
+four directories on the disk, equipment up again adopting 2 programs, 2 data sets, 2 items and 1
+recipe, host over the socket again, **OK**.
+
+35 new tests; 3,214 across 24 projects, no failures and no warnings. Package smoke test passes on
+net8.0, net9.0 and net10.0, with a new check that needs two stores over one directory per package -
+which also proves the shared source reached all four packed assemblies, since a `Compile Include`
+that resolved in the repository and not in the package would fail at the first record. Coverage is
+unmoved at 215 of 274 primaries: no new message is declared.
+
+## 70. Stream 7's three stores on a disk, and the code nothing ever sent
+
+`dc2f0b3` - feat(gem)
+
+Process programs are the most used transfer in this stack and the one whose stores had no durable
+version: `GemInMemoryProcessProgramStore` has said since it was written that real equipment wants
+its own, and there are now three - `GemFileProcessProgramStore`,
+`GemFileFormattedProcessProgramStore` and `GemFileProcessProgramMatrixStore`. The mechanism is
+`src/Shared/DurableRecordDirectory.cs`, which the Gem package links as the **fifth** assembly to do
+so, and which makes each of these about rules and framing rather than about files.
+
+**Three things are this stream's own.**
+
+**The grant is computed, not remembered.** S7F1 asks for room and the answer is worked out from what
+is held, so stream 7 is the one durable store here with nothing in flight for a restart to end - and
+a machine that comes back says `AlreadyHave` for a recipe it still has. That is S7F1 doing its job,
+not a fault, which is why the host sample now accepts either answer and says so: insisting on `Ok`
+would be insisting the machine forget what it was sent.
+
+**A formatted program is written down as the body S7F23 carries.** The in-memory store's remarks had
+said structure would be *easier* to persist than bytes; it came out the other way round - bytes are
+one field and a payload, where structure needs a nesting - so the honest format for structure is the
+one the standard already defines, written and read by the codec that does it for the wire. The
+alternative was a second format for the disk kept in step with the first by hand. A record whose
+item is not the shape the codec reads is refused rather than mangled, which is the codec's own rule,
+and the refusal now logs *which* of its two it is: a body of the wrong shape and a body carrying a
+`CCODE` this version does not represent are different disks, and the second is what a later version
+would write.
+
+**The extension is load-bearing.** Records are `.processprogram`, `.formattedprogram` and `.matrix`.
+All three are an identifier and a payload and nothing else distinguishes them, so a store pointed at
+another's directory would otherwise adopt its programs and answer S7F5 with them - the matrix
+chapter's separation, which is about stores, carried onto a disk where the same mistake is available
+again and quieter. Two tests pin it from both sides: three stores over one directory keep their
+records apart, and a store pointed at the wrong one finds nothing.
+
+**And writing a second implementation found a code nothing in the repository ever sent.** `ACKC7`
+code 3 is `MatrixOverflow`, the one code in that table belonging to the matrix rows rather than the
+plain ones; the member had been in the enum since the sweep that matched every enum to its table,
+and `GemInMemoryProcessProgramMatrixStore` answered the generic `PermissionNotGranted` at capacity,
+so nothing sent it. **Both stores answer it now**, the plain store keeps the generic refusal because
+code 3 is not about it, and a test drives the matrix one over the wire - a code that is right in an
+enum and never sent passes every comparison of an enum against a table. That is the mirror of the
+reserved-code rule, and the rule it adds is: compare what a new implementation answers with what its
+sibling answers, member by member.
+
+**A delete the disk refuses is a refusal.** `PermissionNotGranted` is the nearest honest code -
+`ACKC7` has nothing meaning "I could not" - and the program keeps its place in the index so the
+store and the disk agree, where reporting `Accepted` would have the next open quietly bring it back.
+Testable rather than merely stated, because holding the record open is enough on Windows.
+
+**The spool's own copy of the mechanism was re-read, since linking the shared file into this package
+is what made the old reason stale.** The structural half holds: a spool is a queue with a head and a
+capacity that never parses a record, so the keyed-record layer is no use to it. What that never
+covered is the atomic write and the directory scan, which are identical and now duplicated inside
+one assembly. The measured obstacle is small and real - the spool's partial extension is
+`.spooling`, a **public const**, and its partial path *replaces* the record extension where the
+shared write *appends* one - so reusing it means parameterising the shared write or changing a
+published constant, for no change in behaviour. The duplication stays with that as its reason
+instead of the hand-wave, and the note says the move is the parameter and not the constant.
+
+18 new tests; 3,232 across 24 projects, no failures and no warnings. 13 negative controls, all 13
+landing, two of them on claims that needed a test written before they could be checked at all.
+Package smoke test passes on net8.0, net9.0 and net10.0, with a new check that resolves the three
+registrations from the packed assemblies, restarts each store and confirms each finds nothing in the
+others' directories - which also proves the shared source reached a fifth package. Both sample modes
+end OK, and the equipment sample now keeps all eight of its durable stores in directories: verified
+by hand twice over a socket, with `taskkill /F` between the runs and `AlreadyHave` on both halves of
+stream 7 afterwards. The host sample sends a plain recipe now as well as a formatted one, because
+the chapter's main store had nothing demonstrating it.
+
+## 71. Service programs that outlive the process, and results that do not
+
+`2c90fb2` - feat(gem)
+
+`GemFileServiceProgramStore` was the last store in this repository that kept what a host sent and
+lost it on a restart. **Nothing a host sends this library is held only in memory any more**, which is
+a claim worth keeping true: the next store added here is the one that breaks it.
+
+The text is easy and the chapter is not about it. `SPD` is an `A[n]` - the reference defines it,
+which is why a service program is text here where a control program is bytes - so the record is an
+identifier and that text, and the mechanism is `DurableRecordDirectory`'s like the other seven.
+
+**What this store had to decide is what a run is.** The programs come back and the **results of a run
+do not**, because a result is what the machine *produced* by running code and a restarted machine
+has run nothing: answering S2F9 out of a file would be claiming a run that never happened. The host
+sends S2F7 again, and the program is still there to run. The in-memory store already made the
+smaller version of that argument - it clears a program's results when the program is replaced,
+because they are the output of code that is no longer there - and a restart is the same argument one
+step further. `ResultCount` is zero on every open and a test drives the whole round: run, restart,
+no results, run again.
+
+Two more things are not durable and for a different reason each. **`Run` is not state**: it is the
+machine's own wiring, supplied on every start like the directory, so
+`AddGemFileServicePrograms(directory)` leaves it refusing - a machine wired that way holds programs,
+hands them back and lists them, and answers S2F7 with an error, exactly as the in-memory store does
+by default. And `RunAsync` **reads the text off the disk** rather than from anything it remembers,
+so a restarted machine runs the program it actually holds.
+
+The equipment sample now keeps its service programs in a directory and has the runner set `Run`,
+which is where that delegate belongs: a container cannot supply it. That also fixed a quieter
+problem - the sample had built the store by hand with no logger, so its adoption line went nowhere.
+It reads **"1 program(s) and no results"** on the second start now, which is the chapter in one line.
+
+And the host sample's service program section **used to run only in its single-process mode**. It is
+in the common path now, so a socket run drives S2F1, S2F3, S2F7, S2F9 and S2F11 against the
+equipment sample for the first time - which is where the interesting half shows. One expectation of
+mine was wrong there and the code was right: `GemHost` reads an empty S2F10 as `null` rather than as
+an empty string, and the distinction is worth having, because a program that ran and printed nothing
+answers with an empty one.
+
+10 new tests; 3,242 across 24 projects, no failures and no warnings. 9 negative controls, all 9
+landing - including one that makes `_results` static, which is the mistake the durability claim is
+actually about, and one that **found a log assertion nothing was really asserting**: deleting the
+store's own warning broke no test, because `line.Contains("7")` was being satisfied by the GUID in
+the temporary directory's name, which the shared record directory logs beside the file it could not
+read. Fixed here and in the data set store's twin, and written down - treat any assertion a stray
+hex character could satisfy as no assertion at all. Package smoke test passes on net8.0, net9.0 and net10.0, with the Gem check extended
+to all four of that package's durable stores and asserting that a second store over one directory
+reports no results. Both sample modes end OK, and the socket pair was driven twice with `taskkill /F`
+between the runs.
+
+## 72. The spool takes the shared write, and two reasons are replaced by measurements
+
+`d663c01` - refactor(gem)
+
+Three things, and all three are a reason being corrected rather than a feature being added.
+
+**The spool shares the bottom half of `DurableRecordDirectory` and not the top.** Its own paragraph
+said it kept a whole copy because it is structurally a different thing - a queue with an order, a
+head, a capacity and an overflow policy that never parses a record to know what it holds, where the
+seven keyed stores parse every record on the way in. That is true of the **record format**, which
+stays the spool's own: a twenty-four byte header and its own reader, and none of the field-and-tail
+framing. It was never true of the **atomic write and the directory scan**, which are identical, and
+which the Gem package had been carrying twice since it linked the shared file. The spool now takes
+`Records()`, `PathFor`, `Delete` and `WriteAtomicAsync`, and is eighty-three lines shorter. The line
+worth drawing: **the disk mechanics are shared, the record format is not.**
+
+The move cost exactly what the previous re-read predicted, which is the argument for writing a
+rejected move down rather than deleting it: `GemFileSpool.PartialExtension` is `.spooling` and
+**public**, so the shared directory took an optional `partialExtension` parameter instead of the
+constant being changed, and `WriteAtomicAsync` takes a `ReadOnlyMemory<byte>` prefix so a caller
+framing into a rented buffer can hand over the used part - which is what the spool does, and what
+keeps its `ArrayPool` use intact. One consequence is visible on a disk and nowhere else: a partial is
+named by appending, so it reads `<sequence>.spool.spooling` where it used to read
+`<sequence>.spooling`. Both shapes are swept, because the sweep is a pattern on the extension, and
+there is a test for each - the older one being what a directory written by an earlier version
+contains. The spool's existing suite passed unchanged throughout, which is the proof the move was
+byte-for-byte.
+
+**A capabilities record for `GemEquipment` is no longer called overdue, because the chapter that went
+to write one measured it and stopped.** The hazard that paragraph was reaching for - six adjacent
+nullable parameters a caller could transpose - **is not there**: they are six different interface
+types, so swapping any two is a compile error, and the one caller that passes them positionally is
+checked like anybody else. What a record would really buy is that the *next* capability becomes a
+property rather than another parameter; what it costs is two constructors for ever, one `[Obsolete]`,
+and an ambiguity - the new fourth parameter would be a `GemEquipmentCapabilities?` where the old is a
+`TimeProvider?`, so a three-argument call or a literal `null` would not resolve and the capabilities
+would have to be required. Not refused; worth doing the day a seventh capability arrives. The remark
+says what was measured so the next chapter does not re-derive the part that was wrong.
+
+**And the full-suite run found a flake eight tests in four packages were carrying.** A Recipes wire
+test failed once in a 24-project sweep and passed six times alone, and the shape says why: the pair
+helpers enqueue `(stream, function)` in the route *before* calling the end under test, so a test that
+waits for `Asked.Count > 0` and then asserts a warning is asserting something the handler may not
+have written yet. The suite won that race for months. **Wait for the thing the assertion reads** -
+every one of those eight waits now has a second after it, on the log's own count. It is the sort of
+defect only a loaded full-suite run can surface, since each file passes on its own however often it
+is run, and it is written down as a rule.
+
+3,243 tests across 24 projects, no failures and no warnings; one new test (the partial's new shape is
+litter too). 6 negative controls, all 6 landing, three of them after being re-aimed at the test that
+actually owns the claim. Package smoke test passes on net8.0, net9.0 and net10.0. No public API
+changed except `GemFileSpool.PartialExtension`'s documented meaning, which now says where in a
+partial's name it appears.
+
+## 73. All 524 rows audited against the reference, and the invariant nobody had pinned
+
+`0fffac8` - test(catalog)
+
+Every row and every dictionary entry compared against the reference the table was
+built from: whether the row exists, which way it travels, primary or secondary,
+which function answers which, the item list - and each item's type, length, coded
+values and the wording of every meaning.
+
+520 of 524 rows and all 375 entries agree. The four that do not are the S6F11
+fault already corrected and pinned, plus the S6F1 and S6F2 rows it displaced,
+which is one mistake and not four. So the data was right, and the chapter is what
+the audit had to compute by hand to find that out.
+
+SecsCatalogPairTests pins three invariants that were guarded nowhere. The sharpest
+is that a reply travels the opposite way from its primary, across all 250 pairs:
+every direction assertion in the suite had named its own rows, so a control that
+reverses one reply failed nothing at all before this file and fails exactly one
+test of 213 now. The other two are that a row with no reply is a primary (the
+stream 9 test generalised, 24 of them in four streams) and that no row names one
+item twice.
+
+Three stated reasons are replaced rather than deleted:
+
+- The S6F11 correction rested on "our code works". It now has a second witness
+  that does not: the reference's own dictionary puts SMPLN and STIME in S6F1 and
+  ACKC6 in S6F12, and its message table hands out two names twice each. The
+  reversed reading leaves two tabled definitions named by no row.
+
+- S6F23's RSDC was left alone as "my reading of E30 against theirs". The reference
+  has no reading to be against - its notes say RSDC and RSDA were inferred as
+  stream 12 wafer-map fields, row not confirmed, and no row names either. What
+  keeps the row is narrower and about the row, not the items.
+
+- TIAACK's two codes were read as a rival reading of E5 that the GEM layer
+  overrules. The note on the entry says the meaning was inferred from the item's
+  name, and inferred as "Track-In Acknowledge", where S2F24 is Trace Initialize
+  Acknowledge. A placeholder, not a rival.
+
+And the audit's own finding, recorded in the Catalog README: the reference hedges
+151 of its 375 entries in prose the data file cannot carry, 33 of them while
+giving a full table of values. The hedge is deliberately not imported, because a
+per-item flag would make the other 224 look verified. Read the note at the source
+where a decision rests on one entry.
+
+24 projects, 3247 tests, 0 failures. No packaged file changed shape, so the
+package smoke test was not re-run.
+
+## 74. The routing-table measure is retired, and twenty-four rows get a name
+
+`ca91e0d` - refactor(catalog)
+
+"A routing table is a claim about the stream, not about the row" held twenty-four
+of the fifty-nine refusals - every primary of streams 17 and 20 - and was the one
+measure in the partition that had never been re-read as a measure. Reading its
+rows one at a time dissolves it.
+
+Two things killed it. It was true of every partially served stream here:
+HsmsConnection picks S9F5 over S9F3 on the stream being known, so a machine
+serving stream 15 answers S9F5 for thirteen of its twenty-seven pairs and nobody
+calls that a claim. And it could not be stated without a ratio - one row of a
+stream served almost entirely against one pair of seven - where a refusal here
+states a name.
+
+Every one of the twenty-four has a name now:
+
+- Five of stream 17's turn on CJID: undefined, carried by seven rows of stream 17
+  and nothing else, so it addresses every control-job transaction exactly as
+  RCPNS addresses stream 19. S17F7's DCID is its whole body. The stream 17 test
+  file had been saying this about DCID for chapters while the partition filed the
+  same row under its stream.
+- Eight have their job done already by a better-documented row here: S17F9 and
+  S17F13 against S2F23, and six of stream 20's against the stream 15 rows the
+  Recipes package serves - four item for item, and three of those plus an RCPVER
+  that S15F36 already carries untouched.
+- Ten turn on a name an item measure had already decided: RCPATTRVAL's twin
+  three times, a directory that is a list of entries, CHECKSUM, an OWNERID the
+  host mints, RCPLOCK, RCPSTATE, NOTIFYENABLE and CHANGETYPE.
+- S20F15 is the one row in the repository refused because what it adds cannot be
+  seen: a rename that also moves, atomically, where RMACK has one refusal code,
+  so a host told Rejected cannot learn whether the source survived.
+
+The row the measure was really carrying is S17F13, and its name is the
+acknowledgement. The S1F19 precedent is the same "it can say why" argument and it
+did let that row in - because S14F2, the row S1F19 duplicates, carries no
+acknowledgement item at all, so ERRCODE and ERRTEXT were the difference between
+silence and an answer. S2F24 carries one, and what this repository puts on a wire
+for it is E30's six codes with five distinguishable refusals, not the two of a
+dictionary entry the reference says it inferred from the item's name. So the
+addition is free text over five named refusals.
+
+Three stale figures in the partition file itself, all now measured rather than
+stated:
+
+- "Twenty-five of the fifty-nine carry no field this library cannot read"
+  counted reason labels and had never been checked against an item. Twenty of
+  the twenty-four carry an undefined name; five of the fifty-nine are gap-free,
+  and they are S7F21, S17F9, S17F13, S20F17 and S20F33.
+- "Four of them are whole" - three streams are refused whole.
+- "The gap-free five are S17F9, S17F13, S20F17, S20F33 and S20F15" - S20F15 is
+  not gap-free and S7F21 is.
+
+Two measures replace it and the working agreement had already stated both: a
+firmer row does the job (8 rows) and the addition is unobservable (1). A measure
+the agreement states and the record cannot file is a measure that gets
+re-derived, which is how twenty-four rows came to be filed under a stream. Both
+new measures are checkable: a firmer-row citation must name a real primary in
+another stream that is not itself refused, and an addressing name must reach
+every pair this file files under it.
+
+No row is overturned and nothing new is served - every one of the twenty-four
+has a reason, and four of them now have a better one.
+
+24 projects, 3249 tests, 0 failures. Five negative controls, each landing on its
+own test: a firmer-row citation pointing at a refused row, one pointing into its
+own stream, an addressing name cited for a row that does not carry it, a row
+moved to a measure whose name it lacks, and S14F2 given an ERRCODE - which
+breaks the new argument in three places, one of them a test that already pinned
+the same fact.
+
+## 75. The addressing measure held fifteen rows and holds one
+
+`7c00ccd` - refactor(catalog)
+
+"The addressing is missing" became the largest bucket in the partition when the
+last chapter moved five rows into it, and it had never been read as a measure.
+RCPNS is undefined and addresses all ten of stream 19's pairs; CJID does the
+same for stream 17's control-job four. Both facts are true, and neither is a
+reason, because each name has a defined item to be read against.
+
+The reference writes SIX ROW NAMES IN BOTH stream 15 and stream 19 - Recipe
+Directory Request, Recipe Upload Request, Recipe Download Send, Recipe Verify
+Request, Recipe Delete Request, Recipe Validate Request - and in every one of
+the six the undefined RCPNS stands in exactly the slot the defined RCPSPEC
+stands in. That is how stream 8 read CPBODY's format off PPBODY's slot, and the
+working agreement says to check it before inventing anything. Nobody had, for
+two chapters - and SecsStreamAnchoring's own remarks had said "it is evidence
+and not a verdict", with stream 8 as the example. CJID goes the same way:
+CTLJOBID is the dictionary's own control-job identifier, a defined A[n] that no
+row names.
+
+Stream 19's ten re-file per row. Four are rows this repository already answers
+under stream 15's numbers - S19F1 lists namespaces where S15F1 does, S19F5
+uploads where S15F9 does, S19F7 downloads where S15F7 does, S19F11 deletes
+where S15F13 does. S19F9 carries the recipe checksum under its third spelling,
+CKSUM, which the reference defines under none of its four. S19F17 and S19F19
+report the RCPSTATE their rows turn on, as the refused S15F33 does. S19F3,
+S19F13 and S19F15 are lists of entries whose nesting no served sibling settles.
+
+Stream 17's control-job four move to a ninth measure that the working agreement
+had already stated as the subject-matter check: THE STANDARD IS CONTRADICTED.
+The bodies are stream 16's with PJ rewritten to CJ, S17F1 builds a control job
+from a PJID where E94 builds one from its material, and the only two
+control-job items the dictionary defines are named by no row at all. All three
+facts are in the catalogue, so the measure is checkable rather than a reading of
+E94 - which is why it is a box and not a paragraph this time. That makes twice
+that a rule stated in a README with nowhere to be filed turned into a mis-filed
+row.
+
+S17F7 is the one row left on the measure: DCID is its whole body, undefined,
+named by stream 17 alone, and no row anywhere else carries either of its row
+names, so there is no slot to read it off.
+
+Three reasons withdrawn, all of them this repository's own:
+
+- "A library implementing stream 19 would be choosing the undefined vocabulary
+  over the defined one." Item names never travel - a body is positional - so a
+  vocabulary is a choice of comment, not of bytes. Read the other way the same
+  fact is what retired the refusal.
+- "S19F11 is a delete where S15F11 is a verify, so that is a recipe deleted when
+  a host asked to check one." The stream number is in every header, so nothing
+  in the reference can make a correct router do it. It is a real hazard and an
+  implementation one, which RecipeHostingTests already pins shut and
+  SecsStreamNameClash states correctly as a library that picked one and guessed.
+- "OwnGaps: nothing anywhere to read them against", in six places including the
+  public API reference. An own gap means no other stream names it and no
+  definition carries it. RCPNS is an own gap with six sibling rows.
+
+Both measures that named a stream rather than a row have now collapsed -
+thirty-eight rows between them - so: a measure that names a stream rather than a
+row is the one to re-read next.
+
+Nothing new is served. Every one of the fifteen has a reason and fourteen have a
+better one. Nine measures, counts asserted: 15, 12, 7, 6, 1, 12, 1, 4, 1.
+
+24 projects, 3251 tests, 0 failures. Five negative controls, each landing on its
+own tests; the fourth - renaming stream 19's directory row so it no longer
+matches stream 15's - also fails an anchoring test nothing in this chapter
+touched, which is the row-name correspondence corroborated from a file written
+two chapters before anybody needed it.
+
+## 76. S6F29, because a flag in a defined boolean's slot needs no code table
+
+`f2e0ebe` - feat(gem)
+
+"The field the row turns on" was the largest measure left in the partition at
+fifteen rows, and reading it with the question the last two chapters sharpened -
+what stands in the gap's SLOT - answers both ways. This is the first chapter here
+that takes a row OUT of the refusal table rather than moving it between measures.
+
+S6F29 Enable/Disable Notification Report is served. The reason it was refused is
+one true half and one that does not follow: NRED is the flag that row exists to
+carry, and nothing defines it - but S6F29 is S2F37 item for item, same order and
+same direction, and S2F37 is served here, so NRED stands where the defined
+BOOLEAN CEED stands. A flag read as a boolean needs no code table to be told
+from its opposite. That is the CPBODY-off-PPBODY's-slot move applied to a flag.
+
+What it buys is a switch this repository had documented as missing. The
+notification family had its send and its request and no enable, so
+SendNotificationReportAsync's own remarks said "which form to send is the
+application's to choose, because the switch that would choose it is the one
+message of the family this library cannot carry". A host now disables the
+notification form per CEID and that method answers false, while
+SendDiscreteVariableDataAsync keeps going. Three gates where there were two.
+
+Every declared event starts notifying. The reference gives no default and there
+is no configuration flag for one, so starting empty would have switched off a
+capability already served; a control that starts it empty fails eight tests,
+seven of them older than this chapter.
+
+And the slot question answers AGAINST the other stream 6 refusal, which is the
+sharper half. S6F21 is S6F11 item for item, so CELLNAME's slot is not empty
+either - it holds RPTID, a U4, and a U4 is not what a thing called CELLNAME can
+be. A slot that contradicts the item's own name has told you nothing. That is the
+one place in the repository where this question refuses a row, and the two rows
+had been read identically for chapters.
+
+Three more of the fifteen move, none of them served:
+
+- S20F29 to a firmer row, citing S6F29 - the row this chapter served. Its
+  NOTIFYENABLE is S2F37's and S6F29's two items with the order swapped.
+- S20F31 to a firmer row, citing S6F11. Its CHANGETYPE reads off RMCHGTYPE, the
+  RM family's own change type: a defined U1 with four code values that names no
+  row. The sweep of the 44 tabled-but-unused definitions had filed that one under
+  "capabilities nothing here has", which is circular - nothing here had the
+  capability because the row carrying its undefined twin was refused.
+- S15F39 to producer and reader. RMSPACE gives SPACEAVAIL and SPACETOTAL a format
+  by the CTLJOBID route; what nothing gives them is a UNIT, and that is fatal
+  where stream 21's LENGTH was not - there the store reports a count it was
+  handed, here the machine mints numbers the host does arithmetic with.
+
+So the partition is 216 declared and 58 refused, nine measures: 11, 13, 7, 6, 1,
+14, 1, 4, 1.
+
+Two defects found while implementing, both of the kind this repository has rules
+for:
+
+- The new ACKC6 reader was written with a fold boundary of 2, a value
+  GemReportAcknowledgement has no member for. ACKC6 names zero and reserves 1 to
+  63, so the boundary is 1. This is the FIRST site in the package that reads that
+  item - every other ACKC6 here writes one, because the host is the end that
+  acknowledges a report - and the per-site rule caught it on a brand new reader
+  rather than an old one. GemReservedAcknowledgementTests has its line.
+- GemEquipment.HandledMessages was documented as "the twenty-four core pairs" and
+  holds thirty-four. The figure had been stale for nine rows because nothing
+  asserted it. GemHostTests pins it now: a figure in a document and no figure in a
+  test is a figure that goes stale, which this repository knew about its reference
+  data and had not applied to its own.
+
+24 projects, 3257 tests, 0 failures. Six negative controls, each landing on its
+own tests - and control 6, which removes the route, is also the trap this
+repository has found five times: the equipment answers S9F5, the host waits on
+T3, and [Fact(Timeout = 15_000)] turns what would have been a hung run into
+seven red tests. Both sample modes run; the socket mode skips the in-process
+section by design, as it does every other one.
+
+## 77. The recipe attribute pair, because a SECS-II item carries its own format
+
+`004a9f0` - feat(recipes)
+
+"Two readings, different bytes" held seven of the fifty-eight refusals and the
+working agreement had already said its basis does not scale into verdicts: a
+tail-divergent twin marks a place to look and settles nothing. Reading its rows
+one at a time retires it outright.
+
+Its claim was true. RCPATTRVAL is undefined and has two candidate readings that
+disagree - the RCP family's own RCPATTRDATA is a defined A[n] and E39's ATTRDATA
+a defined L[n] that ten rows name, three of them served here. Text against a
+list.
+
+And it decides nothing wherever this library never has to choose, because a
+SECS-II item carries its own format. The value a host sets at S15F29 is stored
+whole and comes back at S15F27 as the item it was sent as: nothing picks a
+reading, and the host that reads an attribute is the host that wrote it. That is
+DSDATA's answer in stream 13, ITEMDATA's in stream 21 and this package's own
+lock token's. The name beside it needed the other route - RCPATTRNAME reads off
+RCPATTRID, a defined A[n] that names no row, which is how CJID was read.
+
+So S15F27/F28 and S15F29/F30 are served, sixteen of stream 15's twenty-seven
+pairs:
+
+- IRecipeStore gains GetAttributeAsync and SetAttributeAsync as default-refusing
+  methods, so a store written against the old surface still compiles. The value
+  crosses the interface as a SecsItem, because a signature taking a string or a
+  byte[] would be choosing one of the two readings on the caller's behalf.
+- Attributes are part of the recipe: a delete drops them, a rename takes them
+  along, a copy gets a copy. The reference says nothing about any of the three,
+  so the rule is the store's and is stated rather than left to be found - and it
+  is one rule, not three.
+- A locked recipe refuses an attribute, like every other mutation here.
+- RecipeFileStore puts them INSIDE the recipe's own record: two fields and then a
+  name-and-value pair each, so setting one is a single atomic rewrite and a
+  restart can never find a recipe without its attributes. The reader takes an
+  even count of at least two, so a directory written before attributes existed
+  still reads - which a control checks by demanding exactly two again.
+
+Four rows re-filed and the measure is gone:
+
+- S20F5 and S20F7 to a firmer row, now that stream 15's pair is served. S20F7 is
+  S15F29 item for item; S20F5 adds an RMACK that S15F28 lacks, and that is not
+  the S1F19 difference - S1F20 could say WHY where S14F2 said nothing at all,
+  where RMACK has one refusal code and says only THAT, which S15F28 already says
+  with a zero-length value.
+- S15F51 and S20F1 to producer and reader. A NAMESPACE attribute has no set
+  anywhere in the reference, so the machine would be minting a value the host
+  must parse - and there the two readings really do have to be chosen between.
+  That is RCPOWNER's position at S15F49, the other way round.
+- S15F43 to the field the row turns on. VALACK's anagram VLAACK has a real table
+  and a real row, S2F46, which Barbatos.SecsGem.Gem serves - so the definition
+  belongs to a variable limit acknowledgement. A code with no values is a number
+  whatever its format, which is the one kind of gap self-description cannot
+  rescue.
+
+Partition: 218 declared, 56 refused, eight measures - 12, 15, 6, 1, 16, 1, 4, 1.
+Three chapters have now re-read a measure and all three moved rows out of it;
+two stream-level readings collapsed and this one is the first to retire a
+row-level measure entirely. The rule it leaves: ask whether anything has to
+choose before counting two readings as a reason.
+
+Also replaced, because the chapter made them wrong: S15F39's refusal, which said
+SPACEAVAIL and SPACETOTAL have no format - RMSPACE gives them one and nothing
+gives them a UNIT; and the Recipes README's "four reasons", which is three now.
+
+24 projects, 3267 tests, 0 failures. Six negative controls, each landing on its
+own tests - the first of them forces the value to text on the way out and fails
+exactly the test that says a list goes out as a list. Both sample modes run and
+the one-process mode prints the finding: OWNER is ASCII, LIMITS is a List of 2.
+
+## 78. The recipe directory, because a nesting comes from a served sibling
+
+`3088c38` - feat(recipes)
+
+The shape measure held six of the fifty-six refusals and now holds none. It had
+already lost twice without anybody going at it on purpose - S6F25 and S7F35 were
+each refused because no served sibling settled a nesting, and each is served - so
+the only question left was which served row plays the same part in the same kind
+of pair.
+
+For a recipe directory that row is S7F36, the formatted process program directory:
+a list of entries, one per program, each entry being its row's items in order and
+ending in a nested list of the group that repeats. S15F4 is that with a recipe's
+columns - RCPID, RCPVER, LENGTH and then the attribute pairs - and every one of
+its five items was already carried in this package, so the nesting really was the
+whole of what was left.
+
+S15F3/F4 is served, seventeen of stream 15's twenty-seven pairs. The attribute
+pair inside each entry is written by the same code that writes S15F28, so the two
+rows cannot drift apart. RecipeFileStore answers out of its index, which now
+carries the body length beside the sequence number: both are facts about one
+record, and reading every file to measure one would undo the reason that store
+holds no bodies.
+
+Five rows move and the measure is retired:
+
+- S19F3 and S20F3 are S15F3's one item under S15F3's own name, so they join the
+  eleven of stream 20 and the seven of stream 19 that a firmer row refuses.
+- S19F13 and S19F15 are stream 15's attribute rows under the other of the two
+  spellings the dictionary writes - it defines RCPATTRID/RCPATTRDATA and
+  RCPPARNM/RCPPARVAL, all four A[n] and all four named by no message. S19F13
+  names no parameter, and what it asks for is what S15F4 now carries per recipe.
+- S15F47 keeps a reason that is not a shape: S15F48 is three flat items, which is
+  S1F12's shape, and what refuses it is the third column - an RCPATTRVAL with no
+  RCPATTRNAME beside it, one unnamed value per revision that no row ever sets.
+
+Partition: 219 declared, 55 refused, seven measures. Three have now been retired
+outright and all three went the same way, by being read one row at a time.
+
+And writing a second reader of the attribute pair found two real defects in it,
+both about who owns a SecsItem:
+
+- RecipeCodec.AttributeBody put the store's own item straight into S15F28, and the
+  reply disposed it on the way out - so the first host that read an attribute
+  destroyed it.
+- TryReadAttributeSet handed the arriving item to the store, which kept it past
+  the transaction that owned it, where TryReadRecipeBody two methods away had been
+  copying for exactly that reason.
+
+What hid both for a chapter is the format: an A[n] decodes into a string that owns
+nothing, and every test of the pair set text. Only an array format above the
+codec's 1 KiB pooling threshold borrows a buffer. The new test drives a 4 KiB B[n],
+reads it after churning the pool by hand, and sets two values because ArrayPool
+keeps one buffer per bucket in the returning thread's own slot.
+
+The package smoke test had also been red since the S6F29 chapter, on a consumer
+check that listed stream 6 rows against one end when S6F21 travels from the other.
+
+24 projects, 3281 tests, 0 failures. Ten negative controls, each landing on its
+own tests. Both sample modes run; the smoke test passes on net8.0, net9.0 and
+net10.0.
+
+## 79. The owner and the namespace attribute, because producer and reader asks who must READ
+
+`6762ae3` - feat(recipes)
+
+The largest measure in the refusal partition read one row at a time. "Producer and reader" held
+sixteen - an undefined field may be carried opaquely when the end that must read it is the end
+that produced it - and it holds twelve. The rule is right; it was being applied as refusing any
+undefined field that crosses from one end to the other, and those two claims come apart wherever
+nothing has to read the field at all.
+
+RCPOWNER is named by exactly ONE row in the whole reference. So no message anywhere asks who owns
+a recipe and E5 never says what owning one prevents: no parser depends on the format, the store
+keeps whichever item arrived - a name, or the BOOLEAN its unused rival RCPOWCODE suggests - and
+the application decides what ownership means. That is the recipe lock's own position, where the
+standard defines the transaction and leaves its consequences out.
+
+S15F51 was refused because a namespace attribute has no set row, so the machine would be minting
+the value. Stream 21's item attributes have no set row either - ATTRDATA appears in one row of
+that stream and it is the reply - and Barbatos.SecsGem.ItemTransfer serves the get with the value
+coming off its store as an item the application put there. The machine mints nothing.
+
+So stream 15 serves nineteen of twenty-seven pairs, and the eight still out are refused two ways:
+five turn on a field nothing defines, and three need a value only the machine could produce - a
+checksum it must RECOMPUTE, where stream 7's three verify rows send the whole body and are served;
+a quantity with no unit; and S15F48's third column, a value with no name beside it where both
+served attribute replies carry the pair. That last line is where the measure now falls.
+
+Stream 20's two moved to a firmer row rather than out, which is the other half of reading a
+measure per row: OWNERID is read back at S20F26, so it is not a producer-and-reader field either -
+but S20F21 is S15F23 with that one item added and S20F26 is refused for the field it turns on.
+The partition is 221 declared, 53 refused, and the largest measure is now a firmer row at
+twenty-two.
+
+Two things the implementation had to decide. The owner goes in a side file rather than in the
+recipe's record, because a record is two fields and then a pair per attribute - an even count,
+which is what lets this version read a directory an earlier one wrote. And a namespace attribute
+is NOT written down at all: no row sets one, so it is not what a host told the machine but the
+application's own wiring, supplied on every start like the directory path - the reason the service
+program store leaves its Run delegate out of its records.
+
+Also found, in a 24-project sweep: SubsystemWireTests had both of its log assertions waiting on
+the harness's Asked queue rather than on the log the assertion reads. That package was missed by
+the sweep that fixed eight such waits elsewhere, and the race showed up once in twenty-four
+parallel runs.
+
+24 projects, 3298 tests, green on net8.0, net9.0 and net10.0. Package smoke test green on all
+three. Twelve negative controls, each landing on its own test - and two of them corrected the
+tests first: SecsItem.B over an array the test owns borrows nothing however large it is, so only
+an item the CODEC decoded can prove a lifetime.
+
+## 80. A store's own ATTRDATA went into S21F4, and a sweep of the other twenty-six
+
+`8dce613` - fix(itemtransfer)
+
+The recipe chapter found two SecsItem ownership defects while writing a second
+reader of one pair, so both were looked for in every package here. The reply half
+is in exactly one more place: ItemTransferCodec.AttributeBody put the item a store
+handed it straight into S21F4, and HsmsConnection disposes a reply once it has
+been sent. The same two E39 items, the same hand-off, one package along.
+
+What makes this one worth more than a one-line fix is that the hazard was already
+WRITTEN DOWN, and aimed at the wrong party. ItemInMemoryStore.Add's remarks said
+an attribute past the pooling threshold "would go back to the pool after the first
+S21F3 and be lent out again on the second" and asked the caller not to dispose it
+while the store held it - a lifetime no caller could honour, because the reply
+doing the disposing belonged to the library. ItemFileStore's remarks said the same
+thing and called itself "safer, though the margin is narrower than it looks". So a
+stated reason can be right about the bytes and wrong about whose job it is, which
+is a second way for one to go stale: not out of date, but mis-addressed from the
+start.
+
+The copy goes in the codec and not in the two stores shipped here, because
+IItemStore is public. A store an application writes cannot be made to keep bytes,
+and the body builder is the one place every store's answer passes through on its
+way to a message - the same argument the recipe fix rests on, which is why both
+packages now read the item the same way.
+
+Nothing else carries an item it did not make, and the reason is one sentence three
+times over: a store that keeps what a host sent keeps BYTES. DataSets has
+DataSetPayload, Objects has ObjectAttributeStore - which wrote the rule down first,
+and whose EchoListBody already copied the one body that echoes a request -
+ControlPrograms copies CPBODY with ToArray, Recipes keeps its lock and version
+encoded, and all eight durable stores go through DurableRecordDirectory. Gem
+carries items at twelve public surfaces and states at each which end owns what: a
+variable's Read returns a fresh item the message takes, a constant's Write is
+handed one it must not keep, a remote command's parameters and every received
+report, trace sample and unformatted datum are views whose life is the handler,
+and TraceRun disposes the group it is filling. Material, WaferMap, Carriers,
+Substrates, ControlJobs, ProcessJobs, Subsystems and PerformanceTracking carry no
+opaque item at all - every body they build is made of parsed values - which is why
+the four object providers on stream 14 are safe without having to say so.
+
+The KEEPING half has no second instance, and not because anything guards it:
+stream 21 has no row that sets an attribute, so Add is the only door and nothing a
+peer sends ever reaches one. The one thing a peer does send whole is ITEMDATA, and
+ItemPayload.From has copied it to bytes since the package was written - there is no
+borrowing route for it to take, which is why there is no test here for it.
+
+Two things said in a place a store's author will read them. IItemStore.Attributes-
+Async and IRecipeStore.GetAttributeAsync now state the ownership rule themselves:
+whatever a store hands back stays the store's, the codec copies it into the reply
+and disposes nothing. It was in the codecs' remarks, where nobody implementing an
+interface would look - and each interface has two implementations that answer it
+differently, one keeping a live item and one decoding fresh, which is fine once the
+rule is stated and was a trap while it was not.
+
+And one cost, recorded because it is a consequence rather than a defect: a store
+that holds bytes decodes a fresh item per request, the codec copies it, and the
+fresh one is read once and dropped, so the rented buffer behind a large attribute
+is never handed back. Decoding unpooled would trade that for a plain array and put
+a large enough attribute on the Large Object Heap, which is a non-negotiable here.
+So the rental is the cheaper reading, it is not observable on a wire - a buffer
+nobody returns is never lent out again - and both file stores say so.
+
+24 projects, 3282 tests, 0 failures, on net10.0; the two packages touched also on
+net8.0 and net9.0. The host sample's in-process mode runs and prints the attribute
+read. Five negative controls:
+
+- the copy reverted -> exactly ItemAttributeOwnershipTests fails, 1 of 73, with
+  both values corrupted.
+- one attribute instead of two -> still fails, 5 runs of 5. So the sibling test's
+  "one large value hides in the returning thread's own slot" does not hold here;
+  two costs nothing and is kept.
+- the churn removed -> still fails, 3 runs of 3, the value coming back as somebody
+  else's HSMS frame. The churn is load-bearing only where the store holds bytes
+  and re-decodes the value, which is the recipe pair; a store that holds the item
+  has nothing to restore it. Keep the churn and do not trust it.
+- a 4 KiB A[n] instead of a B[n], copy reverted -> PASSES. The format claim this
+  chapter rests on, driven rather than inherited: text decodes into a string that
+  owns nothing.
+- the recipe copy reverted -> the recipe test fails and this one stays green, so
+  the two packages' guards are independent.
+
+## 81. The recipe version, because a firmer row means the capability and not the body
+
+`fc69ddd` - feat(recipes)
+
+The largest measure in the refusal partition read one row at a time, and it had never been checked
+against an item at all - the retired stream measure's fault happening again one measure along. "A
+firmer row does the job" held twenty-two and holds twenty. Of the twenty-two, exactly THREE are
+item for item the row they cite (S20F17, S20F33, S20F7) and three more differ only by a name the
+dictionary spells twice. So the measure means the CAPABILITY, and each row's additions have to be
+read on their own: one a host cannot read leaves it standing, one a host CAN read means the cited
+row does less.
+
+Two rows went the second way. S20F9 and S20F13 are stream 15's download and upload requests with
+an RCPVER added, and a version is readable - carried untouched at S15F36 and in every entry of
+S15F4 - so S15F5 and S15F9 do not do their job, they do less. What is true of them is that naming
+a version buys nothing a host can see: neither reply echoes it and RMACK has one refusal code, so
+both are filed under the unobservable addition now.
+
+And the reading turned up something about this repository rather than about the reference. S19F7
+and S20F11 are the ONLY two rows anywhere that carry a recipe version beside a body, so nothing
+served sets one - and every RCPVER this library ever sent was a zero-length item whatever the store
+held, at both rows that report it. Both shipped stores hold a version now, through their own door:
+stream 21's position for an item attribute and stream 8's for a named control program, which is
+the third time this package has needed that shape.
+
+RecipeFileStore writes it down where it does not write a namespace attribute, and the line between
+them is whether an application could put it back: an attribute is the same every start and comes
+from wherever the configuration does, where a version moves when a recipe is downloaded again. It
+goes in a versions file beside the owners file, for the parity reason the owner is there - and the
+movers now carry both behind one answer, so a rename writes both files or neither.
+
+The other half of the chapter is a citation that was wrong in KIND. S20F31 was refused against
+S6F11 because an event report with any reports can carry a recipe change: true of S6F11 and of
+every report row in the reference, so it proves too much - by it S7F29, a process program change
+notify, would be refused too, and Barbatos.SecsGem.Gem serves that row. What discriminates is the
+key: all eighteen rows in the reference that name CEID are event-model rows, and that model is
+GEM's here. S7F29 and S7F39 carry no CEID at all. S20F29 cites S2F37 now, the enable it duplicates.
+
+24 projects, 3305 tests, green on net8.0, net9.0 and net10.0. Package smoke test green on all
+three. Twelve negative controls, each landing on its own test - and one of them earned its place:
+adopting a version whose recipe was gone broke nothing, because that rule was asserted for the
+owner and not for the version.
+
+## 82. The two recipe flags, because the reference's own word for a flag is BOOLEAN
+
+`5e34ca8` - feat(recipes)
+
+"The field the row turns on" had been re-read once already - for WHAT STANDS IN THE GAP'S SLOT -
+and the question nobody had asked is whether the row turns on the field at all. Of the twelve rows
+it held, only THREE carry it alone: RSTC is the whole of S2F19, and RCPSTATE and RCPEXIST are whole
+replies. The other nine are one column among several, and each had to be read on its own.
+
+For the two flags among them the reference answers the slot question by itself. Every one of the
+fifteen items it defines as a BOOLEAN is a yes-or-no flag, and three of the fifteen are the recipe
+family's own that no row names - RCPOWCODE, RCPRENAME, RCPUPDT. So RCPEXIST and AUTOSEL read off a
+family the way ACKC8's zero read off eight defined ACKCn siblings, and a boolean needs no code table
+to be told from its opposite. That is exactly what S6F29's NRED went in on, reached there by the
+narrower route of a slot in a twin row - which these two do not have and did not need.
+
+So stream 15 serves twenty-one of twenty-seven pairs. S15F37 answers the cheap question where S15F3
+is the whole directory, out of the index in both stores. S15F41 records a flag whose meaning is the
+store's invention, because E5 defines the transaction and never says when an auto-selected recipe
+would be selected - the recipe lock's position - so nothing here selects anything because of it and
+IsAutomatic is how an application reads it. RecipeFileStore writes it down with no argument needed:
+a host sets this one, so the rule applies as written. Three side files move behind one answer from
+the mover now, and a test asserts all three after a restart.
+
+Two more rows had their reason replaced rather than removed. S14F23's ENABLE is the same flag and
+reads the same way, so the field was never its reason: twenty-four rows of the reference name an
+attribute and NOT ONE reports a change, so it enables something nothing can send and its reply is
+only an OBJACK. S7F21's position, and it is filed beside it. And S15F43 and S15F45 were refused
+because a verdict with no values is a number - while this repository reads an untabled code's zero
+off a family four times over, at ACKC8, ACKC21, ABTACK and DELACK. What refuses both is the list of
+ATTRIBUTE NAMES beside the verdict, where nothing in the reference declares what a recipe's
+attributes are: RCPATTRNAME is a name a host invents at S15F29 and no row lists them.
+
+The partition is 223 declared, 51 refused: the field measure holds nine and a name with no second
+instance holds two.
+
+24 projects, 3313 tests, green on net8.0, net9.0 and net10.0. Package smoke test green on all
+three. Thirteen negative controls, every one landing on a test of this chapter's.
+
+## 83. The blocked transfer, because stream 21's own family defines every block of it
+
+`2e9c1af` - feat(itemtransfer)
+
+The oldest refusal in this repository, re-read. "No blocked transfer, because BLKNUM, BLKEND and
+BLKSIZE are written by the sending end and read by the receiving one - the one thing an opaque
+field cannot be." True, and never the question: nothing had to be carried opaquely if the format
+could be READ. The measure had stopped at "every block-transfer name is undefined" without asking
+whether the reference writes a block vocabulary down somewhere else.
+
+For stream 21 it does, seven definitions deep, every one in that stream's own ITEM family and not
+one of them named by any row: ITEMPART a B, ITEMPARTLENGTH a U4[1], ITEMPARTCOUNT and ITEMINDEX and
+ITEMLENGTH U4s, ITEMACK a B[1], ITEMERROR a U1. So BLKNUM is ITEMINDEX's format and BLKSIZE is
+ITEMPARTLENGTH's, by the route CJID read off CTLJOBID and SPACEAVAIL would have read off RMSPACE.
+BLKEND is a flag, which the reference makes a BOOLEAN fifteen times out of fifteen. And ITEMPART
+being a B settles the assembly: a block is a byte slice and the whole is one B, where the other
+reading - each block an item of its own, the whole a list - is a nesting that definition
+contradicts. So the blocked half carries byte strings where S21F7 carries any item, and that is the
+dictionary's doing rather than this package's.
+
+S21F9 and S21F11 are served, in both stores. The grant may REDUCE the block size rather than refuse
+the transfer, which is the one thing S21F9 adds over S21F5 and the reason its reply carries a second
+item. Blocks arrive in order and the first one sets the base: in order is forced, because no row
+carries a block's offset, and the base is not chosen because nothing says whether counting starts at
+nought or one. A half-received transfer is a transaction in flight, so neither store writes one and
+a restart ends it; S21F15 is the only way out of one, and it answers a blocked transfer even though
+S21F9 is a grant of its own.
+
+Streams 8 and 13 stay out for having NO such family - the whole of stream 8's CP* vocabulary is an
+acknowledgement and two remote-command parameters, stream 13's DS* is an identifier, a name and a
+period - so there a block number is a shared gap, a vocabulary the source never wrote down
+anywhere, and the rule for those is to leave the rows alone. S8F7 is firmer still and needs no
+family argument: it carries no BLKEND and stream 8's own inquire is anonymous, a bare LENGTH, so a
+receiver can never learn that the last block has arrived.
+
+S21F13 moves to the field the row turns on. Its other two columns read - BLKNUM off ITEMINDEX,
+LENGTH outright - and XFRSTAT is a STATUS, which is the one kind of undefined code with no family:
+a flag is a BOOLEAN, an untabled *ACK reads zero off forty-one siblings, and this stream's own
+ITEMERROR is an error code rather than a transfer state. So a blocked transfer here reports its
+progress to nobody, which is a real loss and an honest one.
+
+The partition is 225 declared, 49 refused: producer and reader holds nine where it held twelve.
+
+24 projects, 3324 tests, green on net8.0, net9.0 and net10.0. Package smoke test green on all
+three. Twelve negative controls, each landing on its own test - and one earned its place: breaking
+the file store's block-size check broke nothing, because nothing drove its blocked path at all.
+
+## 84. The newline a caller asks for on every machine, and a delete refused in Linux's terms
+
+`a112e10` - fix(json)
+
+The suite had never been run on Linux by anybody reading its output, and it was red there in two
+projects while CI has had an ubuntu leg all along. Neither failure was in the code under test's
+logic; both were the platform leaking into a result that was meant not to depend on it.
+
+The JSON writer passed Utf8JsonWriter's newline through, and on .NET 8 that writer has no setting
+for it: it writes Environment.NewLine and two spaces of indent, full stop. So the committed
+conformance fixtures, which are older than this repository's git history, matched only the machine
+they were written on - while SecsWriteOptions.NewLine's own remarks said it existed to stop exactly
+that, and the SML, XML and INI writers already honoured it. JsonFormatWriter now hands .NET 9 and
+later their own NewLine and IndentSize where the runtime accepts the values, and wraps the output
+in an internal whitespace translator everywhere else: on .NET 8 always, and on any runtime for a
+newline that is neither "\n" nor "\r\n" or an indent outside 0..127. The translator rewrites only
+what the writer emits outside a string - JSON escapes every control character inside one, so a
+line break in a value is "\n" as six bytes and cannot be mistaken for layout - and rescales leading
+spaces by the depth they encode. WriteAsync and WriteAllAsync honour both options now; the static
+methods that take a caller's Utf8JsonWriter leave whitespace to that writer, and say so.
+
+Two of the translator's branches are defensive and undriven on Linux, and its remarks say which:
+a carriage return arriving from the inner writer happens only where Environment.NewLine is CRLF,
+and a newline split across two Advance calls cannot happen because Utf8JsonWriter reserves room for
+newline, indent and token together. A control removing either broke nothing here, as predicted.
+
+The file-store test from chapter 70 made the disk refuse a delete by holding the file open with
+FileShare.None, which Windows honours and POSIX ignores: unlink succeeds on an open file, the store
+reported Accepted, and the test failed asserting PermissionNotGranted. It now asks each platform in
+its own terms - an open handle on Windows, a read-only directory elsewhere - probes that the refusal
+took, and skips rather than passes where it did not, because root deletes from a read-only
+directory and a container usually runs as root. Run as an unprivileged user it passes, and with the
+store's after-delete existence check removed it fails, which is the control that says the new
+refusal reaches the code path the old one was written for.
+
+CLAUDE.md gets a paragraph beside "run one target framework at a time": run it on Linux as well.
+
+24 projects, 3345 tests, green on net10.0, with one skipped under root; Serialization and Gem green
+on net8.0, net9.0 and net10.0. Eight controls on the JSON writer: six land, the two defensive
+branches are silent as the remarks predict. The refused-delete control lands as an unprivileged
+user.
+
+## 85. The chapter log out of the roadmap, and the prose's figures read back by a test
+
+docs(chapters) - its hash is added by the next chapter
+
+The handover's first two items, and the second is the one that will matter longer.
+
+The roadmap in README.md had a row per chapter and stopped at 47 while thirty-six more landed. The
+handover asked first whether it should still be per chapter, and it should not: rows 0 to 41 each
+name something built, 42 onwards each argue a measurement, and a table cell is the wrong shape for
+an argument. A row was also a summary somebody had to write, which is why it stopped being written.
+So the log moved to CHAPTERS.md. Chapters 0 to 47 are the old rows word for word; from 48 on each
+chapter is its commit message, which this repository already writes as the chapter's own account,
+with its aligned blocks fenced so they keep their columns and nothing else reworded. Its header says
+to read a chapter as what was true when it landed, because most of the later ones overturn a reason
+an earlier one gave, and a chapter is never edited to agree with a later one. The roadmap is twelve
+groups now, each pointing at the chapters it covers, and the root README is about a quarter of the
+size it was. CLAUDE.md says a chapter is not done until CHAPTERS.md has it; its hash cannot be in
+its own commit, so the next chapter adds it. The Catalog's API reference had sent a reader to "the
+repository roadmap" for chapter 42's argument and points at chapter 42 now.
+
+The second item: CLAUDE.md's figures went stale silently, because the partition test pins the
+numbers in code and four files repeat them by hand. SecsCatalogDocumentedFiguresTests reads them
+back - CLAUDE.md, the root README, the Catalog README, and the Recipes and Gem READMEs where each
+counts its own stream - and computes every expected figure from the partition rather than typing it,
+in words or in digits. So a chapter that moves a row fails at every sentence that still says the old
+number. A sentence reworded until its anchor no longer matches fails too, because a figure that
+vanished from the prose is a decision somebody should make on purpose. The partition's array, its
+reason and its record became internal so the second file can compute from them; it is one assembly,
+so nothing crosses a boundary.
+
+Writing it found two more stale figures, both about stream 15, on top of the four the handover had
+just corrected. CLAUDE.md said the stream ships sixteen pairs of twenty-seven, true at chapter 77
+and five pairs short by the time anybody looked. The Catalog README said stream 15 answers S9F5 for
+thirteen of its twenty-seven pairs, true at chapter 74 and stale for seven chapters - it is six.
+Both read twenty-one and six now, and both are sites in the new file.
+
+24 projects, 3350 tests, green on net10.0 with one skipped under root; Catalog green on net8.0,
+net9.0 and net10.0. Package smoke test green on all three. Eleven controls on the figures file, each
+landing where it should: a stale word in CLAUDE.md, a misspelt number, a measure's count, the
+README's table and its streams sentence, a reworded anchor, the gap-free sentence, the Gem and
+Recipes package counts - each failing its own document's test alone - and two that fail several at
+once: a row moved in the partition fails the three documents and the partition's own pins together,
+and a broken number reader fails five.

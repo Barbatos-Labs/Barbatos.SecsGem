@@ -417,8 +417,8 @@ machine and the machine must parse it, where a recipe attribute is set by a host
 host, and a SECS-II item carries its own format - so the value goes back as the item it arrived as
 and neither reading is picked. S15F27 and S15F29 are served on that, and the measure is retired.
 Ask `i.Streams` as well, which is what found the front-extension one. There are eight rivals in
-twenty streams and every one is a recipe name, which is why stream 15 ships sixteen pairs of
-twenty-seven and why it shipped only nine for six chapters.
+twenty streams and every one is a recipe name, which is why stream 15 ships twenty-one pairs
+of twenty-seven and why it shipped only nine for six chapters.
 
 `Provenance.DetailedUnusedDefinitions` is the companion:
 44 definitions carry a full table of values and no message names them, so a capability being
@@ -575,6 +575,15 @@ nine are served whole. **Five of the forty-nine are gap-free** - S7F21, S17F9, S
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
+
+**Every figure in that paragraph is read back by `SecsCatalogDocumentedFiguresTests`**, and so are
+the same figures in the root README, the Catalog README and the two package READMEs that count
+their own stream. They are computed from the partition, never typed, so a chapter that moves a row
+fails at every sentence that still says the old number - and a sentence reworded so its anchor no
+longer matches fails too, because a figure that vanished from the prose is a decision somebody has
+to make on purpose. The handover that asked for it had just found four of these figures a chapter
+stale; writing it found two more, both about stream 15, one of them stale for seven chapters. A new
+sentence that states a partition figure gets a site in that file in the same commit.
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
@@ -1132,3 +1141,10 @@ whole test suite.
 
 A public API change is not done until the package's `README.md` (the nuget.org landing page)
 and `API-REFERENCE.md` are both updated, plus the sample that demonstrates it.
+
+**A chapter is not done until `CHAPTERS.md` has it.** The next number, the commit's subject as the
+heading and its message as the body - the message is already written as the chapter's own account,
+so nothing is re-derived. Its hash cannot be in its own commit, so the next chapter adds it. Then
+check that the README's roadmap has a group the chapter belongs to. The roadmap used to have a row
+per chapter and stopped at 47 while thirty-six more landed, because a row was a summary somebody
+had to write; a log that is the commit message costs nothing to keep.

@@ -160,8 +160,9 @@ data, and it is the headline of a refusal: streams 15 and 19 are both called `Re
 A shared name is not a fault by itself. What makes this one worth a type is what sits underneath:
 the two streams use **all twenty of the same function numbers**, four of them for the identically
 named transaction and the rest shifted - so S19F11 is a recipe *delete* where S15F11 is a recipe
-*verify*. Neither stream has one documented row. See the repository roadmap for why that closed the
-question rather than opening it.
+*verify*. Neither stream has one documented row. Chapter 42 of the repository's
+[`CHAPTERS.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHAPTERS.md) says why
+that closed the question for stream 19 rather than opening it.
 
 ## `SecsStreamProvenance`
 

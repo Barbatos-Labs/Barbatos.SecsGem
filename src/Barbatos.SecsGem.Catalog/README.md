@@ -188,7 +188,7 @@ named refusals, which is a smaller thing than the row it is being compared with.
 The **routing table** reading that used to stand here - that declaring the stream turns an honest
 S9F3 into an S9F5 for the rest, inviting a host to keep asking - is retired, and the reason it had
 to go is that it was true of every partially served stream in the repository. Stream 15 answers S9F5
-for thirteen of its twenty-seven pairs and nobody calls that a claim.
+for six of its twenty-seven pairs and nobody calls that a claim.
 `SecsCatalogRefusalPartitionTests` records what replaced it, row by row, for all twenty-four rows it
 used to hold.
 
