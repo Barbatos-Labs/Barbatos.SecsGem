@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 85. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 86. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,14 +10,14 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3350 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3359 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 225 declared, 49 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 227 declared, 47 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
@@ -25,12 +25,13 @@ in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 | the field the row turns on | 10 |
 | producer and reader | 9 |
 | a name with no second instance | 2 |
-| a firmer row does the job | 20 |
-| the addition is unobservable | 3 |
+| a firmer row does the job | 19 |
+| the addition is unobservable | 2 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Eleven streams hold those 49; the other nine are served whole.
+Eleven streams hold those 47; the other nine are served whole. Two streams are refused whole, 17
+and 19 - stream 20 stopped being the third when its versioned download was served.
 
 ## What is unfinished
 
@@ -48,17 +49,33 @@ Chapter 84 was found on the way: the suite had been red on Linux in two projects
 ignoring `SecsWriteOptions.NewLine` and a file-store test relying on Windows file locking. Both are
 fixed and `CLAUDE.md` says to run on both platforms.
 
-### 2. What the next chapter would be
+### 2. The firmer-row measure, re-read a second time - done in chapter 86
 
-The partition is the frontier, and the measure to re-read is **"a firmer row does the job" at 20
-rows** - it is the largest, and it has been read once (so the easy half is gone). The questions
-that have actually moved rows, in the order they have worked:
+Of the four questions below, the fourth moved rows, asked of the measure's own tie-break: **a
+tie-break needs one side to be firmer**, and of the twenty rows only four cite a row the reference
+documented. The other sixteen cite stream 15, illustrated exactly as streams 19 and 20 are - so for
+them the measure is "a served row already does the job", sound wherever the rows really do one job.
+S20F11 is the row where they do not: it **sets** a recipe version a host reads back at S15F4 and
+S15F36, and S15F7 sets none. So **S20F9 and S20F11 are served**, the first stream 20 routes in this
+repository - which reverses a rule this file listed as "genuinely open" one chapter ago, and the
+layering diagram had stated since stream 15 went in. If that reversal is unwanted, the chapter is
+one commit and reverts cleanly; the argument for it is in `CLAUDE.md`'s tenth re-read paragraph.
+
+### 3. What the next chapter would be
+
+The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
+19** - but it has now been read twice, and what is left in it is four rows citing a documented row
+and fifteen citing a served row no better documented than their own, every one of whose additions
+chapter 81 read on its own and found unreadable or already answered. The next largest is **"the field the row turns on", at 10**. The
+questions that have actually moved rows, in the order they have worked:
 
 1. **Does the row turn on that field at all**, or is the field one column among several?
 2. **What stands in the gap's slot** in the row next door?
 3. **Does the reference write the vocabulary down somewhere else** - the stream's own family, a
    definition no row names? This is the newest and it moved the oldest refusal in the repository.
 4. **Would this citation refuse rows we serve** if it were applied everywhere?
+5. **Is the cited row actually firmer?** A tie-break between two illustrations breaks nothing,
+   and then the refusal holds only if the served row does everything the refused one does.
 
 Three rows worth naming, because each is a refusal that has survived a re-read and would be the
 first thing a sceptical reader asks about:
@@ -74,7 +91,7 @@ first thing a sceptical reader asks about:
   `*ACK` family, so the verdict was never the reason; what refuses both is the **list of attribute
   names** beside it, where nothing in the reference declares what a recipe's attributes are.
 
-### 3. Smaller, genuinely open
+### 4. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47) and **a per-recipe `TIME`**: stream 19's directory carries
   a timestamp per recipe that stream 15's cannot. Nothing in stream 15 creates a revision, so the
@@ -82,9 +99,14 @@ first thing a sceptical reader asks about:
 - **`ItemTransfer`'s blocked half carries byte strings only**, because `ITEMPART` is defined as a
   `B`. A sender with a list to move sends it whole. That is the dictionary's constraint, not a
   shortcut, and it is documented - but it is a real asymmetry with S21F7.
-- **No stream 19 or stream 20 route is declared anywhere**, deliberately, and tests assert it. Three
-  streams are called Recipe Management; the package README's first section exists to stop a reader
-  wiring up the wrong one.
+- **No stream 19 route is declared anywhere**, deliberately, and tests assert it; stream 20 has two,
+  S20F9 and S20F11, and a test asserts those are all. Three streams are about recipe management and
+  two are called that; the package README's first section exists to stop a reader wiring up the
+  wrong one, and the equipment dispatches on the stream before the function because S20F11 sends
+  where S15F11 verifies and S19F11 deletes.
+- **S20F13**, the versioned upload request, stays out as an addition nobody can see: S20F14 does not
+  echo the version, so a host told `Accepted` cannot learn which version it is getting. If a reply
+  ever has to carry it, that is the row to reopen.
 
 ## How a chapter runs here
 

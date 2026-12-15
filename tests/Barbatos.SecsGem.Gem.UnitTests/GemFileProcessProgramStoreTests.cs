@@ -603,7 +603,15 @@ public class GemFileProcessProgramStoreTests
 
         var mode = File.GetUnixFileMode(directory);
         File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        var restore = new Restore(() => File.SetUnixFileMode(directory, mode));
+        var restore = new Restore(() =>
+        {
+            // Guarded again because the analyser cannot see the Windows branch above from inside
+            // a lambda, and this one runs later, from Dispose.
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(directory, mode);
+            }
+        });
 
         try
         {

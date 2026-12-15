@@ -409,19 +409,23 @@ public class RecipeTests
         await pair.Host.RequestExistenceAsync("PROD", "ETCH-7", RecipePair.Token);
         await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, RecipePair.Token);
 
+        // And stream 20's download, the one that sets a version - sent into DEV, which is still
+        // there, so the grant and the send both go out.
+        await pair.Host.DownloadAsync("DEV", "VERSIONED", RecipeVersion.FromText("2.0.1"), Body, RecipePair.Token);
+
         await pair.Host.DeleteNamespaceAsync("PROD", RecipePair.Token);
 
-        // "Every" asserted rather than claimed: twenty-one methods, twenty-one declared primaries,
-        // and the host half declares none of its own.
+        // "Every" asserted rather than claimed: twenty-three primaries declared, every one of them
+        // sent, and the host half declares none of its own.
         Assert.Equal(
             [.. RecipeEquipment.HandledMessages.Order()],
             pair.Asked.Distinct().Order());
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_twenty_one_of_the_twenty_seven_pairs()
+    public void The_equipment_declares_twenty_one_of_stream_15s_pairs_and_two_of_stream_20s()
     {
-        Assert.Equal(21, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(23, RecipeEquipment.HandledMessages.Count);
 
         // Nine whose primary and reply are made entirely of defined items and twelve that each
         // carry a name the reference never defines - and each of those twelve is here for where
@@ -435,9 +439,14 @@ public class RecipeTests
         // SecsCatalogStream15Tests.
         Assert.Equal<byte[]>(
             [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 41, 49, 51, 53],
-            [.. RecipeEquipment.HandledMessages.Select(pair => pair.Function)]);
+            [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream == 15).Select(pair => pair.Function)]);
 
-        Assert.All(RecipeEquipment.HandledMessages, pair => Assert.Equal(15, pair.Stream));
+        // And two of stream 20's seventeen: the grant and the send of the only download in the
+        // reference that sets a version beside a body and names a defined namespace. Nothing of
+        // stream 19, whose one such row is S19F7 and names its namespace with an undefined RCPNS.
+        Assert.Equal<(byte, byte)[]>(
+            [(20, 9), (20, 11)],
+            [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream != 15)]);
 
         // And the host declares nothing at all, because stream 15 runs one way.
         Assert.Empty(RecipeHost.HandledMessages);

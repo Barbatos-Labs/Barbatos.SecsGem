@@ -57,7 +57,7 @@ public class RecipeHostingTests
             Assert.NotNull(handler);
         }
 
-        Assert.Equal(21, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(23, RecipeEquipment.HandledMessages.Count);
     }
 
     [Fact(Timeout = 15_000)]
@@ -119,7 +119,7 @@ public class RecipeHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Nothing_in_this_package_claims_stream_19_or_stream_20()
+    public async Task Nothing_in_this_package_claims_stream_19_and_two_rows_of_stream_20_are_all_it_claims_there()
     {
         await using var equipment = BuildEquipment();
         await using var host = BuildHost();
@@ -145,16 +145,22 @@ public class RecipeHostingTests
                     $"S19F{function} is another standard's message and must not be routed here.");
             }
 
-            // Stream 20 was added to this guard when it was re-read. It is the sharper half: two
-            // of its rows, S20F17 and S20F33, have every item defined and are item for item the
-            // S15F13 and S15F15 this package already serves - so they could be routed here
-            // tomorrow, and the reason not to is that declaring two rows of seventeen would turn
-            // an honest S9F3 for the stream into an S9F5 for the other fifteen functions.
+            // Stream 20 was added to this guard when it was re-read, and it guarded the whole
+            // stream on the ground that declaring a few rows of seventeen would turn an honest S9F3
+            // for the stream into an S9F5 for the rest. That is the routing-table measure, retired
+            // when reading the rows one at a time showed it true of every partly served stream
+            // here - and the firmer-row re-read then found two rows of stream 20 that no served row
+            // does the job of: the download that sets a version, S20F9 and S20F11. So the guard is
+            // what it should always have been, a list of exactly what is claimed. The function-
+            // number hazard is answered where it lives: RecipeEquipment dispatches stream 20 on its
+            // own switch, never by the function alone.
             for (byte function = 1; function <= 34; function++)
             {
-                Assert.False(
-                    router.TryGetHandler(20, function, out _),
-                    $"S20F{function} is another standard's message and must not be routed here.");
+                var claimed = provider == equipment && function is 9 or 11;
+
+                Assert.Equal(
+                    claimed,
+                    router.TryGetHandler(20, function, out _));
             }
         }
     }

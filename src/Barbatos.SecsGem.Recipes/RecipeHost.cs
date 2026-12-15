@@ -10,14 +10,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The host's end of stream 15: it asks, and nothing ever arrives unasked.
+/// The host's end of stream 15, and of stream 20's versioned download: it asks, and nothing ever
+/// arrives unasked.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="HandledMessages"/> is <strong>empty</strong> and <c>AddRecipeHost</c> declares no
-/// route, because every one of stream 15's twenty-seven primaries is this end's. Stream 15 is the
-/// third one-way stream here, after 13 and 8, and the three packages serving them are the only
-/// ones in this repository whose host half answers nothing at all.
+/// route, because every one of stream 15's twenty-seven primaries is this end's, and so are both
+/// of the stream 20 rows this package sends - S20F9 and S20F11, the download that carries a
+/// version. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
+/// serving them are the only ones in this repository whose host half answers nothing at all.
 /// </para>
 /// <para>
 /// <strong>Every method returns an <see cref="RecipeAcknowledgement"/> and it is quoted</strong> -
@@ -212,6 +214,122 @@ public sealed class RecipeHost
         }
 
         return (grant, await SendAsync(recipeNamespace, recipeId, body, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Asks permission to send a recipe with a version - S20F9, answered by S20F10.</summary>
+    /// <param name="request">Which namespace, what it will be called, and how large it is.</param>
+    /// <param name="version">The version it will be sent as - <c>RCPVER</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine will take it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> or <paramref name="version"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Stream 20's grant</strong>, sent because its send is the only download here that
+    /// sets a version - S15F7 carries none. A machine of this package's binds the version to the
+    /// grant, so the send has to name the same one; send it with
+    /// <see cref="SendAsync(string, string, RecipeVersion, ReadOnlyMemory{byte}, CancellationToken)"/>
+    /// and not with the stream 15 send, which that grant refuses.
+    /// </para>
+    /// <para>
+    /// A machine that does not serve stream 20 answers S9F5 and this throws on the timeout or the
+    /// abort like any other unanswered primary - which is the cost of the row being another
+    /// stream's number. A machine of this package's with a store written before the row was served
+    /// answers Rejected here, because the store's default does.
+    /// </para>
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
+        RecipeDownloadRequest request,
+        RecipeVersion version,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(version);
+
+        return AcknowledgedAsync(
+            20,
+            9,
+            "RecipeDownloadRequest",
+            RecipeCodec.VersionedDownloadRequestBody(request, version),
+            "S20F10",
+            cancellationToken);
+    }
+
+    /// <summary>Sends a recipe with a version - S20F11, answered by S20F12.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">What it is called.</param>
+    /// <param name="version">The version - <c>RCPVER</c>. Goes on the wire as the item it decodes to.</param>
+    /// <param name="body">The recipe.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine took it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/>, <paramref name="recipeId"/> or <paramref name="version"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <remarks>
+    /// What a host gets for it is readable: S15F3 reports the version for every recipe and S15F35
+    /// for the selected one, as the item this sent.
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> SendAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+
+        return AcknowledgedAsync(
+            20,
+            11,
+            "RecipeDownloadSend",
+            RecipeCodec.VersionedDownloadSendBody(recipeNamespace, recipeId, version, body),
+            "S20F12",
+            cancellationToken);
+    }
+
+    /// <summary>Asks for the grant and then sends, with a version - S20F9 then S20F11.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">What it will be called.</param>
+    /// <param name="version">The version - <c>RCPVER</c>.</param>
+    /// <param name="body">The recipe.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The grant, and the acknowledgement when there was one to get - <see langword="null"/> when
+    /// the grant was refused.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/>, <paramref name="recipeId"/> or <paramref name="version"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <see cref="DownloadAsync(string, string, ReadOnlyMemory{byte}, CancellationToken)"/> with a
+    /// version, in stream 20's two transactions instead of stream 15's.
+    /// </remarks>
+    public async ValueTask<(RecipeAcknowledgement Grant, RecipeAcknowledgement? Acknowledgement)> DownloadAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+
+        var grant = await RequestDownloadAsync(
+            new RecipeDownloadRequest
+            {
+                Namespace = recipeNamespace,
+                Id = recipeId,
+                Length = (uint)body.Length,
+            },
+            version,
+            cancellationToken).ConfigureAwait(false);
+
+        if (grant != RecipeAcknowledgement.Accepted)
+        {
+            return (grant, null);
+        }
+
+        return (grant, await SendAsync(recipeNamespace, recipeId, version, body, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Fetches a recipe - S15F9, answered by S15F10.</summary>
@@ -872,7 +990,16 @@ public sealed class RecipeHost
             cancellationToken);
     }
 
+    private ValueTask<RecipeAcknowledgement> AcknowledgedAsync(
+        byte function,
+        string name,
+        SecsItem body,
+        string what,
+        CancellationToken cancellationToken)
+        => AcknowledgedAsync(15, function, name, body, what, cancellationToken);
+
     private async ValueTask<RecipeAcknowledgement> AcknowledgedAsync(
+        byte stream,
         byte function,
         string name,
         SecsItem body,
@@ -880,7 +1007,7 @@ public sealed class RecipeHost
         CancellationToken cancellationToken)
     {
         using var reply = await ExchangeAsync(
-            new SecsMessage(15, function, replyExpected: true) { Name = name, Item = body },
+            new SecsMessage(stream, function, replyExpected: true) { Name = name, Item = body },
             cancellationToken).ConfigureAwait(false);
 
         var code = RecipeCodec.ReadCode(reply.Item)

@@ -355,11 +355,12 @@ public sealed class RecipeOwnerTests
         pair.Store.Add("PROD", "ETCH-7", Body);
         pair.Store.Add("PROD", "CLEAN-1", Body);
 
-        // The door no row in the reference gives. S15F4 and S15F36 both carry RCPVER and NOTHING
-        // SETS ONE - the two rows that do are S19F7 and S20F11, each refused because stream 15's
-        // download does the job, and stream 15's download carries no version. So until this
-        // existed, every directory and every current-recipe reply this package sent carried a
-        // zero-length version whatever the store held.
+        // The door no stream 15 row gives. S15F4 and S15F36 both carry RCPVER and nothing in the
+        // stream SETS ONE - the two rows that do are S19F7 and S20F11, and both were refused for
+        // years because stream 15's download was said to do the job, where it carries no version.
+        // So until this existed, every directory and every current-recipe reply this package sent
+        // carried a zero-length version whatever the store held. S20F11 is served now and is the
+        // host's door; this one stays the application's (RecipeVersionedDownloadTests).
         Assert.True(pair.Store.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2")));
         Assert.False(pair.Store.SetVersion("PROD", "NOT-THERE", RecipeVersion.FromText("1.0.0")));
 

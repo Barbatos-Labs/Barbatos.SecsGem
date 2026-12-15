@@ -10,7 +10,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The machine's end of stream 15: it answers, and it never asks.
+/// The machine's end of stream 15, and of stream 20's versioned download: it answers, and it
+/// never asks.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,7 +19,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// All twenty-seven primaries are the host's and all twenty-seven replies are this end's, which
 /// makes stream 15 the <strong>third one-way stream</strong> in this repository after 8 and 13 -
 /// and like those two, nothing here ever arrives at a host unasked. There is no message that says
-/// a machine's recipes changed.
+/// a machine's recipes changed. Stream 20's two rows travel the same way.
 /// </para>
 /// <para>
 /// <strong>Twenty-one of the stream's twenty-seven pairs.</strong> Nine are every pair whose
@@ -52,8 +53,16 @@ namespace Barbatos.SecsGem.Recipes;
 /// </description></item>
 /// </list>
 /// <para>
+/// <strong>And two pairs of stream 20</strong>, S20F9 and S20F11: stream 15's download with a
+/// <c>RCPVER</c> beside it, which is the one place a host sets a recipe's version. They were
+/// refused against S15F5 and S15F7 on a tie-break that needed a firmer row, where all four are
+/// illustrations naming the same defined <c>RCPSPEC</c> - and S15F7 sets no version, so it never
+/// did S20F11's job. The two streams are dispatched apart, never on the function number alone,
+/// because S20F11 sends where S15F11 verifies and S19F11 deletes.
+/// </para>
+/// <para>
 /// See <c>RecipeCodec</c> and <see cref="RecipeLockToken"/> for each measurement at its row, and
-/// the package README for the six pairs still out, row by row.
+/// the package README for the six pairs of stream 15 still out, row by row.
 /// </para>
 /// </remarks>
 public sealed class RecipeEquipment
@@ -73,12 +82,19 @@ public sealed class RecipeEquipment
 
     /// <summary>Every primary this end answers.</summary>
     /// <remarks>
+    /// <para>
     /// Twenty-one of stream 15's twenty-seven pairs. <strong>Twelve of the twenty-one</strong> -
     /// the copy, the lock, the unlock, the two attribute rows, the select, the current recipe, the
     /// existence question, the auto-select flag, the owner, the namespace attribute and the
     /// operation abort - lie outside the function range stream 19 reaches at all, since stream 19
     /// stops at F20; it was two of nine before the rename and the copy went in. Worth knowing when
     /// reading a tool's manual: see the package README on the name clash.
+    /// </para>
+    /// <para>
+    /// And two of stream 20's seventeen, the versioned download - the last two entries, so a
+    /// router that declared these routes from the list alone gets stream 20's S9F5 for the other
+    /// fifteen and no stream 19 route at all.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
     [
@@ -103,6 +119,8 @@ public sealed class RecipeEquipment
         (15, 49),   // Recipe Owner Set Request
         (15, 51),   // Recipe Namespace Attribute Request
         (15, 53),   // Recipe Operation Abort Request
+        (20, 9),    // Recipe Download Request, with a version
+        (20, 11),   // Recipe Download Send, with a version
     ];
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
@@ -115,9 +133,12 @@ public sealed class RecipeEquipment
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        var reply = transaction.S == 15
-            ? await BuildReplyAsync(transaction, cancellationToken).ConfigureAwait(false)
-            : null;
+        var reply = transaction.S switch
+        {
+            15 => await BuildReplyAsync(transaction, cancellationToken).ConfigureAwait(false),
+            20 => await BuildStream20ReplyAsync(transaction, cancellationToken).ConfigureAwait(false),
+            _ => null,
+        };
 
         if (reply is null)
         {
@@ -167,6 +188,19 @@ public sealed class RecipeEquipment
             _ => null,
         };
 
+    // Stream 20 is dispatched on its own, never by the function number alone: S20F11 sends where
+    // S15F11 verifies and S19F11 deletes, and a switch that met all three with one case would be
+    // the hazard the name clash is.
+    private async ValueTask<SecsMessage?> BuildStream20ReplyAsync(
+        SecsTransaction transaction,
+        CancellationToken cancellationToken)
+        => transaction.F switch
+        {
+            9 => await OnVersionedDownloadRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            11 => await OnVersionedDownloadSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            _ => null,
+        };
+
     private async ValueTask<SecsMessage> OnNamespacesAsync(CancellationToken cancellationToken)
     {
         // S15F1 carries no items at all, so there is nothing to misread and nothing to refuse.
@@ -208,6 +242,46 @@ public sealed class RecipeEquipment
             .ConfigureAwait(false);
 
         return Reply(8, "RecipeDownloadAcknowledge", RecipeCodec.CodeItem(acknowledgement));
+    }
+
+    private async ValueTask<SecsMessage> OnVersionedDownloadRequestAsync(
+        SecsMessage message,
+        CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadVersionedDownloadRequest(message.Item, out var request, out var version)
+            || request is null
+            || version is null)
+        {
+            return Refuse(20, 10, "RecipeDownloadGrant", "S20F9");
+        }
+
+        var acknowledgement = await _store
+            .RequestDownloadAsync(request, version, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(20, 10, "RecipeDownloadGrant", RecipeCodec.CodeItem(acknowledgement));
+    }
+
+    private async ValueTask<SecsMessage> OnVersionedDownloadSendAsync(
+        SecsMessage message,
+        CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadVersionedDownloadSend(
+            message.Item,
+            out var recipeNamespace,
+            out var recipeId,
+            out var version,
+            out var body)
+            || version is null)
+        {
+            return Refuse(20, 12, "RecipeDownloadAcknowledge", "S20F11");
+        }
+
+        var acknowledgement = await _store
+            .SaveAsync(recipeNamespace, recipeId, version, body, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(20, 12, "RecipeDownloadAcknowledge", RecipeCodec.CodeItem(acknowledgement));
     }
 
     private async ValueTask<SecsMessage> OnUploadAsync(SecsMessage message, CancellationToken cancellationToken)
@@ -572,14 +646,20 @@ public sealed class RecipeEquipment
     // ---------------------------------------------------------------- the pieces
 
     private static SecsMessage Reply(byte function, string name, SecsItem body)
-        => new(15, function, replyExpected: false) { Name = name, Item = body };
+        => Reply(15, function, name, body);
+
+    private static SecsMessage Reply(byte stream, byte function, string name, SecsItem body)
+        => new(stream, function, replyExpected: false) { Name = name, Item = body };
 
     private SecsMessage Refuse(byte function, string name, string primary)
+        => Refuse(15, function, name, primary);
+
+    private SecsMessage Refuse(byte stream, byte function, string name, string primary)
     {
         _logger.LogWarning(
             "{Primary} arrived with a body this end could not read; answering RMACK Rejected.",
             primary);
 
-        return Reply(function, name, RecipeCodec.CodeItem(RecipeAcknowledgement.Rejected));
+        return Reply(stream, function, name, RecipeCodec.CodeItem(RecipeAcknowledgement.Rejected));
     }
 }

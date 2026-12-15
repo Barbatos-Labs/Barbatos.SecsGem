@@ -107,6 +107,7 @@ was reworded.
 - 83. The blocked transfer, because stream 21's own family defines every block of it
 - 84. The newline a caller asks for on every machine, and a delete refused in Linux's terms
 - 85. The chapter log out of the roadmap, and the prose's figures read back by a test
+- 86. Stream 20's versioned download, because a tie-break needs a firmer row
 
 ## 0. The repository and its build
 
@@ -2725,7 +2726,7 @@ user.
 
 ## 85. The chapter log out of the roadmap, and the prose's figures read back by a test
 
-docs(chapters) - its hash is added by the next chapter
+`66d4744` - docs(chapters)
 
 The handover's first two items, and the second is the one that will matter longer.
 
@@ -2766,3 +2767,94 @@ README's table and its streams sentence, a reworded anchor, the gap-free sentenc
 Recipes package counts - each failing its own document's test alone - and two that fail several at
 once: a row moved in the partition fails the three documents and the partition's own pins together,
 and a broken number reader fails five.
+
+## 86. Stream 20's versioned download, because a tie-break needs a firmer row
+
+feat(recipes) - its hash is added by the next chapter
+
+The handover's next chapter: re-read "a firmer row does the job", the largest measure at twenty
+rows, with the four questions that have moved rows before. The one that moved rows here was the
+fourth - would this citation refuse rows we serve if it were applied everywhere - asked of the
+measure's own tie-break.
+
+A tie-break needs one side to be firmer. Of the twenty rows the measure held, four cite a row the
+reference documented: S17F9 and S17F13 against S2F23, S20F29 against S2F37 and S20F31 against
+S6F11. The other sixteen cite stream 15, which the reference illustrated end to end exactly as it
+illustrated streams 19 and 20. For those the measure is "a served row already does the job", which
+is sound wherever the two rows really do one job - and chapter 81 had already found the row where
+they do not. S20F11 sets a recipe version a host reads back at S15F4 and S15F36; S15F7 sets none.
+Chapter 81 kept it out on the tie-break, "one capability under three stream numbers", and that
+sentence is the routing-table measure chapter 74 retired, in other words: stream 15 already answers
+S9F5 for six of its twenty-seven pairs and nobody calls that a claim.
+
+So S20F9 and S20F11 are served, at both ends and in both stores - the first stream 20 routes in
+this repository, reversing a rule the layering diagram had stated since stream 15 went in and the
+handover listed as open. S20F9 came with its send. Chapter 81 had moved it to the unobservable
+addition because S20F10 does not echo the version, and that stopped being true once a send was
+served: the store binds the version a grant names to the send that must follow it. S20F13, the
+versioned upload request, stays there for the old reason - there is no later message to hold its
+version to. S19F7, the only other row in the reference that sets a version beside a body, cites
+S20F11 now, and there the tie-break does break: S20F11 names its namespace with the defined
+RCPSPEC where S19F7 uses the undefined RCPNS.
+
+RecipeCodec reads S20F9 as RCPSPEC, RCPID, RCPVER, LENGTH and S20F11 as RCPSPEC, RCPID, RCPVER,
+PPBODY, and refuses fewer than four items, because read generously stream 15's three would put a
+LENGTH or a recipe in the version's slot. RecipeEquipment dispatches on the stream before the
+function - S20F11 sends where S15F11 verifies and S19F11 deletes. IRecipeStore gains the two as
+default members that refuse, the arrangement every member after the first nine has, so a store
+written before them compiles and says no. Both stores carry the version on the grant; a send naming
+another is refused and the grant kept, as a wrong length is; the two downloads do not cross in
+either direction; and a stream 15 send clears a recipe's version, because a version describes the
+body it came with and the new body came without one. RecipeFileStore writes the record first and
+the versions file after, rolling its map back if that write fails, and writes nothing for a store
+that never sees a version. RecipeHost gains RequestDownloadAsync, SendAsync and DownloadAsync
+overloads that take a RecipeVersion.
+
+The partition: 227 declared, 47 refused. A firmer row does the job holds nineteen - four citing a
+documented row and fifteen a row no better documented than their own, both asserted - and the
+addition is unobservable holds two. Stream 20 is no longer refused whole, so two streams are, 17
+and 19. The host sample's absent-stream probe moved for the sixth time, from S20F1, which now comes
+back as S9F5, to S19F1; its comment had said the probe could not move for free again, and it did
+not - it moved because a chapter overturned an argument.
+
+Every sentence that stated a figure the chapter moved failed in SecsCatalogDocumentedFiguresTests,
+across CLAUDE.md, the root README and the Catalog README, which is what chapter 85 built it for.
+New sentences that state one got a site: stream 20's served and refused counts in three documents,
+the fifteen-of-nineteen figure, and "ten of stream 20's seventeen" in the Recipes README, whose
+stream 15 sentence now says "stream 15 pairs" because the package has twenty-three. Writing them
+found one more stale figure, CLAUDE.md's "stream 15 answers S9F5 for thirteen", which is six and is
+a site now. Docs: the layering diagram and a tenth re-read paragraph in CLAUDE.md; the Recipes row,
+Coverage and a roadmap row in the root README; the table, a third reading of the measure and
+stream 20's figure in the Catalog README; a section on the two rows, the store's rules and the
+interface counts in the Recipes README, and its API reference, whose HandledMessages row still said
+fourteen pairs where there were twenty-one. Every remark in the package that said a version had no
+host's door says which door it has.
+
+RecipeVersionedDownloadTests, nine tests: the version a host sets is what S15F3 and S15F35 report;
+a wrong version is refused and the grant stands; the two downloads do not cross; the grant checks
+what S15F5 checks; a stream 15 send clears the version; stream 15's three items under stream 20's
+numbers are refused and logged; a store written before these members refuses both; and the file
+store writes the version only on an accepted send, keeps it across a reopen and loses it to a
+stream 15 send on disk too. The hosting, routing and file-store tests count twenty-three routes,
+two of them stream 20's, and still assert no stream 19 route.
+
+Two warnings of chapter 84's own went with it: the whitespace tests carried a Timeout they did not
+need - they await no reply and no clock - which xUnit1069 flagged on six of them, and the refused-
+delete helper's restore lambda called File.SetUnixFileMode where CA1416 cannot see the Windows
+branch above it. The solution builds with no warnings.
+
+24 projects, 3359 tests, green on net10.0 with one skipped under root; Recipes and Catalog green on
+net8.0, net9.0 and net10.0, and Serialization and Gem on all three for the two warnings. Package
+smoke test green on all three - its consumer counts twenty-three recipe routes and drives the
+versioned grant and send through the packed store's interface. Both samples print OK, in-process
+and over TCP.
+
+Nineteen negative controls, all landing, each on the test written for it: a grant that takes any
+version, either direction of the two downloads crossing, and a stream 15 send that keeps the old
+version, in each store; the file store not writing the version down; the codec taking three items
+for either row; stream 20 dispatched to stream 15's handler; S20F9 dropped from the routing table;
+either default member answering Accepted; the host sending S20F11's body under S20F9's number; and
+five on the prose - a stale count in CLAUDE.md, the Catalog README twice, the root README and the
+Recipes README - each failing its own document's figures test alone. Two of the nineteen first ran
+against an anchor that had moved under a line break and reported "not applied" rather than passing,
+which is what the runner's match count is for.

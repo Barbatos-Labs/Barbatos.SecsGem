@@ -11,7 +11,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
-/// <summary>Adds recipe management - SECS-II stream 15 - to a connection built by <c>AddSecsGem</c>.</summary>
+/// <summary>
+/// Adds recipe management - SECS-II stream 15, and stream 20's versioned download - to a connection
+/// built by <c>AddSecsGem</c>.
+/// </summary>
 /// <remarks>
 /// <para>
 /// Either end, and as with streams 8 and 13 the two do not collide: the host declares no message
@@ -19,11 +22,13 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// not a thing E5 describes, and two connections in one process means two builders.
 /// </para>
 /// <para>
-/// Stream 15 shares no stream and function pair with any other package here. It sits beside
-/// <c>AddGemEquipment</c>, which answers stream 7 - and that is worth a word, because stream 7 is
-/// where this stream's recipe body comes from. A machine can serve both: stream 7's process
-/// programs and stream 15's namespaced recipes are the same <c>PPBODY</c> addressed two ways, the
-/// way E39's <c>OBJSPEC</c> and stream 18's <c>SSID</c> address GEM's variables two ways.
+/// Neither stream shares a stream and function pair with any other package here: stream 15 is
+/// this package's alone, and its two stream 20 rows are the only stream 20 routes in the
+/// repository. It sits beside <c>AddGemEquipment</c>, which answers stream 7 - and that is worth a
+/// word, because stream 7 is where this stream's recipe body comes from. A machine can serve both:
+/// stream 7's process programs and stream 15's namespaced recipes are the same <c>PPBODY</c>
+/// addressed two ways, the way E39's <c>OBJSPEC</c> and stream 18's <c>SSID</c> address GEM's
+/// variables two ways.
 /// </para>
 /// </remarks>
 public static class RecipeServiceCollectionExtensions
@@ -102,8 +107,8 @@ public static class RecipeServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="RecipeEquipment"/>, the store as a singleton, and a handler for every
-    /// pair in <see cref="RecipeEquipment.HandledMessages"/> - the thirteen primaries this package
-    /// implements.
+    /// pair in <see cref="RecipeEquipment.HandledMessages"/> - the twenty-one stream 15 primaries
+    /// this package implements and stream 20's two.
     /// </para>
     /// <para>
     /// The store is registered with <c>TryAdd</c>, so an <see cref="IRecipeStore"/> already in the
@@ -137,7 +142,8 @@ public static class RecipeServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="RecipeHost"/> and <strong>nothing else</strong>. Every message in
-    /// stream 15 is a primary the host sends or a reply to one, so there is no route to declare -
+    /// stream 15 is a primary the host sends or a reply to one, and so are stream 20's two, so
+    /// there is no route to declare -
     /// the third such registration in this repository, beside <c>AddControlProgramHost</c> and
     /// <c>AddDataSetHost</c>. <see cref="RecipeHost.HandledMessages"/> is empty for the same
     /// reason.
@@ -145,9 +151,8 @@ public static class RecipeServiceCollectionExtensions
     /// <para>
     /// A host that wants to be told when a machine's recipes change is wanting something stream 15
     /// does not have. <see cref="RecipeHost.ListNamespacesAsync"/> is how it finds out what is
-    /// there; the directory of one namespace - S15F3/F4 - is among the pairs this package does not
-    /// implement, because its reply needs three names the dictionary does not define and two of
-    /// the three have a twin in it whose format disagrees.
+    /// there, and <see cref="RecipeHost.RequestDirectoryAsync"/> what is in one namespace; asking
+    /// again is the only way to see a change.
     /// </para>
     /// </remarks>
     public static ISecsGemBuilder AddRecipeHost(this ISecsGemBuilder builder)

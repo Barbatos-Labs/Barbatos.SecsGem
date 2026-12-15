@@ -968,8 +968,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 21,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-one");
+            RecipeEquipment.HandledMessages.Count == 23,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-three");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -993,6 +993,16 @@ internal static class Program
         Assert(
             RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)35)),
             "the packed equipment does not declare S15F35, the current recipe");
+
+        // Stream 20's two, the versioned download - the only stream 20 routes in the repository,
+        // and the only ones in this package outside stream 15. Dispatched on the stream before the
+        // function, because S20F11 sends where S15F11 verifies.
+        foreach (byte function in (byte[])[9, 11])
+        {
+            Assert(
+                equipmentRouter.TryGetHandler(20, function, out _),
+                $"the router has no handler for S20F{function}, the versioned download");
+        }
 
         // And the type the version is carried in, which is public API: a recipe version is the
         // encoded item that arrived, because RCPVER is defined nowhere.
@@ -1055,6 +1065,32 @@ internal static class Program
         Assert(
             packedDirectory?.Count == 1 && packedDirectory[0].Version?.ToString() == "1.4.2",
             "the packed directory does not report the version the store holds");
+
+        // And the host's door, S20F9 then S20F11, through the members IRecipeStore gained for them
+        // - default members, so a packaging mistake that lost the overrides would answer Rejected
+        // here with every ProjectReference build green.
+        IRecipeStore asInterface = packedStore;
+        var nextBody = new byte[] { 0x53, 0x54, 0x45, 0x50, 0x32 };
+        var nextVersion = RecipeVersion.FromText("2.0.0");
+
+        Assert(
+            await asInterface
+                .RequestDownloadAsync(
+                    new RecipeDownloadRequest { Namespace = "PROD", Id = "ETCH-7", Length = (uint)nextBody.Length },
+                    nextVersion,
+                    CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
+            "the packed store refused a versioned grant");
+
+        Assert(
+            await asInterface
+                .SaveAsync("PROD", "ETCH-7", nextVersion, nextBody, CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
+            "the packed store refused the versioned send its grant named");
+
+        Assert(
+            packedStore.Version("PROD", "ETCH-7")?.ToString() == "2.0.0",
+            "the packed store did not keep the version a versioned send carried");
 
         // And the two flags, which went in on the reference's own vocabulary rather than on a
         // slot: a packaging mistake that dropped either would leave two served rows unanswerable

@@ -2819,10 +2819,9 @@ internal static class Program
                 ok &= unsetSpace is null;
             }
 
-            // The version, read off BOTH rows that report it - which is what makes the store's
-            // own door worth having: until it existed, every RCPVER this library sent was a
-            // zero-length item, because the only two rows in the reference that set one belong to
-            // the other two Recipe Management streams.
+            // The version, read off BOTH rows that report it. The machine set this one through the
+            // store's own door: until that existed, every RCPVER this library sent was a
+            // zero-length item, because no row of stream 15 sets one.
             var versioned = (await recipes.Host.RequestDirectoryAsync("PROD", cancellationToken))
                 .FirstOrDefault(entry => entry.Id == "ETCH-7");
 
@@ -2836,6 +2835,39 @@ internal static class Program
 
             ok &= versioned?.Version?.ToString() == "1.4.2";
             ok &= current?.Version?.ToString() == "1.4.2";
+
+            // And a host setting one: S20F9 and S20F11, stream 20's download with a version beside
+            // the body - one of only two rows in the reference that put a version beside a body,
+            // and served because stream 15's download, which it was refused against, carries none.
+            // The grant names the version and the send has to carry the same one, so the 9.9.9
+            // below is refused and the grant stands for the 2.0.0 after it.
+            var update = Encoding.ASCII.GetBytes("STEP 1: pump down\nSTEP 2: etch 65s\n");
+            var nextVersion = RecipeVersion.FromText("2.0.0");
+
+            var versionGrant = await recipes.Host.RequestDownloadAsync(
+                new RecipeDownloadRequest { Namespace = "DEV", Id = "ETCH-8", Length = (uint)update.Length },
+                nextVersion,
+                cancellationToken);
+
+            var wrongVersion = await recipes.Host.SendAsync(
+                "DEV",
+                "ETCH-8",
+                RecipeVersion.FromText("9.9.9"),
+                update,
+                cancellationToken);
+
+            var rightVersion = await recipes.Host.SendAsync("DEV", "ETCH-8", nextVersion, update, cancellationToken);
+            var nowListed = (await recipes.Host.RequestDirectoryAsync("DEV", cancellationToken))
+                .FirstOrDefault(entry => entry.Id == "ETCH-8");
+
+            Console.WriteLine(
+                $"   S20F9  -> RMACK={versionGrant} for DEV/ETCH-8 as 2.0.0, then S20F11 -> RMACK={wrongVersion} as 9.9.9"
+                + $" and RMACK={rightVersion} as 2.0.0, so S15F3 lists it as {nowListed?.Version?.ToString() ?? "nothing"}");
+
+            ok &= versionGrant == RecipeAcknowledgement.Accepted
+                && wrongVersion == RecipeAcknowledgement.Rejected
+                && rightVersion == RecipeAcknowledgement.Accepted;
+            ok &= nowListed?.Version?.ToString() == "2.0.0";
 
             // The two flags, which went in on the reference's own vocabulary: every one of the
             // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL
@@ -3999,25 +4031,22 @@ internal static class Program
         // part of that. A host that needs a message outside the set still has the link: the helper
         // is a layer over it, not a wall in front of it.
         //
-        // Stream 20, which is the fifth stream this probe has used, and it moved for the reason the
-        // last note predicted: stream 7 until the equipment answered stream 7, stream 3 until the
-        // material package answered that, stream 18 until Barbatos.SecsGem.Subsystems shipped, and
-        // stream 21 until Barbatos.SecsGem.ItemTransfer did - at which point this stopped printing
-        // an S9F3 and the sample hung waiting for one.
+        // Stream 19, which is the sixth stream this probe has used, and it moved for the reason
+        // every earlier note predicted: stream 7 until the equipment answered stream 7, stream 3
+        // until the material package answered that, stream 18 until Barbatos.SecsGem.Subsystems
+        // shipped, stream 21 until Barbatos.SecsGem.ItemTransfer did, and stream 20 until
+        // Barbatos.SecsGem.Recipes served its versioned download - at which point S20F1 came back
+        // as an S9F5, unknown function in a known stream, rather than the S9F3 this is for.
         //
-        // That last note also miscounted the set twice, so here it is measured rather than
-        // remembered. The streams nothing in this repository implements are 15, 17, 19 and 20 -
-        // four, not the five it claimed, which listed stream 8 the chapter before it was
-        // implemented and omitted stream 17 altogether.
-        //
-        // And this is the last time the probe can move for free, because **all four of those
-        // streams have been refused for cause** rather than left for later: stream 17 for failing
-        // both provenance checks, and 15, 19 and 20 because the reference documented none of the
-        // 108 rows it gives them and streams 15 and 19 share a name and all twenty function
-        // numbers while meaning different transactions. A chapter that implements one of the four
-        // will have overturned an argument, not just got round to it. Posted with W=0, because an
-        // S9 is what comes back instead of a secondary.
-        using (var absent = new SecsMessage(20, 1, replyExpected: false) { Item = SecsItem.U4(1u) })
+        // The note before this one said the probe could not move for free again, because every
+        // stream left had been refused for cause - and it was right: stream 20 moved because a
+        // chapter overturned an argument, that its download send lost a tie-break to a stream 15
+        // row no better documented than itself and doing less. The streams nothing in this
+        // repository implements are now 17 and 19, measured rather than remembered: stream 17's
+        // control-job rows describe a transaction E94 does not have, and every row of stream 19
+        // is either a row served under another number or refused for a field of its own. Posted
+        // with W=0, because an S9 is what comes back instead of a secondary.
+        using (var absent = new SecsMessage(19, 1, replyExpected: false) { Item = SecsItem.U4(1u) })
         {
             await link.PostAsync(absent, cancellationToken);
         }

@@ -38,9 +38,10 @@ namespace Barbatos.SecsGem.Recipes;
 /// host chose is ever part of a path - so there is nothing to escape, no reserved device name to
 /// collide with, and two identifiers that differ only in case stay two recipes on a file system
 /// that would have made them one. And because the file name says nothing about which recipe it
-/// holds, <see cref="RenameAsync"/> and an overwriting <see cref="SaveAsync"/> are each a single
-/// atomic rewrite of one file: <strong>a recipe never has two records</strong>, so no interruption
-/// can leave a duplicate for the next start to choose between.
+/// holds, <see cref="RenameAsync"/> and an overwriting
+/// <see cref="SaveAsync(string, string, ReadOnlyMemory{byte}, CancellationToken)"/> are each a
+/// single atomic rewrite of one file: <strong>a recipe never has two records</strong>, so no
+/// interruption can leave a duplicate for the next start to choose between.
 /// </para>
 /// <para>
 /// <strong>The index is in memory and the files are the durable copy</strong>, so listing, locking
@@ -128,7 +129,7 @@ public sealed class RecipeFileStore : IRecipeStore
     // the one record, so they travel together: S15F4 reports a length, and reading every file to
     // find one would undo the reason this store holds no bodies in the first place.
     private readonly ConcurrentDictionary<(string Namespace, string Id), (long Sequence, uint Length)> _recipes = new();
-    private readonly ConcurrentDictionary<(string Namespace, string Id), uint> _granted = new();
+    private readonly ConcurrentDictionary<(string Namespace, string Id), Grant> _granted = new();
     private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeLockToken> _locks = new();
 
     // Encoded, not as a SecsItem, for the reason ItemFileStore keeps stream 21's attributes that
@@ -139,8 +140,8 @@ public sealed class RecipeFileStore : IRecipeStore
     // The owner a host set at S15F49, encoded, for the reason the attributes are encoded.
     private readonly ConcurrentDictionary<(string Namespace, string Id), byte[]> _owners = new();
 
-    // And the version an application set - RCPVER, which S15F4 and S15F36 carry and no row in the
-    // reference sets. Encoded too, so what comes back is the item that was given.
+    // And the version - RCPVER, which S15F4 and S15F36 carry, set by a host's S20F11 or by the
+    // application's own door. Encoded too, so what comes back is the item that was given.
     private readonly ConcurrentDictionary<(string Namespace, string Id), byte[]> _versions = new();
 
     // The auto-select flag a host set at S15F41 - the recipes it is ON for and no others.
@@ -543,8 +544,30 @@ public sealed class RecipeFileStore : IRecipeStore
     /// Nothing is written: a grant is the one thing here deliberately less durable than it could be,
     /// because an S15F5 answered and an S15F7 that never came is a transaction a restart ends.
     /// </remarks>
-    public async ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
+    public ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
         RecipeDownloadRequest request,
+        CancellationToken cancellationToken)
+        => GrantAsync(request, null, cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Nothing is written, for the stream 15 grant's reason, and the version is bound to the grant
+    /// the way <see cref="RecipeInMemoryStore"/> binds it: only a send naming the same version is
+    /// taken under it.
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
+        RecipeDownloadRequest request,
+        RecipeVersion version,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+
+        return GrantAsync(request, version, cancellationToken);
+    }
+
+    private async ValueTask<RecipeAcknowledgement> GrantAsync(
+        RecipeDownloadRequest request,
+        RecipeVersion? version,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -560,7 +583,7 @@ public sealed class RecipeFileStore : IRecipeStore
                 return RecipeAcknowledgement.Rejected;
             }
 
-            _granted[(request.Namespace, request.Id)] = request.Length;
+            _granted[(request.Namespace, request.Id)] = new Grant(request.Length, version);
 
             return RecipeAcknowledgement.Accepted;
         }
@@ -578,9 +601,43 @@ public sealed class RecipeFileStore : IRecipeStore
     /// adopts - the right way round, because the host was not told it arrived and will send it
     /// again, onto the same sequence.
     /// </remarks>
-    public async ValueTask<RecipeAcknowledgement> SaveAsync(
+    public ValueTask<RecipeAcknowledgement> SaveAsync(
         string recipeNamespace,
         string recipeId,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
+        => TakeAsync(recipeNamespace, recipeId, null, body, cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// The in-memory store's refusals, and then two writes: the record, then the versions file. The
+    /// record goes first for the stream 15 send's reason - an interruption between the two leaves a
+    /// recipe the next open adopts, under the version it had before, and the host that was told
+    /// nothing sends it again. A versions file that fails to write puts the previous version back
+    /// in memory as well, so what this store answers and what the next open reads stay one thing.
+    /// </para>
+    /// <para>
+    /// A stream 15 send of a recipe that had a version writes the versions file too, without it:
+    /// a version describes the body it came with.
+    /// </para>
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> SaveAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+
+        return TakeAsync(recipeNamespace, recipeId, version, body, cancellationToken);
+    }
+
+    private async ValueTask<RecipeAcknowledgement> TakeAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion? version,
         ReadOnlyMemory<byte> body,
         CancellationToken cancellationToken)
     {
@@ -591,7 +648,8 @@ public sealed class RecipeFileStore : IRecipeStore
 
         try
         {
-            if (!_granted.TryGetValue((recipeNamespace, recipeId), out var declared))
+            if (!_granted.TryGetValue((recipeNamespace, recipeId), out var grant)
+                || !(grant.Version is null ? version is null : grant.Version.Matches(version)))
             {
                 return RecipeAcknowledgement.Rejected;
             }
@@ -606,7 +664,7 @@ public sealed class RecipeFileStore : IRecipeStore
                 return RecipeAcknowledgement.Rejected;
             }
 
-            if (_locks.ContainsKey((recipeNamespace, recipeId)) || declared != body.Length)
+            if (_locks.ContainsKey((recipeNamespace, recipeId)) || grant.Length != body.Length)
             {
                 return RecipeAcknowledgement.Rejected;
             }
@@ -623,6 +681,31 @@ public sealed class RecipeFileStore : IRecipeStore
             _recipes[(recipeNamespace, recipeId)] = (sequence, (uint)body.Length);
             _granted.TryRemove((recipeNamespace, recipeId), out _);
 
+            var previous = _versions.TryGetValue((recipeNamespace, recipeId), out var heldVersion) ? heldVersion : null;
+
+            // Written only when it changes, so a stream 15 store that never sees a version never
+            // writes the file - which is what it did before stream 20's send was served.
+            if (version is not null || previous is not null)
+            {
+                if (version is null)
+                {
+                    _versions.TryRemove((recipeNamespace, recipeId), out _);
+                }
+                else
+                {
+                    _versions[(recipeNamespace, recipeId)] = version.Encoded.ToArray();
+                }
+
+                try
+                {
+                    await WriteVersionsAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception) when (RollbackVersion(recipeNamespace, recipeId, previous))
+                {
+                    throw;
+                }
+            }
+
             return RecipeAcknowledgement.Accepted;
         }
         finally
@@ -630,6 +713,9 @@ public sealed class RecipeFileStore : IRecipeStore
             _gate.Release();
         }
     }
+
+    // A download granted and not yet sent, as RecipeInMemoryStore keeps one.
+    private readonly record struct Grant(uint Length, RecipeVersion? Version);
 
     /// <inheritdoc />
     public async ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
@@ -1232,7 +1318,7 @@ public sealed class RecipeFileStore : IRecipeStore
         return _owners.TryGetValue((recipeNamespace, recipeId), out var owner) ? SecsItem.Decode(owner) : null;
     }
 
-    /// <summary>Sets a recipe's version - the only door there is, and a durable one.</summary>
+    /// <summary>Sets a recipe's version - the application's door beside S20F11's, and a durable one.</summary>
     /// <param name="recipeNamespace">Which namespace.</param>
     /// <param name="recipeId">Which recipe.</param>
     /// <param name="version">The version - <c>RCPVER</c>.</param>
@@ -1242,9 +1328,11 @@ public sealed class RecipeFileStore : IRecipeStore
     /// <exception cref="IOException">The write failed.</exception>
     /// <remarks>
     /// <para>
-    /// S15F4 and S15F36 both carry <c>RCPVER</c> and no row in the reference sets one, so this is
-    /// the half of the capability the standard leaves to the machine - <c>ItemStore.Add</c>'s
-    /// position in stream 21.
+    /// S15F4 and S15F36 both carry <c>RCPVER</c> and no row of stream 15 sets one, so this is the
+    /// half of the capability the standard leaves to the machine - <c>ItemStore.Add</c>'s position
+    /// in stream 21. A host sets one with S20F11, through
+    /// <see cref="SaveAsync(string, string, RecipeVersion, ReadOnlyMemory{byte}, CancellationToken)"/>,
+    /// and both doors write the same file.
     /// </para>
     /// <para>
     /// <strong>Written to the disk, unlike a namespace attribute</strong>, because a version tracks

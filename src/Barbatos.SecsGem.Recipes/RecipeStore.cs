@@ -122,6 +122,63 @@ public interface IRecipeStore
         ReadOnlyMemory<byte> body,
         CancellationToken cancellationToken);
 
+    /// <summary>Decides whether a recipe may be sent with a version - S20F9.</summary>
+    /// <param name="request">Which namespace, what it will be called, and how large the host says it is.</param>
+    /// <param name="version">The version the host says it is sending - <c>RCPVER</c>, as the item that arrived.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the host may send it. <strong>The default refuses.</strong></returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Stream 20's grant, and the first member here that answers a row outside stream
+    /// 15.</strong> S20F9 is S15F5 with a version named, and it is served because its send is:
+    /// S20F11 is one of the two rows in the whole reference that set a recipe version beside a
+    /// body, and nothing in stream 15 sets one. See the package README on why that row and not
+    /// S19F7, the other one.
+    /// </para>
+    /// <para>
+    /// A store that keeps versions should <strong>bind the version to the grant</strong> - refuse
+    /// a send under this grant that names another version, and refuse a stream 15 send under it at
+    /// all - which is what both shipped stores do, by the rule that already checks the namespace
+    /// at the grant and at the send. The default refuses so that a store written before this
+    /// existed says no here, cheaply, rather than granting a download it would then refuse at
+    /// <see cref="SaveAsync(string, string, RecipeVersion, ReadOnlyMemory{byte}, CancellationToken)"/>
+    /// after the whole recipe has crossed the wire.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
+        RecipeDownloadRequest request,
+        RecipeVersion version,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+
+    /// <summary>Takes a recipe the host sent with a version - S20F11.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">What it is called.</param>
+    /// <param name="version">The version - <c>RCPVER</c>, as the item that arrived. Already copied out of the message.</param>
+    /// <param name="body">The recipe, already copied out of the arriving message.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was stored. <strong>The default refuses.</strong></returns>
+    /// <remarks>
+    /// <para>
+    /// What this adds over <see cref="SaveAsync(string, string, ReadOnlyMemory{byte}, CancellationToken)"/>
+    /// is the one thing a host can read back: the version S15F4 reports for every recipe and S15F36
+    /// for the selected one. Until this row was served every <c>RCPVER</c> in those replies came
+    /// from the application's own door, because no row in stream 15 sets one.
+    /// </para>
+    /// <para>
+    /// <strong>And the stream 15 send should clear it.</strong> A version describes a body, so a
+    /// recipe sent again without one has no version any more - otherwise S15F4 would report a
+    /// version for bytes that are not that version, and a host has no row to ask which.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeAcknowledgement> SaveAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+
     /// <summary>Hands a recipe back - S15F9, answered by S15F10.</summary>
     /// <param name="recipeNamespace">Which namespace.</param>
     /// <param name="recipeId">Which recipe.</param>
@@ -549,7 +606,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
 {
     private readonly ConcurrentDictionary<string, bool> _namespaces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Namespace, string Id), ReadOnlyMemory<byte>> _recipes = new();
-    private readonly ConcurrentDictionary<(string Namespace, string Id), uint> _granted = new();
+    private readonly ConcurrentDictionary<(string Namespace, string Id), Grant> _granted = new();
     private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeLockToken> _locks = new();
 
     // Keyed by the attribute's name as well as the recipe's, because S15F27 asks for one attribute
@@ -565,11 +622,11 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     // why.
     private readonly ConcurrentDictionary<(string Namespace, string Id), SecsItem> _owners = new();
 
-    // The version of a recipe - RCPVER, which S15F4 and S15F36 both carry and which NO ROW IN THE
-    // REFERENCE SETS. The two rows that do are S20F11 and S19F7, each refused because stream 15's
-    // download does the job - and stream 15's download carries no version, so it does not. What
-    // reaches a store is therefore the application's, which is stream 21's position for an item
-    // attribute and stream 8's for a named control program.
+    // The version of a recipe - RCPVER, which S15F4 and S15F36 both carry and which no row in
+    // stream 15 sets. Two rows in the whole reference do, S20F11 and S19F7, and the first is served
+    // here: so a version reaches this store from a host's download, or from the application's own
+    // door, which is stream 21's position for an item attribute and stream 8's for a named control
+    // program. A stream 15 download clears it, because a version describes the body it came with.
     private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeVersion> _versions = new();
 
     // The auto-select flag a host set at S15F41. Only the recipes whose flag is ON are in here,
@@ -805,6 +862,30 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     public ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
         RecipeDownloadRequest request,
         CancellationToken cancellationToken)
+        => GrantAsync(request, null, cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The grant names the version, and only a send naming the same one is taken under it - the
+    /// namespace's rule of being checked at both ends, applied to the one thing S20F9 adds. A
+    /// stream 15 send under this grant is refused too, and a stream 20 send under a stream 15
+    /// grant: the two downloads are kept from crossing, because a host that mixed them would set a
+    /// version it never named or name one it never set.
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> RequestDownloadAsync(
+        RecipeDownloadRequest request,
+        RecipeVersion version,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+
+        return GrantAsync(request, version, cancellationToken);
+    }
+
+    private ValueTask<RecipeAcknowledgement> GrantAsync(
+        RecipeDownloadRequest request,
+        RecipeVersion? version,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -827,7 +908,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
         }
 
-        _granted[(request.Namespace, request.Id)] = request.Length;
+        _granted[(request.Namespace, request.Id)] = new Grant(request.Length, version);
 
         return ValueTask.FromResult(RecipeAcknowledgement.Accepted);
     }
@@ -838,14 +919,43 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         string recipeId,
         ReadOnlyMemory<byte> body,
         CancellationToken cancellationToken)
+        => TakeAsync(recipeNamespace, recipeId, null, body, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<RecipeAcknowledgement> SaveAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+
+        return TakeAsync(recipeNamespace, recipeId, version, body, cancellationToken);
+    }
+
+    private ValueTask<RecipeAcknowledgement> TakeAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion? version,
+        ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(recipeNamespace);
         ArgumentNullException.ThrowIfNull(recipeId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!_granted.TryGetValue((recipeNamespace, recipeId), out var declared))
+        if (!_granted.TryGetValue((recipeNamespace, recipeId), out var grant))
         {
             // Nothing was granted for this recipe, so nothing was offered.
+            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+        }
+
+        // The version the grant named, and none where it named none. Refused with the grant kept,
+        // like a length that disagrees: the host sent the wrong thing under a grant that still
+        // stands, and can send the right one.
+        if (!Granted(grant.Version, version))
+        {
             return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
         }
 
@@ -873,7 +983,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         // do: PPBODY is a B and therefore has a byte count, where DSDATA and ITEMDATA have no
         // format to measure. Barbatos.SecsGem.ControlPrograms makes the same check for the same
         // reason.
-        if (declared != body.Length)
+        if (grant.Length != body.Length)
         {
             return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
         }
@@ -881,8 +991,28 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         _granted.TryRemove((recipeNamespace, recipeId), out _);
         _recipes[(recipeNamespace, recipeId)] = body;
 
+        // The version travels with the body or not at all: a stream 15 send leaves the recipe with
+        // none, because whatever version it had described the bytes this one replaced.
+        if (version is null)
+        {
+            _versions.TryRemove((recipeNamespace, recipeId), out _);
+        }
+        else
+        {
+            _versions[(recipeNamespace, recipeId)] = version;
+        }
+
         return ValueTask.FromResult(RecipeAcknowledgement.Accepted);
     }
+
+    // Whether a send's version is the one its grant named. Both absent is a stream 15 download
+    // end to end; both present and the same bytes is a stream 20 one.
+    private static bool Granted(RecipeVersion? granted, RecipeVersion? sent)
+        => granted is null ? sent is null : granted.Matches(sent);
+
+    // A download granted and not yet sent: the length S15F5 or S20F9 declared, and the version
+    // S20F9 named.
+    private readonly record struct Grant(uint Length, RecipeVersion? Version);
 
     /// <inheritdoc />
     public ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
@@ -1328,7 +1458,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         return _owners.TryGetValue((recipeNamespace, recipeId), out var owner) ? owner : null;
     }
 
-    /// <summary>Sets a recipe's version - the only door there is.</summary>
+    /// <summary>Sets a recipe's version - the application's door, beside S20F11's.</summary>
     /// <param name="recipeNamespace">Which namespace.</param>
     /// <param name="recipeId">Which recipe.</param>
     /// <param name="version">The version - <c>RCPVER</c>, as the item it should go on the wire as.</param>
@@ -1337,18 +1467,20 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     /// <remarks>
     /// <para>
     /// <strong>Not a convenience, and that took a chapter to see.</strong> S15F4 and S15F36 both
-    /// carry <c>RCPVER</c> and <strong>no row in the reference sets one</strong> - so until this
+    /// carry <c>RCPVER</c> and <strong>no row of stream 15 sets one</strong> - so until this
     /// method existed, every directory and every current-recipe reply this package sent carried a
     /// zero-length version, whatever the store held. That is <c>ItemStore.Add</c>'s position in
     /// stream 21 and <c>ControlProgramStore.Add</c>'s in stream 8: the half of a capability the
     /// standard leaves to the machine.
     /// </para>
     /// <para>
-    /// The two rows that <em>do</em> set a version are S20F11 and S19F7, and both were refused
-    /// because stream 15's download does the job. Stream 15's download carries no version, so it
-    /// does not do their job - which is what reading the firmer-row measure one row at a time
-    /// found. What is still true is the tie-break those rows lose on: one capability under three
-    /// stream numbers, and this package serves stream 15's.
+    /// The two rows in the reference that <em>do</em> set a version are S20F11 and S19F7, and both
+    /// were refused because stream 15's download was said to do the job - where it carries no
+    /// version. The tie-break they were said to lose on needed a firmer row, and S15F7 is
+    /// illustrated exactly as S20F11 is, so S20F11 is served now, with its grant S20F9: that is the
+    /// host's door, and a version it sends replaces one set here. This one stays for what an
+    /// application knows that no host sent - a recipe seeded at start-up, or one whose version came
+    /// from somewhere other than the wire.
     /// </para>
     /// <para>
     /// A version is <strong>carried untouched</strong>, so this takes a

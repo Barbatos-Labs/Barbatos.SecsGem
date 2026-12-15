@@ -31,17 +31,19 @@ Core  <-  Hsms  <-  Gem
                                stream 18 row is representative. SSID and SSSTATE are defined
                                nowhere; SubsystemId carries both readings of the first, and the
                                second is written as text and says so.)
-            ^----  Recipes    (E5 stream 15, and nothing else - NOT stream 19, which is also called
-                               "Recipe Management", uses all twenty of the same function numbers
-                               and means different transactions: S15F11 verifies where S19F11
-                               deletes, and S20F11 sends. Nothing here declares a stream 19 OR a
-                               stream 20 route and a test says so - stream 20 being the sharper
-                               half, because two of its rows COULD be routed here: S20F17 and
-                               S20F33 have every item defined and are item for item the S15F13 and
-                               S15F15 this package already serves. Two stream numbers, one
-                               capability, serve one or the other - and declaring two rows of
-                               seventeen would answer S9F5 for the other fifteen functions where
-                               leaving the stream alone answers S9F3.
+            ^----  Recipes    (E5 stream 15, and two rows of stream 20 - NOT stream 19, which is
+                               also called "Recipe Management", uses all twenty of the same
+                               function numbers and means different transactions: S15F11 verifies
+                               where S19F11 deletes, and S20F11 sends. Nothing here declares a
+                               stream 19 route and a test says so. Stream 20's two are its
+                               VERSIONED download, S20F9 and S20F11: S20F11 is one of the only two
+                               rows anywhere that set a recipe version beside a body, so stream
+                               15's download does less rather than the same, and the tie-break
+                               that refused it needed a FIRMER row where both are illustrated. The
+                               grant binds the version and the send must carry the same one.
+                               S20F17 and S20F33 stay out the other way: every item defined, item
+                               for item the S15F13 and S15F15 this package already serves - two
+                               stream numbers, one capability, serve one or the other.
                                Twenty-one of twenty-seven pairs. Nine have a primary and a reply made
                                entirely of defined items - which is what overturned chapter 42's
                                sweep of this stream into stream 19's refusal, since stream 19 has
@@ -74,7 +76,9 @@ Core  <-  Hsms  <-  Gem
                                through their own door - stream 21's position for an item
                                attribute, and durable in the file store because a version tracks
                                a body a host sent where a namespace attribute is configuration a
-                               start-up puts back. TWO more came in when "the field the row turns
+                               start-up puts back - and through S20F11 itself since it was
+                               served, where a stream 15 send clears it: a version describes a
+                               body, and the new one came without one. TWO more came in when "the field the row turns
                                on" was read for whether the row turns on the field at all: the
                                EXISTENCE question and the AUTO-SELECT flag, whose RCPEXIST and
                                AUTOSEL read as BOOLEANs off the fifteen the reference defines -
@@ -475,13 +479,13 @@ the dictionary overturned it, and two more refusals have been reopened since.
 
 **The seventh chapter went at the largest measure left and found it had never been checked against
 an item** - which is the retired stream measure's fault happening again one measure along. "A
-firmer row does the job" held twenty-two and holds twenty, and of the twenty-two exactly THREE were
+firmer row does the job" held twenty-two and holds nineteen, and of the twenty-two exactly THREE were
 item for item the row they cite, three more differing only by a name the dictionary spells twice.
 So the measure means the CAPABILITY and not the body, and each row's additions have to be read on
 their own: one a host cannot read leaves it standing, one a host CAN read means the cited row does
 *less*. Two rows went that way, to the unobservable addition. **So before refusing a row as a
 duplicate, diff the two bodies** - the measure that sounds the most mechanical here was the one
-nobody had measured. It is still the largest, at twenty.
+nobody had measured. It is still the largest, at nineteen.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -546,6 +550,21 @@ rows, and that model is GEM's here. S7F29 and S7F39 carry no `CEID` at all, just
 why a plain notify is served as its own row and an event report is not. So ask what a citation
 would refuse if it were applied everywhere.
 
+**The tenth chapter re-read the firmer-row measure a second time and asked whether its tie-break
+could break anything.** A tie-break needs one side to be FIRMER, and of the twenty rows it held only
+four cite a row the reference documented - S2F23 twice, S2F37, S6F11. The other sixteen cite stream
+15, illustrated end to end exactly as streams 19 and 20 are, so for them the measure is "a served
+row already does the job": sound wherever the two rows really do one job, and S20F11 is the row
+where they do not. It SETS a version a host reads back at S15F4 and S15F36; S15F7 sets none; and
+the one argument left against it was "one capability under three stream numbers", which is the
+retired routing-table measure in other words. So S20F9 and S20F11 are served - **the first stream 20
+routes in this repository**, reversing a rule the layering diagram had stated since stream 15 went in
+- with the grant binding the version and the send required to carry the same one. S19F7, the only
+other row that sets a version, cites S20F11 now, and there the tie-break does break: the defined
+`RCPSPEC` against the undefined `RCPNS`. **So when a refusal cites a firmer row, check that it is
+firmer**; where it is not, the refusal holds only if the served row does everything the refused
+one does.
+
 **The pair of measures that has actually decided it is gaps and own anchors.** Measured across all
 twenty streams they never disagree: seven streams have no gaps of either kind, six have no
 vocabulary of their own, and **no stream is both rootless and whole**. Every stream refused here is
@@ -564,14 +583,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 225 of the reference's 274
-primaries are declared and the other **forty-nine are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 227 of the reference's 274
+primaries are declared and the other **forty-seven are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
 row turns on (10), producer and reader (9), a name with no second instance (2), a firmer row does
-the job (20), the addition is unobservable (3), the standard is contradicted (4), the addressing is
+the job (19), the addition is unobservable (2), the standard is contradicted (4), the addressing is
 missing (1). Eleven streams hold them and the other
-nine are served whole. **Five of the forty-nine are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+nine are served whole. **Five of the forty-seven are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -587,8 +606,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Nine chapters have
-re-read a measure and all nine moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Ten chapters have
+re-read a measure and all ten moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -688,15 +707,18 @@ stream 20's three rival-spelled gaps only `RCPSTATE` still stands, and for the o
 twin `RCPSTAT` is a `U1[1]` with **no code table**, so the two readings differ and one is a number
 with no meanings.
 
-**What keeps stream 20 out is therefore one argument and not a mix.** S20F15 is the only one of the
+**What keeps those three out is therefore one argument and not a mix.** S20F15 is the only one of the
 three that is not a duplicate - a rename *and* a move, where stream 15's rename cannot leave its
 namespace and its copy leaves the original behind - so a host does it as a copy and a delete. What
 the single transaction adds is **atomicity**, and `RMACK` has one refusal code: a host told Rejected
 cannot learn whether the source survived. **The advantage is unobservable on the wire**, which is
-`ACKC7`'s missing mismatch code in another stream. So the verdict rests on the routing table alone -
-three of seventeen primaries - and the gap count decides nothing either way: eighteen of stream 20's
-thirty-four rows carry an undefined name against twenty-two of stream 15's fifty-four, so the stream
-this repository serves has *more* gapped rows than the one it refuses.
+`ACKC7`'s missing mismatch code in another stream. And the gap count decides nothing either way:
+eighteen of stream 20's thirty-four rows carry an undefined name against twenty-two of stream 15's
+fifty-four, so the stream this repository serves has *more* gapped rows than the one it refuses.
+**Which is how two of stream 20's rows came to be served without being among its readable three**:
+S20F9 and S20F11 both carry the undefined `RCPVER`, and a version is readable - it is carried
+untouched at S15F36 - so a gap that a served row already reads is no reason at all. Readable and
+served were never the same list.
 
 **When every row of a stream carries the same items, the item measures go quiet and the row's name
 is the evidence.** Stream 7 is where that happens: nine of its rows carry `PPID, PPBODY` and six are
@@ -755,8 +777,8 @@ that too: S7F33 was left out for exactly that reason, and the paragraph saying s
 twenty-four of the fifty-nine refusals** - every primary of streams 17 and 20 - on the ground that
 declaring any one of them answers S9F5 for the rest and invites a host to keep asking. Reading those
 twenty-four one at a time dissolved it, and two things killed it. It was true of every partially
-served stream here: stream 15 answers S9F5 for thirteen of its twenty-seven pairs and nobody calls
-that a claim. And it could not be stated without a ratio - one row of a stream served almost
+served stream here: stream 15 answered S9F5 for thirteen of its twenty-seven pairs then, answers it
+for six now, and nobody calls that a claim. And it could not be stated without a ratio - one row of a stream served almost
 entirely against one pair of seven - where **a refusal states a name**. Every one of the twenty-four
 has a name now: five of stream 17's were filed on `CJID` and have since moved again, because that
 name had a definition to be read against too; eight have their job done already by a

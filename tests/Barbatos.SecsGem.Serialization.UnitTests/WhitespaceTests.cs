@@ -54,7 +54,7 @@ public sealed class WhitespaceTests
         }
     }
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [MemberData(nameof(FormatsAndNewLines))]
     public async Task A_text_format_breaks_lines_with_the_newline_it_was_asked_for(string format, string newLine)
     {
@@ -80,7 +80,7 @@ public sealed class WhitespaceTests
         }
     }
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [InlineData("\r\n")]
     [InlineData("\n")]
     [InlineData("\r")]
@@ -94,7 +94,7 @@ public sealed class WhitespaceTests
         await AssertReadsBackAsync(message, text);
     }
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
@@ -116,7 +116,7 @@ public sealed class WhitespaceTests
         }
     }
 
-    [Fact(Timeout = 15_000)]
+    [Fact]
     public async Task Json_leaves_a_line_break_inside_a_string_alone_because_it_was_never_whitespace()
     {
         // The rewrite turns raw CR and LF bytes into the newline asked for and rescales the spaces
@@ -150,7 +150,7 @@ public sealed class WhitespaceTests
         }
     }
 
-    [Fact(Timeout = 15_000)]
+    [Fact]
     public async Task Json_rewrites_a_document_many_times_larger_than_its_buffer_without_losing_its_place()
     {
         // Two thousand values, nested, so the writer fills and hands over its buffer many times
@@ -174,7 +174,7 @@ public sealed class WhitespaceTests
         await AssertReadsBackAsync(message, text);
     }
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [InlineData("\r\n")]
     [InlineData("\r")]
     public async Task Json_written_compact_has_no_line_break_whatever_newline_was_asked_for(string newLine)

@@ -263,6 +263,90 @@ internal static class RecipeCodec
         return TryReadRecipeBody(body.Items[2], out recipe);
     }
 
+    // ------------------------------------------------------------------ stream 20's download
+
+    /// <summary>S20F9 - <c>L,4 { RCPSPEC, RCPID, RCPVER, LENGTH }</c>.</summary>
+    /// <remarks>S15F5's body with the version third, where stream 20 puts it.</remarks>
+    internal static SecsItem VersionedDownloadRequestBody(RecipeDownloadRequest request, RecipeVersion version)
+        => SecsItem.L(
+            SecsItem.A(request.Namespace).Named("RCPSPEC"),
+            SecsItem.A(request.Id).Named("RCPID"),
+            (version.Decode() ?? SecsItem.L()).Named("RCPVER"),
+            SecsItem.U4(request.Length).Named("LENGTH"));
+
+    /// <summary>Reads S20F9.</summary>
+    /// <remarks>
+    /// <strong>Four items or nothing</strong>, where S15F5's reader takes a body short of its
+    /// length. A body of three is S15F5's shape, and reading its <c>LENGTH</c> as a version would
+    /// grant a download of nought bytes for a version nobody named - so the generosity the stream
+    /// 15 reader can afford is exactly the one this one cannot.
+    /// </remarks>
+    internal static bool TryReadVersionedDownloadRequest(
+        SecsItem? body,
+        out RecipeDownloadRequest? request,
+        out RecipeVersion? version)
+    {
+        request = null;
+        version = null;
+
+        if (!TryReadRecipeName(body, out var recipeNamespace, out var recipeId) || body!.Count < 4)
+        {
+            return false;
+        }
+
+        // The length reads the way S15F5's does - clamped, and nought when it is not a number - so
+        // the two grants cannot disagree about a body both of them would describe.
+        version = RecipeVersion.From(body.Items[2]);
+        request = new RecipeDownloadRequest { Namespace = recipeNamespace, Id = recipeId, Length = UInt32(body.Items[3]) };
+
+        return true;
+    }
+
+    /// <summary>S20F11 - <c>L,4 { RCPSPEC, RCPID, RCPVER, PPBODY }</c>.</summary>
+    /// <remarks>S15F7's body with the version third - the only row in the reference besides S19F7 that sets one.</remarks>
+    internal static SecsItem VersionedDownloadSendBody(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        ReadOnlyMemory<byte> body)
+        => SecsItem.L(
+            SecsItem.A(recipeNamespace).Named("RCPSPEC"),
+            SecsItem.A(recipeId).Named("RCPID"),
+            (version.Decode() ?? SecsItem.L()).Named("RCPVER"),
+            BodyItem(body));
+
+    /// <summary>Reads S20F11.</summary>
+    /// <remarks>
+    /// Four items, for S15F7's reason: the fourth is the recipe and a body of three is S15F7's,
+    /// whose third item is a recipe this reader would take for a version. The version is copied
+    /// out by <see cref="RecipeVersion.From"/>, which encodes it - so nothing the store keeps is
+    /// the arriving message's, the rule every other body in this package keeps.
+    /// </remarks>
+    internal static bool TryReadVersionedDownloadSend(
+        SecsItem? body,
+        out string recipeNamespace,
+        out string recipeId,
+        out RecipeVersion? version,
+        out ReadOnlyMemory<byte> recipe)
+    {
+        version = null;
+        recipe = default;
+
+        if (!TryReadRecipeName(body, out recipeNamespace, out recipeId) || body!.Count < 4)
+        {
+            return false;
+        }
+
+        if (!TryReadRecipeBody(body.Items[3], out recipe))
+        {
+            return false;
+        }
+
+        version = RecipeVersion.From(body.Items[2]);
+
+        return true;
+    }
+
     /// <summary>S15F10 - <c>L,2 { RMACK, PPBODY }</c>.</summary>
     /// <remarks>
     /// <strong>The one reply in this package that carries both a code and data</strong>, which is
@@ -1047,7 +1131,7 @@ internal static class RecipeCodec
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The only number in the twenty-one rows this package implements is a length, so a value
+    /// The only number in the twenty-three rows this package implements is a length, so a value
     /// too large for its field is clamped rather than refused - the same rule the other E5
     /// packages here keep.
     /// </remarks>

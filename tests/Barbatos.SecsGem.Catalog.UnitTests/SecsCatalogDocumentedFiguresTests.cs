@@ -72,6 +72,9 @@ public class SecsCatalogDocumentedFiguresTests
 
     private static int MeasuresInUse => Enum.GetValues<Reason>().Count(reason => Count(reason) > 0);
 
+    private static int FirmerRowsCitingAnIllustratedRow => Refused.Count(refusal =>
+        refusal.Reason == Reason.FirmerRow && Row(refusal.Decides).IsRepresentative);
+
     private static int StreamPrimaries(byte stream)
     {
         Assert.True(SecsCatalog.TryGetStream(stream, out var info));
@@ -111,6 +114,7 @@ public class SecsCatalogDocumentedFiguresTests
             new($@"It is still the largest, at {Number}\.", Count(Reason.FirmerRow)),
             new($@"producer and reader held sixteen, the largest count in the table, and holds {Number}", Count(Reason.ProducerAndReader)),
             new($@"`AddressingMissing` is down to \*\*{Number}\*\* row", Count(Reason.AddressingMissing)),
+            new($@"answers it for {Number} now, and nobody calls that a claim", StreamRefused(15)),
 
             // Stream 15, twice: once in the layering diagram and once where the rival spellings
             // are blamed for how long it took.
@@ -141,7 +145,8 @@ public class SecsCatalogDocumentedFiguresTests
             new(
                 $@"{Number} of the reference's {Number} streams hold the {Number}; the other {Number} are served whole",
                 StreamsHolding, SecsCatalog.Streams.Count, RefusedCount, StreamsWhole),
-            new($@"\*\*{Number} of the stream's {Number} pairs\.\*\*", StreamServed(15), StreamPrimaries(15)));
+            new($@"\*\*{Number} of the stream's {Number} pairs\.\*\*", StreamServed(15), StreamPrimaries(15)),
+            new($@"And \*\*{Number} of stream 20's {Number}\*\*: S20F9 and S20F11", StreamServed(20), StreamPrimaries(20)));
     }
 
     [Fact]
@@ -163,10 +168,17 @@ public class SecsCatalogDocumentedFiguresTests
                 $@"\*\*{Number} of the {Number} are gap-free\*\*, and the figure is measured rather than asserted",
                 GapFreeCount, RefusedCount),
             new($@"{Number} of those {Number} are refused because a firmer row does their job", GapFreeFirmer, GapFreeCount),
+            new(
+                $@"where \*\*neither\*\* is better documented, which is {Number} of the {Number}, the reason is that a served row",
+                FirmerRowsCitingAnIllustratedRow, Count(Reason.FirmerRow)),
+            new($@"held twenty-two and holds {Number}\. Of the twenty-two", Count(Reason.FirmerRow)),
 
             // The figure that retired the routing-table measure, and the one a chapter moving a
             // stream 15 row is least likely to remember: it read "thirteen" for seven chapters.
-            new($@"Stream 15 answers S9F5 for {Number} of its {Number} pairs", StreamRefused(15), StreamPrimaries(15)));
+            new($@"Stream 15 answers S9F5 for {Number} of its {Number} pairs", StreamRefused(15), StreamPrimaries(15)),
+            new(
+                $@"and stream 20, {Number} of whose rows are served now, answers it for {Number} of its {Number}\.",
+                StreamServed(20), StreamRefused(20), StreamPrimaries(20)));
     }
 
     [Fact]
@@ -174,7 +186,12 @@ public class SecsCatalogDocumentedFiguresTests
     {
         Check(
             "src/Barbatos.SecsGem.Recipes/README.md",
-            new Site($@"[A-Za-z]+ of this package's {Number} pairs", StreamServed(15)));
+            new Site($@"[A-Za-z]+ of this package's {Number} stream 15 pairs", StreamServed(15)),
+            new Site(
+                $@"\*\*{Number}\*\* of stream 20's {Number} are rows this repository already answers",
+                Refused.Count(refusal => refusal.Stream == 20 && refusal.Reason == Reason.FirmerRow),
+                StreamPrimaries(20)),
+            new Site($@"and the last {Number} are served, below", StreamServed(20)));
 
         Check(
             "src/Barbatos.SecsGem.Gem/README.md",

@@ -209,12 +209,16 @@ public class SecsCatalogRecipeRegionTests
         Assert.Equal(3, rmack!.Codes.Count);
 
         // So it is still one capability under two stream numbers - serve one or the other, as
-        // Barbatos.SecsGem.Subsystems says of stream 18 - and stream 15's is the firmer because it
-        // is whole: nineteen of stream 15's twenty-seven pairs are served here against three
-        // readable rows of stream 20's seventeen. Declaring those three would turn an honest S9F3
-        // for the stream into an S9F5 for the other fourteen functions, which invites a host to
-        // keep asking.
+        // Barbatos.SecsGem.Subsystems says of stream 18. The sentence that used to end this test
+        // went on to say that declaring those three would turn an honest S9F3 for the stream into
+        // an S9F5 for the rest, which is the retired routing-table measure; and stream 20 is
+        // declared now anyway, for two rows that are NOT among its readable three - S20F9 and
+        // S20F11, the versioned download, which carry the undefined RCPVER and are served because
+        // a version is readable and no stream 15 row sets one. Readable and served were never the
+        // same list.
         Assert.Equal(17, twenty.Messages.Count(message => message.Function % 2 == 1));
+        Assert.DoesNotContain((byte)9, Servable(20));
+        Assert.DoesNotContain((byte)11, Servable(20));
     }
 
     [Fact]
