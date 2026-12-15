@@ -61,7 +61,46 @@ repository - which reverses a rule this file listed as "genuinely open" one chap
 layering diagram had stated since stream 15 went in. If that reversal is unwanted, the chapter is
 one commit and reverts cleanly; the argument for it is in `CLAUDE.md`'s tenth re-read paragraph.
 
-### 3. What the next chapter would be
+### 3. Claims go stale silently - the figures are tested now, a capability claim is not
+
+Two passes over this found nine stale things in two files, all corrected in the handover commits:
+
+- **`CLAUDE.md`**, four partition figures a chapter out of date - the declared count, the refused
+  count, two measure counts, and a "holds twelve" that holds nine. The patch script that should
+  have written them died on a later anchor and took its earlier edits with it, because it only
+  writes the file at the end.
+- **`CLAUDE.md`**, a sentence split in half by an inserted paragraph, leaving two contradicting
+  counts in one note ("eight still out" and "six still out"). Merged to the one the package README
+  records.
+- **`CLAUDE.md`**, two retired measures still stated as current - the ControlPrograms and DataSets
+  notes both refused their blocked halves "on the block-item measurement", which the blocked
+  transfer chapter replaced with the shared-gap reason.
+- **The root `README.md`**, the `ItemTransfer` row: "six primaries" where the peer declares eight,
+  and - the worst kind - **"the blocked half stays out" where the shipped code serves it**.
+
+So the thing that drifts is not only a number. Chapter 85 closed the numeric half:
+`SecsCatalogDocumentedFiguresTests` reads the partition figures back out of `CLAUDE.md`, the root
+`README.md`, `src/Barbatos.SecsGem.Catalog/README.md` and the Recipes and Gem READMEs, so the
+counts in the first bullet would fail a test today. **A capability claim still cannot be caught
+that way**: "the blocked half stays out" carries no figure, and nothing reads it against a routing
+table. So a chapter that serves a row still sweeps those documents, and each served package's own
+two, for any sentence naming that row or the capability it carries - and a sentence that states a
+partition figure gets a site in the figures test in the same commit.
+
+**And a single-line grep is not a sweep.** `CLAUDE.md`'s repository map is hard-wrapped inside a
+code fence, so a phrase splits across lines: `grep "block-item measurement"` reported the file
+clean while the words sat on consecutive lines. Sweep that file with a whitespace-tolerant pattern:
+
+```
+perl -0777 -ne 'print "HIT\n" if /block-item\s+measurement/' CLAUDE.md
+```
+
+The chapter log's historical entries are the exception and were deliberately left alone: entry 41
+states the block-item measurement as that chapter's conclusion, which it was. A log records what
+was decided, so the supersession is in entry 83, the blocked transfer's own, and not in a rewrite
+of entry 41.
+
+### 4. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 19** - but it has now been read twice, and what is left in it is four rows citing a documented row
@@ -91,7 +130,7 @@ first thing a sceptical reader asks about:
   `*ACK` family, so the verdict was never the reason; what refuses both is the **list of attribute
   names** beside it, where nothing in the reference declares what a recipe's attributes are.
 
-### 4. Smaller, genuinely open
+### 5. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47) and **a per-recipe `TIME`**: stream 19's directory carries
   a timestamp per recipe that stream 15's cannot. Nothing in stream 15 creates a revision, so the
