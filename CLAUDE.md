@@ -554,23 +554,23 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 223 of the reference's 274
-primaries are declared and the other **fifty-one are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 225 of the reference's 274
+primaries are declared and the other **forty-nine are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (9), producer and reader (12), a name with no second instance (2), a firmer row does
+row turns on (10), producer and reader (9), a name with no second instance (2), a firmer row does
 the job (20), the addition is unobservable (3), the standard is contradicted (4), the addressing is
 missing (1). Eleven streams hold them and the other
-nine are served whole. **Five of the fifty-one are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+nine are served whole. **Five of the forty-nine are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Six chapters have
-re-read a measure and all seven moved rows out of it.** The sixth was the first where the measure
-survived: producer and reader held sixteen, the largest count in the table, and holds twelve. So a
+now, and why the figure above reads five where it read twenty-five. **Nine chapters have
+re-read a measure and all nine moved rows out of it.** The sixth was the first where the measure
+survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
 field. Two were stream-level verdicts holding
