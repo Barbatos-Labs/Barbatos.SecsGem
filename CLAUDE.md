@@ -66,6 +66,11 @@ Core  <-  Hsms  <-  Gem
                                column repeats, which is S7F36 exactly - the formatted process
                                program directory, served here, entry by entry its row's items in
                                order and then a nested list. Every item of S15F4 was already
+                               carried in the package, so the nesting was all that was left. TWO
+                               more came in when producer and reader was read row by row - the
+                               OWNER above and the NAMESPACE ATTRIBUTE, whose refusal said the
+                               machine would mint a value no row sets, where stream 21's item
+                               attributes have no set row either and the value comes off the store.
                                ONE more thing came out of reading the firmer-row measure, and it
                                is about this package rather than about the reference: S19F7 and
                                S20F11 are the ONLY two rows anywhere that carry a recipe version
@@ -79,19 +84,11 @@ Core  <-  Hsms  <-  Gem
                                EXISTENCE question and the AUTO-SELECT flag, whose RCPEXIST and
                                AUTOSEL read as BOOLEANs off the fifteen the reference defines -
                                every one a yes-or-no flag, three of them this family's own that no
-                               row names. The six still out are three that need a value only the
-                               machine could produce and three that turn on a field nothing
-                               declares.
-                               carried in the package, so the nesting was all that was left. TWO
-                               more came in when producer and reader was read row by row - the
-                               OWNER above and the NAMESPACE ATTRIBUTE, whose refusal said the
-                               machine would mint a value no row sets, where stream 21's item
-                               attributes have no set row either and the value comes off the store.
-                               The eight still out are refused one of two ways and the README gives
-                               them row by row: five turn on a field nothing defines, and three
-                               need a value only the machine could produce - a checksum it must
-                               RECOMPUTE, a quantity with no unit, and a column with no name beside
-                               it.
+                               row names. The six still out are refused one of two ways and the
+                               README gives them row by row: three turn on a field nothing defines,
+                               and three need a value only the machine could produce - a checksum
+                               it must RECOMPUTE, a quantity with no unit, and a column with no
+                               name beside it.
                                Only stream here with a TWO-LEVEL space, so the store checks the
                                namespace at the grant AND at the send, and refuses to delete one
                                that still holds recipes - and the only one with a LOCK, whose
@@ -101,14 +98,18 @@ Core  <-  Hsms  <-  Gem
                                rather than recipes, which is where its two undefined items come
                                from - CPID is read off PPID's slot and CPBODY off PPBODY's, so the
                                body is plain bytes here where stream 13's is an encoded item. The
-                               blocked half, S8F7-S8F10, stays out on the same block-item
-                               measurement that kept S13F9/F10 out. GRANT agrees with Material's
+                               blocked half, S8F7-S8F10, stays out because stream 8 has no block
+                               vocabulary of its own to read one off - a shared gap, where stream
+                               21's own ITEM family defines the whole of it - and S8F7 is firmer
+                               still: it carries no BLKEND and stream 8's inquire is ANONYMOUS, a
+                               bare LENGTH, so a receiver can never learn that the last block has
+                               arrived. GRANT agrees with Material's
                                enum member for member and a test says so; ACKC8 has no table at
                                all, so zero is accepted - read off eight defined ACKCn siblings -
                                and everything else is a refusal with no reason.)
             ^----  ItemTransfer (E5 stream 21, and nothing else. ONE end type, because every row
                                travels either way - the second such type here after stream 4's
-                               MaterialHandoff's handoff half - so one registration, the same six primaries in
+                               MaterialHandoff - so one registration, the same eight primaries in
                                both routing tables, and a store at both ends: a process that only
                                sends still answers a directory request. Three inferences, each by
                                a route already in use. ITEMDATA is the encoded item that arrived,
@@ -137,8 +138,9 @@ Core  <-  Hsms  <-  Gem
                                declares no message at all.
                                Its payload item DSDATA is defined nowhere, which is why a data set
                                is carried as the encoded item rather than as a chosen format - and
-                               why S13F9/F10, the blocked send, stays out: all seven of the
-                               catalogue's block-transfer items are undefined.)
+                               why S13F9/F10, the blocked send, stays out: stream 13's whole DS*
+                               vocabulary is an identifier, a name and a period, so a block is a
+                               shared gap here where stream 21's own ITEM family defines one.)
             ^----  WaferMap, Material, Objects   (E5 streams 12 and 3, and E39's two - stream 14
                                                  plus the OBJSPEC half of stream 2, S2F49-S2F64;
                                                  all three deliberately not on Gem, so the

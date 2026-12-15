@@ -81,17 +81,43 @@ Each commit message is written as that chapter's own account, so the rows can be
 chapter**: rows 0 to 41 are milestones and 42 onwards are chapter narratives, so it had already
 drifted before it stopped. A per-chapter log may belong somewhere other than a roadmap.
 
-### 2. `CLAUDE.md`'s figures go stale silently
+### 2. Documentation figures and claims go stale silently
 
-Four of its partition figures were a chapter out of date and were corrected in this commit - the
-declared count, the refused count, two measure counts and a "holds twelve" that holds nine. Nothing
-asserts them: `SecsCatalogRefusalPartitionTests` pins the numbers in code, and the prose repeats
-them by hand in four files (`CLAUDE.md`, the root `README.md`,
-`src/Barbatos.SecsGem.Catalog/README.md`, and each served package's own docs).
+Two passes over this found nine stale things in two files, all corrected in the handover commits:
 
-**A chapter that moves a row has to grep for every figure it changes.** The counts that drift are:
-the two totals, the seven measure counts, the per-stream served/refused counts, and each package's
-"N of the stream's M pairs".
+- **`CLAUDE.md`**, four partition figures a chapter out of date - the declared count, the refused
+  count, two measure counts, and a "holds twelve" that holds nine. The patch script that should
+  have written them died on a later anchor and took its earlier edits with it, because it only
+  writes the file at the end.
+- **`CLAUDE.md`**, a sentence split in half by an inserted paragraph, leaving two contradicting
+  counts in one note ("eight still out" and "six still out"). Merged to the one the package README
+  records.
+- **`CLAUDE.md`**, two retired measures still stated as current - the ControlPrograms and DataSets
+  notes both refused their blocked halves "on the block-item measurement", which the blocked
+  transfer chapter replaced with the shared-gap reason.
+- **The root `README.md`**, the `ItemTransfer` row: "six primaries" where the peer declares eight,
+  and - the worst kind - **"the blocked half stays out" where the shipped code serves it**.
+
+So the thing that drifts is not only a number. **A capability claim can contradict the code**, and
+nothing catches it: `SecsCatalogRefusalPartitionTests` pins the partition in code, and the prose
+repeats it by hand in `CLAUDE.md`, the root `README.md`, `src/Barbatos.SecsGem.Catalog/README.md`
+and each served package's own two documents. A chapter that moves a row has to sweep all of them
+for: the two totals, the seven measure counts, the per-stream served and refused counts, each
+package's "N of the stream's M pairs", its declared primary count, and any sentence naming a row
+the chapter just served.
+
+**And a single-line grep is not a sweep.** `CLAUDE.md`'s repository map is hard-wrapped inside a
+code fence, so a phrase splits across lines: `grep "block-item measurement"` reported the file
+clean while the words sat on consecutive lines. Sweep that file with a whitespace-tolerant pattern:
+
+```
+perl -0777 -ne 'print "HIT\n" if /block-item\s+measurement/' CLAUDE.md
+```
+
+The roadmap's historical rows are the exception and were deliberately left alone: row 41 states the
+block-item measurement as that chapter's conclusion, which it was. A log records what was decided,
+so the supersession belongs in the blocked-transfer row that item 1 is missing, not in a rewrite of
+row 41.
 
 ### 3. What the next chapter would be
 
