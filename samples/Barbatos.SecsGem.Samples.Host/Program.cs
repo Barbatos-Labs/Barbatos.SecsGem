@@ -1058,6 +1058,14 @@ internal static class Program
                     ? GemHostCommandAcknowledgement.InvalidParameter
                     : GemHostCommandAcknowledgement.CompletionLater);
             })
+
+            // What reset 1 means here, as the equipment sample declares it too: the code is the
+            // machine's own, so both halves of this sample have to agree on it.
+            .AddReset(new GemReset
+            {
+                Code = 1,
+                Handler = (_, _) => ValueTask.FromResult(GemResetAcknowledgement.Ok),
+            })
             .Build();
 
     // ------------------------------------------------------------------ over a socket
@@ -1407,6 +1415,13 @@ internal static class Program
         var cmda = await host.SendRemoteCommandAsync("START", cancellationToken);
         Console.WriteLine($"   S2F21 -> CMDA={cmda} (HCACK {GemHostCommandAcknowledgement.CompletionLater} has nowhere to go)");
         ok &= cmda == GemRemoteCommandAcknowledgement.CannotPerformNow;
+
+        // S2F19, the last row of stream 2. The code is the machine's vocabulary - this one
+        // documents reset 1 - and Ok means accepted, not done: the machine answers before it
+        // resets, because a reset that dropped the link first would lose this answer.
+        var rac = await host.ResetAsync(1, cancellationToken);
+        Console.WriteLine($"   S2F19 -> RAC={rac} (accepted; performed once the answer had gone)");
+        ok &= rac == GemResetAcknowledgement.Ok;
 
         if (equipment is not null)
         {

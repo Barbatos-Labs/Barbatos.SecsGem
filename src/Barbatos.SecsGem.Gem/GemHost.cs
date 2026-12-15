@@ -551,6 +551,42 @@ public sealed class GemHost : IAsyncDisposable
         return (GemRemoteCommandAcknowledgement)ReadNamedCode(reply, 3, "CMDA");
     }
 
+    /// <summary>Asks the machine for one of its resets - S2F19, answered by S2F20.</summary>
+    /// <param name="code">Which reset - one of the codes the machine's documentation declares.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine accepted it - <c>RAC</c>.</returns>
+    /// <exception cref="SecsException">The reply carried no code.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Accepted, not done.</strong> The machine answers before it resets, because a reset
+    /// that drops the link would otherwise lose the answer - so <see cref="GemResetAcknowledgement.Ok"/>
+    /// can be followed by the connection going away, and a host that sees that after a reset it
+    /// asked for has been told the truth twice.
+    /// </para>
+    /// <para>
+    /// <strong>The code is the machine's vocabulary, not this library's.</strong> The row names it
+    /// <c>RSTC</c>, which the reference never defines; it defines <c>RIC</c>, a <c>B[1]</c> with no
+    /// table that no row names, and this sends that. One refusal code covers every reason, so a
+    /// Denied says only that the machine will not - the equipment's log says why.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<GemResetAcknowledgement> ResetAsync(
+        byte code,
+        CancellationToken cancellationToken = default)
+    {
+        using var reply = await RequestAsync(
+            new SecsMessage(2, 19, replyExpected: true)
+            {
+                Name = "ResetInitializeSend",
+                Item = SecsItem.B(code).Named("RSTC"),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        // The plain cast, as COMMACK's: RAC names both its codes and reserves nothing, so there is
+        // no range to fold - and a code outside the table comes back as itself, never as Ok.
+        return (GemResetAcknowledgement)ReadCode(reply);
+    }
+
     /// <summary>Sends bytes and checks the same ones come back - S2F25, answered by S2F26.</summary>
     /// <param name="body">What to send - <c>ABS</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>

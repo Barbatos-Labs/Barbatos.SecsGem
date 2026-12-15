@@ -16,6 +16,11 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// refused with a reason on the record.
 /// </para>
 /// <para>
+/// <strong>It is served whole now.</strong> The last row out was S2F19/F20, the reset, refused as
+/// the clearest case in the reference because both of its names are undefined - and the dictionary
+/// defines both under other names that no row uses, which is what the reset tests below measure.
+/// </para>
+/// <para>
 /// <strong>Three of its seven gaps were already being carried when this chapter started</strong>,
 /// by <c>Barbatos.SecsGem.Objects</c> on the enhanced half: <c>RPACK</c>, <c>URACK</c> and
 /// <c>DGDATA</c>. So the question for the remaining four was not whether an undefined name can be
@@ -128,26 +133,88 @@ public class SecsCatalogStream2Tests
     }
 
     [Fact]
-    public void The_reset_row_is_one_undefined_item_and_nothing_else_which_is_why_it_stays_out()
+    public void The_reset_rows_two_names_are_undefined_and_the_dictionary_defines_both_under_others()
     {
-        // The refusal, and the clearest one in the reference. S2F19's whole body is RSTC, and RSTC
-        // is a name nobody wrote down - so there is no second field in the row to anchor a reading
-        // against and no sibling anywhere that carries it. Strictly worse than S14F23's ENABLE,
-        // which at least sat beside items that were defined.
+        // What kept the row out for several chapters, and every word of it is still true: S2F19's
+        // whole body is RSTC, its reply's is RIACK, and the reference defines neither - the only
+        // row in the stream where both halves are gaps.
         Assert.Equal<string[]>(["RSTC"], [.. Row(19).DataItems]);
-        Assert.False(SecsCatalog.TryGetDataItem("RSTC", out _));
-
-        // And it is the field the message turns on: a reset code is *which* reset. Carrying it
-        // untouched would leave this library unable to tell one reset from another, which is the
-        // rule that keeps ENABLE, CELLNAME and CHKSUM out. NRED was on that list until a chapter
-        // asked what stands in its slot and found S2F37's defined BOOLEAN; RSTC has no such row,
-        // being the entire body of the only message that names it.
-        Assert.Equal<byte[]>([19], [.. Stream().Messages.Where(m => m.DataItems.Contains("RSTC", StringComparer.Ordinal)).Select(m => m.Function)]);
-
-        // Its acknowledgement is undefined too, which is the only row in the stream where both
-        // halves are gaps.
         Assert.Equal<string[]>(["RIACK"], [.. Row(20).DataItems]);
+        Assert.False(SecsCatalog.TryGetDataItem("RSTC", out _));
         Assert.False(SecsCatalog.TryGetDataItem("RIACK", out _));
+
+        // What nobody had asked is whether the dictionary writes the vocabulary down somewhere
+        // else - the question that served stream 21's blocked half off seven ITEM definitions no
+        // row names. It does, twice. RIC, the reset/initialize code: a B[1] with no table.
+        var ric = Item("RIC");
+
+        Assert.True(ric.IsNamedByNoMessage);
+        Assert.Equal("B", ric.FormatToken);
+        Assert.Empty(ric.Codes);
+
+        // And RAC, the reset acknowledgement code: a U1 with OK and Denied and no reserved range.
+        var rac = Item("RAC");
+
+        Assert.True(rac.IsNamedByNoMessage);
+        Assert.Equal("U1", rac.FormatToken);
+        Assert.Equal(2, rac.Codes.Count);
+        Assert.Equal("OK", rac.MeaningOf("0"));
+        Assert.Equal("Denied", rac.MeaningOf("1"));
+
+        // The rival measure sees neither, which is its blindness again: RSTC against RIC and RIACK
+        // against RAC are neither anagrams nor prefixes, so the reading is by meaning - the route
+        // CTLJOBID took for CJID.
+        Assert.Empty(Stream().RivalSpellings);
+    }
+
+    [Fact]
+    public void Every_other_reset_or_initialize_row_carries_defined_items_so_RIC_and_RAC_belong_here()
+    {
+        // The elimination that makes the reading more than a resemblance of names. Six other rows
+        // in the reference say Reset or Initialize - the trace initialize, the spool reset and
+        // stream 17's trace reset, each with its reply - and every item every one of them names is
+        // defined. So nothing else in the reference is waiting for a reset code or a reset
+        // acknowledgement, and S2F19/F20 is the only place RIC and RAC can go.
+        var others = SecsCatalog.Messages
+            .Where(message => message.Name.Contains("Reset", StringComparison.Ordinal)
+                || message.Name.Contains("Initiali", StringComparison.Ordinal))
+            .Where(message => !(message.Stream == 2 && message.Function is 19 or 20))
+            .ToArray();
+
+        Assert.Equal<string[]>(
+            ["S2F23", "S2F24", "S2F43", "S2F44", "S17F13", "S17F14"],
+            [.. others.Select(message => $"S{message.Stream}F{message.Function}")]);
+
+        foreach (var message in others)
+        {
+            foreach (var name in message.DataItems)
+            {
+                Assert.True(SecsCatalog.TryGetDataItem(name, out _), $"S{message.Stream}F{message.Function} names {name}");
+            }
+        }
+
+        // RAC's family is the one S2F16 answers in: EAC, an acknowledgement code a row does name, in
+        // this very stream. RAC is a sibling with no row of its own rather than a lone spelling.
+        Assert.False(Item("EAC").IsNamedByNoMessage);
+        Assert.Equal<byte[]>([2], [.. Item("EAC").Streams]);
+    }
+
+    [Fact]
+    public void A_code_with_no_table_is_already_served_as_the_machines_own_vocabulary()
+    {
+        // Which is what answered the stated reason, "a reset code is which reset, so carrying it
+        // would leave this library unable to tell one reset from another". S1F5's whole body is
+        // SFCD, a B[1] with no table that selects WHICH form - the same shape exactly - and GEM
+        // serves it by letting the equipment declare its forms. The library never tells one form
+        // from another and never needed to; it does the same for resets.
+        Assert.True(SecsCatalog.TryGetMessage(1, 5, out var formatted));
+        Assert.Equal<string[]>(["SFCD"], [.. formatted!.DataItems]);
+
+        var sfcd = Item("SFCD");
+
+        Assert.Equal("B", sfcd.FormatToken);
+        Assert.Empty(sfcd.Codes);
+        Assert.Equal(sfcd.FormatToken, Item("RIC").FormatToken);
     }
 
     [Fact]

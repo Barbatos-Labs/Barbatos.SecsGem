@@ -211,6 +211,23 @@ internal static class Program
 
                             chamber.Stop();
                             return ValueTask.FromResult(GemHostCommandAcknowledgement.Accepted);
+                        })
+
+                        // What reset 1 means on this machine: abandon the lot and go idle. S2F19's
+                        // code is the machine's own vocabulary, as a status form's is - the
+                        // reference defines it as RIC, a byte with no table - so a host learns it
+                        // from this machine's documentation. Decided in the handler, performed
+                        // once S2F20 has gone out: a reset that dropped the link first would lose
+                        // the answer the host is waiting for.
+                        .AddReset(new GemReset
+                        {
+                            Code = 1,
+                            Handler = (_, _) => ValueTask.FromResult(GemResetAcknowledgement.Ok),
+                            AfterReply = (_, _) =>
+                            {
+                                chamber.Stop();
+                                return ValueTask.CompletedTask;
+                            },
                         });
                 },
                 builder.Configuration,

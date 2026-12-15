@@ -33,7 +33,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 public sealed class SecsCatalogSweepTests
 {
     /// <summary>
-    /// The six whose vocabulary a package here states as well, now checked against it.
+    /// The seven whose vocabulary a package here states as well, now checked against it.
     /// </summary>
     /// <remarks>
     /// Each of these is a table the reference defines, names from no message, and that some
@@ -49,6 +49,13 @@ public sealed class SecsCatalogSweepTests
         "PRMTRLORDER",     // E40's material order, against ProcessJobMaterialOrder
         "PRRECIPEMETHOD",  // E40's recipe method, against ProcessJobRecipeMethod
         "PRSTATE",         // E40's nine states, against ProcessJobState - agrees, reserved slot and all
+
+        // The seventh, and the first to come in from the not-implemented group below rather than
+        // from a standard's own text: S2F20 names its acknowledgement RIACK, which the reference
+        // never defines, and RAC is the dictionary's reset acknowledgement with no row of its own.
+        // Barbatos.SecsGem.Gem serves the reset on it, and GemResetAcknowledgement is asserted
+        // against it name for name.
+        "RAC",             // the reset acknowledgement, against GemResetAcknowledgement - agrees
     ];
 
     /// <summary>
@@ -69,7 +76,7 @@ public sealed class SecsCatalogSweepTests
     ];
 
     /// <summary>
-    /// The thirty-four that describe a capability or a message this repository does not implement.
+    /// The thirty-three that describe a capability or a message this repository does not implement.
     /// </summary>
     /// <remarks>
     /// Checked and passed over rather than overlooked. Most are two-code acknowledgements for
@@ -83,7 +90,7 @@ public sealed class SecsCatalogSweepTests
     private static readonly string[] NotImplementedHere =
     [
         "CCEACK", "CEPACK", "COACK", "COMPARISONOPERATOR", "CSAACK", "DATAACK", "MIDAC", "OCEACK",
-        "PECEACK", "PRCPREEXECHK", "PSRACK", "PSREACK", "QPRKEACK", "QREACK", "QRXLEACK", "RAC",
+        "PECEACK", "PRCPREEXECHK", "PSRACK", "PSREACK", "QPRKEACK", "QREACK", "QRXLEACK",
         "RCPCMD", "RCPSECCODE", "RESPDESTAT", "RETAINRECIPE_DISABLE", "RMCHGSTAT", "RMCHGTYPE",
         "RMNSCMD", "RPMACK", "RRACK_S20", "RTSRSPSTAT", "SENDRSPSTAT", "SPAACK", "SSAACK",
         "SVCACK", "TBLACK", "TBLCMD", "TRDIR", "VERIFYRSPSTAT",
@@ -108,9 +115,9 @@ public sealed class SecsCatalogSweepTests
         // groups leaves the union unchanged, so only the sizes notice - and no test can perform a
         // move on its own data, so a control that removed these found nothing while a move applied
         // by hand failed exactly here. They stay for the failure the suite cannot stage.
-        Assert.Equal(6, Audited.Length);
+        Assert.Equal(7, Audited.Length);
         Assert.Equal(4, Alternatives.Length);
-        Assert.Equal(34, NotImplementedHere.Length);
+        Assert.Equal(33, NotImplementedHere.Length);
     }
 
     [Fact]

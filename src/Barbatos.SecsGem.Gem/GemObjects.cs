@@ -297,3 +297,70 @@ public sealed class GemRemoteCommand
     /// </remarks>
     public bool RequiresRemoteControl { get; init; } = true;
 }
+
+/// <summary>Decides whether the machine accepts one of its resets.</summary>
+/// <param name="code">The reset code the host sent in S2F19.</param>
+/// <param name="cancellationToken">Cancels the work.</param>
+/// <returns>The <c>RAC</c> to answer with.</returns>
+/// <remarks>
+/// <strong>Decide here; do not reset here.</strong> S2F20 goes back when this returns, and a reset
+/// that restarts the controller or drops the link before then loses the answer the host is waiting
+/// for. The reset itself belongs in <see cref="GemReset.AfterReply"/>, which runs once the reply
+/// has been flushed.
+/// </remarks>
+public delegate ValueTask<GemResetAcknowledgement> GemResetHandler(byte code, CancellationToken cancellationToken);
+
+/// <summary>One reset the equipment accepts - what the code in S2F19 selects.</summary>
+/// <remarks>
+/// <para>
+/// <strong>The code is the machine's own vocabulary</strong>, the way a status form's
+/// <c>SFCD</c> is. S2F19's row calls it <c>RSTC</c>, which the reference never defines; it does
+/// define <c>RIC</c>, the reset/initialize code - a <c>B[1]</c> no row names, with no table of
+/// values - so the format is read off that definition and the meanings are the equipment's to
+/// declare, exactly as S1F5's forms are. A host learns them from the machine's documentation, as
+/// it learns remote command names.
+/// </para>
+/// <para>
+/// That is also why this library does not tell one reset from another: it never needs to. It reads
+/// the byte, finds the reset declared under it, and hands the deciding and the doing to the
+/// application - which is what the refusal this row carried for several chapters said could not be
+/// done, on the ground that the code had no format.
+/// </para>
+/// </remarks>
+public sealed class GemReset
+{
+    /// <summary>Gets the code that selects this reset.</summary>
+    /// <remarks>Zero is allowed: <c>RIC</c> has no table, so nothing reserves it.</remarks>
+    public required byte Code { get; init; }
+
+    /// <summary>Gets what decides whether the reset is accepted.</summary>
+    public required GemResetHandler Handler { get; init; }
+
+    /// <summary>Gets what performs the reset, once S2F20 has gone out.</summary>
+    /// <remarks>
+    /// <para>
+    /// Run only when <see cref="Handler"/> answered <see cref="GemResetAcknowledgement.Ok"/>, and only
+    /// after the acknowledgement has been flushed to the connection - the order S6F23 keeps between
+    /// its reply and the spool it then transmits, for the same reason: what follows the answer must
+    /// not overtake it. A host that sent S2F19 with the wait bit clear gets no answer, and the reset
+    /// is still performed.
+    /// </para>
+    /// <para>
+    /// It runs on the dispatch path, so a reset that takes long should start its work and return. A
+    /// delegate that throws is logged; the host has already been told yes, and nothing on the wire
+    /// can take that back.
+    /// </para>
+    /// <para>
+    /// Null when the handler does everything itself, which is right only for a reset that cannot
+    /// disturb the link.
+    /// </para>
+    /// </remarks>
+    public Func<byte, CancellationToken, ValueTask>? AfterReply { get; init; }
+
+    /// <summary>Gets a value indicating whether the reset needs the on-line remote control state.</summary>
+    /// <remarks>
+    /// True by default. A reset changes what the machine is doing more than any command does, and
+    /// S2F19 being one byte long does not make it safer - the position S2F21 is in beside S2F41.
+    /// </remarks>
+    public bool RequiresRemoteControl { get; init; } = true;
+}

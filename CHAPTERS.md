@@ -108,6 +108,7 @@ was reworded.
 - 84. The newline a caller asks for on every machine, and a delete refused in Linux's terms
 - 85. The chapter log out of the roadmap, and the prose's figures read back by a test
 - 86. Stream 20's versioned download, because a tie-break needs a firmer row
+- 87. Stream 2's reset, because the dictionary defines both halves under names no row uses
 
 ## 0. The repository and its build
 
@@ -2770,7 +2771,7 @@ and a broken number reader fails five.
 
 ## 86. Stream 20's versioned download, because a tie-break needs a firmer row
 
-feat(recipes) - its hash is added by the next chapter
+`0f0f6ad` - feat(recipes)
 
 The handover's next chapter: re-read "a firmer row does the job", the largest measure at twenty
 rows, with the four questions that have moved rows before. The one that moved rows here was the
@@ -2858,3 +2859,75 @@ five on the prose - a stale count in CLAUDE.md, the Catalog README twice, the ro
 Recipes README - each failing its own document's figures test alone. Two of the nineteen first ran
 against an anchor that had moved under a line break and reported "not applied" rather than passing,
 which is what the runner's match count is for.
+
+## 87. Stream 2's reset, because the dictionary defines both halves under names no row uses
+
+feat(gem) - its hash is added by the next chapter
+
+The handover's next chapter after the firmer-row measure was the field measure, which held ten
+rows before this one and holds nine after it, read with the five questions that have moved rows. The third - does the
+reference write the vocabulary down somewhere else - was asked of the row the measure had called
+its clearest refusal in the whole reference: S2F19, whose entire body is RSTC, answered by S2F20's
+RIACK, both undefined, the only row of stream 2 where both halves are gaps.
+
+The dictionary defines both, under names no row uses: RIC, a B[1] with no table, and RAC, a U1[1]
+reading 0 OK and 1 Denied. Nothing else wants them. The reference's other reset and initialize
+rows - S2F23, S2F43, S17F13 and their replies - carry defined items of their own, and RAC sits in
+the *AC family beside S2F16's EAC. The rival measure saw neither pair, because neither is an
+anagram or a prefix of its twin, which is the second time a definition nothing names was found by
+reading meanings rather than spellings - the ninth re-reading chapter's ITEM family was the first.
+
+So the gap was a definition the row never named, and what is left once the slot is filled is a code
+with no table - which is not the thing the message is for but the machine's own vocabulary, exactly
+what S1F5's SFCD has been since stream 1 went in: an untabled B[1] that is the whole body, served by
+declaring the codes in the equipment model. The refusal's sentence was true and was not the
+reason.
+
+Served at both ends. GemEquipmentModelBuilder.AddReset declares a GemReset: a code, a handler that
+decides, an AfterReply that performs, and RequiresRemoteControl, true by default as for a remote
+command. The equipment reads the code tolerantly - a B as RIC defines it, or any unsigned integer
+that fits a byte - and answers RAC's U1. Every refusal is the one code RAC has, so an undeclared
+code, a reset needing remote control off-line, a body that is not a code and a handler that threw
+all answer Denied and the log says which. The reset runs only on Ok and only after S2F20 has been
+flushed - S6F23's order, because a reset that drops the link first loses the answer - and also when
+the host sent S2F19 with the wait bit clear. An AfterReply that throws is logged: the host has been
+told yes. GemHost.ResetAsync sends RIC's B and reads a U1 or a B; GemResetAcknowledgement has no
+member for a reserved range because RAC reserves nothing, so it is read with COMMACK's plain cast
+and a 2 comes back as itself, never as Ok. HandledMessages is thirty-five.
+
+The partition: 228 declared, 46 refused. The field the row turns on holds nine. Ten streams hold the
+refusals and the other ten are served whole, stream 2 among them; still five gap-free. Every
+sentence that stated a figure the chapter moved failed in SecsCatalogDocumentedFiguresTests, across
+CLAUDE.md, the root README and the Catalog README, and was corrected. SecsCatalogStream2Tests
+replaces the refusal with three measurements - RIC and RAC as the dictionary defines them, the other
+reset rows carrying defined items, and SFCD as the precedent - and the sweep moves RAC from the
+definitions nothing implements to the audited ones. GemAcknowledgementsAgreeWithTheReferenceTests
+asserts the enum against RAC's table member for member and name for name.
+
+Docs: an eleventh re-read paragraph and the stream 2 paragraph rewritten in CLAUDE.md; Coverage, a
+tenth reading and a roadmap row in the root README; the table and a section with RIC and RAC in the
+Catalog README; a reset section in the Gem README with its refusal row removed, and the API
+reference's HandledMessages table, which was missing six rows served chapters ago while the count
+beside it was asserted - S2F27, S2F39, S6F7, S6F17, S6F27, S6F29 - and has all thirty-five now. The
+equipment sample declares reset 1 as abandoning the lot, the host sample asks for it in both modes,
+and the package smoke consumer checks S2F19 is routed where it used to check it was not.
+
+GemResetTests, thirteen tests: a declared reset is accepted and then performed; an undeclared code
+is denied and nothing runs; a handler that refuses is denied and nothing is performed; off-line a
+reset needing remote control is denied and one that does not runs; code zero is ordinary; the reset
+is performed only after its answer has gone out, read off the wire; a host that does not wait still
+gets the reset; B, U1 and U4 codes are all read and answered U1; a body that is not a code is denied
+and logged; a handler that throws is denied and logged; a reset that fails after being accepted is
+logged and the host was still told yes; the host sends RIC's B and reads either format, a code
+outside the table coming back undefined; and the builder refuses a duplicate code and a missing
+handler.
+
+Fourteen controls, every one caught: the reset run before its reply, the control-state gate removed,
+an undeclared code accepted, the reply written as a B, a handler's exception or an AfterReply's let
+through, AfterReply run on Denied, the reset skipped without the wait bit, the route removed, the
+host sending a U1, the host folding every code but 1 onto Ok, a duplicate code ignored, a third enum
+member, and S2F19 put back in the partition, which failed six partition tests and the figure tests
+for all three documents. The first enum control renamed a member and broke the build instead, so it
+was replaced. 3,375 tests across 24 projects on net10.0, no failures and one skipped as root; Gem
+and Catalog on net8.0, net9.0 and net10.0; the package smoke test on all three; both samples in
+both modes.

@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 86. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 87. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,19 +10,19 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3359 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3375 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 227 declared, 47 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 228 declared, 46 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
-| the field the row turns on | 10 |
+| the field the row turns on | 9 |
 | producer and reader | 9 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 19 |
@@ -30,8 +30,9 @@ in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Eleven streams hold those 47; the other nine are served whole. Two streams are refused whole, 17
-and 19 - stream 20 stopped being the third when its versioned download was served.
+Ten streams hold those 46; the other ten are served whole - stream 2 joined them in chapter 87. Two
+streams are refused whole, 17 and 19 - stream 20 stopped being the third when its versioned
+download was served.
 
 ## What is unfinished
 
@@ -105,8 +106,19 @@ of entry 41.
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 19** - but it has now been read twice, and what is left in it is four rows citing a documented row
 and fifteen citing a served row no better documented than their own, every one of whose additions
-chapter 81 read on its own and found unreadable or already answered. The next largest is **"the field the row turns on", at 10**. The
-questions that have actually moved rows, in the order they have worked:
+chapter 81 read on its own and found unreadable or already answered. The next largest is **"the field the row turns on", at 9**,
+and chapter 87 has already asked it question 3 below once: S2F19 - the row the measure called its
+clearest, a body that is nothing but the undefined `RSTC`, answered by an undefined `RIACK` - turned
+out to have both halves defined under names no row uses, `RIC` (an untabled `B[1]`) and `RAC` (0 OK,
+1 Denied). A code with no table is the machine's own vocabulary, as S1F5's `SFCD` is, so the row is
+served and stream 2 with it. **Question 3 has not been asked of the other nine** - `CELLNAME`,
+`RCPSTATE` four times, `RCPLOCK`, `RCPATTRNAME` twice and `XFRSTAT` - and the cheap way to ask it is
+the one that found `RIC`: list the dictionary's definitions that no row names and read them against
+each gap's meaning, not its spelling, because neither of chapter 87's pairs is an anagram or a
+prefix and the rival measure saw nothing. One candidate already ruled out: the `*RSPSTAT` family is
+a verdict status, not a transfer state, so it does not rescue `XFRSTAT`.
+
+The questions that have actually moved rows, in the order they have worked:
 
 1. **Does the row turn on that field at all**, or is the field one column among several?
 2. **What stands in the gap's slot** in the row next door?

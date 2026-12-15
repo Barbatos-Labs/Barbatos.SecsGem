@@ -43,7 +43,8 @@ public sealed class GemEquipmentModel
         FrozenDictionary<ulong, GemAlarm> alarms,
         FrozenDictionary<string, GemRemoteCommand> remoteCommands,
         IReadOnlyList<GemReport> reports,
-        FrozenDictionary<byte, uint[]> statusForms)
+        FrozenDictionary<byte, uint[]> statusForms,
+        FrozenDictionary<byte, GemReset> resets)
     {
         Variables = variables;
         Constants = constants;
@@ -51,6 +52,7 @@ public sealed class GemEquipmentModel
         Alarms = alarms;
         RemoteCommands = remoteCommands;
         StatusForms = statusForms;
+        Resets = resets;
 
         _initial = new LinkState(
             reports.ToFrozenDictionary(report => report.Id, report => report.VariableIds.ToArray()),
@@ -510,6 +512,14 @@ public sealed class GemEquipmentModel
     /// </remarks>
     public FrozenDictionary<byte, uint[]> StatusForms { get; }
 
+    /// <summary>Gets the resets S2F19 can ask for, keyed by their code.</summary>
+    /// <remarks>
+    /// The machine's own, like <see cref="StatusForms"/>, and for the same reason: the code has no
+    /// table, so what each one does is the equipment's to say. Empty when the equipment declares
+    /// none, which is how every S2F19 comes to be answered Denied.
+    /// </remarks>
+    public IReadOnlyDictionary<byte, GemReset> Resets { get; }
+
     private LinkState Current => Volatile.Read(ref _state);
 
     private void Publish(LinkState state) => Volatile.Write(ref _state, state);
@@ -539,6 +549,7 @@ public sealed class GemEquipmentModelBuilder
     private readonly Dictionary<string, GemRemoteCommand> _commands = new(StringComparer.Ordinal);
     private readonly List<GemReport> _reports = [];
     private readonly Dictionary<byte, uint[]> _statusForms = [];
+    private readonly Dictionary<byte, GemReset> _resets = [];
 
     /// <summary>Adds a status variable the host can read with S1F3.</summary>
     /// <param name="id">The SVID.</param>
@@ -772,6 +783,40 @@ public sealed class GemEquipmentModelBuilder
         return this;
     }
 
+    /// <summary>Adds a reset - what a code in S2F19 selects.</summary>
+    /// <param name="reset">The reset.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reset"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The reset has no handler, or its code is already used.</exception>
+    /// <remarks>
+    /// <para>
+    /// The pattern <see cref="AddStatusForm"/> and <see cref="AddRemoteCommand"/> share: a code the
+    /// equipment declares, and a refusal for every code it does not. A code of zero is allowed for
+    /// the reason it is allowed there - the reset code has no table, so nothing reserves it.
+    /// </para>
+    /// <para>
+    /// Equipment that declares none still answers S2F19, with Denied: the message is GEM's own
+    /// stream 2 and is in <see cref="GemEquipment.HandledMessages"/>, the way S2F21 is answered
+    /// "does not exist" by a machine with no commands.
+    /// </para>
+    /// </remarks>
+    public GemEquipmentModelBuilder AddReset(GemReset reset)
+    {
+        ArgumentNullException.ThrowIfNull(reset);
+
+        if (reset.Handler is null)
+        {
+            throw new ArgumentException($"Reset {reset.Code} has no handler.", nameof(reset));
+        }
+
+        if (!_resets.TryAdd(reset.Code, reset))
+        {
+            throw new ArgumentException($"Reset {reset.Code} is already defined.", nameof(reset));
+        }
+
+        return this;
+    }
+
     /// <summary>Freezes what has been added into a model.</summary>
     /// <returns>The model.</returns>
     /// <exception cref="InvalidOperationException">A default report names a variable that does not exist.</exception>
@@ -820,6 +865,7 @@ public sealed class GemEquipmentModelBuilder
             _alarms.ToFrozenDictionary(),
             _commands.ToFrozenDictionary(StringComparer.Ordinal),
             _reports,
-            _statusForms.ToFrozenDictionary());
+            _statusForms.ToFrozenDictionary(),
+            _resets.ToFrozenDictionary());
     }
 }

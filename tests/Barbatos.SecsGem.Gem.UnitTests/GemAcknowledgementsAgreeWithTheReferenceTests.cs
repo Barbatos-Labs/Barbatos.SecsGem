@@ -224,6 +224,41 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
     }
 
     [Fact(Timeout = 15_000)]
+    public void The_reset_acknowledgement_is_RACs_table_member_for_member_and_name_for_name()
+    {
+        // S2F20's row calls its item RIACK, which the reference never defines - so this is the
+        // fourth enum here grounded somewhere other than its row's own name, and the first grounded
+        // on a DEFINITION rather than a family. RAC is the dictionary's reset acknowledgement code:
+        // tabled, named from no row, and in the *AC family beside S2F16's EAC.
+        Assert.False(SecsCatalog.TryGetDataItem("RIACK", out _));
+        Assert.True(SecsCatalog.TryGetDataItem("RAC", out var rac));
+        Assert.True(rac!.IsNamedByNoMessage);
+        Assert.Equal("U1", rac.FormatToken);
+
+        // Two codes and no reserved range, which is COMMACK's position - so two members, the plain
+        // cast in GemHost, and no catch-all to put at a boundary that does not exist.
+        Assert.Equal(2, rac.Codes.Count);
+        Assert.DoesNotContain(rac.Codes, code => code.Value.Contains('-', StringComparison.Ordinal));
+        Assert.Equal(2, Enum.GetValues<GemResetAcknowledgement>().Length);
+
+        // Member for member and name for name, because the half a table cannot settle is the
+        // names: RAC says OK where most of GEM's tables say Accepted, and the enum follows the item.
+        Assert.Equal("OK", rac.MeaningOf("0"));
+        Assert.Equal("Denied", rac.MeaningOf("1"));
+        Assert.Equal((byte)0, (byte)GemResetAcknowledgement.Ok);
+        Assert.Equal((byte)1, (byte)GemResetAcknowledgement.Denied);
+        Assert.Equal<string[]>(["Ok", "Denied"], Enum.GetNames<GemResetAcknowledgement>());
+
+        // The family it is read into: EAC is the *AC a row does name - S2F16's, in this stream - so
+        // RAC is not a lone spelling but a sibling with no row of its own. And the reading the row
+        // would get without RAC agrees about the zero: an untabled *ACK is read as accepted at zero
+        // here, the route ACKC2 and PRACK took above. Two witnesses for the one value a host acts on.
+        Assert.True(SecsCatalog.TryGetDataItem("EAC", out var eac));
+        Assert.False(eac!.IsNamedByNoMessage);
+        Assert.Equal<byte[]>([2], [.. eac.Streams]);
+    }
+
+    [Fact(Timeout = 15_000)]
     public void Every_guarded_enum_has_its_catch_all_member_at_the_boundary()
     {
         // The other half of the claim: the table says where the reserved range starts, and the

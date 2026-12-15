@@ -526,7 +526,9 @@ internal static class Program
             provider.GetService<IGemServiceProgramStore>() is not null,
             "AddGemServicePrograms registered no store");
 
-        foreach (var (stream, function) in new[] { ((byte)2, (byte)27), ((byte)2, (byte)39) })
+        // S2F19 joined these when the dictionary turned out to define both its halves under names
+        // no row uses - RIC and RAC - so stream 2 is served whole, and a packed build has to agree.
+        foreach (var (stream, function) in new[] { ((byte)2, (byte)19), ((byte)2, (byte)27), ((byte)2, (byte)39) })
         {
             Assert(
                 GemEquipment.HandledMessages.Contains((stream, function)),
@@ -537,13 +539,13 @@ internal static class Program
                 $"S{stream}F{function} is declared and never reached the routing table");
         }
 
-        // The two rows of these streams that stay out, each on the field its row turns on: S2F19's
-        // RSTC is the whole of its body, and S6F21's CELLNAME stands in the slot S6F11 gives RPTID,
-        // a U4 - a slot that contradicts the item's own name has told you nothing. Checked against
-        // BOTH ends, because S6F21 travels from the equipment and it is the host that would answer
-        // it; the list this used to check could not see that, and went on passing for two chapters
-        // after S6F25 and S6F29 were served.
-        foreach (var (stream, function) in new (byte Stream, byte Function)[] { (2, 19), (6, 21) })
+        // The one row of these streams that stays out, on the field its row turns on: S6F21's
+        // CELLNAME stands in the slot S6F11 gives RPTID, a U4 - a slot that contradicts the item's
+        // own name has told you nothing. Checked against BOTH ends, because S6F21 travels from the
+        // equipment and it is the host that would answer it; the list this used to check could not
+        // see that, and went on passing for two chapters after S6F25 and S6F29 were served. S2F19
+        // stood beside it until chapter 87, and is checked above as a row that is declared.
+        foreach (var (stream, function) in new (byte Stream, byte Function)[] { (6, 21) })
         {
             Assert(
                 !GemEquipment.HandledMessages.Contains((stream, function))

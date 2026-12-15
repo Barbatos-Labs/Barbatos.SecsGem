@@ -567,6 +567,22 @@ other row that sets a version, cites S20F11 now, and there the tie-break does br
 firmer**; where it is not, the refusal holds only if the served row does everything the refused
 one does.
 
+**The eleventh chapter asked the field measure whether the reference writes its vocabulary down
+somewhere else, and it moved the row that measure had called its clearest.** S2F19's `RSTC` is the
+whole body and S2F20's `RIACK` is undefined too, the only row of stream 2 where both halves are gaps
+- and the dictionary defines both, under names no row uses: `RIC`, a `B[1]` with no table, and
+`RAC`, a `U1[1]` whose table is OK and Denied. Nothing else wants them: the reference's other reset
+and initialize rows - S2F23, S2F43, S17F13 and their replies - carry defined items of their own,
+and `RAC` sits in the `*AC` family beside S2F16's `EAC`. The rival measure sees neither pair, since
+neither is an anagram or a prefix. So the gap was a definition the row never named, and what is left
+is a code with no table - which is not the thing the message is for but **the machine's own
+vocabulary**, exactly what S1F5's `SFCD` has been since stream 1 went in: an untabled `B[1]` that is
+the whole body, served by having the equipment model declare its codes. A reset code is declared the
+same way, with what performing it means, and the reset runs after S2F20 is flushed - S6F23's order.
+**So before calling an undefined name the thing a message is for, look for an unused definition that
+would fill its slot** - the ninth chapter's `ITEM` family again, one stream along and two items
+deep. Stream 2 is served whole.
+
 **The pair of measures that has actually decided it is gaps and own anchors.** Measured across all
 twenty streams they never disagree: seven streams have no gaps of either kind, six have no
 vocabulary of their own, and **no stream is both rootless and whole**. Every stream refused here is
@@ -581,18 +597,18 @@ are text with no tables named by stream 1 alone - and that is `TRACK`'s mistake 
 are *defined*. Everything still unimplemented is in a stream with gaps, which means **the group
 measure is spent and what is left needs measuring row by row**.
 Stream 2 had seven gaps and stream 6 four; neither could be done as a batch the way the gapless
-streams were. Both are finished now - stream 6 served five of its last seven pairs, stream 2 nine
-of its last ten - so **every row of every stream has either been served or refused with a reason on
+streams were. Both are finished now - stream 6 served five of its last seven pairs, stream 2 all
+ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 227 of the reference's 274
-primaries are declared and the other **forty-seven are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 228 of the reference's 274
+primaries are declared and the other **forty-six are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (10), producer and reader (9), a name with no second instance (2), a firmer row does
+row turns on (9), producer and reader (9), a name with no second instance (2), a firmer row does
 the job (19), the addition is unobservable (2), the standard is contradicted (4), the addressing is
-missing (1). Eleven streams hold them and the other
-nine are served whole. **Five of the forty-seven are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+missing (1). Ten streams hold them and the other
+ten are served whole. **Five of the forty-six are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -608,8 +624,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Ten chapters have
-re-read a measure and all ten moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Eleven chapters have
+re-read a measure and all eleven moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -819,13 +835,16 @@ rows are refused, consistently, under three names, and `SecsCatalogRecipeRegionT
 is said in one breath rather than once per package.
 
 **Stream 2 is where the gap count stopped predicting anything.** It has the most undefined names of
-any stream in the reference and nine of its last ten rows went in, because six carried no gap at all
-and three carried one that was only the acknowledgement. Three of its seven gaps were already being
-carried before the chapter started, by `Barbatos.SecsGem.Objects` on the enhanced half. So the
-number to look at was never the stream's total; it was where each gap sits in its row. The one
-refusal, S2F19/F20, is the clearest in the reference: `RSTC` is the **entire body** of S2F19 and
-`RIACK` is undefined too, the only row in the stream where both halves are gaps - so there is no
-second field to anchor a reading against and the undefined name is the thing the message is for.
+any stream in the reference and every row of it is served now: nine of its last ten went in in one
+chapter, because six carried no gap at all and three carried one that was only the acknowledgement.
+Three of its seven gaps were already being carried before that chapter started, by
+`Barbatos.SecsGem.Objects` on the enhanced half. So the number to look at was never the stream's
+total; it was where each gap sits in its row. The tenth, S2F19/F20, was refused as the clearest
+case in the reference - `RSTC` the **entire body** of S2F19 and `RIACK` undefined
+too, so no second field to anchor a reading against - and that was true and not the reason: the
+dictionary defines both under names no row uses, `RIC` and `RAC`, and the eleventh chapter above served the
+pair off them. **A row whose every field is a gap is still worth one look at the
+dictionary's unused definitions** before it is filed as unreadable.
 
 **Stream 6 is where an item list stopped being readable as a body.** The catalogue records, per
 row, the names that row's table mentions - and that is not a description of the message. S6F11 is

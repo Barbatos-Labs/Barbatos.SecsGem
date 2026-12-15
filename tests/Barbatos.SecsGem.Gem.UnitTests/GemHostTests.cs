@@ -182,6 +182,11 @@ public class GemHostTests
         // against the declaration rather than against a list somebody maintains.
         await host.RequestMaterialTransferStatusAsync(token);
 
+        // And the reset, the last row of stream 2, served once the dictionary's own RIC and RAC
+        // were read as its two items. A code the machine does not declare is still answered, so
+        // the default model is enough to prove the host can send it.
+        await host.ResetAsync(1, token);
+
         List<(byte Stream, byte Function)> declared =
         [
             .. GemEquipment.HandledMessages,
@@ -210,7 +215,7 @@ public class GemHostTests
         // thirty-fourth. A figure in a document and no figure in a test is a figure that goes
         // stale, which this repository knows about its reference data and had not applied to its
         // own.
-        Assert.Equal(34, GemEquipment.HandledMessages.Count);
+        Assert.Equal(35, GemEquipment.HandledMessages.Count);
     }
 
     // ----------------------------------------------------------------- establishing

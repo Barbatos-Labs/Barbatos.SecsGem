@@ -380,3 +380,42 @@ public enum GemInitiateProcessingAcknowledgement : byte
     /// <summary>It will not, with no reason the reference can carry.</summary>
     Error = 1,
 }
+
+/// <summary>S2F20's acknowledgement - whether the machine accepted a reset.</summary>
+/// <remarks>
+/// <para>
+/// <strong>The row calls this item <c>RIACK</c> and the reference defines nothing by that name.</strong>
+/// It does define <c>RAC</c> - a <c>U1</c> with two codes, 0 OK and 1 Denied - and names it from no
+/// row. Three things put it here. It is an acknowledgement code in the <c>*AC</c> family, as
+/// <c>EAC</c> is the one S2F16 carries for a constant. Every other reset or initialize row in the
+/// reference - S2F23, S2F43, S17F13 - carries a defined acknowledgement of its own, so this is the
+/// only row it could belong to. And it agrees with the reading the row would get without it: an
+/// untabled <c>*ACK</c> reads zero as acceptance off its forty-one tabled siblings, which is how
+/// <c>ACKC8</c> and <c>ACKC2</c> are read here. Two witnesses for the zero, and the definition
+/// for the format - which is why <see cref="GemEquipment"/> writes it as a <c>U1</c> and
+/// <c>GemHost</c> reads a <c>B</c> just as well.
+/// </para>
+/// <para>
+/// <strong>No reserved range, so no member for one</strong> - the position
+/// <see cref="GemCommunicationAcknowledgement"/> is in. <c>RAC</c> names both its codes and
+/// reserves nothing, so <c>GemHost</c> reads it with the plain cast, and a machine answering 2 is
+/// answering outside the table: the value comes back as it arrived, and never as <see cref="Ok"/>.
+/// </para>
+/// </remarks>
+public enum GemResetAcknowledgement : byte
+{
+    /// <summary>The machine accepted the reset.</summary>
+    /// <remarks>
+    /// Accepted rather than done: the reply goes back before the reset is performed, because a
+    /// reset that drops the link would otherwise lose the answer - see <see cref="GemReset.AfterReply"/>.
+    /// </remarks>
+    Ok = 0,
+
+    /// <summary>The machine refused the reset.</summary>
+    /// <remarks>
+    /// Also the answer to a code the machine does not declare, to a reset that needs remote control
+    /// when the host is not in charge, and to a handler that threw - <c>RAC</c> has one refusal code
+    /// and no way to say which, so the equipment's log does.
+    /// </remarks>
+    Denied = 1,
+}

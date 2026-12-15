@@ -154,13 +154,13 @@ dotnet run -c Release --project benchmarks/Barbatos.SecsGem.Benchmarks -- --filt
 
 ## Coverage, and what is not here
 
-**227 of the reference's 274 primaries are declared.** The other forty-seven are not "rows nobody
+**228 of the reference's 274 primaries are declared.** The other forty-six are not "rows nobody
 has got to": each is refused for a stated reason, written down once and asserted as a partition -
 every refused primary appears exactly once, under the one measure that decides it.
 
 | the measure | rows |
 | --- | --- |
-| the field the row turns on is undefined, and the row really does turn on it | 10 |
+| the field the row turns on is undefined, and the row really does turn on it | 9 |
 | some code at the far end must act on the value, and no family says what it means | 9 |
 | the name's object appears nowhere else, and the reply is only an acknowledgement | 2 |
 | a row this repository already serves does the same job, from a firmer source where one is firmer | 19 |
@@ -168,7 +168,7 @@ every refused primary appears exactly once, under the one measure that decides i
 | the row describes a transaction the standard it names does not have | 4 |
 | one undefined name addresses the capability, and nothing anywhere reads it | 1 |
 
-Five of the forty-seven are gap-free, and four of those five are refused because a firmer row does
+Five of the forty-six are gap-free, and four of those five are refused because a firmer row does
 their job - so the frontier is rows whose fields cannot honestly go on a wire, and rows that would
 say a second time what this repository already says. **Three measures have been retired outright**,
 holding thirty-seven of these rows between them: what declaring a stream claims, two readings of one
@@ -190,8 +190,13 @@ not one of them named by a row, so its blocked half is served and streams 8's an
 having no such family. A ninth reading went back to the sixth measure and asked whether its
 tie-break could break anything: only four of its twenty rows cite a row the reference documented,
 and one of the rest - stream 20's download send - sets a recipe version that nothing served could
-set. So S20F9 and S20F11 are served, the first stream 20 routes in this repository.
-Eleven of the reference's twenty streams hold the forty-seven; the other nine
+set. So S20F9 and S20F11 are served, the first stream 20 routes in this repository. A tenth took
+the eighth's question back to the field measure, at the row it had called its clearest: S2F19's whole
+body `RSTC` and its reply's `RIACK` are both undefined, and the dictionary defines both under names
+no row uses - `RIC`, an untabled `B[1]`, and `RAC`, OK or Denied. A code with no table is then the
+machine's own vocabulary, declared in its model the way S1F5's status form codes already are, so
+S2F19 is served and stream 2 with it.
+Ten of the reference's twenty streams hold the forty-six; the other ten
 are served whole. The table, the arithmetic and the per-row reasons are in
 [`Barbatos.SecsGem.Catalog`](src/Barbatos.SecsGem.Catalog/README.md#what-this-repository-does-not-serve-and-which-measure-decides-it).
 
@@ -217,7 +222,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 77-83 | **The measures read against items.** Stream 15 to twenty-one pairs of twenty-seven - its attribute pair, directory, owner, namespace attribute, version and two flags - a `SecsItem` lifetime sweep across all twenty-seven packages, and stream 21's blocked transfer. | Done |
 | 84-85 | **The record kept honest.** The suite green on Linux as well as Windows - a JSON writer that writes the newline a caller asks for on every runtime, and a file-store test that asks each platform for a refused delete in its own terms - and this log moved out of the table into `CHAPTERS.md`, with every partition figure the prose repeats read back by a test. | Done |
 | 86 | **Stream 20's versioned download.** The firmer-row measure asked whether its tie-break could break anything, and S20F11 - which sets a recipe version, where the stream 15 row it was refused against sets none - turned out to have lost to a row no firmer than itself. S20F9 and S20F11 served at both ends and in both stores, the grant binding the version to the send. | Done |
-| next | **The forty-seven refused primaries**, re-read one measure at a time. The largest is "a firmer row does the job"; see [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md) for where to start. | Open |
+| 87 | **Stream 2 served whole.** The field measure asked whether the reference writes a vocabulary down somewhere else, at the row it had called its clearest refusal: S2F19's `RSTC` and S2F20's `RIACK` are both undefined, and the dictionary defines `RIC` and `RAC` with no row naming either. Reset and initialize served - the codes declared in the equipment model like S1F5's, the reset performed after S2F20 is flushed - with `GemHost.ResetAsync` at the other end. | Done |
+| next | **The forty-six refused primaries**, re-read one measure at a time. The largest is "a firmer row does the job"; see [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md) for where to start. | Open |
 
 ## Licence
 

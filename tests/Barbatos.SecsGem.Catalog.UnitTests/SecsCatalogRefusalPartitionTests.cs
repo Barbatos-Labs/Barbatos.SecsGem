@@ -12,7 +12,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Forty-seven of the reference's two hundred and seventy-four primaries are not declared anywhere
+/// Forty-six of the reference's two hundred and seventy-four primaries are not declared anywhere
 /// here. <strong>This file is that list, and it is a partition</strong>: every refused primary
 /// appears exactly once, under the one measure that decides it. A row with two reasons is filed
 /// under the one that would still refuse it if the other were answered - which is the lesson of the
@@ -52,12 +52,11 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </para>
 /// <para>
 /// Three measures replaced them and the working agreement had already stated all three.
-/// <strong>A firmer row does the job</strong> decides twenty and is still the largest measure
-/// here - seven of stream 19's ten pairs and eleven of stream 20's seventeen, which are stream
-/// 15's rows under other numbers, plus S17F9 and
-/// S17F13 which are S2F23's; <strong>the addition is unobservable</strong> decides three, S20F15's
-/// atomicity and the two version-named requests, each of them something <c>RMACK</c>'s one refusal
-/// code cannot report; and
+/// <strong>A firmer row does the job</strong> decides nineteen and is still the largest measure
+/// here - seven of stream 19's ten pairs and ten of stream 20's seventeen, which are stream 15's
+/// rows under other numbers, plus S17F9 and S17F13 which are S2F23's; <strong>the addition is
+/// unobservable</strong> decides two, S20F15's atomicity and S20F13's version-named request, each
+/// of them something <c>RMACK</c>'s one refusal code cannot report; and
 /// <strong>the standard is contradicted</strong> decides stream 17's control-job four, which build
 /// a control job from a <c>PJID</c> where E94 builds one from its material.
 /// </para>
@@ -156,8 +155,19 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// enable it duplicates, rather than S6F29, which is stream 6's own re-addressing of it.
 /// </para>
 /// <para>
+/// <strong>And "the field the row turns on", re-read a third time with the newest question - does
+/// the reference write the vocabulary down somewhere else - lost its oldest row.</strong> S2F19 was
+/// the clearest refusal in the reference: <c>RSTC</c> is its whole body, <c>RIACK</c> its whole
+/// reply, and neither is defined. The dictionary defines both under other names no row uses -
+/// <c>RIC</c>, a <c>B[1]</c> reset/initialize code with no table, and <c>RAC</c>, a <c>U1</c>
+/// reset acknowledgement with OK and Denied - and every other reset or initialize row in the
+/// reference carries defined items of its own, so the two have nowhere else to belong. A code with
+/// no table is then S1F5's <c>SFCD</c>, which GEM already serves as the machine's own vocabulary.
+/// The measure holds nine, and stream 2 is served whole.
+/// </para>
+/// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
-/// forty-seven are gap-free, and the figure is measured here rather than asserted: the claim this
+/// forty-six are gap-free, and the figure is measured here rather than asserted: the claim this
 /// file used to make - twenty-five refused although every field of them reads - counted reason
 /// labels and was never checked against an item. Four of the five gap-free rows are refused because
 /// a better-documented row does their job and the fifth for a name whose object appears nowhere
@@ -211,7 +221,13 @@ public class SecsCatalogRefusalPartitionTests
     internal static readonly Refusal[] Refused =
     [
         // ---------------------------------------------------------- the field the row turns on
-        new(2, 19, Reason.FieldTheRowTurnsOn, "RSTC"),
+        // S2F19 was here, on RSTC, and was the first row of this measure to go on the newest of the
+        // questions: does the reference write the vocabulary down somewhere else? It does, twice.
+        // RIC is a B[1] reset/initialize code and RAC a U1 reset acknowledgement with OK and Denied,
+        // both defined, neither named by any row - and every other reset or initialize row in the
+        // reference carries defined items of its own, so these two have nowhere else to belong. A
+        // code with no table is then S1F5's SFCD exactly, the machine's own vocabulary, and
+        // Barbatos.SecsGem.Gem serves the row that way. Stream 2 is served whole.
         // CELLNAME is the one case in the repository where the slot question has a NEGATIVE answer
         // and that is itself the reason. S6F21 is S6F11 item for item - DATAID, CEID, then a name,
         // then V - so there IS a defined item in the slot: RPTID, a U4. A U4 is not what a thing
@@ -482,15 +498,15 @@ public class SecsCatalogRefusalPartitionTests
         .ToArray();
 
     [Fact]
-    public void Forty_seven_of_the_references_primaries_are_not_served_and_each_is_here_once()
+    public void Forty_six_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
         // The arithmetic first, measured off the catalogue rather than carried forward: the
-        // reference has 274 primaries and this repository declares 227 of them.
+        // reference has 274 primaries and this repository declares 228 of them.
         var primaries = SecsCatalog.Messages.Count(message => message.IsPrimary);
 
         Assert.Equal(274, primaries);
-        Assert.Equal(47, Refused.Length);
-        Assert.Equal(227, primaries - Refused.Length);
+        Assert.Equal(46, Refused.Length);
+        Assert.Equal(228, primaries - Refused.Length);
 
         // Exactly once each, which is what makes this a partition rather than a list of notes.
         Assert.Equal(
@@ -512,18 +528,17 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void The_forty_seven_fall_in_eleven_streams_and_two_of_them_are_refused_whole()
+    public void The_forty_six_fall_in_ten_streams_and_two_of_them_are_refused_whole()
     {
         // Per stream, pinned. The two streams nothing here serves at all are 17 and 19 - and 19 is
         // one of the two the reference calls Recipe Management beside stream 15. Stream 20, the
         // other, was the third until its versioned download was served.
         Assert.Equal<byte[]>(
-            [2, 6, 7, 8, 13, 14, 15, 17, 19, 20, 21],
+            [6, 7, 8, 13, 14, 15, 17, 19, 20, 21],
             [.. Refused.Select(refusal => refusal.Stream).Distinct().Order()]);
 
         foreach (var (stream, functions) in new (byte Stream, byte[] Functions)[]
         {
-            (2, [19]),
             (6, [21]),
             (7, [21]),
             (8, [7, 9]),
@@ -541,10 +556,11 @@ public class SecsCatalogRefusalPartitionTests
                 [.. Refused.Where(refusal => refusal.Stream == stream).Select(refusal => refusal.Function).Order()]);
         }
 
-        // And the other nine streams of the twenty are served whole, which is the figure worth
-        // keeping beside the forty-seven: the refusals are in eleven streams, not spread thin.
+        // And the other ten streams of the twenty are served whole, which is the figure worth
+        // keeping beside the forty-six: the refusals are in ten streams, not spread thin. Stream 2
+        // became the tenth when its reset went in, the last of its thirty-two primaries.
         Assert.Equal(20, SecsCatalog.Streams.Count);
-        Assert.Equal(9, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
+        Assert.Equal(10, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
 
         // Streams 17 and 19 are refused whole - which used to be described as the place a routing
         // table decides something, and decides nothing: each of their rows is refused for itself,
@@ -579,12 +595,12 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_forty_two()
+    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_forty_one()
     {
         // Measured, not labelled. This test used to be called "twenty-five of them carry no field
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
-        // Five of the forty-seven are gap-free and here they are.
+        // Five of the forty-six are gap-free and here they are.
         var gapFree = GapFree();
 
         Assert.Equal<string[]>(["S7F21", "S17F9", "S17F13", "S20F17", "S20F33"], gapFree);
@@ -599,7 +615,7 @@ public class SecsCatalogRefusalPartitionTests
 
         foreach (var (reason, count) in new (Reason Reason, int Count)[]
         {
-            (Reason.FieldTheRowTurnsOn, 10),
+            (Reason.FieldTheRowTurnsOn, 9),
             (Reason.ProducerAndReader, 9),
             (Reason.NameAlone, 2),
             (Reason.FirmerRow, 19),
@@ -1230,7 +1246,7 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Contains(Refused, refusal => refusal is { Stream: 21, Function: 13, Reason: Reason.FieldTheRowTurnsOn });
 
         Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
-        Assert.Equal(10, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
+        Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
     }
 
     [Fact]
@@ -1249,6 +1265,11 @@ public class SecsCatalogRefusalPartitionTests
         {
             Assert.Equal<string[]>(alone, [.. Items(designator)]);
         }
+
+        // The first of those three is served now, and not because it stopped carrying its field
+        // alone: RSTC is still the whole of S2F19. The dictionary defines it under a name no row
+        // uses, RIC, so the row was carrying a definition all along - see the header.
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 2, Function: 19 });
 
         // The other nine are one column among several, and two of those columns were flags with no
         // twin row to read a slot off - which is what kept them out, on the ground that a flag
@@ -1327,7 +1348,7 @@ public class SecsCatalogRefusalPartitionTests
                     .Order(),
             ]);
 
-        Assert.Equal(10, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
+        Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
         Assert.Equal(2, Refused.Count(refusal => refusal.Reason == Reason.NameAlone));
     }
 
@@ -1565,8 +1586,8 @@ public class SecsCatalogRefusalPartitionTests
     public void Nothing_in_the_one_package_this_project_can_see_declares_any_of_them()
     {
         // The other half of "not served" is asserted package by package - each one has a test that
-        // its own leave-outs are unrouted. This project can see Barbatos.SecsGem.Gem, so the four
-        // rows of GEM's own streams get the cross-check here rather than on trust.
+        // its own leave-outs are unrouted. This project can see Barbatos.SecsGem.Gem, so the rows of
+        // GEM's own streams get the cross-check here rather than on trust.
         List<(byte Stream, byte Function)> declared =
         [
             .. GemEquipment.HandledMessages,
@@ -1586,12 +1607,13 @@ public class SecsCatalogRefusalPartitionTests
             Assert.DoesNotContain((refusal.Stream, refusal.Function), declared);
         }
 
-        // And the rows that are GEM's own subject matter, named so a sweep can see which three the
-        // cross-check actually bites on. It was four until S6F29 went in - and that row is the
-        // reason this assertion earns its place: a chapter that serves a row and forgets to take
-        // it out of the table is caught here rather than by a reader noticing.
+        // And the rows that are GEM's own subject matter, named so a sweep can see which two the
+        // cross-check actually bites on. It was four until S6F29 went in and three until S2F19 did -
+        // and those two rows are the reason this assertion earns its place: a chapter that serves a
+        // row and forgets to take it out of the table is caught here rather than by a reader
+        // noticing.
         Assert.Equal<string[]>(
-            ["S2F19", "S6F21", "S7F21"],
+            ["S6F21", "S7F21"],
             [
                 .. Refused
                     .Where(refusal => refusal.Stream is 2 or 6 or 7)

@@ -224,6 +224,7 @@ public sealed class GemEquipment : IAsyncDisposable
         (2, 13),   // Equipment Constant Request
         (2, 15),   // New Equipment Constant Send
         (2, 17),   // Date and Time Request
+        (2, 19),   // Reset/Initialize Send - the code is the machine's own, like a status form's
         (2, 29),   // Equipment Constant Namelist Request
         (2, 31),   // Date and Time Set Request
         (2, 33),   // Define Report
@@ -1593,6 +1594,14 @@ public sealed class GemEquipment : IAsyncDisposable
         if (transaction.S == 6 && transaction.F == 23)
         {
             await HandleSpooledDataRequestAsync(transaction, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // And S2F19 for the same reason: an accepted reset is performed after its answer, because a
+        // reset that drops the link first would lose it.
+        if (transaction.S == 2 && transaction.F == 19)
+        {
+            await HandleResetAsync(transaction, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -4669,6 +4678,101 @@ public sealed class GemEquipment : IAsyncDisposable
         if (transmit)
         {
             _events.Writer.TryWrite(LinkEvent.TransmitSpool);
+        }
+    }
+
+    /// <summary>Answers S2F19, and performs an accepted reset only once the answer has gone out.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>Every refusal is one code.</strong> <c>RAC</c> names OK and Denied and nothing else, so
+    /// a code the machine does not declare, a reset that needs remote control when the host is not
+    /// in charge, a body that is not a code, and a handler that threw all answer 1 - and the log is
+    /// where they differ, which is the position S2F4's <c>ACKC2</c> is in.
+    /// </para>
+    /// <para>
+    /// <strong>The code is read tolerantly</strong>: a <c>B[1]</c> as <c>RIC</c> defines it, or any
+    /// unsigned integer that fits a byte. A SECS-II item carries its own format, so a host that
+    /// thinks of the code as a number is understood without this end having to choose. The reply is
+    /// written as <c>RAC</c>'s <c>U1</c>.
+    /// </para>
+    /// <para>
+    /// <strong>The order is S6F23's.</strong> <see cref="SecsTransaction.ReplyAsync"/> completes once
+    /// the reply has been flushed, so <see cref="GemReset.AfterReply"/> starts behind S2F20 on the
+    /// wire - and not at all when the reply could not be sent, because a host that never saw yes has
+    /// no reason to expect a reset and will ask again.
+    /// </para>
+    /// </remarks>
+    private async ValueTask HandleResetAsync(SecsTransaction transaction, CancellationToken cancellationToken)
+    {
+        var acknowledgement = GemResetAcknowledgement.Denied;
+        GemReset? accepted = null;
+
+        if (!GemItems.TryReadCode(transaction.Message.Item, out var code))
+        {
+            _logger.LogWarning("S2F19 did not carry a reset code, so it is refused.");
+        }
+        else if (!Model.Resets.TryGetValue(code, out var reset))
+        {
+            _logger.LogInformation("S2F19 asked for reset {Code}, which this machine does not declare.", code);
+        }
+        else if (reset.RequiresRemoteControl && _control != GemControlState.OnlineRemote)
+        {
+            _logger.LogInformation(
+                "S2F19 asked for reset {Code}, which needs remote control, in control state {State}.",
+                code,
+                _control);
+        }
+        else
+        {
+            try
+            {
+                acknowledgement = await reset.Handler(code, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "The handler for reset {Code} threw, so the reset is refused.", code);
+                acknowledgement = GemResetAcknowledgement.Denied;
+            }
+
+            if (acknowledgement == GemResetAcknowledgement.Ok)
+            {
+                accepted = reset;
+            }
+        }
+
+        if (transaction.ReplyExpected)
+        {
+            using var reply = new SecsMessage(2, 20, replyExpected: false)
+            {
+                Name = "ResetInitializeAcknowledge",
+                Item = SecsItem.U1((byte)acknowledgement).Named("RIACK"),
+            };
+
+            await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (accepted?.AfterReply is not { } perform)
+        {
+            return;
+        }
+
+        try
+        {
+            await perform(code, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // The host has been told yes and nothing on the wire can take it back, so all that is
+            // left is to say so where an operator will look.
+            _logger.LogError(ex, "Reset {Code} was accepted and then failed while being performed.", code);
         }
     }
 

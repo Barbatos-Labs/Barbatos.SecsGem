@@ -21,6 +21,12 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// down. <c>SecsCatalogStream2Tests</c> holds the measurements.
 /// </para>
 /// <para>
+/// That last one is served now too, a chapter that re-read it later: the reference defines both
+/// halves of the row under names no row uses, <c>RIC</c> and <c>RAC</c>, so a reset code is the
+/// machine's own vocabulary as a status form's is. <c>GemResetTests</c> drives it, and stream 2 is
+/// served whole.
+/// </para>
+/// <para>
 /// <strong>The service program family is not a second flavour of stream 7.</strong> A recipe can
 /// be sent, fetched, verified and deleted; a service program is text that can be <em>run</em>, and
 /// whose results a host reads back. S2F7 and S2F9 have no stream 7 equivalent.

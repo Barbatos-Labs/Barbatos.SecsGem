@@ -750,6 +750,45 @@ nothing**, because reading "everything" into it would be inventing a meaning the
 Only `GemEquipment.SpoolableMessages` can be suppressed, since those are the only ones ever held,
 and a suppressed report is **dropped and logged** rather than held.
 
+## Reset and initialize, the last row of stream 2
+
+```csharp
+.AddReset(new GemReset
+{
+    Code = 1,                                    // what reset 1 means here is yours to document
+    Handler = (code, ct) => ValueTask.FromResult(
+        chamber.IsIdle ? GemResetAcknowledgement.Ok : GemResetAcknowledgement.Denied),
+    AfterReply = (code, ct) => controller.RestartAsync(ct),   // after S2F20 has gone out
+})
+```
+
+```csharp
+// The host's side. Ok means accepted, not done - and the link may go away next.
+var answer = await host.ResetAsync(1);
+```
+
+**A reset code is the machine's own vocabulary**, the way a status form's `SFCD` is. S2F19's row
+calls its one item `RSTC` and S2F20's calls its reply `RIACK`, and the reference defines neither -
+it defines `RIC`, a `B[1]` with no table, and `RAC`, a `U1` reading OK or Denied, and names them
+from no row at all. Every other reset or initialize row in the reference carries defined items of
+its own, so the format is read off those two definitions and the meanings are declared in the
+model, as S1F5's forms are. That was refused for chapters as the clearest case in the reference -
+a body that is nothing but a gap - and it was a gap only until somebody looked for the definition
+no row was using.
+
+**Decide in `Handler`; reset in `AfterReply`.** The handler's answer goes back as S2F20, and
+`AfterReply` runs only on `Ok` and only once that reply has been flushed - the order S6F23 keeps
+between its answer and the spool it then sends, for the same reason: a reset that restarts the
+controller or drops the link before then loses the answer the host is waiting for. A host that
+sends S2F19 with the wait bit clear gets no answer, and an accepted reset is still performed.
+
+**Every refusal is one code.** `RAC` has OK and Denied and nothing else, so a code the machine does
+not declare, a reset needing remote control while the host is not in charge - true by default, as
+for a remote command - a body that is not a code, and a handler that threw all answer Denied, and
+the equipment's log says which. `GemResetAcknowledgement` has no member for a reserved range because
+`RAC` reserves nothing: a machine answering 2 is answering outside the table, and `ResetAsync`
+hands back the value as it arrived rather than reading it as `Ok`.
+
 ## Recipes, if the machine has any
 
 Stream 7 moves process programs - recipes - onto the machine and off it. It is **opt-in**, and that
@@ -1432,7 +1471,6 @@ not a wall in front of it.
 | One pair of stream 7 | Twenty-one of its twenty-two primaries are here now, and **stream 7 is where the item list stopped discriminating**: nine of its rows carry `PPID, PPBODY` and every one of the nine is served, and seven of its primaries carry `PPID` alone with six of those served. So "every item in this row is defined" was true of all six of its refusals and said nothing about any of them - what decides is whether the row's *name* names an action on its fields. **The matrix family**, S7F11 to S7F16, was refused as write-only and is served now: a verify *is* a read, and the family has one. It is the third capability of stream 7, with its own store - which is what stops a matrix coming back from S7F5 as a plain program, the other half of that refusal. **S7F21/F22** is `PPID` answered by an `ACKC7`, which is the shape of six served rows - so the shape says nothing and what is left is the word "Reference". Its name has a verb; what it has no second instance of is its *object*: two of the reference's 524 row names say Reference and they are this row and its own acknowledgement, and the dictionary's own name for the idea - `PDEREF` - is carried by no message at all. **A row answered by nothing but an acknowledgement has to name what it does**, because the acknowledgement is the whole of what a host gets back: serving this one would answer "done" to an instruction nobody defined, where S9F5 says "I do not do that function" and is true. **S7F35/F36** was served the chapter before the matrix family: it was refused as a body whose two readings put different bytes on the wire, and what settles it is which item each row names - S7F8 and S7F20 name `PPID` alone where S7F36 names `PPBODY` too, and no row in this stream names `PPBODY` and carries nothing. The figures are pinned in [`SecsCatalogStream7Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7Tests.cs) and [`SecsCatalogStream7RefusalTests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7RefusalTests.cs) |
 | A documented range per status variable | E5 has S2F48 report the variable's own LIMITMIN and LIMITMAX beside the bands in force, and a `GemVariable` carries no range - so this equipment reports a zero-length item, which is E5's way of saying there is no documented bound. The host side reads one when another machine sends it |
 | One pair of stream 6 | The rest of the stream is here. **S6F21/F22** is refused on the field the row turns on: `CELLNAME` is what makes a data cell report a *cell* report rather than the event report it is otherwise identical to, it is undefined, and it is named by one row. The sharp part is that its slot is **not** empty - S6F21 is S6F11 item for item, so the slot holds `RPTID`, a `U4`, and a `U4` is not what a thing called `CELLNAME` can be. A slot that contradicts the item's own name has told you nothing, which is the one place in this repository where the slot question answers against the row. **S6F29/F30 was the second and is served now**, on that same question answered the other way: S6F29 is S2F37 item for item, so `NRED` stands where the defined `BOOLEAN CEED` stands. **S6F25/F26 was the third and is served too**, on a *shape* rather than a field - S6F16's body exceeds its record because S6F15 is the Event Report *Request*, which is a thing no primary's record has to explain. [`SecsCatalogStream6Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream6Tests.cs) pins the refusal and the two measurements that overturned the others |
-| S2F19/F20, reset and initialize | The one row of stream 2 left, and the clearest refusal in the reference: S2F19's **entire body is `RSTC`**, a name nobody wrote down, and `RIACK` is undefined too - the only row in the stream where both halves are gaps. An own gap is carried untouched unless it is the field the message turns on, and a reset code is *which* reset: carrying it opaquely would leave this library unable to tell one reset from another. Strictly worse than S14F23's `ENABLE`, which at least sat beside items that were defined, and there is no second field in the row to anchor a reading against. [`SecsCatalogStream2Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream2Tests.cs) pins it |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
 

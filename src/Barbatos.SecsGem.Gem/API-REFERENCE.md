@@ -23,6 +23,9 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemRemoteCommandHandler`](#gemremotecommandhandler)
   - [`GemRemoteCommandContext`](#gemremotecommandcontext)
   - [`GemRemoteCommand`](#gemremotecommand)
+- [Resets](#resets)
+  - [`GemResetHandler`](#gemresethandler)
+  - [`GemReset`](#gemreset)
 - [Spooling](#spooling)
   - [On `GemEquipment`](#on-gemequipment)
   - [`GemSpoolState`](#gemspoolstate)
@@ -102,7 +105,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemEquipment(GemOptions options, GemEquipmentModel model, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemEquipment>? logger = null, IGemProcessProgramStore? processPrograms = null, IGemSpool? spool = null, IGemFormattedProcessProgramStore? formattedProcessPrograms = null)` | `null` provider means `TimeProvider.System`; `null` logger discards diagnostics. The last three are the opt-in capabilities, and `null` in each leaves its messages undeclared rather than declared and refused. |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **thirty-four** core pairs. Registering them is how the equipment declares its capability - see below. This read *twenty-four* until the chapter that added S6F29 counted it: the figure had been stale for nine rows and nothing pinned it, so `GemHostTests` asserts it now - the same reason every count in `Barbatos.SecsGem.Catalog` is asserted rather than written. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **thirty-five** core pairs. Registering them is how the equipment declares its capability - see below. This read *twenty-four* until the chapter that added S6F29 counted it: the figure had been stale for nine rows and nothing pinned it, so `GemHostTests` asserts it now - the same reason every count in `Barbatos.SecsGem.Catalog` is asserted rather than written. |
 | `ProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The eleven unformatted stream 7 pairs - S7F1, S7F3, S7F5, S7F7, S7F9, S7F31, S7F37, S7F41, S7F43, and the S7F17/S7F19 that every half of stream 7 shares - registered only when a store is configured. Kept separate so equipment with no recipes answers S9F3 for stream 7 rather than refusing each message in turn, which is also why the two program-related remote commands are here rather than with the core set that owns their command table. |
 | `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23, S7F25, S7F27, S7F33 and S7F35, registered only when a formatted store is configured. Independent of `ProcessProgramMessages`, and disjoint from it: a stream and function may be declared only once. |
 | `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F31** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
@@ -164,12 +167,15 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S2F13 | Equipment Constant Request | S2F14 |
 | S2F15 | New Equipment Constant Send | S2F16 (EAC) |
 | S2F17 | Date and Time Request | S2F18 |
+| S2F19 | Reset/Initialize Send | S2F20 - `RIACK`, written as `RAC`'s `U1`. Denied unless the code was declared with `AddReset`, and an accepted reset is performed only once the reply has gone out |
 | S2F29 | Equipment Constant Namelist Request | S2F30 - ECID, ECNAME, ECMIN, ECMAX, ECDEF, UNITS |
 | S2F31 | Date and Time Set Request | S2F32 (TIACK) |
 | S2F33 | Define Report | S2F34 (DRACK) |
 | S2F35 | Link Event Report | S2F36 (LRACK) |
 | S2F37 | Enable/Disable Event Report | S2F38 (ERACK) |
 | S2F21 | Remote Command - the one with no parameters | S2F22 (CMDA). Same command table and same control-state rule as S2F41; seven codes narrowed onto three |
+| S2F27 | Initiate Processing Request | S2F28 (`PRACK`) - through `AnswerInitiateProcessing`, which refuses by default |
+| S2F39 | Multi-block Inquire | S2F40 (`GRANT`) - through `AnswerMultiBlockInquiry`, which grants by default |
 | S2F25 | Loopback Diagnostic Request | S2F26 - the body echoed. Answered **off-line as well as on**, since it changes nothing and refusing it would make the link untestable where a host most wants to test it |
 | S2F41 | Host Command Send | S2F42 (HCACK) |
 | S5F3 | Enable/Disable Alarm Send | S5F4 (ACKC5) |
@@ -178,6 +184,15 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S5F17 | Exception Recover Abort Request | S5F18 - `EXID`, `ACKA`, `ERRCODE`, `ERRTEXT`. The one message a host sends about an exception, answered through `AnswerExceptionAbort`, which **refuses by default** |
 | S6F15 | Event Report Request | S6F16 - the event's reports, **even when the event is disabled** |
 | S6F19 | Individual Report Request | S6F20 - one report's values |
+| S6F7 | Data Transfer Request | S6F8 - `DATAID` and the data it names |
+| S6F17 | Annotated Individual Report Request | S6F18 - one report's values, each beside its `VID` and `UNITS` |
+| S6F27 | Notification Report Request | S6F28 - `CEID` and the identifiers of its linked reports |
+| S6F29 | Enable/Disable Notification Report Send | S6F30 (`ACKC6`) |
+
+Six of those rows - S2F27, S2F39, S6F7, S6F17, S6F27 and S6F29 - were served chapters before they
+reached this table, and the count above it was right the whole time. A list nobody asserts goes
+stale while the figure beside it is being checked, which is why `GemHostTests` asserts the count
+and nothing asserts this table: read it against `HandledMessages` itself.
 
 Three details in the discovery messages are decisions rather than transcription:
 
@@ -282,6 +297,7 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `Events` | `IReadOnlyDictionary<uint, GemCollectionEvent> { get; }` | |
 | `Alarms` | `IReadOnlyDictionary<ulong, GemAlarm> { get; }` | |
 | `RemoteCommands` | `IReadOnlyDictionary<string, GemRemoteCommand> { get; }` | Ordinal comparison. |
+| `Resets` | `IReadOnlyDictionary<byte, GemReset> { get; }` | What each code S2F19 can carry selects. The machine's own, like a status form: a re-establish does not clear it. |
 | `DefinedReports` | `IReadOnlyCollection<uint> { get; }` | |
 | `VariablesForReport` | `IReadOnlyList<uint> VariablesForReport(uint reportId)` | Empty when not defined. |
 | `ReportsForEvent` | `IReadOnlyList<uint> ReportsForEvent(uint eventId)` | Empty when nothing is linked. |
@@ -318,6 +334,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | `AddReport` | `GemEquipmentModelBuilder AddReport(uint id, params uint[] variableIds)` | A default a host may replace with S2F33. |
 | `AddAlarm` | `GemEquipmentModelBuilder AddAlarm(GemAlarm alarm)` | Refuses identifier zero, which S5F3 reserves for "every alarm". |
 | `AddRemoteCommand` | `GemEquipmentModelBuilder AddRemoteCommand(string name, GemRemoteCommandHandler handler, bool requiresRemoteControl = true)` | |
+| `AddReset` | `GemEquipmentModelBuilder AddReset(GemReset reset)` | What a reset code selects in S2F19. Throws `ArgumentNullException` for a null reset, and `ArgumentException` for one with no handler or a code already declared. Zero is allowed: `RIC` has no table, so nothing reserves it. |
 | `Build` | `GemEquipmentModel Build()` | Throws `InvalidOperationException` when a default report names a variable that does not exist. |
 
 Every `Add` throws `ArgumentException` on a duplicate identifier rather than overwriting. Two
@@ -655,6 +672,34 @@ machine lacks.
 | `Name` | `required string { get; init; }` | |
 | `Handler` | `required GemRemoteCommandHandler { get; init; }` | |
 | `RequiresRemoteControl` | `bool { get; init; }` | Defaults to `true`. `false` for a command that only reads, which E30 does not forbid in on-line local. |
+
+---
+
+## Resets
+
+S2F19's one item is called `RSTC` and S2F20's `RIACK`, and the reference defines neither. It
+defines `RIC`, a `B[1]` with no table, and `RAC`, a `U1` reading 0 OK and 1 Denied, and names both
+from no row - so the formats are read off those two definitions and the codes are the machine's to
+declare, the way S1F5's `SFCD` is.
+
+### `GemResetHandler`
+
+`public delegate ValueTask<GemResetAcknowledgement> GemResetHandler(byte code, CancellationToken cancellationToken)`
+
+Decides whether the reset is accepted, and does not perform it: S2F20 goes back when this returns,
+and a reset that drops the link before then loses the answer. A handler that throws is answered
+Denied and logged.
+
+### `GemReset`
+
+`public sealed class GemReset`
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `Code` | `required byte { get; init; }` | Which reset. Zero is allowed. |
+| `Handler` | `required GemResetHandler { get; init; }` | |
+| `AfterReply` | `Func<byte, CancellationToken, ValueTask>? { get; init; }` | Performs the reset. Run only when `Handler` answered `Ok`, and only once S2F20 has been flushed - S6F23's order. Also run when the host sent S2F19 with the wait bit clear and so gets no answer. A delegate that throws is logged: the host has already been told yes. |
+| `RequiresRemoteControl` | `bool { get; init; }` | Defaults to `true`, as for a remote command. Off-line or local, a reset needing it is answered Denied. |
 
 ---
 
@@ -1404,8 +1449,9 @@ eyes, and the item's table is the only second pair there is.
 `GRANT`, which names four codes and reserves from 4. One code's difference, so a catch-all copied
 across would read a machine's reserved 3 as a refusal it never made.
 
-**Two acknowledgements are read without that fold, and deliberately.** `COMMACK` names both its
-codes and reserves nothing. S2F24's `TIAACK` names two, accepted and denied, and reserves nothing
+**Three acknowledgements are read without that fold, and deliberately.** `COMMACK` names both its
+codes and reserves nothing, and so does `RAC`, which S2F20 carries under the undefined name
+`RIACK` - so `ResetAsync` hands a 2 back as the value it is, never as `Ok`. S2F24's `TIAACK` names two, accepted and denied, and reserves nothing
 either - so `GemTraceAcknowledgement`'s six members are a **disagreement** with the dictionary
 rather than a gap in it, taken from E30's prose, and there is no reserved range to fold. The audit
 of the whole reference showed which side of that disagreement is better founded: the note on the
@@ -1474,6 +1520,7 @@ table claiming it.
 | `ReadConstantsAsync(ecids)` | S2F13 | `SecsMessage` - **the caller disposes it** |
 | `WriteConstantsAsync(values)` | S2F15 | `GemEquipmentConstantAcknowledgement`. The value items are placed in the request and disposed with it |
 | `ReadClockAsync` | S2F17 | `DateTimeOffset?` in UTC; `null` when TIME was none of E5's three formats |
+| `ResetAsync(code)` | S2F19 | `GemResetAcknowledgement`. **Accepted, not done**: the machine answers before it resets, so `Ok` can be followed by the link going away. Sends `RIC`'s `B[1]` and reads a `U1` or a `B` alike; a code outside `RAC`'s two comes back as itself, never as `Ok`. Throws `SecsException` when S2F20 carried no code |
 | `SetClockAsync(when)` | S2F31 | `GemTimeAcknowledgement`. `null` sends this host's current time |
 | `ReadConstantNamelistAsync(ecids)` | S2F29 | `IReadOnlyList<GemConstantDescription>` |
 | `DefineReportsAsync(reports)` | S2F33 | `GemDefineReportAcknowledgement` |
@@ -1641,6 +1688,7 @@ truthiness rather than for zero has it exactly backwards.
 | `GemMultiBlockGrant` | S6F6 GRANT6 | `Ok` 0, `Busy` 1, `NoSpace` 2, `Other` 3 - the same four names `Barbatos.SecsGem.DataSets` gives the same item. Not `GRANT`, which has five |
 | `GemAlarmAcknowledgement` | ACKC5 | `Accepted` 0, `Error` 1 |
 | `GemReportAcknowledgement` | ACKC6 | `Accepted` 0, `Error` 1 |
+| `GemResetAcknowledgement` | S2F20 RIACK, read as `RAC` | `Ok` 0, `Denied` 1 - `RAC`'s two codes and names. Every refusal is the one code, so the equipment's log is where a refusal says why |
 
 ---
 
