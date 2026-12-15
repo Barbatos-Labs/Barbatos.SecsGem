@@ -79,6 +79,22 @@ a JavaScript consumer. That is why `SecsWriteOptions.WriteLargeIntegersAsStrings
 Set it to `false` and you get `18446744073709551615` as a number. The value is still read back
 exactly here; it is the next tool in the chain that has the problem.
 
+## The same bytes on every machine
+
+`SecsWriteOptions.NewLine` defaults to CRLF rather than `Environment.NewLine`, so that a document
+written on Windows and one written on Linux are byte for byte the same - a capture can be diffed
+against a committed fixture wherever it was made. The other three text spokes always honoured it.
+This one did not until a test ran on Linux: `Utf8JsonWriter` on .NET 8 has no newline setting and
+writes the host's, and this writer passed it through, so the same message came out as two documents
+and the committed fixtures matched only the Windows one.
+
+It is honoured now on every runtime, and so is `IndentSize`. On .NET 9 and 10 the writer's own
+settings do it wherever they reach - a newline of `\n` or `\r\n`, an indent of up to 127 - and
+everywhere else, .NET 8 included, the whitespace `Utf8JsonWriter` writes is rewritten on its way to
+the output. That is safe because of what JSON is: a raw line break can only be whitespace between
+tokens, since a string's own are escaped, and a run of spaces after one can only be indentation. A
+string holding a CRLF comes back as that string, whatever newline the document was written with.
+
 ## One asymmetry the reader insists on
 
 A **numeric** item's payload must be an array, even for a single element. A **text** item's may be

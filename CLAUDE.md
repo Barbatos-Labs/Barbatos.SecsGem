@@ -370,6 +370,16 @@ dotnet test tests/Barbatos.SecsGem.Core.UnitTests -f net10.0
 
 Run one target framework at a time.
 
+**And run it on Linux as well as Windows**, because CI has a leg on each and the suite was green on
+one and red on the other. Two things were hiding there. The JSON writer passed `Utf8JsonWriter`'s
+host newline through, so the committed fixtures matched only the machine they were written on -
+while `SecsWriteOptions.NewLine`'s own remarks said it existed to stop exactly that, and the
+fixtures are older than this repository's git history. And a file-store test from chapter 70 made
+the disk refuse a delete by holding the file open, which Windows honours and POSIX ignores. A test
+that needs a refusal from the platform asks for it in the platform's own terms, probes that it got
+one, and **skips rather than passes** where it cannot - an administrator deletes from a read-only
+directory, and a container usually runs as one.
+
 Before implementing against a stream, ask the catalogue how firm it is -
 `SecsCatalog.TryGetStream(n, out var s)` then `s.Provenance` - and say so in the package's docs
 rather than implying the standard was quoted. Then ask `s.Anchoring`, which is the question that

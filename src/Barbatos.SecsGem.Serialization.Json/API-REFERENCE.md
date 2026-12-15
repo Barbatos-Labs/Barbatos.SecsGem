@@ -70,13 +70,16 @@ ever gains a format called `label`.
 | `WriteItem` | `static void WriteItem(Utf8JsonWriter writer, SecsItem item, SecsWriteOptions? options = null)` | The item tree alone. |
 
 The two static methods take a `Utf8JsonWriter` the caller owns, so a SECS message can be one
-property of some larger payload without this package deciding anything about the rest of it.
+property of some larger payload without this package deciding anything about the rest of it -
+including its whitespace, which is the caller's writer's to choose. `NewLine` and `IndentSize`
+below apply to `WriteAsync` and `WriteAllAsync` only.
 
 **Options that change the output**
 
 | Option | Effect |
 | --- | --- |
-| `Indent`, `IndentSize` | Pretty-printed or compact. |
+| `Indent`, `IndentSize` | Pretty-printed or compact, and the spaces per level. Any size from zero up, on every runtime. |
+| `NewLine` | The line break of an indented document - CRLF by default, so a document written on Windows and on Linux is the same bytes. Any sequence, on every runtime: `Utf8JsonWriter` on .NET 8 can only write the host's own and on .NET 9 and 10 only `\n` or `\r\n`, so where the runtime cannot write what was asked the whitespace is rewritten on the way out. |
 | `WriteItemLabels` | Whether `$label` is emitted. |
 | `WriteLargeIntegersAsStrings` | `true` (default) writes `U8` and `I8` as quoted text so a JavaScript consumer cannot round them; `false` writes bare numbers. Either way this package reads them back exactly. |
 

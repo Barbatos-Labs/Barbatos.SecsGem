@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO.Pipelines;
 using System.Text.Json;
 using Barbatos.SecsGem.Serialization;
+using Barbatos.SecsGem.Serialization.Json.Internal;
 
 namespace Barbatos.SecsGem.Serialization.Json;
 
@@ -14,9 +15,20 @@ namespace Barbatos.SecsGem.Serialization.Json;
 /// Writes messages as JSON.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Built on <see cref="Utf8JsonWriter"/> straight over the output buffer. There is no
 /// intermediate <c>JsonDocument</c>, no <c>JsonNode</c> tree and no <see cref="string"/> per
 /// value: numbers go from their binary form to UTF-8 bytes in one step.
+/// </para>
+/// <para>
+/// <see cref="SecsWriteOptions.NewLine"/> and <see cref="SecsWriteOptions.IndentSize"/> are
+/// honoured on every runtime, so a document is the same bytes wherever it was written. That took
+/// work: <c>Utf8JsonWriter</c> on .NET 8 writes <see cref="Environment.NewLine"/> and two spaces a
+/// level whatever it is asked, and until a test ran on Linux this writer passed that straight
+/// through - CRLF on Windows, LF elsewhere, and the committed fixtures matching only the first.
+/// Where the runtime's writer cannot produce the bytes asked for, the whitespace it writes is
+/// rewritten on the way out.
+/// </para>
 /// </remarks>
 public sealed class JsonFormatWriter : ISecsFormatWriter
 {
@@ -34,7 +46,7 @@ public sealed class JsonFormatWriter : ISecsFormatWriter
         ArgumentNullException.ThrowIfNull(message);
 
         options ??= SecsWriteOptions.Default;
-        var writer = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = options.Indent });
+        using var whitespace = CreateWriter(output, options, out var writer);
         WriteMessage(writer, message, options);
         await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
         await writer.DisposeAsync().ConfigureAwait(false);
@@ -52,7 +64,7 @@ public sealed class JsonFormatWriter : ISecsFormatWriter
         ArgumentNullException.ThrowIfNull(messages);
 
         options ??= SecsWriteOptions.Default;
-        var writer = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = options.Indent });
+        using var whitespace = CreateWriter(output, options, out var writer);
         var count = 0;
 
         writer.WriteStartArray();
@@ -206,6 +218,37 @@ public sealed class JsonFormatWriter : ISecsFormatWriter
         }
 
         writer.WriteEndObject();
+    }
+
+    /// <summary>
+    /// A JSON writer over <paramref name="output"/> that writes the whitespace
+    /// <paramref name="options"/> asks for, and the rewriting buffer it needs to, if it needs one.
+    /// </summary>
+    /// <param name="output">Where the document goes.</param>
+    /// <param name="options">The options whose whitespace the document must have.</param>
+    /// <param name="writer">The writer to write the document with.</param>
+    /// <returns>The buffer standing between the two, to be disposed after the writer; or <see langword="null"/>.</returns>
+    private static JsonWhitespaceWriter? CreateWriter(PipeWriter output, SecsWriteOptions options, out Utf8JsonWriter writer)
+    {
+        var settings = new JsonWriterOptions { Indented = options.Indent };
+
+        // Compact output has no whitespace to get wrong.
+        if (!options.Indent || JsonWhitespaceWriter.IsNative(options.NewLine, options.IndentSize))
+        {
+#if NET9_0_OR_GREATER
+            if (options.Indent)
+            {
+                settings.NewLine = options.NewLine;
+                settings.IndentSize = options.IndentSize;
+            }
+#endif
+            writer = new Utf8JsonWriter(output, settings);
+            return null;
+        }
+
+        var whitespace = new JsonWhitespaceWriter(output, options.NewLine, options.IndentSize);
+        writer = new Utf8JsonWriter(whitespace, settings);
+        return whitespace;
     }
 
     private static void WriteNumbers<T>(Utf8JsonWriter writer, ReadOnlySpan<T> values, Action<Utf8JsonWriter, T> write)

@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
 
@@ -132,11 +133,9 @@ public class GemFileProcessProgramStoreTests
 
         await store.SaveAsync("RECIPE-7", Body, Token);
 
-        // Holding the record open is enough on Windows, which is the whole reason this claim is
-        // testable at all rather than a paragraph nobody can check.
-        await using var held = new FileStream(
-            Records(temporary.Path, GemFileProcessProgramStore.RecordExtension)[0],
-            new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.None });
+        using var refusing = RefuseDeletes(
+            temporary.Path,
+            Records(temporary.Path, GemFileProcessProgramStore.RecordExtension)[0]);
 
         // PermissionNotGranted, which is the nearest honest code: ACKC7 has nothing meaning "I
         // could not". And the program keeps its place, so the store and the disk agree - a store
@@ -568,6 +567,64 @@ public class GemFileProcessProgramStoreTests
 
         Assert.Equal(2, back?.Commands.Count);
         Assert.Equal("1.4.2", back?.SoftwareRevision);
+    }
+
+    /// <summary>
+    /// Makes the disk refuse to delete <paramref name="record"/> until the result is disposed, or
+    /// skips the test where nothing can.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Windows gives a refusal for the asking: hold the record open with no sharing and the delete
+    /// fails. POSIX does not - an open file unlinks happily, which is why this test held a file open
+    /// and passed on Windows from chapter 70, where it was written, while it failed on every Linux
+    /// run. There the
+    /// <em>directory</em> refuses instead, made read-only, since removing a name is a write to the
+    /// directory that holds it.
+    /// </para>
+    /// <para>
+    /// An administrator overrides that, and a container usually runs as one. So the refusal is
+    /// probed on a file of its own before the test relies on it, and where the probe deletes, the
+    /// test is skipped rather than passed: a claim this account cannot check is not a claim it has
+    /// checked.
+    /// </para>
+    /// </remarks>
+    private static IDisposable RefuseDeletes(string directory, string record)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return new FileStream(
+                record,
+                new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.None });
+        }
+
+        var probe = Path.Combine(directory, "probe.refused-delete");
+        File.WriteAllBytes(probe, []);
+
+        var mode = File.GetUnixFileMode(directory);
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var restore = new Restore(() => File.SetUnixFileMode(directory, mode));
+
+        try
+        {
+            File.Delete(probe);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return restore;
+        }
+
+        restore.Dispose();
+        Assert.Skip(
+            "This account deletes from a read-only directory, so nothing here can make a delete fail. "
+            + "The claim is checked on Windows, and on Linux as an ordinary user.");
+
+        throw new UnreachableException();
+    }
+
+    private sealed class Restore(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
     }
 
     private sealed class TempDirectory : IDisposable
