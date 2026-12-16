@@ -131,7 +131,9 @@ public class DataSetHostingTests
         Assert.False(router.TryGetHandler(13, 2, out _));
         Assert.False(router.TryGetHandler(13, 4, out _));
 
-        // And the blocked send stays out: every block-transfer item in the catalogue is undefined.
+        // And the blocked send stays out. Not because its block items are undefined - stream 8's
+        // blocked send carries the same ones and is served - but because DSDATA has no format, so
+        // blocks of an encoded item have no assembly.
         Assert.False(router.TryGetHandler(13, 9, out _));
         Assert.False(router.TryGetHandler(13, 10, out _));
     }

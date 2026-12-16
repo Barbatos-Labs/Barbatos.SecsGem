@@ -267,6 +267,8 @@ public sealed class ControlProgramTests
         await pair.Host.ListAsync(ControlProgramPair.Token);
         await pair.Host.AbortAsync("BOOT-A", ControlProgramPair.Token);
         await pair.Host.RevisionAsync("BOOT-A", ControlProgramPair.Token);
+        await pair.Host.InquireAsync((uint)Firmware.Length, ControlProgramPair.Token);
+        await pair.Host.SendBlockAsync("BOOT-B", ControlProgramBlock.FirstNumber, Firmware, ControlProgramPair.Token);
 
         // "Every" asserted rather than claimed: the set the equipment declares and the set the host
         // managed to send are compared, not counted.
@@ -276,10 +278,10 @@ public sealed class ControlProgramTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_seven_and_the_host_declares_none()
+    public void The_equipment_declares_all_eight_and_the_host_declares_none()
     {
         Assert.Equal<(byte, byte)>(
-            [(8, 1), (8, 3), (8, 5), (8, 9), (8, 11), (8, 13), (8, 15)],
+            [(8, 1), (8, 3), (8, 5), (8, 7), (8, 9), (8, 11), (8, 13), (8, 15)],
             ControlProgramEquipment.HandledMessages);
 
         // Every primary in stream 8 is the host's, so nothing in it ever arrives at a host unasked.
@@ -287,10 +289,10 @@ public sealed class ControlProgramTests
         // two streams being the one-way ones.
         Assert.Empty(ControlProgramHost.HandledMessages);
 
-        // And the blocked SEND is not claimed. Its block number reads - the blocked request's does,
-        // and it is one item - but it carries no BLKEND and stream 8's inquire names no program, so
-        // a machine taking its blocks could never learn that the last one had arrived.
-        Assert.DoesNotContain((byte)7, ControlProgramEquipment.HandledMessages.Select(m => m.Function));
+        // And the blocked SEND is claimed, which is stream 8 served whole. It carries no BLKEND and
+        // needs none: the reference names that flag only where the receiver was never told a
+        // length, and S8F7 follows S8F1's - so the block that reaches the granted length is the last.
+        Assert.Equal(8, ControlProgramEquipment.HandledMessages.Select(m => m.Function).Distinct().Count());
     }
 
     [Fact(Timeout = 15_000)]

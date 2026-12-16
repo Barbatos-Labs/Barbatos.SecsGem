@@ -3456,7 +3456,7 @@ process and over TCP, the host reporting 65501 of 65536 bytes free in one proces
 
 ## 94. Stream 8's blocked request, because a block number is an item and not a stream's
 
-feat(controlprograms) - its hash is added by the next chapter
+`14ed9eb` - feat(controlprograms)
 
 The producer-and-reader measure's block rows were read with question two - what stands in the
 gap's slot - and the answer was in another stream. "Streams 8 and 13 have no block family of their
@@ -3561,3 +3561,112 @@ ControlPrograms, Catalog, ItemTransfer and DataSets pass on net8.0, net9.0 and n
 whole suite passes on net10.0, 3510 tests with one skipped as root; the solution builds with no
 warnings; the package smoke test passes on all three; both samples print OK in one process and
 over TCP.
+
+## 95. Stream 8's blocked send, because a declared length is an end given in advance
+
+feat(controlprograms) - its hash is added by the next chapter
+
+S8F7's reason was read back the way the eighteenth chapter read its sibling's, and it stopped one
+message short. "Nothing tells the receiver the last block has arrived" - no BLKEND, and an inquire
+that names nothing - is true of the ROW and not of the TRANSFER: S8F1 told the receiver the
+program's length before the first block was sent. Counted over the whole reference the rule is
+exact. Four messages carry a block, BLKNUM beside a payload: S8F7, S8F10, S13F9 and S21F11. BLKEND
+is named by the two whose receiver was never told a length - S8F9 names a program and nothing else,
+and stream 21 negotiates a block SIZE and never a total - and by neither of the two whose receiver
+was, S8F7 after S8F1's LENGTH and S13F9 after S13F1's. A declared length is an end given in
+advance. And the inquire's own row name is "Boot/Control Program Load Inquire", so the reference did
+not mean it for the boot program alone.
+
+So S8F7/F8 is served at both ends and in both stores, and stream 8 is served whole. The host's
+SendBlockAsync sends L[3] { A CPID, U4 BLKNUM, B CPBODY } - S8F10's items less its end, the number in
+the U4 that S8F9, S8F10 and S21F11 carry - and reads ACKC8; SendProgramInBlocksAsync inquires with
+the whole length, numbers blocks from ControlProgramBlock.FirstNumber, sends an empty program as one
+empty block and stops at the first refusal. IControlProgramStore gains SaveBlockAsync, defaulted to
+a refusal, which is true of a store that takes no blocks. The equipment declares all eight
+primaries, and a body it cannot read - not a list of three, a name of padding, a number it cannot
+read as unsigned, a body with no bytes in it - is refused with ACKC8 out loud and logged.
+
+The rules, shared by both stores through ControlProgramSendRun so the two cannot drift. The one
+outstanding grant binds to the NEXT transfer, an S8F3 or a run of S8F7s, and the run's first block
+names the program; a block naming another is a second transfer on one grant and is refused, as S8F3
+is while a run is open, and a new grant begins a new transfer and drops the run. The block that
+brings what has arrived to the granted length stores the program, and one that would carry it past
+is refused. In order, the first block setting the base - S21F11's two rules, for its reasons: the
+machine appends, so where a host counts from does not matter here as it did at S8F9 - and the run
+counts in a long, so the number after uint.MaxValue does not wrap to nought, and a U8 BLKNUM past
+any U4 is clamped rather than wrapped. Capacity is checked at the first block, the first moment a
+name is known, and a replacement is not a new program. The empty CPID is the boot program's slot and
+takes no block.
+
+A refused block changes nothing - the grant and the blocks already taken stand - which is chapter
+91's rule for the rename and the same reason: ACKC8 has one refusal, and "nothing happened" is the
+meaning a host can always act on. The file store writes nothing until the last block and then one
+atomic record, with the blocks written one after another behind one length - a pieces overload in
+DurableRecordDirectory, so a program a host cut small is never joined into one buffer on the large
+object heap by its store - and a test pins that record as byte for byte the one AddAsync writes. The
+last block is taken only once the record is committed, so a disk that refuses leaves the run waiting
+for the same block, and a test makes the disk refuse in its own terms. A run in progress is a
+transaction in flight and is not durable: a restart ends it the way an interruption ends, and the
+host inquires again.
+
+Two things fell out of serving it. The served S8F13 named a CPID and aborted the anonymous grant
+whatever it said: an abort of a NAMED transfer, in a stream whose only named transfer was refused.
+It names the run now - Denied for another program's name, Accepted for the run's, and a grant no
+block has named still aborts under any name, because an anonymous transfer has no name to check. And
+a program sent this way has no revision, because S8F7 carries no SOFTREV: a replacement clears the
+one it had, as a stream 15 send clears a recipe's version. Which changed a statement in four
+documents - "no row creates a named program" - into the true one: no row gives a program a
+revision, and AddAsync is still the only door for that.
+
+The partition is 238 declared and 36 refused; producer and reader holds six, nine streams hold the
+refusals and eleven are served whole. A Catalog test counts the four block-carrying messages and
+asserts BLKEND sits exactly where no length was declared, so the rule cannot drift into a story.
+
+Docs: the ControlPrograms README - the stream table, a section on a program sent a block at a time
+with the host's loop, the binding and the four rules, the store's eight methods, the restart table,
+the abort, the atomic record and AddAsync's door - its API reference, package description and the
+hosting extension's remarks; the ItemTransfer README, package description and remarks, and the
+DataSets README, API reference and codec remark, each of which said S8F7 was out; the Catalog
+README's partition table and a paragraph for this re-read with the four rows, and its API
+reference; the root README's coverage figures, package row, an eighteenth re-read sentence and a
+roadmap row; CLAUDE.md's layering diagram, two revision sentences, the partition figures and a
+nineteenth-chapter paragraph; and HANDOVER, whose lead is now S13F9. The host sample sends a named
+program in three blocks and fetches it back, and the equipment sample's seeding comment now says why
+the store is still the only door for a revision. The smoke consumer asserts eight routes with S8F7
+among them, a blocked send into the in-memory store, and one into the file store read back by a
+second store over the same directory.
+
+ControlProgramSendBlockTests adds thirty-three tests, every one with a timeout: the end at the
+granted length, an overshoot refused and the right block completing after it, an empty program
+under a grant of nought, the base set by the first block at four bases, no wrap past uint.MaxValue,
+a gap, a repeat and a step back refused with nothing changed, another program's block, S8F3
+mid-run, a new grant dropping the run, the abort naming the run and an unbound grant aborting under
+any name, a replacement dropping its revision, capacity at the first block, the boot program
+untouched and its slot refused, a store written before the method; the file store writing nothing
+until the last block and cutting the program as a restart would, the record written in pieces equal
+to the one written whole, a restart ending the run, and a refused last write changing nothing; both
+stores answering a twenty-one-step script identically; and over the wire a round trip read back
+whole and by S8F9, the same into a file store across a restart, an empty program, a refused grant
+and a refused block stopping the host, the block size's bounds checked before anything is sent, the
+body's three formats, seven unreadable bodies each refused out loud, BLKNUM in U1, U2 and U8, a U8
+past any U4 clamped, the host numbering from one and declaring the whole length, the abort over the
+wire, and a block sent without the reply bit still taken. Four older tests said S8F7 was out and now
+say it is in, and the every-primary sweep sends one.
+
+Forty-one negative controls, forty caught and one kept as the honest limit. One was missed and is
+caught now: the file store keeping a run across a new grant, because only the in-memory store had a
+new-grant test and the script both stores answer never inquired mid-run - it does now, and a block
+numbered as the dropped run's next one has to begin anew in both. Three tests were written so that
+a control had something to land on, and each says so: a U8 BLKNUM past any U4 wrapped rather than
+clamped, a host numbering from nought - which the stores accept, the first block setting the base,
+so only the numbers on the wire show it - and a file store whose index took the last block's length
+instead of the whole. The one kept: the file store joining the blocks before it writes. The record
+is the same bytes either way and the difference is a large object heap allocation no wire can see,
+which is why the pieces overload exists and not something a test can observe. One anchor matched
+twice - SendProgramAsync inquires with the same line - and was narrowed.
+
+ControlPrograms, Catalog, ItemTransfer, DataSets, Recipes and Gem pass on net8.0, net9.0 and
+net10.0 - the last four because DurableRecordDirectory is compiled into each; the whole suite
+passes on net10.0, 3544 tests with one skipped as root; the solution builds with no warnings;
+the package smoke test passes on all three; both samples print OK in one process and over TCP, and
+a second TCP run over the same directory finds the program the first one sent.

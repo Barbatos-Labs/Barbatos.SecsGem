@@ -37,7 +37,7 @@ namespace Barbatos.SecsGem.DataSets;
 /// <c>BLKNUM</c>, the seventh name, belongs to S13F9 and S13F10 and this package does not
 /// implement them - and the name is not the reason. It is undefined everywhere, and stream 21's own
 /// <c>ITEM</c> family reads it as a <c>U4</c>, which is the reading wherever it is named:
-/// <c>Barbatos.SecsGem.ControlPrograms</c> serves stream 8's block request on it. What refuses the
+/// <c>Barbatos.SecsGem.ControlPrograms</c> serves both of stream 8's block rows on it. What refuses the
 /// row is <c>DSDATA</c>: a block is a slice of something, and a payload with no format gives a
 /// block no assembly.
 /// </para>

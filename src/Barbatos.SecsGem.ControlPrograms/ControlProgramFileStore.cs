@@ -29,18 +29,20 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// rewrite of one file.
 /// </para>
 /// <para>
-/// <strong>Its own API is the only way a named program gets in, and that is stream 8's doing
-/// rather than this class's.</strong> S8F3 sends a program with <strong>no name</strong> - the
-/// anonymous download this package holds under <see cref="BootProgramId"/> - and no row of the
-/// stream names a program a host can create. So <see cref="AddAsync"/> is not a convenience like
-/// <c>RecipeInMemoryStore.Add</c>: without it a machine could never offer a named program for
-/// S8F11 to find, and the directory would be whatever was already on the disk.
+/// <strong>A named program gets in two ways, and only one of them carries a revision.</strong>
+/// S8F3 sends a program with <strong>no name</strong> - the anonymous download this package holds
+/// under <see cref="BootProgramId"/> - and S8F7 sends a named one a block at a time, which is the
+/// one row of the stream that creates a program a host can then ask for. Neither carries a
+/// <c>SOFTREV</c>, so <see cref="AddAsync"/> is still the only door for a program with a revision,
+/// and the machine's own software is what opens it.
 /// </para>
 /// <para>
 /// <strong>What a restart keeps is what was sent, and the grant is not.</strong> The programs and
 /// their revisions come back; <see cref="GrantedLength"/> does not, because an S8F1 answered and an
 /// S8F3 that never arrived is a transaction in flight, and anything in progress ends the way an
-/// interruption ends. The host inquires again. <see cref="Capacity"/>, <see cref="MaxLength"/>
+/// interruption ends. A blocked send half way through is the same transaction with some bytes in
+/// it: they are held in memory until the last block, so a restart finds nothing of it on the disk.
+/// The host inquires again. <see cref="Capacity"/>, <see cref="MaxLength"/>
 /// and <see cref="BlockSize"/> are this machine's configuration rather than anything a host said, so
 /// they are not written down either.
 /// </para>
@@ -76,6 +78,7 @@ public sealed class ControlProgramFileStore : IControlProgramStore
 
     private long _next;
     private int _blockSize = ControlProgramBlock.MaximumSize;
+    private ControlProgramSendRun? _run;
 
     /// <summary>Opens a store over a directory, adopting whatever is already in it.</summary>
     /// <param name="directory">Where the records live. Created if it does not exist.</param>
@@ -167,7 +170,9 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     /// <remarks>
     /// The same choice <see cref="ControlProgramInMemoryStore.BlockSize"/> makes, and not written
     /// down: a host never sees it, and a restart that changed it changes nothing a host was told,
-    /// since a transfer in blocks is a run of S8F9s and none of them is in flight across a restart.
+    /// since a transfer out in blocks is a run of S8F9s and none of them is in flight across a
+    /// restart. It does not apply to blocks a host <em>sends</em>, which are whatever size the host
+    /// cut them.
     /// </remarks>
     public int BlockSize
     {
@@ -183,6 +188,14 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     /// <summary>Gets how long the last inquire said the program would be, or <see langword="null"/> when none has been granted.</summary>
     /// <remarks>Never restored: a grant is a transaction in flight, so a restart ends it and the host inquires again.</remarks>
     public uint? GrantedLength { get; private set; }
+
+    /// <summary>Gets the program a blocked send has begun to fill, or <see langword="null"/> when no S8F7 has been taken under the grant.</summary>
+    /// <remarks>Named by the run's first block; the grant itself names nothing. Never restored, for <see cref="GrantedLength"/>'s reason.</remarks>
+    public string? ReceivingProgramId => _run?.Id;
+
+    /// <summary>Gets how many bytes the blocked send in progress has taken - nought when there is none.</summary>
+    /// <remarks>Held in memory, not on the disk: the record is written with the block that brings this to <see cref="GrantedLength"/>.</remarks>
+    public long ReceivedLength => _run?.Received ?? 0;
 
     /// <summary>Gets whether a program is held.</summary>
     /// <param name="controlProgramId">Which program. Empty for the boot program.</param>
@@ -204,11 +217,11 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     /// <exception cref="IOException">The write failed. Nothing was stored.</exception>
     /// <remarks>
     /// <para>
-    /// <strong>Not a convenience, and not a back door.</strong> No row of stream 8 names a program a
-    /// host can create - S8F3 is anonymous - so this is the only way a named program ever gets into
-    /// a machine, and S8F11 can only list what somebody put here. The in-memory store's <c>Add</c>
-    /// is the same method without the disk, and asynchronous here because writing one is what makes
-    /// it survive.
+    /// <strong>Not a convenience, and not a back door.</strong> S8F7 is the one row of stream 8 that
+    /// creates a named program, and it carries no <c>SOFTREV</c> - so this is the only way a
+    /// program with a revision gets into a machine, and the way the machine's own software offers
+    /// one it did not receive from a host. The in-memory store's <c>Add</c> is the same method
+    /// without the disk, and asynchronous here because writing one is what makes it survive.
     /// </para>
     /// <para>
     /// Replaces a program of the same name by rewriting its own record, so the program a host
@@ -257,7 +270,10 @@ public sealed class ControlProgramFileStore : IControlProgramStore
                 return ControlProgramGrant.NoSpace;
             }
 
+            // A grant begins a new transfer, so whatever a blocked send had taken under the last
+            // one is dropped with it. Nothing of it was on the disk.
             GrantedLength = length;
+            _run = null;
 
             return ControlProgramGrant.Accepted;
         }
@@ -281,10 +297,11 @@ public sealed class ControlProgramFileStore : IControlProgramStore
 
         try
         {
-            if (GrantedLength is null)
+            if (GrantedLength is null || _run is not null)
             {
-                // Nothing was granted, so nothing was offered. ACKC8 has one refusal and no way to
-                // say which of these happened, which is the item's limit and not this store's.
+                // Nothing was granted, so nothing was offered - or a blocked send of a named program
+                // is already spending the grant. ACKC8 has one refusal and no way to say which of
+                // these happened, which is the item's limit and not this store's.
                 return ControlProgramAcknowledgement.Denied;
             }
 
@@ -299,6 +316,75 @@ public sealed class ControlProgramFileStore : IControlProgramStore
             // invented one would be answering S8F10 with a number nobody sent.
             await WriteAsync(BootProgramId, string.Empty, body, cancellationToken).ConfigureAwait(false);
 
+            GrantedLength = null;
+
+            return ControlProgramAcknowledgement.Accepted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// <strong>Nothing is written until the last block</strong>, which is the block that brings what
+    /// has arrived to <see cref="GrantedLength"/>. Until then the blocks are held in memory as they
+    /// came, because a send half way through is a transaction in flight; the record then goes down
+    /// in one atomic write with the blocks written one after another - never joined into one buffer
+    /// first, so a program a host cut small is not put on the large object heap by its store.
+    /// </para>
+    /// <para>
+    /// <strong>A write that fails changes nothing.</strong> The last block is taken only once the
+    /// record is committed, so a disk that refuses leaves the run waiting for that same block and
+    /// the grant in place. A program sent this way has no revision: S8F7 carries no
+    /// <c>SOFTREV</c>, and one a replaced program had described the bytes it replaced.
+    /// <see cref="Capacity"/> is checked at the first block, the first moment a name is known.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<ControlProgramAcknowledgement> SaveBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        ReadOnlyMemory<byte> block,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (GrantedLength is not { } granted || controlProgramId.Length == 0)
+            {
+                return ControlProgramAcknowledgement.Denied;
+            }
+
+            if (_run is null
+                && !_programs.ContainsKey(controlProgramId)
+                && _programs.Count - (_programs.ContainsKey(BootProgramId) ? 1 : 0) >= Capacity)
+            {
+                return ControlProgramAcknowledgement.Denied;
+            }
+
+            if (!ControlProgramSendRun.TryAdmit(_run, granted, controlProgramId, blockNumber, block.Length, out var run))
+            {
+                // Out of order, another program's, or past the grant. Nothing changes: the run and
+                // the grant stand for the block that should have come.
+                return ControlProgramAcknowledgement.Denied;
+            }
+
+            if (!run.Completes(block.Length, granted))
+            {
+                run.Take(block);
+                _run = run;
+
+                return ControlProgramAcknowledgement.Accepted;
+            }
+
+            await WriteAsync(controlProgramId, string.Empty, run.With(block), cancellationToken).ConfigureAwait(false);
+
+            _run = null;
             GrantedLength = null;
 
             return ControlProgramAcknowledgement.Accepted;
@@ -431,14 +517,19 @@ public sealed class ControlProgramFileStore : IControlProgramStore
 
         try
         {
-            if (GrantedLength is null)
+            if (GrantedLength is null
+                || (_run is not null && !string.Equals(_run.Id, controlProgramId, StringComparison.Ordinal)))
             {
+                // No transfer, or a blocked send of some other program: this abort names a
+                // transfer that is not the one in progress, so nothing is aborted.
                 return ControlProgramAcknowledgement.Denied;
             }
 
-            // Forgets the grant and keeps what is stored, and writes nothing: stream 8 has no
-            // message that deletes a program, and the grant was never on the disk to be removed.
+            // Forgets the grant and whatever a blocked send had taken, keeps what is stored, and
+            // writes nothing: stream 8 has no message that deletes a program, and neither the grant
+            // nor a run was ever on the disk to be removed.
             GrantedLength = null;
+            _run = null;
 
             return ControlProgramAcknowledgement.Accepted;
         }
@@ -473,10 +564,22 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     /// replacement one atomic rewrite - the identifier is inside the record, so there is nothing in
     /// the file name to disagree with.
     /// </remarks>
-    private async ValueTask WriteAsync(
+    private ValueTask WriteAsync(
         string controlProgramId,
         string revision,
         ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
+        => WriteAsync(controlProgramId, revision, [body], cancellationToken);
+
+    /// <summary>Writes one program's record from the blocks it arrived in, and moves the index onto it.</summary>
+    /// <remarks>
+    /// The same record as the single-body write, byte for byte: the pieces are written one after
+    /// another behind one length, so a program reads back the same whichever row brought it.
+    /// </remarks>
+    private async ValueTask WriteAsync(
+        string controlProgramId,
+        string revision,
+        IReadOnlyList<ReadOnlyMemory<byte>> body,
         CancellationToken cancellationToken)
     {
         var sequence = _programs.TryGetValue(controlProgramId, out var held) ? held.Sequence : _next;
@@ -488,7 +591,7 @@ public sealed class ControlProgramFileStore : IControlProgramStore
             cancellationToken).ConfigureAwait(false);
 
         _next = Math.Max(_next, sequence + 1);
-        _programs[controlProgramId] = new Held(sequence, revision, body.Length);
+        _programs[controlProgramId] = new Held(sequence, revision, body.Sum(piece => (long)piece.Length));
     }
 
     /// <summary>Reads one program's record.</summary>

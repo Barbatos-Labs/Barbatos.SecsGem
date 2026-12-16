@@ -105,8 +105,8 @@ public static class ControlProgramServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="ControlProgramEquipment"/>, the store as a singleton, and a handler for
-    /// every pair in <see cref="ControlProgramEquipment.HandledMessages"/> - the seven primaries this
-    /// package implements.
+    /// every pair in <see cref="ControlProgramEquipment.HandledMessages"/> - all eight of stream 8's
+    /// primaries.
     /// </para>
     /// <para>
     /// The store is registered with <c>TryAdd</c>, so an <see cref="IControlProgramStore"/> already

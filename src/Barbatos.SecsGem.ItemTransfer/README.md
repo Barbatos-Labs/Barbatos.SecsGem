@@ -102,10 +102,12 @@ messages reaches for `BLK*` instead. **Streams 8 and 13 have no such family** - 
 is an identifier, a name and a period - and for nine chapters that kept their blocked halves out.
 It was a sentence about a stream where the gap is an item: `BLKNUM` is one entry that streams 8, 13
 and 21 name, so the `U4` this package reads it as is the reading wherever it is named, and
-`Barbatos.SecsGem.ControlPrograms` serves stream 8's block **request**, S8F9, writing `BLKNUM` and
-`BLKEND` exactly as S21F11 does here. What keeps the other two out is their own: S8F7 carries no
-`BLKEND` and stream 8's inquire is anonymous, so a receiver can never learn that the last block
-arrived, and S13F9's `DSDATA` has no format, so its blocks have no assembly.
+`Barbatos.SecsGem.ControlPrograms` serves both halves of stream 8's blocked transfer: the
+**request**, S8F9, writing `BLKNUM` and `BLKEND` exactly as S21F11 does here, and the **send**,
+S8F7, which carries no `BLKEND` and needs none - its receiver was told a `LENGTH` at S8F1, where
+this stream's S21F9 negotiates a block size and never a total, which is why S21F11 has to say when
+it is done. What keeps S13F9 out is its own: `DSDATA` has no format, so its blocks have no
+assembly.
 
 Twenty-six of the thirty fields the eight implemented pairs carry are either defined or read off
 that family, so the half left out contributes no firm ground this package is missing.

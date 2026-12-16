@@ -2520,6 +2520,26 @@ internal static class Program
             // has no table of values at all.
             Console.WriteLine($"   S8F3   -> ACKC8={await controlPrograms.SendAsync(update, cancellationToken)} for a send nobody granted");
 
+            // And a NAMED program going the other way, a block at a time - the one row of stream 8
+            // that creates a program a host can ask for by name. S8F7 carries no BLKEND and needs
+            // none: the inquire declared the whole length, so the block that reaches it is the
+            // last. Ten bytes in fours is three blocks, and the machine cuts its own when asked.
+            byte[] driver = [0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00, 0xD0, 0x0D];
+
+            var (blockedGrant, blockedAcknowledgement) =
+                await controlPrograms.SendProgramInBlocksAsync("DRIVER-7", driver, blockSize: 4, cancellationToken);
+
+            Console.WriteLine($"   S8F1   -> GRANT={blockedGrant} for {driver.Length} bytes");
+            Console.WriteLine($"   S8F7   -> ACKC8={blockedAcknowledgement} for the last of three blocks");
+
+            var sentBack = await controlPrograms.RequestAsync("DRIVER-7", cancellationToken);
+
+            Console.WriteLine($"   S8F5   -> {sentBack}, and S8F15 says {await controlPrograms.RevisionAsync("DRIVER-7", cancellationToken) ?? "no revision"}");
+            ok &= blockedGrant == ControlProgramGrant.Accepted
+                && blockedAcknowledgement == ControlProgramAcknowledgement.Accepted
+                && sentBack is not null
+                && sentBack.Body.Span.SequenceEqual(driver);
+
             Console.WriteLine($"   S8F13  -> ACKC8={await controlPrograms.AbortAsync("BOOT-A", cancellationToken)} with nothing in flight");
         }
 

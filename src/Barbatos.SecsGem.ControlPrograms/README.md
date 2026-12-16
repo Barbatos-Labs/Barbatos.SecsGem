@@ -1,8 +1,9 @@
 # Barbatos.SecsGem.ControlPrograms
 
-Control program transfer - SECS-II stream 8 - for **.NET 8, 9 and 10**: the load inquire and grant,
-the boot program send, a named control program requested back whole or a block at a time, the
-directory, the transfer abort and the software revision.
+Control program transfer - SECS-II stream 8, **all of it** - for **.NET 8, 9 and 10**: the load
+inquire and grant, the boot program send, a named control program sent a block at a time and
+requested back whole or a block at a time, the directory, the transfer abort and the software
+revision.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -43,7 +44,7 @@ program**:
 | S8F13 `CPID` → S8F14 `ACKC8` | S7F17 `PPID` → S7F18 `ACKC7` |
 | S8F15 `CPID` → S8F16 `CPID, SOFTREV` | — |
 | S8F9 `CPID, BLKNUM` → S8F10 `CPID, BLKNUM, BLKEND, CPBODY` | — (the block names read as S21F11 reads them) |
-| S8F7, the blocked send | — |
+| S8F7 `CPID, BLKNUM, CPBODY` → S8F8 `ACKC8` | — (the end is S8F1's `LENGTH`) |
 
 So `CPID` sits where `PPID` sits and `CPBODY` sits where `PPBODY` sits. **`PPID` is an `A[120]` and
 `PPBODY` is a `B`**, and those are the formats this package writes. That is an inference, it is
@@ -88,11 +89,12 @@ reference documented, and they are exactly the rows that carry no `CPID`.**
   only a `CPBODY` - so the program being sent is **anonymous**, because a machine has one of it.
 - **S8F5 to S8F16** name a `CPID`, and every one of them is a representative subset.
 
-The practical shape of that: **you cannot name what you send, and you must name what you ask for.**
-`IControlProgramStore.SaveAsync` therefore takes bytes and no identifier, and
+The practical shape of that: **you cannot name what you send whole, and you must name what you ask
+for.** `IControlProgramStore.SaveAsync` therefore takes bytes and no identifier, and
 `ControlProgramInMemoryStore` holds the result under the empty identifier - which is that class's
 choice, not E5's, and is why the boot program is **not** in the directory. S8F12 lists what a host
-can ask for by name, and a nameless program is not one of those.
+can ask for by name, and a nameless program is not one of those. The one row that names what a host
+sends is the blocked one, S8F7 - [below](#and-a-program-sent-a-block-at-a-time).
 
 ## Stream 8 runs one way
 
@@ -139,6 +141,13 @@ acknowledgement:
 var (grant, acknowledgement) = await host.SendProgramAsync(firmware, token);
 
 // acknowledgement is null when the inquire was refused: there was no S8F3, so there is no ACKC8.
+```
+
+A **named** program goes a block at a time, against the same grant:
+
+```csharp
+var (grant, acknowledgement) = await host.SendProgramInBlocksAsync(
+    "BOOT-A", firmware, blockSize: 16 * 1024, token);
 ```
 
 Fetching is one:
@@ -225,14 +234,79 @@ too - a trace's first sample goes out as `SMPLN` 1.
   read a four-megabyte program sixty-four times to send it once. A record whose length disagrees
   with the index is refused and logged.
 
-`IControlProgramStore.LoadBlockAsync` is the seventh method and is **defaulted** to "no such block",
-which is true of a store that cuts none - so a store written before it still compiles and still
-answers S8F5.
+`IControlProgramStore.LoadBlockAsync` is one of the two block methods and is **defaulted** to "no
+such block", which is true of a store that cuts none - so a store written before it still compiles
+and still answers S8F5.
 
-**The blocked send, S8F7, stays out**, and for a reason firmer than any family argument: it carries
-no `BLKEND`, and stream 8's own inquire is **anonymous** - S8F1 is a bare `LENGTH` with no `CPID` -
-so a receiver can never learn that the last block of a named program has arrived. The request has
-the end on the wire; the send does not.
+### And a program sent a block at a time
+
+S8F7 is the other direction - `CPID, BLKNUM, CPBODY`, answered by an `ACKC8` - and it is the one row
+of the stream that names a program a host *sends*:
+
+```csharp
+var grant = await host.InquireAsync((uint)firmware.Length, token);          // the whole length
+
+if (grant == ControlProgramGrant.Accepted)
+{
+    var number = ControlProgramBlock.FirstNumber;
+
+    for (var offset = 0; offset < firmware.Length; offset += 16 * 1024, number++)
+    {
+        var block = firmware.AsMemory(offset, Math.Min(16 * 1024, firmware.Length - offset));
+
+        var acknowledgement = await host.SendBlockAsync("BOOT-A", number, block, token);
+
+        if (acknowledgement != ControlProgramAcknowledgement.Accepted)
+        {
+            await host.AbortAsync("BOOT-A", token);
+            break;
+        }
+    }
+}
+```
+
+**It carries no `BLKEND`, and it needs none - the grant's `LENGTH` is its end.** That was the reason
+it stayed out a chapter longer than the request: "nothing in it tells a receiver the last block has
+arrived". True of the row, not of the transfer, and the reference is exact about which rows carry
+the flag. Four of its messages carry a block, and `BLKEND` is named by the two whose receiver was
+never told a length and by neither of the two whose receiver was:
+
+| block | opened by | a length first | `BLKEND` |
+| --- | --- | --- | --- |
+| S8F7 | S8F1 `LENGTH` | yes | no |
+| S13F9 | S13F1 `DSID, LENGTH` | yes | no |
+| S8F10 | S8F9 `CPID, BLKNUM` | no | yes |
+| S21F11 | S21F9 `ITEMID, DATAID, BLKSIZE` | no | yes |
+
+A declared length is an end given in advance. So a store takes blocks until what has arrived reaches
+the length it granted, stores the program with that block, and refuses one that would carry the
+total past it. And so the inquire is not only the boot program's: its row is the
+"Boot/*Control* Program Load Inquire", and the grant is for the next transfer, whichever row brings
+it.
+
+- **Inquire with the whole program's length**, not a block's.
+- **A refused block changes nothing.** `ACKC8` has one refusal and no reason, so the one meaning a
+  host can always act on is "nothing happened": the grant and the blocks already taken stand, and
+  the host sends the right block, aborts, or inquires again - a new grant begins a new transfer and
+  drops what the old one had taken.
+- **In order, and the first block sets the base** - S21F11's two rules, for its reason: a receiver
+  that appends needs only the order, and no row carries an offset. Where counting starts mattered at
+  S8F9 because there the host names a block the machine has to find; here the machine finds nothing.
+  `SendProgramInBlocksAsync` counts from `ControlProgramBlock.FirstNumber` all the same, so a host
+  numbers its blocks the way it asks for them back.
+- **One program per grant.** The first block names it, and a block naming another while the run is
+  open is a second transfer on one grant and is refused, as an S8F3 is.
+- **The abort names the run.** S8F13 carries a `CPID`, and a blocked send is the one transfer in the
+  stream that has one - S8F3 is anonymous and S8F9 holds nothing between requests. So an abort that
+  names the program being sent drops the grant and what was taken; one that names another program is
+  refused; and a grant no block has named yet is aborted under any name, as it always was.
+- **A program sent this way has no revision.** S8F7 carries no `SOFTREV`, and the one a replaced
+  program had described the bytes it replaced. `AddAsync` is the way a program with a revision
+  gets in.
+- **`Capacity` is checked at the first block**, the first moment a name is known.
+
+`IControlProgramStore.SaveBlockAsync` is the eighth method and is **defaulted** to a refusal, which
+is true of a store that takes no blocks - so a store written before it still compiles.
 
 ## The equipment
 
@@ -243,12 +317,12 @@ services
     .AddControlProgramEquipment();          // or AddControlProgramEquipment<MyStore>()
 ```
 
-`IControlProgramStore` is seven methods, one per primary: `InquireAsync`, `SaveAsync`, `LoadAsync`,
-`LoadBlockAsync`, `ListAsync`, `AbortAsync`, `RevisionAsync`. Each is awaited inside the transaction the host is
-waiting on, so none should be slow - writing a megabyte to flash while a host holds its T3 open is
-how a transfer times out. There is no event beside them: an application that cares about a program
-needs the program, and a store method already has it, can refuse it, and is awaited before the
-acknowledgement goes back.
+`IControlProgramStore` is eight methods, one per primary: `InquireAsync`, `SaveAsync`,
+`SaveBlockAsync`, `LoadAsync`, `LoadBlockAsync`, `ListAsync`, `AbortAsync`, `RevisionAsync`. Each is
+awaited inside the transaction the host is waiting on, so none should be slow - writing a megabyte
+to flash while a host holds its T3 open is how a transfer times out. There is no event beside them:
+an application that cares about a program needs the program, and a store method already has it, can
+refuse it, and is awaited before the acknowledgement goes back.
 
 A body read off the wire is **copied** before it reaches the store, because the item it arrived in
 borrows pooled memory and is released with its message. That is the same trap stream 13 met; here
@@ -259,7 +333,8 @@ it costs a `byte[]` rather than a type, because the format is known.
 S8F1 declares how long the program is so the equipment can refuse for space before the bytes
 arrive - and, unlike stream 13, this package can also compare it with what then **arrives**,
 because `CPBODY` has a format and therefore a byte count. `ControlProgramInMemoryStore` does, and
-refuses a mismatch.
+refuses a mismatch. For a blocked send the same comparison is what finds the **end**: the block that
+brings the count to the declared length is the last, and one that would pass it is refused.
 
 That is the clearest single consequence of the two streams' different provenance.
 `Barbatos.SecsGem.DataSets` documents the opposite: `LENGTH` goes to the store and is never
@@ -274,8 +349,8 @@ compared, because `DSDATA` has no format to measure and `ACKC13` has no length-e
   recognises" - is the nearest the table comes to "that made no sense". Not `Busy`, which would
   invite a retry of a message that will break again, and not `NoSpace`, which would be a lie about
   the machine.
-- **S8F4 and S8F14** carry an `ACKC8`, whose single refusal carries **no reason**, because the item
-  has no table to put one in.
+- **S8F4, S8F8 and S8F14** carry an `ACKC8`, whose single refusal carries **no reason**, because the
+  item has no table to put one in.
 - **S8F6, S8F10, S8F12 and S8F16** carry no code at all. A program, a block, a directory and a
   revision are data and nothing else, so an unreadable request is answered with an empty body: the
   reply cannot name a program whose identifier this end failed to read.
@@ -302,10 +377,10 @@ silence.
 
 ## What is not here yet
 
-- **S8F7 and S8F8, the blocked send.** Nothing in it tells a receiver that the last block has
-  arrived: S8F7 carries no `BLKEND`, and the inquire before it is anonymous. The blocked *request*
-  is served - [above](#a-program-a-block-at-a-time) - so a program too large for one message can
-  come back from a machine in blocks; it still goes to one in a single S8F3.
+- Nothing of stream 8 itself: all eight pairs are served. What follows is what the stream has no row
+  for.
+- A revision for a program a host sends. Neither S8F3 nor S8F7 carries a `SOFTREV`, so a program
+  sent over the wire reports none at S8F16 until the machine's own software gives it one.
 - Any message that deletes a control program. Stream 7 has S7F17 for a process program and stream 8
   has no equivalent, so an abort that threw one away would be this library inventing a message.
 
@@ -331,13 +406,20 @@ length.
 | the programs | yes | what a host sent |
 | their revisions | yes | what the machine was told they are |
 | the grant | **no** | an S8F1 answered and an S8F3 that never came is a transaction in flight |
+| a blocked send half way through | **no** | the same transaction with some bytes in it: they are held in memory until the last block, and the record is written then |
 | `Capacity`, `MaxLength`, `BlockSize` | no | this machine's configuration, not anything a host said |
 
-**`AddAsync` is the only way a named program gets in, and that is stream 8's doing rather than this
-package's.** S8F3 sends a program with **no name** - the anonymous download held under
-`BootProgramId` - and no row of the stream names a program a host can create. So where
-`RecipeInMemoryStore.Add` is a convenience, this is the only door: without it a machine could never
-offer a named program for S8F11 to find.
+**`AddAsync` is the only way a program with a revision gets in, and that is stream 8's doing rather
+than this package's.** S8F3 sends a program with **no name** - the anonymous download held under
+`BootProgramId` - and S8F7, the one row that names a program a host creates, carries no `SOFTREV`.
+So where `RecipeInMemoryStore.Add` is a convenience, this is the only door for a program a host can
+ask the revision of. (Until S8F7 was served it was the only door for a named program at all.)
+
+**A program sent in blocks is written in one atomic record when its last block arrives**, the blocks
+written one after another behind one length - never joined into one buffer first, so a program a
+host cut small to keep each message off the large object heap is not put on it by its store. A disk
+that refuses the write changes nothing: the run still waits for that last block, and the grant
+stands.
 
 And one consequence of the same gap, pinned by a test rather than left to be discovered: **the boot
 program is write-only over the wire.** A host can send it and cannot ask for it back, because the

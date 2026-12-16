@@ -14,7 +14,7 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Seven methods for the seven primaries this package implements. Every message in stream 8 is a
+/// A method for each of stream 8's eight primaries, and two that compose them. Every message in stream 8 is a
 /// primary the host sends or a reply to one, so <see cref="HandledMessages"/> is empty and
 /// <c>AddControlProgramHost</c> adds no route - which <c>Barbatos.SecsGem.DataSets</c> also does,
 /// those two being the one-way streams in this stack.
@@ -24,7 +24,8 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// inquire, then send; <see cref="InquireAsync"/> and <see cref="SendAsync"/> are separate because a
 /// host that wants to check the grant before committing megabytes is the whole reason the inquire
 /// exists, and a method that did both would throw the grant away. <see cref="SendProgramAsync"/> is
-/// there for a caller that wants the two in one call and says so.
+/// there for a caller that wants the two in one call and says so, and
+/// <see cref="SendProgramInBlocksAsync"/> for one whose program is better sent in pieces.
 /// </para>
 /// <para>
 /// One instance sits on one <see cref="HsmsConnection"/>. It holds nothing that needs releasing and
@@ -61,9 +62,17 @@ public sealed class ControlProgramHost
     /// <returns>The grant.</returns>
     /// <exception cref="SecsException">The reply carried no grant code.</exception>
     /// <remarks>
+    /// <para>
     /// <strong>It names nothing.</strong> S8F1's whole body is a length, and so is this method's
-    /// whole argument: the boot program is anonymous, because a machine has one of it. The named
-    /// programs are the ones a host <em>requests</em>, never the ones it sends.
+    /// whole argument. The grant is for the next transfer, whichever row brings it: the anonymous
+    /// boot program in one <see cref="SendAsync"/>, or a named program in a run of
+    /// <see cref="SendBlockAsync"/> calls - which name it.
+    /// </para>
+    /// <para>
+    /// For a blocked send the length is the end as well: the machine stores the program with the
+    /// block that brings what it has taken to this length, because S8F7 carries no <c>BLKEND</c>.
+    /// So declare the whole program's length here, not a block's.
+    /// </para>
     /// </remarks>
     public async ValueTask<ControlProgramGrant> InquireAsync(
         uint length,
@@ -140,6 +149,115 @@ public sealed class ControlProgramHost
             : (grant, null);
     }
 
+    /// <summary>Sends one block of a named control program - S8F7, answered by S8F8.</summary>
+    /// <param name="controlProgramId">Which program - <c>CPID</c>. Not empty: the boot program is sent whole, by <see cref="SendAsync"/>.</param>
+    /// <param name="blockNumber">
+    /// Which block - <c>BLKNUM</c>. A machine that appends takes whatever the first block says as
+    /// the base and then each number after it; <see cref="SendProgramInBlocksAsync"/> counts from
+    /// <see cref="ControlProgramBlock.FirstNumber"/>, the base this library reads blocks back from.
+    /// </param>
+    /// <param name="block">The block's bytes - <c>CPBODY</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine took the block - and, for the last one, the program.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlProgramId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Inquire first.</strong> The blocks are spent against the grant <see cref="InquireAsync"/>
+    /// was given, and the machine knows the last block by its <c>LENGTH</c>: S8F7 carries no
+    /// <c>BLKEND</c>, and does not need one where the receiver was told the length in advance. A block
+    /// that would carry the total past the grant is refused.
+    /// </para>
+    /// <para>
+    /// A refusal says nothing more - <c>ACKC8</c> has one - and this library's equipment changes
+    /// nothing when it refuses a block, so the grant and the blocks already taken stand. Send the
+    /// right block, release them with <see cref="AbortAsync"/>, or inquire again: a new grant begins
+    /// a new transfer.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<ControlProgramAcknowledgement> SendBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        ReadOnlyMemory<byte> block,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(8, 7, replyExpected: true)
+            {
+                Name = "ControlProgramSendBlock",
+                Item = ControlProgramCodec.SendBlockBody(controlProgramId, blockNumber, block),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return ReadAcknowledgement(reply, "S8F8");
+    }
+
+    /// <summary>Inquires, then sends a named program a block at a time if the inquire was granted - S8F1 and a run of S8F7s.</summary>
+    /// <param name="controlProgramId">Which program - <c>CPID</c>.</param>
+    /// <param name="body">The whole program.</param>
+    /// <param name="blockSize">How many bytes each block carries, the last excepted. At most <see cref="ControlProgramBlock.MaximumSize"/>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The grant, and the acknowledgement of the last block sent when there was one to get.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlProgramId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="blockSize"/> is below one or above <see cref="ControlProgramBlock.MaximumSize"/>.</exception>
+    /// <exception cref="SecsException">A reply carried no code.</exception>
+    /// <remarks>
+    /// <para>
+    /// The length declared is <c>body.Length</c>, which is also how the machine knows the last
+    /// block. Blocks are numbered from <see cref="ControlProgramBlock.FirstNumber"/>, and an empty
+    /// program is one empty block. The block size is this end's choice and never travels: each
+    /// block carries its own bytes, capped at <see cref="ControlProgramBlock.MaximumSize"/> because
+    /// each is copied into a message, and the cap is what keeps that copy off the large object heap.
+    /// </para>
+    /// <para>
+    /// It stops at the first refused block and returns that refusal. The machine has then changed
+    /// nothing, so its grant is still outstanding; <see cref="AbortAsync"/> releases it, and the
+    /// next inquire replaces it anyway.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(ControlProgramGrant Grant, ControlProgramAcknowledgement? Acknowledgement)> SendProgramInBlocksAsync(
+        string controlProgramId,
+        ReadOnlyMemory<byte> body,
+        int blockSize = ControlProgramBlock.MaximumSize,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+        ArgumentOutOfRangeException.ThrowIfLessThan(blockSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(blockSize, ControlProgramBlock.MaximumSize);
+
+        var grant = await InquireAsync((uint)body.Length, cancellationToken).ConfigureAwait(false);
+
+        if (grant != ControlProgramGrant.Accepted)
+        {
+            return (grant, null);
+        }
+
+        var number = ControlProgramBlock.FirstNumber;
+        var offset = 0;
+        ControlProgramAcknowledgement acknowledgement;
+
+        do
+        {
+            var count = Math.Min(blockSize, body.Length - offset);
+
+            acknowledgement = await SendBlockAsync(controlProgramId, number, body.Slice(offset, count), cancellationToken)
+                .ConfigureAwait(false);
+
+            if (acknowledgement != ControlProgramAcknowledgement.Accepted)
+            {
+                break;
+            }
+
+            offset += count;
+            number++;
+        }
+        while (offset < body.Length);
+
+        return (grant, acknowledgement);
+    }
+
     /// <summary>Asks for a named control program - S8F5, answered by S8F6.</summary>
     /// <param name="controlProgramId">Which program - <c>CPID</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -209,9 +327,10 @@ public sealed class ControlProgramHost
     /// <para>
     /// <strong>For a program too large for one message.</strong> Ask for the first block, append
     /// what comes back, and ask for the next until one arrives with
-    /// <see cref="ControlProgramBlock.IsLast"/> set - the end is on the wire here, which is what the
-    /// blocked <em>send</em> lacks and why that one is not served. The block size is the machine's:
-    /// a host never needs it, because each reply carries its own bytes.
+    /// <see cref="ControlProgramBlock.IsLast"/> set - the end is on the wire here, because a host
+    /// asking for a program was never told its length, where the blocked <em>send</em> needs none
+    /// on the wire because the machine was. The block size is the machine's: a host never needs it,
+    /// because each reply carries its own bytes.
     /// </para>
     /// <para>
     /// <see langword="null"/> is a zero-length reply, which says no without saying why: no such
@@ -299,7 +418,17 @@ public sealed class ControlProgramHost
     /// <returns>Whether it was aborted.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlProgramId"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    /// <remarks>Aborting is not deleting: stream 8 has no message that removes a control program from a machine.</remarks>
+    /// <remarks>
+    /// <para>
+    /// The transfer a <c>CPID</c> names is a blocked send - the one transfer in the stream that
+    /// carries one - so this library's equipment aborts a run of <see cref="SendBlockAsync"/> calls
+    /// only when this names its program, and a grant no block has yet named under any name.
+    /// </para>
+    /// <para>
+    /// Aborting is not deleting: stream 8 has no message that removes a control program from a
+    /// machine. What a blocked send had taken is dropped, because it was never a program.
+    /// </para>
+    /// </remarks>
     public async ValueTask<ControlProgramAcknowledgement> AbortAsync(
         string controlProgramId,
         CancellationToken cancellationToken = default)

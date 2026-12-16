@@ -626,8 +626,8 @@ public interface IRecipeStore
     /// <para>
     /// <strong>No row reads an owner back</strong>, which is this pair's one real peculiarity and
     /// not a reason to refuse it: stream 21's attributes have no row that <em>sets</em> one and
-    /// <c>Barbatos.SecsGem.ItemTransfer</c> serves the get, stream 8 has no row that names a
-    /// control program and serves the rest. A capability whose other half is the store's API is
+    /// <c>Barbatos.SecsGem.ItemTransfer</c> serves the get, stream 8 has no row that gives a control
+    /// program a revision and serves the rest. A capability whose other half is the store's API is
     /// this repository's normal shape, and so is one with no read-back at all - stream 10's
     /// terminal has had one method since it was written.
     /// </para>

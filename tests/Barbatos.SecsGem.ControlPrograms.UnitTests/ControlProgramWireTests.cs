@@ -487,20 +487,20 @@ public sealed class ControlProgramWireTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_function_outside_the_seven_is_logged_and_left_alone()
+    public async Task A_function_outside_the_eight_is_logged_and_left_alone()
     {
         // Only reachable if an application routes a function the package does not declare, since
-        // the router answers S9F5 for anything undeclared - so the harness routes one. S8F7 is the
-        // blocked send, the one pair of stream 8 this package leaves out.
-        await using var pair = ControlProgramPair.Start(alsoRoute: [(8, 7)]);
+        // the router answers S9F5 for anything undeclared - so the harness routes one. Stream 8 is
+        // served whole, so the function has to be one the reference does not define: S8F17.
+        await using var pair = ControlProgramPair.Start(alsoRoute: [(8, 17)]);
         await pair.OpenAsync();
 
-        using var primary = new SecsMessage(8, 7, replyExpected: false)
+        using var primary = new SecsMessage(8, 17, replyExpected: false)
         {
-            Name = "ControlProgramSendBlock",
+            Name = "Undefined",
             Item = SecsItem.L(
                 SecsItem.A("BOOT-A").Named("CPID"),
-                SecsItem.U2(1).Named("BLKNUM"),
+                SecsItem.U4(1).Named("BLKNUM"),
                 SecsItem.B(Firmware).Named("CPBODY")),
         };
 
@@ -516,7 +516,7 @@ public sealed class ControlProgramWireTests
 
         Assert.Contains(
             pair.Log.From(LogLevel.Warning),
-            message => message.Contains("S8F7", StringComparison.Ordinal)
+            message => message.Contains("S8F17", StringComparison.Ordinal)
                 && message.Contains("nothing to answer it", StringComparison.Ordinal));
 
         Assert.Null(pair.Memory.Find("BOOT-A"));

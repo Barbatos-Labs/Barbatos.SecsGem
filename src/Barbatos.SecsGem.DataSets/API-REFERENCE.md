@@ -254,7 +254,7 @@ there is no cycle to break.
 ## What is not here
 
 - **S13F9 / F10**, the blocked send - not for its `BLKNUM`, which stream 21's family reads as a
-  `U4` wherever it is named and stream 8's served block request writes that way, but for its
+  `U4` wherever it is named and stream 8's served block rows write that way, but for its
   `DSDATA`: blocks of a payload with no format have no assembly.
 - Any message that announces a data set. Stream 13 has none; `ListAsync` and `StatusAsync` are how
   a host finds out.

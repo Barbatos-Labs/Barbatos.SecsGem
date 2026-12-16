@@ -37,14 +37,17 @@ namespace Barbatos.SecsGem.ControlPrograms;
 ///                 own word for a flag fifteen times out of fifteen
 /// </code>
 /// <para>
-/// <strong>Half of the blocked transfer is here and half is not, and neither half is decided by
-/// the block number.</strong> It used to be: "every block-transfer item is undefined" kept S8F7 to
-/// S8F10 out, on the ground that stream 8 has no family to read a block vocabulary off where stream
-/// 21 has its <c>ITEM</c> family. But an item name is the reference's, not a stream's, and once
-/// S21F11 was served the format of <c>BLKNUM</c> had been read for every row that names it. So the
-/// request, S8F9, is served; the send, S8F7, still is not, because it carries no <c>BLKEND</c> and
-/// stream 8's inquire is anonymous, so a machine taking blocks can never learn that the last one
-/// has arrived.
+/// <strong>Both halves of the blocked transfer are here, and neither was decided by the block
+/// number.</strong> "Every block-transfer item is undefined" kept S8F7 to S8F10 out, on the ground
+/// that stream 8 has no family to read a block vocabulary off where stream 21 has its <c>ITEM</c>
+/// family - but an item name is the reference's, not a stream's, and once S21F11 was served the
+/// format of <c>BLKNUM</c> had been read for every row that names it. So the request, S8F9, went in
+/// first. The send, S8F7, carries no <c>BLKEND</c>, and that kept it out one chapter longer, until
+/// the question was asked the other way round: of the reference's four messages that carry a
+/// block, <c>BLKEND</c> is named by exactly the two whose receiver was never told a
+/// <c>LENGTH</c> - S8F10 and S21F11 - and by neither of the two whose receiver was - S8F7 after
+/// S8F1, S13F9 after S13F1. A declared length is an end given in advance, so the block that brings
+/// what has arrived to the granted length is the last one.
 /// </para>
 /// <para>
 /// <strong>Nesting is the one thing a flat item list cannot pin down</strong>, so the readers are
@@ -230,6 +233,67 @@ internal static class ControlProgramCodec
         }
 
         if (!TryReadUnsigned(body.Items[1], out var number))
+        {
+            return false;
+        }
+
+        blockNumber = (uint)Math.Min(number, uint.MaxValue);
+        return true;
+    }
+
+    /// <summary>S8F7 - <c>L,3 { CPID, BLKNUM, CPBODY }</c>.</summary>
+    /// <remarks>
+    /// S8F10's order without the end, because the end of a send was declared before the first block:
+    /// it is the <c>LENGTH</c> the grant was given for. The number is a <c>U4</c> and the body a
+    /// <c>B</c>, the formats S8F9 and S8F3 already write.
+    /// </remarks>
+    internal static SecsItem SendBlockBody(string controlProgramId, uint blockNumber, ReadOnlyMemory<byte> body)
+        => SecsItem.L(
+            IdBody(controlProgramId),
+            SecsItem.U4(blockNumber).Named("BLKNUM"),
+            BodyItem(body));
+
+    /// <summary>Reads S8F7.</summary>
+    /// <returns>Whether an identifier, a number and a body this end can take bytes out of were all there.</returns>
+    /// <remarks>
+    /// <para>
+    /// The identifier goes through <see cref="TryReadId"/>, so one that trims to nothing is refused
+    /// here as it is at S8F5: the boot program is sent by S8F3, where it needs no name, and a block
+    /// of "no program" is not a block of it.
+    /// </para>
+    /// <para>
+    /// The body is read by <see cref="TryReadProgramBody"/>, S8F3's own reader, so the two sends
+    /// take bytes out of an item by one rule: a <c>B</c> as itself, text as its characters, an
+    /// empty item as an empty block - and a list as no body at all, refused rather than stored as
+    /// nothing. The bytes are copied, because the store keeps them past this message.
+    /// </para>
+    /// </remarks>
+    internal static bool TryReadSendBlock(
+        SecsItem? body,
+        out string controlProgramId,
+        out uint blockNumber,
+        out ReadOnlyMemory<byte> block)
+    {
+        controlProgramId = string.Empty;
+        blockNumber = 0;
+        block = default;
+
+        if (body is null || !body.IsList || body.Count != 3)
+        {
+            return false;
+        }
+
+        if (!TryReadId(body.Items[0], out controlProgramId))
+        {
+            return false;
+        }
+
+        if (!TryReadUnsigned(body.Items[1], out var number))
+        {
+            return false;
+        }
+
+        if (!TryReadProgramBody(body.Items[2], out block))
         {
             return false;
         }

@@ -12,10 +12,11 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Seven methods, one per primary the equipment end answers: decide whether a program may be sent,
-/// take it, hand a named one back whole or a block at a time, list them, abort a transfer, and
-/// report a revision. The block is the seventh and is defaulted, so a store written before it
-/// answers every block request with "no such block" - which is true of a store that cuts none.
+/// Eight methods, one per primary the equipment end answers: decide whether a program may be sent,
+/// take it whole or a block at a time, hand a named one back whole or a block at a time, list
+/// them, abort a transfer, and report a revision. The two block methods came last and are
+/// defaulted, so a store written before them answers every block request with "no such block" and
+/// refuses every block sent - which is true of a store that cuts none and takes none.
 /// </para>
 /// <para>
 /// <strong>This is the arrival point, not a notification</strong> - the same choice
@@ -24,9 +25,9 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// can refuse it, and is awaited before the acknowledgement goes back.
 /// </para>
 /// <para>
-/// <strong>Half of these can refuse and half cannot.</strong> S8F2 carries a <c>GRANT</c> and S8F4
-/// and S8F14 carry an <c>ACKC8</c>, so the inquire, the send and the abort all have somewhere to
-/// put a no. S8F6, S8F10, S8F12 and S8F16 carry no code at all - a program, a block, a directory
+/// <strong>Half of these can refuse and half cannot.</strong> S8F2 carries a <c>GRANT</c> and S8F4,
+/// S8F8 and S8F14 carry an <c>ACKC8</c>, so the inquire, both sends and the abort all have
+/// somewhere to put a no. S8F6, S8F10, S8F12 and S8F16 carry no code at all - a program, a block, a directory
 /// and a revision are data and nothing else - so a program this machine does not have comes back as
 /// an empty body, a block it does not have as a zero-length one, and an unknown revision as an
 /// empty string.
@@ -44,9 +45,18 @@ public interface IControlProgramStore
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The grant.</returns>
     /// <remarks>
-    /// The cheap place to say no: after the grant, the next message is the whole program. The
-    /// inquire carries <strong>only</strong> a length - no identifier - so this is being asked
-    /// about the boot program and not about one of the named ones.
+    /// <para>
+    /// The cheap place to say no: after the grant come the program's bytes. The inquire carries
+    /// <strong>only</strong> a length - no identifier - and its row is the
+    /// "Boot/<em>Control</em> Program Load Inquire", so it is asked about the next transfer, whichever
+    /// row brings it: the anonymous boot program in one S8F3, or a named program in a run of S8F7s.
+    /// The grant does not know which until the bytes arrive.
+    /// </para>
+    /// <para>
+    /// For a blocked send the length is also <strong>the end</strong>. S8F7 carries no
+    /// <c>BLKEND</c>, and needs none: the block that brings what has arrived to this length is the
+    /// last one.
+    /// </para>
     /// </remarks>
     ValueTask<ControlProgramGrant> InquireAsync(uint length, CancellationToken cancellationToken);
 
@@ -63,6 +73,45 @@ public interface IControlProgramStore
     ValueTask<ControlProgramAcknowledgement> SaveAsync(
         ReadOnlyMemory<byte> body,
         CancellationToken cancellationToken);
+
+    /// <summary>Takes one block of a named control program - S8F7.</summary>
+    /// <param name="controlProgramId">Which program - <c>CPID</c>.</param>
+    /// <param name="blockNumber">Which block - <c>BLKNUM</c>, as the host numbered it.</param>
+    /// <param name="block">The block. Already copied out of the arriving message, so it is the store's to keep.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the block was taken - and, for the last one, whether the program was stored.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Defaulted: refuses.</strong> A store written before this method takes no blocks,
+    /// and <c>ACKC8</c>'s one refusal says so.
+    /// </para>
+    /// <para>
+    /// <strong>The end is the grant's.</strong> S8F7 carries no <c>BLKEND</c> where S8F10 does,
+    /// and the difference is not an omission: of the reference's four messages that carry a block,
+    /// the two whose receiver was told a <c>LENGTH</c> first - this one and S13F9 - name no end,
+    /// and the two whose receiver was not - S8F10 and S21F11 - name one. So a store takes blocks
+    /// until what has arrived reaches the <c>LENGTH</c> it granted at S8F1, stores the program
+    /// with that block, and refuses a block that would carry the total past it.
+    /// </para>
+    /// <para>
+    /// <strong>A refused block changes nothing</strong>: the grant and the blocks already taken
+    /// stand, so a host can send the right one, abort with S8F13 or start again with S8F1 - a new
+    /// grant begins a new transfer and drops whatever the old one had taken. <c>ACKC8</c> has one
+    /// refusal and no reason, so this is the most a host can be told, and it is enough to be safe.
+    /// </para>
+    /// <para>
+    /// The shipped stores take blocks in order with the first setting the base, S21F11's two
+    /// rules; refuse a block naming another program once a run has begun, since the grant is one;
+    /// refuse the empty <c>CPID</c>, which names the boot program and is S8F3's; and hold what
+    /// arrives in memory until the last block, because a transfer in flight writes nothing.
+    /// </para>
+    /// </remarks>
+    ValueTask<ControlProgramAcknowledgement> SaveBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        ReadOnlyMemory<byte> block,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
 
     /// <summary>Hands back a named control program - S8F5.</summary>
     /// <param name="controlProgramId">Which program - <c>CPID</c>.</param>
@@ -111,9 +160,20 @@ public interface IControlProgramStore
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Whether it was aborted.</returns>
     /// <remarks>
+    /// <para>
+    /// <strong>The transfer a <c>CPID</c> can name is a blocked send</strong>, which is the one
+    /// transfer in the stream that carries one: S8F3 is anonymous, and S8F9 is a question asked one
+    /// block at a time with nothing held between them. So the shipped stores abort a run of S8F7s
+    /// only when the abort names its program, and an outstanding grant no block has yet named under
+    /// any name - the reading this row had before the blocked send was served, kept because an
+    /// anonymous transfer has no name to check.
+    /// </para>
+    /// <para>
     /// Aborting is not deleting. Stream 8 has no message that removes a control program from a
     /// machine - stream 7 has S7F17 for a process program and stream 8 has no equivalent - so one
-    /// that deleted would be this library inventing a message.
+    /// that deleted would be this library inventing a message. What a run had taken is dropped,
+    /// because it was never a program.
+    /// </para>
     /// </remarks>
     ValueTask<ControlProgramAcknowledgement> AbortAsync(
         string controlProgramId,
@@ -136,7 +196,7 @@ public interface IControlProgramStore
 /// <remarks>
 /// <para>
 /// Enough for a simulator, a test, or a controller that passes firmware straight on to whatever
-/// flashes it. A machine whose programs are real writes its own store; the interface is seven
+/// flashes it. A machine whose programs are real writes its own store; the interface is eight
 /// methods, and there is no snapshot pair here on purpose - a control program is not state a
 /// machine claims about itself, so it survives a restart through an implementation rather than
 /// through a <c>Capture</c>, the same answer <c>IGemSpool</c> and <c>IDataSetStore</c> give.
@@ -154,8 +214,10 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
     public const string BootProgramId = "";
 
     private readonly ConcurrentDictionary<string, Held> _programs = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
 
     private int _blockSize = ControlProgramBlock.MaximumSize;
+    private ControlProgramSendRun? _run;
 
     /// <summary>Gets or sets how many named programs may be held, not counting the boot program. Default 16.</summary>
     /// <remarks>An inquire beyond this is refused with <see cref="ControlProgramGrant.NoSpace"/>, which is what the code is for.</remarks>
@@ -217,27 +279,61 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
             : null;
 
     /// <summary>Gets how long the last inquire said the program would be, or <see langword="null"/> when none has been granted.</summary>
-    /// <remarks>Kept so <see cref="SaveAsync"/> can compare it with what arrives - see <see cref="MaxLength"/>.</remarks>
+    /// <remarks>
+    /// Kept so <see cref="SaveAsync"/> can compare it with what arrives - see <see cref="MaxLength"/> -
+    /// and so <see cref="SaveBlockAsync"/> knows which block is the last.
+    /// </remarks>
     public uint? GrantedLength { get; private set; }
 
+    /// <summary>Gets the program a blocked send has begun to fill, or <see langword="null"/> when no S8F7 has been taken under the grant.</summary>
+    /// <remarks>Named by the run's first block; the grant itself names nothing.</remarks>
+    public string? ReceivingProgramId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _run?.Id;
+            }
+        }
+    }
+
+    /// <summary>Gets how many bytes the blocked send in progress has taken - nought when there is none.</summary>
+    /// <remarks>The program is stored, and this goes back to nought, with the block that brings it to <see cref="GrantedLength"/>.</remarks>
+    public long ReceivedLength
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _run?.Received ?? 0;
+            }
+        }
+    }
+
     /// <inheritdoc />
+    /// <remarks>A grant begins a new transfer, so one given here drops whatever a blocked send had taken under the last.</remarks>
     public ValueTask<ControlProgramGrant> InquireAsync(uint length, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (MaxLength > 0 && length > (uint)MaxLength)
+        lock (_gate)
         {
-            return ValueTask.FromResult(ControlProgramGrant.NoSpace);
+            if (MaxLength > 0 && length > (uint)MaxLength)
+            {
+                return ValueTask.FromResult(ControlProgramGrant.NoSpace);
+            }
+
+            if (!_programs.ContainsKey(BootProgramId) && _programs.Count >= Capacity + 1)
+            {
+                return ValueTask.FromResult(ControlProgramGrant.NoSpace);
+            }
+
+            GrantedLength = length;
+            _run = null;
+
+            return ValueTask.FromResult(ControlProgramGrant.Accepted);
         }
-
-        if (!_programs.ContainsKey(BootProgramId) && _programs.Count >= Capacity + 1)
-        {
-            return ValueTask.FromResult(ControlProgramGrant.NoSpace);
-        }
-
-        GrantedLength = length;
-
-        return ValueTask.FromResult(ControlProgramGrant.Accepted);
     }
 
     /// <inheritdoc />
@@ -247,26 +343,90 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (GrantedLength is null)
+        lock (_gate)
         {
-            // Nothing was granted, so nothing was offered. ACKC8 has one refusal and no way to say
-            // which of these happened, which is the limit of the item rather than of this store.
-            return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
-        }
+            if (GrantedLength is null || _run is not null)
+            {
+                // Nothing was granted, so nothing was offered - or a blocked send of a named
+                // program is already spending the grant, and this would be a second transfer on
+                // it. ACKC8 has one refusal and no way to say which of these happened, which is the
+                // limit of the item rather than of this store.
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            }
 
-        if (GrantedLength != (uint)body.Length)
+            if (GrantedLength != (uint)body.Length)
+            {
+                // The check stream 13 could not make: there, LENGTH had nothing to measure against
+                // because DSDATA has no format. Here CPBODY is a B, so the bytes have a count.
+                GrantedLength = null;
+
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            }
+
+            GrantedLength = null;
+            _programs[BootProgramId] = new Held(body, string.Empty);
+
+            return ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// The program is stored with the block that brings what has arrived to
+    /// <see cref="GrantedLength"/>, joined into one array - the shape every program here is held in,
+    /// S8F3's included. Until then the blocks are held as they came, and nothing is in
+    /// <see cref="Find"/> or the directory.
+    /// </para>
+    /// <para>
+    /// A program sent this way <strong>has no revision</strong>: S8F7 carries no <c>SOFTREV</c>,
+    /// and the one a replaced program had described the bytes it replaced - the reason a stream 15
+    /// send clears a recipe's version. <see cref="Capacity"/> is checked at the first block, which
+    /// is the first moment a name is known: a new program beyond it is refused there.
+    /// </para>
+    /// </remarks>
+    public ValueTask<ControlProgramAcknowledgement> SaveBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        ReadOnlyMemory<byte> block,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_gate)
         {
-            // The check stream 13 could not make: there, LENGTH had nothing to measure against
-            // because DSDATA has no format. Here CPBODY is a B, so the bytes have a count.
+            if (GrantedLength is not { } granted || controlProgramId.Length == 0)
+            {
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            }
+
+            if (_run is null && !_programs.ContainsKey(controlProgramId) && NamedCount() >= Capacity)
+            {
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            }
+
+            if (!ControlProgramSendRun.TryAdmit(_run, granted, controlProgramId, blockNumber, block.Length, out var run))
+            {
+                // Out of order, another program's, or past the grant. Nothing changes: the run and
+                // the grant stand for the block that should have come.
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            }
+
+            if (!run.Completes(block.Length, granted))
+            {
+                run.Take(block);
+                _run = run;
+
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
+            }
+
+            _programs[controlProgramId] = new Held(ControlProgramSendRun.Join(run.With(block)), string.Empty);
+            _run = null;
             GrantedLength = null;
 
-            return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            return ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
         }
-
-        GrantedLength = null;
-        _programs[BootProgramId] = new Held(body, string.Empty);
-
-        return ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
     }
 
     /// <inheritdoc />
@@ -336,16 +496,24 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
         ArgumentNullException.ThrowIfNull(controlProgramId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (GrantedLength is null)
+        lock (_gate)
         {
-            return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            if (GrantedLength is null
+                || (_run is not null && !string.Equals(_run.Id, controlProgramId, StringComparison.Ordinal)))
+            {
+                // No transfer, or a blocked send of some other program: this abort names a
+                // transfer that is not the one in progress, so nothing is aborted.
+                return ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
+            }
+
+            // Aborting forgets the grant and whatever a blocked send had taken, and keeps what is
+            // already stored: stream 8 has no message that deletes a program, so an abort that
+            // threw one away would be inventing one.
+            GrantedLength = null;
+            _run = null;
+
+            return ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
         }
-
-        // Aborting forgets the grant and keeps whatever is already stored: stream 8 has no message
-        // that deletes a program, so an abort that threw one away would be inventing one.
-        GrantedLength = null;
-
-        return ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
     }
 
     /// <inheritdoc />
@@ -359,6 +527,9 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
                 ? held.Revision
                 : null);
     }
+
+    /// <summary>How many named programs are held - every one but the boot program.</summary>
+    private int NamedCount() => _programs.Count - (_programs.ContainsKey(BootProgramId) ? 1 : 0);
 
     /// <summary>A held program: its bytes and what revision it is.</summary>
     private sealed record Held(ReadOnlyMemory<byte> Body, string Revision);

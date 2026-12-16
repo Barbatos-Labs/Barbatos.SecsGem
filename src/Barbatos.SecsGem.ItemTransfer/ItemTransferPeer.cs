@@ -295,9 +295,10 @@ public sealed class ItemTransferPeer
     /// names, so <c>BLKSIZE</c> is <c>ITEMPARTLENGTH</c>'s <c>U4</c> and <c>BLKNUM</c> is
     /// <c>ITEMINDEX</c>'s. Streams 8 and 13 have no such family, and for nine chapters that kept
     /// their blocked halves out - until it was noticed that <c>BLKNUM</c> is one item three streams
-    /// name, so this reading of it is the reading wherever it is named, and stream 8's blocked
-    /// request is served on it. What keeps S8F7 and S13F9 out is their own: no end marker in the
-    /// first, no format for the payload in the second.
+    /// name, so this reading of it is the reading wherever it is named, and both halves of stream
+    /// 8's blocked transfer are served on it - the send with no end marker, because its receiver
+    /// was told a <c>LENGTH</c> where this row's never is. What keeps S13F9 out is its own: no
+    /// format for the payload.
     /// </para>
     /// </remarks>
     public async ValueTask<(ItemBlockGrant Grant, uint DataId)> RequestBlocksAsync(

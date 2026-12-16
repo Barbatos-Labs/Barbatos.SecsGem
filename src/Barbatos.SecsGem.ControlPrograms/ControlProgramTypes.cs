@@ -162,7 +162,9 @@ public sealed class ControlProgram
 /// <strong>The block size is the machine's own and never travels.</strong> S8F9 names a program
 /// and a number and nothing else, and the reply carries the bytes, so a host assembles by
 /// appending and never needs to know where one block ends; <see cref="IsLast"/> says when to stop,
-/// which is exactly what S8F7 lacks.
+/// because a host asking for a program was never told how long it is. S8F7, the other way, needs
+/// no such flag: the machine taking those blocks was told a <c>LENGTH</c> at S8F1, and that is its
+/// end.
 /// </para>
 /// <para>
 /// <strong>What the reference never says is where counting starts</strong>, and S21F11 never needed

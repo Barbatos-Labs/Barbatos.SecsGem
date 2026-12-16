@@ -309,13 +309,13 @@ returned: a host that wants to act on it has the log, and one that wanted the da
   whole block vocabulary no row names, and since an item name is the reference's and not a
   stream's, the `U4` that reading gives is the reading wherever `BLKNUM` is named.
   `Barbatos.SecsGem.ItemTransfer` serves S21F9 and S21F11 on it, and
-  `Barbatos.SecsGem.ControlPrograms` serves stream 8's block request. **What keeps this row out is
+  `Barbatos.SecsGem.ControlPrograms` serves both of stream 8's block rows. **What keeps this row out is
   `DSDATA`.** A block is a slice of something: S21F11's are slices of a `B` because stream 21's
   `ITEMPART` is defined as one, and S8F10's are slices of a `CPBODY` read off `PPBODY`'s `B` - where
   `DSDATA` has no format at all, so nothing says whether three blocks are three items, one item's
-  encoding cut in three, or a list. The end is not what is missing, as it is at S8F7: the open
-  declares a length and S13F13 closes the data set. A data set too large for one message is, for
-  now, several data sets.
+  encoding cut in three, or a list. The end is not what is missing: the open declares a length,
+  which is how stream 8's blocked send knows its last block, and S13F13 closes the data set. A data
+  set too large for one message is, for now, several data sets.
 
 ## A store that outlives the process
 

@@ -144,9 +144,11 @@ Core  <-  Hsms  <-  Gem
                                claim about a stream. The host names a block, so where counting
                                starts matters here as it never did at S21F11; the stores count
                                from ONE, the base whose mismatch is loud. The blocked SEND, S8F7,
-                               stays out: it carries no BLKEND and stream 8's inquire is
-                               ANONYMOUS, a bare LENGTH, so a receiver can never learn that the
-                               last block has arrived. GRANT agrees with Material's
+                               is served too, and carries no BLKEND because it needs none: the
+                               reference names that flag only where the receiver was never told a
+                               LENGTH, and S8F7 follows S8F1's - so the block that brings what has
+                               arrived to the granted length is the last. It is the stream's one
+                               row that creates a named program. GRANT agrees with Material's
                                enum member for member and a test says so; ACKC8 has no table at
                                all, so zero is accepted - read off eight defined ACKCn siblings -
                                and everything else is a refusal with no reason.)
@@ -353,13 +355,15 @@ machine reporting S13F16 figures it cannot stand behind. Where a store is delibe
 its in-memory sibling - `DataSetFileStore.CloseAsync` forgetting the declaration, `Count` being what
 is on the disk - it says so and no host can see the difference.
 
-**And two of the three found something the stream cannot do.** Stream 8 has **no row that names a
-program**: S8F3 is anonymous, so a named control program can only come from the store's own
-`AddAsync`, and nothing a host sends will ever create one. Stream 21 has no row that sets an
-**attribute**: S21F3 only asks. So `AddAsync` on those two is not the convenience `Add` is on the
-in-memory stores - it is the only door, and a durable store without one could serve only what was
-already on the disk. Which is also why the equipment sample seeds through the store API and asks
-first: a seed that overwrote what the last host left would make the durability pointless.
+**And two of the three found something the stream cannot do.** Stream 8 has **no row that gives a
+program a revision**: S8F3 is anonymous and S8F7, which names one, carries no `SOFTREV`, so a
+control program with a revision can only come from the store's own `AddAsync`. (This sentence said
+"no row that names a program" until S8F7 was served - true of the rows served then, and not of the
+stream.) Stream 21 has no row that sets an **attribute**: S21F3 only asks. So `AddAsync` on those
+two is not the convenience `Add` is on the in-memory stores - it is the only door, and a durable
+store without one could serve only what was already on the disk. Which is also why the equipment
+sample seeds through the store API and asks first: a seed that overwrote what the last host left
+would make the durability pointless.
 
 **Stream 7 has three stores, and on a disk their records are indistinguishable - so the extension
 is load-bearing.** A plain program, a formatted one and a matrix are each an identifier and a
@@ -504,10 +508,11 @@ three verify rows send the whole body and compare bytes rather than a checksum, 
 served.
 
 **A capability whose other half is the store's API is this repository's normal shape.** Stream 8 has
-no row that names a control program, stream 21 none that sets an attribute, stream 15 none that
-either sets a namespace attribute or reads an owner back. The first two were already served that
-way; the third pair is two more, and the asymmetry between them is worth keeping in mind: the owner
-has the WRITE on the wire and the read in the store, the namespace attribute the other way round.
+no row that gives a control program a revision, stream 21 none that sets an attribute, stream 15
+none that either sets a namespace attribute or reads an owner back. The first two were already
+served that way; the third pair is two more, and the asymmetry between them is worth keeping in
+mind: the owner has the WRITE on the wire and the read in the store, the namespace attribute the
+other way round.
 
 `IsEntirelyRepresentative` is true for nine streams and three of them are implemented here, so it
 is not a veto: check the stream against the item dictionary and against its standard's subject
@@ -571,10 +576,26 @@ for a block of a NAMED program with the end in the reply, and it left one questi
 The reference does not say, and the answer is the base **whose mismatch is loud** - a host counting
 from nought asks for block nought and is told there is none, where a machine counting from nought
 would hand a host that counts from one its second block first and lose the first without a word.
-The other two block rows stayed, and both are now refused for what they are: S8F7 because a
-receiver must learn the last block and nothing tells it, S13F9 because `DSDATA` has no format and
-blocks of an encoded item have no assembly. **So when a refusal says a stream lacks something, ask
-whether the thing is the stream's at all** - an item name is the reference's.
+The other two block rows stayed, refiled on what they are: S8F7 because a receiver must learn the
+last block and nothing tells it, S13F9 because `DSDATA` has no format and blocks of an encoded item
+have no assembly. **So when a refusal says a stream lacks something, ask whether the thing is the
+stream's at all** - an item name is the reference's.
+
+**The nineteenth chapter read S8F7's new reason back and found it stopped one message short.**
+"Nothing tells the receiver the last block has arrived" is true of the ROW and not of the TRANSFER:
+S8F1 told the receiver the program's length before the first block was sent. Counted over the whole
+reference the rule is exact - four messages carry a block, and `BLKEND` is named by the two whose
+receiver was never told a length (S8F10, S21F11) and by neither of the two whose receiver was (S8F7,
+S13F9). A declared length is an end given in advance; stream 21 negotiates a block SIZE and never a
+total, and nothing in stream 8 ever tells a host how long a named program is, which is why the two
+that carry the flag need it. So S8F7 is served, the block that reaches the granted length storing
+the program, and **stream 8 is served whole**. Two things fell out of serving it. The served S8F13
+had named a `CPID` and aborted the anonymous grant whatever it said - an abort of a NAMED transfer,
+in a stream whose only named transfer was refused - and now it names the run. And a refused block
+changes nothing, the rename's rule from chapter 91, because `ACKC8` has one refusal and "nothing
+happened" is the one meaning a host can always act on. **So when a refusal says a row lacks
+something, ask whether the transfer it belongs to said it earlier** - and
+`SecsCatalogRefusalPartitionTests` counts the four rows so the rule cannot drift into a story.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -620,11 +641,10 @@ eighteenth noticed that the sentence was about a stream and the gap was an item.
 vocabulary is an acknowledgement and two remote-command parameters and stream 13's DS* an
 identifier, a name and a period, and both are true; but `BLKNUM` is ONE item that three streams
 name, and once S21F11 read its format the format was read everywhere it is named - see that
-chapter's paragraph. S8F7 is firmer and needs no family argument: it carries no BLKEND and stream
-8's own inquire is ANONYMOUS, a bare LENGTH, so a receiver can never learn that the last block has
-arrived. **So before leaving a shared gap alone, ask whether the stream's own family defines the
-vocabulary and simply never uses it** - that is the difference between the two kinds of gap, and it
-had been read off the message rows alone.
+chapter's paragraph. S8F7 needed no family argument and was held one chapter longer on its missing
+BLKEND, until the nineteenth found its end in the grant's LENGTH. **So before leaving a shared gap
+alone, ask whether the stream's own family defines the vocabulary and simply never uses it** - that
+is the difference between the two kinds of gap, and it had been read off the message rows alone.
 
 **A STATUS is the one undefined code with no family**, which is where the measure's last block row
 went. A flag is a BOOLEAN fifteen times out of fifteen; an untabled *ACK reads zero off forty-one
@@ -771,14 +791,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 237 of the reference's 274
-primaries are declared and the other **thirty-seven are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 238 of the reference's 274
+primaries are declared and the other **thirty-six are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (6), producer and reader (7), a name with no second instance (2), a firmer row does
+row turns on (6), producer and reader (6), a name with no second instance (2), a firmer row does
 the job (16), the addition is unobservable (1), the standard is contradicted (4), the addressing is
-missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the thirty-seven are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+missing (1). Nine streams hold them and the other
+eleven are served whole. **Five of the thirty-six are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -794,9 +814,9 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Eighteen chapters have
-re-read a measure and all eighteen moved rows out of it.** The sixth was the first where the measure
-survived: producer and reader held sixteen, the largest count in the table, and holds seven. So a
+now, and why the figure above reads five where it read twenty-five. **Nineteen chapters have
+re-read a measure and all nineteen moved rows out of it.** The sixth was the first where the measure
+survived: producer and reader held sixteen, the largest count in the table, and holds six. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
 field. Two were stream-level verdicts holding

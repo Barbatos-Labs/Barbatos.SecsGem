@@ -123,7 +123,7 @@ public class ControlProgramHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task The_equipment_claims_no_secondary_and_not_the_blocked_send()
+    public async Task The_equipment_claims_no_secondary_and_both_block_rows()
     {
         await using var provider = BuildEquipment();
 
@@ -135,10 +135,10 @@ public class ControlProgramHostingTests
             Assert.False(router.TryGetHandler(8, function, out _), $"S8F{function} is a reply.");
         }
 
-        // The blocked request is claimed and the blocked send is not: S8F7 carries no BLKEND and
-        // stream 8's inquire names no program, so a machine taking its blocks could never learn
-        // that the last one had arrived.
-        Assert.False(router.TryGetHandler(8, 7, out _));
+        // Both block rows are claimed. The blocked send carries no BLKEND and needs none, because
+        // the grant it follows told the machine the length - so the last block is the one that
+        // reaches it.
+        Assert.True(router.TryGetHandler(8, 7, out _));
         Assert.True(router.TryGetHandler(8, 9, out _));
     }
 

@@ -179,32 +179,42 @@ internal sealed class DurableRecordDirectory
         IReadOnlyList<ReadOnlyMemory<byte>> fields,
         ReadOnlyMemory<byte>? tail,
         CancellationToken cancellationToken)
-    {
-        var prefixLength = HeaderLength + fields.Sum(field => 4 + field.Length) + (tail is null ? 0 : 4);
-        var prefix = new byte[prefixLength];
-
-        prefix[0] = FormatVersion;
-        prefix[1] = tail is null ? (byte)0 : (byte)1;
-        BinaryPrimitives.WriteInt32BigEndian(prefix.AsSpan(4), fields.Count);
-
-        var at = HeaderLength;
-
-        foreach (var field in fields)
-        {
-            BinaryPrimitives.WriteInt32BigEndian(prefix.AsSpan(at), field.Length);
-            field.Span.CopyTo(prefix.AsSpan(at + 4));
-            at += 4 + field.Length;
-        }
-
-        if (tail is { } payload)
-        {
-            BinaryPrimitives.WriteInt32BigEndian(prefix.AsSpan(at), payload.Length);
-        }
-
-        await WriteAtomicAsync(
+        => await WriteAtomicAsync(
             sequence.ToString("D19", CultureInfo.InvariantCulture) + _recordExtension,
-            prefix,
+            Prefix(fields, tail?.Length),
             tail ?? default,
+            cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Writes a record whose payload arrived in pieces, committing it with a rename.</summary>
+    /// <param name="sequence">Which record. An existing one is replaced atomically.</param>
+    /// <param name="fields">The small fields, in the order the store reads them back.</param>
+    /// <param name="tail">The payload's pieces, in order. The record is the same as one written with them joined.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>A task that completes once the record is on the disk.</returns>
+    /// <exception cref="IOException">The write failed, or the pieces add up to more than a record's payload can hold. Nothing was committed.</exception>
+    /// <remarks>
+    /// For a payload that came a block at a time: each piece is written straight from the caller's
+    /// memory, so a store never joins them into one buffer - which would put a program sent in
+    /// blocks to keep each message small onto the large object heap the moment it was stored. The
+    /// file is the format <see cref="TryReadRecord"/> reads, byte for byte.
+    /// </remarks>
+    internal async ValueTask WriteRecordAsync(
+        long sequence,
+        IReadOnlyList<ReadOnlyMemory<byte>> fields,
+        IReadOnlyList<ReadOnlyMemory<byte>> tail,
+        CancellationToken cancellationToken)
+    {
+        var length = tail.Sum(piece => (long)piece.Length);
+
+        if (length > int.MaxValue)
+        {
+            throw new IOException($"A record's payload is at most {int.MaxValue} bytes, and these pieces add up to {length}.");
+        }
+
+        await WritePiecesAtomicAsync(
+            sequence.ToString("D19", CultureInfo.InvariantCulture) + _recordExtension,
+            Prefix(fields, (int)length),
+            tail,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -544,10 +554,24 @@ internal sealed class DurableRecordDirectory
     /// copy of those per assembly is the point of this file. A caller using this directly is
     /// responsible for its own naming: nothing here parses <paramref name="name"/>.
     /// </remarks>
-    internal async ValueTask WriteAtomicAsync(
+    internal ValueTask WriteAtomicAsync(
         string name,
         ReadOnlyMemory<byte> prefix,
         ReadOnlyMemory<byte> body,
+        CancellationToken cancellationToken)
+        => WritePiecesAtomicAsync(name, prefix, body.IsEmpty ? [] : [body], cancellationToken);
+
+    /// <summary>Writes a file in pieces under a temporary name, then renames it into place.</summary>
+    /// <param name="name">The file's final name, within this directory.</param>
+    /// <param name="prefix">Everything before the payload.</param>
+    /// <param name="body">The payload's pieces, in order, each written straight from the caller's memory.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>A task that completes once the file is committed.</returns>
+    /// <exception cref="IOException">The write failed. Nothing was committed, and the partial is gone.</exception>
+    private async ValueTask WritePiecesAtomicAsync(
+        string name,
+        ReadOnlyMemory<byte> prefix,
+        IReadOnlyList<ReadOnlyMemory<byte>> body,
         CancellationToken cancellationToken)
     {
         var partial = System.IO.Path.Combine(Path, name + _partialExtension);
@@ -560,19 +584,22 @@ internal sealed class DurableRecordDirectory
                 Access = FileAccess.Write,
                 Share = FileShare.None,
                 Options = FileOptions.Asynchronous | FileOptions.WriteThrough,
-                PreallocationSize = prefix.Length + body.Length,
+                PreallocationSize = prefix.Length + body.Sum(piece => (long)piece.Length),
             };
 
             await using (var file = new FileStream(partial, options))
             {
                 await file.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
 
-                if (!body.IsEmpty)
+                foreach (var piece in body)
                 {
                     // Straight from the caller's memory rather than copied in beside the header,
                     // for the reason this class's remarks give: a megabyte buffer per transfer is
                     // a large object heap allocation per transfer.
-                    await file.WriteAsync(body, cancellationToken).ConfigureAwait(false);
+                    if (!piece.IsEmpty)
+                    {
+                        await file.WriteAsync(piece, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 await file.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -590,6 +617,35 @@ internal sealed class DurableRecordDirectory
             TryDelete(partial);
             throw;
         }
+    }
+
+    /// <summary>Frames a record's header and fields, and the length of its tail when it has one.</summary>
+    /// <param name="fields">The small fields.</param>
+    /// <param name="tailLength">How long the payload is, or <see langword="null"/> for a record that carries none.</param>
+    /// <returns>Everything before the payload.</returns>
+    private static byte[] Prefix(IReadOnlyList<ReadOnlyMemory<byte>> fields, int? tailLength)
+    {
+        var prefix = new byte[HeaderLength + fields.Sum(field => 4 + field.Length) + (tailLength is null ? 0 : 4)];
+
+        prefix[0] = FormatVersion;
+        prefix[1] = tailLength is null ? (byte)0 : (byte)1;
+        BinaryPrimitives.WriteInt32BigEndian(prefix.AsSpan(4), fields.Count);
+
+        var at = HeaderLength;
+
+        foreach (var field in fields)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(prefix.AsSpan(at), field.Length);
+            field.Span.CopyTo(prefix.AsSpan(at + 4));
+            at += 4 + field.Length;
+        }
+
+        if (tailLength is { } length)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(prefix.AsSpan(at), length);
+        }
+
+        return prefix;
     }
 
     private static void TryDelete(string path)

@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 94. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 95. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,27 +10,28 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3510 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3544 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 237 declared, 37 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 238 declared, 36 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
 | the field the row turns on | 6 |
-| producer and reader | 7 |
+| producer and reader | 6 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 16 |
 | the addition is unobservable | 1 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 37; the other ten are served whole - stream 2 joined them in chapter 87. One
+Nine streams hold those 36; the other eleven are served whole - stream 2 joined them in chapter 87
+and stream 8 in chapter 95. One
 stream is refused whole, 17 - stream 20 stopped being the third when its versioned download was
 served, and stream 19 stopped being the second in chapter 92, when its timed directory was. Seven of
 stream 20's seventeen are served, one of stream 19's ten, and twenty-three of stream 15's
@@ -236,7 +237,38 @@ expected miss. And three controls **hung**: the project carried `Timeout` on the
 only, and every hang was in an older file whose every-primary sweep calls the new method. Every
 test in that project carries the attribute now, and `CLAUDE.md` records it as the sixth instance.
 
-### 10. What the next chapter would be
+### 10. Stream 8's blocked send, by question 4 and the binding - done in chapter 95
+
+The lead held, and from a direction it had not named. "Nothing tells the receiver the last block has
+arrived" is true of the **row** and not of the **transfer**: S8F1 told the receiver the length
+before the first block was sent. Counted over the whole reference the rule is exact - four messages
+carry a block (`BLKNUM` beside a payload), and `BLKEND` is named by the two whose receiver was never
+told a length (S8F10, S21F11) and by neither of the two whose receiver was (S8F7 after S8F1, S13F9
+after S13F1). `SecsCatalogRefusalPartitionTests` counts the four so the rule cannot drift into a
+story. So **S8F7 is served** at both ends and in both stores, and **stream 8 is served whole**.
+
+The decisions the row forced, each with a test:
+
+- **The grant binds to the next transfer**, an S8F3 or a run of S8F7s, and the first block names
+  the program. S8F3 is refused while a run is open, a block naming another program is refused, and
+  a new grant drops the run - it begins a new transfer.
+- **The end is the granted length**: the block that reaches it stores the program, one that would
+  pass it is refused. In order, the first block setting the base - S21F11's two rules - and the
+  run counts in a `long`, so the number after `uint.MaxValue` does not wrap to nought.
+- **A refused block changes nothing** - the rename's rule from chapter 91, because `ACKC8` has one
+  refusal. The file store writes nothing until the last block, then one atomic record with the
+  blocks written one after another (a new pieces overload in `DurableRecordDirectory`, never
+  joined, so no large object heap); a write the disk refuses leaves the run waiting for that same
+  block. A test pins the record as byte for byte the one `AddAsync` writes.
+- **The served S8F13 had been aborting the anonymous grant whatever `CPID` it named** - an abort of
+  a named transfer in a stream whose only named transfer was refused. It names the run now: Denied
+  for another program's name, and an unbound grant still aborts under any.
+- **A program sent this way has no revision**, because S8F7 carries no `SOFTREV` - so a
+  replacement clears the old one, as a stream 15 send clears a recipe's version. Which changed two
+  statements in four documents: the boot program is still write-only over the wire, but `AddAsync`
+  is no longer the only door for a named program, only for one with a revision.
+
+### 11. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -249,19 +281,19 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The lead for the next chapter is S8F7, by question 4 and the binding question from chapter 90.**
-It is refused because nothing tells a receiver the last block has arrived - no `BLKEND`, and the
-inquire is anonymous. But S8F3 is anonymous too and is served, and what makes it checkable is that
-**the store binds the grant**: S8F1 declares a `LENGTH`, and the store compares it with the bytes
-that arrive. The inquire's own row name is "Boot/*Control* Program Load Inquire", so the reference
-did not mean it for the boot program alone. If the one outstanding grant binds to the next transfer
-- an S8F3, or a run of S8F7s naming one `CPID` - then the end is the block that brings the total to
-the granted length, and a block past it is refused with `ACKC8`'s one refusal. The arguments
-against, to be weighed rather than assumed: the grant would then name nothing while the blocks name
-a program, so two blocked sends interleaved, or an S8F3 after a granted S8F7 run, have to mean
-something; and S8F7 would be the only row here that creates a named control program over the wire,
-which changes the "write-only boot program" and "`AddAsync` is the only door" statements in two
-READMEs. S13F9 is not in the same position: it has an end already, and its gap is the payload.
+**The lead for the next chapter is S13F9, the last block row, by question 2.** It is refused on its
+payload: `DSDATA` has no format, so nothing says whether three blocks are three items, one item's
+encoding cut in three, or a list. Its end is not in doubt - S13F13 closes the data set - and its
+number reads. The question is **which served row plays the same part**, which is how the retired
+shape measure was emptied: S21F11 is the blocked half of a stream whose whole send carries an
+undefined payload as the encoded item that arrived, exactly as `DSDATA` is carried here, and stream
+21 settled its assembly as byte slices because `ITEMPART` is a `B`. And `Barbatos.SecsGem.DataSets`
+already holds a payload as its encoded **bytes**. The argument against, to be weighed rather than
+assumed: under that reading `DSDATA` would be an item at S13F3 and a `B` slice at S13F9, which is one
+item meaning two things in one repository - the rule `GRANT` is asserted on across three packages -
+where stream 21 had a second item, `ITEMPART`, to carry the slice. If that holds, S13F9 stays and
+the reason is sharper; if a block's `DSDATA` can be read as an item whose bytes are the slice, it
+may not.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -280,17 +312,16 @@ first thing a sceptical reader asks about:
   undefined code with no family: a flag is a `BOOLEAN` fifteen times out of fifteen, an untabled
   `*ACK` reads zero off forty-one siblings, a count is a U-type seventy-nine times over. Nothing
   covers a state. A blocked transfer therefore reports its progress to nobody.
-- **S8F7** - the blocked control-program send. No `BLKEND`, and stream 8's inquire is anonymous
-  (`S8F1` is a bare `LENGTH`), so a receiver can never learn the last block arrived. It needed no
-  family argument and outlived the one that did, which took S8F9 with it in chapter 94 - and it is
-  the next chapter's lead above, because a bound grant might be the end it lacks.
+- **S13F9** - the blocked data set send, and the last block row in the reference still refused.
+  Its block number reads and its end is S13F13; what is left is `DSDATA`, a payload with no format,
+  so a block has nothing to be a slice of. It is the next chapter's lead above.
 - **S15F45** - the revision compare. Every field reads since the validate went in - `CMPRESULT`
   stands where `VALACK` stands - and what it adds is a **second revision** of one recipe: no served
   row creates one, S15F4 lists one version per recipe, and S20F11 replaces the version it carries.
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 11. Smaller, genuinely open
+### 12. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since

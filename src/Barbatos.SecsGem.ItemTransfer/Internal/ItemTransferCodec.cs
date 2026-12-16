@@ -364,8 +364,8 @@ internal static class ItemTransferCodec
     /// <c>DS*</c> is an identifier, a name and a period. That kept their blocked halves out for nine
     /// chapters as a <strong>shared gap</strong>, and it was a sentence about a stream where the gap
     /// is an item: <c>BLKNUM</c> is one entry three streams name, so the <c>U4</c> read here is the
-    /// reading wherever it is named. <c>Barbatos.SecsGem.ControlPrograms</c> writes S8F9's and
-    /// S8F10's that way, and <c>BLKEND</c> as the <c>BOOLEAN</c> this codec writes.
+    /// reading wherever it is named. <c>Barbatos.SecsGem.ControlPrograms</c> writes S8F7's, S8F9's
+    /// and S8F10's that way, and <c>BLKEND</c> as the <c>BOOLEAN</c> this codec writes.
     /// </para>
     /// </remarks>
     internal static SecsItem BlockRequestBody(ItemBlockRequest request)

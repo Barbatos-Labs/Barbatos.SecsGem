@@ -862,8 +862,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            ControlProgramEquipment.HandledMessages.Count == 7,
-            $"the equipment declares {ControlProgramEquipment.HandledMessages.Count} message(s), not seven");
+            ControlProgramEquipment.HandledMessages.Count == 8,
+            $"the equipment declares {ControlProgramEquipment.HandledMessages.Count} message(s), not eight");
 
         foreach (var (stream, function) in ControlProgramEquipment.HandledMessages)
         {
@@ -872,12 +872,10 @@ internal static class Program
                 $"the router has no handler for S{stream}F{function}, so AddControlProgramEquipment did not declare it");
         }
 
-        // The block request is in and the blocked send is not: S8F9's end is on the wire, and
-        // nothing in S8F7 tells a receiver the last block has arrived.
+        // Both block rows are in, which is stream 8 served whole: S8F9's end is on the wire, and
+        // S8F7's is the LENGTH the grant was given for.
         Assert(equipmentRouter.TryGetHandler(8, 9, out _), "the equipment did not declare S8F9, the block request");
-        Assert(
-            !equipmentRouter.TryGetHandler(8, 7, out _),
-            "the equipment declared S8F7, the blocked send this package deliberately leaves out");
+        Assert(equipmentRouter.TryGetHandler(8, 7, out _), "the equipment did not declare S8F7, the blocked send");
 
         var hostServices = new ServiceCollection();
 
@@ -958,6 +956,27 @@ internal static class Program
             Assert(
                 await memory.LoadBlockAsync("NAMED", 0, CancellationToken.None).ConfigureAwait(false) is null,
                 "the store handed out a block nought");
+
+            // And a named program sent a block at a time: the block that reaches the granted
+            // length is the last, because S8F7 carries no BLKEND - and the program it completes
+            // has no revision, because S8F7 carries no SOFTREV either.
+            await memory.InquireAsync((uint)firmware.Length, CancellationToken.None).ConfigureAwait(false);
+
+            var taken = await memory.SaveBlockAsync("BLOCKED", 1, firmware.AsMemory(0, 3), CancellationToken.None).ConfigureAwait(false);
+
+            Assert(
+                taken == ControlProgramAcknowledgement.Accepted && memory.Find("BLOCKED") is null && memory.ReceivedLength == 3,
+                $"the first block was answered {taken} and left {memory.ReceivedLength} byte(s) in flight");
+
+            var stored = await memory.SaveBlockAsync("BLOCKED", 2, firmware.AsMemory(3), CancellationToken.None).ConfigureAwait(false);
+
+            Assert(
+                stored == ControlProgramAcknowledgement.Accepted
+                    && memory.Find("BLOCKED")?.Body.Span.SequenceEqual(firmware) == true,
+                $"the last block was answered {stored} and did not store the program");
+            Assert(
+                await memory.RevisionAsync("BLOCKED", CancellationToken.None).ConfigureAwait(false) is null,
+                "a program sent in blocks came back with a revision nobody sent");
         }
     }
 
@@ -1679,6 +1698,23 @@ internal static class Program
                 Assert(
                     last is { IsLast: true, Number: 2 } && last.Body.Span.SequenceEqual(firmware.AsSpan(3)),
                     $"the last block came back from the disk as {last}");
+
+                // A program sent in blocks, written block by block into one record through the
+                // shared directory's pieces overload - also compiled into this package.
+                await reopened.InquireAsync((uint)firmware.Length, CancellationToken.None).ConfigureAwait(false);
+                await reopened.SaveBlockAsync("BOOT-B", 1, firmware.AsMemory(0, 1), CancellationToken.None).ConfigureAwait(false);
+
+                var sent = await reopened
+                    .SaveBlockAsync("BOOT-B", 2, firmware.AsMemory(1), CancellationToken.None)
+                    .ConfigureAwait(false);
+
+                var again = await new ControlProgramFileStore(programs)
+                    .LoadAsync("BOOT-B", CancellationToken.None)
+                    .ConfigureAwait(false);
+
+                Assert(
+                    sent == ControlProgramAcknowledgement.Accepted && again is not null && again.Value.Span.SequenceEqual(firmware),
+                    $"a program sent in blocks was answered {sent} and came back from the disk as something else");
             }
 
             // ---------------------------------------------------------------- stream 13

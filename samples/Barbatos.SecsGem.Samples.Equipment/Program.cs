@@ -472,9 +472,10 @@ internal sealed class ChamberRunner(
         // and waits to be asked - and the bytes are the program, not an encoded item, which is
         // where stream 8 and stream 13 part company. (The data set that makes the other half of
         // that comparison is seeded further down, with the rest of stream 13.)
-        // And seeded through the store, which for stream 8 is not a convenience but the only way:
-        // S8F3 sends a program with no name at all, so no host can create a named one. Asked for
-        // first, so a restart leaves whatever is already on the disk.
+        // And seeded through the store, which for stream 8 is not a convenience but the only way
+        // a program with a REVISION gets in: S8F3 sends one with no name, and S8F7, which names
+        // one, carries no SOFTREV. Asked for first, so a restart leaves whatever is already on
+        // the disk.
         if (controlPrograms is ControlProgramFileStore firmware)
         {
             if (!firmware.Has("BOOT-A"))

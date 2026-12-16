@@ -278,8 +278,8 @@ public sealed class ItemAttributeRequest
 /// parameters - and stream 13's <c>DS*</c> is an identifier, a name and a period, so for nine
 /// chapters a block number there was a <strong>shared gap</strong> and the rows were left alone.
 /// But an item name is the reference's and not a stream's, so this reading of <c>BLKNUM</c> holds
-/// wherever it is named, and stream 8's block request is served on it. Stream 8's blocked send and
-/// stream 13's stay out for their own reasons: no end marker, and no format for the payload.
+/// wherever it is named, and both halves of stream 8's blocked transfer are served on it. Stream
+/// 13's stays out for its own reason: no format for the payload.
 /// </para>
 /// </remarks>
 public sealed class ItemBlockRequest
