@@ -729,6 +729,13 @@ internal static class Program
         // of: S15F4 and S15F36 both report RCPVER and no row anywhere sets one.
         recipeStore.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"));
 
+        // And what makes a recipe valid on this machine, which E5 never says - so S15F43 asks the
+        // application. This one wants every recipe to carry its process LIMITS, and names the
+        // attribute when one does not; a machine with no validator answers "not confirmed".
+        recipeStore.Validator = context => context.Attributes.Any(attribute => attribute.Name == "LIMITS")
+            ? new RecipeValidation { IsValid = true }
+            : new RecipeValidation { IsValid = false, AttributeNames = ["LIMITS"] };
+
         // Neither end of stream 15 is disposable, and the equipment end takes no connection at all.
         var recipeEquipment = new RecipeEquipment(recipeStore);
         var recipeHost = new RecipeHost(hostLink);
@@ -2940,6 +2947,26 @@ internal static class Program
             if (recipes.Store is { } flags)
             {
                 ok &= flags.IsAutomatic("PROD", "ETCH-7");
+            }
+
+            // The validate: the machine's own rules, and the one reply in this stream that says
+            // why. The rules differ by machine, which is the point - in one process the store
+            // wants LIMITS, which DEV/ETCH-8 had set at S15F29 above and PROD/ETCH-7 never did;
+            // the equipment sample refuses only an empty body. What no machine can say is that a
+            // recipe it does not have is valid.
+            var withLimits = await recipes.Host.ValidateAsync("DEV", "ETCH-8", cancellationToken);
+            var withoutLimits = await recipes.Host.ValidateAsync("PROD", "ETCH-7", cancellationToken);
+            var nowhere = await recipes.Host.ValidateAsync("PROD", "NO-SUCH-RECIPE", cancellationToken);
+
+            Console.WriteLine(
+                $"   S15F43 -> DEV/ETCH-8 is {withLimits}, PROD/ETCH-7 is {withoutLimits},"
+                + $" and a recipe the machine does not have is {nowhere}");
+
+            ok &= nowhere is { IsValid: false, AttributeNames.Count: 0 };
+
+            if (recipes.Store is not null)
+            {
+                ok &= withLimits.IsValid && withoutLimits is { IsValid: false, AttributeNames: ["LIMITS"] };
             }
 
             // The guard that matters most: S15F17 names no recipe, so deleting a namespace that

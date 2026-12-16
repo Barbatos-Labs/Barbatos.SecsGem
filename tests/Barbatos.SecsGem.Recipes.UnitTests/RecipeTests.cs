@@ -409,6 +409,10 @@ public class RecipeTests
         await pair.Host.RequestExistenceAsync("PROD", "ETCH-7", RecipePair.Token);
         await pair.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, RecipePair.Token);
 
+        // And the validate, whose verdict is the machine's own: this store has no validator, so it
+        // answers not confirmed, and what is asserted here is that it was asked.
+        await pair.Host.ValidateAsync("PROD", "ETCH-7", RecipePair.Token);
+
         // And stream 20's download, the one that sets a version - sent into DEV, which is still
         // there, so the grant and the send both go out.
         await pair.Host.DownloadAsync("DEV", "VERSIONED", RecipeVersion.FromText("2.0.1"), Body, RecipePair.Token);
@@ -421,7 +425,7 @@ public class RecipeTests
 
         await pair.Host.DeleteNamespaceAsync("PROD", RecipePair.Token);
 
-        // "Every" asserted rather than claimed: twenty-six primaries declared, every one of them
+        // "Every" asserted rather than claimed: twenty-seven primaries declared, every one of them
         // sent, and the host half declares none of its own.
         Assert.Equal(
             [.. RecipeEquipment.HandledMessages.Order()],
@@ -429,22 +433,24 @@ public class RecipeTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_twenty_one_of_stream_15s_pairs_and_five_of_stream_20s()
+    public void The_equipment_declares_twenty_two_of_stream_15s_pairs_and_five_of_stream_20s()
     {
-        Assert.Equal(26, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(27, RecipeEquipment.HandledMessages.Count);
 
-        // Nine whose primary and reply are made entirely of defined items and twelve that each
-        // carry a name the reference never defines - and each of those twelve is here for where
+        // Nine whose primary and reply are made entirely of defined items and thirteen that each
+        // carry a name the reference never defines - and each of those thirteen is here for where
         // the name sits, which is the whole of this package's reasoning. Three extend a defined
         // name two positions earlier in the same body (the rename and the copy); two are a token
         // this end mints and reads back (the lock and the unlock); four are values a SECS-II item
         // carries the format of (the attribute pair, the namespace attribute and the owner);
         // RCPVER is a label carried untouched (the current recipe and the directory, whose nesting
         // is S7F36's); and two are FLAGS, read as BOOLEANs off the fifteen the reference defines -
-        // the existence question and the auto-select. The figures are measured in
+        // the existence question and the auto-select. The thirteenth is the validate, whose VALACK
+        // reads the same byte off its defined anagram VLAACK at S2F46 and off the tabled *ACK
+        // family, and whose rules are the machine's own. The figures are measured in
         // SecsCatalogStream15Tests.
         Assert.Equal<byte[]>(
-            [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 41, 49, 51, 53],
+            [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 41, 43, 49, 51, 53],
             [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream == 15).Select(pair => pair.Function)]);
 
         // And five of stream 20's seventeen. The grant and the send of the only download in the

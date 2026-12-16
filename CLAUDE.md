@@ -51,7 +51,7 @@ Core  <-  Hsms  <-  Gem
                                S20F17 and S20F33 stay out the other way: every item defined, item
                                for item the S15F13 and S15F15 this package already serves - two
                                stream numbers, one capability, serve one or the other.
-                               Twenty-one of twenty-seven pairs. Nine have a primary and a reply made
+                               Twenty-two of twenty-seven pairs. Nine have a primary and a reply made
                                entirely of defined items - which is what overturned chapter 42's
                                sweep of this stream into stream 19's refusal, since stream 19 has
                                none and provenance is not a veto. The body is PPBODY, stream 7's
@@ -95,11 +95,17 @@ Core  <-  Hsms  <-  Gem
                                EXISTENCE question and the AUTO-SELECT flag, whose RCPEXIST and
                                AUTOSEL read as BOOLEANs off the fifteen the reference defines -
                                every one a yes-or-no flag, three of them this family's own that no
-                               row names. The six still out are refused one of two ways and the
-                               README gives them row by row: three turn on a field nothing defines,
-                               and three need a value only the machine could produce - a checksum
-                               it must RECOMPUTE, a quantity with no unit, and a column with no
-                               name beside it.
+                               row names. ONE more came in when a refusal was asked whether it
+                               would refuse a row already served: the VALIDATE, kept out because
+                               "nothing declares what a recipe's attributes are" while S15F4,
+                               S15F27 and S15F29 list, get and set them. VALACK reads as an
+                               untabled *ACK, zero accepted, and what makes a recipe valid is the
+                               application's validator - "not confirmed" without one. The five
+                               still out are refused three ways and the README gives them row by
+                               row: one turns on a field nothing defines, three need a value only
+                               the machine could produce - a checksum it must RECOMPUTE, a quantity
+                               with no unit, and a column with no name beside it - and the
+                               revision compare adds a second revision no served row can show.
                                Only stream here with a TWO-LEVEL space, so the store checks the
                                namespace at the grant AND at the send, and refuses to delete one
                                that still holds recipes - and the only one with a LOCK, whose
@@ -430,7 +436,7 @@ machine and the machine must parse it, where a recipe attribute is set by a host
 host, and a SECS-II item carries its own format - so the value goes back as the item it arrived as
 and neither reading is picked. S15F27 and S15F29 are served on that, and the measure is retired.
 Ask `i.Streams` as well, which is what found the front-extension one. There are eight rivals in
-twenty streams and every one is a recipe name, which is why stream 15 ships twenty-one pairs
+twenty streams and every one is a recipe name, which is why stream 15 ships twenty-two pairs
 of twenty-seven and why it shipped only nine for six chapters.
 
 `Provenance.DetailedUnusedDefinitions` is the companion:
@@ -516,10 +522,11 @@ is only an `OBJACK`. S7F21's position, filed beside it.
 **An untabled code's zero reads off a family too, and that had been written down and then
 contradicted.** S15F43 and S15F45 were refused because a verdict with no values is a number - while
 stream 8's `ACKC8` and stream 21's `ACKC21`, `ABTACK` and `DELACK` are all read as zero-is-accepted
-off their families in this very repository. So the verdict was never the reason; what refuses both
-rows is the **list of attribute names** beside it, where nothing in the reference declares what a
-recipe's attributes are. **When a refusal says a code cannot be read, check whether this repository
-already reads one like it.**
+off their families in this very repository. So the verdict was never the reason; what refused both
+rows was the **list of attribute names** beside it, where nothing in the reference declares what a
+recipe's attributes are - and the thirteenth chapter found that reason contradicted too, below.
+**When a refusal says a code cannot be read, check whether this repository already reads one like
+it.**
 
 **The ninth chapter went at the OLDEST refusal here and found the same fault one layer down.** "No
 blocked transfer, because `BLKNUM`, `BLKEND` and `BLKSIZE` are written by the sending end and read
@@ -605,9 +612,26 @@ other way, each for a reason worth keeping: `RCPSTATE`'s rival `RCPSTAT` is a `U
 which gives a format and no vocabulary for a state the HOST has to act on - where `RIC`'s untabled
 codes are the machine's own, declared by the machine that performs them; no unused definition names
 a cell; `XFRSTAT`'s nearest family, the six `*RSPSTAT`, gives verdicts rather than states; and
-`RCPATTRID` gives `RCPATTRNAME` a format that was never in doubt. That last one has a fourth
+`RCPATTRID` gives `RCPATTRNAME` a format that was never in doubt. That last one had a fourth
 question left - S15F4, served, already lists a recipe's attributes, so "nothing declares what a
-recipe's attributes are" would refuse a row this repository answers - and it is the next chapter's.
+recipe's attributes are" would refuse a row this repository answers - and it was the next chapter's.
+
+**The thirteenth chapter asked that fourth question - would this reason refuse a row already
+served? - and it served S15F43.** The validate's list of names is `RCPATTRNAME`, the same names
+S15F4 lists and S15F27 and S15F29 get and set, all three served; the reason refused S15F4 as surely
+as it refused S15F43, and nobody had applied it there. `VALACK` reads as an untabled `*ACK`, zero
+accepted, and its anagram `VLAACK` - defined at S2F46, which `Barbatos.SecsGem.Gem` serves - says
+the same of zero whether it is the same item or a collision, so the rivalry puts no byte in doubt.
+The shape is S2F46's: an acknowledgement and then a list. What makes a recipe valid is defined
+nowhere, so it is the application's, supplied as a validator - and **without one the answer is
+`VALACK` 1, "not confirmed"**, which is the line S7F21 is refused on: an acknowledgement that says
+yes to a judgement the library cannot make would be a claim, where "not confirmed" is true of a
+machine with no rules. The revision compare leaned on the same sentence and did not go in with it:
+every field of S15F45 now reads - `CMPRESULT` stands in `VALACK`'s served slot - and what it adds
+is a **second revision** of one recipe, which no served row creates, lists or fetches. So it moved
+to the unobservable addition, beside S20F13, whose versioned upload is the same absence from the
+other side. **So ask a refusal whether it would also refuse a row already served** - a reason that
+does is not a reason, however long it has stood.
 
 **A lock status hands out the token, and that is a decision worth its paragraph.** The in-memory
 store's remarks had said handing a token to whoever asks would make it worthless. What a token is
@@ -634,14 +658,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 231 of the reference's 274
-primaries are declared and the other **forty-three are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 232 of the reference's 274
+primaries are declared and the other **forty-two are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (8), producer and reader (9), a name with no second instance (2), a firmer row does
-the job (17), the addition is unobservable (2), the standard is contradicted (4), the addressing is
+row turns on (6), producer and reader (9), a name with no second instance (2), a firmer row does
+the job (17), the addition is unobservable (3), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the forty-three are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the forty-two are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -657,8 +681,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Twelve chapters have
-re-read a measure and all twelve moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Thirteen chapters have
+re-read a measure and all thirteen moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -830,7 +854,7 @@ twenty-four of the fifty-nine refusals** - every primary of streams 17 and 20 - 
 declaring any one of them answers S9F5 for the rest and invites a host to keep asking. Reading those
 twenty-four one at a time dissolved it, and two things killed it. It was true of every partially
 served stream here: stream 15 answered S9F5 for thirteen of its twenty-seven pairs then, answers it
-for six now, and nobody calls that a claim. And it could not be stated without a ratio - one row of a stream served almost
+for five now, and nobody calls that a claim. And it could not be stated without a ratio - one row of a stream served almost
 entirely against one pair of seven - where **a refusal states a name**. Every one of the twenty-four
 has a name now: five of stream 17's were filed on `CJID` and have since moved again, because that
 name had a definition to be read against too; eight have their job done already by a

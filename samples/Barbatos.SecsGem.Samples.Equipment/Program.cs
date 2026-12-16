@@ -537,6 +537,12 @@ internal sealed class ChamberRunner(
                     stoppingToken);
             }
 
+            // What makes a recipe valid, which S15F43 asks and E5 never defines. Set on every start
+            // and never written down, like the service program Run delegate below: it is what the
+            // machine does, not anything a host said. An empty body is the one thing this tool
+            // refuses to run, and it is not an attribute, so the verdict names none.
+            configured.Validator = context => new RecipeValidation { IsValid = !context.Recipe.IsEmpty };
+
             // The auto-select flag is NOT set here, on purpose: a host sets it at S15F41 and the
             // store writes it down, so seeding one would overwrite what the last host asked for -
             // the reason the recipe seed above asks first.

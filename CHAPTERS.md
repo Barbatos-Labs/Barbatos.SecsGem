@@ -2934,7 +2934,7 @@ both modes.
 
 ## 88. Stream 20's lock rows, because a lock state is a flag
 
-feat(recipes) - its hash is added by the next chapter
+`8aa24ce` - feat(recipes)
 
 The handover's next chapter: ask the field measure's other nine rows the question that moved S2F19
 one chapter ago - does the reference write the vocabulary down somewhere else? It moved one of the
@@ -3020,3 +3020,102 @@ ForgetLocksAsync keeping owners; a refused lock carrying a token; the S20F25 rou
 S20F25 put back in the partition. 3,402 tests across 24 projects on net10.0, no failures and one
 skipped as root; Recipes and Catalog on net8.0, net9.0 and net10.0; the package smoke test on all
 three; both samples in both modes.
+
+## 89. Stream 15's validate, because its reason refused rows already served
+
+feat(recipes) - its hash is added by the next chapter
+
+The handover's next chapter: S15F43, by the fourth question - would this reason refuse a row this
+repository already serves? It would have, three times over, and the row is served.
+
+S15F43 asks the machine whether a recipe is valid, and S15F44 answers with VALACK and a list of
+RCPATTRNAME. It had been refused twice. First because VALACK is a code with no values, which a later
+chapter withdrew: this repository reads an untabled acknowledgement's zero as accepted four times
+over - ACKC8 off eight ACKCn siblings, and stream 21's ACKC21, ABTACK and DELACK off the 41 tabled
+*ACK items. Then because of the names beside the verdict: "nothing in the reference declares what a
+recipe's attributes are, so a machine cannot name one as failing." Every word is true, and it is
+exactly as true of S15F4, S15F27 and S15F29 - the directory that lists every recipe's attributes,
+the get and the set - all served, and the names a host sets at S15F29 are the names S15F44 would
+report. A reason that refuses a served row is not a reason.
+
+VALACK reads as an untabled *ACK, zero valid and anything else not. Its anagram VLAACK is defined at
+S2F46 - a B[1], 0 "Accepted, match confirmed", 1 "Mismatch detected" - and Barbatos.SecsGem.Gem
+serves that row. The rival tests call the pair probably a collision, and nothing here rests on them
+being one item: both readings say the same of zero, so the rivalry puts no byte in doubt. The reply
+takes S2F46's shape too, an acknowledgement and then a list of what it is about: L,2 {VALACK B[1],
+L,n {RCPATTRNAME A[n]}}, the names written as S15F27 and S15F29 write them.
+
+What makes a recipe valid is defined nowhere, so it is the machine's own, which is the lock's
+position in this stream: E5 gives the transaction and leaves out every rule. Both stores take a
+Validator - a function from a RecipeValidationContext (the recipe's body, version and attributes)
+to a RecipeValidation - and without one the store answers null, which goes out as VALACK 1 with no
+names: "not confirmed". That is the line S7F21 is refused on, and it is why this row is not that
+one. An acknowledgement saying yes to a judgement the library cannot make would be a claim; "not
+confirmed" is true of a machine with no rules. A recipe the store does not have is not validated
+and not valid. A locked one is validated like any other, a validate being a read. The file store
+calls the validator outside its lock, so a validator may read the store back, and writes nothing:
+a validator is the machine's wiring, supplied on every start like the service program store's Run
+delegate, and a verdict is computed from what is held.
+
+S15F45, the revision compare, leaned on the same sentence and did not follow S15F43 in. Every field
+of it reads now: RCPVER2 extends RCPVER one position earlier in the same body, CMPRESULT stands in
+S15F44's VALACK slot, and the names are S15F44's. What the row adds is its operands - a second
+revision of one recipe - and no served row creates, lists or fetches one: S15F4 lists one version
+beside each recipe, S20F11 replaces the version it carries, and the two rows that would show a
+second revision, S15F47's history and S20F13's versioned upload, are refused. S15F46 does not even
+echo which two were compared. So it moved from the field measure to the addition is unobservable,
+beside S20F13.
+
+Recipes: RecipeHost.ValidateAsync (S15F43), valid only on VALACK 0, a code above 1 logged at
+Information because neither reading names it, empty names skipped, a bare code read too, and a
+SecsException when the reply carries no VALACK. RecipeValidation and RecipeValidationContext, two
+sealed types. IRecipeStore gains ValidateAsync, defaulted to null. Both stores gain Validator and
+ValidateAsync; the file store logs a record it cannot read and answers null. The equipment answers
+an unreadable body with VALACK 1 and a warning. HandledMessages is twenty-seven: twenty-two of stream
+15's pairs and five of stream 20's.
+
+The partition: 232 declared, 42 refused. The field the row turns on holds six - the four RCPSTATE
+rows, CELLNAME and XFRSTAT - and the addition is unobservable three. Stream 15 is twenty-two served
+and five refused; ten streams still hold refusals and five refused rows are still gap-free. Every
+sentence stating a moved figure failed in SecsCatalogDocumentedFiguresTests and was corrected,
+across CLAUDE.md, the root README, the Catalog README and the Recipes README; three hard-coded
+counts in the partition tests moved with them, and the verdict test now asserts that S2F46, the
+row VLAACK is read at, is one Gem serves.
+
+Docs: a thirteenth re-read paragraph in CLAUDE.md, with the layering diagram's Recipes note and the
+twelfth paragraph's forward pointer closed; Coverage, a reading and a roadmap row in the root
+README; the table, the rival paragraph and a chapter paragraph in the Catalog README; a validate
+example, a validator section, store and reply counts, and a refusal table of five rows in the
+Recipes README; every new member in the API reference; the hosting docs and the package
+description. The host sample validates two recipes against a validator that wants LIMITS and one
+the machine does not have; the equipment sample supplies a validator on every start. The smoke
+consumer checks the route and drives the default and a validator through the packed store.
+
+RecipeValidationTests, eighteen tests: a valid verdict and the context the validator is handed -
+body, version, attributes in name order; names in order, on the wire as B[1] and A[n]; valid with
+names; no validator, a missing recipe, a locked recipe and a store written against the old
+interface; an unreadable body; a validator that throws; the host reading a code of 2, a U4, a bare
+U1 and a reply with no code; the file store writing nothing, calling the validator outside its
+lock, declining to validate a record it cannot read, and end to end.
+
+Sixteen controls, fifteen caught on the first run: the verdict always zero; no verdict read as
+valid; the names not sent; the host reading any code but 1 as valid, keeping empty names, ignoring
+a bare code, reading silence as a verdict and logging a code of 1; the in-memory store asking its
+validator about a recipe it does not have and dropping the version; the file store calling its
+validator inside its lock - a deadlock the timeout turns red - and asking it about a recipe it does
+not have; the equipment ignoring the store's verdict and losing its route; and the partition with
+S15F45 filed back under the field. The sixteenth found a hole in the tests rather than the code:
+nothing drove the file store's unreadable record, so its warning could be deleted with the suite
+green. A test now deletes the record under a live index and asserts no verdict, no validator call
+and the store's own words in the log - matched on that sentence and not on an identifier, because
+the temporary directory's name can contain one.
+
+Also fixed on the way, because the sweep for this row found them: three partition comments that
+had VALACK taking VLAACK's values, where nothing rests on the two being one item; RecipeCodec's
+note on the pairs left out, still six and still citing the attribute-name reason; and RMACK's
+remarks, which said the enum covered every pair this package implements and that the validate was
+among the rows left out.
+
+Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3420 tests and one
+skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
+both samples print OK in one process and over TCP.

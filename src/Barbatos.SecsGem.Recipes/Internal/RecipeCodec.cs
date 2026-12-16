@@ -66,14 +66,16 @@ namespace Barbatos.SecsGem.Recipes;
 /// to end the other way round.
 /// </para>
 /// <para>
-/// <strong>What keeps the other six pairs out</strong> is one of two things now, and the
+/// <strong>What keeps the other five pairs out</strong> is one of three things now, and the
 /// package README gives them row by row: an undefined name that <em>is</em> the message, so
-/// carrying it untouched leaves the row uninterpretable (<c>RCPSTATE</c>, and a verdict beside a
-/// list of attribute names nothing anywhere declares); or a value the machine must mint for a host
-/// to act on, which is <c>CHECKSUM</c> - never defined under any spelling in any of the three
-/// streams that ask for it, and a computation rather than a field, since the machine has to
-/// reproduce what the host produced - <c>SPACEAVAIL</c>, a quantity with no unit, and S15F48's
-/// third column, a value with no name beside it.
+/// carrying it untouched leaves the row uninterpretable (<c>RCPSTATE</c>); a value the machine
+/// must mint for a host to act on, which is <c>CHECKSUM</c> - never defined under any spelling in
+/// any of the three streams that ask for it, and a computation rather than a field, since the
+/// machine has to reproduce what the host produced - <c>SPACEAVAIL</c>, a quantity with no unit,
+/// and S15F48's third column, a value with no name beside it; or, for the revision compare, an
+/// addition no host can see - a second revision no served row creates, lists or fetches. The
+/// verdict beside a list of attribute names is no longer among them: S15F4, S15F27 and S15F29 list,
+/// get and set those names, so "nothing declares them" refused served rows, and S15F43 is in.
 /// </para>
 /// <para>
 /// <strong>A name whose two readings are different formats is no longer one of them.</strong> That
@@ -176,11 +178,15 @@ internal static class RecipeCodec
 
     // --------------------------------------------------------------------- the recipe
 
-    /// <summary>S15F9, S15F13, S15F23, S15F31 and S15F53 - <c>L,2 { RCPSPEC, RCPID }</c>.</summary>
+    /// <summary>
+    /// S15F9, S15F13, S15F23, S15F31, S15F37, S15F43, S15F53 and S20F25 -
+    /// <c>L,2 { RCPSPEC, RCPID }</c>.
+    /// </summary>
     /// <remarks>
-    /// Five pairs share this body, distinguished only by the function number - the upload request,
-    /// the delete, the lock, the select and the operation abort. Worth naming once: a reader that
-    /// went by shape rather than by function would answer any of them with any other.
+    /// Eight pairs share this body, distinguished only by the stream and the function number - the
+    /// upload request, the delete, the lock, the select, the existence question, the validate, the
+    /// operation abort and stream 20's lock status. Worth naming once: a reader that went by shape
+    /// rather than by function would answer any of them with any other.
     /// </remarks>
     internal static SecsItem RecipeNameBody(string recipeNamespace, string recipeId)
         => SecsItem.L(
@@ -873,6 +879,80 @@ internal static class RecipeCodec
         return item is { IsList: false, Count: > 0 }
             && item.Format == SecsFormat.Boolean
             && item.GetSpan<bool>()[0];
+    }
+
+    // --------------------------------------------------------------------- the validate
+
+    /// <summary>S15F44 - <c>L,2 { VALACK, L,n { RCPATTRNAME } }</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>The shape is S2F46's, and the codes agree with it.</strong> <c>VALACK</c> is
+    /// undefined, and an untabled acknowledgement reads zero as accepted off forty-one tabled
+    /// <c>*ACK</c> items, with 1 the refusal <c>RMACK</c> uses. Its anagram <c>VLAACK</c> is a
+    /// defined <c>B[1]</c> - 0 "accepted, match confirmed", 1 "mismatch detected" - named at S2F46,
+    /// which <c>Barbatos.SecsGem.Gem</c> serves as an acknowledgement followed by a list of what it
+    /// is about. That row gives the nesting, and its table puts the same two bytes on the wire, so
+    /// whether the anagram is a rewording or a collision changes nothing here.
+    /// </para>
+    /// <para>
+    /// <see langword="null"/> is 1 with no names: a store that gave no verdict has confirmed
+    /// nothing. <c>RCPATTRNAME</c> is an <c>A[n]</c>, as at S15F27 and in every entry of S15F4.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem ValidationReplyBody(RecipeValidation? validation)
+    {
+        var names = validation?.AttributeNames ?? [];
+        var items = new SecsItem[names.Count];
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = SecsItem.A(names[i]).Named("RCPATTRNAME");
+        }
+
+        return SecsItem.L(
+            SecsItem.B(validation is { IsValid: true } ? (byte)0 : (byte)1).Named("VALACK"),
+            SecsItem.L(items));
+    }
+
+    /// <summary>Reads S15F44.</summary>
+    /// <param name="body">The reply body.</param>
+    /// <param name="code">The <c>VALACK</c> that arrived, for the log; <see langword="null"/> when there was none.</param>
+    /// <returns>The verdict, or <see langword="null"/> when there is no code to read one off.</returns>
+    /// <remarks>
+    /// <para>
+    /// Zero is valid and anything else is not, which is the one reading both routes to
+    /// <c>VALACK</c> share. The names are read where they are text, as <c>Word</c> reads every
+    /// identifier here, and an empty one is skipped: a name of no characters names nothing.
+    /// </para>
+    /// <para>
+    /// A bare code, or a list holding only one, is read as a verdict with no names - the reason is
+    /// optional and the verdict is not, so a body that carries the one and not the other is still
+    /// an answer.
+    /// </para>
+    /// </remarks>
+    internal static RecipeValidation? ReadValidationReply(SecsItem? body, out byte? code)
+    {
+        code = body is { IsList: true, Count: > 0 } ? ReadCode(body.Items[0]) : ReadCode(body);
+
+        if (code is not { } verdict)
+        {
+            return null;
+        }
+
+        List<string> names = [];
+
+        if (body is { IsList: true, Count: > 1 } && body.Items[1] is { IsList: true } list)
+        {
+            foreach (var item in list.Items)
+            {
+                if (Word(item) is { Length: > 0 } name)
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return new RecipeValidation { IsValid = verdict == 0, AttributeNames = names };
     }
 
     /// <summary>S15F41 - <c>L,3 { RCPSPEC, RCPID, AUTOSEL }</c>.</summary>

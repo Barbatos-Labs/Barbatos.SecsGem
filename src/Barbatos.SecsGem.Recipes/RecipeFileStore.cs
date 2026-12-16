@@ -384,6 +384,25 @@ public sealed class RecipeFileStore : IRecipeStore
     public (string Namespace, string Id)? SelectedId
         => _selected is { } selected ? (selected.Namespace, selected.Id) : null;
 
+    /// <summary>
+    /// Gets or sets what decides whether a recipe is valid, or <see langword="null"/> when this
+    /// machine has no rules - S15F43's answer.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="RecipeInMemoryStore.Validator"/>'s rules, and one more of its own: it is
+    /// <strong>not written down</strong>. A validator is not state but the machine's wiring,
+    /// supplied on every start like the directory - the position a service program's <c>Run</c>
+    /// delegate is in - and a verdict is computed from what is held, so nothing about validation
+    /// outlives the process or needs to.
+    /// </para>
+    /// <para>
+    /// Called after the body has been read and the gate released, so a slow validator holds up the
+    /// host that asked and nobody else, and one that reads this store back cannot deadlock it.
+    /// </para>
+    /// </remarks>
+    public Func<RecipeValidationContext, RecipeValidation>? Validator { get; set; }
+
     /// <summary>Gets whether a namespace is there.</summary>
     /// <param name="recipeNamespace">Which one.</param>
     /// <returns>Whether it is.</returns>
@@ -1947,6 +1966,62 @@ public sealed class RecipeFileStore : IRecipeStore
         return (Text(record.Fields[0]), Text(record.Fields[1]), body, attributes);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Reads the one file it needs under the gate, as <see cref="LoadAsync"/> does, then asks
+    /// <see cref="Validator"/> outside it. A record the index lists and the disk will not give back
+    /// is no verdict and is logged, because S15F44 has no code that says which refusal it was.
+    /// The attributes are decoded fresh, as <see cref="ListRecipesAsync"/> decodes them.
+    /// </remarks>
+    public async ValueTask<RecipeValidation?> ValidateAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        if (Validator is not { } validator)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
+        }
+
+        RecipeValidationContext context;
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (!_recipes.TryGetValue((recipeNamespace, recipeId), out var entry))
+            {
+                return null;
+            }
+
+            if (Read(entry.Sequence) is not { } record)
+            {
+                _logger.LogWarning(
+                    "The record for {Namespace}/{Id} could not be read, so it was not validated.",
+                    recipeNamespace,
+                    recipeId);
+
+                return null;
+            }
+
+            context = new RecipeValidationContext
+            {
+                Recipe = new Recipe { Namespace = recipeNamespace, Id = recipeId, Body = record.Body },
+                Version = VersionOf(recipeNamespace, recipeId),
+                Attributes = AttributesOf(recipeNamespace, recipeId),
+            };
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        return validator(context);
+    }
 
     /// <summary>What is selected, as one reference.</summary>
     /// <remarks>

@@ -22,11 +22,12 @@ namespace Barbatos.SecsGem.Recipes;
 /// serving them are the only ones in this repository whose host half answers nothing at all.
 /// </para>
 /// <para>
-/// <strong>Every method returns an <see cref="RecipeAcknowledgement"/> and it is quoted</strong> -
+/// <strong>Most methods return a <see cref="RecipeAcknowledgement"/> and it is quoted</strong> -
 /// <c>RMACK</c> is defined, with 0 accepted, 1 rejected and 2 to 63 reserved. After three chapters
 /// of acknowledgements with no table, this one needs no inference; what it still cannot do is say
-/// <em>why</em> a recipe was rejected, because there is one refusal code and the rows that would
-/// have carried a reason are among the six left out.
+/// <em>why</em> a transaction was rejected, because there is one refusal code. The one reply in
+/// the stream that carries a reason is S15F44, and its reason is about a recipe's contents rather
+/// than a refused transaction - see <see cref="ValidateAsync"/>.
 /// </para>
 /// </remarks>
 public sealed class RecipeHost
@@ -1030,6 +1031,62 @@ public sealed class RecipeHost
             ?? throw new SecsException("S15F42 carried no RMACK.");
 
         return Read(code, "S15F42");
+    }
+
+    /// <summary>Asks the machine whether a recipe is valid - S15F43, answered by S15F44.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The verdict, and the attributes the machine named beside it.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>VALACK</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Valid means the machine confirmed it, and nothing else does.</strong>
+    /// <c>VALACK</c> is undefined, and an untabled acknowledgement reads zero as accepted off the
+    /// reference's tabled <c>*ACK</c> items; its anagram <c>VLAACK</c>, defined at S2F46 with 0
+    /// "match confirmed" and 1 "mismatch detected", says the same about zero. So that is
+    /// <see cref="RecipeValidation.IsValid"/>, and a machine with no rules - or no such recipe -
+    /// sends 1 and no names. A host cannot tell those from a recipe that failed, and should not
+    /// try: neither is a confirmation.
+    /// </para>
+    /// <para>
+    /// What validation checks is the machine's own and the names are its reason, so read them as a
+    /// message for whoever fixes the recipe rather than as a vocabulary - this package sends what
+    /// the machine's validator gave it and checks none of them against the recipe's attributes.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<RecipeValidation> ValidateAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(15, 43, replyExpected: true)
+            {
+                Name = "RecipeValidateRequest",
+                Item = RecipeCodec.RecipeNameBody(recipeNamespace, recipeId),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var validation = RecipeCodec.ReadValidationReply(reply.Item, out var code)
+            ?? throw new SecsException("S15F44 carried no VALACK.");
+
+        if (code > 1)
+        {
+            // Neither route names it: VLAACK's table stops at 1, and the family says only that it
+            // is not zero. Not valid, and the code goes to the log.
+            _logger.LogInformation(
+                "S15F44 for {Namespace}/{Id} carried VALACK {Code}, which neither reading names; taken as not valid.",
+                recipeNamespace,
+                recipeId,
+                code);
+        }
+
+        return validation;
     }
 
     /// <summary>Records who owns a recipe - S15F49, answered by S15F50.</summary>

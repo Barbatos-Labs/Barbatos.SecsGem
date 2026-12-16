@@ -107,7 +107,7 @@ public static class RecipeServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="RecipeEquipment"/>, the store as a singleton, and a handler for every
-    /// pair in <see cref="RecipeEquipment.HandledMessages"/> - the twenty-one stream 15 primaries
+    /// pair in <see cref="RecipeEquipment.HandledMessages"/> - the twenty-two stream 15 primaries
     /// this package implements and stream 20's five.
     /// </para>
     /// <para>

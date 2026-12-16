@@ -188,7 +188,7 @@ named refusals, which is a smaller thing than the row it is being compared with.
 The **routing table** reading that used to stand here - that declaring the stream turns an honest
 S9F3 into an S9F5 for the rest, inviting a host to keep asking - is retired, and the reason it had
 to go is that it was true of every partially served stream in the repository. Stream 15 answers S9F5
-for six of its twenty-seven pairs and nobody calls that a claim - and stream 20, five of whose rows
+for five of its twenty-seven pairs and nobody calls that a claim - and stream 20, five of whose rows
 are served now, answers it for twelve of its seventeen.
 `SecsCatalogRefusalPartitionTests` records what replaced it, row by row, for all twenty-four rows it
 used to hold.
@@ -483,7 +483,9 @@ Two relations are reported, and the difference matters:
 
 And `IsDefinitionUsedElsewhere` splits them again. Four of the eight name a definition that
 messages *also* use, which is worse: then both spellings are live and nothing suggests they mean
-the same thing. `VALACK` against `VLAACK` is an anagram of an item in active service.
+the same thing. `VALACK` against `VLAACK` is an anagram of an item in active service - and it
+turned out to decide nothing at S15F44, which is served: an untabled acknowledgement reads zero as
+accepted whichever of the two it is, and `VLAACK`'s table says the same of zero.
 
 ### Specified in full, wired to nothing
 
@@ -565,7 +567,7 @@ for bodies that are actually built and parsed.
 
 ## What this repository does not serve, and which measure decides it
 
-Forty-three of the reference's **274 primaries** are declared by nothing in this repository, and 231
+Forty-two of the reference's **274 primaries** are declared by nothing in this repository, and 232
 are. After eleven chapters spent re-reading those refusals one group at a time, the list is written
 down in one place and asserted as a **partition**: every refused primary appears exactly once, under
 the one measure that decides it. A row with two reasons is filed under the one that would still
@@ -574,15 +576,15 @@ every one of those the weaker reason was doing the work.
 
 | the measure | rows | and what it says |
 | --- | --- | --- |
-| the field the row turns on | 8 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone, and one of those three, S2F19's `RSTC`, turned out to be a definition no row names. `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply, and its twin `RCPSTAT` is a `U1` with no table - a format and no vocabulary, for a state the host has to act on; `XFRSTAT` is a status, and the nearest unused family gives verdicts; and two verdict rows are refused for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are |
+| the field the row turns on | 6 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone, and one of those three, S2F19's `RSTC`, turned out to be a definition no row names. `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply, and its twin `RCPSTAT` is a `U1` with no table - a format and no vocabulary, for a state the host has to act on; and `XFRSTAT` is a status, and the nearest unused family gives verdicts. Two verdict rows were refused here for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are - a reason that would have refused S15F4, S15F27 and S15F29, all served, so the validate is served and the revision compare moved |
 | producer and reader | 9 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; `SPACEAVAIL` and `SPACETOTAL`, which a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair |
 | a name with no second instance | 2 | S7F21: its object, *Reference*, appears in two of 524 row names - this row and its own acknowledgement. And S14F23, which enables attribute change reporting: twenty-four rows name an attribute and **not one reports a change**, so it enables something nothing can send, and its reply is only an `OBJACK` |
 | a firmer row does the job | 17 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eight of stream 20's seventeen against the rows this repository serves - the namespace list, the attribute get and set, the delete, the namespace create, the unlock and the two event rows. **Seven of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes; its download send cites stream 20's, the one other row that sets a version. Where two rows do one job, the better-documented source wins - and where **neither** is better documented, which is thirteen of the seventeen, the reason is that a served row already does the job, and the tie-break breaks nothing |
-| the addition is unobservable | 2 | S20F15 renames **and** moves in one transaction, where stream 15 needs a copy and a delete: what that buys is atomicity, and `RMACK` has one refusal code, so a host told *Rejected* cannot learn whether the source survived. S20F13 adds an `RCPVER` to stream 15's upload request - a readable field, so the firmer row does **less**, not the same - and its reply does not echo it, so a host cannot learn which version it is getting. S20F9 sat beside it until its send was served: the version a grant names is bound to the send that follows |
+| the addition is unobservable | 3 | S20F15 renames **and** moves in one transaction, where stream 15 needs a copy and a delete: what that buys is atomicity, and `RMACK` has one refusal code, so a host told *Rejected* cannot learn whether the source survived. S20F13 adds an `RCPVER` to stream 15's upload request - a readable field, so the firmer row does **less**, not the same - and its reply does not echo it, so a host cannot learn which version it is getting. S15F45 is the same absence from the other side: every field reads, `CMPRESULT` standing where S15F44's served `VALACK` stands, and what it adds is a **second revision** of one recipe - which no served row creates, lists or fetches, and which S15F46 does not echo. S20F9 sat beside them until its send was served: the version a grant names is bound to the send that follows |
 | the standard is contradicted | 4 | Stream 17's control-job four. The bodies are stream 16's with `PJ` rewritten to `CJ`, S17F1 builds a control job from a `PJID` where E94 builds one from its material, and the only two control-job items the dictionary defines are named by no row - so a codec for them would be this library inventing a wire and calling it E94 |
 | the addressing is missing | 1 | S17F7 alone. `DCID` is its whole body, undefined, named by stream 17 alone, and - unlike `RCPNS` and `CJID`, which both had a defined item in their slot - with no twin row anywhere to read a format off |
 
-**Five of the forty-three are gap-free**, and the figure is measured rather than asserted: S7F21,
+**Five of the forty-two are gap-free**, and the figure is measured rather than asserted: S7F21,
 S17F9, S17F13, S20F17 and S20F33. Four of those five are refused because a firmer row does their
 job and the fifth for a name, so no gap-free row anywhere here is refused on a field - and nothing
 anywhere is refused on a shape, there being no such measure left. S20F15 sits beside them, readable
@@ -612,8 +614,9 @@ The value a host sets at S15F29 comes back at S15F27 as the item it was sent as,
 rows that only *report* an attribute - a **namespace** attribute has no set anywhere in the
 reference, so the machine would be minting a value the host must parse, and those two moved to
 producer and reader; the chapter that read *that* measure one row at a time served them both. And
-S15F43's `VALACK` moves to the field the row turns on, because a code with no values is a number
-whatever its format: that is the one kind of gap self-description cannot rescue.
+S15F43's `VALACK` moved to the field the row turns on, because a code with no values is a number
+whatever its format - which two later chapters took back, one finding that this repository reads an
+untabled code's zero four times over and the other serving the row.
 
 So **both measures that named a stream rather than a row have now collapsed**, between them
 thirty-eight of what were then fifty-nine rows. There is no stream-level measure left, and the
@@ -728,7 +731,7 @@ siblings, and a boolean needs no code table to be told from its opposite - which
 rows had their reason replaced rather than removed: S15F43 and S15F45 pair a verdict with a list of
 **attribute names**, and the verdict was never what refused them - an untabled code's zero reads off
 a family here four times over - where nothing in the reference declares what a recipe's attributes
-are. S14F23 moved to a different box altogether: its `ENABLE` is a flag like the other two, and what
+are. That replacement did not last either; see below. S14F23 moved to a different box altogether: its `ENABLE` is a flag like the other two, and what
 it has no second instance of is the *report* it enables.
 
 **The eighth measure read row by row is the one that had carried a reason since the beginning**, and
@@ -796,9 +799,22 @@ The other eight answered the question the other way, each for its own reason. `R
 and unlike `RIC` the end that would have to act on a recipe's state is the host, which did not write
 the codes. No unused definition names a cell. `XFRSTAT`'s nearest unused family is the six
 `*RSPSTAT` items, whose tables are verdicts rather than transfer states. And `RCPATTRID` gives
-S15F43's and S15F45's `RCPATTRNAME` a format that was never in doubt - what is left of those two is
-the question the next chapter should ask, because S15F4, served, already lists a recipe's
+S15F43's and S15F45's `RCPATTRNAME` a format that was never in doubt - what was left of those two
+was the question the next chapter asked, because S15F4, served, already lists a recipe's
 attributes.
+
+**It asked whether the reason would refuse a row already served, and it would have.** "Nothing
+declares what a recipe's attributes are" is as true of S15F4, S15F27 and S15F29 as of S15F43, and
+all three are served - the names a host sets at S15F29 are the names the directory lists and the
+validate would report. So the validate is served: `VALACK` as an untabled acknowledgement, the
+reply's shape S2F46's - an acknowledgement and then a list - and what makes a recipe valid left to
+the application, with "not confirmed" the answer of a machine that supplied no rules. That last
+part is what keeps it clear of S7F21: a yes the library cannot stand behind would be a claim, and
+"not confirmed" is true of a machine with no rules. The revision compare did not follow it in. Its
+fields all read now, and what it adds is a second revision of one recipe - which no served row
+creates, lists or fetches, the two that would being S15F47 and S20F13, both refused - so it sits
+beside S20F13 under the unobservable addition. **Ask a reason whether it would refuse a row already
+served**: one that would is not a reason.
 
 The ten streams that hold them are 6, 7, 8, 13, 14, 15, 17, 19, 20 and 21; the other ten are
 served whole. `SecsCatalogRefusalPartitionTests` holds the table and the arithmetic, and each

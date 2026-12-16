@@ -21,8 +21,8 @@ namespace Barbatos.SecsGem.Recipes;
 /// a machine's recipes changed. Stream 20's two rows travel the same way.
 /// </para>
 /// <para>
-/// <strong>Twenty-one of the stream's twenty-seven pairs.</strong> Nine are every pair whose
-/// primary and reply are made entirely of defined items. The other twelve each carry a name the
+/// <strong>Twenty-two of the stream's twenty-seven pairs.</strong> Nine are every pair whose
+/// primary and reply are made entirely of defined items. The other thirteen each carry a name the
 /// reference never defines, and each is here for <em>where</em> that name sits - which is the
 /// measurement this package is made of:
 /// </para>
@@ -50,6 +50,11 @@ namespace Barbatos.SecsGem.Recipes;
 /// recipe family's own that no row names. A boolean needs no code table to be told from its
 /// opposite, which is S6F29's finding reached by a family instead of by a slot.
 /// </description></item>
+/// <item><description>
+/// <c>VALACK</c> is an untabled acknowledgement, read the way <c>ACKC8</c> is, and its anagram
+/// <c>VLAACK</c>, defined at S2F46 and served, puts the same byte on the wire - the validate, whose
+/// rules are the machine's own. See <see cref="IRecipeStore.ValidateAsync"/>.
+/// </description></item>
 /// </list>
 /// <para>
 /// <strong>And five pairs of stream 20.</strong> S20F9 and S20F11 are stream 15's download with a
@@ -69,7 +74,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// </para>
 /// <para>
 /// See <c>RecipeCodec</c> and <see cref="RecipeLockToken"/> for each measurement at its row, and
-/// the package README for the six pairs of stream 15 still out, row by row.
+/// the package README for the five pairs of stream 15 still out, row by row.
 /// </para>
 /// </remarks>
 public sealed class RecipeEquipment
@@ -90,10 +95,10 @@ public sealed class RecipeEquipment
     /// <summary>Every primary this end answers.</summary>
     /// <remarks>
     /// <para>
-    /// Twenty-one of stream 15's twenty-seven pairs. <strong>Twelve of the twenty-one</strong> -
+    /// Twenty-two of stream 15's twenty-seven pairs. <strong>Thirteen of the twenty-two</strong> -
     /// the copy, the lock, the unlock, the two attribute rows, the select, the current recipe, the
-    /// existence question, the auto-select flag, the owner, the namespace attribute and the
-    /// operation abort - lie outside the function range stream 19 reaches at all, since stream 19
+    /// existence question, the auto-select flag, the validate, the owner, the namespace attribute
+    /// and the operation abort - lie outside the function range stream 19 reaches at all, since stream 19
     /// stops at F20; it was two of nine before the rename and the copy went in. Worth knowing when
     /// reading a tool's manual: see the package README on the name clash.
     /// </para>
@@ -123,6 +128,7 @@ public sealed class RecipeEquipment
         (15, 35),   // Current Recipe Request
         (15, 37),   // Recipe Existence Request
         (15, 41),   // Recipe Auto-Select Request
+        (15, 43),   // Recipe Validate Request
         (15, 49),   // Recipe Owner Set Request
         (15, 51),   // Recipe Namespace Attribute Request
         (15, 53),   // Recipe Operation Abort Request
@@ -192,6 +198,7 @@ public sealed class RecipeEquipment
             35 => await OnCurrentAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             37 => await OnExistenceAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             41 => await OnAutoSelectAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            43 => await OnValidateAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             49 => await OnOwnerSetAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             51 => await OnNamespaceAttributeAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             53 => await OnAbortAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
@@ -472,6 +479,24 @@ public sealed class RecipeEquipment
             .ConfigureAwait(false);
 
         return Reply(42, "RecipeAutoSelectAcknowledge", RecipeCodec.CodeItem(acknowledgement));
+    }
+
+    private async ValueTask<SecsMessage> OnValidateAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadRecipeName(message.Item, out var recipeNamespace, out var recipeId))
+        {
+            // VALACK 1 and no names, which is what a store with no verdict sends too: nothing was
+            // validated, and zero is a confirmation. The log is where the two differ.
+            _logger.LogWarning("S15F43 arrived with a body this end could not read; answering VALACK 1.");
+
+            return Reply(44, "RecipeValidateData", RecipeCodec.ValidationReplyBody(null));
+        }
+
+        var validation = await _store
+            .ValidateAsync(recipeNamespace, recipeId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(44, "RecipeValidateData", RecipeCodec.ValidationReplyBody(validation));
     }
 
     private async ValueTask<SecsMessage> OnOwnerSetAsync(SecsMessage message, CancellationToken cancellationToken)

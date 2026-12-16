@@ -12,9 +12,9 @@ namespace Barbatos.SecsGem.Recipes.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// These are this class's choices, not E5's: fifteen of the twenty-one replies this package sends
-/// carry an <c>RMACK</c> and no way to say why, so every refusal below is indistinguishable on the
-/// wire from every other. A test against the store is the only place the <em>reason</em> can be
+/// These are this class's choices, not E5's: fifteen of the twenty-two stream 15 replies this
+/// package sends carry an <c>RMACK</c> and no way to say why, so every refusal below is
+/// indistinguishable on the wire from every other. A test against the store is the only place the <em>reason</em> can be
 /// pinned.
 /// </para>
 /// <para>

@@ -57,7 +57,7 @@ public class RecipeHostingTests
             Assert.NotNull(handler);
         }
 
-        Assert.Equal(26, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(27, RecipeEquipment.HandledMessages.Count);
     }
 
     [Fact(Timeout = 15_000)]
@@ -75,24 +75,25 @@ public class RecipeHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task The_six_pairs_this_package_leaves_out_are_not_claimed()
+    public async Task The_five_pairs_this_package_leaves_out_are_not_claimed()
     {
         await using var provider = BuildEquipment();
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // Every primary stream 15 has that is not one of the twenty-one. It was eighteen until the
+        // Every primary stream 15 has that is not one of the twenty-two. It was eighteen until the
         // rename, the copy, the lock and the unlock went in, fourteen until the current recipe did,
         // thirteen until the attribute pair, eleven until the directory, ten until the owner and
-        // the namespace attribute and eight until the two flags - and each of those left for a
-        // reason that had never been stated right. The current recipe was a shape; the attributes
+        // the namespace attribute, eight until the two flags and six until the validate - and each
+        // of those left for a reason that had never been stated right. The current recipe was a shape; the attributes
         // were two readings that differ, which decide nothing because a SECS-II item carries its
         // own format; the directory was a shape again, settled by S7F36; the owner and the
         // namespace attribute were producer and reader, which does not reach a field nothing has
         // to read; and the two flags were "the field the row turns on", where the reference's own
-        // vocabulary for a flag turns out to be a BOOLEAN fifteen times out of fifteen. What keeps
-        // these six out is measured in SecsCatalogStream15Tests.
-        foreach (byte function in (byte[])[11, 33, 39, 43, 45, 47])
+        // vocabulary for a flag turns out to be a BOOLEAN fifteen times out of fifteen; and the
+        // validate was "nothing declares a recipe's attributes", which S15F4 has done since the
+        // directory went in. What keeps these five out is measured in SecsCatalogStream15Tests.
+        foreach (byte function in (byte[])[11, 33, 39, 45, 47])
         {
             Assert.False(
                 router.TryGetHandler(15, function, out _),

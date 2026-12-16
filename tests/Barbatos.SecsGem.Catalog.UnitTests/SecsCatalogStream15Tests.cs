@@ -241,8 +241,12 @@ public sealed class SecsCatalogStream15Tests
         // All four of the live ones are stream 15's. Three extend a name that is in the same body,
         // which is this chapter's finding; the fourth is VALACK, an anagram of VLAACK, whose
         // definition is live in ANOTHER stream - S2F46, with a table of its own. That one is the
-        // opposite situation and is why S15F43/F44 stays out: a true table belonging to a row
-        // nothing here serves, which is the trap CLAUDE.md records twice already.
+        // opposite situation: a true table belonging to another row, which is the trap CLAUDE.md
+        // records twice. It used to be why S15F43/F44 stayed out, and it is not a reason either way,
+        // because S15F44 never takes the table as VALACK's. What it reads is zero as the
+        // confirmation, off the tabled *ACK family the way ACKC8 is read - and VLAACK's table, a
+        // rewording or a collision, says the same about zero, so the rivalry puts no byte in doubt.
+        // S15F43/F44 is served; the item goes out under its own name.
         Assert.Equal<string[]>(
             ["RCPIDDST=RCPID", "RCPIDNEW=RCPID", "RCPSPECDST=RCPSPEC", "VALACK=VLAACK"],
             [

@@ -13,12 +13,13 @@ namespace Barbatos.SecsGem.Recipes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Twenty-one methods, one per pair this package implements. Each is awaited inside the transaction
-/// the host is waiting on, so none should be slow - writing a recipe to flash while a host holds
-/// its T3 open is how a download times out.
+/// Twenty-six methods: one for each of the twenty-two stream 15 pairs this package implements, and
+/// four for stream 20, whose directory shares S15F3's. Each is awaited inside the transaction the
+/// host is waiting on, so none should be slow - writing a recipe to flash while a host holds its
+/// T3 open is how a download times out.
 /// </para>
 /// <para>
-/// <strong>Nine of the twenty-one have no body and twelve do</strong>, and the line between them is
+/// <strong>Nine of the twenty-six have no body and seventeen do</strong>, and the line between them is
 /// when they arrived rather than what they do. The nine shipped with this interface; everything
 /// from the rename onwards came later, so they are
 /// <see href="https://learn.microsoft.com/dotnet/csharp/language-reference/proposals/csharp-8.0/default-interface-methods">default
@@ -643,6 +644,43 @@ public interface IRecipeStore
         bool automatic,
         CancellationToken cancellationToken)
         => ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+
+    /// <summary>Validates a recipe - S15F43, answered by S15F44.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The machine's verdict, or <see langword="null"/> when it gives none - no such recipe, or no
+    /// rules to judge it by. The default gives none.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Refused, last, on a sentence this package already contradicted.</strong>
+    /// The reply names attributes, and the row was kept out because "nothing declares what a
+    /// recipe's attributes are" - while S15F4, served, lists every recipe's attributes and S15F27
+    /// and S15F29 get and set them. A reason that would refuse rows this package answers was never
+    /// the reason, and the verdict beside the names is an untabled acknowledgement read the way this
+    /// repository reads every one: see <see cref="RecipeValidation"/>.
+    /// </para>
+    /// <para>
+    /// <strong>What makes a recipe valid is the machine's own</strong>, so neither shipped store
+    /// invents a rule: each takes a validator from the application and asks it, and without one
+    /// answers <see langword="null"/>. <see langword="null"/> goes out as <c>VALACK</c> 1 with no
+    /// names - "not confirmed", because zero is a confirmation and only a machine that checked can
+    /// give one. That is S7F21's lesson the other way round: answering yes to something this
+    /// library cannot perform is the one answer that would be false.
+    /// </para>
+    /// <para>
+    /// A read, so a locked recipe is validated like any other. Nothing is written down: a verdict
+    /// is computed from what is held, like stream 7's grant, so a restart has nothing in flight to
+    /// end.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeValidation?> ValidateAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<RecipeValidation?>(null);
 }
 
 /// <summary>
@@ -751,6 +789,27 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     /// left selected.
     /// </remarks>
     public Recipe? Selected { get; private set; }
+
+    /// <summary>
+    /// Gets or sets what decides whether a recipe is valid, or <see langword="null"/> when this
+    /// machine has no rules - S15F43's answer.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>The application's, because E5 never says what a valid recipe is.</strong> This store
+    /// knows a recipe's bytes and attributes and nothing about what they must contain, so it invents
+    /// no rule: with no validator, <see cref="ValidateAsync"/> answers <see langword="null"/> and the
+    /// host is told "not confirmed". Asked only for a recipe this store holds, and outside any lock,
+    /// so a validator may read the store back.
+    /// </para>
+    /// <para>
+    /// Called on the transaction the host is waiting on, so it should be quick, and an exception it
+    /// throws comes out of <see cref="ValidateAsync"/> - the host then gets no reply, which is how a
+    /// store fault looks everywhere in this package. A machine whose rules are slow, or live
+    /// somewhere else, writes its own <see cref="IRecipeStore"/>.
+    /// </para>
+    /// </remarks>
+    public Func<RecipeValidationContext, RecipeValidation>? Validator { get; set; }
 
     /// <summary>Adds a namespace without a transaction, for a simulator or a test.</summary>
     /// <param name="recipeNamespace">What to call it.</param>
@@ -1791,5 +1850,33 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         // value and no acknowledgement.
         return ValueTask.FromResult(
             _namespaceAttributes.TryGetValue((recipeNamespace, attributeName), out var value) ? value : null);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Asks <see cref="Validator"/>, and answers <see langword="null"/> when there is none or the
+    /// recipe is not here. The attributes it is shown are this store's own items, which is
+    /// <see cref="GetAttributeAsync"/>'s rule; the verdict it returns goes on the wire as it is.
+    /// </remarks>
+    public ValueTask<RecipeValidation?> ValidateAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (Validator is not { } validator || !_recipes.TryGetValue((recipeNamespace, recipeId), out var body))
+        {
+            return ValueTask.FromResult<RecipeValidation?>(null);
+        }
+
+        return ValueTask.FromResult<RecipeValidation?>(validator(new RecipeValidationContext
+        {
+            Recipe = new Recipe { Namespace = recipeNamespace, Id = recipeId, Body = body },
+            Version = _versions.TryGetValue((recipeNamespace, recipeId), out var version) ? version : null,
+            Attributes = AttributesOf(recipeNamespace, recipeId),
+        }));
     }
 }

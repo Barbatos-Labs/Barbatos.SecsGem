@@ -90,7 +90,10 @@ public sealed class SecsCatalogRivalTests
     {
         // Four of the eight. For these the resemblance is probably a collision rather than a
         // rewording: both names are live in the messages, so nothing suggests they mean the same
-        // thing - and VALACK against VLAACK is an anagram of an item in active use.
+        // thing - and VALACK against VLAACK is an anagram of an item in active use. Which is why
+        // S15F44, served, does not rest on the two being one item: zero reads as the confirmation
+        // off the tabled *ACK family whatever the anagram is, and VLAACK's table says the same about
+        // zero, so a collision would change no byte.
         Assert.Equal<string[]>(
             ["RCPIDDST/RCPID", "RCPIDNEW/RCPID", "RCPSPECDST/RCPSPEC", "VALACK/VLAACK"],
             [

@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 88. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 89. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,27 +10,27 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3402 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3420 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 231 declared, 43 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 232 declared, 42 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
-| the field the row turns on | 8 |
+| the field the row turns on | 6 |
 | producer and reader | 9 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 17 |
-| the addition is unobservable | 2 |
+| the addition is unobservable | 3 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 43; the other ten are served whole - stream 2 joined them in chapter 87. Two
+Ten streams hold those 42; the other ten are served whole - stream 2 joined them in chapter 87. Two
 streams are refused whole, 17 and 19 - stream 20 stopped being the third when its versioned
 download was served, and five of its seventeen are served now that its lock rows are.
 
@@ -101,12 +101,25 @@ states the block-item measurement as that chapter's conclusion, which it was. A 
 was decided, so the supersession is in entry 83, the blocked transfer's own, and not in a rewrite
 of entry 41.
 
-### 4. What the next chapter would be
+### 4. S15F43, by question 4 - done in chapter 89
+
+The reason did not hold, as this section predicted: "nothing declares what a recipe's attributes
+are" refused S15F4, S15F27 and S15F29 exactly as surely, and all three are served. So **S15F43 is
+served** - `VALACK` read as an untabled `*ACK`, zero accepted, its anagram `VLAACK` at S2F46 saying
+the same of zero; the reply shaped as S2F46 is, an acknowledgement and then a list of names; and
+what makes a recipe valid left to the application as a `Validator` on either store. The question
+this section said had to be decided - what a validation means with no schema - was answered by not
+answering it: **with no validator the reply is `VALACK` 1, "not confirmed"**, which is true of a
+machine with no rules and is the line S7F21 is refused on. S15F45 stayed out as predicted, but not
+for the predicted reason: every field of it reads now, and it moved to **the addition is
+unobservable** - a second revision no served row creates, lists or fetches - beside S20F13.
+
+### 5. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 17** - read twice, and what is left in it is four rows citing a documented row and thirteen citing a
-served row no better documented than their own. The next largest is **"the field the row turns on",
-at 8**, and question 3 below has now been asked of every row in it. Chapter 87 moved S2F19 on it
+served row no better documented than their own. **"The field the row turns on"** holds 6 now, and
+questions 3 and 4 below have been asked of every row in it. Chapter 87 moved S2F19 on it
 (`RIC` and `RAC`, definitions no row names); chapter 88 moved S20F25 (`RCPLOCK` is a flag, and the
 reference's fifteen `BOOLEAN`s are all flags), and S20F3 and S20F21 left the firmer-row measure with
 it, because what each adds was read back only at S20F25. The other eight answered the question the
@@ -114,14 +127,20 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The next chapter is S15F43**, by question 4: its stated reason is that "nothing declares what a
-recipe's attributes are", and S15F4 - served - lists every recipe's attributes, name and value,
-while S15F29 sets them. A reason that would refuse a served row is the kind this file says to doubt.
-What has to be decided is what a *validation* of attributes means when the store holds no schema:
-`VALACK` reads zero off the `*ACK` family, and the list of failing attribute names is then a set the
-store can compute only against something it was told. That is the question, and it may well hold -
-but the stated reason does not, and should be replaced either way. S15F45 is the same row plus two
-versions (`RCPVER` and `RCPVER2`) a store never holds two of, so it is likely to stay.
+**The next chapter is S20F13**, by question 4 again - the one that moved S15F43 - and this time
+asked of the newest measure. Its stated reason is that "S20F14 does not echo `RCPVER`, so a host
+told `Accepted` cannot learn which version it is getting". Apply that everywhere and it refuses
+**S20F9**, served since chapter 86: S20F10 is one `RMACK` and echoes no version either, and what
+makes the grant observable is that a store which holds a version binds it and **refuses what does
+not match**. The same reading serves S20F13 against a store that holds one version per recipe:
+`Accepted` and the body only when the version named is the version held, `Rejected` otherwise - so
+a host told `Accepted` has learned exactly which version it got. What has to be decided is a
+recipe with no version (a stream 15 send clears it): refuse, since nothing matches, or treat a
+zero-length `RCPVER` as "whatever is held". And note what serving it would **not** do: S15F45's
+second revision is still invisible against a one-version store, so S20F13 going in does not reopen
+the revision compare - its sentence in the partition says S20F13 "would make a second revision
+visible", which is true only of a store that keeps several, and should be re-read in the same
+chapter.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -143,12 +162,12 @@ first thing a sceptical reader asks about:
 - **S8F7** - the blocked control-program send. No `BLKEND`, and stream 8's inquire is anonymous
   (`S8F1` is a bare `LENGTH`), so a receiver can never learn the last block arrived. This one needs
   no family argument and is the firmest refusal of the six block rows.
-- **S15F43 and S15F45** - the validate and the revision compare. Their verdicts read zero off the
-  `*ACK` family, so the verdict was never the reason; what refuses both is the **list of attribute
-  names** beside it, where nothing in the reference declares what a recipe's attributes are - a
-  reason the next chapter should re-read, as section 4 says.
+- **S15F45** - the revision compare. Every field reads since the validate went in - `CMPRESULT`
+  stands where `VALACK` stands - and what it adds is a **second revision** of one recipe: no served
+  row creates one, S15F4 lists one version per recipe, and S20F11 replaces the version it carries.
+  If a store ever keeps several versions, this row and S15F47 are the two to reopen together.
 
-### 5. Smaller, genuinely open
+### 6. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47) and **a per-recipe `TIME`**: stream 19's directory carries
   a timestamp per recipe that stream 15's cannot. Nothing in stream 15 creates a revision, so the
@@ -162,8 +181,8 @@ first thing a sceptical reader asks about:
   wrong one, and the equipment dispatches on the stream before the function because S20F11 sends
   where S15F11 verifies and S19F11 deletes.
 - **S20F13**, the versioned upload request, stays out as an addition nobody can see: S20F14 does not
-  echo the version, so a host told `Accepted` cannot learn which version it is getting. If a reply
-  ever has to carry it, that is the row to reopen.
+  echo the version, so a host told `Accepted` cannot learn which version it is getting. That reason
+  is the next chapter's to re-read - section 5 - because S20F10 does not echo one either.
 
 - **S20F26 discloses the lock token**, by the row's design and on purpose: it is how a host that
   lost one releases the lock without an operator. A store can keep it back (`Token` null, a

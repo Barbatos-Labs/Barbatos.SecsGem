@@ -12,7 +12,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Forty-three of the reference's two hundred and seventy-four primaries are not declared anywhere
+/// Forty-two of the reference's two hundred and seventy-four primaries are not declared anywhere
 /// here. <strong>This file is that list, and it is a partition</strong>: every refused primary
 /// appears exactly once, under the one measure that decides it. A row with two reasons is filed
 /// under the one that would still refuse it if the other were answered - which is the lesson of the
@@ -55,8 +55,9 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// <strong>A firmer row does the job</strong> decides seventeen and is still the largest measure
 /// here - seven of stream 19's ten pairs and eight of stream 20's seventeen, which are stream 15's
 /// rows under other numbers, plus S17F9 and S17F13 which are S2F23's; <strong>the addition is
-/// unobservable</strong> decides two, S20F15's atomicity and S20F13's version-named request, each
-/// of them something <c>RMACK</c>'s one refusal code cannot report; and
+/// unobservable</strong> decides three - S20F15's atomicity and S20F13's version-named request,
+/// each of them something <c>RMACK</c>'s one refusal code cannot report, and S15F45's second
+/// revision, which no served row creates, lists or fetches; and
 /// <strong>the standard is contradicted</strong> decides stream 17's control-job four, which build
 /// a control job from a <c>PJID</c> where E94 builds one from its material.
 /// </para>
@@ -71,7 +72,10 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// S15F51 and S20F1 move to producer and reader because a namespace attribute has no set and the
 /// machine would be minting the value, and S15F43's <c>VALACK</c> moves to the field the row turns
 /// on - a code with no values is a number whatever its format, which is the one kind of gap
-/// self-description cannot rescue.
+/// self-description cannot rescue. That turned out to be wrong twice over: this repository reads an
+/// untabled acknowledgement's zero as accepted off the tabled <c>*ACK</c> family, and the anagram
+/// <c>VLAACK</c> - a defined <c>B[1]</c>, at a row Gem serves - says the same of zero whether or not
+/// it is the same item. So that row is served too, resting on neither being one with the other.
 /// </para>
 /// <para>
 /// <strong>And the fourth measure to be re-read goes with them: "a shape".</strong> It held six
@@ -179,11 +183,24 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// no table, a format and no vocabulary for a state the HOST has to act on; no unused definition
 /// names a cell; <c>XFRSTAT</c>'s nearest family, the <c>*RSPSTAT</c> six, gives verdicts and not
 /// transfer states; and <c>RCPATTRID</c> gives <c>RCPATTRNAME</c> a format that was never in
-/// doubt. The measure holds eight.
+/// doubt. The measure held eight after that chapter.
+/// </para>
+/// <para>
+/// <strong>And the fourth question - would this citation refuse rows already served - took two
+/// more, one out of the table and one along it.</strong> S15F43 was kept for the list of attribute
+/// names beside its verdict, because "nothing declares what a recipe's attributes are"; S15F4,
+/// served, lists every recipe's attributes, and S15F27 and S15F29 get and set them. A reason that
+/// refuses rows this repository answers was never the reason, the verdict reads the same byte off
+/// <c>VLAACK</c> and off the tabled <c>*ACK</c> family, and what validation means is left to the
+/// machine - so the row is served. S15F45 leaned on the same sentence and on a verdict, and its
+/// verdict now stands in a served slot: S15F46 is S15F44 with <c>CMPRESULT</c> where
+/// <c>VALACK</c> is. What is left is that its two operands are revisions of one recipe, and nothing
+/// served ever holds a second, so it moves to the unobservable addition beside S20F13, the other
+/// row that names a version on a request. The measure holds six.
 /// </para>
 /// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
-/// forty-three are gap-free, and the figure is measured here rather than asserted: the claim this
+/// forty-two are gap-free, and the figure is measured here rather than asserted: the claim this
 /// file used to make - twenty-five refused although every field of them reads - counted reason
 /// labels and was never checked against an item. Four of the five gap-free rows are refused because
 /// a better-documented row does their job and the fifth for a name whose object appears nowhere
@@ -254,16 +271,9 @@ public class SecsCatalogRefusalPartitionTests
         new(6, 21, Reason.FieldTheRowTurnsOn, "CELLNAME"),
         new(15, 33, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
 
-        // The revision compare, whose reply is a verdict AND a list of attribute names. The
-        // verdict was the stated reason and is not one: CMPRESULT is a code with no values, and
-        // this repository reads an untabled code's zero off a family four times over - ACKC8 off
-        // eight defined ACKCn siblings, and stream 21's ACKC21, ABTACK and DELACK off the 42
-        // tabled *ACK items. What refuses the row is the second column. A list of the attributes
-        // that DIFFER needs a notion of which attributes a recipe has, and nothing in the
-        // reference declares one: RCPATTRNAME is a name a host invents at S15F29 with any value it
-        // likes, and no row anywhere lists them. So the machine cannot name an attribute as
-        // differing, and the primary asks for two revisions it never has two of.
-        new(15, 45, Reason.FieldTheRowTurnsOn, "RCPATTRNAME"),
+        // S15F45, the revision compare, was here on RCPATTRNAME and has moved to the unobservable
+        // addition: the sentence that kept it, "nothing declares what a recipe's attributes are",
+        // would refuse S15F4, which lists them and is served.
 
         // S20F25 was here, on RCPLOCK, for "a lock status whose lock state is undefined cannot tell
         // locked from unlocked" - the sentence RCPEXIST and AUTOSEL were refused on before the
@@ -289,18 +299,20 @@ public class SecsCatalogRefusalPartitionTests
         // untabled U1s and three B[1]s whose tables are verdicts - and a verdict is not a state.
         new(21, 13, Reason.FieldTheRowTurnsOn, "XFRSTAT"),
 
-        // The validate, for the second column and not the first. VALACK reads zero off the same
-        // family CMPRESULT would, so a verdict was never what kept this row out; what does is that
-        // its reply names which attributes failed, and nothing declares what a recipe's attributes
-        // are. The third question gives RCPATTRNAME a format, RCPATTRID's A[n], which was never in
-        // doubt - and the fourth question is the one this row has not had: S15F4, served, lists a
-        // recipe's attributes, so "nothing declares them" would refuse a row this repository
-        // answers. The next chapter's.
-        new(15, 43, Reason.FieldTheRowTurnsOn, "RCPATTRNAME"),
+        // S15F43, the validate, was here on RCPATTRNAME, for the list of names beside its verdict -
+        // on the ground that nothing declares what a recipe's attributes are. The fourth question
+        // answered it: S15F4, served, lists every recipe's attributes, and S15F27 and S15F29 get and
+        // set them, so the citation would refuse rows this repository answers. VALACK reads zero as
+        // the confirmation off its defined anagram VLAACK at S2F46 and off the tabled *ACK family
+        // alike, and what makes a recipe valid is the machine's own. Barbatos.SecsGem.Recipes serves
+        // it.
 
         // Stream 19's validate and status rows report the same undefined state. S19F17 is named
-        // identically to S15F43, whose own reason is VALACK - a name S19F18 does not carry - so it
-        // is filed on the name it does carry, which is the one its reply turns on.
+        // identically to S15F43, which is served - so if its reply read, S19F17 would be a duplicate
+        // under the other spelling, RCPPNAME for RCPATTRNAME. It does not read: S19F18 carries
+        // RCPSTATE where S15F44 carries a verdict, and a state is filed here for the host having to
+        // act on codes it did not write. That would still refuse it as a duplicate's reason fell
+        // away, so it is filed on the name its reply turns on.
         new(19, 17, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
         new(19, 19, Reason.FieldTheRowTurnsOn, "RCPSTATE"),
 
@@ -484,6 +496,22 @@ public class SecsCatalogRefusalPartitionTests
         // send must carry the same one and the directory then reports it.
         new(20, 13, Reason.UnobservableAddition, "S20F14 does not echo RCPVER"),
 
+        // The revision compare, moved here when S15F43 was served. Every field of it reads now:
+        // RCPVER2 extends RCPVER one position earlier in the same body, which is RCPIDNEW's
+        // position; CMPRESULT stands in S15F44's slot, where VALACK reads as an untabled
+        // acknowledgement - and VLAACK's two codes, "match confirmed" and "mismatch detected", are
+        // what a comparison would report; and the names are S15F44's names. "Nothing declares a recipe's attributes" had been its reason, and
+        // S15F4 lists them.
+        //
+        // What it adds is a SECOND REVISION, and none can be seen. Every row this repository
+        // serves addresses a recipe by RCPSPEC and RCPID alone, S15F4 lists one RCPVER beside each,
+        // and S20F11 sets the version it carries rather than adding one; the two rows that would
+        // make a second revision visible - S15F47's history and S20F13's upload by version - are
+        // refused, S20F13 on this very measure. So the comparison's operands are revisions no host
+        // can list, fetch or check, and S15F46 does not echo which two it compared: a verdict about
+        // them is a claim nothing on the wire can stand behind.
+        new(15, 45, Reason.UnobservableAddition, "no served row reads a second revision"),
+
         // ---------------------------------------------------------- the standard is contradicted
         //
         // Stream 17's control-job half. These were filed on CJID for one chapter and the name was
@@ -525,15 +553,15 @@ public class SecsCatalogRefusalPartitionTests
         .ToArray();
 
     [Fact]
-    public void Forty_three_of_the_references_primaries_are_not_served_and_each_is_here_once()
+    public void Forty_two_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
         // The arithmetic first, measured off the catalogue rather than carried forward: the
-        // reference has 274 primaries and this repository declares 231 of them.
+        // reference has 274 primaries and this repository declares 232 of them.
         var primaries = SecsCatalog.Messages.Count(message => message.IsPrimary);
 
         Assert.Equal(274, primaries);
-        Assert.Equal(43, Refused.Length);
-        Assert.Equal(231, primaries - Refused.Length);
+        Assert.Equal(42, Refused.Length);
+        Assert.Equal(232, primaries - Refused.Length);
 
         // Exactly once each, which is what makes this a partition rather than a list of notes.
         Assert.Equal(
@@ -555,7 +583,7 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void The_forty_three_fall_in_ten_streams_and_two_of_them_are_refused_whole()
+    public void The_forty_two_fall_in_ten_streams_and_two_of_them_are_refused_whole()
     {
         // Per stream, pinned. The two streams nothing here serves at all are 17 and 19 - and 19 is
         // one of the two the reference calls Recipe Management beside stream 15. Stream 20, the
@@ -571,7 +599,7 @@ public class SecsCatalogRefusalPartitionTests
             (8, [7, 9]),
             (13, [9]),
             (14, [23]),
-            (15, [11, 33, 39, 43, 45, 47]),
+            (15, [11, 33, 39, 45, 47]),
             (17, [1, 3, 5, 7, 9, 11, 13]),
             (19, [1, 3, 5, 7, 9, 11, 13, 15, 17, 19]),
             (20, [1, 5, 7, 13, 15, 17, 19, 23, 27, 29, 31, 33]),
@@ -584,7 +612,7 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the other ten streams of the twenty are served whole, which is the figure worth
-        // keeping beside the forty-three: the refusals are in ten streams, not spread thin. Stream 2
+        // keeping beside the forty-two: the refusals are in ten streams, not spread thin. Stream 2
         // became the tenth when its reset went in, the last of its thirty-two primaries.
         Assert.Equal(20, SecsCatalog.Streams.Count);
         Assert.Equal(10, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
@@ -604,14 +632,14 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the counter-example that retired it, which needs no package to see. Stream 15 has
-        // twenty-seven primaries and six of them are in this table, so a machine serving
-        // stream 15 answers S9F5 for six pairs - which is exactly what declaring one row of
+        // twenty-seven primaries and five of them are in this table, so a machine serving
+        // stream 15 answers S9F5 for five pairs - which is exactly what declaring one row of
         // stream 17 or 20 was said to claim. HsmsConnection chooses S9F5 over S9F3 on the stream
         // being known, so that is the dispatcher's behaviour and not a reading of it: a measure
         // true of a stream this repository serves cannot be what refuses another.
         Assert.True(SecsCatalog.TryGetStream(15, out var fifteen));
         Assert.Equal(27, fifteen!.Messages.Count(message => message.IsPrimary));
-        Assert.Equal(6, Refused.Count(refusal => refusal.Stream == 15));
+        Assert.Equal(5, Refused.Count(refusal => refusal.Stream == 15));
 
         // And stream 20 is now that case from the other side: five of its seventeen primaries are
         // served and twelve answer S9F5 - the claim the retired measure said a single declared
@@ -622,12 +650,12 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_eight()
+    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_seven()
     {
         // Measured, not labelled. This test used to be called "twenty-five of them carry no field
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
-        // Five of the forty-three are gap-free and here they are.
+        // Five of the forty-two are gap-free and here they are.
         var gapFree = GapFree();
 
         Assert.Equal<string[]>(["S7F21", "S17F9", "S17F13", "S20F17", "S20F33"], gapFree);
@@ -642,11 +670,11 @@ public class SecsCatalogRefusalPartitionTests
 
         foreach (var (reason, count) in new (Reason Reason, int Count)[]
         {
-            (Reason.FieldTheRowTurnsOn, 8),
+            (Reason.FieldTheRowTurnsOn, 6),
             (Reason.ProducerAndReader, 9),
             (Reason.NameAlone, 2),
             (Reason.FirmerRow, 17),
-            (Reason.UnobservableAddition, 2),
+            (Reason.UnobservableAddition, 3),
             (Reason.StandardContradicted, 4),
             (Reason.AddressingMissing, 1),
         })
@@ -850,13 +878,14 @@ public class SecsCatalogRefusalPartitionTests
 
         Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 27 or 29 });
 
-        // What survives is the kind of field self-description cannot rescue. S15F43's VALACK is a
-        // code, and a code with no values is a number whatever its format: it is filed on the field
-        // the row turns on. The namespace attribute went the other way one chapter later - the
+        // What survives is the kind of field self-description cannot rescue: a value somebody must
+        // act on. This used to cite S15F43's VALACK - a code with no values is a number whatever
+        // its format - and that row is served: an untabled acknowledgement reads zero as accepted
+        // off the tabled *ACK family, and its anagram VLAACK at S2F46 says the same of zero. The namespace attribute went the other way one chapter later - the
         // machine does not mint that value either, the application hands it over as an item - so
         // the one RCPATTRVAL row left is the revision history, whose third column has no name
         // beside it.
-        Assert.Contains(Refused, refusal => refusal is { Stream: 15, Function: 43, Reason: Reason.FieldTheRowTurnsOn });
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 43 });
         Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 51 });
 
         Assert.Equal<byte[]>(
@@ -1189,8 +1218,24 @@ public class SecsCatalogRefusalPartitionTests
                     .Select(message => $"S{message.Stream}F{message.Function}"),
             ]);
 
+        // And three primaries carry a version and no body. S20F9 binds one to a grant, and the
+        // send that follows carries it, which is what made it observable and served. S20F13 asks
+        // for one by name, and S15F45 asks about two - and both name revisions that a store holding
+        // what every served row treats a recipe as, one revision, cannot show anybody. That is why
+        // the compare sits beside S20F13 under the unobservable addition.
+        Assert.Equal<string[]>(
+            ["S15F45", "S20F9", "S20F13"],
+            [..
+                versioned
+                    .Where(message => message.IsPrimary
+                        && !message.DataItems.Contains("PPBODY", StringComparer.Ordinal))
+                    .Select(message => $"S{message.Stream}F{message.Function}"),
+            ]);
+
+        Assert.Contains(Refused, refusal => refusal is { Stream: 15, Function: 45, Reason: Reason.UnobservableAddition });
+
         Assert.Equal(17, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
-        Assert.Equal(2, Refused.Count(refusal => refusal.Reason == Reason.UnobservableAddition));
+        Assert.Equal(3, Refused.Count(refusal => refusal.Reason == Reason.UnobservableAddition));
     }
 
     [Fact]
@@ -1279,7 +1324,7 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Contains(Refused, refusal => refusal is { Stream: 21, Function: 13, Reason: Reason.FieldTheRowTurnsOn });
 
         Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
-        Assert.Equal(8, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
+        Assert.Equal(6, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
     }
 
     [Fact]
@@ -1364,24 +1409,24 @@ public class SecsCatalogRefusalPartitionTests
 
         Assert.Contains(Refused, refusal => refusal is { Stream: 14, Function: 23, Reason: Reason.NameAlone });
 
-        // And the two verdict rows keep the measure for their SECOND column. CMPRESULT and VALACK
-        // are codes with no values, which this repository reads zero off a family for four times
-        // over, so neither was the reason; what refuses both is a list of the attributes that
-        // failed or differ, where nothing in the reference declares what a recipe's attributes
-        // are - RCPATTRNAME is a name a host invents at S15F29 and no row lists them.
+        // And the two verdict rows used to keep the measure for their SECOND column: a list of
+        // attribute names, where "nothing in the reference declares what a recipe's attributes
+        // are". The fourth question undid that. S15F4 lists every recipe's attributes and is
+        // served, as are S15F27 and S15F29, so the citation refused rows this repository answers.
+        // S15F43 went in, its verdict reading zero as accepted off the tabled *ACK family, with
+        // VLAACK - defined, at S2F46, which Gem serves - agreeing about zero whichever it is. S15F45's verdict stands in
+        // S15F44's slot, and what keeps it out is its second revision, filed elsewhere.
         Assert.Equal<string[]>(["VALACK", "RCPATTRNAME"], [.. Items("S15F44")]);
         Assert.Equal<string[]>(["CMPRESULT", "RCPATTRNAME"], [.. Items("S15F46")]);
 
-        Assert.Equal<byte[]>(
-            [43, 45],
-            [..
-                Refused
-                    .Where(refusal => refusal.Stream == 15 && refusal.Decides == "RCPATTRNAME")
-                    .Select(refusal => refusal.Function)
-                    .Order(),
-            ]);
+        Assert.True(SecsCatalog.TryGetDataItem("VLAACK", out var anagram));
+        Assert.Equal("B", anagram!.FormatToken);
+        Assert.Contains(((byte)2, (byte)45), GemEquipment.LimitMessages);
 
-        Assert.Equal(8, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
+        Assert.DoesNotContain(Refused, refusal => refusal.Decides == "RCPATTRNAME");
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 43 });
+
+        Assert.Equal(6, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
         Assert.Equal(2, Refused.Count(refusal => refusal.Reason == Reason.NameAlone));
     }
 

@@ -970,8 +970,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 26,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-six");
+            RecipeEquipment.HandledMessages.Count == 27,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-seven");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -1114,6 +1114,31 @@ internal static class Program
         Assert(
             packedStore.IsAutomatic("PROD", "ETCH-7"),
             "the packed store did not keep the auto-select flag it was given");
+
+        // And the validate, whose rules are the application's: without a validator the answer is
+        // "not confirmed", and with one it is whatever the validator says. A default member again,
+        // so a packaging mistake that lost the override would answer null for every recipe.
+        Assert(
+            RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)43)),
+            "the packed equipment does not declare S15F43, the recipe validate");
+
+        Assert(
+            await asInterface.ValidateAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false) is null,
+            "the packed store gave a verdict with no validator to give one");
+
+        packedStore.Validator = context => new RecipeValidation
+        {
+            IsValid = false,
+            AttributeNames = [$"{context.Recipe.Body.Length}-BYTES"],
+        };
+
+        var validation = await asInterface
+            .ValidateAsync("PROD", "ETCH-7", CancellationToken.None)
+            .ConfigureAwait(false);
+
+        Assert(
+            validation is { IsValid: false, AttributeNames: [var reason] } && reason.EndsWith("-BYTES", StringComparison.Ordinal),
+            "the packed store did not hand its validator's verdict back");
 
         // And the lock rows of stream 20, through the members IRecipeStore gained for them - again
         // default members, so a packaging mistake that lost the overrides would answer Rejected and

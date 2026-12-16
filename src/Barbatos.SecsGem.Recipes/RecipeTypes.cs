@@ -14,7 +14,8 @@ namespace Barbatos.SecsGem.Recipes;
 /// <c>RMACK</c> has a dictionary entry: a <c>B[1]</c> with 0 meaning accepted, 1 meaning rejected,
 /// and 2 to 63 reserved. Streams 13, 8 and 21 all had to read a zero off something else -
 /// <c>ACKC8</c>, <c>ACKC21</c>, <c>ABTACK</c> and <c>DELACK</c> have no tables at all. This one
-/// does, and it covers every one of the twenty-one pairs this package implements.
+/// does, and it is every acknowledgement this package reads but one - S15F44's <c>VALACK</c>,
+/// which is a verdict on a recipe rather than on a transaction.
 /// </para>
 /// <para>
 /// <strong>So <see cref="Other"/> is honest here where it would not have been there.</strong> The
@@ -25,8 +26,9 @@ namespace Barbatos.SecsGem.Recipes;
 /// </para>
 /// <para>
 /// There is still only <em>one</em> refusal, so a rejected recipe comes back with no reason. The
-/// rows that would have carried one - the verify data's <c>VFACK</c>, the validate data's
-/// <c>VALACK</c> - are among the six this package leaves out.
+/// verify data's <c>VFACK</c>, which would have carried one, is among the five pairs this package
+/// leaves out. The one reply here that carries a reason is S15F44, and its reason is about the
+/// recipe rather than the refusal - see <see cref="RecipeValidation"/>.
 /// </para>
 /// </remarks>
 public enum RecipeAcknowledgement : byte
@@ -587,4 +589,92 @@ public sealed class RecipeLockStatus
             : Owner is { } owner
                 ? $"locked by {owner.Format}[{owner.Count}]"
                 : "locked";
+}
+
+/// <summary>
+/// A machine's verdict on one of its recipes, and the attributes it names beside it - S15F44.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>What validation means is the machine's own, and that is not a gap in this package -
+/// it is the row.</strong> E5 defines the transaction and never says what a valid recipe is, the
+/// recipe lock's position exactly: there the standard gives the transaction and leaves out every
+/// consequence, here it gives the question and leaves out every rule. So a store does not validate
+/// anything by itself; an application that knows what its recipes must contain supplies a
+/// validator, and a store without one says so the only way the row can.
+/// </para>
+/// <para>
+/// <strong>The verdict is <c>VALACK</c>, read the way this repository reads every untabled
+/// acknowledgement.</strong> The item is undefined, and an untabled <c>*ACK</c> reads zero as
+/// accepted off the forty-one tabled ones, which is how <c>ACKC8</c> and <c>ACKC21</c> are read
+/// here. Its anagram <c>VLAACK</c> is defined as a <c>B[1]</c> whose table is 0 "accepted, match
+/// confirmed" and 1 "mismatch detected", named at S2F46, which <c>Barbatos.SecsGem.Gem</c> serves -
+/// and nothing rests on the two being one item, which the catalogue reads as more likely a
+/// collision, because the anagram says the same about zero and the rivalry puts no byte in doubt.
+/// So <see cref="IsValid"/> is zero and nothing else, and a machine that did not check sends 1 -
+/// "not confirmed", which is what <c>RMACK</c>'s one refusal code says for every transaction here
+/// that a store does not perform.
+/// </para>
+/// <para>
+/// <strong>The names are the reason and never the verdict</strong>, which is the rule
+/// <c>ERRCODE</c> keeps beside <c>ACKA</c>. The shape is a served sibling's, S2F46: an
+/// acknowledgement and then a list of what it is about, which is the part the row plays whatever
+/// its first item is called. A machine usually names the attributes it
+/// found fault with, and the store does not check that they are attributes a host set - which
+/// parameters a recipe has inside its body is as much the machine's knowledge as what makes one
+/// valid.
+/// </para>
+/// </remarks>
+public sealed class RecipeValidation
+{
+    /// <summary>Gets whether the machine confirms the recipe is valid - <c>VALACK</c> zero.</summary>
+    /// <remarks>
+    /// Anything but zero is <see langword="false"/>: a refusal under the family's reading, a
+    /// mismatch under <c>VLAACK</c>'s, and a confirmation under neither.
+    /// </remarks>
+    public required bool IsValid { get; init; }
+
+    /// <summary>Gets the attributes the machine names beside its verdict - <c>RCPATTRNAME</c>, in order.</summary>
+    /// <remarks>Empty when it names none, which is a zero-length list on the wire.</remarks>
+    public IReadOnlyList<string> AttributeNames { get; init; } = [];
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The verdict, and the names when there are any.</returns>
+    public override string ToString()
+        => AttributeNames.Count == 0
+            ? IsValid ? "valid" : "not valid"
+            : $"{(IsValid ? "valid" : "not valid")}: {string.Join(", ", AttributeNames)}";
+}
+
+/// <summary>
+/// What a validator is shown of the recipe it is asked about.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Everything a store holds about one recipe: the body, the version a host sent or the application
+/// set, and the attributes in the order S15F4 lists them. A class rather than a list of
+/// parameters, so a store can show a validator more later without breaking one written now.
+/// </para>
+/// <para>
+/// <strong>Every item in it is the store's, for the length of the call.</strong> A validator reads
+/// them and keeps nothing: copy an attribute's value with
+/// <c>SecsItem.Decode(value.ToByteArray())</c> before holding it past the call, and never dispose
+/// one - the rule <see cref="IRecipeStore.GetAttributeAsync"/> states for every item a store hands
+/// out.
+/// </para>
+/// </remarks>
+public sealed class RecipeValidationContext
+{
+    /// <summary>Gets the recipe - its namespace, its identifier and its body.</summary>
+    public required Recipe Recipe { get; init; }
+
+    /// <summary>Gets its version, or <see langword="null"/> when it has none.</summary>
+    public RecipeVersion? Version { get; init; }
+
+    /// <summary>Gets its attributes, in the order the store's directory gives them.</summary>
+    public IReadOnlyList<RecipeAttribute> Attributes { get; init; } = [];
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The recipe and how many attributes it has.</returns>
+    public override string ToString() => $"{Recipe} with {Attributes.Count} attribute(s)";
 }

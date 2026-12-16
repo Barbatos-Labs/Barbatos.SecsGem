@@ -40,10 +40,10 @@ messages on the wire and nothing can confuse them there. The same holds for stre
 a **download send**: the equipment dispatches on the stream before the function, so S20F11 can never
 reach the verify that S15F11 is refused as.
 
-Twelve of this package's twenty-one stream 15 pairs - the copy, the lock, the unlock, the two attribute rows,
-the select, the current recipe, the existence question, the auto-select flag, the owner, the
-namespace attribute and the operation abort, F21, F23, F25, F27, F29, F31, F35, F37, F41, F49, F51
-and F53 - lie outside the range stream 19 reaches at all, because stream 19 stops at F20. It was two
+Thirteen of this package's twenty-two stream 15 pairs - the copy, the lock, the unlock, the two
+attribute rows, the select, the current recipe, the existence question, the auto-select flag, the
+validate, the owner, the namespace attribute and the operation abort, F21, F23, F25, F27, F29, F31,
+F35, F37, F41, F43, F49, F51 and F53 - lie outside the range stream 19 reaches at all, because stream 19 stops at F20. It was two
 of nine until the rename and the copy went in.
 
 ## Why stream 15 is here when stream 19 was refused
@@ -117,8 +117,8 @@ So those three are one capability under a second stream number - the position
 
 That used to be argued from the **routing table** as well: declaring three rows of stream 20 would
 make the connection answer S9F5 for the other fourteen functions where silence answers S9F3. A later
-chapter retired that reading, because it is true of stream 15 too - this package serves twenty-one
-of twenty-seven pairs, so a host asking for the other six gets S9F5 from a machine running this
+chapter retired that reading, because it is true of stream 15 too - this package serves twenty-two
+of twenty-seven pairs, so a host asking for the other five gets S9F5 from a machine running this
 very code, and nobody calls that a claim. What is left is per row, and it is enough: **eight** of
 stream 20's seventeen are rows this repository already answers - six under stream 15's numbers and
 the two event rows under GEM's - two more carry a name that decides them, S20F13 and S20F15 are
@@ -315,7 +315,7 @@ dictionary does **not** define while a near-twin of it sits there unused:
 | `NEWRCPID` (stream 20) | `RCPNEWID` `A[n]` | **exact anagram** | used by nothing |
 | `RCPSTATE` (S15F33) | `RCPSTAT` `U1[1]` | extends it | used by nothing |
 | `RCPVER` (S15F4, F36, F45) | `RCPVERS` `A[n]` | its stem | used by nothing |
-| `VALACK` (S15F44) | `VLAACK` `B[1]` | **exact anagram** | used by **S2F46** |
+| `VALACK` (S15F44, validate) | `VLAACK` `B[1]` | **exact anagram** | used by **S2F46** |
 | `RCPATTRNAME` (S15F27, F29) | `RCPATTRID` `A[n]` | its stem | used by nothing |
 | `RCPATTRVAL` (S15F28, F29) | `RCPATTRDATA` `A[n]` | its stem | used by nothing |
 
@@ -559,6 +559,27 @@ It takes a `RecipeVersion` and not a string for the reason the owner takes a `Se
 goes out as whatever came in, so a version set as a `U4` reads back as a `U4`. `FromText` is the
 shortest way in and is the reading the dictionary's unused `RCPVERS` would give.
 
+Asking whether a recipe is valid, which is the machine's judgement and never this package's:
+
+```csharp
+var validation = await host.ValidateAsync("PROD", "ETCH-7", token);    // S15F43
+
+if (!validation.IsValid)
+{
+    // The names are the machine's reason - usually the attributes it found fault with.
+    Console.WriteLine($"ETCH-7 is {validation}");                     // not valid: TIME, PRESSURE
+}
+```
+
+**Valid means the machine confirmed it, and nothing else does.** `VALACK` is undefined, and an
+untabled acknowledgement reads zero as accepted off the reference's tabled `*ACK` items - `ACKC8`'s
+reading in stream 8, `ACKC21`'s in stream 21. Its anagram `VLAACK` is defined at S2F46, which
+`Barbatos.SecsGem.Gem` serves, with 0 "match confirmed" and 1 "mismatch detected" - and whether that
+is the same item or a collision, it says the same about zero, so the rivalry puts no byte in doubt.
+A machine with no rules, or no such recipe, sends 1 and no names: a host cannot tell those from a
+recipe that failed, and should not try, because none of the three is a confirmation. The shape is
+S2F46's too: an acknowledgement and then a list of what it is about.
+
 And the rest:
 
 ```csharp
@@ -584,28 +605,45 @@ Three ways in, one declaration behind them:
 | `AddRecipeFileEquipment(directory)` | `RecipeFileStore` - a recipe survives the restart |
 | `AddRecipeEquipment<MyStore>()` / `AddRecipeEquipment(store)` | yours, by type or already built |
 
-`IRecipeStore` is twenty-five methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
+`IRecipeStore` is twenty-six methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
 `CreateNamespaceAsync`, `DeleteNamespaceAsync`, `RequestDownloadAsync`, `SaveAsync`, `LoadAsync`,
 `DeleteAsync`, `SelectAsync`, `AbortAsync`, `RenameAsync`, `CopyAsync`, `LockAsync`,
-`UnlockAsync`, `CurrentAsync`, `GetAttributeAsync`, `SetAttributeAsync`, `SetOwnerAsync` and
-`GetNamespaceAttributeAsync`, `ExistsAsync` and `SetAutoSelectAsync` - and stream 20's four: an
+`UnlockAsync`, `CurrentAsync`, `GetAttributeAsync`, `SetAttributeAsync`, `SetOwnerAsync`,
+`GetNamespaceAttributeAsync`, `ExistsAsync`, `SetAutoSelectAsync` and `ValidateAsync` - and stream
+20's four: an
 overload each of `RequestDownloadAsync` and `SaveAsync` that takes a `RecipeVersion`, an overload
 of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
 its own, being `ListRecipesAsync` with its `IsLocked` read. Each is awaited inside the
 transaction the host is waiting on, so none should be slow - writing a recipe to flash while a host
 holds its T3 open is how a download times out.
 
-**Nine of the twenty-five have no body and sixteen do**, and the line between them is when they arrived
+**Nine of the twenty-six have no body and seventeen do**, and the line between them is when they arrived
 rather than what they do. The nine shipped with this interface; everything from the rename onwards
 came later, so they are default implementations and **a store written against the nine still
 compiles**. For ten of the sixteen the default is `Rejected`, which is also the honest answer: a machine that
 will not rename a recipe says so with the one refusal code S15F20 has, and E5 has no code for "I do
-not implement this". The other six answer rows that carry no acknowledgement at all, so their
+not implement this". Six answer rows that carry no acknowledgement at all, so their
 defaults are the other shape those rows have: `CurrentAsync` says nothing is selected,
 `GetAttributeAsync` and `GetNamespaceAttributeAsync` say the attribute is unset, `ListRecipesAsync`
 says there is no such namespace, `GetLockStatusAsync` says nothing about the lock - one zero-length
 body each - and `ExistsAsync` says the recipe is not there, which is the only answer a single
-`BOOLEAN` has.
+`BOOLEAN` has. And `ValidateAsync` gives no verdict, which goes out as `VALACK` 1 - not confirmed.
+
+**The validate has its rules in the application and not in the store**, because E5 never says
+what a valid recipe is. Both shipped stores take a `Validator` - a function from a
+`RecipeValidationContext`, holding the recipe's body, version and attributes, to a
+`RecipeValidation` - and without one answer `null`:
+
+```csharp
+machineRecipes.Validator = context => context.Recipe.Body.Length > 0
+    ? new RecipeValidation { IsValid = true }
+    : new RecipeValidation { IsValid = false, AttributeNames = ["PPBODY"] };
+```
+
+It is asked only for a recipe the store holds, outside any lock, so it may read the store back; a
+locked recipe is validated like any other, a validate being a read. `RecipeFileStore` does not
+write it down - it is the machine's wiring, supplied on every start like the directory - and a
+verdict is computed from what is held, so nothing about a validate outlives the process.
 
 **Two of them have their other half in the store's API and not in the stream.** No row sets
 a namespace attribute, so `RecipeInMemoryStore.SetNamespaceAttribute` is the only door there is -
@@ -660,8 +698,9 @@ store's author would read it.
 
 ### Seven rules `RecipeInMemoryStore` makes up
 
-Fifteen of the twenty-six replies carry one `RMACK` and nothing else, and three more carry one beside
-a payload - so every refusal looks like every other on the wire. The remaining eight carry no
+Fifteen of the twenty-seven replies carry one `RMACK` and nothing else, and three more carry one beside
+a payload - so every refusal looks like every other on the wire. One carries a verdict of its own,
+S15F44's `VALACK`, whose rules are the application's. The remaining eight carry no
 acknowledgement at all: S15F2 is a list of namespaces, S15F4 and S20F4 directories, S15F28 a
 recipe's attribute, S15F52 a namespace's, S15F36 the current recipe, S15F38 one `BOOLEAN` and
 S20F26 a lock status. Each of these is therefore tested
@@ -787,7 +826,7 @@ on the order the file system happened to enumerate them in.
 
 ## What can be refused, and what cannot
 
-Every reply in this package carries an `RMACK`, which is **defined** - and that is a change from the
+Nearly every acknowledgement in this package is an `RMACK`, which is **defined** - and that is a change from the
 last three chapters, where `ACKC8`, `ACKC21`, `ABTACK` and `DELACK` had no tables at all and a zero
 had to be read off a family of siblings. Here the table is quoted: 0 accepted, 1 rejected, 2 to 63
 reserved.
@@ -797,20 +836,25 @@ So `RecipeAcknowledgement` has **three members** and the third is honest, where
 codes it did not define, which is the same shape `GRANT` has. A code in that range reads as `Other`
 and goes to the log.
 
-What the acknowledgement still cannot do is say **why**. There is one refusal code, and the rows
-that would have carried a reason - the verify data's `VFACK`, the validate data's `VALACK` - are
-among the six left out.
+What the acknowledgement still cannot do is say **why**. There is one refusal code, and the verify
+data's `VFACK`, which would have carried a reason, is among the five left out. The one reply that
+carries a reason is S15F44, and its reason is about a recipe's contents rather than a refused
+transaction: `VALACK` and then the attribute names the machine found fault with. `VALACK` has no
+table, so it is read the way every untabled acknowledgement here is - zero accepted, anything else
+not - and its anagram `VLAACK` agrees about zero.
 
 An `RMACK` item carrying **no value** throws rather than falling through to a zero. Zero means
 accepted, so a machine that sent `B,0` said nothing, and nothing is not yes.
 
-## The six pairs that are not here, row by row
+## The five pairs that are not here, row by row
 
-**Two** reasons now - **five** rows turn on a field nothing defines and **three** need a value only
-the machine could produce - and it was four reasons until the attribute pair retired one and the
-directory retired another, then three until the owner and the namespace attribute went in. **Not one
-of the six is refused for being undefined**, which was the shape of the old list and was never the
-argument: three packages here carry an undefined field untouched, and ten rows of this one now do.
+**Three** reasons now - **one** row turns on a field nothing defines, **three** need a value only
+the machine could produce, and **one** adds something no host can see - and it was four reasons
+until the attribute pair retired one and the directory retired another, then three until the owner
+and the namespace attribute went in, then two until the validate did. **Not one of the five is
+refused for being undefined**, which was the shape of the old list and was never the
+argument: three packages here carry an undefined field untouched, and twenty-one rows this one
+serves - primaries and replies, streams 15 and 20 - carry an undefined name.
 
 It was thirteen until the attribute pair went in, and that one is worth its own paragraph because
 the measure it was refused on is **retired**. S15F27 and S15F29 carry `RCPATTRVAL`, which has two
@@ -893,13 +937,29 @@ numbers a host does arithmetic with in a unit nobody states; and S15F48's third 
 alternative to a checksum looks like - its three verify rows send the whole body and compare bytes,
 and all three are served in `Barbatos.SecsGem.Gem`.
 
+It was six until the **validate** went in, and that one fell to a question none of the others had
+been asked: **would this reason refuse a row the package already serves?** S15F43 was kept for the
+list of names beside its verdict, because "nothing in the reference declares what a recipe's
+attributes are" - and S15F4, served since the directory went in, lists every recipe's attributes,
+while S15F27 and S15F29 get and set them. The verdict was never the reason either, `VALACK` being
+an untabled acknowledgement read the way `ACKC8` is. So the row is served, and what makes a recipe
+valid is the machine's own: a validator the application supplies, or "not confirmed" without one -
+the lock's position again, where E5 gives the transaction and leaves out every rule.
+
+The **revision compare** leaned on the same sentence, and its verdict now stands in a served slot:
+S15F46 is S15F44 with `CMPRESULT` where `VALACK` is. Every field of it reads. What it adds is a
+**second revision**, and no host can see one - every row this package serves addresses a recipe by
+namespace and identifier alone, S15F4 lists one version beside each, and S20F11 replaces the
+version it carries rather than adding one. The two rows that would make a second revision visible,
+S15F47's history and S20F13's upload by version, are refused, so the compare would report on
+operands nothing on the wire can show - filed beside S20F13, under the unobservable addition.
+
 | | the reason | and what it is |
 | --- | --- | --- |
 | **S15F11/F12** verify | **nobody defines the computation** | `CHECKSUM` is defined nowhere under any spelling - see the line below - and it is not a field that could be carried untouched either, because the machine has to **recompute** it over the body it holds to answer at all. Stream 7's three verify rows send the whole body instead and are served |
 | **S15F33/F34** execution status | **the field is the message** | `RCPSTATE` is the whole reply, and its only twin `RCPSTAT` is a `U1[1]` **with no code table**, so even taking the spelling as a misprint there are no states to report. This is the place the lock status went the other way: a lock state is a yes-or-no flag and reads as a `BOOLEAN` off fifteen of them, where an execution state has as many values as a machine has, and the end that must act on them is the host, which did not write the codes |
 | **S15F39/F40** namespace space | **nobody sets the unit** | `SPACEAVAIL` and `SPACETOTAL` are the whole reply. A format they have, off the unused `RMSPACE`, a `U4`; a **unit** nothing anywhere gives them, and the machine would be minting two numbers a host does arithmetic with - it compares the space left against the size of what it means to send. Where stream 21's `LENGTH` survived the same gap, a store reports a count it was handed |
-| **S15F43/F44** validate | **nobody declares an attribute** | Not the verdict: `VALACK` is a code with no values, and this library reads an untabled code's zero off a family four times over - `ACKC8` off eight defined `ACKCn` siblings, and stream 21's `ACKC21`, `ABTACK` and `DELACK` off the 42 tabled `*ACK` items. What refuses the row is its **second column**. S15F44 names which attributes failed, and nothing in the reference says what a recipe's attributes are: `RCPATTRNAME` is a name a host invents at S15F29 with any value it likes, and no row anywhere lists them. A machine cannot call an attribute wrong when nothing told it what right is |
-| **S15F45/F46** revision compare | **nobody declares an attribute** | S15F43's reason twice over: `CMPRESULT` reads zero off the same family, and the reply names which attributes **differ** where nothing declares what a recipe's attributes are. And the primary asks for two revisions a store never has two of - one body per recipe, and the only rows that set a version set *the* version |
+| **S15F45/F46** revision compare | **nobody can see a second revision** | Every field reads: `RCPVER2` extends `RCPVER` one position earlier in the same body, `CMPRESULT` stands where S15F44's `VALACK` stands, and the names are S15F44's. What the row adds is its operands - two revisions of one recipe - and every served row treats a recipe as one: S15F4 lists one version beside it and S20F11 replaces the version it sends. The rows that would show a second revision, S15F47 and S20F13, are refused, and S15F46 does not even echo which two were compared |
 | **S15F47/F48** revision history | **nobody names the value** | Not a shape: S15F48 is three flat items, which is `S1F12`'s shape and `S2F30`'s. `RCPVER` is carried untouched at S15F36 and `TIME` is defined - but the third column is an `RCPATTRVAL` with **no `RCPATTRNAME` beside it**, one unnamed value per revision, and no row of stream 15 sets one. Both served attribute replies carry the pair, so a host there knows what it is holding; here the machine would mint a value only it understands |
 
 The nesting of every row here came from a served sibling and never from the catalogue's item list,
@@ -918,7 +978,11 @@ what a recipe checksum is - so there is nothing to carry and nothing to compare.
 - A recipe's **revision history**. A host can set a version now, at S20F11, but each set replaces
   the last: one body per recipe, one version beside it. S15F47 would report a list of revisions and
   nothing anywhere creates one. Its third column is the part that keeps it
-  out - see the row-by-row table above.
+  out - see the row-by-row table above - and the revision compare waits on the same absence.
+- **What makes a recipe valid.** S15F43 is served and the rules are not: neither store invents
+  one, and a machine whose application supplies no `Validator` answers every validate "not
+  confirmed". That is the honest answer and the useless one, so a machine that has rules should
+  hand them over.
 - **What a recipe's owner means.** S15F49 records one and no row in the reference reads it back, so
   this package stores the item and blocks nothing with it. An application that wants ownership
   enforced reads `Owner` and decides for itself - the same arrangement the lock has, where E5
