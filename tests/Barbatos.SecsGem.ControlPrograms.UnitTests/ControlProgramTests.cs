@@ -12,7 +12,7 @@ public sealed class ControlProgramTests
 {
     private static readonly byte[] Firmware = [0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00];
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_inquire_is_granted_and_names_nothing()
     {
         await using var pair = ControlProgramPair.Start();
@@ -26,7 +26,7 @@ public sealed class ControlProgramTests
         Assert.Equal((uint)Firmware.Length, pair.Memory.GrantedLength);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_inquire_too_large_for_the_store_has_no_space()
     {
         var store = new ControlProgramInMemoryStore { MaxLength = 4 };
@@ -41,7 +41,7 @@ public sealed class ControlProgramTests
         Assert.Null(store.GrantedLength);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_program_crosses_unchanged()
     {
         await using var pair = ControlProgramPair.Start();
@@ -62,7 +62,7 @@ public sealed class ControlProgramTests
         Assert.False(held.IsEmpty);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_send_nobody_granted_is_refused()
     {
         await using var pair = ControlProgramPair.Start();
@@ -77,7 +77,7 @@ public sealed class ControlProgramTests
         Assert.Null(pair.Memory.Find(ControlProgramInMemoryStore.BootProgramId));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_program_that_is_not_the_length_the_inquire_declared_is_refused()
     {
         await using var pair = ControlProgramPair.Start();
@@ -96,7 +96,7 @@ public sealed class ControlProgramTests
         Assert.Null(pair.Memory.GrantedLength);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_two_steps_can_be_run_as_one()
     {
         await using var pair = ControlProgramPair.Start();
@@ -109,7 +109,7 @@ public sealed class ControlProgramTests
         Assert.Equal(Firmware, pair.Memory.Find(ControlProgramInMemoryStore.BootProgramId)!.Body.ToArray());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_refused_inquire_sends_nothing_after_it()
     {
         var store = new ControlProgramInMemoryStore { MaxLength = 4 };
@@ -127,7 +127,7 @@ public sealed class ControlProgramTests
         Assert.DoesNotContain((byte)3, pair.Asked.Select(asked => asked.Function));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_named_program_comes_back()
     {
         var store = new ControlProgramInMemoryStore();
@@ -143,7 +143,7 @@ public sealed class ControlProgramTests
         Assert.Equal(Firmware, program.Body.ToArray());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_named_program_that_is_not_there_comes_back_empty()
     {
         await using var pair = ControlProgramPair.Start();
@@ -154,7 +154,7 @@ public sealed class ControlProgramTests
         Assert.Null(await pair.Host.RequestAsync("NOPE", ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_directory_lists_the_named_programs_in_order()
     {
         var store = new ControlProgramInMemoryStore();
@@ -170,7 +170,7 @@ public sealed class ControlProgramTests
             await pair.Host.ListAsync(ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_boot_program_is_not_in_the_directory()
     {
         await using var pair = ControlProgramPair.Start();
@@ -184,7 +184,7 @@ public sealed class ControlProgramTests
         Assert.Empty(await pair.Host.ListAsync(ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_directory_of_a_machine_with_nothing_is_empty()
     {
         await using var pair = ControlProgramPair.Start();
@@ -193,7 +193,7 @@ public sealed class ControlProgramTests
         Assert.Empty(await pair.Host.ListAsync(ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_abort_forgets_the_grant_and_keeps_what_is_stored()
     {
         var store = new ControlProgramInMemoryStore();
@@ -219,7 +219,7 @@ public sealed class ControlProgramTests
             await pair.Host.AbortAsync("BOOT-A", ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_revision_comes_back_and_an_unknown_program_has_none()
     {
         var store = new ControlProgramInMemoryStore();
@@ -235,7 +235,7 @@ public sealed class ControlProgramTests
         Assert.Null(await pair.Host.RevisionAsync("NOPE", ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_long_identifier_is_cut_to_what_the_dictionary_allows()
     {
         var store = new ControlProgramInMemoryStore();
@@ -251,7 +251,7 @@ public sealed class ControlProgramTests
         Assert.Equal("9.9", await pair.Host.RevisionAsync(long120 + "and more", ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_host_asks_every_primary_the_equipment_declares()
     {
         var store = new ControlProgramInMemoryStore();
@@ -263,6 +263,7 @@ public sealed class ControlProgramTests
         await pair.Host.InquireAsync((uint)Firmware.Length, ControlProgramPair.Token);
         await pair.Host.SendAsync(Firmware, ControlProgramPair.Token);
         await pair.Host.RequestAsync("BOOT-A", ControlProgramPair.Token);
+        await pair.Host.RequestBlockAsync("BOOT-A", ControlProgramBlock.FirstNumber, ControlProgramPair.Token);
         await pair.Host.ListAsync(ControlProgramPair.Token);
         await pair.Host.AbortAsync("BOOT-A", ControlProgramPair.Token);
         await pair.Host.RevisionAsync("BOOT-A", ControlProgramPair.Token);
@@ -274,11 +275,11 @@ public sealed class ControlProgramTests
             pair.Asked.Distinct().Order());
     }
 
-    [Fact]
-    public void The_equipment_declares_six_and_the_host_declares_none()
+    [Fact(Timeout = 15_000)]
+    public void The_equipment_declares_seven_and_the_host_declares_none()
     {
         Assert.Equal<(byte, byte)>(
-            [(8, 1), (8, 3), (8, 5), (8, 11), (8, 13), (8, 15)],
+            [(8, 1), (8, 3), (8, 5), (8, 9), (8, 11), (8, 13), (8, 15)],
             ControlProgramEquipment.HandledMessages);
 
         // Every primary in stream 8 is the host's, so nothing in it ever arrives at a host unasked.
@@ -286,13 +287,13 @@ public sealed class ControlProgramTests
         // two streams being the one-way ones.
         Assert.Empty(ControlProgramHost.HandledMessages);
 
-        // And the blocked pairs are not claimed: every block-transfer item in the reference is
-        // undefined.
+        // And the blocked SEND is not claimed. Its block number reads - the blocked request's does,
+        // and it is one item - but it carries no BLKEND and stream 8's inquire names no program, so
+        // a machine taking its blocks could never learn that the last one had arrived.
         Assert.DoesNotContain((byte)7, ControlProgramEquipment.HandledMessages.Select(m => m.Function));
-        Assert.DoesNotContain((byte)9, ControlProgramEquipment.HandledMessages.Select(m => m.Function));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void The_grant_agrees_with_the_one_the_material_package_quotes()
     {
         // GRANT is one dictionary entry and two packages here serve it: Barbatos.SecsGem.Material
@@ -309,7 +310,7 @@ public sealed class ControlProgramTests
         Assert.Equal(4, (byte)ControlProgramGrant.Other);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void The_acknowledgement_has_two_members_and_no_other()
     {
         // ACKC8 has no dictionary entry and no table. Zero is accepted because all eight defined
@@ -320,7 +321,7 @@ public sealed class ControlProgramTests
         Assert.Equal(1, (byte)ControlProgramAcknowledgement.Denied);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_program_describes_itself_for_a_log()
     {
         Assert.Equal(

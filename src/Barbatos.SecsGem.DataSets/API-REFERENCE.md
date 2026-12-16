@@ -253,9 +253,10 @@ there is no cycle to break.
 
 ## What is not here
 
-- **S13F9 / F10**, the blocked send. Its `BLKNUM` has no dictionary entry, and neither does any
-  other block-transfer item in the catalogue - `BLKNUM`, `BLKSIZE`, `BLKACK`, `BLKEND`,
-  `CHECKSUM`, `CHKSUM`, `CKSUM`, seven for seven.
+- **S13F9 / F10**, the blocked send - not for its `BLKNUM`, which stream 21's family reads as a
+  `U4` wherever it is named and stream 8's served block request writes that way, but for its
+  `DSDATA`: blocks of a payload with no format have no assembly.
 - Any message that announces a data set. Stream 13 has none; `ListAsync` and `StatusAsync` are how
   a host finds out.
-- A durable store. `IDataSetStore` is the mechanism, and there is no snapshot pair here on purpose.
+- A snapshot pair. `DataSetFileStore` is durable through an implementation, as every store here
+  that keeps what a host sent is.

@@ -684,6 +684,11 @@ internal static class Program
 
         controlProgramStore.Add("BOOT-A", new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 }, "1.4.2");
 
+        // Four bytes a block, so S8F9 has more than one to hand back. A real machine leaves the
+        // default - the largest block that stays off the large object heap - and either way the
+        // size never travels: each reply carries its own bytes.
+        controlProgramStore.BlockSize = 4;
+
         // Neither end of stream 8 is disposable, and the equipment end takes no connection at all.
         var controlProgramEquipment = new ControlProgramEquipment(controlProgramStore);
         var controlProgramHost = new ControlProgramHost(hostLink);
@@ -2461,6 +2466,42 @@ internal static class Program
             // CPBODY sits where PPBODY sits in stream 7's design, and PPBODY is a B.
             Console.WriteLine($"   S8F5   -> {fetched}, first byte 0x{fetched?.Body.Span[0]:X2}");
             ok &= fetched?.Body.Length == 6 && fetched.Body.Span[0] == 0x7F;
+
+            // The same program a block at a time, which is how a host fetches firmware too large
+            // for one message. Blocks count from one, the base whose mismatch is loud - a host
+            // that counts from nought is told there is no block nought rather than silently losing
+            // the first - and BLKEND says when to stop. The machine chooses the size; both sample
+            // machines cut four bytes, so six come back in two.
+            var assembled = new List<byte>();
+            var blockCount = 0;
+
+            for (var number = ControlProgramBlock.FirstNumber; number <= 16; number++)
+            {
+                var block = await controlPrograms.RequestBlockAsync("BOOT-A", number, cancellationToken);
+
+                Console.WriteLine($"   S8F9   -> {block?.ToString() ?? "no such block"}");
+
+                if (block is null || block.Number != number)
+                {
+                    ok = false;
+                    break;
+                }
+
+                assembled.AddRange(block.Body.ToArray());
+                blockCount++;
+
+                if (block.IsLast)
+                {
+                    break;
+                }
+            }
+
+            ok &= blockCount == 2 && fetched is not null && assembled.SequenceEqual(fetched.Body.ToArray());
+
+            var nought = await controlPrograms.RequestBlockAsync("BOOT-A", 0, cancellationToken);
+
+            Console.WriteLine($"   S8F9   -> block 0 of BOOT-A is {nought?.ToString() ?? "no such block"}");
+            ok &= nought is null;
 
             // And one going the other way, in the two transactions E5 describes: the inquire
             // carries only a length, because the program being sent has no name - a machine has

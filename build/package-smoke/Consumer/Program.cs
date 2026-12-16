@@ -862,8 +862,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            ControlProgramEquipment.HandledMessages.Count == 6,
-            $"the equipment declares {ControlProgramEquipment.HandledMessages.Count} message(s), not six");
+            ControlProgramEquipment.HandledMessages.Count == 7,
+            $"the equipment declares {ControlProgramEquipment.HandledMessages.Count} message(s), not seven");
 
         foreach (var (stream, function) in ControlProgramEquipment.HandledMessages)
         {
@@ -872,9 +872,12 @@ internal static class Program
                 $"the router has no handler for S{stream}F{function}, so AddControlProgramEquipment did not declare it");
         }
 
+        // The block request is in and the blocked send is not: S8F9's end is on the wire, and
+        // nothing in S8F7 tells a receiver the last block has arrived.
+        Assert(equipmentRouter.TryGetHandler(8, 9, out _), "the equipment did not declare S8F9, the block request");
         Assert(
-            !equipmentRouter.TryGetHandler(8, 7, out _) && !equipmentRouter.TryGetHandler(8, 9, out _),
-            "the equipment declared the blocked transfer, whose block items the reference never defines");
+            !equipmentRouter.TryGetHandler(8, 7, out _),
+            "the equipment declared S8F7, the blocked send this package deliberately leaves out");
 
         var hostServices = new ServiceCollection();
 
@@ -937,6 +940,24 @@ internal static class Program
             Assert(
                 await memory.RevisionAsync("NAMED", CancellationToken.None).ConfigureAwait(false) == "1.4.2",
                 "the store lost the revision it was given");
+
+            // Blocks counted from one, in a size the machine chooses: four bytes in threes is two
+            // blocks, the second the last, and block nought is no block at all.
+            memory.BlockSize = 3;
+
+            var first = await memory.LoadBlockAsync("NAMED", ControlProgramBlock.FirstNumber, CancellationToken.None).ConfigureAwait(false);
+            var second = await memory.LoadBlockAsync("NAMED", 2, CancellationToken.None).ConfigureAwait(false);
+
+            Assert(ControlProgramBlock.FirstNumber == 1, "blocks no longer count from one");
+            Assert(
+                first is { IsLast: false } && first.Body.Span.SequenceEqual(firmware.AsSpan(0, 3)),
+                $"the first block came back as {first}");
+            Assert(
+                second is { IsLast: true } && second.Body.Span.SequenceEqual(firmware.AsSpan(3)),
+                $"the second block came back as {second}");
+            Assert(
+                await memory.LoadBlockAsync("NAMED", 0, CancellationToken.None).ConfigureAwait(false) is null,
+                "the store handed out a block nought");
         }
     }
 
@@ -1648,6 +1669,16 @@ internal static class Program
                 Assert(
                     body is not null && body.Value.Span.SequenceEqual(firmware),
                     "the firmware came back from the disk as something else");
+
+                // The block read off the disk alone, through the shared record directory's
+                // positioned read - compiled into this package, so only a packed build shows it.
+                reopened.BlockSize = 3;
+
+                var last = await reopened.LoadBlockAsync("BOOT-A", 2, CancellationToken.None).ConfigureAwait(false);
+
+                Assert(
+                    last is { IsLast: true, Number: 2 } && last.Body.Span.SequenceEqual(firmware.AsSpan(3)),
+                    $"the last block came back from the disk as {last}");
             }
 
             // ---------------------------------------------------------------- stream 13

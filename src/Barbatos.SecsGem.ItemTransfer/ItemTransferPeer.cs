@@ -18,22 +18,21 @@ namespace Barbatos.SecsGem.ItemTransfer;
 /// second type in this repository that is neither a host nor an equipment - <c>MaterialHandoff</c>
 /// for stream 4 is the other. Both ends have items; either may ask the other for its directory,
 /// read its attributes, or send it one. So both ends call the same registration, both declare the
-/// same six primaries, and both need an <see cref="IItemStore"/>: a process that only ever sends
+/// same eight primaries, and both need an <see cref="IItemStore"/>: a process that only ever sends
 /// still has to answer a directory request.
 /// </para>
 /// <para>
-/// <strong>Six pairs of the stream's ten, and the measurement for the other four.</strong> The
-/// blocked transfer and its status - S21F9 to S21F14 - need <c>BLKSIZE</c>, <c>BLKNUM</c>,
-/// <c>BLKEND</c>, <c>BLKACK</c> and <c>XFRSTAT</c>, and every one of the catalogue's seven
-/// block-transfer items is undefined; that is the same measurement that kept the blocked halves of
-/// streams 8 and 13 out. The status pair is not separable from them, because what it reports is a
-/// block number. The transfer complete - S21F19/F20 - needs <c>CHKSUM</c> and <c>XFRACK</c>, both
-/// undefined, and a checksum is the one value that carrying opaquely does not rescue: what two
-/// ends must agree on is the algorithm and the span, and the reference gives neither.
+/// <strong>Eight pairs of the stream's ten, and the measurement for the other two.</strong> The
+/// blocked transfer - S21F9 and S21F11 - is served, because every block name it carries reads off
+/// this stream's own <c>ITEM</c> family; see <see cref="RequestBlocksAsync"/>. The transfer status,
+/// S21F13/F14, turns on <c>XFRSTAT</c>, a status with no family to read it off. The transfer
+/// complete - S21F19/F20 - needs <c>CHKSUM</c> and <c>XFRACK</c>, both undefined, and a checksum is
+/// the one value that carrying opaquely does not rescue: what two ends must agree on is the
+/// algorithm and the span, and the reference gives neither.
 /// </para>
 /// <para>
-/// <strong>What can be refused and what cannot is E5's doing.</strong> S21F6 carries a
-/// <c>GRANT</c> and S21F8, S21F16 and S21F18 carry an acknowledgement, so four of the six have
+/// <strong>What can be refused and what cannot is E5's doing.</strong> S21F6 and S21F10 carry a
+/// <c>GRANT</c>, and S21F8, S21F12, S21F16 and S21F18 an acknowledgement, so six of the eight have
 /// somewhere to put a no. S21F2 and S21F4 carry no code at all, so an unreadable request is
 /// answered with an empty list - a directory and an attribute list are data and nothing else.
 /// </para>
@@ -294,8 +293,11 @@ public sealed class ItemTransferPeer
     /// Every undefined name in this half reads off <strong>this stream's own family</strong>: the
     /// reference defines seven <c>ITEM*</c> items that describe a blocked transfer and that no row
     /// names, so <c>BLKSIZE</c> is <c>ITEMPARTLENGTH</c>'s <c>U4</c> and <c>BLKNUM</c> is
-    /// <c>ITEMINDEX</c>'s. Streams 8 and 13 have no such family, which is why their blocked halves
-    /// are still refused and this one is not.
+    /// <c>ITEMINDEX</c>'s. Streams 8 and 13 have no such family, and for nine chapters that kept
+    /// their blocked halves out - until it was noticed that <c>BLKNUM</c> is one item three streams
+    /// name, so this reading of it is the reading wherever it is named, and stream 8's blocked
+    /// request is served on it. What keeps S8F7 and S13F9 out is their own: no end marker in the
+    /// first, no format for the payload in the second.
     /// </para>
     /// </remarks>
     public async ValueTask<(ItemBlockGrant Grant, uint DataId)> RequestBlocksAsync(

@@ -9,8 +9,10 @@ in [`README.md`](README.md); this page is member-by-member.
 - [The store](#the-store)
   - [`IControlProgramStore`](#icontrolprogramstore)
   - [`ControlProgramInMemoryStore`](#controlprograminmemorystore)
+  - [`ControlProgramFileStore`](#controlprogramfilestore)
 - [The program](#the-program)
   - [`ControlProgram`](#controlprogram)
+  - [`ControlProgramBlock`](#controlprogramblock)
 - [Codes](#codes)
   - [`ControlProgramGrant`](#controlprogramgrant)
   - [`ControlProgramAcknowledgement`](#controlprogramacknowledgement)
@@ -34,11 +36,12 @@ replies.
 | `ValueTask<ControlProgramAcknowledgement> SendAsync(ReadOnlyMemory<byte> body, CancellationToken = default)` | S8F3. Written as a `B`. **Plain bytes, not an encoded item.** |
 | `ValueTask<(ControlProgramGrant Grant, ControlProgramAcknowledgement? Acknowledgement)> SendProgramAsync(ReadOnlyMemory<byte> body, CancellationToken = default)` | S8F1 then S8F3. The acknowledgement is `null` when the inquire was refused - there was no S8F3, so there is no `ACKC8`. |
 | `ValueTask<ControlProgram?> RequestAsync(string controlProgramId, CancellationToken = default)` | S8F5. `null` when the machine has none - S8F6 has no code to refuse with. |
+| `ValueTask<ControlProgramBlock?> RequestBlockAsync(string controlProgramId, uint blockNumber, CancellationToken = default)` | S8F9. `null` for a zero-length reply: no such program, or a number below the first block or past the last. `SecsException` when the reply is neither that nor a block, `BLKEND` included as a `BOOLEAN`. Pass the number the machine counts from - this library's counts from `ControlProgramBlock.FirstNumber`. |
 | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken = default)` | S8F11. An unreadable reply comes back empty and logged. |
 | `ValueTask<ControlProgramAcknowledgement> AbortAsync(string controlProgramId, CancellationToken = default)` | S8F13. Aborting is not deleting. |
 | `ValueTask<string?> RevisionAsync(string controlProgramId, CancellationToken = default)` | S8F15. The one transaction stream 8 has that stream 7 does not, and the cheap way to find out whether a program is there. |
 
-A reply that echoes a different `CPID` is **logged and still returned** - the same choice
+A reply that echoes a different `CPID` - or, at S8F10, a different `BLKNUM` - is **logged and still returned** - the same choice
 `Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wrong `DATAID`, though the mistake here
 is worse than most: it would flash one program under another's name.
 
@@ -51,8 +54,8 @@ Takes **no connection**: it has no primary to send.
 | Member | Notes |
 | --- | --- |
 | `ControlProgramEquipment(IControlProgramStore store, ILogger<ControlProgramEquipment>? logger = null)` | Throws `ArgumentNullException` for a null store. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S8F1, F3, F5, F11, F13 and F15 - six of stream 8's eight pairs. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the six. The store is asked before the reply bit is looked at. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S8F1, F3, F5, F9, F11, F13 and F15 - seven of stream 8's eight pairs. Not S8F7, the blocked send. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the seven. The store is asked before the reply bit is looked at. S8F10 goes out with the block's own `CPID` and `BLKNUM`, so a store that answers another block is caught by the host's echo check. A `CPID` that is empty **or nothing but padding** is a body this end could not read, in every row that carries one - so the boot program, held under the empty identifier, cannot be fetched by a `CPID` of spaces. |
 
 ## The store
 
@@ -65,12 +68,13 @@ Takes **no connection**: it has no primary to send.
 | `ValueTask<ControlProgramGrant> InquireAsync(uint length, CancellationToken)` | S8F1 |
 | `ValueTask<ControlProgramAcknowledgement> SaveAsync(ReadOnlyMemory<byte> body, CancellationToken)` | S8F3 - **no identifier**, because S8F3 carries none |
 | `ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string controlProgramId, CancellationToken)` | S8F5 - `null` goes out as a zero-length `CPBODY` |
+| `ValueTask<ControlProgramBlock?> LoadBlockAsync(string controlProgramId, uint blockNumber, CancellationToken)` | S8F9 - **defaulted** to `null`, which goes out as a zero-length list: "no such block", true of a store that cuts none. The store decides where counting starts and how long a block is |
 | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken)` | S8F11 |
 | `ValueTask<ControlProgramAcknowledgement> AbortAsync(string controlProgramId, CancellationToken)` | S8F13 |
 | `ValueTask<string?> RevisionAsync(string controlProgramId, CancellationToken)` | S8F15 - `null` goes out as an empty `SOFTREV` |
 
-Half can refuse and half cannot: S8F2, S8F4 and S8F14 carry a code, and S8F6, S8F12 and S8F16 carry
-none.
+Three can refuse and four cannot: S8F2, S8F4 and S8F14 carry a code, and S8F6, S8F10, S8F12 and
+S8F16 carry none.
 
 ### `ControlProgramInMemoryStore`
 
@@ -83,6 +87,8 @@ none.
 | `int MaxLength { get; set; }` | Default 4 MiB; zero means no limit. Checked against the declared `LENGTH`. |
 | `int Count { get; }` | Programs held, the boot program included. |
 | `uint? GrantedLength { get; }` | What the last granted inquire declared, so `SaveAsync` can compare it with what arrives. |
+| `int BlockSize { get; set; }` | How long a block is, in bytes: default and maximum `ControlProgramBlock.MaximumSize`. `ArgumentOutOfRangeException` below one or above it. Never travels. |
+| `ValueTask<ControlProgramBlock?> LoadBlockAsync(string controlProgramId, uint blockNumber, CancellationToken)` | Counts from `ControlProgramBlock.FirstNumber`. An empty program is one empty block, the last; the boot program has none a host can ask for. |
 | `void Add(string controlProgramId, ReadOnlyMemory<byte> body, string revision = "")` | Puts a named program in without a transaction. |
 | `ControlProgram? Find(string controlProgramId)` | What is held. |
 
@@ -102,7 +108,8 @@ data set and item stores. **One store per directory.**
 | --- | --- |
 | `ControlProgramFileStore(string directory, ILogger<ControlProgramFileStore>? logger = null)` | Creates and scans the directory **here** rather than on first use, so a wrong path fails at start-up. `Capacity` is not enforced on what is adopted. |
 | `string Directory { get; }` | Where the records live, as a full path. |
-| `int Capacity { get; set; }`, `int MaxLength { get; set; }` | As the in-memory store's, and **not durable**: this machine's configuration, not anything a host said. |
+| `int Capacity { get; set; }`, `int MaxLength { get; set; }`, `int BlockSize { get; set; }` | As the in-memory store's, and **not durable**: this machine's configuration, not anything a host said. |
+| `ValueTask<ControlProgramBlock?> LoadBlockAsync(string controlProgramId, uint blockNumber, CancellationToken)` | The same arithmetic as the in-memory store's, and **reads only the block off the disk**: the index keeps each program's length, so the slice is chosen before the file is opened. A record whose length disagrees with the index is refused and logged. |
 | `int Count { get; }` | How many programs are held, the boot program included. |
 | `uint? GrantedLength { get; }` | What the last inquire declared. **Null on every open** - a grant is a transaction in flight. |
 | `bool Has(string controlProgramId)` | Whether a program is held, where `ControlProgramInMemoryStore.Find` hands back the program: the body is in a file, so existence and bytes are two costs and two members. |
@@ -127,6 +134,20 @@ mechanism over two.
 
 **`Body` is the program, not an encoded item.** `Barbatos.SecsGem.DataSets` uses the same C# type
 for the opposite thing, because its payload has no format to read off.
+
+### `ControlProgramBlock`
+
+`sealed class ControlProgramBlock` - one block of a named program, what S8F10 carries.
+
+| Member | Item |
+| --- | --- |
+| `const uint FirstNumber` | 1 - the base the shipped stores count from, chosen because its mismatch is loud: a host counting from nought asks for block nought and is told there is none, where the other way round loses the first block silently |
+| `const int MaximumSize` | 64 KiB - the largest block the shipped stores cut, the largest power of two off the large object heap |
+| `required string ControlProgramId` | `CPID` |
+| `required uint Number` | `BLKNUM` - undefined, written `U4`, as S21F11 writes it off `ITEMINDEX` |
+| `required bool IsLast` | `BLKEND` - undefined, written `BOOLEAN`, as S21F11 writes it off the reference's fifteen flags |
+| `required ReadOnlyMemory<byte> Body` | `CPBODY` - a slice of the program; empty only for the one block of an empty program |
+| `override string ToString()` | `block 2 of BOOT-A, 3 byte(s), the last` |
 
 ## Codes
 
@@ -163,7 +184,7 @@ Namespace `Microsoft.Extensions.DependencyInjection`.
 | --- | --- |
 | `ISecsGemBuilder AddControlProgramEquipment(this ISecsGemBuilder)` | The equipment side with `ControlProgramInMemoryStore`. |
 | `ISecsGemBuilder AddControlProgramFileEquipment(this ISecsGemBuilder, string directory)` | With `ControlProgramFileStore`, which outlives the process. The directory is a parameter because this package has no options type. |
-| `ISecsGemBuilder AddControlProgramEquipment<TStore>(this ISecsGemBuilder)` | With a store of your own. `TryAdd`, so one already in the container wins. Declares the six. |
+| `ISecsGemBuilder AddControlProgramEquipment<TStore>(this ISecsGemBuilder)` | With a store of your own. `TryAdd`, so one already in the container wins. Declares the seven. |
 | `ISecsGemBuilder AddControlProgramEquipment(this ISecsGemBuilder, IControlProgramStore store)` | With a store you have already built - one with limits of its own, or one a machine has loaded a named program into. |
 | `ISecsGemBuilder AddControlProgramHost(this ISecsGemBuilder)` | Registers `ControlProgramHost` and **nothing else** - one of two registrations here that add no route, the other being `AddDataSetHost`. |
 
@@ -171,9 +192,9 @@ No deferred factory on the equipment side: it takes no connection, so there is n
 
 ## What is not here
 
-- **S8F7 to S8F10**, the blocked send and request. Their `BLKNUM` and `BLKEND` have no dictionary
-  entries, and neither does any other block-transfer item in the catalogue - seven for seven.
+- **S8F7 and S8F8**, the blocked send. It carries no `BLKEND` and stream 8's inquire is anonymous,
+  so a receiver can never learn that the last block has arrived. The blocked request is served.
 - Any message that deletes a control program. Stream 8 has none; stream 7 has S7F17 and stream 8 has
   no equivalent.
-- A durable store. `IControlProgramStore` is the mechanism, and there is no snapshot pair on
-  purpose.
+- A snapshot pair. `ControlProgramFileStore` is durable through an implementation, as every store
+  here that keeps what a host sent is.

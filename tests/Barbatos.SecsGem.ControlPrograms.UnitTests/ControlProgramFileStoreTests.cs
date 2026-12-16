@@ -70,7 +70,7 @@ public class ControlProgramFileStoreTests
         Assert.Empty(await reopened.ListAsync(Token));
         Assert.Equal(Firmware, (await reopened.LoadAsync(ControlProgramFileStore.BootProgramId, Token))?.ToArray());
 
-        // And no revision, because S8F3 carries no SOFTREV and inventing one would answer S8F10
+        // And no revision, because S8F3 carries no SOFTREV and inventing one would answer S8F16
         // with a number nobody sent.
         Assert.Null(await reopened.RevisionAsync(ControlProgramFileStore.BootProgramId, Token));
     }
@@ -288,6 +288,130 @@ public class ControlProgramFileStoreTests
         Assert.Empty(logger.Entries);
     }
 
+    // ----------------------------------------------------------------- a block at a time
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_block_comes_off_the_disk_and_a_restart_keeps_what_it_needs_to_cut_one()
+    {
+        using var temporary = new TempDirectory();
+
+        await new ControlProgramFileStore(temporary.Path).AddAsync("BOOT-A", Newer, "1.5.0", Token);
+
+        // A new store, so the length the block is cut from is the one the constructor read out of
+        // the record - not the one AddAsync was handed.
+        var reopened = new ControlProgramFileStore(temporary.Path) { BlockSize = 3 };
+
+        var first = await reopened.LoadBlockAsync("BOOT-A", 1, Token);
+        var third = await reopened.LoadBlockAsync("BOOT-A", 3, Token);
+
+        Assert.Equal<byte[]>([0x7F, 0x45, 0x4C], first!.Body.ToArray());
+        Assert.False(first.IsLast);
+        Assert.Equal<byte[]>([0x03], third!.Body.ToArray());
+        Assert.True(third.IsLast);
+        Assert.Null(await reopened.LoadBlockAsync("BOOT-A", 0, Token));
+        Assert.Null(await reopened.LoadBlockAsync("BOOT-A", 4, Token));
+        Assert.Null(await reopened.LoadBlockAsync("NOBODY", 1, Token));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Both_stores_cut_every_program_into_the_same_blocks()
+    {
+        using var temporary = new TempDirectory();
+
+        // The arithmetic is shared and this is what keeps it shared: a store swapped for the other
+        // must not hand a host a different block under the same number.
+        foreach (var blockSize in (int[])[1, 2, 3, 4, 7])
+        {
+            var file = new ControlProgramFileStore(Path.Combine(temporary.Path, blockSize.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            {
+                BlockSize = blockSize,
+            };
+
+            var memory = new ControlProgramInMemoryStore { BlockSize = blockSize };
+
+            for (var length = 0; length <= 9; length++)
+            {
+                var id = "P" + length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var body = Enumerable.Range(0, length).Select(value => (byte)value).ToArray();
+
+                await file.AddAsync(id, body, cancellationToken: Token);
+                memory.Add(id, body);
+
+                for (uint number = 0; number <= 11; number++)
+                {
+                    var fromFile = await file.LoadBlockAsync(id, number, Token);
+                    var fromMemory = await memory.LoadBlockAsync(id, number, Token);
+
+                    Assert.Equal(fromMemory is null, fromFile is null);
+
+                    if (fromMemory is not null)
+                    {
+                        Assert.Equal(fromMemory.Body.ToArray(), fromFile!.Body.ToArray());
+                        Assert.Equal(fromMemory.IsLast, fromFile.IsLast);
+                        Assert.Equal(fromMemory.Number, fromFile.Number);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_record_cut_short_refuses_the_block_and_says_so()
+    {
+        using var temporary = new TempDirectory();
+        var logger = new RecordingLogger<ControlProgramFileStore>();
+        var store = new ControlProgramFileStore(temporary.Path, logger) { BlockSize = 2 };
+
+        await store.AddAsync("BOOT-A", Firmware, "1.4.2", Token);
+
+        using (var file = new FileStream(Records(temporary.Path)[0], FileMode.Open, FileAccess.Write))
+        {
+            file.SetLength(file.Length - 1);
+        }
+
+        // The block asked for is still inside what is left of the file, so only the framing can
+        // say anything is wrong - and S8F10 has no code to say it with, so the log is the only
+        // place this is told from a block that does not exist.
+        Assert.Null(await store.LoadBlockAsync("BOOT-A", 1, Token));
+        Assert.Contains(
+            logger.From(LogLevel.Warning),
+            line => line.Contains("control program 'BOOT-A' could not be read at block 1", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_record_of_another_length_under_the_same_name_is_refused()
+    {
+        using var temporary = new TempDirectory();
+        var logger = new RecordingLogger<ControlProgramFileStore>();
+        var store = new ControlProgramFileStore(Path.Combine(temporary.Path, "machine"), logger) { BlockSize = 2 };
+
+        await store.AddAsync("BOOT-A", Firmware, "1.4.2", Token);
+
+        // A whole, well-formed record - one byte longer - copied over the one the index was built
+        // from. Every framing check passes; only the length the index chose the block from does
+        // not, and a block cut from a program the store has never seen is not one to hand a host.
+        var elsewhere = new ControlProgramFileStore(Path.Combine(temporary.Path, "elsewhere"));
+        await elsewhere.AddAsync("BOOT-A", Newer, "1.5.0", Token);
+
+        File.Copy(Records(elsewhere.Directory)[0], Records(store.Directory)[0], overwrite: true);
+
+        Assert.Null(await store.LoadBlockAsync("BOOT-A", 1, Token));
+        Assert.Contains(
+            logger.From(LogLevel.Warning),
+            line => line.Contains("control program 'BOOT-A' could not be read at block 1", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public void A_block_size_is_checked_as_the_in_memory_store_checks_it()
+    {
+        using var temporary = new TempDirectory();
+        var store = new ControlProgramFileStore(temporary.Path);
+
+        Assert.Equal(ControlProgramBlock.MaximumSize, store.BlockSize);
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.BlockSize = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.BlockSize = ControlProgramBlock.MaximumSize + 1);
+    }
+
     // ----------------------------------------------------------------- and on the wire
 
     [Fact(Timeout = 30_000)]
@@ -328,6 +452,12 @@ public class ControlProgramFileStoreTests
 
         Assert.Equal(Newer, fetched?.Body.ToArray());
         Assert.Equal("1.5.0", await restarted.Host.RevisionAsync("BOOT-A", ControlProgramPair.Token));
+
+        // And a block of it, off the disk of a machine that has been switched off and on again.
+        var block = await restarted.Host.RequestBlockAsync("BOOT-A", ControlProgramBlock.FirstNumber, ControlProgramPair.Token);
+
+        Assert.Equal(Newer, block?.Body.ToArray());
+        Assert.True(block?.IsLast);
         Assert.Equal(["BOOT-A"], await restarted.Host.ListAsync(ControlProgramPair.Token));
     }
 
@@ -352,6 +482,48 @@ public class ControlProgramFileStoreTests
         // rather than of the store: the in-memory one is in exactly the same position.
         Assert.Null(await pair.Host.RequestAsync(ControlProgramFileStore.BootProgramId, ControlProgramPair.Token));
         Assert.Equal(Firmware, (await store.LoadAsync(ControlProgramFileStore.BootProgramId, Token))?.ToArray());
+
+        // Nor a block of it, at the store or over the wire.
+        Assert.Null(await store.LoadBlockAsync(ControlProgramFileStore.BootProgramId, ControlProgramBlock.FirstNumber, Token));
+        Assert.Null(await pair.Host.RequestBlockAsync(ControlProgramFileStore.BootProgramId, ControlProgramBlock.FirstNumber, ControlProgramPair.Token));
+
+        // And not by a CPID of spaces either. Text is read with its padding trimmed - PPID, whose
+        // slot CPID sits in, is an A[120], and a host that writes fixed-width fields pads them - so
+        // a name that is nothing but padding trimmed to the boot program's slot, and S8F5 handed
+        // the firmware to any host that sent one. From the day this package shipped until the
+        // block request's controls asked what its empty-identifier guard was for. A name that
+        // trims to nothing is no name, in every row that reads one.
+        foreach (var (function, primary) in new (byte, string)[] { (5, "S8F5"), (15, "S8F15") })
+        {
+            using var padded = await pair.HostLink.SendAsync(
+                new SecsMessage(8, function, replyExpected: true) { Item = SecsItem.A("        ") },
+                ControlProgramPair.Token);
+
+            Assert.True(padded.Item is { IsList: true, Count: 0 }, $"{primary} answered a CPID of spaces with {padded.Item}");
+            Assert.Contains(
+                pair.Log.From(LogLevel.Warning),
+                line => line.Contains($"{primary} arrived with a body this end could not read", StringComparison.Ordinal));
+        }
+
+        using (var block = await pair.HostLink.SendAsync(
+            new SecsMessage(8, 9, replyExpected: true) { Item = SecsItem.L(SecsItem.A("    "), SecsItem.U4(1)) },
+            ControlProgramPair.Token))
+        {
+            Assert.True(block.Item is { IsList: true, Count: 0 });
+            Assert.Contains(
+                pair.Log.From(LogLevel.Warning),
+                line => line.Contains("S8F9 arrived with a body this end could not read", StringComparison.Ordinal));
+        }
+
+        using (var abort = await pair.HostLink.SendAsync(
+            new SecsMessage(8, 13, replyExpected: true) { Item = SecsItem.A("    ") },
+            ControlProgramPair.Token))
+        {
+            Assert.Equal((byte)ControlProgramAcknowledgement.Denied, abort.Item!.FirstValueOrDefault<byte>());
+            Assert.Contains(
+                pair.Log.From(LogLevel.Warning),
+                line => line.Contains("S8F13 arrived with a body this end could not read", StringComparison.Ordinal));
+        }
     }
 
     private sealed class TempDirectory : IDisposable

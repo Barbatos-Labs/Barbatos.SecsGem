@@ -82,7 +82,7 @@ public class ControlProgramHostingTests
         return services.BuildServiceProvider();
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_equipment_graph_resolves_and_brings_the_in_memory_store_with_it()
     {
         await using var provider = BuildEquipment();
@@ -94,7 +94,7 @@ public class ControlProgramHostingTests
         Assert.IsType<ControlProgramInMemoryStore>(provider.GetRequiredService<IControlProgramStore>());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_host_graph_resolves()
     {
         await using var provider = BuildHost();
@@ -105,7 +105,7 @@ public class ControlProgramHostingTests
         Assert.Same(provider.GetRequiredService<ControlProgramHost>(), host);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task Every_message_the_equipment_answers_is_in_the_routing_table()
     {
         await using var provider = BuildEquipment();
@@ -122,8 +122,8 @@ public class ControlProgramHostingTests
         }
     }
 
-    [Fact]
-    public async Task The_equipment_claims_no_secondary_and_neither_blocked_pair()
+    [Fact(Timeout = 15_000)]
+    public async Task The_equipment_claims_no_secondary_and_not_the_blocked_send()
     {
         await using var provider = BuildEquipment();
 
@@ -135,14 +135,14 @@ public class ControlProgramHostingTests
             Assert.False(router.TryGetHandler(8, function, out _), $"S8F{function} is a reply.");
         }
 
-        // And the blocked transfer stays out: every block-transfer item in the reference is
-        // undefined, which is the same measurement that kept S13F9 and S13F10 out of
-        // Barbatos.SecsGem.DataSets.
+        // The blocked request is claimed and the blocked send is not: S8F7 carries no BLKEND and
+        // stream 8's inquire names no program, so a machine taking its blocks could never learn
+        // that the last one had arrived.
         Assert.False(router.TryGetHandler(8, 7, out _));
-        Assert.False(router.TryGetHandler(8, 9, out _));
+        Assert.True(router.TryGetHandler(8, 9, out _));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_host_registration_adds_no_route_at_all()
     {
         await using var provider = BuildHost();
@@ -159,7 +159,7 @@ public class ControlProgramHostingTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_store_already_registered_wins_over_the_in_memory_one()
     {
         var services = new ServiceCollection();

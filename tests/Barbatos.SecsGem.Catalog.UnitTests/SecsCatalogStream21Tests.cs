@@ -145,8 +145,12 @@ public sealed class SecsCatalogStream21Tests
     [Fact]
     public void Every_block_transfer_item_in_the_reference_is_undefined()
     {
-        // Seven for seven, which is the measurement that has now kept four stream halves out of
-        // this repository: S8F7 to S8F10, S13F9 and S13F10, and S21F9 to S21F14.
+        // Seven for seven, which is the measurement that kept three stream halves out of this
+        // repository - S8F7 to S8F10, S13F9 and S13F10, and S21F9 to S21F14 - and turned out to
+        // decide none of them: stream 21's own ITEM family reads its blocks, an item reads the same
+        // wherever it is named so stream 8's block request reads too, and what keeps S8F7 and S13F9
+        // out is a missing end and a payload with no format. Still worth pinning: a definition
+        // arriving for any of these would change what the served halves are reading against.
         foreach (var name in (string[])["BLKNUM", "BLKSIZE", "BLKACK", "BLKEND", "CHECKSUM", "CHKSUM", "CKSUM"])
         {
             Assert.False(

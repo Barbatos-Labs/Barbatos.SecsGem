@@ -141,13 +141,32 @@ public sealed class SecsCatalogAnchoringTests
         var dataSets = Stream(13);
 
         // The distinction two chapters needed. BLKNUM is undefined everywhere it appears, so it is
-        // a vocabulary the source never wrote down and the blocked transfers stay out; DSDATA is
-        // undefined in one stream only, so it is a hole in a row and the payload is carried
-        // untouched. Same word in the old measure, different answer in this one.
+        // a vocabulary no ROW writes down - which turned out not to be the same as nowhere: stream
+        // 21's own ITEM family reads it, and an item reads the same wherever it is named, so the
+        // block request of stream 8 is served beside stream 21's blocked half. DSDATA is undefined
+        // in one stream only, so it is a hole in a row and the payload is carried untouched - and
+        // blocks of a payload with no format have no assembly, which keeps S13F9 out. Same word in
+        // the old measure, different answer in this one.
         Assert.Contains("BLKNUM", dataSets.Anchoring.SharedGaps);
         Assert.Contains("DSDATA", dataSets.Anchoring.OwnGaps);
 
         Assert.Contains("BLKNUM", Stream(8).Anchoring.SharedGaps);
+    }
+
+    [Fact]
+    public void Stream_8_names_eight_items_and_defines_three_of_them()
+    {
+        // Barbatos.SecsGem.ControlPrograms' README said "five defined and three not" from the day
+        // the package shipped, and had the count the wrong way round: it listed CPID, CPBODY and
+        // ACKC8 and never counted the two block names, which belonged to the rows it had left out.
+        // Serving S8F9 is what made them part of the package, and the sentence with them.
+        var anchoring = Stream(8).Anchoring;
+
+        Assert.Equal(
+            ["GRANT", "LENGTH", "SOFTREV"],
+            anchoring.OwnAnchors.Concat(anchoring.BorrowedAnchors).Order(StringComparer.Ordinal));
+        Assert.Equal(["ACKC8", "CPBODY", "CPID"], anchoring.OwnGaps.Order(StringComparer.Ordinal));
+        Assert.Equal(["BLKEND", "BLKNUM"], anchoring.SharedGaps.Order(StringComparer.Ordinal));
     }
 
     [Fact]

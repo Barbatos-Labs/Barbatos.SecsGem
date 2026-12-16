@@ -365,11 +365,15 @@ any other stream name it - make four buckets that partition exactly:
 | **named by this stream alone** | `OwnAnchors` - its own documented vocabulary | `OwnGaps` - no other stream, no definition. *Not* the same as nothing to read them against |
 | **shared with other streams** | `BorrowedAnchors` - firm ground, somebody else's | `SharedGaps` - the source's habit, not this stream's hole |
 
-**The gap split has already decided two questions.** `BLKNUM` is a shared gap - one of seven
-block-transfer items this reference defines nowhere - so the blocked transfers of streams 8 and 13
-are left alone, because that vocabulary was never written down. `DSDATA` is an own gap, a hole in
-one row of a stream whose siblings' payloads *are* defined, so a data set is carried untouched
-instead. The older measure called both "undefined"; this one says which kind.
+**The gap split has decided two questions, and the first of them twice.** `BLKNUM` is a shared
+gap - one of seven block-transfer items this reference defines nowhere - so the blocked transfers
+were left alone, because that vocabulary was never written down in a row. It was written down in a
+*definition*: stream 21's own `ITEM` family holds a whole block vocabulary that no row names, so its
+blocked half is served, and because an item name is the reference's and not a stream's, stream 8's
+blocked request is served on the same reading (see below). `DSDATA` is an own gap, a hole in one row
+of a stream whose siblings' payloads *are* defined, so a data set is carried untouched instead - and
+that is what keeps stream 13's blocked send out, since blocks of a payload with no format have no
+assembly. The older measure called both "undefined"; this one says which kind.
 
 **The anchor split is evidence and not a verdict**, the same caveat the other two carry. Six
 streams have no defined item of their own - 8, 15, 16, 17, 19 and 20 - and two of them are
@@ -570,7 +574,7 @@ for bodies that are actually built and parsed.
 
 ## What this repository does not serve, and which measure decides it
 
-Thirty-eight of the reference's **274 primaries** are declared by nothing in this repository, and 236
+Thirty-seven of the reference's **274 primaries** are declared by nothing in this repository, and 237
 are. After eleven chapters spent re-reading those refusals one group at a time, the list is written
 down in one place and asserted as a **partition**: every refused primary appears exactly once, under
 the one measure that decides it. A row with two reasons is filed under the one that would still
@@ -580,14 +584,14 @@ every one of those the weaker reason was doing the work.
 | the measure | rows | and what it says |
 | --- | --- | --- |
 | the field the row turns on | 6 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone, and one of those three, S2F19's `RSTC`, turned out to be a definition no row names. `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply, and its twin `RCPSTAT` is a `U1` with no table - a format and no vocabulary, for a state the host has to act on; and `XFRSTAT` is a status, and the nearest unused family gives verdicts. Two verdict rows were refused here for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are - a reason that would have refused S15F4, S15F27 and S15F29, all served, so the validate is served and the revision compare moved |
-| producer and reader | 8 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair. `SPACEAVAIL` and `SPACETOTAL` were here as a quantity in a unit nobody states, until the refusal's own words named the comparison that states it |
+| producer and reader | 7 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: the **end** of a blocked send - S8F7 carries no `BLKEND` and stream 8's inquire is anonymous, so a receiver never learns that the last block has arrived - and S13F9's `DSDATA`, a payload with no format whose blocks have no assembly; stream 21's blocked half and stream 8's blocked request are served, `BLKNUM` reading wherever it is named as stream 21's family reads it; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair. `SPACEAVAIL` and `SPACETOTAL` were here as a quantity in a unit nobody states, until the refusal's own words named the comparison that states it |
 | a name with no second instance | 2 | S7F21: its object, *Reference*, appears in two of 524 row names - this row and its own acknowledgement. And S14F23, which enables attribute change reporting: twenty-four rows name an attribute and **not one reports a change**, so it enables something nothing can send, and its reply is only an `OBJACK` |
 | a firmer row does the job | 16 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eight of stream 20's seventeen against the rows this repository serves - the namespace list, the attribute get and set, the delete, the namespace create, the unlock and the two event rows. **Six of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes; its download send cites stream 20's, the one other row that sets a version, and its upload cites stream 20's too, which binds the version it hands back. Its directory was the seventh until the bodies were diffed: S19F4 carries a defined `TIME` per recipe that no served row reports, so it is served. Where two rows do one job, the better-documented source wins - and where **neither** is better documented, which is twelve of the sixteen, the reason is that a served row already does the job, and the tie-break breaks nothing |
 | the addition is unobservable | 1 | S15F45's compare: every field reads, `CMPRESULT` standing where S15F44's served `VALACK` stands, and what it adds is a **second revision** of one recipe - which no served row creates or lists, and which S15F46 does not echo. S20F9 and S20F13 sat beside them and both are served, for one reason: neither reply echoes the version, and neither needs to, because the store binds it - the send must carry the version its grant named, and the upload hands a body back only for the version held. And S20F15, the rename that also moves, sat here because its atomicity hides behind `RMACK`'s one refusal code - which is the reply of S15F19 and S15F21 too, both served because the store renames or copies in one step; it moves in one step as well, so it is served |
 | the standard is contradicted | 4 | Stream 17's control-job four. The bodies are stream 16's with `PJ` rewritten to `CJ`, S17F1 builds a control job from a `PJID` where E94 builds one from its material, and the only two control-job items the dictionary defines are named by no row - so a codec for them would be this library inventing a wire and calling it E94 |
 | the addressing is missing | 1 | S17F7 alone. `DCID` is its whole body, undefined, named by stream 17 alone, and - unlike `RCPNS` and `CJID`, which both had a defined item in their slot - with no twin row anywhere to read a format off |
 
-**Five of the thirty-eight are gap-free**, and the figure is measured rather than asserted: S7F21,
+**Five of the thirty-seven are gap-free**, and the figure is measured rather than asserted: S7F21,
 S17F9, S17F13, S20F17 and S20F33. Four of those five are refused because a firmer row does their
 job and the fifth for a name, so no gap-free row anywhere here is refused on a field - and nothing
 anywhere is refused on a shape, there being no such measure left. S20F15 used to sit beside them,
@@ -773,9 +777,10 @@ every one named by no row:
 So [`Barbatos.SecsGem.ItemTransfer`](../Barbatos.SecsGem.ItemTransfer/README.md) serves S21F9 and
 S21F11 now. **Streams 8 and 13 have no such family** - the whole of stream 8's `CP*` vocabulary is
 an acknowledgement and two remote-command parameters, and stream 13's `DS*` is an identifier, a name
-and a period - so there a block number is a **shared gap**, a vocabulary the source never wrote down
-anywhere, and the rule for those is to leave the rows alone. S8F7 is firmer still and needs no
-family argument: it carries no `BLKEND` and stream 8's own inquire is **anonymous**, a bare
+and a period - and for nine chapters that kept their blocked rows out as a **shared gap**, a
+vocabulary the source never wrote down anywhere. The sentence is true and it is about a stream,
+where the gap is an item; the block request below is what reading it that way found. S8F7 is firmer
+and needs no family argument: it carries no `BLKEND` and stream 8's own inquire is **anonymous**, a bare
 `LENGTH`, so a receiver can never learn that the last block has arrived. The transfer status moved
 to the field the row turns on, because `XFRSTAT` is the one kind of undefined code with no family at
 all - a flag is a `BOOLEAN` fifteen times out of fifteen, an untabled `*ACK` reads zero off
@@ -868,9 +873,28 @@ which every grant in this repository already compares with the room a store has:
 measure that refused S15F39 for an unstated unit refused all four. In
 [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) `LENGTH` is a `PPBODY`'s byte
 count, so the space is bytes of recipe body, and a store that reports it reserves each grant's
-length so the comparison a host makes is one the machine keeps. Producer and reader holds eight.
+length so the comparison a host makes is one the machine keeps. Producer and reader held eight.
 **So when a refusal names the arithmetic a host would do, ask what the arithmetic compares the
 number with** - the other operand may already carry the answer.
+
+**Then the block rows' reason was read back, and it named a stream where the gap was an item.**
+"Streams 8 and 13 have no block family of their own" kept S8F7, S8F9 and S13F9 out for nine chapters
+after stream 21's family let its own blocked half in - and `BLKNUM` is not stream 21's. It is one
+entry the reference leaves undefined and three streams name, so the `U4` S21F11 reads it as -
+`ITEMINDEX`'s - is the reading wherever it is named: **one item does not mean two things in one
+repository**, which is why `GRANT` is asserted to agree across three packages. `BLKEND`, named by
+streams 8 and 21, was never stream 21's either, and reads as a `BOOLEAN` off the reference's fifteen
+flags. So S8F9 is served in
+[`Barbatos.SecsGem.ControlPrograms`](../Barbatos.SecsGem.ControlPrograms/README.md): the host asks
+for a block of a named program, and the reply carries the block and whether it was the last. That
+left one question S21F11 never had, because there a receiver appends and here a host **names** a
+block: where counting starts. The reference does not say, and the answer is the base whose mismatch
+is loud. Counting from one, a host that counts from nought asks for block nought and is told there
+is none; a machine counting from nought would hand a host that counts from one its second block
+first and lose the first without a word. The other two stayed, now refused for what they are: S8F7
+because nothing in it tells a receiver the last block has arrived, and S13F9 because blocks of a
+`DSDATA` have no assembly. Producer and reader holds seven. **So when a refusal says a stream lacks
+something, ask whether the thing is the stream's at all** - an item name is the reference's.
 
 The ten streams that hold them are 6, 7, 8, 13, 14, 15, 17, 19, 20 and 21; the other ten are
 served whole. `SecsCatalogRefusalPartitionTests` holds the table and the arithmetic, and each

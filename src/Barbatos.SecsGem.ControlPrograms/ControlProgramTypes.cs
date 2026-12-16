@@ -143,3 +143,77 @@ public sealed class ControlProgram
             ? $"the boot program, {Body.Length} byte(s)"
             : $"{Id}, {Body.Length} byte(s)";
 }
+
+/// <summary>
+/// One block of a named control program - what S8F10 carries in answer to S8F9.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>Every field of the row reads, and two of them are read where another stream already
+/// reads them.</strong> <c>CPID</c> and <c>CPBODY</c> sit where <c>PPID</c> and <c>PPBODY</c> sit,
+/// as they do in every other row of this package. <c>BLKNUM</c> and <c>BLKEND</c> are undefined
+/// everywhere, and <c>Barbatos.SecsGem.ItemTransfer</c> serves S21F11 with both: the number as a
+/// <c>U4</c>, off stream 21's own <c>ITEMINDEX</c>, and the end as a <c>BOOLEAN</c>, off the
+/// reference's fifteen flags. An item name is the reference's and not a stream's - <c>BLKNUM</c> is
+/// one item named by streams 8, 13 and 21 - so stream 8 writes them the same way, and one item
+/// does not mean two things in one repository.
+/// </para>
+/// <para>
+/// <strong>The block size is the machine's own and never travels.</strong> S8F9 names a program
+/// and a number and nothing else, and the reply carries the bytes, so a host assembles by
+/// appending and never needs to know where one block ends; <see cref="IsLast"/> says when to stop,
+/// which is exactly what S8F7 lacks.
+/// </para>
+/// <para>
+/// <strong>What the reference never says is where counting starts</strong>, and S21F11 never needed
+/// to: a receiver that appends needs only the order, so there the first block sets the base. Here
+/// the host names a block and the machine must find it, so the shipped stores count from
+/// <see cref="FirstNumber"/>, and one is chosen for the one property that separates the two
+/// candidates: it is the base whose mismatch is loud. A host that counts from nought asks for block
+/// nought and is told there is none. Were it the other way round, a host counting from one would
+/// never ask for block nought, and would assemble a program without its first block and no message
+/// to say so.
+/// </para>
+/// </remarks>
+public sealed class ControlProgramBlock
+{
+    /// <summary>The number the shipped stores give a program's first block.</summary>
+    /// <remarks>
+    /// One, for the reason the class remarks give - and the same base the one sequence number this
+    /// library already writes for a host to read has: a trace's first sample goes out as
+    /// <c>SMPLN</c> 1. A store of an application's own may count differently; the host passes
+    /// whatever number it is asked to.
+    /// </remarks>
+    public const uint FirstNumber = 1;
+
+    /// <summary>The largest block the shipped stores cut, in bytes: 64 KiB.</summary>
+    /// <remarks>
+    /// A block is what a store allocates per S8F9, and the reason a host asks in blocks at all is a
+    /// program too large to want in one array - so the size is capped at the largest power of two
+    /// that stays off the large object heap, which begins at 85,000 bytes.
+    /// </remarks>
+    public const int MaximumSize = 64 * 1024;
+
+    /// <summary>Gets which program the block belongs to - <c>CPID</c>.</summary>
+    public required string ControlProgramId { get; init; }
+
+    /// <summary>Gets which block it is - <c>BLKNUM</c>.</summary>
+    /// <remarks>A <c>U4</c> on the wire, as S21F11's is.</remarks>
+    public required uint Number { get; init; }
+
+    /// <summary>Gets whether it is the program's last block - <c>BLKEND</c>.</summary>
+    /// <remarks>A <c>BOOLEAN</c> on the wire, as S21F11's is: the reference's own word for a flag.</remarks>
+    public required bool IsLast { get; init; }
+
+    /// <summary>Gets the block's bytes - <c>CPBODY</c>.</summary>
+    /// <remarks>
+    /// A slice of the program and not an encoded item, as every <c>CPBODY</c> in this package is.
+    /// Empty only for the one block of an empty program, which is also its last.
+    /// </remarks>
+    public required ReadOnlyMemory<byte> Body { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The program, the number, the size and whether it is the last.</returns>
+    public override string ToString()
+        => $"block {Number} of {ControlProgramId}, {Body.Length} byte(s){(IsLast ? ", the last" : string.Empty)}";
+}

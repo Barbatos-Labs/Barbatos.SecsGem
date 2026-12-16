@@ -22,7 +22,7 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// </para>
 /// <para>
 /// So this class takes no <see cref="HsmsConnection"/>: it has no primary to send, no timer, no
-/// state and nothing to dispose. It decodes six primaries, hands each to an
+/// state and nothing to dispose. It decodes seven primaries, hands each to an
 /// <see cref="IControlProgramStore"/> and sends back what the store decided.
 /// </para>
 /// <para>
@@ -31,8 +31,8 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// <see cref="ControlProgramGrant.DuplicateOrInvalid"/> - the table's own word for "or not one this
 /// end recognises", and the only final refusal it has that is not about space. S8F4 and S8F14 carry
 /// an <c>ACKC8</c>, whose single refusal carries no reason because the item has no table to put one
-/// in. S8F6, S8F12 and S8F16 carry no code at all, so an unreadable request is answered with an
-/// empty body: the reply cannot name a program whose identifier this end failed to read.
+/// in. S8F6, S8F10, S8F12 and S8F16 carry no code at all, so an unreadable request is answered with
+/// an empty body: the reply cannot name a program whose identifier this end failed to read.
 /// </para>
 /// </remarks>
 public sealed class ControlProgramEquipment
@@ -51,17 +51,27 @@ public sealed class ControlProgramEquipment
         _logger = logger ?? NullLogger<ControlProgramEquipment>.Instance;
     }
 
-    /// <summary>Every primary this end answers: the six this package implements.</summary>
+    /// <summary>Every primary this end answers: the seven this package implements.</summary>
     /// <remarks>
-    /// Stream 8 has eight pairs and this is six of them. S8F7/F8 and S8F9/F10 - the blocked send
-    /// and the blocked request - stay out, because their <c>BLKNUM</c> and <c>BLKEND</c> have no
-    /// dictionary entries and neither does any other block-transfer item in the reference.
+    /// <para>
+    /// Stream 8 has eight pairs and this is seven of them. S8F9/F10, the blocked request, is in:
+    /// its <c>BLKNUM</c> and <c>BLKEND</c> have no dictionary entries, and neither had stream 21's -
+    /// the same two items - when <c>Barbatos.SecsGem.ItemTransfer</c> read them as a <c>U4</c> and
+    /// a <c>BOOLEAN</c> and served S21F11. An item name is the reference's and not a stream's, so
+    /// that reading is this row's too.
+    /// </para>
+    /// <para>
+    /// S8F7/F8, the blocked send, stays out, and not for its block number: it carries no
+    /// <c>BLKEND</c>, and stream 8's inquire is anonymous, so this end could take blocks of a
+    /// program and never learn that the last one had arrived.
+    /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
     [
         (8, 1),    // Boot/Control Program Load Inquire
         (8, 3),    // Boot/Control Program Send
         (8, 5),    // Control Program Request
+        (8, 9),    // Control Program Request Block
         (8, 11),   // Control Program Directory Request
         (8, 13),   // Control Program Transfer Abort
         (8, 15),   // Control Program Status Request
@@ -112,6 +122,7 @@ public sealed class ControlProgramEquipment
             1 => await OnInquireAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             3 => await OnSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             5 => await OnRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            9 => await OnBlockRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             11 => await OnDirectoryAsync(cancellationToken).ConfigureAwait(false),
             13 => await OnAbortAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             15 => await OnRevisionAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
@@ -181,6 +192,38 @@ public sealed class ControlProgramEquipment
             6,
             "ControlProgramData",
             ControlProgramCodec.ProgramBody(controlProgramId, body ?? default));
+    }
+
+    private async ValueTask<SecsMessage> OnBlockRequestAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!ControlProgramCodec.TryReadBlockRequest(message.Item, out var controlProgramId, out var blockNumber))
+        {
+            return Nothing(10, "ControlProgramBlockData", "S8F9");
+        }
+
+        var block = await _store.LoadBlockAsync(controlProgramId, blockNumber, cancellationToken).ConfigureAwait(false);
+
+        if (block is null)
+        {
+            // No program, or no such block of one - a number below the first or past the last.
+            // S8F10 has no code to say which, so it says neither, in the shape every reply here
+            // with no acknowledgement item says no with. Not a warning: a host finding out where
+            // counting starts asks exactly this.
+            _logger.LogInformation(
+                "S8F9 asked for block {Block} of control program '{Id}', which this machine does not have; answering a zero-length list.",
+                blockNumber,
+                controlProgramId);
+
+            return Reply(10, "ControlProgramBlockData", SecsItem.L());
+        }
+
+        // The block's own identifier and number, not the request's: a store that answered a
+        // different block from the one it was asked for is then caught by the host's echo check,
+        // which is the only correlation this row has.
+        return Reply(
+            10,
+            "ControlProgramBlockData",
+            ControlProgramCodec.BlockBody(block.ControlProgramId, block.Number, block.IsLast, block.Body));
     }
 
     private async ValueTask<SecsMessage> OnDirectoryAsync(CancellationToken cancellationToken)

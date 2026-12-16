@@ -371,23 +371,32 @@ public class SecsCatalogRefusalPartitionTests
 
         // ---------------------------------------------------------- producer and reader
         //
-        // The blocked transfers of streams 8 and 13, and the reason is not the one this measure
-        // used to give. "The receiver has to order what arrives, which is the one thing an opaque
-        // field cannot be" is true and was never the question: nothing had to be carried opaquely
-        // if the format could be read. Stream 21's could - its own family defines SEVEN ITEM*
-        // items that describe a blocked transfer and that no row names - so those two pairs are
-        // served now.
+        // The blocked transfers of streams 8 and 13, and the reason has moved twice. "The receiver
+        // has to order what arrives, which is the one thing an opaque field cannot be" was true and
+        // never the question: nothing had to be carried opaquely if the format could be read, and
+        // stream 21's own family defines SEVEN ITEM* items no row names, so its blocked half went
+        // in. Then "these two streams have no such family" kept 8 and 13 out - and that was a claim
+        // about a STREAM, where BLKNUM is an ITEM, named by streams 8, 13 and 21 alike and read at
+        // S21F11 as ITEMINDEX's U4. BLKEND was never read off stream 21's family at all: it is a
+        // flag, and reads as a BOOLEAN off the reference's fifteen. An item name is the
+        // reference's, so the block number reads everywhere it is named, and S8F9 - the host
+        // asking for a block of a named program, with BLKEND in the reply - is served.
         //
-        // These two streams have no such family. The whole of stream 8's CP* vocabulary is CPNAME
-        // and CPVAL, two remote-command parameters, and stream 13's DS* is an identifier, a name
-        // and a period. So a block number here is a SHARED gap - a vocabulary the source never
-        // wrote down anywhere - and the working agreement's rule for those is to leave the rows
-        // alone. S8F7 is the firmest of the three on top of that: it carries no BLKEND and stream
-        // 8's own inquire is anonymous, so a receiver can never learn that the last block has
-        // arrived.
+        // What is left is per row, and neither of the two is about the block number any more.
+        // S8F7 is the blocked SEND: the number reads, and the receiver orders by it - but it must
+        // also learn which block is the last, and only the producer knows. The row carries no
+        // BLKEND and stream 8's inquire is a bare LENGTH, naming no program, so nothing ever tells
+        // the machine a named program has finished arriving. Filed on BLKNUM still, because that
+        // is the sequence whose end the reader cannot see.
         new(8, 7, Reason.ProducerAndReader, "BLKNUM"),
-        new(8, 9, Reason.ProducerAndReader, "BLKNUM"),
-        new(13, 9, Reason.ProducerAndReader, "BLKNUM"),
+
+        // S13F9 has an end - S13F13 closes the data set it opened - and its number reads. What the
+        // receiver cannot do is ASSEMBLE: DSDATA has no format, so a data set travels as the
+        // encoded item that arrived, and two blocks of one could be a list of two items, one item
+        // whose values were split, or the bytes of one encoding cut in two. ITEMPART's B settled
+        // that for stream 21, and stream 13's DS* family - an identifier, a name and a period -
+        // settles nothing. The undefined field the receiver must understand is the payload.
+        new(13, 9, Reason.ProducerAndReader, "DSDATA"),
         new(15, 11, Reason.ProducerAndReader, "CHECKSUM"),
         new(21, 19, Reason.ProducerAndReader, "CHKSUM"),
 
@@ -626,15 +635,15 @@ public class SecsCatalogRefusalPartitionTests
         .ToArray();
 
     [Fact]
-    public void Thirty_eight_of_the_references_primaries_are_not_served_and_each_is_here_once()
+    public void Thirty_seven_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
         // The arithmetic first, measured off the catalogue rather than carried forward: the
-        // reference has 274 primaries and this repository declares 236 of them.
+        // reference has 274 primaries and this repository declares 237 of them.
         var primaries = SecsCatalog.Messages.Count(message => message.IsPrimary);
 
         Assert.Equal(274, primaries);
-        Assert.Equal(38, Refused.Length);
-        Assert.Equal(236, primaries - Refused.Length);
+        Assert.Equal(37, Refused.Length);
+        Assert.Equal(237, primaries - Refused.Length);
 
         // Exactly once each, which is what makes this a partition rather than a list of notes.
         Assert.Equal(
@@ -656,7 +665,7 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void The_thirty_eight_fall_in_ten_streams_and_one_of_them_is_refused_whole()
+    public void The_thirty_seven_fall_in_ten_streams_and_one_of_them_is_refused_whole()
     {
         // Per stream, pinned. The one stream nothing here serves at all is 17. Stream 19, one of
         // the two the reference calls Recipe Management beside stream 15, was the second until its
@@ -670,7 +679,7 @@ public class SecsCatalogRefusalPartitionTests
         {
             (6, [21]),
             (7, [21]),
-            (8, [7, 9]),
+            (8, [7]),
             (13, [9]),
             (14, [23]),
             (15, [11, 33, 45, 47]),
@@ -686,7 +695,7 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the other ten streams of the twenty are served whole, which is the figure worth
-        // keeping beside the thirty-eight: the refusals are in ten streams, not spread thin. Stream 2
+        // keeping beside the thirty-seven: the refusals are in ten streams, not spread thin. Stream 2
         // became the tenth when its reset went in, the last of its thirty-two primaries.
         Assert.Equal(20, SecsCatalog.Streams.Count);
         Assert.Equal(10, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
@@ -726,12 +735,12 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_three()
+    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_two()
     {
         // Measured, not labelled. This test used to be called "twenty-five of them carry no field
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
-        // Five of the thirty-eight are gap-free and here they are.
+        // Five of the thirty-seven are gap-free and here they are.
         var gapFree = GapFree();
 
         Assert.Equal<string[]>(["S7F21", "S17F9", "S17F13", "S20F17", "S20F33"], gapFree);
@@ -747,7 +756,7 @@ public class SecsCatalogRefusalPartitionTests
         foreach (var (reason, count) in new (Reason Reason, int Count)[]
         {
             (Reason.FieldTheRowTurnsOn, 6),
-            (Reason.ProducerAndReader, 8),
+            (Reason.ProducerAndReader, 7),
             (Reason.NameAlone, 2),
             (Reason.FirmerRow, 16),
             (Reason.UnobservableAddition, 1),
@@ -1081,17 +1090,18 @@ public class SecsCatalogRefusalPartitionTests
     public void Producer_and_reader_asks_who_must_READ_the_field_and_the_library_is_not_always_one_of_them()
     {
         // The fifth measure to be read row by row, and the first that survived it - but not
-        // intact. It held sixteen rows, the largest count in the table, and holds eight. What it
+        // intact. It held sixteen rows, the largest count in the table, and holds seven. What it
         // says is that an undefined field may be carried opaquely only when the end that must read
         // it is the end that produced it; what it had been read as saying is that any field
         // crossing from one end to the other refuses its row. Those come apart wherever
         // NOTHING HAS TO READ THE FIELD AT ALL.
         //
-        // The eight that stay are three kinds and every one of them is a value some code must act
-        // on, not merely carry. Three are the blocked transfers of streams 8 and 13 - every
-        // block-transfer name is undefined, which was never the question, and what those two
-        // streams lack is a FAMILY to read a format off. Stream 21 has one and its blocked half is
-        // served; the test below measures all three.
+        // The seven that stay are three kinds and every one of them is a value some code must act
+        // on, not merely carry. Two are the blocked transfers of streams 8 and 13 - every
+        // block-transfer name is undefined, which was never the question, and the block number
+        // reads wherever it is named, which is why stream 8's blocked REQUEST is served. What the
+        // two that stay lack is an end the receiver can see and a payload it can assemble; the
+        // test below measures all three block rows of the two streams.
         foreach (var name in new[] { "BLKNUM", "BLKEND", "BLKSIZE", "BLKACK", "XFRSTAT", "XFRACK" })
         {
             Assert.False(SecsCatalog.TryGetDataItem(name, out _), name);
@@ -1191,12 +1201,13 @@ public class SecsCatalogRefusalPartitionTests
 
         Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 20, Function: 21 or 25 });
 
-        // Measured rather than asserted, and the figure has moved twice since: stream 21's blocked
-        // half went out of this measure when its own family turned out to define one, and the
-        // transfer status went to the field the row turns on. The firmer-row figure beside it
-        // moved once more, when its tie-break was asked whether it could break anything, and again
-        // when its bodies were diffed against their citations.
-        Assert.Equal(8, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
+        // Measured rather than asserted, and the figure has moved three times since: stream 21's
+        // blocked half went out of this measure when its own family turned out to define one, the
+        // transfer status went to the field the row turns on, and stream 8's blocked request left
+        // when the block number was read as the item it is rather than as a stream's. The
+        // firmer-row figure beside it moved once more, when its tie-break was asked whether it
+        // could break anything, and again when its bodies were diffed against their citations.
+        Assert.Equal(7, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
         Assert.Equal(16, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
     }
 
@@ -1483,7 +1494,7 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void Only_stream_21_has_a_family_to_read_a_block_off_and_that_is_why_only_its_blocked_half_is_served()
+    public void A_block_name_is_the_references_and_not_a_streams_so_stream_21s_family_reads_it_wherever_it_is_named()
     {
         // The eighth measure read row by row, and the reason it had carried since the beginning
         // was "the receiver has to order what arrives, which is the one thing an opaque field
@@ -1524,41 +1535,58 @@ public class SecsCatalogRefusalPartitionTests
             Assert.DoesNotContain(Refused, refusal => refusal.Stream == 21 && refusal.Function == function);
         }
 
-        // And the two streams whose blocked halves stay out have NO such family. Stream 8's whole
-        // CP* vocabulary is an acknowledgement and two remote-command parameters, and stream 13's
-        // DS* is an identifier, a name and a period: there a block number is a shared gap, a
-        // vocabulary the source never wrote down anywhere, and the rule for those is to leave the
-        // rows alone.
-        Assert.Equal<string[]>(
+        // And then the reason the other two streams stayed out turned out to be about the wrong
+        // thing. "Streams 8 and 13 have no such family" is true - stream 8's CP* vocabulary is an
+        // acknowledgement and two remote-command parameters, stream 13's DS* an identifier, a name
+        // and a period - and it is a claim about a STREAM. BLKNUM is an ITEM, one entry the
+        // reference leaves undefined and three streams name; once S21F11 read its format, the
+        // format was read for every row that names it. One item does not mean two things in one
+        // repository: GRANT is asserted to agree across three packages for exactly that reason.
+        Assert.Equal(
             ["CPACK", "CPNAME", "CPVAL"],
-            [.. SecsCatalog.DataItems.Where(item => item.Name.StartsWith("CP", StringComparison.Ordinal))
+            SecsCatalog.DataItems.Where(item => item.Name.StartsWith("CP", StringComparison.Ordinal))
                 .Select(item => item.Name)
-                .Order(StringComparer.Ordinal)]);
+                .Order(StringComparer.Ordinal));
 
-        Assert.Equal<string[]>(
+        Assert.Equal(
             ["DSID", "DSNAME", "DSPER"],
-            [.. SecsCatalog.DataItems.Where(item => item.Name.StartsWith("DS", StringComparison.Ordinal))
+            SecsCatalog.DataItems.Where(item => item.Name.StartsWith("DS", StringComparison.Ordinal))
                 .Select(item => item.Name)
-                .Order(StringComparer.Ordinal)]);
+                .Order(StringComparer.Ordinal));
 
-        foreach (var (stream, function) in new (byte Stream, byte Function)[] { (8, 7), (8, 9), (13, 9) })
-        {
-            Assert.Contains(
-                Refused,
-                refusal => refusal.Stream == stream
-                    && refusal.Function == function
-                    && refusal.Reason == Reason.ProducerAndReader);
-        }
+        Assert.Equal<byte[]>([8, 13, 21], [.. StreamsNaming("BLKNUM").Order()]);
 
-        // S8F7 is the firmest of the three on top of that, and it needs no family argument at all:
-        // it carries no BLKEND, and stream 8's own inquire is ANONYMOUS - S8F1 is a bare LENGTH -
-        // so a receiver can never learn that the last block has arrived. Stream 13's inquire names
-        // its data set and declares a length, and stream 21's declares both.
+        // BLKEND never came from stream 21's family at all: it is a FLAG, and the reference's own
+        // word for a flag is a BOOLEAN fifteen times out of fifteen - which no stream owns. So
+        // "no family in this stream" could not have refused it even when the claim stood.
+        Assert.Equal<byte[]>([8, 21], [.. StreamsNaming("BLKEND").Order()]);
+
+        // So S8F9 is served: a host asks for a block of a NAMED program, and the reply carries the
+        // end - every field reads, CPID and CPBODY off PPID's and PPBODY's slots as in the rest of
+        // the stream.
+        Assert.Equal<string[]>(["CPID", "BLKNUM"], [.. Items("S8F9")]);
+        Assert.Equal<string[]>(["CPID", "BLKNUM", "BLKEND", "CPBODY"], [.. Items("S8F10")]);
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 8, Function: 9 });
+
+        // S8F7 stays, and needs no family argument: it carries no BLKEND and stream 8's own inquire
+        // is ANONYMOUS - S8F1 is a bare LENGTH - so a receiver can never learn that the last block
+        // of a named program has arrived. Stream 13's inquire names its data set and declares a
+        // length, and stream 21's declares both.
         Assert.Equal<string[]>(["CPID", "BLKNUM", "CPBODY"], [.. Items("S8F7")]);
         Assert.DoesNotContain("BLKEND", Items("S8F7"));
         Assert.Equal<string[]>(["LENGTH"], [.. Items("S8F1")]);
         Assert.Equal<string[]>(["DSID", "LENGTH"], [.. Items("S13F1")]);
         Assert.Equal<string[]>(["ITEMID", "DATAID", "LENGTH"], [.. Items("S21F5")]);
+        Assert.Contains(Refused, refusal => refusal is { Stream: 8, Function: 7, Reason: Reason.ProducerAndReader, Decides: "BLKNUM" });
+
+        // S13F9 stays for its PAYLOAD. It has an end - S13F13 closes the data set S13F1 opened -
+        // and its number reads; what it lacks is an assembly. DSDATA has no definition, so a data
+        // set travels as the item that arrived, and the blocks of one could be several items or the
+        // pieces of one: the decision ITEMPART's B made for stream 21 and nothing makes here.
+        Assert.Equal<string[]>(["DSID", "DATAID", "BLKNUM", "DSDATA"], [.. Items("S13F9")]);
+        Assert.Equal<string[]>(["DSID"], [.. Items("S13F13")]);
+        Assert.False(SecsCatalog.TryGetDataItem("DSDATA", out _));
+        Assert.Contains(Refused, refusal => refusal is { Stream: 13, Function: 9, Reason: Reason.ProducerAndReader, Decides: "DSDATA" });
 
         // The transfer status moved to the field the row turns on, because XFRSTAT is the one kind
         // of undefined code with no family: a flag is a BOOLEAN fifteen times out of fifteen, an
@@ -1567,7 +1595,7 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Equal<string[]>(["XFRSTAT", "BLKNUM", "LENGTH"], [.. Items("S21F14")]);
         Assert.Contains(Refused, refusal => refusal is { Stream: 21, Function: 13, Reason: Reason.FieldTheRowTurnsOn });
 
-        Assert.Equal(8, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
+        Assert.Equal(7, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
         Assert.Equal(6, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
     }
 

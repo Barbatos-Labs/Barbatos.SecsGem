@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 93. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 94. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,27 +10,27 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3489 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3510 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 236 declared, 38 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 237 declared, 37 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
 | the field the row turns on | 6 |
-| producer and reader | 8 |
+| producer and reader | 7 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 16 |
 | the addition is unobservable | 1 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 38; the other ten are served whole - stream 2 joined them in chapter 87. One
+Ten streams hold those 37; the other ten are served whole - stream 2 joined them in chapter 87. One
 stream is refused whole, 17 - stream 20 stopped being the third when its versioned download was
 served, and stream 19 stopped being the second in chapter 92, when its timed directory was. Seven of
 stream 20's seventeen are served, one of stream 19's ten, and twenty-three of stream 15's
@@ -188,15 +188,55 @@ the copy and a move into another namespace are checked, a rename and the applica
 not. The file store does not write the capacity down (configuration) and does not keep the
 reservations (grants are transactions in flight), so a restart gives back reserved space.
 
-The other eight stay, and the partition's comments say why: three block numbers in streams with no
-block family, four checksums the machine would have to recompute under four spellings defined
+The other eight stayed, and the partition's comments say why: three block numbers in streams with no
+block family - a reason chapter 94 found was about a stream rather than an item, see below - four checksums the machine would have to recompute under four spellings defined
 nowhere, and S15F48's unnamed column. Two stale figures turned up on the way and are fixed: the
 Recipes README's count of served rows carrying an undefined name read twenty-one where the catalogue
 gives twenty-six, and its census of the replies read fifteen, three and nine of twenty-seven where
 it is sixteen, four and ten of thirty-one. And `SecsCatalogStream15Tests` listed fourteen
 implemented pairs, a figure nine chapters stale.
 
-### 9. What the next chapter would be
+### 9. Stream 8's blocked request, by question 2 - done in chapter 94
+
+The lead held: "streams 8 and 13 have no block family of their own" is true and is a sentence about
+a **stream**, where the gap is an **item**. `BLKNUM` is one entry the reference leaves undefined and
+streams 8, 13 and 21 name, so the `U4` S21F11 reads it as is the reading wherever it is named - the
+rule `GRANT` is asserted on across three packages - and `BLKEND`, named by streams 8 and 21, reads
+as a `BOOLEAN` off the fifteen flags. So **S8F9 is served** at both ends and in both stores: the
+host names a block of a named program, S8F10 carries the block, its number and whether it was the
+last, and an empty program is one empty block, the last.
+
+The decision the row forced was **where counting starts**, which S21F11 never needed because a
+receiver there appends. The shipped stores count from **one** (`ControlProgramBlock.FirstNumber`),
+the base whose mismatch is loud: a host counting from nought asks for block nought and is told there
+is none, where a machine counting from nought would hand a host counting from one its second block
+first and lose the first silently. GEM's `SMPLN` already starts at one. The block size is the
+machine's (`BlockSize`, 64 KiB by default and at most, off the large object heap) and never
+travels; the file store keeps each program's length in its index and reads only the block asked for
+off the disk, through a positioned read added to the shared record directory.
+
+S8F7 and S13F9 stayed and are refiled on what is really theirs: S8F7 on its missing end (no
+`BLKEND`, and the inquire before it names nothing), S13F9 on `DSDATA` - blocks of a payload with no
+format have no assembly, and its end is not what is missing, S13F13 closing the data set. Writing
+the row found the ControlPrograms README counting stream 8's items the wrong way round since the
+package shipped - "five defined and three not", where the catalogue gives three and five - because
+it had counted the rows it served and called them the stream; a test pins the count now. And two
+ItemTransfer remarks still said the blocked half was out, ten chapters after it went in.
+
+**The controls found a defect older than the chapter.** A control removing S8F9's empty-identifier
+guard was missed, and asking what the guard was for found that text is read with its padding
+trimmed: a `CPID` of spaces trimmed to the empty identifier, the boot program's slot, and **S8F5
+handed the boot program to any host that sent one** - while the README called it write-only over
+the wire and a test pinned that for a zero-length `CPID` only. `TryReadId` now refuses a name that
+trims to nothing, for S8F5, S8F9, S8F13, S8F15 and the directory alike, and the duplicate guards
+behind it came out. Two more controls were the arithmetic's: `blockNumber - FirstNumber` in `uint`
+wrapped block nought round to a number past any end, so the base guard was decorative until the
+index was a `long` - a control on the `uint` form is kept as the demonstration and is the run's one
+expected miss. And three controls **hung**: the project carried `Timeout` on the two newest files
+only, and every hang was in an older file whose every-primary sweep calls the new method. Every
+test in that project carries the attribute now, and `CLAUDE.md` records it as the sixth instance.
+
+### 10. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -209,19 +249,19 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The next chapter reads producer and reader's block rows with question 2**, now that question 3
-and 4 have been asked of the whole measure. The lead, with the names checked against the catalogue
-and the argument not yet made: **S8F9/F10 carry `CPID`, `BLKNUM`, `BLKEND` and `CPBODY`, and every
-one of those four is already read somewhere this repository serves** - `CPID` off `PPID`'s slot and
-`CPBODY` off `PPBODY`'s in stream 8 itself, and `BLKNUM` and `BLKEND` at **S21F11**, served, as
-`ITEMINDEX`'s `U4` and as a flag's `BOOLEAN`. The refusal says streams 8 and 13 have **no block
-family of their own**; but an item name is the reference's, not a stream's, and `BLKNUM` is one
-item named by three streams. So the question is whether "no family in this stream" still refuses a
-name this repository already reads in another. S8F9 is the host asking for one block of a named
-program, and the machine knows its own program's size - so the S8F7 argument (an anonymous inquire,
-no `BLKEND`, a receiver that cannot learn the last block arrived) does not obviously reach it.
-S8F7 and S13F9 carry no `BLKEND`, and that half of the argument is worth checking against S13F1's
-declared length before anyone reopens them.
+**The lead for the next chapter is S8F7, by question 4 and the binding question from chapter 90.**
+It is refused because nothing tells a receiver the last block has arrived - no `BLKEND`, and the
+inquire is anonymous. But S8F3 is anonymous too and is served, and what makes it checkable is that
+**the store binds the grant**: S8F1 declares a `LENGTH`, and the store compares it with the bytes
+that arrive. The inquire's own row name is "Boot/*Control* Program Load Inquire", so the reference
+did not mean it for the boot program alone. If the one outstanding grant binds to the next transfer
+- an S8F3, or a run of S8F7s naming one `CPID` - then the end is the block that brings the total to
+the granted length, and a block past it is refused with `ACKC8`'s one refusal. The arguments
+against, to be weighed rather than assumed: the grant would then name nothing while the blocks name
+a program, so two blocked sends interleaved, or an S8F3 after a granted S8F7 run, have to mean
+something; and S8F7 would be the only row here that creates a named control program over the wire,
+which changes the "write-only boot program" and "`AddAsync` is the only door" statements in two
+READMEs. S13F9 is not in the same position: it has an end already, and its gap is the payload.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -241,15 +281,16 @@ first thing a sceptical reader asks about:
   `*ACK` reads zero off forty-one siblings, a count is a U-type seventy-nine times over. Nothing
   covers a state. A blocked transfer therefore reports its progress to nobody.
 - **S8F7** - the blocked control-program send. No `BLKEND`, and stream 8's inquire is anonymous
-  (`S8F1` is a bare `LENGTH`), so a receiver can never learn the last block arrived. This one needs
-  no family argument and is the firmest refusal of the six block rows.
+  (`S8F1` is a bare `LENGTH`), so a receiver can never learn the last block arrived. It needed no
+  family argument and outlived the one that did, which took S8F9 with it in chapter 94 - and it is
+  the next chapter's lead above, because a bound grant might be the end it lacks.
 - **S15F45** - the revision compare. Every field reads since the validate went in - `CMPRESULT`
   stands where `VALACK` stands - and what it adds is a **second revision** of one recipe: no served
   row creates one, S15F4 lists one version per recipe, and S20F11 replaces the version it carries.
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 10. Smaller, genuinely open
+### 11. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
@@ -267,6 +308,13 @@ first thing a sceptical reader asks about:
   recipe, so S20F13 fetches the current one by another key. An application store that keeps older
   revisions may answer it for them, and nothing served tells a host which labels exist - that is
   S15F47's job, still refused.
+
+- **A padded identifier elsewhere.** Stream 8's defect was a text identifier read trimmed, with the
+  empty one meaning a slot. No other package gives the empty identifier a slot, as far as a search
+  for one finds; where an empty text field means "every" or "none", a field of spaces now reads the
+  same after trimming, which is probably what a host padding fixed-width fields means - but nobody
+  has checked package by package, and a sweep that asks each codec what its empty identifier means
+  would settle it.
 
 - **S20F26 discloses the lock token**, by the row's design and on purpose: it is how a host that
   lost one releases the lock without an operator. A store can keep it back (`Token` null, a

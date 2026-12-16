@@ -3368,7 +3368,7 @@ both samples print OK in one process and over TCP.
 
 ## 93. Stream 15's namespace space, because a quantity takes the unit of what it is compared with
 
-feat(recipes) - its hash is added by the next chapter
+`8059233` - feat(recipes)
 
 The second-largest measure in the partition, producer and reader, was asked the two newest
 questions as a whole - does the reference write the vocabulary down somewhere else, and would the
@@ -3453,3 +3453,111 @@ skipped as root; the solution builds with no warnings; the package smoke test pa
 after the consumer's new local was renamed off one it already had; both samples print OK in one
 process and over TCP, the host reporting 65501 of 65536 bytes free in one process and 16777181 of
 16777216 against the equipment sample.
+
+## 94. Stream 8's blocked request, because a block number is an item and not a stream's
+
+feat(controlprograms) - its hash is added by the next chapter
+
+The producer-and-reader measure's block rows were read with question two - what stands in the
+gap's slot - and the answer was in another stream. "Streams 8 and 13 have no block family of their
+own" kept S8F7, S8F9 and S13F9 out for nine chapters after stream 21's ITEM family let its own
+blocked half in. True, and a sentence about a stream where the gap is an item: BLKNUM is one entry
+the reference leaves undefined and streams 8, 13 and 21 name, so the U4 that S21F11 reads it as -
+ITEMINDEX's - is the reading wherever it is named. One item does not mean two things in one
+repository, which is why GRANT is asserted to agree across three packages. BLKEND, named by streams
+8 and 21, was never stream 21's either, and reads as a BOOLEAN off the reference's fifteen flags.
+CPID and CPBODY read off PPID's and PPBODY's slots as in every other row of the package. So every
+field of S8F9/F10 reads.
+
+So S8F9/F10 is served at both ends and in both stores. ControlProgramHost.RequestBlockAsync sends
+L[2] { A CPID, U4 BLKNUM } and reads S8F10's L[4] { A CPID, U4 BLKNUM, BOOLEAN BLKEND, B CPBODY } as
+a ControlProgramBlock: a zero-length reply is null, a flag that is not a BOOLEAN is a SecsException,
+and an echo naming another program or block is logged and returned as it arrived - the S8F6 rule,
+so the caller assembling a program decides. IControlProgramStore gains LoadBlockAsync, defaulted to
+"no such block", which is true of a store that cuts none, so a store written before it still
+compiles and still answers S8F5. The equipment declares seven routes and answers with the block's
+own identifier and number, so a store that hands back the wrong block is caught by the host's echo.
+
+The decision the row forced is where counting starts, which S21F11 never needed because a receiver
+there appends. Here the host names a block. The shipped stores count from one -
+ControlProgramBlock.FirstNumber - because it is the base whose mismatch is loud: a host counting
+from nought asks for block nought and is told there is none, where a machine counting from nought
+would hand a host that counts from one its second block first and lose the first without a word.
+GEM's SMPLN already starts at one. The size is the machine's - BlockSize on both stores, 64 KiB by
+default and at most, the largest power of two off the large object heap - and never travels; BLKEND
+says when to stop. An empty program is one empty block, the last, and the boot program has none a
+host can ask for.
+
+The file store reads only the block off the disk. Its index keeps each program's length beside the
+revision, so the block is chosen before the file is opened, and DurableRecordDirectory gains
+TryReadTail: positioned reads that walk the header and the fields to one slice of the payload,
+refusing a record whose payload is not the length the index expects or does not end the file. A
+record that will not yield the block is refused and logged. Reading the whole record per block, as
+S8F5 does, would read a four-megabyte program sixty-four times to send it once.
+
+S8F7 and S13F9 stay, refiled on what is theirs. S8F7 on its missing end: no BLKEND, and the inquire
+before it names nothing, so a receiver never learns the last block has arrived. S13F9 on DSDATA:
+its end is there - S13F13 closes the data set - but blocks of a payload with no format have no
+assembly. The partition is 237 declared and 37 refused; producer and reader holds seven, and stream
+8 holds one refused row.
+
+The controls found a defect older than the chapter. A control removing the block reader's
+empty-identifier guard was missed, and asking what the guard was for found that text is read with
+its trailing padding trimmed - CPID sits in PPID's slot, an A[120] that a host writing fixed-width
+fields pads. So a CPID of spaces trimmed to the empty identifier, the boot program's slot in both
+stores, and S8F5 handed the boot program to any host that sent one - an L[2] with the firmware -
+while the README called it write-only over the wire and a test pinned that for a zero-length CPID
+alone. TryReadId now refuses a name that trims to nothing, for S8F5, S8F9, S8F13, S8F15 and the
+directory, and the three duplicate guards behind it came out.
+
+Stale on the way. The ControlPrograms README counted stream 8's items "five defined and three not"
+from the day the package shipped, where the catalogue gives three and five: it had counted the
+items of the rows it served and called them the stream's, and a Catalog test pins the count now.
+ItemTransfer's peer and codec remarks still said its blocked half was out, ten chapters after it
+went in, and that both ends declare six primaries where they declare eight. The DataSets and
+ControlPrograms API references listed a durable store as missing. The file store's remarks said a
+host asks S8F9 before S8F5, meaning S8F15.
+
+Docs: the ControlPrograms README - the stream table, a section on a program a block at a time with
+the host's loop, the base, the size, the echo and the disk read, the store's seven methods, the
+codes, the restart table and the padded CPID - its API reference and package description; the
+DataSets README, API reference and codec remark on S13F9's real reason; the ItemTransfer README,
+package description and remarks; the Catalog README's partition table, gap paragraph and a
+paragraph for this re-read, and its API reference; the root README's coverage figures, package row,
+a seventeenth re-read sentence and a roadmap row; CLAUDE.md's layering diagram, anchoring paragraph,
+partition figures, an eighteenth-chapter paragraph and the sixth instance of the fake-clock trap;
+and HANDOVER. Both samples cut four bytes a block, and the host fetches BOOT-A in two blocks,
+compares them with S8F5's program, and asks for block nought. The smoke consumer asserts seven
+routes, S8F9 in and S8F7 out, two blocks cut from each store and no block nought, the last of them
+read off the disk.
+
+ControlProgramBlockTests adds fifteen tests: blocks counted from one with the last flagged, block
+nought and one past the end answered at information and not as a warning, an exact multiple ending
+on a full block, an empty program's one block, an unknown program and the unnameable boot program,
+a 200,000-byte program assembled from the default size and its first block checked after the pool
+has churned, a store written before the method, the request's and the reply's formats sent by hand,
+a U1 number read with a negative one and a three-item request refused, a flag that is not a BOOLEAN, an
+echo naming another block, a store that hands back the next block caught by that echo, BlockSize's
+bounds, and ToString. ControlProgramFileStoreTests adds five: a block off the disk after a restart,
+both stores cutting every length from nought to nine into the same blocks at five sizes, a record
+cut short and a record of another length each refused with a warning, and BlockSize's bounds; the
+write-only test asks a block of the boot program and sends a CPID of spaces to S8F5, S8F9, S8F13
+and S8F15. A Catalog test pins stream 8's eight items, and the partition test now says why the
+block rows are where they are.
+
+Thirty-one negative controls, thirty caught and one kept as a demonstration. Block nought minus one
+wrapped round in uint to a number past any program's end, so TrySlice's base guard refused nothing
+the arithmetic did not already refuse - the index is a long now and a control removing the guard is
+caught, and the same control on the uint form is kept to show it was decorative. Six more landed
+only after something was fixed. Three hung: the project carried Timeout on the two newest files
+only, and every hang was in an older file whose every-primary sweep calls the new method - so every
+test in the project carries it now, the sixth instance of the trap. The equipment echoing the
+request instead of the block's own number was missed until a test drove a store that answers the
+next block; the file store handing out the boot program's blocks was missed until the write-only
+test asked for one; and the empty-identifier guard was missed, which is how the padded CPID was
+found, and is replaced by a control on TryReadId's rule that two tests catch.
+
+ControlPrograms, Catalog, ItemTransfer and DataSets pass on net8.0, net9.0 and net10.0; the
+whole suite passes on net10.0, 3510 tests with one skipped as root; the solution builds with no
+warnings; the package smoke test passes on all three; both samples print OK in one process and
+over TCP.

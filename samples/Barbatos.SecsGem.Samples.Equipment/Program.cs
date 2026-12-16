@@ -475,13 +475,21 @@ internal sealed class ChamberRunner(
         // And seeded through the store, which for stream 8 is not a convenience but the only way:
         // S8F3 sends a program with no name at all, so no host can create a named one. Asked for
         // first, so a restart leaves whatever is already on the disk.
-        if (controlPrograms is ControlProgramFileStore firmware && !firmware.Has("BOOT-A"))
+        if (controlPrograms is ControlProgramFileStore firmware)
         {
-            await firmware.AddAsync(
-                "BOOT-A",
-                new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 },
-                "1.4.2",
-                stoppingToken);
+            if (!firmware.Has("BOOT-A"))
+            {
+                await firmware.AddAsync(
+                    "BOOT-A",
+                    new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 },
+                    "1.4.2",
+                    stoppingToken);
+            }
+
+            // Four bytes a block, so a host's S8F9 gets the six back in two. Configuration and not
+            // anything a host said, so it is set on every start and never written down; a real
+            // machine leaves the default.
+            firmware.BlockSize = 4;
         }
 
         // One recipe in two namespaces for stream 15. Stream 15 has no message announcing one

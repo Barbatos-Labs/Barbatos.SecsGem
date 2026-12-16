@@ -138,12 +138,15 @@ Core  <-  Hsms  <-  Gem
                                rather than recipes, which is where its two undefined items come
                                from - CPID is read off PPID's slot and CPBODY off PPBODY's, so the
                                body is plain bytes here where stream 13's is an encoded item. The
-                               blocked half, S8F7-S8F10, stays out because stream 8 has no block
-                               vocabulary of its own to read one off - a shared gap, where stream
-                               21's own ITEM family defines the whole of it - and S8F7 is firmer
-                               still: it carries no BLKEND and stream 8's inquire is ANONYMOUS, a
-                               bare LENGTH, so a receiver can never learn that the last block has
-                               arrived. GRANT agrees with Material's
+                               blocked REQUEST, S8F9/F10, is served: BLKNUM and BLKEND are ITEMS,
+                               named by several streams, and S21F11 already reads them as a U4 and
+                               a BOOLEAN - "stream 8 has no block vocabulary of its own" was a
+                               claim about a stream. The host names a block, so where counting
+                               starts matters here as it never did at S21F11; the stores count
+                               from ONE, the base whose mismatch is loud. The blocked SEND, S8F7,
+                               stays out: it carries no BLKEND and stream 8's inquire is
+                               ANONYMOUS, a bare LENGTH, so a receiver can never learn that the
+                               last block has arrived. GRANT agrees with Material's
                                enum member for member and a test says so; ACKC8 has no table at
                                all, so zero is accepted - read off eight defined ACKCn siblings -
                                and everything else is a refusal with no reason.)
@@ -430,8 +433,10 @@ which are borrowed, and are its gaps its own or the whole reference's. A **share
 vocabulary the source never wrote down, so leave those rows alone - and **check what that means
 before believing it**, because `Anchoring` measures the names the MESSAGE ROWS use: stream 21's
 block names are shared gaps and its own `ITEM` family defines the whole transfer anyway, in seven
-items no row names, so its blocked half is served where streams 8's and 13's are not. An **own** gap
-is a hole in one row, so carry the field untouched and say so.
+items no row names, so its blocked half is served - and since an item name is the reference's and
+not a stream's, that reading reaches every row naming those items, which is how stream 8's blocked
+request came in after it. An **own** gap is a hole in one row, so carry the field untouched and say
+so.
 And `i.Streams` on an item answers the other direction: one named by a single stream has nothing to
 check against, and one named by several usually has a package here serving it already, which a test
 must then agree with.
@@ -548,10 +553,28 @@ available" at S8F2 and S21F2, and S15F6 itself - so "nobody sets the unit" refus
 Question three gave the rest: the RM family's unused `RMSPACE` is a `U4`, and its unused `RMGRNT`
 names the refusal the figure exists to predict, "Denied - insufficient space". So both figures count
 bytes of recipe body, and a store that reports them **reserves each grant's length**, which makes
-the host's comparison a promise the machine keeps. The other eight stay: a block number the
+the host's comparison a promise the machine keeps. The other eight stayed: a block number the
 receiver orders by, a checksum it recomputes, a column with no name beside it. **So when a refusal
 names the arithmetic, ask what the number is compared with** - the other operand may already carry
 the answer the refusal said was missing.
+
+**The eighteenth chapter read the block rows' reason back and found it named a stream where the
+gap was an item.** "Streams 8 and 13 have no block family of their own" kept S8F7, S8F9 and S13F9
+for nine chapters after stream 21's family let its own blocked half in - and `BLKNUM` is not stream
+21's: it is one entry the reference leaves undefined and three streams name, so the `U4` that S21F11
+reads it as is the reading wherever it is named. **One item does not mean two things in one
+repository**, which is why `GRANT` is asserted to agree across three packages; the rule had simply
+never been applied to an item nobody defines. `BLKEND` was never stream 21's either - it reads as a
+`BOOLEAN` off the reference's fifteen flags, which no stream owns. So S8F9 went in, the host asking
+for a block of a NAMED program with the end in the reply, and it left one question S21F11 never had:
+**where counting starts**, because a host names a block here where a receiver there only appends.
+The reference does not say, and the answer is the base **whose mismatch is loud** - a host counting
+from nought asks for block nought and is told there is none, where a machine counting from nought
+would hand a host that counts from one its second block first and lose the first without a word.
+The other two block rows stayed, and both are now refused for what they are: S8F7 because a
+receiver must learn the last block and nothing tells it, S13F9 because `DSDATA` has no format and
+blocks of an encoded item have no assembly. **So when a refusal says a stream lacks something, ask
+whether the thing is the stream's at all** - an item name is the reference's.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -592,15 +615,16 @@ assembly: a block is a byte slice and the whole is one B, where the other readin
 item of its own, the whole a list - is a nesting that definition contradicts. S21F9 and S21F11 are
 served.
 
-**And streams 8 and 13 stay out for having no such family**, which is what "no blocked transfer"
-was right about: the whole of stream 8's CP* vocabulary is an acknowledgement and two
-remote-command parameters, stream 13's DS* is an identifier, a name and a period. There a block
-number is a SHARED gap - a vocabulary the source never wrote down anywhere - and the rule for those
-is to leave the rows alone. S8F7 is firmer still and needs no family argument: it carries no BLKEND
-and stream 8's own inquire is ANONYMOUS, a bare LENGTH, so a receiver can never learn that the last
-block has arrived. **So before leaving a shared gap alone, ask whether the stream's own family
-defines the vocabulary and simply never uses it** - that is the difference between the two kinds of
-gap, and it had been read off the message rows alone.
+**And streams 8 and 13 stayed out for having no such family** - for nine chapters, until the
+eighteenth noticed that the sentence was about a stream and the gap was an item. Stream 8's CP*
+vocabulary is an acknowledgement and two remote-command parameters and stream 13's DS* an
+identifier, a name and a period, and both are true; but `BLKNUM` is ONE item that three streams
+name, and once S21F11 read its format the format was read everywhere it is named - see that
+chapter's paragraph. S8F7 is firmer and needs no family argument: it carries no BLKEND and stream
+8's own inquire is ANONYMOUS, a bare LENGTH, so a receiver can never learn that the last block has
+arrived. **So before leaving a shared gap alone, ask whether the stream's own family defines the
+vocabulary and simply never uses it** - that is the difference between the two kinds of gap, and it
+had been read off the message rows alone.
 
 **A STATUS is the one undefined code with no family**, which is where the measure's last block row
 went. A flag is a BOOLEAN fifteen times out of fifteen; an untabled *ACK reads zero off forty-one
@@ -747,14 +771,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 236 of the reference's 274
-primaries are declared and the other **thirty-eight are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 237 of the reference's 274
+primaries are declared and the other **thirty-seven are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (6), producer and reader (8), a name with no second instance (2), a firmer row does
+row turns on (6), producer and reader (7), a name with no second instance (2), a firmer row does
 the job (16), the addition is unobservable (1), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the thirty-eight are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the thirty-seven are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -770,9 +794,9 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Seventeen chapters have
-re-read a measure and all seventeen moved rows out of it.** The sixth was the first where the measure
-survived: producer and reader held sixteen, the largest count in the table, and holds eight. So a
+now, and why the figure above reads five where it read twenty-five. **Eighteen chapters have
+re-read a measure and all eighteen moved rows out of it.** The sixth was the first where the measure
+survived: producer and reader held sixteen, the largest count in the table, and holds seven. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
 field. Two were stream-level verdicts holding
@@ -1219,6 +1243,14 @@ has never once been caught by the bound someone remembered to write. Put the att
 test project from the start, and on an old one the first time it bites. **And bound the control
 runner's own `dotnet build` and test exe**, because a hung run makes the runner sit forever: mine
 sat for fifty minutes before anybody looked.
+
+**The sixth was `Barbatos.SecsGem.ControlPrograms.UnitTests`, and it is a project that HAD the
+attribute** - on the file store tests and the new block tests, the two files a chapter had written
+since, and on none of the five older ones. Three of the block request's controls hung, every one of
+them in an older file that called the new method: a host waiting on a block the equipment could no
+longer send. So "on an old project the first time it bites" means **every test in the project**,
+not the files the chapter touched - the hang is in whichever test calls what the control broke,
+and a chapter that adds a method adds it to the older tests' every-primary sweep too.
 
 **A wait on the harness's record of a message is not a wait on the handler's log**, and that is a
 flake eight tests in four packages were carrying. The pair helpers enqueue `(stream, function)` in

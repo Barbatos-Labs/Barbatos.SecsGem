@@ -40,8 +40,8 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// <strong>What a restart keeps is what was sent, and the grant is not.</strong> The programs and
 /// their revisions come back; <see cref="GrantedLength"/> does not, because an S8F1 answered and an
 /// S8F3 that never arrived is a transaction in flight, and anything in progress ends the way an
-/// interruption ends. The host inquires again. <see cref="Capacity"/> and
-/// <see cref="MaxLength"/> are this machine's configuration rather than anything a host said, so
+/// interruption ends. The host inquires again. <see cref="Capacity"/>, <see cref="MaxLength"/>
+/// and <see cref="BlockSize"/> are this machine's configuration rather than anything a host said, so
 /// they are not written down either.
 /// </para>
 /// <para>
@@ -75,6 +75,7 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     private readonly ILogger _logger;
 
     private long _next;
+    private int _blockSize = ControlProgramBlock.MaximumSize;
 
     /// <summary>Opens a store over a directory, adopting whatever is already in it.</summary>
     /// <param name="directory">Where the records live. Created if it does not exist.</param>
@@ -126,7 +127,7 @@ public sealed class ControlProgramFileStore : IControlProgramStore
                 }
             }
 
-            _programs[record.Id] = new Held(sequence, record.Revision);
+            _programs[record.Id] = new Held(sequence, record.Revision, record.Body.Length);
             _next = Math.Max(_next, sequence + 1);
         }
 
@@ -160,6 +161,24 @@ public sealed class ControlProgramFileStore : IControlProgramStore
 
     /// <summary>Gets how many programs are held, the boot program included.</summary>
     public int Count => _programs.Count;
+
+    /// <summary>Gets or sets how long a block is, in bytes. Default and maximum <see cref="ControlProgramBlock.MaximumSize"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below one or above <see cref="ControlProgramBlock.MaximumSize"/>.</exception>
+    /// <remarks>
+    /// The same choice <see cref="ControlProgramInMemoryStore.BlockSize"/> makes, and not written
+    /// down: a host never sees it, and a restart that changed it changes nothing a host was told,
+    /// since a transfer in blocks is a run of S8F9s and none of them is in flight across a restart.
+    /// </remarks>
+    public int BlockSize
+    {
+        get => _blockSize;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, ControlProgramBlock.MaximumSize);
+            _blockSize = value;
+        }
+    }
 
     /// <summary>Gets how long the last inquire said the program would be, or <see langword="null"/> when none has been granted.</summary>
     /// <remarks>Never restored: a grant is a transaction in flight, so a restart ends it and the host inquires again.</remarks>
@@ -328,6 +347,63 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// Counts from <see cref="ControlProgramBlock.FirstNumber"/> and cuts <see cref="BlockSize"/>
+    /// bytes at a time, exactly as the in-memory store does - the two share the arithmetic.
+    /// </para>
+    /// <para>
+    /// <strong>Only the block is read off the disk.</strong> The index keeps each program's length
+    /// beside its revision, so the block is chosen before the file is opened, and the record is
+    /// then walked with positioned reads to the one slice asked for. Reading the record whole, as
+    /// <see cref="LoadAsync"/> does, would read a program of four megabytes sixty-four times to
+    /// send it once. A record whose length disagrees with the index is refused and logged, as one
+    /// that will not read is at S8F5.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<ControlProgramBlock?> LoadBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (controlProgramId.Length == 0
+                || !_programs.TryGetValue(controlProgramId, out var held)
+                || !ControlProgramCodec.TrySlice(held.Length, _blockSize, blockNumber, out var offset, out var count, out var last))
+            {
+                return null;
+            }
+
+            if (_records.TryReadTail(_records.PathFor(held.Sequence), held.Length, offset, count) is not { } block)
+            {
+                _logger.LogWarning(
+                    "The record for control program '{Id}' could not be read at block {Block}, so the block was refused.",
+                    controlProgramId,
+                    blockNumber);
+
+                return null;
+            }
+
+            return new ControlProgramBlock
+            {
+                ControlProgramId = controlProgramId,
+                Number = blockNumber,
+                IsLast = last,
+                Body = block,
+            };
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -376,7 +452,7 @@ public sealed class ControlProgramFileStore : IControlProgramStore
     /// <remarks>
     /// Out of the index rather than off the disk: a revision is a few characters kept beside the
     /// sequence number, and this is the question stream 8 advises a host to ask <em>first</em> -
-    /// S8F6 cannot say no, so a host that cares which firmware it is asks S8F9 before S8F5.
+    /// S8F6 cannot say no, so a host that cares which firmware it is asks S8F15 before S8F5.
     /// </remarks>
     public ValueTask<string?> RevisionAsync(string controlProgramId, CancellationToken cancellationToken)
     {
@@ -412,7 +488,7 @@ public sealed class ControlProgramFileStore : IControlProgramStore
             cancellationToken).ConfigureAwait(false);
 
         _next = Math.Max(_next, sequence + 1);
-        _programs[controlProgramId] = new Held(sequence, revision);
+        _programs[controlProgramId] = new Held(sequence, revision, body.Length);
     }
 
     /// <summary>Reads one program's record.</summary>
@@ -427,11 +503,12 @@ public sealed class ControlProgramFileStore : IControlProgramStore
                 body)
             : null;
 
-    /// <summary>What the index holds: where the record is, and the revision read out of it.</summary>
+    /// <summary>What the index holds: where the record is, and the revision and the length read out of it.</summary>
     /// <remarks>
     /// The revision is kept in memory where the body is not, because <see cref="RevisionAsync"/> is
-    /// the question a host is told to ask first and a disk read per S8F9 would be a strange price
-    /// for a few characters.
+    /// the question a host is told to ask first and a disk read per S8F15 would be a strange price
+    /// for a few characters. The length is kept for <see cref="LoadBlockAsync"/>, which chooses a
+    /// block before it opens a file.
     /// </remarks>
-    private sealed record Held(long Sequence, string Revision);
+    private sealed record Held(long Sequence, string Revision, long Length);
 }

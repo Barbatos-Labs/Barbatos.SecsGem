@@ -14,7 +14,7 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Six methods for the six primaries this package implements. Every message in stream 8 is a
+/// Seven methods for the seven primaries this package implements. Every message in stream 8 is a
 /// primary the host sends or a reply to one, so <see cref="HandledMessages"/> is empty and
 /// <c>AddControlProgramHost</c> adds no route - which <c>Barbatos.SecsGem.DataSets</c> also does,
 /// those two being the one-way streams in this stack.
@@ -192,6 +192,82 @@ public sealed class ControlProgramHost
         return body.IsEmpty
             ? null
             : new ControlProgram { Id = echoed, Body = body };
+    }
+
+    /// <summary>Asks for one block of a named control program - S8F9, answered by S8F10.</summary>
+    /// <param name="controlProgramId">Which program - <c>CPID</c>.</param>
+    /// <param name="blockNumber">
+    /// Which block - <c>BLKNUM</c>. This library's equipment counts from
+    /// <see cref="ControlProgramBlock.FirstNumber"/>; pass whatever the machine you are talking to
+    /// counts from.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The block, or <see langword="null"/> when the equipment has no such block.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlProgramId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply was not a control program block.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>For a program too large for one message.</strong> Ask for the first block, append
+    /// what comes back, and ask for the next until one arrives with
+    /// <see cref="ControlProgramBlock.IsLast"/> set - the end is on the wire here, which is what the
+    /// blocked <em>send</em> lacks and why that one is not served. The block size is the machine's:
+    /// a host never needs it, because each reply carries its own bytes.
+    /// </para>
+    /// <para>
+    /// <see langword="null"/> is a zero-length reply, which says no without saying why: no such
+    /// program, or a number below the machine's first block or past its last. A host that does not
+    /// know where a machine counts from can ask for block nought - a machine that counts from one
+    /// says it has none, and no block is ever lost by asking.
+    /// </para>
+    /// <para>
+    /// <strong>Check <see cref="ControlProgramBlock.Number"/> before appending.</strong> The reply
+    /// echoes the identifier and the number, and a mismatch is logged and the block returned as it
+    /// arrived - the rule S8F6 keeps - so the caller assembling a program is the one who decides
+    /// that a block numbered other than it asked is not the next one.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<ControlProgramBlock?> RequestBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(8, 9, replyExpected: true)
+            {
+                Name = "ControlProgramRequestBlock",
+                Item = ControlProgramCodec.BlockRequestBody(controlProgramId, blockNumber),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (reply.Item is { IsList: true, Count: 0 })
+        {
+            return null;
+        }
+
+        if (!ControlProgramCodec.TryReadBlock(reply.Item, out var echoed, out var number, out var last, out var block))
+        {
+            throw new SecsException("S8F10 did not carry a control program block.");
+        }
+
+        if (!string.Equals(echoed, controlProgramId, StringComparison.Ordinal) || number != blockNumber)
+        {
+            _logger.LogWarning(
+                "S8F10 answered with block {Echoed} of '{EchoedId}' for a request that asked for block {Asked} of '{AskedId}'.",
+                number,
+                echoed,
+                blockNumber,
+                controlProgramId);
+        }
+
+        return new ControlProgramBlock
+        {
+            ControlProgramId = echoed,
+            Number = number,
+            IsLast = last,
+            Body = block,
+        };
     }
 
     /// <summary>Asks what control programs the equipment has - S8F11, answered by S8F12.</summary>

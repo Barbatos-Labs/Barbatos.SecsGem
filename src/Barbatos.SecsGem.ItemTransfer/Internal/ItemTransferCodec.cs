@@ -39,10 +39,9 @@ namespace Barbatos.SecsGem.ItemTransfer;
 /// <c>Barbatos.SecsGem.Objects</c> already writes them that way.
 /// </para>
 /// <para>
-/// <strong>What is left out, and the measurement.</strong> S21F9 to S21F14 are the blocked
-/// transfer and its status, and they need <c>BLKSIZE</c>, <c>BLKNUM</c>, <c>BLKEND</c>,
-/// <c>BLKACK</c> and <c>XFRSTAT</c>. Every one of the catalogue's seven block-transfer items is
-/// undefined - the same measurement that kept S8F7 to S8F10 and S13F9/F10 out. S21F19/F20, the
+/// <strong>What is left out, and the measurement.</strong> S21F13/F14, the transfer status, turns
+/// on <c>XFRSTAT</c>, a status with no family to read it off - the blocked transfer itself, S21F9
+/// to S21F12, is served off this stream's own <c>ITEM</c> family, below. S21F19/F20, the
 /// transfer complete, needs <c>CHKSUM</c> and <c>XFRACK</c>, both undefined - and a checksum is
 /// the one value carrying it opaquely does not rescue, because what two ends have to agree on is
 /// the algorithm and the span, and the reference gives neither of those for any of the three
@@ -360,12 +359,13 @@ internal static class ItemTransferCodec
     /// <c>RMSPACE</c> and <c>CJID</c> read off <c>CTLJOBID</c>.
     /// </para>
     /// <para>
-    /// <strong>Streams 8 and 13 have no such family</strong>, which is why their blocked halves
-    /// stay out and this one does not: the whole of stream 8's <c>CP*</c> vocabulary is
-    /// <c>CPNAME</c> and <c>CPVAL</c>, two remote-command parameters, and stream 13's <c>DS*</c> is
-    /// an identifier, a name and a period. There a block number is a <strong>shared gap</strong> -
-    /// a vocabulary the source never wrote down - and the working agreement says to leave those
-    /// rows alone. Here it is an own gap with seven definitions behind it.
+    /// <strong>Streams 8 and 13 have no such family</strong>: the whole of stream 8's <c>CP*</c>
+    /// vocabulary is <c>CPNAME</c> and <c>CPVAL</c>, two remote-command parameters, and stream 13's
+    /// <c>DS*</c> is an identifier, a name and a period. That kept their blocked halves out for nine
+    /// chapters as a <strong>shared gap</strong>, and it was a sentence about a stream where the gap
+    /// is an item: <c>BLKNUM</c> is one entry three streams name, so the <c>U4</c> read here is the
+    /// reading wherever it is named. <c>Barbatos.SecsGem.ControlPrograms</c> writes S8F9's and
+    /// S8F10's that way, and <c>BLKEND</c> as the <c>BOOLEAN</c> this codec writes.
     /// </para>
     /// </remarks>
     internal static SecsItem BlockRequestBody(ItemBlockRequest request)

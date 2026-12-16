@@ -34,7 +34,7 @@ public class ControlProgramGrantAgreesWithTheReferenceTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void Every_named_code_sits_where_the_reference_puts_it()
     {
         var table = Granted;
@@ -49,7 +49,7 @@ public class ControlProgramGrantAgreesWithTheReferenceTests
         Assert.Equal(table.Codes.Count, Enum.GetValues<ControlProgramGrant>().Length);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void The_catch_all_sits_at_the_first_reserved_code()
     {
         var table = Granted;

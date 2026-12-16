@@ -7,11 +7,12 @@
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
     <!-- xUnit1069 wants every test with a Timeout to name TestContext.Current.CancellationToken
-         itself, and cannot see that a helper property already is it. The Timeout is on the file
-         store tests, where a control that breaks a store can leave a wire test waiting on a T3 the
-         FakeTimeProvider never advances - a hung run prints no summary, and a run with no summary
-         reads exactly like a control that found nothing. That has cost this repository five
-         chapters. -->
+         itself, and cannot see that a helper property already is it. The Timeout is on EVERY test
+         here: a control that breaks the equipment can leave a wire test waiting on a T3 the
+         FakeTimeProvider never advances, and a hung run prints no summary. It was on the file store
+         and block tests alone until the block request's controls hung three runs in the older
+         files - the sixth time this trap has been found, and the sentence in CLAUDE.md says to put
+         the attribute on an old project the first time it bites. -->
     <NoWarn>$(NoWarn);xUnit1069</NoWarn>
   </PropertyGroup>
 
@@ -20,7 +21,7 @@
          and a test that lets a wall clock drive those is a test that fails on a busy agent. -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <!-- The hosting test resolves the whole graph, which is the only way to prove that the host
-         registration really does add no route while the equipment's adds six. -->
+         registration really does add no route while the equipment's adds seven. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

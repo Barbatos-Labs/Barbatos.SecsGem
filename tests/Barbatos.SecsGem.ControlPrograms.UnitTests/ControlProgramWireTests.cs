@@ -28,7 +28,7 @@ public sealed class ControlProgramWireTests
 {
     private static readonly byte[] Firmware = [0x7F, 0x45, 0x4C, 0x46];
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_program_goes_out_as_binary_and_not_as_text()
     {
         SecsFormat? sent = null;
@@ -60,7 +60,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal(Firmware.Length, length);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_identifier_goes_out_as_text()
     {
         SecsFormat? sent = null;
@@ -86,7 +86,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal(SecsFormat.ASCII, sent);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_reserved_grant_code_reads_as_other()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 2, replyExpected: false)
@@ -103,7 +103,7 @@ public sealed class ControlProgramWireTests
             await pair.Host.InquireAsync(16, ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_acknowledgement_above_one_is_still_a_refusal_and_is_logged()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 4, replyExpected: false)
@@ -125,7 +125,7 @@ public sealed class ControlProgramWireTests
                 && message.Contains("no table of values", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_acknowledgement_of_one_is_a_refusal_and_is_not_logged()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 4, replyExpected: false)
@@ -146,7 +146,7 @@ public sealed class ControlProgramWireTests
             message => message.Contains("ACKC8", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_program_sent_as_text_is_read_as_its_characters()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 6, replyExpected: false)
@@ -167,7 +167,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal<byte[]>("MZ90"u8.ToArray(), program.Body.ToArray());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_program_sent_in_a_format_with_no_bytes_in_it_is_refused()
     {
         await using var pair = ControlProgramPair.Start();
@@ -195,7 +195,7 @@ public sealed class ControlProgramWireTests
             message => message.Contains("CPBODY", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_send_whose_body_is_a_list_is_refused()
     {
         await using var pair = ControlProgramPair.Start();
@@ -220,7 +220,7 @@ public sealed class ControlProgramWireTests
         Assert.Null(pair.Memory.Find(ControlProgramInMemoryStore.BootProgramId));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_send_whose_body_is_a_list_is_refused_even_when_the_lengths_agree()
     {
         await using var pair = ControlProgramPair.Start();
@@ -248,7 +248,7 @@ public sealed class ControlProgramWireTests
         Assert.Null(pair.Memory.Find(ControlProgramInMemoryStore.BootProgramId));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_zero_length_program_is_taken_to_the_store_rather_than_refused_by_the_codec()
     {
         await using var pair = ControlProgramPair.Start();
@@ -268,7 +268,7 @@ public sealed class ControlProgramWireTests
         Assert.True(held.IsEmpty);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_sent_as_one_bare_identifier_is_read()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 12, replyExpected: false)
@@ -282,7 +282,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal<string>(["ONLY-ONE"], await pair.Host.ListAsync(ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_whose_entries_are_each_wrapped_is_read()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 12, replyExpected: false)
@@ -297,7 +297,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal<string>(["A", "B"], await pair.Host.ListAsync(ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_entry_with_no_text_in_it_is_skipped()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 12, replyExpected: false)
@@ -321,7 +321,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal<string>(["A", "B"], await pair.Host.ListAsync(ControlProgramPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_with_a_body_nothing_can_be_read_from_is_reported()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 12, replyExpected: false)
@@ -339,7 +339,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal("7", listed[0]);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_grant_reply_with_no_code_throws()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 2, replyExpected: false)
@@ -355,7 +355,7 @@ public sealed class ControlProgramWireTests
         Assert.Contains("GRANT", thrown.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_status_reply_that_is_not_a_status_throws()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 16, replyExpected: false)
@@ -371,7 +371,7 @@ public sealed class ControlProgramWireTests
         Assert.Contains("S8F16", thrown.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_reply_about_another_program_is_read_and_reported()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 6, replyExpected: false)
@@ -396,7 +396,7 @@ public sealed class ControlProgramWireTests
                 && message.Contains("BOOT-A", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_unreadable_inquire_is_refused_with_the_only_code_that_is_not_about_space()
     {
         await using var pair = ControlProgramPair.Start();
@@ -419,7 +419,7 @@ public sealed class ControlProgramWireTests
             reply.Item?.FirstValueOrDefault<byte>());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_unreadable_request_is_answered_with_nothing()
     {
         await using var pair = ControlProgramPair.Start();
@@ -441,7 +441,7 @@ public sealed class ControlProgramWireTests
         Assert.Equal(0, reply.Item.Count);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_unreadable_abort_is_refused()
     {
         await using var pair = ControlProgramPair.Start();
@@ -461,7 +461,7 @@ public sealed class ControlProgramWireTests
             reply.Item?.FirstValueOrDefault<byte>());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_identifier_sent_as_a_number_is_read_as_its_digits()
     {
         var store = new ControlProgramInMemoryStore();
@@ -486,12 +486,12 @@ public sealed class ControlProgramWireTests
         Assert.Equal("1.0", reply.Item?.Items[1].GetString());
     }
 
-    [Fact]
-    public async Task A_function_outside_the_six_is_logged_and_left_alone()
+    [Fact(Timeout = 15_000)]
+    public async Task A_function_outside_the_seven_is_logged_and_left_alone()
     {
         // Only reachable if an application routes a function the package does not declare, since
         // the router answers S9F5 for anything undeclared - so the harness routes one. S8F7 is the
-        // blocked send, which is exactly the thing this package leaves out.
+        // blocked send, the one pair of stream 8 this package leaves out.
         await using var pair = ControlProgramPair.Start(alsoRoute: [(8, 7)]);
         await pair.OpenAsync();
 
@@ -522,7 +522,7 @@ public sealed class ControlProgramWireTests
         Assert.Null(pair.Memory.Find("BOOT-A"));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_message_from_another_stream_is_logged_and_left_alone()
     {
         await using var pair = ControlProgramPair.Start(alsoRoute: [(99, 1)]);

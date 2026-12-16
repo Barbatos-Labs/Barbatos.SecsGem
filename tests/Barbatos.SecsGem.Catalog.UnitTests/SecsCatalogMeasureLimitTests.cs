@@ -102,11 +102,15 @@ public class SecsCatalogMeasureLimitTests
     }
 
     [Fact]
-    public void Which_is_also_why_no_blocked_transfer_is_implemented_here()
+    public void Which_is_also_why_the_blocked_transfers_were_refused_and_why_that_was_not_the_reason()
     {
         // The standing refusal of every blocked transfer was argued from a count: all seven of the
         // catalogue's block-transfer items are undefined. True, and the same is true of a lock
-        // token. What separates them is the direction.
+        // token. What separates them is the direction - and what that sentence never asked is
+        // whether the field's format could be READ, because a field whose format reads needs no
+        // opacity. Three of the five rows below are served now for exactly that: S21F9 and S21F11
+        // off stream 21's ITEM family, and S8F9 because BLKNUM is one item and that family's
+        // reading of it is the reference's, not stream 21's. See SecsCatalogRefusalPartitionTests.
         var rows = new (byte Stream, byte Function, string Name)[]
         {
             (8, 7, "BLKNUM"),

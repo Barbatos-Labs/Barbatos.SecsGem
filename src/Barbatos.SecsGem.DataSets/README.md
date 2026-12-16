@@ -303,14 +303,19 @@ returned: a host that wants to act on it has the log, and one that wanted the da
 
 ## What is not here yet
 
-- **S13F9 / F10, the blocked send**, and for a measured reason rather than a shrug. Its block
-  number has no dictionary entry - and neither does any other block-transfer item in the
-  catalogue: `BLKNUM`, `BLKSIZE`, `BLKACK`, `BLKEND`, `CHECKSUM`, `CHKSUM` and `CKSUM` are
-  undefined, seven for seven. That is a vocabulary the source never wrote down, not one row it
-  missed, and it is the same measurement that keeps the **blocked halves** of streams 8 and 21 out -
-  S8F7 to S8F10 and S21F9 to S21F14. Both of those streams are served here in every other respect,
-  which this sentence used to deny: it was written when neither had a package.
-  A data set too large for one message is, for now, several data sets.
+- **S13F9 / F10, the blocked send** - and its block number is no longer the reason, though it was
+  for a long time. `BLKNUM` has no dictionary entry anywhere, and for that the blocked halves of
+  streams 8, 13 and 21 were all left out; then stream 21's own `ITEM` family turned out to define a
+  whole block vocabulary no row names, and since an item name is the reference's and not a
+  stream's, the `U4` that reading gives is the reading wherever `BLKNUM` is named.
+  `Barbatos.SecsGem.ItemTransfer` serves S21F9 and S21F11 on it, and
+  `Barbatos.SecsGem.ControlPrograms` serves stream 8's block request. **What keeps this row out is
+  `DSDATA`.** A block is a slice of something: S21F11's are slices of a `B` because stream 21's
+  `ITEMPART` is defined as one, and S8F10's are slices of a `CPBODY` read off `PPBODY`'s `B` - where
+  `DSDATA` has no format at all, so nothing says whether three blocks are three items, one item's
+  encoding cut in three, or a list. The end is not what is missing, as it is at S8F7: the open
+  declares a length and S13F13 closes the data set. A data set too large for one message is, for
+  now, several data sets.
 
 ## A store that outlives the process
 

@@ -12,8 +12,10 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Six methods, one per primary the equipment end answers: decide whether a program may be sent,
-/// take it, hand a named one back, list them, abort a transfer, and report a revision.
+/// Seven methods, one per primary the equipment end answers: decide whether a program may be sent,
+/// take it, hand a named one back whole or a block at a time, list them, abort a transfer, and
+/// report a revision. The block is the seventh and is defaulted, so a store written before it
+/// answers every block request with "no such block" - which is true of a store that cuts none.
 /// </para>
 /// <para>
 /// <strong>This is the arrival point, not a notification</strong> - the same choice
@@ -24,9 +26,10 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// <para>
 /// <strong>Half of these can refuse and half cannot.</strong> S8F2 carries a <c>GRANT</c> and S8F4
 /// and S8F14 carry an <c>ACKC8</c>, so the inquire, the send and the abort all have somewhere to
-/// put a no. S8F6, S8F12 and S8F16 carry no code at all - a program, a directory and a revision are
-/// data and nothing else - so a program this machine does not have comes back as an empty body and
-/// an unknown revision as an empty string.
+/// put a no. S8F6, S8F10, S8F12 and S8F16 carry no code at all - a program, a block, a directory
+/// and a revision are data and nothing else - so a program this machine does not have comes back as
+/// an empty body, a block it does not have as a zero-length one, and an unknown revision as an
+/// empty string.
 /// </para>
 /// <para>
 /// Every method is awaited inside the transaction the host is waiting on, so none should be slow.
@@ -68,6 +71,35 @@ public interface IControlProgramStore
     /// <remarks><see langword="null"/> goes out as a zero-length <c>CPBODY</c>, because S8F6 has no code to refuse with.</remarks>
     ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string controlProgramId, CancellationToken cancellationToken);
 
+    /// <summary>Hands back one block of a named control program - S8F9.</summary>
+    /// <param name="controlProgramId">Which program - <c>CPID</c>.</param>
+    /// <param name="blockNumber">Which block - <c>BLKNUM</c>, as the host named it.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The block, or <see langword="null"/> when the program has no such block or there is no such program.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Defaulted: there is no such block.</strong> <see langword="null"/> goes out as a
+    /// zero-length body, the shape every reply in this repository with no acknowledgement item says
+    /// no with - S7F6, S7F26, S6F16, S6F20 and S6F28 - and S8F10 has none. It is told apart from the
+    /// one block of an empty program, which comes back with its identifier, its number and
+    /// <c>BLKEND</c> set.
+    /// </para>
+    /// <para>
+    /// <strong>The store decides where counting starts and how long a block is</strong>, because the
+    /// reference says neither: S8F9 carries a name and a number, and the reply carries the bytes. The
+    /// two shipped stores count from <see cref="ControlProgramBlock.FirstNumber"/>, for the reason
+    /// that type's remarks give, and cut blocks of their own <c>BlockSize</c>. What goes out is the
+    /// block's own <see cref="ControlProgramBlock.ControlProgramId"/> and
+    /// <see cref="ControlProgramBlock.Number"/>, so a store that answers a different block from the
+    /// one it was asked for is caught by the host's echo check - the only correlation the row has.
+    /// </para>
+    /// </remarks>
+    ValueTask<ControlProgramBlock?> LoadBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<ControlProgramBlock?>(null);
+
     /// <summary>Lists the control programs this machine has - S8F11.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Their identifiers. Empty is a legitimate answer.</returns>
@@ -104,7 +136,7 @@ public interface IControlProgramStore
 /// <remarks>
 /// <para>
 /// Enough for a simulator, a test, or a controller that passes firmware straight on to whatever
-/// flashes it. A machine whose programs are real writes its own store; the interface is six
+/// flashes it. A machine whose programs are real writes its own store; the interface is seven
 /// methods, and there is no snapshot pair here on purpose - a control program is not state a
 /// machine claims about itself, so it survives a restart through an implementation rather than
 /// through a <c>Capture</c>, the same answer <c>IGemSpool</c> and <c>IDataSetStore</c> give.
@@ -123,6 +155,8 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
 
     private readonly ConcurrentDictionary<string, Held> _programs = new(StringComparer.Ordinal);
 
+    private int _blockSize = ControlProgramBlock.MaximumSize;
+
     /// <summary>Gets or sets how many named programs may be held, not counting the boot program. Default 16.</summary>
     /// <remarks>An inquire beyond this is refused with <see cref="ControlProgramGrant.NoSpace"/>, which is what the code is for.</remarks>
     public int Capacity { get; set; } = 16;
@@ -139,6 +173,24 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
 
     /// <summary>Gets how many programs are held, the boot program included.</summary>
     public int Count => _programs.Count;
+
+    /// <summary>Gets or sets how long a block is, in bytes. Default and maximum <see cref="ControlProgramBlock.MaximumSize"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below one or above <see cref="ControlProgramBlock.MaximumSize"/>.</exception>
+    /// <remarks>
+    /// This machine's choice and nothing a host sees: S8F9 names a program and a number, and the
+    /// reply carries the bytes. Capped because a block is what this store allocates per request -
+    /// see <see cref="ControlProgramBlock.MaximumSize"/>.
+    /// </remarks>
+    public int BlockSize
+    {
+        get => _blockSize;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, ControlProgramBlock.MaximumSize);
+            _blockSize = value;
+        }
+    }
 
     /// <summary>Puts a named program in without a transaction, for a simulator or a test.</summary>
     /// <param name="controlProgramId">What it is called.</param>
@@ -227,6 +279,36 @@ public sealed class ControlProgramInMemoryStore : IControlProgramStore
 
         return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
             _programs.TryGetValue(controlProgramId, out var held) ? held.Body : null);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Counts from <see cref="ControlProgramBlock.FirstNumber"/> and cuts <see cref="BlockSize"/>
+    /// bytes at a time. The boot program has no name, so no block of it can be asked for - the same
+    /// reason it is write-only to S8F5.
+    /// </remarks>
+    public ValueTask<ControlProgramBlock?> LoadBlockAsync(
+        string controlProgramId,
+        uint blockNumber,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(controlProgramId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (controlProgramId.Length == 0
+            || !_programs.TryGetValue(controlProgramId, out var held)
+            || !ControlProgramCodec.TrySlice(held.Body.Length, _blockSize, blockNumber, out var offset, out var count, out var last))
+        {
+            return ValueTask.FromResult<ControlProgramBlock?>(null);
+        }
+
+        return ValueTask.FromResult<ControlProgramBlock?>(new ControlProgramBlock
+        {
+            ControlProgramId = controlProgramId,
+            Number = blockNumber,
+            IsLast = last,
+            Body = held.Body.Slice((int)offset, count),
+        });
     }
 
     /// <inheritdoc />

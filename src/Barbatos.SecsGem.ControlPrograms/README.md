@@ -1,8 +1,8 @@
 # Barbatos.SecsGem.ControlPrograms
 
 Control program transfer - SECS-II stream 8 - for **.NET 8, 9 and 10**: the load inquire and grant,
-the boot program send, a named control program requested back, the directory, the transfer abort
-and the software revision.
+the boot program send, a named control program requested back whole or a block at a time, the
+directory, the transfer abort and the software revision.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -23,9 +23,13 @@ beside `AddGemEquipment`, which answers stream 7: the design stream 8 borrows.
 This is the whole of the chapter that produced the package, so it comes first.
 
 Stream 8 has sixteen rows, four of which the reference documented and twelve of which are a
-representative subset - and eight item names, **five defined and three not**. The three are
+representative subset - and eight item names, **three defined and five not**. Three of the five are
 `CPID`, `CPBODY` and `ACKC8`, which is to say the identifier, the program and the acknowledgement:
-on the face of it, everything that matters.
+on the face of it, everything that matters. The other two are `BLKNUM` and `BLKEND`, the block
+rows' number and end, and they are undefined in every stream that names them - see
+[blocks](#a-program-a-block-at-a-time) for why that turned out not to matter. (This README said
+"five defined and three not" until the block request was served: it had counted the items of the
+rows it served and called them the stream's.)
 
 What rescues it is that stream 8 is **stream 7's transfer design applied to a different kind of
 program**:
@@ -38,7 +42,8 @@ program**:
 | S8F11 → S8F12 `CPID` | S7F7 → S7F8 `PPID` |
 | S8F13 `CPID` → S8F14 `ACKC8` | S7F17 `PPID` → S7F18 `ACKC7` |
 | S8F15 `CPID` → S8F16 `CPID, SOFTREV` | — |
-| S8F7 to S8F10, blocked | — |
+| S8F9 `CPID, BLKNUM` → S8F10 `CPID, BLKNUM, BLKEND, CPBODY` | — (the block names read as S21F11 reads them) |
+| S8F7, the blocked send | — |
 
 So `CPID` sits where `PPID` sits and `CPBODY` sits where `PPBODY` sits. **`PPID` is an `A[120]` and
 `PPBODY` is a `B`**, and those are the formats this package writes. That is an inference, it is
@@ -153,6 +158,82 @@ await host.AbortAsync("BOOT-A", token);
 request for a program the machine does not have looks exactly like a successful one with an empty
 body.
 
+## A program a block at a time
+
+S8F5 hands a program back in one message, which is one array at each end however large the
+firmware is. S8F9 asks for **one block** of a named program, and S8F10 carries it with the flag
+that says whether it was the last:
+
+```csharp
+using var assembled = new MemoryStream();
+
+for (var number = ControlProgramBlock.FirstNumber; ; number++)
+{
+    var block = await host.RequestBlockAsync("BOOT-A", number, token)
+        ?? throw new InvalidOperationException($"the machine has no block {number} of BOOT-A");
+
+    if (block.Number != number || block.ControlProgramId != "BOOT-A")
+    {
+        throw new InvalidOperationException($"asked for block {number} and was sent {block}");
+    }
+
+    assembled.Write(block.Body.Span);
+
+    if (block.IsLast)
+    {
+        break;
+    }
+}
+```
+
+**Every field of the row reads, and the two block names are read where another stream already
+reads them.** `BLKNUM` and `BLKEND` have no dictionary entry anywhere, and for nine chapters that
+kept the row out on the ground that stream 8 has no block vocabulary of its own - which is true, and
+is a sentence about a stream where the gap is an **item**. `BLKNUM` is one item that streams 8, 13
+and 21 name, and `Barbatos.SecsGem.ItemTransfer` already serves S21F11 with it as a `U4`, read off
+stream 21's own `ITEMINDEX`, beside `BLKEND` as a `BOOLEAN`, read off the reference's fifteen
+flags. One item does not mean two things in one repository - the same rule that has `GRANT`
+asserted to agree across three packages - so this package writes them the same way.
+
+**What the reference never says is where counting starts**, and S21F11 never needed it: a receiver
+that appends needs only the order. Here the host *names* a block and the machine must find it, so
+the base matters, and the shipped stores count from **one**
+(`ControlProgramBlock.FirstNumber`) because it is the base whose mismatch is loud. A host that
+counts from nought asks for block nought and is told there is none. Were the machine counting from
+nought, a host that counts from one would never ask for block nought, and would assemble a program
+without its first block and no message to say so. A host that does not know a machine's base can
+ask for block nought first: a machine that counts from one says it has none, and nothing is lost by
+asking. It is the base of the one sequence number this library already writes for a host to read,
+too - a trace's first sample goes out as `SMPLN` 1.
+
+- **The block size is the machine's own and never travels.** `BlockSize` on either store, 64 KiB by
+  default and at most - the largest power of two that keeps a block off the large object heap. A
+  host never needs it, because every reply carries its own bytes, and `IsLast` says when to stop.
+- **A zero-length reply says no**, the shape every reply here with no acknowledgement item says no
+  with: no such program, a number below the first block or past the last, or a request this end
+  could not read. An **empty program** has one block, empty and the last, so the two are told
+  apart.
+- **The boot program has no blocks a host can ask for**, for the reason it cannot be asked for at
+  S8F5: an empty `CPID` names nothing.
+- **Check the echo.** S8F10 repeats the identifier and the number, which is the only correlation
+  the row has; `RequestBlockAsync` logs a mismatch and returns the block as it arrived, the rule
+  S8F6 keeps, so the caller assembling a program decides that a block it did not ask for is not the
+  next one.
+- **The file store reads only the block.** Its index keeps each program's length beside its
+  revision, so the block is chosen before the file is opened and the record is walked with
+  positioned reads to the one slice - where reading the whole record per block, as S8F5 does, would
+  read a four-megabyte program sixty-four times to send it once. A record whose length disagrees
+  with the index is refused and logged.
+
+`IControlProgramStore.LoadBlockAsync` is the seventh method and is **defaulted** to "no such block",
+which is true of a store that cuts none - so a store written before it still compiles and still
+answers S8F5.
+
+**The blocked send, S8F7, stays out**, and for a reason firmer than any family argument: it carries
+no `BLKEND`, and stream 8's own inquire is **anonymous** - S8F1 is a bare `LENGTH` with no `CPID` -
+so a receiver can never learn that the last block of a named program has arrived. The request has
+the end on the wire; the send does not.
+
 ## The equipment
 
 ```csharp
@@ -162,8 +243,8 @@ services
     .AddControlProgramEquipment();          // or AddControlProgramEquipment<MyStore>()
 ```
 
-`IControlProgramStore` is six methods, one per primary: `InquireAsync`, `SaveAsync`, `LoadAsync`,
-`ListAsync`, `AbortAsync`, `RevisionAsync`. Each is awaited inside the transaction the host is
+`IControlProgramStore` is seven methods, one per primary: `InquireAsync`, `SaveAsync`, `LoadAsync`,
+`LoadBlockAsync`, `ListAsync`, `AbortAsync`, `RevisionAsync`. Each is awaited inside the transaction the host is
 waiting on, so none should be slow - writing a megabyte to flash while a host holds its T3 open is
 how a transfer times out. There is no event beside them: an application that cares about a program
 needs the program, and a store method already has it, can refuse it, and is awaited before the
@@ -195,9 +276,9 @@ compared, because `DSDATA` has no format to measure and `ACKC13` has no length-e
   the machine.
 - **S8F4 and S8F14** carry an `ACKC8`, whose single refusal carries **no reason**, because the item
   has no table to put one in.
-- **S8F6, S8F12 and S8F16** carry no code at all. A program, a directory and a revision are data
-  and nothing else, so an unreadable request is answered with an empty body: the reply cannot name
-  a program whose identifier this end failed to read.
+- **S8F6, S8F10, S8F12 and S8F16** carry no code at all. A program, a block, a directory and a
+  revision are data and nothing else, so an unreadable request is answered with an empty body: the
+  reply cannot name a program whose identifier this end failed to read.
 
 `Barbatos.SecsGem.Material` serves the same `GRANT` item for S3F16, and these five names and
 numbers match `MaterialGrant` member for member. One item cannot mean two things in one repository,
@@ -221,12 +302,10 @@ silence.
 
 ## What is not here yet
 
-- **S8F7 to S8F10, the blocked send and the blocked request**, and for a measured reason rather
-  than a shrug. Their `BLKNUM` and `BLKEND` have no dictionary entries - and neither does any other
-  block-transfer item in the catalogue: `BLKNUM`, `BLKSIZE`, `BLKACK`, `BLKEND`, `CHECKSUM`,
-  `CHKSUM` and `CKSUM` are undefined, **seven for seven**. That is a vocabulary the source never
-  wrote down, and it is the same measurement that keeps S13F9 and S13F10 out of
-  `Barbatos.SecsGem.DataSets`. A program too large for one message is, for now, one message.
+- **S8F7 and S8F8, the blocked send.** Nothing in it tells a receiver that the last block has
+  arrived: S8F7 carries no `BLKEND`, and the inquire before it is anonymous. The blocked *request*
+  is served - [above](#a-program-a-block-at-a-time) - so a program too large for one message can
+  come back from a machine in blocks; it still goes to one in a single S8F3.
 - Any message that deletes a control program. Stream 7 has S7F17 for a process program and stream 8
   has no equivalent, so an abort that threw one away would be this library inventing a message.
 
@@ -252,7 +331,7 @@ length.
 | the programs | yes | what a host sent |
 | their revisions | yes | what the machine was told they are |
 | the grant | **no** | an S8F1 answered and an S8F3 that never came is a transaction in flight |
-| `Capacity`, `MaxLength` | no | this machine's configuration, not anything a host said |
+| `Capacity`, `MaxLength`, `BlockSize` | no | this machine's configuration, not anything a host said |
 
 **`AddAsync` is the only way a named program gets in, and that is stream 8's doing rather than this
 package's.** S8F3 sends a program with **no name** - the anonymous download held under
@@ -264,6 +343,14 @@ And one consequence of the same gap, pinned by a test rather than left to be dis
 program is write-only over the wire.** A host can send it and cannot ask for it back, because the
 only name it has is this library's own convention for a slot and an empty `CPID` names nothing. The
 machine has it either way, through `LoadAsync`.
+
+That sentence was not quite true until the block request's chapter, and a negative control is what
+said so. Text is read with its trailing padding trimmed - `CPID` sits in `PPID`'s slot, an `A[120]`
+that a host writing fixed-width fields pads - so a `CPID` of **spaces** trimmed to the empty
+identifier, and S8F5 handed the boot program to any host that sent one. The test above had pinned a
+zero-length `CPID` and nothing else. **A name that trims to nothing is no name now**, in every row
+that reads one - S8F5, S8F9, S8F13, S8F15 and the directory - and each answers it as the body it
+could not read.
 
 ## Documentation
 

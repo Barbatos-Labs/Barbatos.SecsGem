@@ -31,14 +31,20 @@ namespace Barbatos.SecsGem.ControlPrograms;
 /// CPBODY    --    undefined - written B, where PPBODY sits in the same design and is a B
 /// ACKC8     --    undefined, and with no table either: zero is accepted because all eight defined
 ///                 ACKCn items say so, and nothing names anything above it
-/// BLKNUM    --    undefined, and belongs to S8F7 to S8F10, which this package leaves out
-/// BLKEND    --    undefined, likewise
+/// BLKNUM    --    undefined everywhere - written U4, as S21F11 writes it off ITEMINDEX, because
+///                 it is one item named by streams 8, 13 and 21
+/// BLKEND    --    undefined everywhere - written BOOLEAN, as S21F11 writes it, the reference's
+///                 own word for a flag fifteen times out of fifteen
 /// </code>
 /// <para>
-/// The blocked transfer stays out on a measurement rather than a shrug: every one of the
-/// catalogue's seven block-transfer items is undefined - <c>BLKNUM</c>, <c>BLKSIZE</c>,
-/// <c>BLKACK</c>, <c>BLKEND</c>, <c>CHECKSUM</c>, <c>CHKSUM</c> and <c>CKSUM</c> - which is the
-/// same measurement that kept S13F9 and S13F10 out of <c>Barbatos.SecsGem.DataSets</c>.
+/// <strong>Half of the blocked transfer is here and half is not, and neither half is decided by
+/// the block number.</strong> It used to be: "every block-transfer item is undefined" kept S8F7 to
+/// S8F10 out, on the ground that stream 8 has no family to read a block vocabulary off where stream
+/// 21 has its <c>ITEM</c> family. But an item name is the reference's, not a stream's, and once
+/// S21F11 was served the format of <c>BLKNUM</c> had been read for every row that names it. So the
+/// request, S8F9, is served; the send, S8F7, still is not, because it carries no <c>BLKEND</c> and
+/// stream 8's inquire is anonymous, so a machine taking blocks can never learn that the last one
+/// has arrived.
 /// </para>
 /// <para>
 /// <strong>Nesting is the one thing a flat item list cannot pin down</strong>, so the readers are
@@ -133,6 +139,16 @@ internal static class ControlProgramCodec
         => SecsItem.A(Truncate(controlProgramId, IdLength)).Named("CPID");
 
     /// <summary>Reads a bare <c>CPID</c>, descending into a list of one.</summary>
+    /// <returns>Whether a name was there - one that is not empty once its padding is trimmed.</returns>
+    /// <remarks>
+    /// <strong>A name that is nothing but padding is no name.</strong> Text is read with trailing
+    /// padding trimmed, because <c>CPID</c> sits in <c>PPID</c>'s slot and <c>PPID</c> is an
+    /// <c>A[120]</c> that a host writing fixed-width fields pads. So a <c>CPID</c> of spaces trimmed
+    /// to the empty identifier - which is the boot program's slot in both shipped stores - and S8F5
+    /// handed the firmware to any host that sent one, while this package's own README called the
+    /// boot program write-only over the wire. The rule is here, once, for every row that reads a
+    /// <c>CPID</c>: S8F5, S8F9, S8F13, S8F15 and the directory.
+    /// </remarks>
     internal static bool TryReadId(SecsItem? item, out string controlProgramId)
     {
         controlProgramId = string.Empty;
@@ -153,7 +169,7 @@ internal static class ControlProgramCodec
         }
 
         controlProgramId = Word(item);
-        return true;
+        return controlProgramId.Length > 0;
     }
 
     /// <summary>S8F6 - <c>L,2 { CPID, CPBODY }</c>.</summary>
@@ -180,6 +196,144 @@ internal static class ControlProgramCodec
 
         controlProgramId = Word(body.Items[0]);
         program = Bytes(body.Items[1]);
+
+        return true;
+    }
+
+    /// <summary>S8F9 - <c>L,2 { CPID, BLKNUM }</c>.</summary>
+    internal static SecsItem BlockRequestBody(string controlProgramId, uint blockNumber)
+        => SecsItem.L(
+            IdBody(controlProgramId),
+            SecsItem.U4(blockNumber).Named("BLKNUM"));
+
+    /// <summary>Reads S8F9.</summary>
+    /// <returns>Whether an identifier and a number were both there.</returns>
+    /// <remarks>
+    /// The number is read in whatever unsigned format arrived and clamped, the rule every number in
+    /// this package keeps; a negative one is no block at all. An empty identifier is refused as
+    /// S8F5's is - by <see cref="TryReadId"/>, which refuses one of spaces too - because the boot
+    /// program has no name a host can ask with.
+    /// </remarks>
+    internal static bool TryReadBlockRequest(SecsItem? body, out string controlProgramId, out uint blockNumber)
+    {
+        controlProgramId = string.Empty;
+        blockNumber = 0;
+
+        if (body is null || !body.IsList || body.Count != 2)
+        {
+            return false;
+        }
+
+        if (!TryReadId(body.Items[0], out controlProgramId))
+        {
+            return false;
+        }
+
+        if (!TryReadUnsigned(body.Items[1], out var number))
+        {
+            return false;
+        }
+
+        blockNumber = (uint)Math.Min(number, uint.MaxValue);
+        return true;
+    }
+
+    /// <summary>S8F10 - <c>L,4 { CPID, BLKNUM, BLKEND, CPBODY }</c>.</summary>
+    /// <remarks>
+    /// S21F11's order and S21F11's formats, with a program where that row has an item: the number a
+    /// <c>U4</c> and the end a <c>BOOLEAN</c>, because they are the same two items.
+    /// </remarks>
+    internal static SecsItem BlockBody(string controlProgramId, uint blockNumber, bool last, ReadOnlyMemory<byte> body)
+        => SecsItem.L(
+            IdBody(controlProgramId),
+            SecsItem.U4(blockNumber).Named("BLKNUM"),
+            SecsItem.Boolean(last).Named("BLKEND"),
+            BodyItem(body));
+
+    /// <summary>Reads S8F10.</summary>
+    /// <returns>Whether the four fields were there and the flag was a <c>BOOLEAN</c>.</returns>
+    /// <remarks>
+    /// The flag has to be a <c>BOOLEAN</c> to be read at all, which is S21F11's rule for the same
+    /// item: a host that misread "more to come" as "that was the last" would stop half way through
+    /// a program, and one that misread it the other way would never stop. The bytes are copied, as
+    /// S8F6's are.
+    /// </remarks>
+    internal static bool TryReadBlock(
+        SecsItem? body,
+        out string controlProgramId,
+        out uint blockNumber,
+        out bool last,
+        out ReadOnlyMemory<byte> block)
+    {
+        controlProgramId = string.Empty;
+        blockNumber = 0;
+        last = false;
+        block = default;
+
+        if (body is null || !body.IsList || body.Count < 4)
+        {
+            return false;
+        }
+
+        var flag = body.Items[2];
+
+        if (flag.IsList || flag.Format != SecsFormat.Boolean || flag.Count == 0)
+        {
+            return false;
+        }
+
+        if (!TryReadUnsigned(body.Items[1], out var number))
+        {
+            return false;
+        }
+
+        controlProgramId = Word(body.Items[0]);
+        blockNumber = (uint)Math.Min(number, uint.MaxValue);
+        last = flag.FirstValueOrDefault<bool>();
+        block = Bytes(body.Items[3]);
+
+        return true;
+    }
+
+    /// <summary>Finds block <paramref name="blockNumber"/> of a program, counting from <see cref="ControlProgramBlock.FirstNumber"/>.</summary>
+    /// <param name="length">How long the program is, in bytes.</param>
+    /// <param name="blockSize">How long a block is, in bytes.</param>
+    /// <param name="blockNumber">Which block.</param>
+    /// <param name="offset">Where it starts.</param>
+    /// <param name="count">How long it is.</param>
+    /// <param name="last">Whether it is the last.</param>
+    /// <returns><see langword="false"/> when the program has no such block.</returns>
+    /// <remarks>
+    /// Shared by both stores so the two cannot cut a program differently. An empty program has one
+    /// block, empty and last: a host that asks for the first block of a program that exists must be
+    /// told it has the whole of it, and a zero-length body is the answer for a program that does
+    /// not.
+    /// </remarks>
+    internal static bool TrySlice(long length, int blockSize, uint blockNumber, out long offset, out int count, out bool last)
+    {
+        offset = 0;
+        count = 0;
+        last = false;
+
+        if (blockNumber < ControlProgramBlock.FirstNumber || blockSize < 1)
+        {
+            return false;
+        }
+
+        // Signed arithmetic on purpose: in uint the subtraction below the base would wrap round to
+        // a number past any program's end and refuse by accident, which leaves the guard above
+        // decorative - a negative control removing it found nothing until this was a long.
+        var index = (long)blockNumber - ControlProgramBlock.FirstNumber;
+        var blocks = length == 0 ? 1 : (length + blockSize - 1) / blockSize;
+
+        if (index >= blocks)
+        {
+            return false;
+        }
+
+        offset = index * blockSize;
+        count = (int)Math.Min(blockSize, length - offset);
+        last = index == blocks - 1;
 
         return true;
     }
@@ -225,7 +379,7 @@ internal static class ControlProgramCodec
 
         if (!body.IsList)
         {
-            if (TryReadId(body, out var bare) && bare.Length > 0)
+            if (TryReadId(body, out var bare))
             {
                 controlProgramIds.Add(bare);
             }
@@ -235,7 +389,7 @@ internal static class ControlProgramCodec
 
         foreach (var entry in body.Items)
         {
-            if (TryReadId(entry, out var id) && id.Length > 0)
+            if (TryReadId(entry, out var id))
             {
                 controlProgramIds.Add(id);
             }
@@ -354,8 +508,8 @@ internal static class ControlProgramCodec
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The only numbers in the twelve rows this package implements are a length and a code, so a
-    /// value too large for its field is clamped rather than refused - the same rule the other E5
+    /// The numbers in the rows this package implements are a length, a code and a block number, so
+    /// a value too large for its field is clamped rather than refused - the same rule the other E5
     /// packages here keep.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)

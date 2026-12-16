@@ -35,10 +35,11 @@ namespace Barbatos.SecsGem.DataSets;
 /// </para>
 /// <para>
 /// <c>BLKNUM</c>, the seventh name, belongs to S13F9 and S13F10 and this package does not
-/// implement them. Every one of the catalogue's seven block-transfer items is undefined -
-/// <c>BLKNUM</c>, <c>BLKSIZE</c>, <c>BLKACK</c>, <c>BLKEND</c>, <c>CHECKSUM</c>, <c>CHKSUM</c>
-/// and <c>CKSUM</c> - so that is a vocabulary the source never wrote down rather than one row it
-/// missed.
+/// implement them - and the name is not the reason. It is undefined everywhere, and stream 21's own
+/// <c>ITEM</c> family reads it as a <c>U4</c>, which is the reading wherever it is named:
+/// <c>Barbatos.SecsGem.ControlPrograms</c> serves stream 8's block request on it. What refuses the
+/// row is <c>DSDATA</c>: a block is a slice of something, and a payload with no format gives a
+/// block no assembly.
 /// </para>
 /// <para>
 /// <strong>Nesting is the one thing a flat item list cannot pin down</strong>, which is why the

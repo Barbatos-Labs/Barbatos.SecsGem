@@ -291,6 +291,104 @@ internal sealed class DurableRecordDirectory
             : null;
     }
 
+    /// <summary>Reads part of a record's tail, and nothing else of it.</summary>
+    /// <param name="path">Which file, as <see cref="Records"/> gave it.</param>
+    /// <param name="expectedLength">How long the store believes the tail is.</param>
+    /// <param name="offset">Where in the tail to start.</param>
+    /// <param name="count">How many bytes to read.</param>
+    /// <returns>The bytes, or <see langword="null"/> when the record is not the one the store believes it is.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>For a store that hands a payload out a piece at a time</strong>, which is stream 8's
+    /// blocked request: a control program of four megabytes asked for in blocks of sixty-four
+    /// kilobytes would otherwise be read whole, and allocated on the large object heap, sixty-four
+    /// times over to be sent once. So the framing is walked with positioned reads rather than by
+    /// reading the file, and only the slice is allocated.
+    /// </para>
+    /// <para>
+    /// The checks <see cref="TryReadRecord"/> makes are made here too - the version, the framing,
+    /// and the total length against the file's, so a truncation is a refusal - and one more: the
+    /// tail has to be as long as the store's index says it is, because the store chose the slice
+    /// from that length before it opened the file. A record that disagrees is somebody else's
+    /// write, and the answer to it is the one every store here already gives: do not serve it.
+    /// </para>
+    /// </remarks>
+    internal byte[]? TryReadTail(string path, long expectedLength, long offset, int count)
+    {
+        if (offset < 0 || count < 0 || offset + count > expectedLength)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            var fileLength = RandomAccess.GetLength(file);
+            Span<byte> header = stackalloc byte[HeaderLength];
+
+            if (!ReadExactly(file, header, 0) || header[0] != FormatVersion || header[1] != 1)
+            {
+                return null;
+            }
+
+            var fields = BinaryPrimitives.ReadInt32BigEndian(header[4..]);
+
+            if (fields < 0)
+            {
+                return null;
+            }
+
+            Span<byte> word = stackalloc byte[4];
+            long at = HeaderLength;
+
+            for (var field = 0; field < fields; field++)
+            {
+                if (!ReadExactly(file, word, at))
+                {
+                    return null;
+                }
+
+                var length = BinaryPrimitives.ReadInt32BigEndian(word);
+
+                if (length < 0)
+                {
+                    return null;
+                }
+
+                at += 4 + (long)length;
+
+                if (at > fileLength)
+                {
+                    return null;
+                }
+            }
+
+            if (!ReadExactly(file, word, at))
+            {
+                return null;
+            }
+
+            var tailLength = BinaryPrimitives.ReadInt32BigEndian(word);
+            at += 4;
+
+            if (tailLength != expectedLength || at + tailLength != fileLength)
+            {
+                return null;
+            }
+
+            var slice = new byte[count];
+
+            return ReadExactly(file, slice, at + offset) ? slice : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "A record could not be read: {Path}.", path);
+
+            return null;
+        }
+    }
+
     /// <summary>Writes a small file of entries, whole, committing it with a rename.</summary>
     /// <param name="name">What it is called. No sequence number, so <see cref="Records"/> leaves it alone.</param>
     /// <param name="entries">The entries.</param>
@@ -369,6 +467,26 @@ internal sealed class DurableRecordDirectory
         }
 
         return entries;
+    }
+
+    /// <summary>Fills a span from a position in a file, or says it could not.</summary>
+    /// <remarks>A positioned read may return less than was asked for, so it is repeated until the span is full or the file ends.</remarks>
+    private static bool ReadExactly(Microsoft.Win32.SafeHandles.SafeFileHandle file, Span<byte> into, long at)
+    {
+        while (!into.IsEmpty)
+        {
+            var read = RandomAccess.Read(file, into, at);
+
+            if (read <= 0)
+            {
+                return false;
+            }
+
+            into = into[read..];
+            at += read;
+        }
+
+        return true;
     }
 
     /// <summary>A string as an entry.</summary>

@@ -19,7 +19,7 @@ public sealed class ControlProgramStoreTests
 {
     private static readonly byte[] Firmware = [0x7F, 0x45, 0x4C, 0x46];
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_boot_program_is_not_in_the_directory_the_store_builds()
     {
         var store = new ControlProgramInMemoryStore();
@@ -36,7 +36,7 @@ public sealed class ControlProgramStoreTests
         Assert.Equal(2, store.Count);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_directory_is_sorted_rather_than_however_the_table_holds_it()
     {
         var store = new ControlProgramInMemoryStore();
@@ -57,7 +57,7 @@ public sealed class ControlProgramStoreTests
             await store.ListAsync(TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_program_that_exists_with_no_revision_has_none_to_report()
     {
         var store = new ControlProgramInMemoryStore();
@@ -73,7 +73,7 @@ public sealed class ControlProgramStoreTests
         Assert.Null(await store.RevisionAsync("NOPE", TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_second_program_beyond_the_capacity_has_no_room()
     {
         var store = new ControlProgramInMemoryStore { Capacity = 1 };
@@ -93,7 +93,7 @@ public sealed class ControlProgramStoreTests
             await store.InquireAsync(4, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_store_with_no_length_limit_grants_anything()
     {
         var store = new ControlProgramInMemoryStore { MaxLength = 0 };
@@ -103,7 +103,7 @@ public sealed class ControlProgramStoreTests
             await store.InquireAsync(uint.MaxValue, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_null_identifier_is_refused_rather_than_stored()
     {
         var store = new ControlProgramInMemoryStore();

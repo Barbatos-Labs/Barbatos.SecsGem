@@ -265,8 +265,8 @@ public sealed class ItemAttributeRequest
 /// <summary>What S21F9 is asking permission for - a transfer in blocks.</summary>
 /// <remarks>
 /// <para>
-/// <strong>The blocked half of stream 21 is served where streams 8's and 13's are not, and the
-/// difference is a family.</strong> The reference defines none of <c>BLKNUM</c>, <c>BLKEND</c>,
+/// <strong>The blocked half of stream 21 was served before stream 8's, and the difference was a
+/// family.</strong> The reference defines none of <c>BLKNUM</c>, <c>BLKEND</c>,
 /// <c>BLKSIZE</c> or <c>BLKACK</c> - but it defines <strong>seven</strong> <c>ITEM*</c> items that
 /// describe exactly this transfer and that no row names: <c>ITEMPART</c>, <c>ITEMPARTLENGTH</c>,
 /// <c>ITEMPARTCOUNT</c>, <c>ITEMINDEX</c>, <c>ITEMLENGTH</c>, <c>ITEMACK</c> and <c>ITEMERROR</c>.
@@ -275,9 +275,11 @@ public sealed class ItemAttributeRequest
 /// </para>
 /// <para>
 /// Stream 8's whole <c>CP*</c> vocabulary is <c>CPNAME</c> and <c>CPVAL</c> - two remote-command
-/// parameters - and stream 13's <c>DS*</c> is an identifier, a name and a period. There a block
-/// number is a <strong>shared gap</strong>, a vocabulary the source never wrote down, and the rule
-/// is to leave those rows alone.
+/// parameters - and stream 13's <c>DS*</c> is an identifier, a name and a period, so for nine
+/// chapters a block number there was a <strong>shared gap</strong> and the rows were left alone.
+/// But an item name is the reference's and not a stream's, so this reading of <c>BLKNUM</c> holds
+/// wherever it is named, and stream 8's block request is served on it. Stream 8's blocked send and
+/// stream 13's stay out for their own reasons: no end marker, and no format for the payload.
 /// </para>
 /// </remarks>
 public sealed class ItemBlockRequest

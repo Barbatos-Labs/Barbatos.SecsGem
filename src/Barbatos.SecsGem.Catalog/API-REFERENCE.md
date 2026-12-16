@@ -97,11 +97,13 @@ exactly.
 | `HasNoOwnVocabulary` | `bool { get; }` | True for six streams: 8, 15, 16, 17, 19, 20. **Evidence, not a verdict** - 8 and 16 are implemented here. |
 | `ToString()` | `override string` | `S19 5 borrowed anchor(s), 0 own, 1 shared gap(s), 5 own`. |
 
-The gap split is the half that has already decided two questions. `BLKNUM` is a **shared** gap, so
-the blocked transfers of streams 8 and 13 stay out - that vocabulary was never written down
-anywhere. `DSDATA` is an **own** gap, a hole in one row of a stream whose siblings' payloads are
-defined, so a data set is carried untouched instead. Same word in the older measure; different
-answer in this one.
+The gap split is the half that has already decided two questions. `BLKNUM` is a **shared** gap - a
+vocabulary no row writes down - which kept every blocked transfer out until stream 21's own `ITEM`
+family turned out to define one that no row names; an item name is the reference's and not a
+stream's, so that reading now serves stream 21's blocked half and stream 8's block request alike.
+`DSDATA` is an **own** gap, a hole in one row of a stream whose siblings' payloads are defined, so a
+data set is carried untouched instead - and blocks of it have no assembly, which is what keeps
+S13F9 out. Same word in the older measure; different answer in this one.
 
 ## `SecsDataItemRival`
 
