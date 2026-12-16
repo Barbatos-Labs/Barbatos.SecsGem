@@ -3285,7 +3285,7 @@ both samples print OK in one process and over TCP.
 
 ## 92. Stream 19's timed directory, because its time per recipe is an addition no served row reports
 
-feat(recipes) - its hash is added by the next chapter
+`68b3364` - feat(recipes)
 
 The handover's next chapter: the largest measure, a firmer row does the job, read a third time -
 not for whether its tie-break is firmer, but body by body, every one of its seventeen diffed
@@ -3365,3 +3365,91 @@ the codec's summary still named two streams.
 Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3475 tests and one
 skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
 both samples print OK in one process and over TCP.
+
+## 93. Stream 15's namespace space, because a quantity takes the unit of what it is compared with
+
+feat(recipes) - its hash is added by the next chapter
+
+The second-largest measure in the partition, producer and reader, was asked the two newest
+questions as a whole - does the reference write the vocabulary down somewhere else, and would the
+reason refuse a row already served? - and one of its nine rows left it.
+
+S15F39, the namespace space, was refused as "a quantity with no unit that a host does arithmetic
+with". True, and the refusal named the arithmetic: the host compares the space left with the size
+of what it means to send. A comparison has the unit of its other operand, and the other operand is
+LENGTH, which this package has read as a PPBODY's byte count since S15F5 was served. Question four
+finished it: LENGTH has no unit in the reference either, and every grant this repository serves
+compares a declared one with the room a store has - PPGNT's "No space" at S7F2, GRANT's "No space
+available" at S8F2 and S21F2, and S15F6 itself - so "nobody sets the unit" refused four served rows.
+Question three gave the rest: the RM family's unused RMSPACE is a U4, and its unused RMGRNT names
+"Denied - insufficient space", the refusal the figure exists to predict.
+
+So S15F39/F40 is served at both ends and in both stores. RecipeHost.RequestSpaceAsync sends the
+namespace and reads S15F40 as a RecipeNamespaceSpace, Available and Total, accepting any unsigned
+format clamped to a U4; a zero-length reply is null, and a body that is not two numbers is null and
+a warning. RecipeEquipment answers L[2] { U4 SPACEAVAIL, U4 SPACETOTAL }, or a zero-length list
+with a warning saying whether the body was unreadable or the store reported nothing.
+IRecipeStore.GetSpaceAsync is a default member answering null, so a store written before this row
+says nothing rather than something false.
+
+Both stores take an opt-in NamespaceCapacity - null by default, no limit and no account, because a
+limit nobody configured would refuse a download that worked before. The space left is the capacity
+less the bodies a namespace holds and the lengths granted into it: a grant reserves its length until
+the recipe arrives, so a download declaring no more than the space reported is never refused for
+want of it, and a second grant for the same recipe replaces the first one's reservation. The grant
+at S15F5 and S20F9, the copy at S15F21 and a move into another namespace at S20F15 are checked; a
+rename within one namespace adds nothing and is not, and the application's Add is not either - a
+namespace it fills past its capacity reports no space left rather than a figure below zero.
+MaximumLength stays a limit on one recipe and is not reported. The file store keeps neither the
+capacity, which is configuration, nor the reservations, which are grants in flight, so a restart
+gives back the space an unfinished download held.
+
+The partition is 236 declared and 38 refused; producer and reader holds eight - three block
+numbers, four checksums under four spellings, and S15F48's unnamed column. Stream 15 serves
+twenty-three of its twenty-seven pairs and the equipment declares thirty-one routes.
+
+Stale figures found on the way and corrected: SecsCatalogStream15Tests listed fourteen implemented
+pairs, nine chapters out of date, and its count of replies with several items and no RMACK; the
+Recipes README said twenty-one served rows carry an undefined name where the catalogue gives
+twenty-six, and counted fifteen, three and nine of twenty-seven replies where it is sixteen, four
+and ten of thirty-one; and the API reference had two of RecipeHost's rows joined on one line since
+the previous chapter. ItemTransfer's codec and a test remark said SPACEAVAIL "would have" read off
+RMSPACE, which it now does.
+
+Docs: the Recipes README, API reference and package description, the remarks on the equipment, the
+store and the codec, the Catalog README's partition table and a paragraph for this re-read, the root
+README's coverage figures, package row and roadmap, CLAUDE.md's layering diagram, figures and a
+seventeenth re-read paragraph, and HANDOVER. The host sample asks for PROD's space, a namespace that
+does not exist, and a download one byte larger than reported; both samples configure a capacity. The
+smoke consumer asserts thirty-one routes, the S15F39 route, a null space without a capacity, the
+figures and their text with one, and a refused grant one byte past them.
+
+RecipeNamespaceSpaceTests adds thirteen tests: the account with grants, the exact boundary and a
+per-namespace count, a grant replacing its own reservation, copy and move refused and a rename
+accepted with nothing changed, the reply's two U4s in order, an overfilled namespace reporting
+zero, no capacity and a missing namespace answering empty with a log line each, an unreadable
+request, a host reading U2 and U8 and clamping, an unreadable reply logged once, and the file store's
+account, its restart freeing a reservation, its refusals surviving a reopen, and an end-to-end run.
+And a partition test asserts the argument: SPACEAVAIL and SPACETOTAL undefined, RMSPACE a U4 named
+by no row, RMGRNT's "insufficient space" named by no row, PPBODY a B and LENGTH untabled, PPGNT's
+and GRANT's no-space codes, S7F1 carrying PPID and LENGTH and served by GEM, and S15F39 not refused.
+
+Thirty-four negative controls, every one caught, two of them only after a test was sharpened: the
+in-memory store granting regardless of space, not excluding the recipe's own earlier grant,
+counting no grants, counting no bodies, counting every namespace, refusing at the boundary,
+leaving a move or a copy unchecked, checking a rename, reporting a negative space wrapped round, a
+space for a namespace it does not have, and the wrong total; the file store granting regardless,
+counting no grants or no bodies, leaving a move or a copy unchecked, reporting a missing namespace,
+and not flooring - which nothing caught until the restart test came back with less capacity than
+the directory holds; the codec swapping the two figures, writing a U8, writing an empty reply as
+something other than a list, reading only a U4, not flagging an unreadable body, flagging an empty
+one, and wrapping a wide figure instead of clamping it - which the U2 and U8 reply did not catch,
+since only its total was wide, until a second reply made both wide; the equipment losing its route,
+its dispatch, either of its two warnings, or answering with the wrong function; the host sending the
+wrong function or losing its warning; and the partition with S15F39 filed back.
+
+Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3489 tests and one
+skipped as root; the solution builds with no warnings; the package smoke test passes on all three,
+after the consumer's new local was renamed off one it already had; both samples print OK in one
+process and over TCP, the host reporting 65501 of 65536 bytes free in one process and 16777181 of
+16777216 against the equipment sample.

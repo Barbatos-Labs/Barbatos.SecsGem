@@ -213,8 +213,8 @@ public class RecipeTests
         await pair.OpenAsync();
 
         // Which is the whole point of S15F5 existing: refused on the declared length, before the
-        // bytes cross. Stream 15's own way of reporting space - S15F39/F40 - needs SPACEAVAIL and
-        // SPACETOTAL, both undefined, so a host cannot ask how much there is.
+        // bytes cross. MaximumLength is a limit on one recipe and not a space, so S15F40 does not
+        // report it - RecipeNamespaceSpaceTests is where the space a host can ask about is driven.
         Assert.Equal(
             RecipeAcknowledgement.Rejected,
             await pair.Host.RequestDownloadAsync(
@@ -413,6 +413,10 @@ public class RecipeTests
         // answers not confirmed, and what is asserted here is that it was asked.
         await pair.Host.ValidateAsync("PROD", "ETCH-7", RecipePair.Token);
 
+        // And the namespace space, which this store keeps no account of - no capacity was given -
+        // so the reply is empty, and what is asserted here is that it was asked.
+        await pair.Host.RequestSpaceAsync("PROD", RecipePair.Token);
+
         // And stream 20's download, the one that sets a version - sent into DEV, which is still
         // there, so the grant and the send both go out.
         await pair.Host.DownloadAsync("DEV", "VERSIONED", RecipeVersion.FromText("2.0.1"), Body, RecipePair.Token);
@@ -446,12 +450,12 @@ public class RecipeTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_twenty_two_of_stream_15s_pairs_seven_of_stream_20s_and_one_of_stream_19s()
+    public void The_equipment_declares_twenty_three_of_stream_15s_pairs_seven_of_stream_20s_and_one_of_stream_19s()
     {
-        Assert.Equal(30, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(31, RecipeEquipment.HandledMessages.Count);
 
-        // Nine whose primary and reply are made entirely of defined items and thirteen that each
-        // carry a name the reference never defines - and each of those thirteen is here for where
+        // Nine whose primary and reply are made entirely of defined items and fourteen that each
+        // carry a name the reference never defines - and each of those fourteen is here for where
         // the name sits, which is the whole of this package's reasoning. Three extend a defined
         // name two positions earlier in the same body (the rename and the copy); two are a token
         // this end mints and reads back (the lock and the unlock); four are values a SECS-II item
@@ -460,10 +464,12 @@ public class RecipeTests
         // is S7F36's); and two are FLAGS, read as BOOLEANs off the fifteen the reference defines -
         // the existence question and the auto-select. The thirteenth is the validate, whose VALACK
         // reads the same byte off its defined anagram VLAACK at S2F46 and off the tabled *ACK
-        // family, and whose rules are the machine's own. The figures are measured in
-        // SecsCatalogStream15Tests.
+        // family, and whose rules are the machine's own. The fourteenth is the namespace space,
+        // whose two figures are RMSPACE's U4 in LENGTH's unit - the figure a host compares them
+        // with - and which both stores make true by reserving every grant against them. The
+        // figures are measured in SecsCatalogStream15Tests.
         Assert.Equal<byte[]>(
-            [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 41, 43, 49, 51, 53],
+            [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 39, 41, 43, 49, 51, 53],
             [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream == 15).Select(pair => pair.Function)]);
 
         // And seven of stream 20's seventeen. The grant and the send of the only download in the

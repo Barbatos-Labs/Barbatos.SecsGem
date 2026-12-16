@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 92. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 93. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,30 +10,31 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3455 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3489 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 235 declared, 39 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 236 declared, 38 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
 | the field the row turns on | 6 |
-| producer and reader | 9 |
+| producer and reader | 8 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 16 |
 | the addition is unobservable | 1 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 39; the other ten are served whole - stream 2 joined them in chapter 87. One
+Ten streams hold those 38; the other ten are served whole - stream 2 joined them in chapter 87. One
 stream is refused whole, 17 - stream 20 stopped being the third when its versioned download was
 served, and stream 19 stopped being the second in chapter 92, when its timed directory was. Seven of
-stream 20's seventeen are served, and one of stream 19's ten.
+stream 20's seventeen are served, one of stream 19's ten, and twenty-three of stream 15's
+twenty-seven.
 
 ## What is unfinished
 
@@ -167,10 +168,38 @@ spool's precedent, so a restart reports the send's time and an older directory r
 than the restart's. S19F6 echoes the version beside the body, so S15F9 did less there too - but
 S20F13 binds the version a host names, so S19F5 adds only a round trip and **cites S20F13 now**.
 
-### 8. What the next chapter would be
+### 8. The producer-and-reader rows, by questions 3 and 4 - done in chapter 93
+
+The second-largest measure was asked the two newest questions as a whole, and **one of its nine
+left: S15F39, the namespace space**. It was refused as "a quantity with no unit that a host does
+arithmetic with" - and the refusal named the arithmetic: the host compares the space left with the
+size of what it means to send. **A comparison has the unit of its other operand**, which is
+`LENGTH`, read in `Barbatos.SecsGem.Recipes` as a `PPBODY`'s byte count. Question 4: `LENGTH` has
+no unit in the reference either, and every grant here compares a declared one with a store's room -
+`PPGNT` "No space" at S7F2, `GRANT` "No space available" at S8F2 and S21F2, and S15F6 - so the
+reason refused four served rows. Question 3: the RM family's unused `RMSPACE` is a `U4`, and its
+unused `RMGRNT` names "Denied - insufficient space", the refusal the figure exists to predict.
+
+So **S15F39 is served** at both ends and in both stores. Both figures are bytes of recipe body;
+`NamespaceCapacity` is an opt-in budget per namespace (null - no limit and no account, and an empty
+S15F40); the space left is the capacity less the bodies held and the lengths granted, because **a
+grant reserves its length** so the host's comparison is a promise the machine keeps; the grant,
+the copy and a move into another namespace are checked, a rename and the application's `Add` are
+not. The file store does not write the capacity down (configuration) and does not keep the
+reservations (grants are transactions in flight), so a restart gives back reserved space.
+
+The other eight stay, and the partition's comments say why: three block numbers in streams with no
+block family, four checksums the machine would have to recompute under four spellings defined
+nowhere, and S15F48's unnamed column. Two stale figures turned up on the way and are fixed: the
+Recipes README's count of served rows carrying an undefined name read twenty-one where the catalogue
+gives twenty-six, and its census of the replies read fifteen, three and nine of twenty-seven where
+it is sixteen, four and ten of thirty-one. And `SecsCatalogStream15Tests` listed fourteen
+implemented pairs, a figure nine chapters stale.
+
+### 9. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
-16** - read three times, and what is left in it is four rows citing a documented row and thirteen citing a
+16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
 served row no better documented than their own. **"The field the row turns on"** holds 6 now, and
 questions 3 and 4 below have been asked of every row in it. Chapter 87 moved S2F19 on it
 (`RIC` and `RAC`, definitions no row names); chapter 88 moved S20F25 (`RCPLOCK` is a flag, and the
@@ -180,18 +209,19 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The next chapter reads the second-largest measure, "producer and reader", at 9**, now that every
-body in the largest has been diffed and each of its sixteen has a reason on the record - four
-citing a documented row, twelve a served row that does the same job or more. Producer and reader
-was read row by row once, in the sixth re-read, and lost seven rows; **questions 3 and 4 have never
-been asked of it as a whole**. Its nine: three block numbers (S8F7, S8F9, S13F9), four checksums
-under four spellings (S15F11, S19F9, S20F19, S21F19), the namespace space (S15F39) and the revision
-history (S15F47). The lead worth checking first, unverified: **S15F39 is refused for a quantity
-"with no unit", and `Barbatos.SecsGem.ItemTransfer` serves stream 21's `LENGTH`, which has no unit
-anywhere either** - its store reports a value count and says so. If a host does arithmetic with
-that figure, question 4 says the reason refuses a served row; if it does not, the difference is the
-thing to write down. And S15F47's third column, a value with no name beside it, is worth asking
-question 3 of - whether the reference names that column anywhere a host could read it.
+**The next chapter reads producer and reader's block rows with question 2**, now that question 3
+and 4 have been asked of the whole measure. The lead, with the names checked against the catalogue
+and the argument not yet made: **S8F9/F10 carry `CPID`, `BLKNUM`, `BLKEND` and `CPBODY`, and every
+one of those four is already read somewhere this repository serves** - `CPID` off `PPID`'s slot and
+`CPBODY` off `PPBODY`'s in stream 8 itself, and `BLKNUM` and `BLKEND` at **S21F11**, served, as
+`ITEMINDEX`'s `U4` and as a flag's `BOOLEAN`. The refusal says streams 8 and 13 have **no block
+family of their own**; but an item name is the reference's, not a stream's, and `BLKNUM` is one
+item named by three streams. So the question is whether "no family in this stream" still refuses a
+name this repository already reads in another. S8F9 is the host asking for one block of a named
+program, and the machine knows its own program's size - so the S8F7 argument (an anonymous inquire,
+no `BLKEND`, a receiver that cannot learn the last block arrived) does not obviously reach it.
+S8F7 and S13F9 carry no `BLKEND`, and that half of the argument is worth checking against S13F1's
+declared length before anyone reopens them.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -219,7 +249,7 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 9. Smaller, genuinely open
+### 10. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since

@@ -356,7 +356,7 @@ internal static class ItemTransferCodec
     /// <c>ITEMPART</c> a <c>B</c>, <c>ITEMPARTLENGTH</c> a <c>U4[1]</c>, <c>ITEMPARTCOUNT</c> and
     /// <c>ITEMINDEX</c> and <c>ITEMLENGTH</c> <c>U4</c>s, <c>ITEMACK</c> a <c>B[1]</c>, and
     /// <c>ITEMERROR</c> a <c>U1</c>. So <c>BLKSIZE</c> is <c>ITEMPARTLENGTH</c> and
-    /// <c>BLKNUM</c> is <c>ITEMINDEX</c>, by the route <c>SPACEAVAIL</c> would have read off
+    /// <c>BLKNUM</c> is <c>ITEMINDEX</c>, by the route <c>SPACEAVAIL</c> reads off
     /// <c>RMSPACE</c> and <c>CJID</c> read off <c>CTLJOBID</c>.
     /// </para>
     /// <para>

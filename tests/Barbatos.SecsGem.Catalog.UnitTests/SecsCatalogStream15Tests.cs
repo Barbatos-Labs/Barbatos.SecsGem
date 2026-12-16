@@ -39,16 +39,21 @@ public sealed class SecsCatalogStream15Tests
     /// <summary>The nine pairs whose every field is defined, as primary function numbers.</summary>
     private static readonly byte[] Gapless = [1, 5, 7, 9, 13, 15, 17, 31, 53];
 
-    /// <summary>The fourteen pairs this repository implements, as primary function numbers.</summary>
+    /// <summary>The twenty-three pairs this repository implements, as primary function numbers.</summary>
     /// <remarks>
-    /// <see cref="Gapless"/> plus the rename, the copy, the lock and the unlock - four rows that
-    /// carry one undefined name each and are served anyway, each on grounds a test below states -
-    /// and the current recipe, which carries one too and went in on a <em>shape</em> rather than on
-    /// an item. Kept as two arrays rather than one because the two are different claims: the first
-    /// is about the reference and the second is about this repository, and a chapter that conflated
-    /// them is what put the second four off for six chapters.
+    /// <see cref="Gapless"/> plus fourteen that carry an undefined name and are served anyway, each
+    /// on grounds stated where it went in: the rename, the copy, the lock and the unlock first, the
+    /// current recipe on a <em>shape</em>, and nine since - the directory, the attribute pair, the
+    /// existence question, the namespace space, the auto-select, the validate, the owner and the
+    /// namespace attribute. Kept as two arrays rather than one because the two are different
+    /// claims: the first is about the reference and the second is about this repository, and a
+    /// chapter that conflated them is what put the first four off for six chapters. This one was
+    /// fourteen for nine chapters after it stopped being true, because nothing here reads it
+    /// against the package - the Recipes tests assert the same list against
+    /// <c>RecipeEquipment.HandledMessages</c>, and this file cannot reference that package.
     /// </remarks>
-    private static readonly byte[] Implemented = [1, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 31, 35, 53];
+    private static readonly byte[] Implemented =
+        [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 39, 41, 43, 49, 51, 53];
 
     private static SecsStreamInfo Stream(byte number)
     {
@@ -423,11 +428,13 @@ public sealed class SecsCatalogStream15Tests
 
         Assert.Equal<string[]>(["RCPID", "RCPVER"], [.. rows[36].DataItems]);
 
-        // S15F36 was refused on its SHAPE rather than on RCPVER, and the measurement is still
-        // true: it is the only reply this package serves with more than one item and no RMACK in
-        // it. What the refusal drew from that was wrong twice over.
+        // S15F36 was refused on its SHAPE rather than on RCPVER, and the measurement was true when
+        // it was made: it was the first reply this package served with more than one item and no
+        // RMACK in it. It is one of six now - the directory, the attribute get, the namespace
+        // space, the validate and the namespace attribute followed it - and what the refusal drew
+        // from it was wrong twice over.
         Assert.Equal<byte[]>(
-            [36],
+            [4, 28, 36, 40, 44, 52],
             [.. Implemented
                 .Select(function => rows[(byte)(function + 1)])
                 .Where(reply => reply.DataItems.Count > 1 && !reply.DataItems.Contains("RMACK"))
@@ -470,12 +477,13 @@ public sealed class SecsCatalogStream15Tests
         Assert.Equal("Recipe Delete Request", nineteen[11].Name);
 
         // And the contested range is only the first twenty functions, because stream 19 stops
-        // there. Six of this package's fourteen pairs - the copy, the lock, the unlock, the
-        // select, the current recipe and the operation abort - are outside it altogether, where it
+        // there. Fourteen of this package's twenty-three pairs are outside it altogether, where it
         // was two of nine before the rename and the copy went in.
         Assert.Equal(20, nineteen.Count);
         Assert.Equal(54, fifteen.Count);
-        Assert.Equal<byte[]>([21, 23, 25, 31, 35, 53], [.. Implemented.Where(function => function > 20)]);
+        Assert.Equal<byte[]>(
+            [21, 23, 25, 27, 29, 31, 35, 37, 39, 41, 43, 49, 51, 53],
+            [.. Implemented.Where(function => function > 20)]);
     }
 
     private static string Sorted(string name) => string.Concat(name.Order());

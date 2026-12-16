@@ -66,16 +66,18 @@ namespace Barbatos.SecsGem.Recipes;
 /// to end the other way round.
 /// </para>
 /// <para>
-/// <strong>What keeps the other five pairs out</strong> is one of three things now, and the
+/// <strong>What keeps the other four pairs out</strong> is one of three things now, and the
 /// package README gives them row by row: an undefined name that <em>is</em> the message, so
 /// carrying it untouched leaves the row uninterpretable (<c>RCPSTATE</c>); a value the machine
 /// must mint for a host to act on, which is <c>CHECKSUM</c> - never defined under any spelling in
 /// any of the three streams that ask for it, and a computation rather than a field, since the
-/// machine has to reproduce what the host produced - <c>SPACEAVAIL</c>, a quantity with no unit,
-/// and S15F48's third column, a value with no name beside it; or, for the revision compare, an
+/// machine has to reproduce what the host produced - and S15F48's third column, a value with no
+/// name beside it; or, for the revision compare, an
 /// addition no host can see - a second revision no served row creates, lists or fetches. The
 /// verdict beside a list of attribute names is no longer among them: S15F4, S15F27 and S15F29 list,
-/// get and set those names, so "nothing declares them" refused served rows, and S15F43 is in.
+/// get and set those names, so "nothing declares them" refused served rows, and S15F43 is in. Nor
+/// is a quantity with no unit: <c>SPACEAVAIL</c> is compared with a <c>LENGTH</c>, so it counts
+/// what <c>LENGTH</c> counts, and S15F39 is in.
 /// </para>
 /// <para>
 /// <strong>A name whose two readings are different formats is no longer one of them.</strong> That
@@ -153,7 +155,7 @@ internal static class RecipeCodec
         return namespaces;
     }
 
-    /// <summary>S15F15 and S15F17 - a bare <c>RCPSPEC</c>.</summary>
+    /// <summary>S15F15, S15F17 and S15F39 - a bare <c>RCPSPEC</c>.</summary>
     internal static SecsItem NamespaceBody(string recipeNamespace)
         => SecsItem.A(recipeNamespace).Named("RCPSPEC");
 
@@ -948,6 +950,67 @@ internal static class RecipeCodec
             && item.GetSpan<bool>()[0];
     }
 
+    // --------------------------------------------------------------------- the space
+
+    /// <summary>S15F40 - <c>L,2 { SPACEAVAIL, SPACETOTAL }</c>, or a zero-length list.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>Both are <c>U4</c>, off the RM family's own <c>RMSPACE</c></strong> - a defined
+    /// <c>U4[1]</c> no row names, the route <c>RCPATTRID</c> gives <c>RCPATTRNAME</c> a format by -
+    /// and both count bytes of recipe body, <c>LENGTH</c>'s unit, because the space left is what a
+    /// host compares with the <c>LENGTH</c> it is about to declare. See
+    /// <see cref="RecipeNamespaceSpace"/>.
+    /// </para>
+    /// <para>
+    /// <see langword="null"/> - no such namespace, or a store keeping no account - is a zero-length
+    /// list: the row has no acknowledgement, and a reply without one says it has nothing to report
+    /// by having nothing in it, as S15F4 does for a namespace that is not there.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem SpaceReplyBody(RecipeNamespaceSpace? space)
+        => space is null
+            ? SecsItem.L()
+            : SecsItem.L(
+                SecsItem.U4(space.Available).Named("SPACEAVAIL"),
+                SecsItem.U4(space.Total).Named("SPACETOTAL"));
+
+    /// <summary>Reads S15F40.</summary>
+    /// <param name="body">The reply's body.</param>
+    /// <param name="unreadable">
+    /// Whether the body had something in it this reader could not use - as opposed to the
+    /// zero-length list that means "nothing to report".
+    /// </param>
+    /// <returns>The space, or <see langword="null"/> when the machine reported none or none could be read.</returns>
+    /// <remarks>
+    /// Any unsigned format is read, and a signed one that is not negative, clamped to a <c>U4</c> -
+    /// the rule every length here is read by, because a figure in a wider format is still the same
+    /// figure.
+    /// </remarks>
+    internal static RecipeNamespaceSpace? ReadSpaceReply(SecsItem? body, out bool unreadable)
+    {
+        unreadable = false;
+
+        if (body is null || (body.IsList && body.Count == 0))
+        {
+            return null;
+        }
+
+        if (!body.IsList
+            || body.Count != 2
+            || !TryReadUnsigned(body.Items[0], out var available)
+            || !TryReadUnsigned(body.Items[1], out var total))
+        {
+            unreadable = true;
+            return null;
+        }
+
+        return new RecipeNamespaceSpace
+        {
+            Available = (uint)Math.Min(available, uint.MaxValue),
+            Total = (uint)Math.Min(total, uint.MaxValue),
+        };
+    }
+
     // --------------------------------------------------------------------- the validate
 
     /// <summary>S15F44 - <c>L,2 { VALACK, L,n { RCPATTRNAME } }</c>.</summary>
@@ -1563,9 +1626,9 @@ internal static class RecipeCodec
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The only number in the twenty-three rows this package implements is a length, so a value
-    /// too large for its field is clamped rather than refused - the same rule the other E5
-    /// packages here keep.
+    /// The only numbers in the rows this package implements are a length and a namespace's space,
+    /// which is counted in the length's unit, so a value too large for its field is clamped rather
+    /// than refused - the same rule the other E5 packages here keep.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {

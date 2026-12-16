@@ -543,6 +543,11 @@ internal sealed class ChamberRunner(
             // refuses to run, and it is not an attribute, so the verdict names none.
             configured.Validator = context => new RecipeValidation { IsValid = !context.Recipe.IsEmpty };
 
+            // How much recipe body each namespace may hold, which S15F39 reports in bytes. Set on
+            // every start and never written down: it is this machine's configuration, like the
+            // validator, and what it is measured against - the recipes - is on the disk already.
+            configured.NamespaceCapacity = 16 * 1024 * 1024;
+
             // The auto-select flag is NOT set here, on purpose: a host sets it at S15F41 and the
             // store writes it down, so seeding one would overwrite what the last host asked for -
             // the reason the recipe seed above asks first.

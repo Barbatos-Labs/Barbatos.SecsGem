@@ -421,9 +421,31 @@ public sealed class RecipeFileStore : IRecipeStore
     /// <remarks>
     /// A declared length beyond this is refused at S15F5, which is what the request exists for.
     /// Not durable, deliberately: it is this machine's configuration rather than anything a host
-    /// said, so it comes from wherever the application sets it on the next start.
+    /// said, so it comes from wherever the application sets it on the next start. A limit on one
+    /// recipe and not a space, so S15F40 does not report it - see <see cref="NamespaceCapacity"/>.
     /// </remarks>
     public uint MaximumLength { get; set; } = 1024 * 1024;
+
+    /// <summary>
+    /// Gets or sets how many bytes of recipe body each namespace holds at most, or
+    /// <see langword="null"/> - the default - for no limit and no account of space.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="RecipeInMemoryStore.NamespaceCapacity"/>'s rules exactly: what S15F40 reports, in
+    /// <c>LENGTH</c>'s unit, less the bodies a namespace holds and the lengths granted into it; and
+    /// checked by every row that adds bytes to a namespace - the grant, the copy, and a move into
+    /// another namespace.
+    /// </para>
+    /// <para>
+    /// <strong>Not durable, for <see cref="MaximumLength"/>'s reason</strong>: it is configuration,
+    /// supplied on every start. What it is measured against is durable already - the bodies are on
+    /// the disk - and the grants are not, because a grant is a transaction in flight, so a restart
+    /// gives the space back that an unfinished download had reserved. A machine that comes back with
+    /// a smaller capacity than it holds reports no space left rather than a figure below zero.
+    /// </para>
+    /// </remarks>
+    public uint? NamespaceCapacity { get; set; }
 
     /// <summary>Gets how many recipes are held, across every namespace.</summary>
     public int Count => _recipes.Count;
@@ -710,9 +732,12 @@ public sealed class RecipeFileStore : IRecipeStore
 
         try
         {
+            // The space last, and leaving out any earlier grant for the same recipe, which this one
+            // replaces.
             if (!_namespaces.ContainsKey(request.Namespace)
                 || request.Length > MaximumLength
-                || _locks.ContainsKey((request.Namespace, request.Id)))
+                || _locks.ContainsKey((request.Namespace, request.Id))
+                || !Fits(request.Namespace, request.Length, (request.Namespace, request.Id)))
             {
                 return RecipeAcknowledgement.Rejected;
             }
@@ -865,6 +890,36 @@ public sealed class RecipeFileStore : IRecipeStore
 
     // A download granted and not yet sent, as RecipeInMemoryStore keeps one.
     private readonly record struct Grant(uint Length, RecipeVersion? Version);
+
+    // What a namespace holds and what has been granted into it, in LENGTH's unit - leaving out the
+    // grant a new one for the same recipe would replace. The in-memory store's rule, read off the
+    // index rather than the records, because the index already carries every body's length.
+    private ulong Used(string recipeNamespace, (string Namespace, string Id)? except)
+    {
+        ulong used = 0;
+
+        foreach (var (key, entry) in _recipes)
+        {
+            if (string.Equals(key.Namespace, recipeNamespace, StringComparison.Ordinal))
+            {
+                used += entry.Length;
+            }
+        }
+
+        foreach (var (key, grant) in _granted)
+        {
+            if (string.Equals(key.Namespace, recipeNamespace, StringComparison.Ordinal) && key != except)
+            {
+                used += grant.Length;
+            }
+        }
+
+        return used;
+    }
+
+    // Whether adding this many bytes keeps the namespace within its capacity. Always, with none.
+    private bool Fits(string recipeNamespace, uint adding, (string Namespace, string Id)? except)
+        => NamespaceCapacity is not { } capacity || Used(recipeNamespace, except) + adding <= capacity;
 
     /// <inheritdoc />
     public async ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
@@ -1136,13 +1191,16 @@ public sealed class RecipeFileStore : IRecipeStore
         try
         {
             // Every refusal before any change: a lock, a destination namespace S15F15 never created
-            // - for a rename the source's own, which exists because the recipe does - and a taken
-            // name, which includes the one the recipe already has.
+            // - for a rename the source's own, which exists because the recipe does - a taken name,
+            // which includes the one the recipe already has, and the space of another namespace
+            // the body would be added to.
             if (toId.Length == 0
                 || !_recipes.TryGetValue((fromSpace, fromId), out var entry)
                 || _locks.ContainsKey((fromSpace, fromId))
                 || !_namespaces.ContainsKey(toSpace)
-                || _recipes.ContainsKey((toSpace, toId)))
+                || _recipes.ContainsKey((toSpace, toId))
+                || (!string.Equals(fromSpace, toSpace, StringComparison.Ordinal)
+                    && !Fits(toSpace, entry.Length, except: null)))
             {
                 return RecipeAcknowledgement.Rejected;
             }
@@ -1227,7 +1285,8 @@ public sealed class RecipeFileStore : IRecipeStore
             if (destinationId.Length == 0
                 || !_recipes.TryGetValue((sourceNamespace, sourceId), out var entry)
                 || !_namespaces.ContainsKey(destinationNamespace)
-                || _recipes.ContainsKey((destinationNamespace, destinationId)))
+                || _recipes.ContainsKey((destinationNamespace, destinationId))
+                || !Fits(destinationNamespace, entry.Length, except: null))
             {
                 return RecipeAcknowledgement.Rejected;
             }
@@ -2280,6 +2339,41 @@ public sealed class RecipeFileStore : IRecipeStore
         }
 
         return validator(context);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see cref="RecipeInMemoryStore.GetSpaceAsync"/>'s answer, read under the gate so a grant
+    /// being made cannot be half counted. Computed from the index, so nothing is written down and a
+    /// restart reports what is on the disk.
+    /// </remarks>
+    public async ValueTask<RecipeNamespaceSpace?> GetSpaceAsync(
+        string recipeNamespace,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (NamespaceCapacity is not { } capacity || !_namespaces.ContainsKey(recipeNamespace))
+            {
+                return null;
+            }
+
+            var used = Used(recipeNamespace, except: null);
+
+            return new RecipeNamespaceSpace
+            {
+                Available = used >= capacity ? 0 : (uint)(capacity - used),
+                Total = capacity,
+            };
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <summary>What is selected, as one reference.</summary>

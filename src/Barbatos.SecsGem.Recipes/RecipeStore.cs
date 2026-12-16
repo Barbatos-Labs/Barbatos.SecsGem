@@ -13,13 +13,13 @@ namespace Barbatos.SecsGem.Recipes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Twenty-eight methods: one for each of the twenty-two stream 15 pairs this package implements, and
-/// six for stream 20, whose directory shares S15F3's. Each is awaited inside the transaction the
+/// Twenty-nine methods: one for each of the twenty-three stream 15 pairs this package implements,
+/// and six for stream 20, whose directory shares S15F3's - as stream 19's does. Each is awaited inside the transaction the
 /// host is waiting on, so none should be slow - writing a recipe to flash while a host holds its
 /// T3 open is how a download times out.
 /// </para>
 /// <para>
-/// <strong>Nine of the twenty-eight have no body and nineteen do</strong>, and the line between them is
+/// <strong>Nine of the twenty-nine have no body and twenty do</strong>, and the line between them is
 /// when they arrived rather than what they do. The nine shipped with this interface; everything
 /// from the rename onwards came later, so they are
 /// <see href="https://learn.microsoft.com/dotnet/csharp/language-reference/proposals/csharp-8.0/default-interface-methods">default
@@ -769,6 +769,35 @@ public interface IRecipeStore
         string recipeId,
         CancellationToken cancellationToken)
         => ValueTask.FromResult<RecipeValidation?>(null);
+
+    /// <summary>Reports how much recipe a namespace can still take - S15F39, answered by S15F40.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The space, or <see langword="null"/> when the namespace does not exist or the store keeps no
+    /// account of space. The default is <see langword="null"/>.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Both figures are in <c>LENGTH</c>'s unit, bytes of recipe body</strong>, because
+    /// what a host does with them is compare the space left with the <c>LENGTH</c> it is about to
+    /// declare at S15F5 - see <see cref="RecipeNamespaceSpace"/>. A store that answers should make
+    /// the comparison true: grant a download whose length is no more than the space it reported,
+    /// unless it refuses for another reason. Both shipped stores do, by reserving each grant's
+    /// length against its namespace until the recipe arrives.
+    /// </para>
+    /// <para>
+    /// <see langword="null"/> goes out as a zero-length S15F40, which is how a reply with no
+    /// acknowledgement item says it has nothing to report - S15F4 for a namespace that does not
+    /// exist, S7F6, S6F16 - and a store that keeps no account is the one case where reporting a
+    /// figure would be inventing one. That is the default, so a store written before this existed
+    /// says nothing rather than something false.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeNamespaceSpace?> GetSpaceAsync(
+        string recipeNamespace,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<RecipeNamespaceSpace?>(null);
 }
 
 /// <summary>
@@ -867,15 +896,39 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     /// <summary>Gets or sets the largest recipe this store will take. Default one mebibyte.</summary>
     /// <remarks>
     /// A declared length beyond this is refused at S15F5, which is what the request exists for.
-    /// Stream 15's own way of reporting space - S15F39/F40 - is not implemented, so a host cannot
-    /// ask. Both of its items are undefined, which used to be the whole reason and is not: the
-    /// RM family's own <c>RMSPACE</c> is a defined <c>U4</c> that names no row, and it gives both a
-    /// format by the route <c>RCPATTRID</c> gives <c>RCPATTRNAME</c> one. What nothing gives them is
-    /// a <strong>unit</strong>, and that is fatal where stream 21's <c>LENGTH</c> survived it: there
-    /// a store reports a count it was handed, here the machine would mint two numbers a host does
-    /// arithmetic with - it compares the space left against the size of what it means to send.
+    /// It is a limit on one recipe and not a space, so S15F40 does not report it: a namespace with
+    /// room for ten megabytes still refuses one recipe of two if this is one, and says so with the
+    /// one refusal code every other reason here shares. See <see cref="NamespaceCapacity"/>.
     /// </remarks>
     public uint MaximumLength { get; set; } = 1024 * 1024;
+
+    /// <summary>
+    /// Gets or sets how many bytes of recipe body each namespace holds at most, or
+    /// <see langword="null"/> - the default - for no limit and no account of space.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>What S15F40 reports, in <c>LENGTH</c>'s unit</strong> - see
+    /// <see cref="RecipeNamespaceSpace"/>. Each namespace's space is this, less the bodies it holds
+    /// and the lengths granted into it and not yet sent: a grant reserves its length until the
+    /// recipe arrives, so a download declaring no more than the space reported is never refused
+    /// for want of it.
+    /// </para>
+    /// <para>
+    /// <strong>Every row that adds bytes to a namespace is checked against it</strong>: the grant
+    /// at S15F5 and S20F9, which the send then takes under; the copy at S15F21; and the move at
+    /// S20F15 into another namespace, where a rename within one changes nothing. A recipe sent over
+    /// another is counted at its old size until the new one arrives, which refuses a little early
+    /// rather than late. <see cref="Add"/> is not checked - it is the application's door, and a
+    /// namespace it fills past this reports no space left rather than a figure below zero.
+    /// </para>
+    /// <para>
+    /// <see langword="null"/> is the default because a limit nobody configured would refuse a
+    /// download that worked before this existed - and with no limit there is no total to report,
+    /// so <see cref="GetSpaceAsync"/> answers <see langword="null"/> and S15F40 goes out empty.
+    /// </para>
+    /// </remarks>
+    public uint? NamespaceCapacity { get; set; }
 
     /// <summary>Gets how many recipes are held, across every namespace.</summary>
     public int Count => _recipes.Count;
@@ -1171,6 +1224,13 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
         }
 
+        // And the space, which is what S15F40 reported: this grant replaces any earlier one for the
+        // same recipe, so that one's reservation is not counted against it.
+        if (!Fits(request.Namespace, request.Length, (request.Namespace, request.Id)))
+        {
+            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+        }
+
         _granted[(request.Namespace, request.Id)] = new Grant(request.Length, version);
 
         return ValueTask.FromResult(RecipeAcknowledgement.Accepted);
@@ -1268,6 +1328,35 @@ public sealed class RecipeInMemoryStore : IRecipeStore
 
         return ValueTask.FromResult(RecipeAcknowledgement.Accepted);
     }
+
+    // What a namespace holds and what has been granted into it, in LENGTH's unit - leaving out the
+    // grant a new one for the same recipe would replace.
+    private ulong Used(string recipeNamespace, (string Namespace, string Id)? except)
+    {
+        ulong used = 0;
+
+        foreach (var (key, body) in _recipes)
+        {
+            if (string.Equals(key.Namespace, recipeNamespace, StringComparison.Ordinal))
+            {
+                used += (ulong)body.Length;
+            }
+        }
+
+        foreach (var (key, grant) in _granted)
+        {
+            if (string.Equals(key.Namespace, recipeNamespace, StringComparison.Ordinal) && key != except)
+            {
+                used += grant.Length;
+            }
+        }
+
+        return used;
+    }
+
+    // Whether adding this many bytes keeps the namespace within its capacity. Always, with none.
+    private bool Fits(string recipeNamespace, uint adding, (string Namespace, string Id)? except)
+        => NamespaceCapacity is not { } capacity || Used(recipeNamespace, except) + adding <= capacity;
 
     // Whether a send's version is the one its grant named. Both absent is a stream 15 download
     // end to end; both present and the same bytes is a stream 20 one.
@@ -1475,6 +1564,14 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             return RecipeAcknowledgement.Rejected;
         }
 
+        // A move into another namespace adds the body to it, so it has to fit there. A rename
+        // leaves the namespace holding what it held.
+        if (!string.Equals(fromSpace, toSpace, StringComparison.Ordinal)
+            && !Fits(toSpace, (uint)body.Length, except: null))
+        {
+            return RecipeAcknowledgement.Rejected;
+        }
+
         // TryAdd rather than an assignment, so a move onto a name that is taken is refused
         // instead of taking the other recipe's place. A host meaning to replace one has S15F13 and
         // then this; a host that got an acceptance here would believe both recipes still existed.
@@ -1529,6 +1626,13 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         // The destination namespace has to exist, for the reason a download's does: a copy that
         // created one would put a recipe somewhere S15F2 does not list.
         if (!_namespaces.ContainsKey(destinationNamespace))
+        {
+            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+        }
+
+        // A copy is the one read that adds bytes, so it is checked against the destination's space
+        // as a download would be.
+        if (!Fits(destinationNamespace, (uint)body.Length, except: null))
         {
             return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
         }
@@ -2077,5 +2181,33 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             Version = _versions.TryGetValue((recipeNamespace, recipeId), out var version) ? version : null,
             Attributes = AttributesOf(recipeNamespace, recipeId),
         }));
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see langword="null"/> without a <see cref="NamespaceCapacity"/> and for a namespace that
+    /// does not exist. Otherwise the capacity and what is left of it once held bodies and
+    /// outstanding grants are taken off - never below zero, since <see cref="Add"/> is not checked.
+    /// Computed from what is held, like stream 7's grant, so nothing is written down.
+    /// </remarks>
+    public ValueTask<RecipeNamespaceSpace?> GetSpaceAsync(
+        string recipeNamespace,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (NamespaceCapacity is not { } capacity || !_namespaces.ContainsKey(recipeNamespace))
+        {
+            return ValueTask.FromResult<RecipeNamespaceSpace?>(null);
+        }
+
+        var used = Used(recipeNamespace, except: null);
+
+        return ValueTask.FromResult<RecipeNamespaceSpace?>(new RecipeNamespaceSpace
+        {
+            Available = used >= capacity ? 0 : (uint)(capacity - used),
+            Total = capacity,
+        });
     }
 }

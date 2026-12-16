@@ -736,6 +736,10 @@ internal static class Program
             ? new RecipeValidation { IsValid = true }
             : new RecipeValidation { IsValid = false, AttributeNames = ["LIMITS"] };
 
+        // And how much recipe body each namespace may hold, which S15F39 reports. Off unless it is
+        // set, because a limit nobody configured would refuse a download that used to work.
+        recipeStore.NamespaceCapacity = 64 * 1024;
+
         // Neither end of stream 15 is disposable, and the equipment end takes no connection at all.
         var recipeEquipment = new RecipeEquipment(recipeStore);
         var recipeHost = new RecipeHost(hostLink);
@@ -2974,6 +2978,28 @@ internal static class Program
             Console.WriteLine($"   S19F3 -> {timed.Count} recipe(s) in DEV, ETCH-8 being {timedEntry}");
 
             ok &= timedEntry is { StoredAt: not null } && timedEntry.Version?.ToString() == "2.0.0";
+
+            // How much room a namespace has left - S15F39, in bytes of recipe body, because what a
+            // host does with the figure is compare it with the LENGTH it is about to declare. So a
+            // download one byte larger than the space reported is refused at the grant, and one
+            // that fits is never refused for want of room: each grant reserves its length.
+            var prodSpace = await recipes.Host.RequestSpaceAsync("PROD", cancellationToken);
+            var noSuchSpace = await recipes.Host.RequestSpaceAsync("NOPE", cancellationToken);
+            var tooBig = prodSpace is { } room
+                ? await recipes.Host.RequestDownloadAsync(
+                    new RecipeDownloadRequest { Namespace = "PROD", Id = "TOO-BIG", Length = room.Available + 1 },
+                    cancellationToken)
+                : (RecipeAcknowledgement?)null;
+
+            Console.WriteLine(
+                $"   S15F39 -> PROD has {prodSpace?.ToString() ?? "no account of space"},"
+                + $" a namespace nobody created has {noSuchSpace?.ToString() ?? "none"},"
+                + $" and a download one byte larger is RMACK={tooBig}");
+
+            ok &= prodSpace is { } reported
+                && reported.Available <= reported.Total
+                && noSuchSpace is null
+                && tooBig == RecipeAcknowledgement.Rejected;
 
             // The two flags, which went in on the reference's own vocabulary: every one of the
             // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL

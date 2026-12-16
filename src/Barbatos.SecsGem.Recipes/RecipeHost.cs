@@ -1166,6 +1166,55 @@ public sealed class RecipeHost
         return RecipeCodec.ReadExistenceReply(reply.Item);
     }
 
+    /// <summary>Asks how much recipe a namespace can still take - S15F39, answered by S15F40.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The space, or <see langword="null"/> when the machine reported none - a namespace it does not
+    /// have, or a store keeping no account of space.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Both figures count bytes of recipe body, which is what <c>LENGTH</c> counts</strong>,
+    /// so <see cref="RecipeNamespaceSpace.Available"/> is compared with the length about to be
+    /// declared to <see cref="DownloadAsync(string, string, ReadOnlyMemory{byte}, CancellationToken)"/>.
+    /// A machine running either store this package ships grants a download no larger than that, unless it refuses
+    /// for another reason - and <c>RMACK</c> cannot say which, so a refused download that fitted was
+    /// refused for something else.
+    /// </para>
+    /// <para>
+    /// <strong>Never throws for a body it cannot read</strong>: S15F40 carries no acknowledgement,
+    /// so a body in no shape this end reads is logged and reported as <see langword="null"/>, which
+    /// is what the zero-length body a machine sends to report nothing reads as too.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<RecipeNamespaceSpace?> RequestSpaceAsync(
+        string recipeNamespace,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(15, 39, replyExpected: true)
+            {
+                Name = "RecipeNamespaceSpaceRequest",
+                Item = RecipeCodec.NamespaceBody(recipeNamespace),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var space = RecipeCodec.ReadSpaceReply(reply.Item, out var unreadable);
+
+        if (unreadable)
+        {
+            _logger.LogWarning(
+                "S15F40 carried a body that is not two numbers; the space of namespace {Namespace} is reported as none.",
+                recipeNamespace);
+        }
+
+        return space;
+    }
+
     /// <summary>Sets whether a recipe is selected automatically - S15F41, answered by S15F42.</summary>
     /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
     /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>

@@ -69,7 +69,7 @@ Core  <-  Hsms  <-  Gem
                                S20F17 and S20F33 stay out the other way: every item defined, item
                                for item the S15F13 and S15F15 this package already serves - two
                                stream numbers, one capability, serve one or the other.
-                               Twenty-two of twenty-seven pairs. Nine have a primary and a reply made
+                               Twenty-three of twenty-seven pairs. Nine have a primary and a reply made
                                entirely of defined items - which is what overturned chapter 42's
                                sweep of this stream into stream 19's refusal, since stream 19 has
                                none and provenance is not a veto. The body is PPBODY, stream 7's
@@ -118,12 +118,17 @@ Core  <-  Hsms  <-  Gem
                                "nothing declares what a recipe's attributes are" while S15F4,
                                S15F27 and S15F29 list, get and set them. VALACK reads as an
                                untabled *ACK, zero accepted, and what makes a recipe valid is the
-                               application's validator - "not confirmed" without one. The five
+                               application's validator - "not confirmed" without one. ONE more
+                               came in when a refusal's own words were read back: the NAMESPACE
+                               SPACE, kept out as "a quantity with no unit" while the refusal named
+                               what a host compares it with - LENGTH, bytes here, and compared with
+                               a store's room by every grant already served. RMSPACE gives the U4,
+                               and a store with a capacity reserves each grant's length. The four
                                still out are refused three ways and the README gives them row by
-                               row: one turns on a field nothing defines, three need a value only
-                               the machine could produce - a checksum it must RECOMPUTE, a quantity
-                               with no unit, and a column with no name beside it - and the
-                               revision compare adds a second revision no served row can show.
+                               row: one turns on a field nothing defines, two need a value only
+                               the machine could produce - a checksum it must RECOMPUTE and a
+                               column with no name beside it - and the revision compare adds a
+                               second revision no served row can show.
                                Only stream here with a TWO-LEVEL space, so the store checks the
                                namespace at the grant AND at the send, and refuses to delete one
                                that still holds recipes - and the only one with a LOCK, whose
@@ -454,7 +459,7 @@ machine and the machine must parse it, where a recipe attribute is set by a host
 host, and a SECS-II item carries its own format - so the value goes back as the item it arrived as
 and neither reading is picked. S15F27 and S15F29 are served on that, and the measure is retired.
 Ask `i.Streams` as well, which is what found the front-extension one. There are eight rivals in
-twenty streams and every one is a recipe name, which is why stream 15 ships twenty-two pairs
+twenty streams and every one is a recipe name, which is why stream 15 ships twenty-three pairs
 of twenty-seven and why it shipped only nine for six chapters.
 
 `Provenance.DetailedUnusedDefinitions` is the companion:
@@ -531,6 +536,22 @@ but S20F13 binds the version a host names to the one held, so S19F5 adds only a 
 cites S20F13 now. **So a refusal filed as "the same rows under another number" is a claim about
 every row's body, and has to be diffed per row** - stream 19 had been read as stream 15 spelled
 differently since the addressing measure fell, and one of its replies is not.
+
+**The seventeenth chapter asked the second-largest measure the two newest questions at once, and
+the namespace space left it.** Producer and reader held S15F39 as "a quantity with no unit that a
+host does arithmetic with" - true, and the sentence named the arithmetic: the host compares the
+space left with the size of what it means to send. **A comparison has the unit of its other
+operand**, and the other operand is `LENGTH`, read here as a `PPBODY`'s byte count. Question four
+finished it: `LENGTH` has no unit in the reference either, and every grant this repository serves
+compares a declared one with the room a store has - `PPGNT` "No space" at S7F2, `GRANT` "No space
+available" at S8F2 and S21F2, and S15F6 itself - so "nobody sets the unit" refused four served rows.
+Question three gave the rest: the RM family's unused `RMSPACE` is a `U4`, and its unused `RMGRNT`
+names the refusal the figure exists to predict, "Denied - insufficient space". So both figures count
+bytes of recipe body, and a store that reports them **reserves each grant's length**, which makes
+the host's comparison a promise the machine keeps. The other eight stay: a block number the
+receiver orders by, a checksum it recomputes, a column with no name beside it. **So when a refusal
+names the arithmetic, ask what the number is compared with** - the other operand may already carry
+the answer the refusal said was missing.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -726,14 +747,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 235 of the reference's 274
-primaries are declared and the other **thirty-nine are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 236 of the reference's 274
+primaries are declared and the other **thirty-eight are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (6), producer and reader (9), a name with no second instance (2), a firmer row does
+row turns on (6), producer and reader (8), a name with no second instance (2), a firmer row does
 the job (16), the addition is unobservable (1), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the thirty-nine are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the thirty-eight are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -749,9 +770,9 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Sixteen chapters have
-re-read a measure and all sixteen moved rows out of it.** The sixth was the first where the measure
-survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
+now, and why the figure above reads five where it read twenty-five. **Seventeen chapters have
+re-read a measure and all seventeen moved rows out of it.** The sixth was the first where the measure
+survived: producer and reader held sixteen, the largest count in the table, and holds eight. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
 field. Two were stream-level verdicts holding
@@ -926,7 +947,7 @@ twenty-four of the fifty-nine refusals** - every primary of streams 17 and 20 - 
 declaring any one of them answers S9F5 for the rest and invites a host to keep asking. Reading those
 twenty-four one at a time dissolved it, and two things killed it. It was true of every partially
 served stream here: stream 15 answered S9F5 for thirteen of its twenty-seven pairs then, answers it
-for five now, and nobody calls that a claim. And it could not be stated without a ratio - one row of a stream served almost
+for four now, and nobody calls that a claim. And it could not be stated without a ratio - one row of a stream served almost
 entirely against one pair of seven - where **a refusal states a name**. Every one of the twenty-four
 has a name now: five of stream 17's were filed on `CJID` and have since moved again, because that
 name had a definition to be read against too; eight have their job done already by a

@@ -188,7 +188,7 @@ named refusals, which is a smaller thing than the row it is being compared with.
 The **routing table** reading that used to stand here - that declaring the stream turns an honest
 S9F3 into an S9F5 for the rest, inviting a host to keep asking - is retired, and the reason it had
 to go is that it was true of every partially served stream in the repository. Stream 15 answers S9F5
-for five of its twenty-seven pairs and nobody calls that a claim - and stream 20, seven of whose rows
+for four of its twenty-seven pairs and nobody calls that a claim - and stream 20, seven of whose rows
 are served now, answers it for ten of its seventeen.
 `SecsCatalogRefusalPartitionTests` records what replaced it, row by row, for all twenty-four rows it
 used to hold.
@@ -570,7 +570,7 @@ for bodies that are actually built and parsed.
 
 ## What this repository does not serve, and which measure decides it
 
-Thirty-nine of the reference's **274 primaries** are declared by nothing in this repository, and 235
+Thirty-eight of the reference's **274 primaries** are declared by nothing in this repository, and 236
 are. After eleven chapters spent re-reading those refusals one group at a time, the list is written
 down in one place and asserted as a **partition**: every refused primary appears exactly once, under
 the one measure that decides it. A row with two reasons is filed under the one that would still
@@ -580,14 +580,14 @@ every one of those the weaker reason was doing the work.
 | the measure | rows | and what it says |
 | --- | --- | --- |
 | the field the row turns on | 6 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone, and one of those three, S2F19's `RSTC`, turned out to be a definition no row names. `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply, and its twin `RCPSTAT` is a `U1` with no table - a format and no vocabulary, for a state the host has to act on; and `XFRSTAT` is a status, and the nearest unused family gives verdicts. Two verdict rows were refused here for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are - a reason that would have refused S15F4, S15F27 and S15F29, all served, so the validate is served and the revision compare moved |
-| producer and reader | 9 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; `SPACEAVAIL` and `SPACETOTAL`, which a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair |
+| producer and reader | 8 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair. `SPACEAVAIL` and `SPACETOTAL` were here as a quantity in a unit nobody states, until the refusal's own words named the comparison that states it |
 | a name with no second instance | 2 | S7F21: its object, *Reference*, appears in two of 524 row names - this row and its own acknowledgement. And S14F23, which enables attribute change reporting: twenty-four rows name an attribute and **not one reports a change**, so it enables something nothing can send, and its reply is only an `OBJACK` |
 | a firmer row does the job | 16 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eight of stream 20's seventeen against the rows this repository serves - the namespace list, the attribute get and set, the delete, the namespace create, the unlock and the two event rows. **Six of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes; its download send cites stream 20's, the one other row that sets a version, and its upload cites stream 20's too, which binds the version it hands back. Its directory was the seventh until the bodies were diffed: S19F4 carries a defined `TIME` per recipe that no served row reports, so it is served. Where two rows do one job, the better-documented source wins - and where **neither** is better documented, which is twelve of the sixteen, the reason is that a served row already does the job, and the tie-break breaks nothing |
 | the addition is unobservable | 1 | S15F45's compare: every field reads, `CMPRESULT` standing where S15F44's served `VALACK` stands, and what it adds is a **second revision** of one recipe - which no served row creates or lists, and which S15F46 does not echo. S20F9 and S20F13 sat beside them and both are served, for one reason: neither reply echoes the version, and neither needs to, because the store binds it - the send must carry the version its grant named, and the upload hands a body back only for the version held. And S20F15, the rename that also moves, sat here because its atomicity hides behind `RMACK`'s one refusal code - which is the reply of S15F19 and S15F21 too, both served because the store renames or copies in one step; it moves in one step as well, so it is served |
 | the standard is contradicted | 4 | Stream 17's control-job four. The bodies are stream 16's with `PJ` rewritten to `CJ`, S17F1 builds a control job from a `PJID` where E94 builds one from its material, and the only two control-job items the dictionary defines are named by no row - so a codec for them would be this library inventing a wire and calling it E94 |
 | the addressing is missing | 1 | S17F7 alone. `DCID` is its whole body, undefined, named by stream 17 alone, and - unlike `RCPNS` and `CJID`, which both had a defined item in their slot - with no twin row anywhere to read a format off |
 
-**Five of the thirty-nine are gap-free**, and the figure is measured rather than asserted: S7F21,
+**Five of the thirty-eight are gap-free**, and the figure is measured rather than asserted: S7F21,
 S17F9, S17F13, S20F17 and S20F33. Four of those five are refused because a firmer row does their
 job and the fifth for a name, so no gap-free row anywhere here is refused on a field - and nothing
 anywhere is refused on a shape, there being no such measure left. S20F15 used to sit beside them,
@@ -631,7 +631,8 @@ moving it. S6F21 is S6F11 item for item, so `CELLNAME`'s slot holds `RPTID`, a `
 not what a name can be: a slot that contradicts the item's own name has told you nothing, and that
 row stays. Two more moved to a firmer row once their flags turned out to be readable, and the
 namespace space moved to producer and reader - `RMSPACE` gives it a format and nothing gives it a
-**unit**, which is fatal where the host does arithmetic with the number.
+**unit**, which looked fatal where the host does arithmetic with the number, and was not: the
+arithmetic is a comparison, and a comparison supplies the unit. See below.
 
 **And the chapter after that retired the fourth measure, which leaves the table at seven rows:
 "a shape" held six and holds none.** It had lost twice already without anybody going at it on
@@ -671,8 +672,8 @@ that crosses from one end to the other. Those come apart wherever **nothing has 
   turns on. That held until `RCPLOCK` was read as a flag; both pairs are served now.
 
 What survives is the rows where some code must **act** on the value: a block number the receiver
-orders by, a checksum it recomputes, a quantity a host does arithmetic with, and a column whose name
-is not on the wire. Stream 7 shows what the alternative to a checksum looks like - its three verify
+orders by, a checksum it recomputes, and a column whose name is not on the wire. A quantity a host
+does arithmetic with was the fourth, and is served now - the arithmetic named its own unit. Stream 7 shows what the alternative to a checksum looks like - its three verify
 rows send the whole body and compare bytes, and all three are served.
 
 **The sixth measure read that way had never been checked against an item at all**, which is the
@@ -853,6 +854,23 @@ because a copy is a read, and then refuses the delete - two recipes where the ho
 S20F15 refuses and leaves one. Both stores in
 [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) move in one step, from the
 method their rename uses. S15F45 holds the measure alone.
+
+**Then the second-largest measure was asked the two newest questions as a whole, and the namespace
+space left it.** Question three - does the reference write the vocabulary down somewhere else? -
+answered half of it: the RM family defines `RMSPACE`, a `U4`, and `RMGRNT`, whose code 1 is
+"Denied - insufficient space", and no row names either. So the format was never in doubt, and the
+family says what the figure is *for*: predicting that refusal. What was left was the unit, and
+question four - would this reason refuse a row already served? - answered that. The refusal said a
+host compares the space left with the size of what it means to send; **a comparison has the unit of
+its other operand**, and the other operand is `LENGTH`, which the reference gives no unit either and
+which every grant in this repository already compares with the room a store has: `PPGNT`'s
+"No space" at S7F2, `GRANT`'s "No space available" at S8F2 and S21F2, and stream 15's own S15F6. A
+measure that refused S15F39 for an unstated unit refused all four. In
+[`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) `LENGTH` is a `PPBODY`'s byte
+count, so the space is bytes of recipe body, and a store that reports it reserves each grant's
+length so the comparison a host makes is one the machine keeps. Producer and reader holds eight.
+**So when a refusal names the arithmetic a host would do, ask what the arithmetic compares the
+number with** - the other operand may already carry the answer.
 
 The ten streams that hold them are 6, 7, 8, 13, 14, 15, 17, 19, 20 and 21; the other ten are
 served whole. `SecsCatalogRefusalPartitionTests` holds the table and the arithmetic, and each

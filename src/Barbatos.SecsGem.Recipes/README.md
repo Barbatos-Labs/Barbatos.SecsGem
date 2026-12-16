@@ -5,7 +5,7 @@ Recipe management - SECS-II stream 15, seven rows of stream 20 and one of stream
 or a time per recipe, the download
 in its two transactions with or without a version, the upload with or without one, the delete, the rename, the copy,
 the rename that moves, the lock with or without an owner, the unlock, the question of who holds a lock, the attribute get and
-set, the select, the current recipe and the operation abort.
+set, the select, the current recipe, the space a namespace has left and the operation abort.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -43,11 +43,12 @@ messages on the wire and nothing can confuse them there. The same holds for stre
 a **download send**: the equipment dispatches on the stream before the function, so S20F11 can never
 reach the verify that S15F11 is refused as.
 
-Thirteen of this package's twenty-two stream 15 pairs - the copy, the lock, the unlock, the two
+Fourteen of this package's twenty-three stream 15 pairs - the copy, the lock, the unlock, the two
 attribute rows, the select, the current recipe, the existence question, the auto-select flag, the
-validate, the owner, the namespace attribute and the operation abort, F21, F23, F25, F27, F29, F31,
-F35, F37, F41, F43, F49, F51 and F53 - lie outside the range stream 19 reaches at all, because stream 19 stops at F20. It was two
-of nine until the rename and the copy went in.
+namespace space, the validate, the owner, the namespace attribute and the operation abort, F21, F23,
+F25, F27, F29, F31, F35, F37, F39, F41, F43, F49, F51 and F53 - lie outside the range stream 19
+reaches at all, because stream 19 stops at F20. It was two of nine until the rename and the copy
+went in.
 
 ## Why stream 15 is here when stream 19 was refused
 
@@ -121,8 +122,8 @@ So the first two are one capability under a second stream number - the position
 
 That used to be argued from the **routing table** as well: declaring three rows of stream 20 would
 make the connection answer S9F5 for the other fourteen functions where silence answers S9F3. A later
-chapter retired that reading, because it is true of stream 15 too - this package serves twenty-two
-of twenty-seven pairs, so a host asking for the other five gets S9F5 from a machine running this
+chapter retired that reading, because it is true of stream 15 too - this package serves twenty-three
+of twenty-seven pairs, so a host asking for the other four gets S9F5 from a machine running this
 very code, and nobody calls that a claim. What is left is per row, and it is enough: **eight** of
 stream 20's seventeen are rows this repository already answers - six under stream 15's numbers and
 the two event rows under GEM's - two more carry a name that decides them, and the last seven are
@@ -542,6 +543,8 @@ foreach (var space in await host.ListNamespacesAsync(token))      // S15F1
 }
 
 await host.CreateNamespaceAsync("DEV", token);                     // S15F15
+
+var space = await host.RequestSpaceAsync("PROD", token);           // S15F39 - null if not kept
 ```
 
 **The directory is the one question S15F1 could not answer.** A host could ask which namespaces a
@@ -732,11 +735,12 @@ Three ways in, one declaration behind them:
 | `AddRecipeFileEquipment(directory)` | `RecipeFileStore` - a recipe survives the restart |
 | `AddRecipeEquipment<MyStore>()` / `AddRecipeEquipment(store)` | yours, by type or already built |
 
-`IRecipeStore` is twenty-eight methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
+`IRecipeStore` is twenty-nine methods, one per pair but two: `ListNamespacesAsync`, `ListRecipesAsync`,
 `CreateNamespaceAsync`, `DeleteNamespaceAsync`, `RequestDownloadAsync`, `SaveAsync`, `LoadAsync`,
 `DeleteAsync`, `SelectAsync`, `AbortAsync`, `RenameAsync`, `CopyAsync`, `LockAsync`,
 `UnlockAsync`, `CurrentAsync`, `GetAttributeAsync`, `SetAttributeAsync`, `SetOwnerAsync`,
-`GetNamespaceAttributeAsync`, `ExistsAsync`, `SetAutoSelectAsync` and `ValidateAsync` - and stream
+`GetNamespaceAttributeAsync`, `ExistsAsync`, `SetAutoSelectAsync`, `GetSpaceAsync` and
+`ValidateAsync` - and stream
 20's six: an
 overload each of `RequestDownloadAsync`, `SaveAsync` and `LoadAsync` that takes a `RecipeVersion`,
 `MoveAsync`, an overload of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 and
@@ -745,16 +749,16 @@ S19F3 are the two without a member of their own, being `ListRecipesAsync` with i
 transaction the host is waiting on, so none should be slow - writing a recipe to flash while a host
 holds its T3 open is how a download times out.
 
-**Nine of the twenty-eight have no body and nineteen do**, and the line between them is when they arrived
+**Nine of the twenty-nine have no body and twenty do**, and the line between them is when they arrived
 rather than what they do. The nine shipped with this interface; everything from the rename onwards
 came later, so they are default implementations and **a store written against the nine still
-compiles**. For twelve of the nineteen the default is `Rejected`, which is also the honest answer: a machine that
+compiles**. For twelve of the twenty the default is `Rejected`, which is also the honest answer: a machine that
 will not rename a recipe says so with the one refusal code S15F20 has, and E5 has no code for "I do
-not implement this". Six answer rows that carry no acknowledgement at all, so their
+not implement this". Seven answer rows that carry no acknowledgement at all, so their
 defaults are the other shape those rows have: `CurrentAsync` says nothing is selected,
 `GetAttributeAsync` and `GetNamespaceAttributeAsync` say the attribute is unset, `ListRecipesAsync`
-says there is no such namespace, `GetLockStatusAsync` says nothing about the lock - one zero-length
-body each - and `ExistsAsync` says the recipe is not there, which is the only answer a single
+says there is no such namespace, `GetLockStatusAsync` says nothing about the lock, `GetSpaceAsync`
+says the store keeps no account of space - one zero-length body each - and `ExistsAsync` says the recipe is not there, which is the only answer a single
 `BOOLEAN` has. And `ValidateAsync` gives no verdict, which goes out as `VALACK` 1 - not confirmed.
 
 **The validate has its rules in the application and not in the store**, because E5 never says
@@ -782,6 +786,60 @@ the versioned `SaveAsync` is its door on the wire now, and `SetVersion` stays be
 
 A recipe read off the wire is **copied** before it reaches the store, because the item it arrived in
 borrows pooled memory and is released with its message.
+
+### Stream 15's namespace space, S15F39
+
+**S15F40 reports how much recipe body a namespace can still take, and how much it can take at all -
+in bytes, because that is the unit of the number it is compared with.** A host asks so it can
+compare the space left with the `LENGTH` it is about to declare at S15F5, and this package reads
+`LENGTH` as the byte count of a `PPBODY`. `SPACEAVAIL` and `SPACETOTAL` are undefined; their format
+is `RMSPACE`'s, a `U4` the dictionary defines and no row names, and why the row is served at all is
+[below](#the-four-pairs-that-are-not-here-row-by-row).
+
+```csharp
+// The machine: a budget per namespace, off until it is set.
+var machineRecipes = new RecipeInMemoryStore { NamespaceCapacity = 64 * 1024 * 1024 };
+
+// The host: S15F39, then a download that cannot be refused for want of room.
+if (await host.RequestSpaceAsync("PROD", token) is { } space)
+{
+    Console.WriteLine(space);                          // 54 of 100 bytes free
+
+    if ((uint)recipe.Length <= space.Available)
+    {
+        await host.DownloadAsync("PROD", "ETCH-9", recipe, token);
+    }
+}
+```
+
+What the space is, decided once for both stores:
+
+- **The capacity, less the bodies the namespace holds and the lengths granted into it.** A grant
+  **reserves** its length until the recipe arrives, so a download declaring no more than the space
+  reported is never refused for want of it - which is the whole of what the figure is for. A second
+  grant for the same recipe replaces the first one's reservation rather than adding to it.
+- **Every row that adds bytes to a namespace is checked against it**: the grant at S15F5 and S20F9,
+  the copy at S15F21, and the move at S20F15 into another namespace. A rename within one adds
+  nothing and is not checked. A recipe sent over another is counted at its old size until the new
+  one arrives, which refuses a little early rather than late.
+- **`MaximumLength` is not a space** and is not reported: it limits one recipe, so a namespace with
+  ten megabytes free still refuses a recipe of two if that is one - with the one refusal code every
+  other reason here shares.
+- **Off by default.** Without a `NamespaceCapacity` nothing is checked - a limit nobody configured
+  would refuse a download that worked before this existed - and S15F40 goes out as a zero-length
+  list, as it does for a namespace the machine does not have. The equipment logs which of the two
+  it answered. One figure serves every namespace; a machine that budgets them differently writes an
+  `IRecipeStore` whose `GetSpaceAsync` says so.
+- **The application's door is not checked.** `Add` puts a recipe where the application says, and a
+  namespace it fills past its capacity reports no space left rather than a figure below zero.
+- **A host reads any unsigned format** and clamps it to a `U4`, because a machine with more than
+  four gigabytes free is not lying; a body that is not two numbers comes back as `null`, and a
+  warning says so.
+
+`RecipeFileStore` takes the same property and does **not** write it down: it is configuration,
+supplied on every start like the directory. What it is measured against is durable already, and the
+reservations are not, so a restart gives back the space an unfinished download had held -
+[below](#what-a-restart-keeps-and-what-it-ends).
 
 ### Whose item is it
 
@@ -826,12 +884,13 @@ store's author would read it.
 
 ### Seven rules `RecipeInMemoryStore` makes up
 
-Fifteen of the twenty-seven replies carry one `RMACK` and nothing else, and three more carry one beside
+Sixteen of the thirty-one replies carry one `RMACK` and nothing else, and four more carry one beside
 a payload - so every refusal looks like every other on the wire. One carries a verdict of its own,
-S15F44's `VALACK`, whose rules are the application's. The remaining nine carry no
+S15F44's `VALACK`, whose rules are the application's. The remaining ten carry no
 acknowledgement at all: S15F2 is a list of namespaces, S15F4, S19F4 and S20F4 directories, S15F28 a
-recipe's attribute, S15F52 a namespace's, S15F36 the current recipe, S15F38 one `BOOLEAN` and
-S20F26 a lock status. Each of these is therefore tested
+recipe's attribute, S15F52 a namespace's, S15F36 the current recipe, S15F38 one `BOOLEAN`, S15F40
+two numbers and S20F26 a lock status. Those figures read fifteen, three and nine of twenty-seven
+for several chapters after they had stopped being true, and are counted off the catalogue now. Each of these is therefore tested
 against the store, where the *reason* can be pinned:
 
 - **A download must be granted before it is sent**, and the grant is keyed on the namespace *and*
@@ -865,7 +924,9 @@ version is bound to the grant, the two downloads do not cross, and a body sent w
 clears the one held. Its lock rows bring [one](#the-lock-rows-s20f3-s20f21-and-s20f25): a lock
 taken in an owner's name reports that owner, and the token that releases it, to whoever asks. And
 stream 19's directory brings [one](#stream-19s-timed-directory-s19f3): a recipe's time is when its
-body was stored, so a send sets it and a rename, a move or a copy carries it.
+body was stored, so a send sets it and a rename, a move or a copy carries it. And the namespace
+space brings [one](#stream-15s-namespace-space-s15f39), the only one that is off until it is
+configured: with a `NamespaceCapacity`, nothing a host sends puts a namespace past it.
 
 There is no snapshot pair, for the reason the other transfer packages give: a recipe is not state a
 machine claims about itself, so it survives a restart through an implementation. That
@@ -927,7 +988,8 @@ megabyte should not carry a hundred megabytes to answer S15F9.
 | lock owners | yes | what a host named - in a small file of their own, each entry naming its lock's token, so an owner comes back only beside the lock it was written for |
 | the selection | yes | what a host chose |
 | when each recipe was stored | yes | a fact about a record a host sent, as the spool's `SpoolStartTime` is the oldest held message's own timestamp - so a restart is not a send and reports the send's time, and a directory written before this file existed reports **no** time rather than the restart's |
-| download grants | **no** | a transaction in flight: the S15F5 was answered, the S15F7 never came |
+| download grants | **no** | a transaction in flight: the S15F5 was answered, the S15F7 never came - so the space each grant reserved comes back too |
+| the namespace capacity | **no** | configuration, supplied on every start like the directory - and what it is measured against, the bodies, is on the disk already |
 
 That is the rule every state machine in this repository keeps - **what a host told the machine comes
 back, what was in progress ends the way an interruption ends** - and the grant is the one line of it
@@ -976,7 +1038,7 @@ codes it did not define, which is the same shape `GRANT` has. A code in that ran
 and goes to the log.
 
 What the acknowledgement still cannot do is say **why**. There is one refusal code, and the verify
-data's `VFACK`, which would have carried a reason, is among the five left out. The one reply that
+data's `VFACK`, which would have carried a reason, is among the four left out. The one reply that
 carries a reason is S15F44, and its reason is about a recipe's contents rather than a refused
 transaction: `VALACK` and then the attribute names the machine found fault with. `VALACK` has no
 table, so it is read the way every untabled acknowledgement here is - zero accepted, anything else
@@ -985,15 +1047,18 @@ not - and its anagram `VLAACK` agrees about zero.
 An `RMACK` item carrying **no value** throws rather than falling through to a zero. Zero means
 accepted, so a machine that sent `B,0` said nothing, and nothing is not yes.
 
-## The five pairs that are not here, row by row
+## The four pairs that are not here, row by row
 
-**Three** reasons now - **one** row turns on a field nothing defines, **three** need a value only
+**Three** reasons now - **one** row turns on a field nothing defines, **two** need a value only
 the machine could produce, and **one** adds something no host can see - and it was four reasons
 until the attribute pair retired one and the directory retired another, then three until the owner
-and the namespace attribute went in, then two until the validate did. **Not one of the five is
-refused for being undefined**, which was the shape of the old list and was never the
-argument: three packages here carry an undefined field untouched, and twenty-one rows this one
-serves - primaries and replies, streams 15 and 20 - carry an undefined name.
+and the namespace attribute went in, then two until the validate did, and the middle one held a
+third row until [the namespace space](#stream-15s-namespace-space-s15f39) went in. **Not one of the
+four is refused for being undefined**, which was the shape of the old list and was never the
+argument: three packages here carry an undefined field untouched, and twenty-six rows this one
+serves - primaries and replies, in all three of its streams - carry an undefined name. That figure
+read twenty-one for several chapters after it had stopped being true; it is counted off the
+catalogue, and the namespace space's reply is one of the twenty-six.
 
 It was thirteen until the attribute pair went in, and that one is worth its own paragraph because
 the measure it was refused on is **retired**. S15F27 and S15F29 carry `RCPATTRVAL`, which has two
@@ -1069,10 +1134,11 @@ must read it*, and for these two the answer is **neither**:
   `Barbatos.SecsGem.ItemTransfer` serves the get with the value coming off its store as an item the
   application put there. The machine mints nothing; the application hands it over.
 
-What survives the re-read is the three rows where some code must *act* on the value rather than
-carry it: `CHECKSUM`, which the machine has to **recompute** to answer at all; `SPACEAVAIL`, two
-numbers a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with
-**no name beside it**, where both served attribute replies carry the pair. Stream 7 shows what the
+What survives the re-read is the two rows where some code must *act* on the value rather than
+carry it: `CHECKSUM`, which the machine has to **recompute** to answer at all; and S15F48's third
+column, a value with **no name beside it**, where both served attribute replies carry the pair. It
+was three until the namespace space went in - two numbers a host does arithmetic with in a unit
+nobody states, which turned out to be stated by the arithmetic itself. Stream 7 shows what the
 alternative to a checksum looks like - its three verify rows send the whole body and compare bytes,
 and all three are served in `Barbatos.SecsGem.Gem`.
 
@@ -1094,11 +1160,23 @@ refused, and S20F13's upload by version - served since - fetches the one revisio
 holds, so the compare would report on operands nothing on the wire can show. It sits under the
 unobservable addition, which it shared with S20F13 until the next chapter served that row.
 
+It was five until the **namespace space** went in, and that one fell to reading the refusal's own
+words back. It said the host compares the space left "against the size of what it means to send" -
+which names the arithmetic, and **a comparison has the unit of its other operand**. The other
+operand is `LENGTH`, and this package already reads `LENGTH` as the byte count of a `PPBODY` it can
+check against what arrives. The reference has no unit for `LENGTH` either, and four grants in this
+repository compare one with the room a store has left anyway - `PPGNT`'s "No space" at S7F2,
+`GRANT`'s "No space available" at S8F2 and S21F2, and this package's own S15F6 - so "nobody sets the
+unit" would have refused every one of them. The family says the same thing twice in definitions no
+row names: `RMSPACE`, a `U4`, is the format, and `RMGRNT`'s code 1 is "Denied - insufficient
+space", the very refusal the comparison exists to predict. So the figures count bytes of recipe
+body, and [the section above](#stream-15s-namespace-space-s15f39) says what the store does with
+them.
+
 | | the reason | and what it is |
 | --- | --- | --- |
 | **S15F11/F12** verify | **nobody defines the computation** | `CHECKSUM` is defined nowhere under any spelling - see the line below - and it is not a field that could be carried untouched either, because the machine has to **recompute** it over the body it holds to answer at all. Stream 7's three verify rows send the whole body instead and are served |
 | **S15F33/F34** execution status | **the field is the message** | `RCPSTATE` is the whole reply, and its only twin `RCPSTAT` is a `U1[1]` **with no code table**, so even taking the spelling as a misprint there are no states to report. This is the place the lock status went the other way: a lock state is a yes-or-no flag and reads as a `BOOLEAN` off fifteen of them, where an execution state has as many values as a machine has, and the end that must act on them is the host, which did not write the codes |
-| **S15F39/F40** namespace space | **nobody sets the unit** | `SPACEAVAIL` and `SPACETOTAL` are the whole reply. A format they have, off the unused `RMSPACE`, a `U4`; a **unit** nothing anywhere gives them, and the machine would be minting two numbers a host does arithmetic with - it compares the space left against the size of what it means to send. Where stream 21's `LENGTH` survived the same gap, a store reports a count it was handed |
 | **S15F45/F46** revision compare | **nobody can see a second revision** | Every field reads: `RCPVER2` extends `RCPVER` one position earlier in the same body, `CMPRESULT` stands where S15F44's `VALACK` stands, and the names are S15F44's. What the row adds is its operands - two revisions of one recipe - and every served row treats a recipe as one: S15F4 lists one version beside it and S20F11 replaces the version it sends. S15F47, the row that would list revisions, is refused; S20F13, served, fetches the one revision a store here holds; and S15F46 does not even echo which two were compared |
 | **S15F47/F48** revision history | **nobody names the value** | Not a shape: S15F48 is three flat items, which is `S1F12`'s shape and `S2F30`'s. `RCPVER` is carried untouched at S15F36 and `TIME` is defined - but the third column is an `RCPATTRVAL` with **no `RCPATTRNAME` beside it**, one unnamed value per revision, and no row of stream 15 sets one. Both served attribute replies carry the pair, so a host there knows what it is holding; here the machine would mint a value only it understands |
 
@@ -1134,6 +1212,10 @@ what a recipe checksum is - so there is nothing to carry and nothing to compare.
   way the directory path and the logger do, on every start. The service program store leaves its
   `Run` delegate out of its records for the identical reason. An application that wants them
   durable keeps them wherever it keeps the rest of its configuration and sets them at start-up.
+- **A space per namespace.** `NamespaceCapacity` is one figure for every namespace, which is what a
+  machine with one disk has; a machine that budgets `PROD` and `DEV` differently writes an
+  `IRecipeStore` and answers `GetSpaceAsync` itself. Nor is the capacity written down - it is
+  configuration, for the namespace attribute's reason.
 
 ## Documentation
 

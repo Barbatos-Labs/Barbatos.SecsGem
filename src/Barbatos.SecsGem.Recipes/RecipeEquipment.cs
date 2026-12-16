@@ -23,8 +23,8 @@ namespace Barbatos.SecsGem.Recipes;
 /// the directory with a time per recipe.
 /// </para>
 /// <para>
-/// <strong>Twenty-two of the stream's twenty-seven pairs.</strong> Nine are every pair whose
-/// primary and reply are made entirely of defined items. The other thirteen each carry a name the
+/// <strong>Twenty-three of the stream's twenty-seven pairs.</strong> Nine are every pair whose
+/// primary and reply are made entirely of defined items. The other fourteen each carry a name the
 /// reference never defines, and each is here for <em>where</em> that name sits - which is the
 /// measurement this package is made of:
 /// </para>
@@ -56,6 +56,13 @@ namespace Barbatos.SecsGem.Recipes;
 /// <c>VALACK</c> is an untabled acknowledgement, read the way <c>ACKC8</c> is, and its anagram
 /// <c>VLAACK</c>, defined at S2F46 and served, puts the same byte on the wire - the validate, whose
 /// rules are the machine's own. See <see cref="IRecipeStore.ValidateAsync"/>.
+/// </description></item>
+/// <item><description>
+/// <c>SPACEAVAIL</c> and <c>SPACETOTAL</c> are quantities, formatted as the unused <c>RMSPACE</c>
+/// is, and a quantity compared with another takes its unit: a host compares the space left with the
+/// <c>LENGTH</c> it is about to declare, which is bytes here and which every grant in this
+/// repository already compares with the room a store has - the namespace space. See
+/// <see cref="RecipeNamespaceSpace"/>.
 /// </description></item>
 /// </list>
 /// <para>
@@ -92,7 +99,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// </para>
 /// <para>
 /// See <c>RecipeCodec</c> and <see cref="RecipeLockToken"/> for each measurement at its row, and
-/// the package README for the five pairs of stream 15 still out, row by row.
+/// the package README for the four pairs of stream 15 still out, row by row.
 /// </para>
 /// </remarks>
 public sealed class RecipeEquipment
@@ -113,10 +120,10 @@ public sealed class RecipeEquipment
     /// <summary>Every primary this end answers.</summary>
     /// <remarks>
     /// <para>
-    /// Twenty-two of stream 15's twenty-seven pairs. <strong>Thirteen of the twenty-two</strong> -
+    /// Twenty-three of stream 15's twenty-seven pairs. <strong>Fourteen of the twenty-three</strong> -
     /// the copy, the lock, the unlock, the two attribute rows, the select, the current recipe, the
-    /// existence question, the auto-select flag, the validate, the owner, the namespace attribute
-    /// and the operation abort - lie outside the function range stream 19 reaches at all, since stream 19
+    /// existence question, the namespace space, the auto-select flag, the validate, the owner, the
+    /// namespace attribute and the operation abort - lie outside the function range stream 19 reaches at all, since stream 19
     /// stops at F20; it was two of nine before the rename and the copy went in. Worth knowing when
     /// reading a tool's manual: see the package README on the name clash.
     /// </para>
@@ -148,6 +155,7 @@ public sealed class RecipeEquipment
         (15, 31),   // Recipe Select Request
         (15, 35),   // Current Recipe Request
         (15, 37),   // Recipe Existence Request
+        (15, 39),   // Recipe Namespace Space Request
         (15, 41),   // Recipe Auto-Select Request
         (15, 43),   // Recipe Validate Request
         (15, 49),   // Recipe Owner Set Request
@@ -222,6 +230,7 @@ public sealed class RecipeEquipment
             31 => await OnSelectAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             35 => await OnCurrentAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             37 => await OnExistenceAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            39 => await OnSpaceAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             41 => await OnAutoSelectAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             43 => await OnValidateAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             49 => await OnOwnerSetAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
@@ -551,6 +560,36 @@ public sealed class RecipeEquipment
             .ConfigureAwait(false);
 
         return Reply(38, "RecipeExistenceData", RecipeCodec.ExistenceReplyBody(exists));
+    }
+
+    /// <summary>Answers S15F39 with how much recipe a namespace can still take.</summary>
+    /// <remarks>
+    /// No acknowledgement item, so a request this end could not read and a store with nothing to
+    /// report are the zero-length body and a log line, as at S15F4. The store's two reasons for
+    /// reporting nothing - no such namespace, or no account of space kept - share one body because
+    /// the row has one; the log says which this end can tell.
+    /// </remarks>
+    private async ValueTask<SecsMessage> OnSpaceAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadNamespace(message.Item, out var recipeNamespace))
+        {
+            _logger.LogWarning(
+                "S15F39 arrived with a body this end could not read as a namespace; answering an empty body.");
+
+            return Reply(40, "RecipeNamespaceSpaceData", RecipeCodec.SpaceReplyBody(null));
+        }
+
+        var space = await _store.GetSpaceAsync(recipeNamespace, cancellationToken).ConfigureAwait(false);
+
+        if (space is null)
+        {
+            _logger.LogWarning(
+                "S15F39 asked for the space of namespace {Namespace} and the store reported none - no such namespace, "
+                + "or no account of space kept; answering an empty body.",
+                recipeNamespace);
+        }
+
+        return Reply(40, "RecipeNamespaceSpaceData", RecipeCodec.SpaceReplyBody(space));
     }
 
     private async ValueTask<SecsMessage> OnAutoSelectAsync(SecsMessage message, CancellationToken cancellationToken)

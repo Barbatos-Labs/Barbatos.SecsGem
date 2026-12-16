@@ -26,7 +26,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// </para>
 /// <para>
 /// There is still only <em>one</em> refusal, so a rejected recipe comes back with no reason. The
-/// verify data's <c>VFACK</c>, which would have carried one, is among the five pairs this package
+/// verify data's <c>VFACK</c>, which would have carried one, is among the four pairs this package
 /// leaves out. The one reply here that carries a reason is S15F44, and its reason is about the
 /// recipe rather than the refusal - see <see cref="RecipeValidation"/>.
 /// </para>
@@ -711,6 +711,47 @@ public sealed class RecipeLockStatus
             : Owner is { } owner
                 ? $"locked by {owner.Format}[{owner.Count}]"
                 : "locked";
+}
+
+/// <summary>
+/// How much recipe a namespace can still take, and how much it can hold - S15F40.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>Both figures count what <c>LENGTH</c> counts: bytes of recipe body.</strong> The
+/// reference defines neither <c>SPACEAVAIL</c> nor <c>SPACETOTAL</c>, and its RM family's own
+/// <c>RMSPACE</c> - a <c>U4[1]</c> no row names - gives them a format and no unit. The unit comes
+/// from the comparison a host makes with them: the space left against the size of the recipe it
+/// means to send, which is the <c>LENGTH</c> it declares at S15F5. A comparison has the unit of its
+/// other operand, and this package has read that one as a byte count since S15F5 was served,
+/// because <c>PPBODY</c> is a <c>B</c>. The reference makes the same connection in the same family:
+/// its unused <c>RMGRNT</c> refuses a recipe download with "Denied - insufficient space".
+/// </para>
+/// <para>
+/// <strong>So the space is a budget, not a measurement of a disk</strong>, and it is one a host can
+/// test: a download whose declared length is no more than <see cref="Available"/> is never refused
+/// for want of space, because both shipped stores reserve a grant's length against the namespace
+/// until the recipe arrives. It can still be refused for anything else - a lock, a recipe larger
+/// than the store takes in one piece, a namespace deleted in between - and <c>RMACK</c> has one
+/// refusal code for all of them, exactly as it has at every other row here.
+/// </para>
+/// </remarks>
+public sealed class RecipeNamespaceSpace
+{
+    /// <summary>Gets how many more bytes of recipe body the namespace will take - <c>SPACEAVAIL</c>.</summary>
+    /// <remarks>
+    /// What is held and what has been granted and not yet sent are both taken off: a grant is a
+    /// promise of space, so two hosts' worth of downloads cannot be granted into room for one.
+    /// </remarks>
+    public required uint Available { get; init; }
+
+    /// <summary>Gets how many bytes of recipe body the namespace holds at most - <c>SPACETOTAL</c>.</summary>
+    public required uint Total { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The two figures and their unit.</returns>
+    public override string ToString()
+        => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Available} of {Total} bytes free");
 }
 
 /// <summary>

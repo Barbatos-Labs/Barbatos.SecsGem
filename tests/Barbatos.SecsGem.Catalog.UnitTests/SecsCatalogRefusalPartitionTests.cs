@@ -12,7 +12,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Thirty-nine of the reference's two hundred and seventy-four primaries are not declared anywhere
+/// Thirty-eight of the reference's two hundred and seventy-four primaries are not declared anywhere
 /// here. <strong>This file is that list, and it is a partition</strong>: every refused primary
 /// appears exactly once, under the one measure that decides it. A row with two reasons is filed
 /// under the one that would still refuse it if the other were answered - which is the lesson of the
@@ -237,8 +237,23 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// sixteen, and stream 19 is no longer refused whole.
 /// </para>
 /// <para>
+/// <strong>Then the second-largest was asked the two newest questions as a whole, and the namespace
+/// space left it.</strong> S15F39 was refused for a unit nobody states, two numbers a host does
+/// arithmetic with - and the refusal named the arithmetic itself: the space left against the size
+/// of what the host means to send, which is the <c>LENGTH</c> S15F5 declares. A comparison has the
+/// unit of its other operand, and this repository has read that one as a byte count since S15F5
+/// was served, because <c>PPBODY</c> is a <c>B</c>. The reference draws the same line in the same
+/// family, unused - <c>RMGRNT</c> refuses a download for "insufficient space" - and the fourth
+/// question finds the arithmetic already done by every grant served here: stream 7's <c>PPGNT</c>,
+/// stream 8's and stream 21's <c>GRANT</c> each say "no space" to a declared <c>LENGTH</c>, a
+/// quantity the reference gives no unit either. The other eight answered both questions the way
+/// they had: no family writes a block vocabulary for streams 8 and 13, no spelling of the checksum
+/// is defined, and S15F48's third column has no name anywhere a host could read one. The measure
+/// holds eight.
+/// </para>
+/// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
-/// thirty-nine are gap-free, and the figure is measured here rather than asserted: the claim this
+/// thirty-eight are gap-free, and the figure is measured here rather than asserted: the claim this
 /// file used to make - twenty-five refused although every field of them reads - counted reason
 /// labels and was never checked against an item. Four of the five gap-free rows are refused because
 /// a better-documented row does their job and the fifth for a name whose object appears nowhere
@@ -386,15 +401,15 @@ public class SecsCatalogRefusalPartitionTests
         // rows are refused for the same reason under four names.
         new(19, 9, Reason.ProducerAndReader, "CKSUM"),
 
-        // The namespace space, moved here from the field measure because the field measure was
-        // answerable and this is not. RMSPACE - the RM family's own space, a defined U4 that names
-        // no row - gives SPACEAVAIL and SPACETOTAL a format by the route CTLJOBID gives CJID one.
-        // What it does not give is a UNIT, and that is fatal in a way stream 21's LENGTH was not:
-        // there the store reports a count it was handed and says so, where here the machine mints
-        // two numbers the host does arithmetic with - it compares the space left against the size
-        // of what it wants to send. A quantity whose unit only one end knows is the producer and
-        // reader problem with the field defined.
-        new(15, 39, Reason.ProducerAndReader, "SPACEAVAIL"),
+        // S15F39, the namespace space, was here on SPACEAVAIL: RMSPACE - the RM family's own space,
+        // a defined U4 that names no row - gave it a format and nothing gave it a UNIT, and the
+        // host does arithmetic with it. The reason named the arithmetic, and that answered it: the
+        // space left is compared with the LENGTH the host means to declare at S15F5, which this
+        // repository has read as a byte count of PPBODY since that row was served. RMGRNT, unused
+        // in the same family, refuses a download for "insufficient space"; and every grant served
+        // here - PPGNT, stream 8's and stream 21's GRANT - already compares a declared LENGTH with
+        // the room a machine has, in a unit the reference never states. Barbatos.SecsGem.Recipes
+        // serves it, both stores reserving each grant against the space they report.
 
         // The revision history, which came out of the shape measure when the directory went
         // in: S15F48 is three flat items with no repeating tail, which is S1F12's shape and
@@ -611,15 +626,15 @@ public class SecsCatalogRefusalPartitionTests
         .ToArray();
 
     [Fact]
-    public void Thirty_nine_of_the_references_primaries_are_not_served_and_each_is_here_once()
+    public void Thirty_eight_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
         // The arithmetic first, measured off the catalogue rather than carried forward: the
-        // reference has 274 primaries and this repository declares 235 of them.
+        // reference has 274 primaries and this repository declares 236 of them.
         var primaries = SecsCatalog.Messages.Count(message => message.IsPrimary);
 
         Assert.Equal(274, primaries);
-        Assert.Equal(39, Refused.Length);
-        Assert.Equal(235, primaries - Refused.Length);
+        Assert.Equal(38, Refused.Length);
+        Assert.Equal(236, primaries - Refused.Length);
 
         // Exactly once each, which is what makes this a partition rather than a list of notes.
         Assert.Equal(
@@ -641,7 +656,7 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void The_thirty_nine_fall_in_ten_streams_and_one_of_them_is_refused_whole()
+    public void The_thirty_eight_fall_in_ten_streams_and_one_of_them_is_refused_whole()
     {
         // Per stream, pinned. The one stream nothing here serves at all is 17. Stream 19, one of
         // the two the reference calls Recipe Management beside stream 15, was the second until its
@@ -658,7 +673,7 @@ public class SecsCatalogRefusalPartitionTests
             (8, [7, 9]),
             (13, [9]),
             (14, [23]),
-            (15, [11, 33, 39, 45, 47]),
+            (15, [11, 33, 45, 47]),
             (17, [1, 3, 5, 7, 9, 11, 13]),
             (19, [1, 5, 7, 9, 11, 13, 15, 17, 19]),
             (20, [1, 5, 7, 17, 19, 23, 27, 29, 31, 33]),
@@ -671,7 +686,7 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the other ten streams of the twenty are served whole, which is the figure worth
-        // keeping beside the thirty-nine: the refusals are in ten streams, not spread thin. Stream 2
+        // keeping beside the thirty-eight: the refusals are in ten streams, not spread thin. Stream 2
         // became the tenth when its reset went in, the last of its thirty-two primaries.
         Assert.Equal(20, SecsCatalog.Streams.Count);
         Assert.Equal(10, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
@@ -693,14 +708,14 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Equal(9, Refused.Count(refusal => refusal.Stream == 19));
 
         // And the counter-example that retired it, which needs no package to see. Stream 15 has
-        // twenty-seven primaries and five of them are in this table, so a machine serving
-        // stream 15 answers S9F5 for five pairs - which is exactly what declaring one row of
+        // twenty-seven primaries and four of them are in this table, so a machine serving
+        // stream 15 answers S9F5 for four pairs - which is exactly what declaring one row of
         // stream 17 or 20 was said to claim. HsmsConnection chooses S9F5 over S9F3 on the stream
         // being known, so that is the dispatcher's behaviour and not a reading of it: a measure
         // true of a stream this repository serves cannot be what refuses another.
         Assert.True(SecsCatalog.TryGetStream(15, out var fifteen));
         Assert.Equal(27, fifteen!.Messages.Count(message => message.IsPrimary));
-        Assert.Equal(5, Refused.Count(refusal => refusal.Stream == 15));
+        Assert.Equal(4, Refused.Count(refusal => refusal.Stream == 15));
 
         // And stream 20 is now that case from the other side: seven of its seventeen primaries are
         // served and ten answer S9F5 - the claim the retired measure said a single declared
@@ -711,12 +726,12 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_four()
+    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_three()
     {
         // Measured, not labelled. This test used to be called "twenty-five of them carry no field
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
-        // Five of the thirty-nine are gap-free and here they are.
+        // Five of the thirty-eight are gap-free and here they are.
         var gapFree = GapFree();
 
         Assert.Equal<string[]>(["S7F21", "S17F9", "S17F13", "S20F17", "S20F33"], gapFree);
@@ -732,7 +747,7 @@ public class SecsCatalogRefusalPartitionTests
         foreach (var (reason, count) in new (Reason Reason, int Count)[]
         {
             (Reason.FieldTheRowTurnsOn, 6),
-            (Reason.ProducerAndReader, 9),
+            (Reason.ProducerAndReader, 8),
             (Reason.NameAlone, 2),
             (Reason.FirmerRow, 16),
             (Reason.UnobservableAddition, 1),
@@ -1066,13 +1081,13 @@ public class SecsCatalogRefusalPartitionTests
     public void Producer_and_reader_asks_who_must_READ_the_field_and_the_library_is_not_always_one_of_them()
     {
         // The fifth measure to be read row by row, and the first that survived it - but not
-        // intact. It held sixteen rows, the largest count in the table, and holds twelve. What it
+        // intact. It held sixteen rows, the largest count in the table, and holds eight. What it
         // says is that an undefined field may be carried opaquely only when the end that must read
         // it is the end that produced it; what it had been read as saying is that any field
         // crossing from one end to the other refuses its row. Those come apart wherever
         // NOTHING HAS TO READ THE FIELD AT ALL.
         //
-        // The nine that stay are three kinds and every one of them is a value some code must act
+        // The eight that stay are three kinds and every one of them is a value some code must act
         // on, not merely carry. Three are the blocked transfers of streams 8 and 13 - every
         // block-transfer name is undefined, which was never the question, and what those two
         // streams lack is a FAMILY to read a format off. Stream 21 has one and its blocked half is
@@ -1094,8 +1109,10 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Equal<string[]>(["PPID", "PPBODY"], [.. Items("S7F9")]);
         Assert.Contains(((byte)7, (byte)9), GemEquipment.ProcessProgramMessages);
 
-        // And a quantity the host does arithmetic with, which needs a unit nobody wrote down.
-        Assert.Contains(Refused, refusal => refusal is { Stream: 15, Function: 39, Decides: "SPACEAVAIL" });
+        // The third kind is S15F48's revision column, a value with no name beside it, filed below.
+        // A quantity the host does arithmetic with was a fourth, and the reason it gave named its
+        // own answer - see the test after this one.
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 39 });
 
         // ------------------------------------------------------------------ the two that left
         //
@@ -1179,8 +1196,56 @@ public class SecsCatalogRefusalPartitionTests
         // transfer status went to the field the row turns on. The firmer-row figure beside it
         // moved once more, when its tie-break was asked whether it could break anything, and again
         // when its bodies were diffed against their citations.
-        Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
+        Assert.Equal(8, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
         Assert.Equal(16, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+    }
+
+    [Fact]
+    public void A_quantity_with_no_unit_takes_the_unit_of_what_it_is_compared_with_and_every_grant_here_compares_one()
+    {
+        // S15F40 is the two figures and nothing else, both undefined.
+        Assert.Equal<string[]>(["RCPSPEC"], [.. Items("S15F39")]);
+        Assert.Equal<string[]>(["SPACEAVAIL", "SPACETOTAL"], [.. Items("S15F40")]);
+        Assert.False(SecsCatalog.TryGetDataItem("SPACEAVAIL", out _));
+        Assert.False(SecsCatalog.TryGetDataItem("SPACETOTAL", out _));
+
+        // Question 3, half of it already asked: the RM family's own space is a defined U4 that no
+        // row names, which is the format. The family also writes down what space is MEASURED
+        // AGAINST - its unused grant refuses a download for want of it.
+        Assert.True(SecsCatalog.TryGetDataItem("RMSPACE", out var space));
+        Assert.Equal(SecsFormat.U4, space!.Format);
+        Assert.True(space.IsNamedByNoMessage);
+
+        Assert.True(SecsCatalog.TryGetDataItem("RMGRNT", out var grant));
+        Assert.Contains(grant!.Codes, code => code.Meaning.Contains("insufficient space", StringComparison.OrdinalIgnoreCase));
+        Assert.True(grant.IsNamedByNoMessage);
+
+        // And what a download is measured BY in this stream: S15F5's LENGTH, beside a body that is
+        // PPBODY, a B - so a byte count, the reading Barbatos.SecsGem.Recipes has checked every
+        // arriving recipe against since S15F5 was served. The space left is compared with it, so
+        // it has its unit.
+        Assert.Equal<string[]>(["RCPSPEC", "RCPID", "LENGTH"], [.. Items("S15F5")]);
+        Assert.Equal<string[]>(["RCPSPEC", "RCPID", "PPBODY"], [.. Items("S15F7")]);
+        Assert.True(SecsCatalog.TryGetDataItem("PPBODY", out var body));
+        Assert.Equal(SecsFormat.Binary, body!.Format);
+
+        // Question 4: the reason refused "a quantity whose unit only one end knows, that some code
+        // does arithmetic with". Every grant served in this repository is that arithmetic - a
+        // declared LENGTH, whose unit the reference never states, compared with the room a machine
+        // has, and answered "no space". Stream 7's is GEM's own.
+        Assert.True(SecsCatalog.TryGetDataItem("LENGTH", out var length));
+        Assert.False(length!.IsCoded);
+
+        foreach (var (item, meaning) in new (string Item, string Meaning)[] { ("PPGNT", "No space"), ("GRANT", "No space available") })
+        {
+            Assert.True(SecsCatalog.TryGetDataItem(item, out var info), item);
+            Assert.Contains(info!.Codes, code => code.Meaning == meaning);
+        }
+
+        Assert.Equal<string[]>(["PPID", "LENGTH"], [.. Items("S7F1")]);
+        Assert.Contains(((byte)7, (byte)1), GemEquipment.ProcessProgramMessages);
+
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 39 });
     }
 
     [Fact]
@@ -1433,7 +1498,7 @@ public class SecsCatalogRefusalPartitionTests
         // What it never asked is whether the reference writes a block vocabulary down somewhere
         // else. For stream 21 it does, SEVEN definitions deep, every one of them in this stream's
         // own ITEM family and every one named by no row - which is the route CJID read off
-        // CTLJOBID and SPACEAVAIL would have read off RMSPACE.
+        // CTLJOBID and SPACEAVAIL reads off RMSPACE.
         foreach (var (name, format) in new (string Name, string Format)[]
         {
             ("ITEMPART", "B"),
@@ -1502,7 +1567,7 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Equal<string[]>(["XFRSTAT", "BLKNUM", "LENGTH"], [.. Items("S21F14")]);
         Assert.Contains(Refused, refusal => refusal is { Stream: 21, Function: 13, Reason: Reason.FieldTheRowTurnsOn });
 
-        Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
+        Assert.Equal(8, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
         Assert.Equal(6, Refused.Count(refusal => refusal.Reason == Reason.FieldTheRowTurnsOn));
     }
 

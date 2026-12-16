@@ -970,8 +970,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 30,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not thirty");
+            RecipeEquipment.HandledMessages.Count == 31,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not thirty-one");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -1218,6 +1218,37 @@ internal static class Program
         Assert(
             validation is { IsValid: false, AttributeNames: [var reason] } && reason.EndsWith("-BYTES", StringComparison.Ordinal),
             "the packed store did not hand its validator's verdict back");
+
+        // And the namespace space, S15F39 - a default member too, so a packaging mistake that lost
+        // the override would answer null, and an empty S15F40, for every namespace. Off until a
+        // capacity is set; then the capacity less what the namespace holds, in bytes.
+        Assert(
+            RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)39)),
+            "the packed equipment does not declare S15F39, the namespace space");
+
+        Assert(
+            await asInterface.GetSpaceAsync("PROD", CancellationToken.None).ConfigureAwait(false) is null,
+            "the packed store reported a space with no capacity configured");
+
+        packedStore.NamespaceCapacity = 1000;
+
+        var heldBytes = (uint)packedStore.Find("PROD", "ETCH-7")!.Body.Length;
+        var space = await asInterface.GetSpaceAsync("PROD", CancellationToken.None).ConfigureAwait(false);
+
+        Assert(
+            space is { Total: 1000 } && space.Available == 1000 - heldBytes
+                && space.ToString() == $"{1000 - heldBytes} of 1000 bytes free",
+            $"the packed store reported {space} for a namespace holding {heldBytes} bytes of a thousand");
+
+        Assert(
+            await asInterface
+                .RequestDownloadAsync(
+                    new RecipeDownloadRequest { Namespace = "PROD", Id = "TOO-BIG", Length = 1001 - heldBytes },
+                    CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Rejected,
+            "the packed store granted a download one byte larger than the space it reported");
+
+        packedStore.NamespaceCapacity = null;
 
         // And the lock rows of stream 20, through the members IRecipeStore gained for them - again
         // default members, so a packaging mistake that lost the overrides would answer Rejected and

@@ -24,7 +24,7 @@ namespace Barbatos.SecsGem.ItemTransfer.UnitTests;
 /// <c>ITEMPARTCOUNT</c>, <c>ITEMINDEX</c> and <c>ITEMLENGTH</c> <c>U4</c>s, <c>ITEMACK</c> a
 /// <c>B[1]</c> and <c>ITEMERROR</c> a <c>U1</c>. So a block number is <c>ITEMINDEX</c>'s format and
 /// a block size is <c>ITEMPARTLENGTH</c>'s, read off this stream's own family the way <c>CJID</c>
-/// read off <c>CTLJOBID</c> and <c>SPACEAVAIL</c> would have read off <c>RMSPACE</c>.
+/// read off <c>CTLJOBID</c> and <c>SPACEAVAIL</c> reads off <c>RMSPACE</c>.
 /// </para>
 /// <para>
 /// <strong>And that is why this is stream 21 alone.</strong> The whole of stream 8's <c>CP*</c>
