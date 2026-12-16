@@ -3023,7 +3023,7 @@ three; both samples in both modes.
 
 ## 89. Stream 15's validate, because its reason refused rows already served
 
-feat(recipes) - its hash is added by the next chapter
+`87e45be` - feat(recipes)
 
 The handover's next chapter: S15F43, by the fourth question - would this reason refuse a row this
 repository already serves? It would have, three times over, and the row is served.
@@ -3117,5 +3117,85 @@ remarks, which said the enum covered every pair this package implements and that
 among the rows left out.
 
 Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3420 tests and one
+skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
+both samples print OK in one process and over TCP.
+
+## 90. Stream 20's versioned upload, because its reason refused a grant already served
+
+feat(recipes) - its hash is added by the next chapter
+
+The handover's next chapter: S20F13, by the fourth question again - would this reason refuse a row
+this repository already serves? It would have, and the row is served.
+
+S20F13 was filed under the unobservable addition because S20F14 does not echo RCPVER, so a host
+told Accepted could not learn which version it was getting. Every word of that is true, and it
+refused S20F9 as surely: S20F10 is one RMACK and echoes nothing, and S20F9 has been served since
+chapter 86 because the store binds the version at the grant and refuses a send that names another.
+The same binding answers the upload. Both stores hand the body back Accepted only when the version
+named is the version held, so what the host learns about the version is the question it asked; a
+refusal carries a zero-length PPBODY, never somebody else's bytes. A mismatch and a missing recipe
+are both Rejected, RMACK having one refusal code, and S15F4's version column says which. A lock
+does not refuse it: an upload is a read, and S15F9 is not refused for one either.
+
+The decision the handover left open was a recipe holding no version, which a stream 15 send leaves
+behind. It went the way S15F4 already answers it: that column reports the absence as a zero-length
+item, so a host echoing it back has named the recipe it is looking at. A zero-length RCPVER matches
+a recipe holding none and nothing else does - not "whatever is held", which would have made an
+empty version a wildcard. RecipeVersion.AreSame is the comparison, public so an application store
+can use it: null, no bytes and an empty item of either format are one answer, and otherwise the
+encoded bytes decide. A version from FromEncoded without a count is read for emptiness off its
+header, which is how the file store's byte-kept versions get the same answer as the in-memory
+store's items. The grant's comparison stays Matches, strict, because there the host names one
+version twice.
+
+IRecipeStore gains LoadAsync(namespace, id, RecipeVersion) as a default member that refuses, the
+arrangement every member after the first nine has - twenty-seven methods now, nine without a body
+and eighteen with one. The file store compares the version before it reads the record, so a
+mismatch needs nothing off the disk, and logs a record it cannot read in its own words. The codec
+writes S20F13 as S15F9's body with the version third and reads it three items or nothing, because
+S15F9's two items under S20F13's number would otherwise be an upload of "no version" nobody asked
+for; the reply reuses S15F10's body, which S20F14 is item for item. RecipeEquipment declares
+twenty-eight routes, dispatches the row on stream 20's own switch, and logs a body it cannot read;
+RecipeHost.UploadAsync gains an overload taking the version.
+
+The partition loses S20F13: 233 of 274 primaries declared and forty-one refused, the unobservable
+addition down to two - S20F15's atomicity and S15F45's second revision. S15F45's sentence had to be
+re-read in the same chapter, as the handover asked: it said S20F13 would make a second revision
+visible, which is true only of a store keeping several. Against one version per recipe, which is
+what every served row treats a recipe as, the upload fetches the current revision by another key,
+so the compare stays where it is and S15F47's history is the row that would list revisions. Stream
+20 has six of seventeen served and eleven refused; ten streams still hold the refusals, and five of
+the forty-one are still gap-free, S20F13 having carried the undefined RCPVER.
+
+Every figure that moved is read back by SecsCatalogDocumentedFiguresTests, which failed at fourteen
+sentences in four documents before they were brought up to date. CLAUDE.md gains the fourteenth
+re-read paragraph - when a refusal's reason is a reply that does not echo, ask whether the store can
+bind the question instead, since a reply that says yes to a condition is an echo of it - and the
+layering diagram names the upload. The Recipes README has a section for the row; the API reference,
+the package description, the hosting remarks, the host sample (a versioned upload of the recipe the
+sample's own S20F11 set, and a refusal for another version) and the smoke consumer (the route, both
+answers through the packed store, and AreSame) all name it. The handover names the next chapter:
+S20F15, by the same question a third time, since one RMACK and an atomic store is what S15F19 and
+S15F21 are already served on.
+
+Twenty negative controls, all caught on the first run: AreSame treating an empty item as a version,
+skipping the header read, and collapsing to Matches; the in-memory store ignoring the version,
+reading a recipe with no version as a wildcard, and refusing a locked recipe; the file store
+ignoring a held version, logging a mismatch as an unreadable record, and losing its
+unreadable-record warning; the codec reading S15F9's two items under S20F13 and writing every
+request with an empty version; the equipment replying S20F10, loading without the version, and
+losing its warning and its route; the host sending S15F9, swallowing a reply with no RMACK and
+handing back a recipe with a refusal; the interface default accepting; and the partition with
+S20F13 filed back. One of them found a thin spot rather than a hole: the header read was caught
+only by the unit test of AreSame, never through the store that needs it - the file store keeps its
+versions as bytes - so a test now has that store hold an A[0] and match an empty list, and the
+control fails there as well.
+
+Also fixed on the way, because the sweep for this row found them: a README anchor to "the six pairs
+that are not here" that had pointed at nothing since the validate made the heading say five, and
+the API reference's equipment row, which still said twelve of stream 15's pairs needed grounds and
+twelve of twenty-one lay outside stream 19's range where it is thirteen of twenty-two.
+
+Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3437 tests and one
 skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
 both samples print OK in one process and over TCP.

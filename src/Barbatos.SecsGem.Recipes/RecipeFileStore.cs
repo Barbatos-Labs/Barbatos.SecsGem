@@ -47,7 +47,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// <strong>The index is in memory and the files are the durable copy</strong>, so listing, locking
 /// and refusing cost no directory scan. Unlike the spool the bodies are <em>not</em> held: a
 /// machine with a hundred recipes of a megabyte should not carry a hundred megabytes to answer
-/// S15F9, so <see cref="LoadAsync"/> reads the one file it needs. The scan happens once, in the
+/// S15F9, so <see cref="LoadAsync(string, string, CancellationToken)"/> reads the one file it needs. The scan happens once, in the
 /// constructor.
 /// </para>
 /// <para>
@@ -379,7 +379,7 @@ public sealed class RecipeFileStore : IRecipeStore
     /// <remarks>
     /// The namespace and the identifier, where <see cref="RecipeInMemoryStore.Selected"/> is a whole
     /// <see cref="Recipe"/> - because the body is in a file, and a property that read a megabyte off
-    /// a disk would be a trap rather than a convenience. <see cref="LoadAsync"/> fetches it.
+    /// a disk would be a trap rather than a convenience. <see cref="LoadAsync(string, string, CancellationToken)"/> fetches it.
     /// </remarks>
     public (string Namespace, string Id)? SelectedId
         => _selected is { } selected ? (selected.Namespace, selected.Id) : null;
@@ -473,7 +473,7 @@ public sealed class RecipeFileStore : IRecipeStore
     /// record that was written or adopted, which is why it is kept beside the sequence number: a
     /// directory that read every file to measure it would undo the reason this store holds no
     /// bodies. So a file somebody deleted behind this store is still listed, with the length it had
-    /// - and <see cref="LoadAsync"/> is where that is discovered, refused and logged.
+    /// - and <see cref="LoadAsync(string, string, CancellationToken)"/> is where that is discovered, refused and logged.
     /// </para>
     /// <para>
     /// No gate, like the other questions that only read. The attribute values are decoded fresh, so
@@ -815,6 +815,68 @@ public sealed class RecipeFileStore : IRecipeStore
                 // code cannot say which of the two refusals this is.
                 _logger.LogWarning(
                     "The record for {Namespace}/{Id} could not be read, so the upload was refused.",
+                    recipeNamespace,
+                    recipeId);
+
+                return (RecipeAcknowledgement.Rejected, default);
+            }
+
+            return (RecipeAcknowledgement.Accepted, record.Body);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// Accepted with the body only when the recipe is here and
+    /// <see cref="RecipeVersion.AreSame"/> says the version it holds is the one named - so a recipe
+    /// holding no version answers a zero-length <c>RCPVER</c>. A lock is not checked: an upload is
+    /// a read.
+    /// </para>
+    /// <para>
+    /// The version is compared before the record is read, because it is held in memory beside the
+    /// index and a mismatch needs nothing off the disk. A record that cannot be read is refused and
+    /// logged, as <see cref="LoadAsync(string, string, CancellationToken)"/> does.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (!_recipes.TryGetValue((recipeNamespace, recipeId), out var entry))
+            {
+                return (RecipeAcknowledgement.Rejected, default);
+            }
+
+            // Wrapped rather than decoded: the comparison is bytes, and AreSame reads an empty
+            // item off its header when the count is not known.
+            var held = _versions.TryGetValue((recipeNamespace, recipeId), out var bytes)
+                ? RecipeVersion.FromEncoded(bytes)
+                : null;
+
+            if (!RecipeVersion.AreSame(held, version))
+            {
+                return (RecipeAcknowledgement.Rejected, default);
+            }
+
+            if (Read(entry.Sequence) is not { } record)
+            {
+                _logger.LogWarning(
+                    "The record for {Namespace}/{Id} could not be read, so the versioned upload was refused.",
                     recipeNamespace,
                     recipeId);
 
@@ -1968,7 +2030,7 @@ public sealed class RecipeFileStore : IRecipeStore
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Reads the one file it needs under the gate, as <see cref="LoadAsync"/> does, then asks
+    /// Reads the one file it needs under the gate, as <see cref="LoadAsync(string, string, CancellationToken)"/> does, then asks
     /// <see cref="Validator"/> outside it. A record the index lists and the disk will not give back
     /// is no verdict and is logged, because S15F44 has no code that says which refusal it was.
     /// The attributes are decoded fresh, as <see cref="ListRecipesAsync"/> decodes them.

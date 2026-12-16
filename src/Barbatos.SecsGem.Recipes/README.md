@@ -1,8 +1,8 @@
 # Barbatos.SecsGem.Recipes
 
-Recipe management - SECS-II stream 15, and five rows of stream 20 - for **.NET 8, 9 and 10**: the
+Recipe management - SECS-II stream 15, and six rows of stream 20 - for **.NET 8, 9 and 10**: the
 namespace list, create and delete, the recipe directory with or without a lock column, the download
-in its two transactions with or without a version, the upload, the delete, the rename, the copy, the
+in its two transactions with or without a version, the upload with or without one, the delete, the rename, the copy, the
 lock with or without an owner, the unlock, the question of who holds a lock, the attribute get and
 set, the select, the current recipe and the operation abort.
 
@@ -32,7 +32,7 @@ different transactions:
 | F11 | Recipe **Verify** Request | Recipe **Delete** Request |
 | F13 | Recipe **Delete** Request | Recipe Parameter Request |
 
-**This package implements stream 15, and five rows of stream 20.** It declares no stream 19 route at
+**This package implements stream 15, and six rows of stream 20.** It declares no stream 19 route at
 either end, and a test asserts that rather than leaving it to the eye. If a tool's manual says
 "recipe management", check the stream number before wiring anything up: the hazard is picking the
 wrong standard from a document, not an ambiguity in flight - S15F11 and S19F11 are different
@@ -83,7 +83,7 @@ data has to walk past them rather than quietly make the page wrong.
 
 The table above has said "stream 20: 2" since this page was written, and nobody had asked **which
 two**. A later chapter did; a later one again found a **third** that is readable without being
-gap-free - and none of the three is served, which is worth knowing before reading on, because five
+gap-free - and none of the three is served, which is worth knowing before reading on, because six
 rows of stream 20 *are* served here and not one of them is among them:
 
 | stream 20 | items | the stream 15 row it is | already served |
@@ -121,9 +121,9 @@ chapter retired that reading, because it is true of stream 15 too - this package
 of twenty-seven pairs, so a host asking for the other five gets S9F5 from a machine running this
 very code, and nobody calls that a claim. What is left is per row, and it is enough: **eight** of
 stream 20's seventeen are rows this repository already answers - six under stream 15's numbers and
-the two event rows under GEM's - two more carry a name that decides them, S20F13 and S20F15 are
-additions a host cannot see, and the last five are served, below.
-`RecipeHostingTests.Nothing_in_this_package_claims_stream_19_and_five_rows_of_stream_20_are_all_it_claims_there`
+the two event rows under GEM's - two more carry a name that decides them, S20F15 is an addition a
+host cannot see, and the last six are served, below.
+`RecipeHostingTests.Nothing_in_this_package_claims_stream_19_and_six_rows_of_stream_20_are_all_it_claims_there`
 is the decision as a routing fact, `SecsCatalogRecipeRegionTests` holds the measurement, and
 `SecsCatalogRefusalPartitionTests` files each row under the measure that decides it.
 
@@ -145,8 +145,9 @@ S20F9 comes with S20F11 because a send needs its grant in its own stream: it is 
 version named, and it had been filed as an addition a host cannot see because its reply does not
 echo the version. That stopped being true when the send was served - **the store binds the version
 a grant names to the send that follows it**, so a send carrying any other version is refused and the
-grant stands. S20F13, the versioned *upload* request, stays out on exactly the old reason: S20F14
-does not echo the version either, and there is no later message to hold it to.
+grant stands. S20F13, the versioned *upload*, stayed out on exactly the old reason for four more
+chapters - S20F14 does not echo the version either - until somebody noticed that S20F10 echoes
+nothing at all. [It is served now](#the-versioned-upload-s20f13), for the reason this pair is.
 
 ```csharp
 // host, recipe and token as in "The host" below.
@@ -182,13 +183,50 @@ the first nine has: a store written before them still compiles, and answers `Rej
 refusal code `RMACK` has - which is true of a store that keeps no versions. Both stores here
 implement them, and `RecipeFileStore` writes the version down only once the send is accepted.
 
+### The versioned upload, S20F13
+
+**S20F13 is stream 15's upload with a version named**, and it was refused because S20F14 - which is
+S15F10's body, `RMACK` and `PPBODY` - does not echo the version it hands back, so a host told
+Accepted could not learn which version it was getting. Every word of that is true, and it refused
+S20F9 as surely: S20F10 is one `RMACK` and echoes nothing, and S20F9 is served because the store
+binds the version and refuses a send that names another. The same move answers this row:
+
+- **Accepted means the version named is the version held.** Both stores compare the two and hand
+  the body over only when they agree, so the host learns the version from the question it asked -
+  and a refusal carries a zero-length `PPBODY`, never somebody else's bytes.
+- **A recipe holding no version is matched by an empty `RCPVER`, and by nothing else.** A stream 15
+  send leaves a recipe with none, and S15F4 reports that absence as a zero-length item - so a host
+  echoing the directory's column has named the recipe it is looking at. `RecipeVersion.AreSame` is
+  the comparison: null, no bytes and an empty item of either format are one answer; otherwise the
+  encoded bytes decide. The grant's comparison stays strict, because there the host names one
+  version twice.
+- **A mismatch and a missing recipe are both Rejected**, because `RMACK` has one refusal code.
+  S15F4's version column is where a host learns which.
+- **A lock does not refuse it.** An upload is a read, and S15F9 is not refused for a lock either.
+
+```csharp
+var (acknowledgement, held) = await host.UploadAsync(                // S20F13
+    "PROD", "ETCH-7", RecipeVersion.FromText("2.0.1"), token);
+
+// A recipe a stream 15 send left without a version:
+var (unversioned, _) = await host.UploadAsync(
+    "PROD", "ETCH-9", RecipeVersion.FromEncoded(ReadOnlyMemory<byte>.Empty), token);
+```
+
+**What it does not do is show a second revision**, which is why the revision compare
+[stays out](#the-five-pairs-that-are-not-here-row-by-row). Every store here holds one version per
+recipe, so this fetches the current revision by another key; an application store that keeps
+history may answer it for an older one, and no served row would tell the host which labels exist.
+`IRecipeStore` gains it as a default member that refuses, so a store written before it says no -
+true of a store that keeps no versions.
+
 ### The lock rows, S20F3, S20F21 and S20F25
 
 **S20F25 is the row stream 15 never had: it asks whether a recipe is locked, and by whom.** It was
 refused for the field it turns on, `RCPLOCK`, a lock state nobody defines - and "cannot tell locked
 from unlocked" is the sentence the existence question and the auto-select flag were refused on,
 before the reference's fifteen `BOOLEAN`s were counted and turned out to be fifteen yes-or-no flags.
-A lock state is a flag, so it reads off the same family [they did](#the-six-pairs-that-are-not-here-row-by-row).
+A lock state is a flag, so it reads off the same family [they did](#the-five-pairs-that-are-not-here-row-by-row).
 The reply's other two columns are cases this package already serves:
 
 - **`OWNERID` is the host's own label**, written at S20F21 and read back only here, by a host. That
@@ -489,6 +527,9 @@ var (acknowledgement, recipe) = await host.UploadAsync("PROD", "ETCH-7", token);
 // recipe is null when the machine refused - and it CAN refuse, because S15F10 carries RMACK
 // and PPBODY together. Stream 8's S8F6 has no code at all, which is why
 // Barbatos.SecsGem.ControlPrograms has to advise asking the revision first.
+
+// Or only if it is the version you expect - S20F13, refused for any other:
+var (same, current) = await host.UploadAsync("PROD", "ETCH-7", RecipeVersion.FromText("2.0.1"), token);
 ```
 
 Moving one about, which needs no transfer at all:
@@ -605,22 +646,22 @@ Three ways in, one declaration behind them:
 | `AddRecipeFileEquipment(directory)` | `RecipeFileStore` - a recipe survives the restart |
 | `AddRecipeEquipment<MyStore>()` / `AddRecipeEquipment(store)` | yours, by type or already built |
 
-`IRecipeStore` is twenty-six methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
+`IRecipeStore` is twenty-seven methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
 `CreateNamespaceAsync`, `DeleteNamespaceAsync`, `RequestDownloadAsync`, `SaveAsync`, `LoadAsync`,
 `DeleteAsync`, `SelectAsync`, `AbortAsync`, `RenameAsync`, `CopyAsync`, `LockAsync`,
 `UnlockAsync`, `CurrentAsync`, `GetAttributeAsync`, `SetAttributeAsync`, `SetOwnerAsync`,
 `GetNamespaceAttributeAsync`, `ExistsAsync`, `SetAutoSelectAsync` and `ValidateAsync` - and stream
-20's four: an
-overload each of `RequestDownloadAsync` and `SaveAsync` that takes a `RecipeVersion`, an overload
-of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
+20's five: an
+overload each of `RequestDownloadAsync`, `SaveAsync` and `LoadAsync` that takes a `RecipeVersion`,
+an overload of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
 its own, being `ListRecipesAsync` with its `IsLocked` read. Each is awaited inside the
 transaction the host is waiting on, so none should be slow - writing a recipe to flash while a host
 holds its T3 open is how a download times out.
 
-**Nine of the twenty-six have no body and seventeen do**, and the line between them is when they arrived
+**Nine of the twenty-seven have no body and eighteen do**, and the line between them is when they arrived
 rather than what they do. The nine shipped with this interface; everything from the rename onwards
 came later, so they are default implementations and **a store written against the nine still
-compiles**. For ten of the sixteen the default is `Rejected`, which is also the honest answer: a machine that
+compiles**. For eleven of the eighteen the default is `Rejected`, which is also the honest answer: a machine that
 will not rename a recipe says so with the one refusal code S15F20 has, and E5 has no code for "I do
 not implement this". Six answer rows that carry no acknowledgement at all, so their
 defaults are the other shape those rows have: `CurrentAsync` says nothing is selected,
@@ -950,16 +991,17 @@ The **revision compare** leaned on the same sentence, and its verdict now stands
 S15F46 is S15F44 with `CMPRESULT` where `VALACK` is. Every field of it reads. What it adds is a
 **second revision**, and no host can see one - every row this package serves addresses a recipe by
 namespace and identifier alone, S15F4 lists one version beside each, and S20F11 replaces the
-version it carries rather than adding one. The two rows that would make a second revision visible,
-S15F47's history and S20F13's upload by version, are refused, so the compare would report on
-operands nothing on the wire can show - filed beside S20F13, under the unobservable addition.
+version it carries rather than adding one. S15F47's history, the row that would list revisions, is
+refused, and S20F13's upload by version - served since - fetches the one revision a store here
+holds, so the compare would report on operands nothing on the wire can show. It sits under the
+unobservable addition, which it shared with S20F13 until the next chapter served that row.
 
 | | the reason | and what it is |
 | --- | --- | --- |
 | **S15F11/F12** verify | **nobody defines the computation** | `CHECKSUM` is defined nowhere under any spelling - see the line below - and it is not a field that could be carried untouched either, because the machine has to **recompute** it over the body it holds to answer at all. Stream 7's three verify rows send the whole body instead and are served |
 | **S15F33/F34** execution status | **the field is the message** | `RCPSTATE` is the whole reply, and its only twin `RCPSTAT` is a `U1[1]` **with no code table**, so even taking the spelling as a misprint there are no states to report. This is the place the lock status went the other way: a lock state is a yes-or-no flag and reads as a `BOOLEAN` off fifteen of them, where an execution state has as many values as a machine has, and the end that must act on them is the host, which did not write the codes |
 | **S15F39/F40** namespace space | **nobody sets the unit** | `SPACEAVAIL` and `SPACETOTAL` are the whole reply. A format they have, off the unused `RMSPACE`, a `U4`; a **unit** nothing anywhere gives them, and the machine would be minting two numbers a host does arithmetic with - it compares the space left against the size of what it means to send. Where stream 21's `LENGTH` survived the same gap, a store reports a count it was handed |
-| **S15F45/F46** revision compare | **nobody can see a second revision** | Every field reads: `RCPVER2` extends `RCPVER` one position earlier in the same body, `CMPRESULT` stands where S15F44's `VALACK` stands, and the names are S15F44's. What the row adds is its operands - two revisions of one recipe - and every served row treats a recipe as one: S15F4 lists one version beside it and S20F11 replaces the version it sends. The rows that would show a second revision, S15F47 and S20F13, are refused, and S15F46 does not even echo which two were compared |
+| **S15F45/F46** revision compare | **nobody can see a second revision** | Every field reads: `RCPVER2` extends `RCPVER` one position earlier in the same body, `CMPRESULT` stands where S15F44's `VALACK` stands, and the names are S15F44's. What the row adds is its operands - two revisions of one recipe - and every served row treats a recipe as one: S15F4 lists one version beside it and S20F11 replaces the version it sends. S15F47, the row that would list revisions, is refused; S20F13, served, fetches the one revision a store here holds; and S15F46 does not even echo which two were compared |
 | **S15F47/F48** revision history | **nobody names the value** | Not a shape: S15F48 is three flat items, which is `S1F12`'s shape and `S2F30`'s. `RCPVER` is carried untouched at S15F36 and `TIME` is defined - but the third column is an `RCPATTRVAL` with **no `RCPATTRNAME` beside it**, one unnamed value per revision, and no row of stream 15 sets one. Both served attribute replies carry the pair, so a host there knows what it is holding; here the machine would mint a value only it understands |
 
 The nesting of every row here came from a served sibling and never from the catalogue's item list,
@@ -979,6 +1021,8 @@ what a recipe checksum is - so there is nothing to carry and nothing to compare.
   the last: one body per recipe, one version beside it. S15F47 would report a list of revisions and
   nothing anywhere creates one. Its third column is the part that keeps it
   out - see the row-by-row table above - and the revision compare waits on the same absence.
+  S20F13's upload by version is served, and against a store that keeps one version it fetches the
+  current one; an application store that keeps history can answer it for older ones too.
 - **What makes a recipe valid.** S15F43 is served and the rules are not: neither store invents
   one, and a machine whose application supplies no `Validator` answers every validate "not
   confirmed". That is the honest answer and the useless one, so a machine that has rules should

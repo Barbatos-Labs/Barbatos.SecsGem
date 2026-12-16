@@ -970,8 +970,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 27,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-seven");
+            RecipeEquipment.HandledMessages.Count == 28,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-eight");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -1093,6 +1093,32 @@ internal static class Program
         Assert(
             packedStore.Version("PROD", "ETCH-7")?.ToString() == "2.0.0",
             "the packed store did not keep the version a versioned send carried");
+
+        // And S20F13, the upload by version: the body only for the version held, through a
+        // default member, so a lost override would refuse it here with every ProjectReference build
+        // green. And the comparison an application store would use, public on RecipeVersion.
+        Assert(
+            RecipeEquipment.HandledMessages.Contains(((byte)20, (byte)13)),
+            "the packed equipment does not declare S20F13, the versioned upload");
+
+        var (versionedUpload, uploadedBody) = await asInterface
+            .LoadAsync("PROD", "ETCH-7", RecipeVersion.FromText("2.0.0"), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        Assert(
+            versionedUpload == RecipeAcknowledgement.Accepted && uploadedBody.Span.SequenceEqual(nextBody),
+            "the packed store did not hand back the version it holds");
+
+        Assert(
+            (await asInterface
+                .LoadAsync("PROD", "ETCH-7", RecipeVersion.FromText("9.9.9"), CancellationToken.None)
+                .ConfigureAwait(false)).Acknowledgement == RecipeAcknowledgement.Rejected,
+            "the packed store handed back a version it does not hold");
+
+        Assert(
+            RecipeVersion.AreSame(null, RecipeVersion.FromText(string.Empty))
+                && !RecipeVersion.AreSame(nextVersion, null),
+            "the packed RecipeVersion.AreSame does not count no version as one answer");
 
         // And the two flags, which went in on the reference's own vocabulary rather than on a
         // slot: a packaging mistake that dropped either would leave two served rows unanswerable

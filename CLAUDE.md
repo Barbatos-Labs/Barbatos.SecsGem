@@ -31,12 +31,12 @@ Core  <-  Hsms  <-  Gem
                                stream 18 row is representative. SSID and SSSTATE are defined
                                nowhere; SubsystemId carries both readings of the first, and the
                                second is written as text and says so.)
-            ^----  Recipes    (E5 stream 15, and five rows of stream 20 - NOT stream 19, which is
+            ^----  Recipes    (E5 stream 15, and six rows of stream 20 - NOT stream 19, which is
                                also called "Recipe Management", uses all twenty of the same
                                function numbers and means different transactions: S15F11 verifies
                                where S19F11 deletes, and S20F11 sends. Nothing here declares a
-                               stream 19 route and a test says so. Stream 20's five are its
-                               LOCK rows and its VERSIONED download. The lock rows are S20F3,
+                               stream 19 route and a test says so. Stream 20's six are its
+                               LOCK rows and its VERSIONED download and upload. The lock rows are S20F3,
                                S20F21 and S20F25: RCPLOCK is a flag and reads as a BOOLEAN off the
                                family RCPEXIST does, OWNERID is the host's own label read back only
                                by a host, LOCKID is RCPLOCKID's slot - so S20F25, the one row in
@@ -48,6 +48,10 @@ Core  <-  Hsms  <-  Gem
                                15's download does less rather than the same, and the tie-break
                                that refused it needed a FIRMER row where both are illustrated. The
                                grant binds the version and the send must carry the same one.
+                               The upload is S20F13, refused because S20F14 does not echo the
+                               version - true of S20F10 too, and the same binding answers both:
+                               the body comes back Accepted only for the version the machine holds,
+                               and an empty RCPVER names a recipe holding none, as S15F4 reports it.
                                S20F17 and S20F33 stay out the other way: every item defined, item
                                for item the S15F13 and S15F15 this package already serves - two
                                stream numbers, one capability, serve one or the other.
@@ -498,7 +502,7 @@ firmer row does the job" held twenty-two and holds seventeen, and of the twenty-
 item for item the row they cite, three more differing only by a name the dictionary spells twice.
 So the measure means the CAPABILITY and not the body, and each row's additions have to be read on
 their own: one a host cannot read leaves it standing, one a host CAN read means the cited row does
-*less*. Two rows went that way, to the unobservable addition. **So before refusing a row as a
+*less*. Two rows went that way, to the unobservable addition, and both have since been served. **So before refusing a row as a
 duplicate, diff the two bodies** - the measure that sounds the most mechanical here was the one
 nobody had measured. It is still the largest, at seventeen.
 
@@ -629,9 +633,25 @@ yes to a judgement the library cannot make would be a claim, where "not confirme
 machine with no rules. The revision compare leaned on the same sentence and did not go in with it:
 every field of S15F45 now reads - `CMPRESULT` stands in `VALACK`'s served slot - and what it adds
 is a **second revision** of one recipe, which no served row creates, lists or fetches. So it moved
-to the unobservable addition, beside S20F13, whose versioned upload is the same absence from the
-other side. **So ask a refusal whether it would also refuse a row already served** - a reason that
+to the unobservable addition, beside S20F13 - which the next chapter served, and S15F45 stayed.
+**So ask a refusal whether it would also refuse a row already served** - a reason that
 does is not a reason, however long it has stood.
+
+**The fourteenth chapter asked the same question of the row S15F45 had moved beside, and it served
+S20F13.** The upload by version was refused because S20F14 does not echo the version it hands back,
+so a host told Accepted could not learn which version it got - and S20F10 echoes nothing either, one
+`RMACK`, while S20F9 has been served since the tenth chapter because the store **binds** the version
+and refuses a send that names another. The same binding makes the upload observable: Accepted only
+when the version named is the version held, so what the host learns about the version is the
+question it asked. What had to be decided was a recipe holding **none** - a stream 15 send clears
+it - and S15F4 reports that absence as a zero-length item, so a host echoing the directory's column
+must be told it named the recipe it is looking at. `RecipeVersion.AreSame` counts null, no bytes and
+an empty item of either format as one answer, where the grant's comparison stays strict because
+there the host names one version twice. The revision compare did not follow it, and the partition's
+sentence saying it would had to be re-read with it: against a store that holds one version per
+recipe the upload fetches the current revision by another key, so it shows no second one. **So when
+a refusal's reason is a reply that does not echo, ask whether the store can bind the question
+instead** - a reply that says yes to a condition is an echo of it.
 
 **A lock status hands out the token, and that is a decision worth its paragraph.** The in-memory
 store's remarks had said handing a token to whoever asks would make it worthless. What a token is
@@ -658,14 +678,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 232 of the reference's 274
-primaries are declared and the other **forty-two are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 233 of the reference's 274
+primaries are declared and the other **forty-one are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
 row turns on (6), producer and reader (9), a name with no second instance (2), a firmer row does
-the job (17), the addition is unobservable (3), the standard is contradicted (4), the addressing is
+the job (17), the addition is unobservable (2), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the forty-two are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the forty-one are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -681,8 +701,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Thirteen chapters have
-re-read a measure and all thirteen moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Fourteen chapters have
+re-read a measure and all fourteen moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -791,8 +811,8 @@ cannot learn whether the source survived. **The advantage is unobservable on the
 `ACKC7`'s missing mismatch code in another stream. And the gap count decides nothing either way:
 eighteen of stream 20's thirty-four rows carry an undefined name against twenty-two of stream 15's
 fifty-four, so the stream this repository serves has *more* gapped rows than the one it refuses.
-**Which is how two of stream 20's rows came to be served without being among its readable three**:
-S20F9 and S20F11 both carry the undefined `RCPVER`, and a version is readable - it is carried
+**Which is how three of stream 20's rows came to be served without being among its readable three**:
+S20F9, S20F11 and S20F13 all carry the undefined `RCPVER`, and a version is readable - it is carried
 untouched at S15F36 - so a gap that a served row already reads is no reason at all. Readable and
 served were never the same list.
 

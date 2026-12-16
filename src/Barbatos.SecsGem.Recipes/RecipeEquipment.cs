@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The machine's end of stream 15, and of five rows of stream 20: it answers, and it never asks.
+/// The machine's end of stream 15, and of six rows of stream 20: it answers, and it never asks.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -57,12 +57,19 @@ namespace Barbatos.SecsGem.Recipes;
 /// </description></item>
 /// </list>
 /// <para>
-/// <strong>And five pairs of stream 20.</strong> S20F9 and S20F11 are stream 15's download with a
+/// <strong>And six pairs of stream 20.</strong> S20F9 and S20F11 are stream 15's download with a
 /// <c>RCPVER</c> beside it, which is the one place a host sets a recipe's version. They were
 /// refused against S15F5 and S15F7 on a tie-break that needed a firmer row, where all four are
 /// illustrations naming the same defined <c>RCPSPEC</c> - and S15F7 sets no version, so it never
 /// did S20F11's job. The two streams are dispatched apart, never on the function number alone,
 /// because S20F11 sends where S15F11 verifies and S19F11 deletes.
+/// </para>
+/// <para>
+/// <strong>S20F13 is the upload by version</strong>, refused because S20F14 does not echo the
+/// version it hands back - which is true of S20F10 as well, and S20F9 is served because the store
+/// binds the version and refuses a send that names another. The same binding answers this row: the
+/// body comes back Accepted only when the version named is the version held, so the question the
+/// host asked is what tells it which version it got.
 /// </para>
 /// <para>
 /// <strong>The other three are the lock's</strong>, and they went in together on one item:
@@ -103,9 +110,10 @@ public sealed class RecipeEquipment
     /// reading a tool's manual: see the package README on the name clash.
     /// </para>
     /// <para>
-    /// And five of stream 20's seventeen - the directory, the versioned download, the owned lock
-    /// and the lock status - the last five entries, so a router that declared these routes from
-    /// the list alone gets stream 20's S9F5 for the other twelve and no stream 19 route at all.
+    /// And six of stream 20's seventeen - the directory, the versioned download and upload, the
+    /// owned lock and the lock status - the last six entries, so a router that declared these
+    /// routes from the list alone gets stream 20's S9F5 for the other eleven and no stream 19
+    /// route at all.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
@@ -135,6 +143,7 @@ public sealed class RecipeEquipment
         (20, 3),    // Recipe Directory Request, with a lock column
         (20, 9),    // Recipe Download Request, with a version
         (20, 11),   // Recipe Download Send, with a version
+        (20, 13),   // Recipe Upload Request, by version
         (20, 21),   // Recipe Lock Request, with an owner
         (20, 25),   // Recipe Lock Status Request
     ];
@@ -216,6 +225,7 @@ public sealed class RecipeEquipment
             3 => await OnLockDirectoryAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             9 => await OnVersionedDownloadRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             11 => await OnVersionedDownloadSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            13 => await OnVersionedUploadAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             21 => await OnOwnedLockAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             25 => await OnLockStatusAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             _ => null,
@@ -323,6 +333,36 @@ public sealed class RecipeEquipment
         // The code and the body travel together, which is what makes this the one pair here whose
         // refusal a host cannot mistake for an empty recipe.
         return Reply(10, "RecipeUploadData", RecipeCodec.UploadBody(acknowledgement, body));
+    }
+
+    private async ValueTask<SecsMessage> OnVersionedUploadAsync(
+        SecsMessage message,
+        CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadVersionedUploadRequest(
+            message.Item,
+            out var recipeNamespace,
+            out var recipeId,
+            out var version)
+            || version is null)
+        {
+            _logger.LogWarning("S20F13 arrived with a body this end could not read; answering RMACK Rejected.");
+
+            return Reply(
+                20,
+                14,
+                "RecipeUploadData",
+                RecipeCodec.UploadBody(RecipeAcknowledgement.Rejected, default));
+        }
+
+        var (acknowledgement, body) = await _store
+            .LoadAsync(recipeNamespace, recipeId, version, cancellationToken)
+            .ConfigureAwait(false);
+
+        // S15F10's body under stream 20's numbers. Accepted is the whole of what the host learns
+        // about the version, because S20F14 does not echo it - so a store that answered Accepted
+        // for a version it does not hold would be handing over the wrong bytes under the right name.
+        return Reply(20, 14, "RecipeUploadData", RecipeCodec.UploadBody(acknowledgement, body));
     }
 
     private async ValueTask<SecsMessage> OnDeleteAsync(SecsMessage message, CancellationToken cancellationToken)

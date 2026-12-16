@@ -384,6 +384,57 @@ public sealed class RecipeVersion
     public bool Matches(RecipeVersion? other)
         => other is not null && Encoded.Span.SequenceEqual(other.Encoded.Span);
 
+    /// <summary>Gets whether two versions name the same thing, counting "no version" as one answer.</summary>
+    /// <param name="first">One version, or <see langword="null"/> for none.</param>
+    /// <param name="second">The other, or <see langword="null"/> for none.</param>
+    /// <returns>
+    /// True when both say there is no version - null, no bytes, or an item that carries no values -
+    /// and otherwise when their encoded bytes are identical.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>The comparison S20F13 is answered by, and deliberately looser than
+    /// <see cref="Matches"/>.</strong> A grant at S20F9 is compared with the send at S20F11, and
+    /// there the host names a version twice and the strict comparison is right. An upload at S20F13
+    /// is compared with what the machine <em>holds</em>, and a recipe can hold no version at all -
+    /// a stream 15 send clears it - while S15F4 reports that absence as a zero-length item. A host
+    /// that echoes the directory's column back has to be told it named the recipe it is looking at,
+    /// so "nothing" and "an empty item" are one answer here, whatever format the empty item has.
+    /// </para>
+    /// <para>
+    /// A version built by <see cref="FromEncoded"/> without a count is read for emptiness off its
+    /// header - a zero-length item is a format byte and length bytes that are all zero - so a store
+    /// that keeps its versions as bytes gets the same answer as one that keeps the item.
+    /// </para>
+    /// </remarks>
+    public static bool AreSame(RecipeVersion? first, RecipeVersion? second)
+    {
+        var firstIsNone = HoldsNothing(first);
+        var secondIsNone = HoldsNothing(second);
+
+        return firstIsNone || secondIsNone
+            ? firstIsNone && secondIsNone
+            : first!.Encoded.Span.SequenceEqual(second!.Encoded.Span);
+    }
+
+    private static bool HoldsNothing(RecipeVersion? version)
+    {
+        if (version is null || version.IsEmpty)
+        {
+            return true;
+        }
+
+        if (version.Count is not null)
+        {
+            return false;
+        }
+
+        var encoded = version.Encoded.Span;
+        var lengthBytes = encoded[0] & 0x03;
+
+        return encoded.Length == 1 + lengthBytes && encoded[1..].IndexOfAnyExcept((byte)0) < 0;
+    }
+
     /// <summary>Gets a short description, for logs.</summary>
     /// <returns>The text when it is text, and the format and length when it is not.</returns>
     /// <remarks>

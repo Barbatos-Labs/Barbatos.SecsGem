@@ -423,9 +423,13 @@ public class RecipeTests
         await pair.Host.LockAsync("DEV", "VERSIONED", SecsItem.A("mes-7"), RecipePair.Token);
         await pair.Host.RequestLockStatusAsync("DEV", "VERSIONED", RecipePair.Token);
 
+        // And stream 20's upload by version, which went in when its reason was found to refuse
+        // S20F9 as well: the version named is the one the download above set, so it answers.
+        await pair.Host.UploadAsync("DEV", "VERSIONED", RecipeVersion.FromText("2.0.1"), RecipePair.Token);
+
         await pair.Host.DeleteNamespaceAsync("PROD", RecipePair.Token);
 
-        // "Every" asserted rather than claimed: twenty-seven primaries declared, every one of them
+        // "Every" asserted rather than claimed: twenty-eight primaries declared, every one of them
         // sent, and the host half declares none of its own.
         Assert.Equal(
             [.. RecipeEquipment.HandledMessages.Order()],
@@ -433,9 +437,9 @@ public class RecipeTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_twenty_two_of_stream_15s_pairs_and_five_of_stream_20s()
+    public void The_equipment_declares_twenty_two_of_stream_15s_pairs_and_six_of_stream_20s()
     {
-        Assert.Equal(27, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(28, RecipeEquipment.HandledMessages.Count);
 
         // Nine whose primary and reply are made entirely of defined items and thirteen that each
         // carry a name the reference never defines - and each of those thirteen is here for where
@@ -453,14 +457,16 @@ public class RecipeTests
             [1, 3, 5, 7, 9, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 35, 37, 41, 43, 49, 51, 53],
             [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream == 15).Select(pair => pair.Function)]);
 
-        // And five of stream 20's seventeen. The grant and the send of the only download in the
+        // And six of stream 20's seventeen. The grant and the send of the only download in the
         // reference that sets a version beside a body and names a defined namespace - nothing of
         // stream 19, whose one such row is S19F7 and names its namespace with an undefined RCPNS.
-        // And the three lock rows, which turned on RCPLOCK: a flag, so a BOOLEAN off the RCP
-        // family, which is what made S20F21's owner and S20F3's column additions a host can read.
-        // S20F23, the unlock, is S15F25 item for item and stays out.
+        // The upload by version, refused because S20F14 does not echo the version, which S20F10
+        // does not either: the store binds the version at both. And the three lock rows, which
+        // turned on RCPLOCK: a flag, so a BOOLEAN off the RCP family, which is what made S20F21's
+        // owner and S20F3's column additions a host can read. S20F23, the unlock, is S15F25 item
+        // for item and stays out.
         Assert.Equal<(byte, byte)[]>(
-            [(20, 3), (20, 9), (20, 11), (20, 21), (20, 25)],
+            [(20, 3), (20, 9), (20, 11), (20, 13), (20, 21), (20, 25)],
             [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream != 15)]);
 
         // And the host declares nothing at all, because stream 15 runs one way.

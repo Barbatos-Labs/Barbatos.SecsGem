@@ -2927,6 +2927,25 @@ internal static class Program
                 && rightVersion == RecipeAcknowledgement.Accepted;
             ok &= nowListed?.Version?.ToString() == "2.0.0";
 
+            // And the upload by version, S20F13: the recipe comes back only if it is the version
+            // named. S20F14 does not echo the version, so Accepted is what says it matched - the
+            // store binds the question the way it bound the grant above.
+            var (asVersioned, fetched) = await recipes.Host.UploadAsync("DEV", "ETCH-8", nextVersion, cancellationToken);
+            var (asOther, _) = await recipes.Host.UploadAsync(
+                "DEV",
+                "ETCH-8",
+                RecipeVersion.FromText("9.9.9"),
+                cancellationToken);
+
+            Console.WriteLine(
+                $"   S20F13 -> RMACK={asVersioned} for DEV/ETCH-8 as 2.0.0 ({fetched?.Body.Length ?? 0} bytes),"
+                + $" and RMACK={asOther} as 9.9.9");
+
+            ok &= asVersioned == RecipeAcknowledgement.Accepted
+                && fetched is not null
+                && fetched.Body.Span.SequenceEqual(update)
+                && asOther == RecipeAcknowledgement.Rejected;
+
             // The two flags, which went in on the reference's own vocabulary: every one of the
             // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL
             // need no twin row to read a slot off.

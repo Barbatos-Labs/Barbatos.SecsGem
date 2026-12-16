@@ -353,7 +353,42 @@ internal static class RecipeCodec
         return true;
     }
 
-    /// <summary>S15F10 - <c>L,2 { RMACK, PPBODY }</c>.</summary>
+    /// <summary>S20F13 - <c>L,3 { RCPSPEC, RCPID, RCPVER }</c>.</summary>
+    /// <remarks>
+    /// S15F9's body with the version third, where stream 20 puts it. A recipe holding no version is
+    /// asked for with a zero-length list, the item S15F4 reports for it.
+    /// </remarks>
+    internal static SecsItem VersionedUploadRequestBody(string recipeNamespace, string recipeId, RecipeVersion version)
+        => SecsItem.L(
+            SecsItem.A(recipeNamespace).Named("RCPSPEC"),
+            SecsItem.A(recipeId).Named("RCPID"),
+            (version.Decode() ?? SecsItem.L()).Named("RCPVER"));
+
+    /// <summary>Reads S20F13.</summary>
+    /// <remarks>
+    /// <strong>Three items or nothing</strong>, for S20F9's reason: a body of two is S15F9's, and
+    /// reading it as an upload of "no version" would hand back a recipe the host never asked for
+    /// by version. The version is copied out by <see cref="RecipeVersion.From"/>.
+    /// </remarks>
+    internal static bool TryReadVersionedUploadRequest(
+        SecsItem? body,
+        out string recipeNamespace,
+        out string recipeId,
+        out RecipeVersion? version)
+    {
+        version = null;
+
+        if (!TryReadRecipeName(body, out recipeNamespace, out recipeId) || body!.Count < 3)
+        {
+            return false;
+        }
+
+        version = RecipeVersion.From(body.Items[2]);
+
+        return true;
+    }
+
+    /// <summary>S15F10 and S20F14 - <c>L,2 { RMACK, PPBODY }</c>.</summary>
     /// <remarks>
     /// <strong>The one reply in this package that carries both a code and data</strong>, which is
     /// what lets an upload be refused. Stream 8's S8F6 carries a body and no code at all, so a
@@ -365,7 +400,7 @@ internal static class RecipeCodec
             CodeItem(acknowledgement),
             BodyItem(body));
 
-    /// <summary>Reads S15F10.</summary>
+    /// <summary>Reads S15F10 and S20F14.</summary>
     internal static bool TryReadUpload(
         SecsItem? body,
         out byte? code,

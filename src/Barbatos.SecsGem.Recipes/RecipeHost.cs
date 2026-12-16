@@ -10,15 +10,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The host's end of stream 15, and of five rows of stream 20: it asks, and nothing ever arrives
+/// The host's end of stream 15, and of six rows of stream 20: it asks, and nothing ever arrives
 /// unasked.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="HandledMessages"/> is <strong>empty</strong> and <c>AddRecipeHost</c> declares no
 /// route, because every one of stream 15's twenty-seven primaries is this end's, and so are all
-/// five of the stream 20 rows this package sends - the directory with a lock column, the download
-/// that carries a version, the lock that names an owner, and the lock status. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
+/// six of the stream 20 rows this package sends - the directory with a lock column, the download
+/// that carries a version, the upload that names one, the lock that names an owner, and the lock
+/// status. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
 /// serving them are the only ones in this repository whose host half answers nothing at all.
 /// </para>
 /// <para>
@@ -371,6 +372,65 @@ public sealed class RecipeHost
         }
 
         var acknowledgement = Read(code.Value, "S15F10");
+
+        return acknowledgement == RecipeAcknowledgement.Accepted
+            ? (acknowledgement, new Recipe { Namespace = recipeNamespace, Id = recipeId, Body = body })
+            : (acknowledgement, null);
+    }
+
+    /// <summary>Fetches a recipe if it is the version named - S20F13, answered by S20F14.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <param name="version">
+    /// The version wanted - <c>RCPVER</c>. One whose bytes are empty goes out as a zero-length list,
+    /// which is how a recipe with no version is asked for.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The acknowledgement and the recipe, which is <see langword="null"/> when the machine refused.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Accepted is what says the version matched</strong>, because S20F14 is S15F10's body
+    /// and does not echo the version back. Both stores in this package hand the recipe over only
+    /// when the version they hold is the one named - see
+    /// <see cref="IRecipeStore.LoadAsync(string, string, RecipeVersion, CancellationToken)"/> - so
+    /// a refusal means the recipe is missing <em>or</em> holds another version, and <c>RMACK</c>'s
+    /// one refusal code cannot say which. S15F4's version column can.
+    /// </para>
+    /// <para>
+    /// The same question as <see cref="UploadAsync(string, string, CancellationToken)"/> with one
+    /// more condition on the answer, which is the point of asking it: a host that downloaded
+    /// version 2 and wants to know the machine still runs version 2 learns that and gets the bytes
+    /// in one transaction.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(RecipeAcknowledgement Acknowledgement, Recipe? Recipe)> UploadAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(20, 13, replyExpected: true)
+            {
+                Name = "RecipeUploadRequest",
+                Item = RecipeCodec.VersionedUploadRequestBody(recipeNamespace, recipeId, version),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!RecipeCodec.TryReadUpload(reply.Item, out var code, out var body) || code is null)
+        {
+            throw new SecsException("S20F14 carried no RMACK.");
+        }
+
+        var acknowledgement = Read(code.Value, "S20F14");
 
         return acknowledgement == RecipeAcknowledgement.Accepted
             ? (acknowledgement, new Recipe { Namespace = recipeNamespace, Id = recipeId, Body = body })

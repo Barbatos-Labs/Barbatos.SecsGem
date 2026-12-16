@@ -28,8 +28,8 @@ Namespace `Barbatos.SecsGem.Recipes`, except where noted. Concepts and worked ex
 ## The two ends
 
 Stream 15 runs one way: the host sends all twenty-seven primaries and the equipment sends all
-twenty-seven replies, and stream 20's five rows here travel the same way. **This package implements
-stream 15 and five rows of stream 20 - the versioned download and the three lock rows - and declares
+twenty-seven replies, and stream 20's six rows here travel the same way. **This package implements
+stream 15 and six rows of stream 20 - the versioned download and upload and the three lock rows - and declares
 no stream 19 route**: see the README on the name collision between them.
 
 ### `RecipeHost`
@@ -39,7 +39,7 @@ no stream 19 route**: see the README on the name collision between them.
 | Member | Notes |
 | --- | --- |
 | `RecipeHost(HsmsConnection connection, ILogger<RecipeHost>? logger = null)` | Throws `ArgumentNullException` for a null connection. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | **Empty.** Nothing in stream 15 or in stream 20's five rows arrives at a host unasked; public so the claim can be asserted. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | **Empty.** Nothing in stream 15 or in stream 20's six rows arrives at a host unasked; public so the claim can be asserted. |
 | `ValueTask<IReadOnlyList<string>> ListNamespacesAsync(CancellationToken = default)` | S15F1. The one primary here with no body at all. An unreadable reply comes back empty and logged. |
 | `ValueTask<IReadOnlyList<RecipeDirectoryEntry>> RequestDirectoryAsync(string recipeNamespace, CancellationToken = default)` | S15F3. One entry per recipe, with its version, its byte count and its attributes. **Empty covers three answers** - a namespace with no recipes, one the machine does not have, and a machine whose store serves no directory - because S15F4 carries no acknowledgement item; the equipment logs which. The attribute values are **copies** decoded out of the reply and are the caller's to dispose, since a payload of `PooledPayloadThreshold` bytes or more arrives in a buffer the codec reclaims when the message is disposed. |
 | `ValueTask<IReadOnlyList<RecipeDirectoryEntry>> RequestDirectoryWithLocksAsync(string recipeNamespace, CancellationToken = default)` | **S20F3**: S15F3 with a lock column, `RCPLOCK`, after each entry's length - a `BOOLEAN`, read off the fifteen the reference defines. Each entry's `IsLocked` is what the machine said, and `null` where it sent the column zero-length, which is how a store that does not say answers. Everything else, empty answers and attribute copies included, as `RequestDirectoryAsync`. |
@@ -52,6 +52,7 @@ no stream 19 route**: see the README on the name collision between them.
 | `ValueTask<RecipeAcknowledgement> SendAsync(string recipeNamespace, string recipeId, RecipeVersion version, ReadOnlyMemory<byte> body, CancellationToken = default)` | **S20F11**: S15F7 with a version beside the body - **the one row a host sets a version with**, and what S15F4 and S15F36 then report. The version goes as the item it was built from. |
 | `ValueTask<(RecipeAcknowledgement Grant, RecipeAcknowledgement? Acknowledgement)> DownloadAsync(string recipeNamespace, string recipeId, RecipeVersion version, ReadOnlyMemory<byte> body, CancellationToken = default)` | S20F9 then S20F11, with one version for both. The acknowledgement is `null` when the grant was refused, as with stream 15's pair. A machine that does not serve stream 20 answers S9F5, which throws on this side. |
 | `ValueTask<(RecipeAcknowledgement Acknowledgement, Recipe? Recipe)> UploadAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F9. The recipe is `null` when the machine refused, **which it can say**: S15F10 carries a code and a body together. |
+| `ValueTask<(RecipeAcknowledgement Acknowledgement, Recipe? Recipe)> UploadAsync(string recipeNamespace, string recipeId, RecipeVersion version, CancellationToken = default)` | **S20F13**: S15F9 with the version named, answered by S20F14 - S15F10's body, which does not echo it. **Accepted is what says it matched**: both stores here hand the body over only for the version they hold, so a refusal is a missing recipe or another version, and S15F4's column says which. A version with no bytes goes out as a zero-length list, which is how a recipe holding none is asked for. Throws `ArgumentNullException` for any null argument and `SecsException` when S20F14 carries no `RMACK`. |
 | `ValueTask<RecipeAcknowledgement> DeleteAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F13. |
 | `ValueTask<RecipeAcknowledgement> SelectAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F31. Selecting is not running - stream 15 has no message that starts a process. |
 | `ValueTask<RecipeAcknowledgement> AbortAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F53. Aborting is not deleting. |
@@ -86,8 +87,8 @@ Takes **no connection**: it has no primary to send.
 | Member | Notes |
 | --- | --- |
 | `RecipeEquipment(IRecipeStore store, ILogger<RecipeEquipment>? logger = null)` | Throws `ArgumentNullException` for a null store. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S15F1, F3, F5, F7, F9, F13, F15, F17, F19, F21, F23, F25, F27, F29, F31, F35, F37, F41, F43, F49, F51 and F53 - **twenty-two** of stream 15's twenty-seven pairs - then **S20F3, F9, F11, F21 and F25**, five of stream 20's seventeen. Nine of stream 15's are made entirely of defined items; the README gives the grounds for the other twelve. **Twelve of the twenty-one lie outside the function range stream 19 reaches at all**, where it was two of nine before the rename and the copy went in. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the twenty-seven, **dispatching on the stream before the function** - S20F11 sends where S15F11 verifies. The store is asked **before** the reply bit is looked at, so a recipe sent without it is still stored. A stream 20 body carrying stream 15's three items is answered `Rejected` and logged, because read generously its `LENGTH` or its recipe would be taken for a version. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S15F1, F3, F5, F7, F9, F13, F15, F17, F19, F21, F23, F25, F27, F29, F31, F35, F37, F41, F43, F49, F51 and F53 - **twenty-two** of stream 15's twenty-seven pairs - then **S20F3, F9, F11, F13, F21 and F25**, six of stream 20's seventeen. Nine of stream 15's are made entirely of defined items; the README gives the grounds for the other thirteen. **Thirteen of the twenty-two lie outside the function range stream 19 reaches at all**, where it was two of nine before the rename and the copy went in. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the twenty-eight, **dispatching on the stream before the function** - S20F11 sends where S15F11 verifies. The store is asked **before** the reply bit is looked at, so a recipe sent without it is still stored. A stream 20 body carrying stream 15's shape is answered `Rejected` and logged, because read generously its `LENGTH` or its recipe would be taken for a version - and S15F9's two items under S20F13 would be an upload of "no version" nobody asked for. |
 
 A body this end cannot read is answered `Rejected` **and logged**. The log is the only place the
 distinction lives: `RMACK` has one refusal code, so "I could not read that" and "no" come back as
@@ -98,12 +99,12 @@ is answered `VALACK` 1 with no names, and logged.
 
 ### `IRecipeStore`
 
-**Twenty-six** methods, one per pair except S20F3, which is `ListRecipesAsync` with its `IsLocked`
+**Twenty-seven** methods, one per pair except S20F3, which is `ListRecipesAsync` with its `IsLocked`
 read. Each is awaited inside the transaction the host is waiting on.
 
-**Nine have no body and seventeen do**, and the line between them is when they arrived rather than
+**Nine have no body and eighteen do**, and the line between them is when they arrived rather than
 what they do: the nine shipped with this interface, and everything from the rename onwards is a
-default implementation, so a store written against the nine still compiles. Ten of the seventeen
+default implementation, so a store written against the nine still compiles. Eleven of the eighteen
 refuse; six answer rows with no acknowledgement item, and say nothing the way those rows do; and
 `ValidateAsync` gives no verdict, which goes out as "not confirmed". `IObjectProvider` in `Barbatos.SecsGem.Objects` is the same arrangement for the same reason.
 
@@ -118,6 +119,7 @@ refuse; six answer rows with no acknowledgement item, and say nothing the way th
 | `ValueTask<RecipeAcknowledgement> RequestDownloadAsync(RecipeDownloadRequest request, RecipeVersion version, CancellationToken)` | S20F9. **Defaulted: refuses**, which is true of a store that keeps no versions. Both stores here check what S15F5 checks and bind the version to the grant; a later stream 15 send is refused against it. |
 | `ValueTask<RecipeAcknowledgement> SaveAsync(string recipeNamespace, string recipeId, RecipeVersion version, ReadOnlyMemory<byte> body, CancellationToken)` | S20F11. **Defaulted: refuses.** Both stores here refuse a version other than the one granted, compared byte for byte, and keep the grant so the host can send again; on acceptance the body and the version are stored together. `RecipeFileStore` writes the version down only once the record is. |
 | `ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(string recipeNamespace, string recipeId, CancellationToken)` | S15F9. **The one reply here carrying a code and data together.** |
+| `ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(string recipeNamespace, string recipeId, RecipeVersion version, CancellationToken)` | S20F13. **Defaulted: refuses**, which is true of a store that keeps no versions. Both stores here answer Accepted and the body only when `RecipeVersion.AreSame` says the version held is the one named - so a recipe holding none answers a zero-length `RCPVER` - and do not check a lock, an upload being a read. `RecipeFileStore` compares the version before reading the record, and logs a record it cannot read. Against one version per recipe this fetches the current revision by another key; it shows no second one, which is why S15F45 stays out. |
 | `ValueTask<RecipeAcknowledgement> DeleteAsync(string recipeNamespace, string recipeId, CancellationToken)` | S15F13. |
 | `ValueTask<RecipeAcknowledgement> SelectAsync(string recipeNamespace, string recipeId, CancellationToken)` | S15F31. |
 | `ValueTask<RecipeAcknowledgement> RenameAsync(string recipeNamespace, string recipeId, string newRecipeId, CancellationToken)` | S15F19. **Defaulted: refuses.** The rename stays inside `recipeNamespace`, because the row carries one `RCPSPEC`. |
@@ -319,7 +321,8 @@ version is a label, and a host prints it or compares it with `Matches`, and neit
 | `static RecipeVersion FromEncoded(ReadOnlyMemory<byte> encoded, SecsFormat? format = null, int? count = null)` | Wraps bytes that are already an encoded item, without copying. |
 | `static RecipeVersion FromText(string version)` | Keeps one as an `A[n]` - the reading `RCPVERS` would give, which makes it a small choice rather than a free one. |
 | `SecsItem? Decode()` | A fresh item, the caller's to dispose, or `null` when there are no bytes. |
-| `bool Matches(RecipeVersion? other)` | Whether the encoded bytes are identical. |
+| `bool Matches(RecipeVersion? other)` | Whether the encoded bytes are identical. `null` never matches - the strict comparison a grant and its send are held to, where the host names one version twice. |
+| `static bool AreSame(RecipeVersion? first, RecipeVersion? second)` | Whether two versions name the same thing, **counting "no version" as one answer**: `null`, no bytes and an empty item of either format are equal to one another, and otherwise the encoded bytes decide. The comparison S20F13 is answered by, because a recipe a stream 15 send left without a version is reported at S15F4 as a zero-length item, and a host echoing that column has named it. A version from `FromEncoded` without a count is read for emptiness off its header. |
 | `string ToString()` | **The text, when it arrived as text** - unlike a lock token, a version is something a person reads. Otherwise the format and the encoded length. |
 
 ### `RecipeLockStatus`

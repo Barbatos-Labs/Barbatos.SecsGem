@@ -1095,7 +1095,7 @@ public class RecipeFileStoreTests
                 $"S{stream}F{function} should have a handler.");
         }
 
-        Assert.Equal(27, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(28, RecipeEquipment.HandledMessages.Count);
     }
 
     private sealed class TempDirectory : IDisposable

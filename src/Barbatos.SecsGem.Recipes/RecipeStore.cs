@@ -13,13 +13,13 @@ namespace Barbatos.SecsGem.Recipes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Twenty-six methods: one for each of the twenty-two stream 15 pairs this package implements, and
-/// four for stream 20, whose directory shares S15F3's. Each is awaited inside the transaction the
+/// Twenty-seven methods: one for each of the twenty-two stream 15 pairs this package implements, and
+/// five for stream 20, whose directory shares S15F3's. Each is awaited inside the transaction the
 /// host is waiting on, so none should be slow - writing a recipe to flash while a host holds its
 /// T3 open is how a download times out.
 /// </para>
 /// <para>
-/// <strong>Nine of the twenty-six have no body and seventeen do</strong>, and the line between them is
+/// <strong>Nine of the twenty-seven have no body and eighteen do</strong>, and the line between them is
 /// when they arrived rather than what they do. The nine shipped with this interface; everything
 /// from the rename onwards came later, so they are
 /// <see href="https://learn.microsoft.com/dotnet/csharp/language-reference/proposals/csharp-8.0/default-interface-methods">default
@@ -202,6 +202,49 @@ public interface IRecipeStore
         string recipeNamespace,
         string recipeId,
         CancellationToken cancellationToken);
+
+    /// <summary>Hands a recipe back if it is the version named - S20F13, answered by S20F14.</summary>
+    /// <param name="recipeNamespace">Which namespace.</param>
+    /// <param name="recipeId">Which recipe.</param>
+    /// <param name="version">The version the host asked for - <c>RCPVER</c>, as the item that arrived. Already copied out of the message.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// Whether it could be read <em>as that version</em>, and the recipe when it could.
+    /// <strong>The default refuses.</strong>
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Stream 20's upload, and the row the unobservable-addition measure lost by question
+    /// four.</strong> It was refused because S20F14 does not echo <c>RCPVER</c>, so a host told
+    /// Accepted could not learn which version it was getting. That reason refuses S20F9 as surely,
+    /// whose reply is one <c>RMACK</c> and echoes nothing - and S20F9 is served, because the store
+    /// binds the version and refuses a send that names another. The same move makes this one
+    /// observable: <strong>Accepted means the version named is the version held</strong>, so the
+    /// host learns the version from the question it asked.
+    /// </para>
+    /// <para>
+    /// Both shipped stores hold one version per recipe and compare it with
+    /// <see cref="RecipeVersion.AreSame"/>, which counts "no version" as one answer: a recipe a
+    /// stream 15 send left with none is matched by a zero-length <c>RCPVER</c>, the same item S15F4
+    /// reports for it, and refused for any version with values in it. A mismatch and a missing
+    /// recipe are both Rejected, because <c>RMACK</c> has one refusal code. A lock does not refuse
+    /// an upload, which is a read - S15F9 does not either.
+    /// </para>
+    /// <para>
+    /// <strong>What this does not do is show a second revision.</strong> A store that kept several
+    /// versions of one recipe could answer this for each of them, and that is the thing S15F45's
+    /// compare needs and still does not have: no served row creates, lists or fetches a revision
+    /// beside the current one, and against a one-version store this row fetches the current one by
+    /// another key. An application store that keeps history may answer from it; nothing else in
+    /// this package will show the host what it holds.
+    /// </para>
+    /// </remarks>
+    ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<(RecipeAcknowledgement, ReadOnlyMemory<byte>)>((RecipeAcknowledgement.Rejected, default));
 
     /// <summary>Deletes a recipe - S15F13.</summary>
     /// <param name="recipeNamespace">Which namespace.</param>
@@ -1180,6 +1223,32 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             _recipes.TryGetValue((recipeNamespace, recipeId), out var body)
                 ? (RecipeAcknowledgement.Accepted, body)
                 : (RecipeAcknowledgement.Rejected, default));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Accepted with the body only when the recipe is here and
+    /// <see cref="RecipeVersion.AreSame"/> says its version is the one named - so a recipe holding
+    /// no version answers a zero-length <c>RCPVER</c>. A lock is not checked: an upload is a read.
+    /// </remarks>
+    public ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
+        string recipeNamespace,
+        string recipeId,
+        RecipeVersion version,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(version);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var key = (recipeNamespace, recipeId);
+
+        return ValueTask.FromResult(
+            _recipes.TryGetValue(key, out var body)
+            && RecipeVersion.AreSame(_versions.TryGetValue(key, out var held) ? held : null, version)
+                ? (RecipeAcknowledgement.Accepted, body)
+                : (RecipeAcknowledgement.Rejected, default(ReadOnlyMemory<byte>)));
     }
 
     /// <inheritdoc />

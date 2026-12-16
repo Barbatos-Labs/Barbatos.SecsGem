@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Adds recipe management - SECS-II stream 15, and five rows of stream 20 - to a connection
+/// Adds recipe management - SECS-II stream 15, and six rows of stream 20 - to a connection
 /// built by <c>AddSecsGem</c>.
 /// </summary>
 /// <remarks>
@@ -23,7 +23,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// </para>
 /// <para>
 /// Neither stream shares a stream and function pair with any other package here: stream 15 is
-/// this package's alone, and its five stream 20 rows are the only stream 20 routes in the
+/// this package's alone, and its six stream 20 rows are the only stream 20 routes in the
 /// repository. It sits beside <c>AddGemEquipment</c>, which answers stream 7 - and that is worth a
 /// word, because stream 7 is where this stream's recipe body comes from. A machine can serve both:
 /// stream 7's process programs and stream 15's namespaced recipes are the same <c>PPBODY</c>

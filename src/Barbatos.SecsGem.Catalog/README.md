@@ -188,8 +188,8 @@ named refusals, which is a smaller thing than the row it is being compared with.
 The **routing table** reading that used to stand here - that declaring the stream turns an honest
 S9F3 into an S9F5 for the rest, inviting a host to keep asking - is retired, and the reason it had
 to go is that it was true of every partially served stream in the repository. Stream 15 answers S9F5
-for five of its twenty-seven pairs and nobody calls that a claim - and stream 20, five of whose rows
-are served now, answers it for twelve of its seventeen.
+for five of its twenty-seven pairs and nobody calls that a claim - and stream 20, six of whose rows
+are served now, answers it for eleven of its seventeen.
 `SecsCatalogRefusalPartitionTests` records what replaced it, row by row, for all twenty-four rows it
 used to hold.
 
@@ -434,9 +434,10 @@ defined items gives stream 15 nine, stream 20 two and stream 19 none. So
 more whose single gap the rival measure below turned out to settle rather than block - thirteen of
 twenty-seven when this paragraph was written, and the partition below has the count as it stands.
 It says in its own README which standard it is, at length, because the name collision is a hazard
-for whoever reads a tool's manual rather than for anything on the wire. **It serves five rows of
+for whoever reads a tool's manual rather than for anything on the wire. **It serves six rows of
 stream 20 as well** - the versioned download, S20F9 and S20F11, which is where a host sets a
-recipe's version and the first stream 20 route anything here declared; and the three lock rows,
+recipe's version and the first stream 20 route anything here declared; the upload by version,
+S20F13, which hands a recipe back only for the version it holds; and the three lock rows,
 S20F3, S20F21 and S20F25, which put a recipe's lock state and its owner on the wire.
 
 The one piece of good news is that all three carry a recipe as `PPBODY`, which stream 7 defines as
@@ -567,7 +568,7 @@ for bodies that are actually built and parsed.
 
 ## What this repository does not serve, and which measure decides it
 
-Forty-two of the reference's **274 primaries** are declared by nothing in this repository, and 232
+Forty-one of the reference's **274 primaries** are declared by nothing in this repository, and 233
 are. After eleven chapters spent re-reading those refusals one group at a time, the list is written
 down in one place and asserted as a **partition**: every refused primary appears exactly once, under
 the one measure that decides it. A row with two reasons is filed under the one that would still
@@ -580,11 +581,11 @@ every one of those the weaker reason was doing the work.
 | producer and reader | 9 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; `SPACEAVAIL` and `SPACETOTAL`, which a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair |
 | a name with no second instance | 2 | S7F21: its object, *Reference*, appears in two of 524 row names - this row and its own acknowledgement. And S14F23, which enables attribute change reporting: twenty-four rows name an attribute and **not one reports a change**, so it enables something nothing can send, and its reply is only an `OBJACK` |
 | a firmer row does the job | 17 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eight of stream 20's seventeen against the rows this repository serves - the namespace list, the attribute get and set, the delete, the namespace create, the unlock and the two event rows. **Seven of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes; its download send cites stream 20's, the one other row that sets a version. Where two rows do one job, the better-documented source wins - and where **neither** is better documented, which is thirteen of the seventeen, the reason is that a served row already does the job, and the tie-break breaks nothing |
-| the addition is unobservable | 3 | S20F15 renames **and** moves in one transaction, where stream 15 needs a copy and a delete: what that buys is atomicity, and `RMACK` has one refusal code, so a host told *Rejected* cannot learn whether the source survived. S20F13 adds an `RCPVER` to stream 15's upload request - a readable field, so the firmer row does **less**, not the same - and its reply does not echo it, so a host cannot learn which version it is getting. S15F45 is the same absence from the other side: every field reads, `CMPRESULT` standing where S15F44's served `VALACK` stands, and what it adds is a **second revision** of one recipe - which no served row creates, lists or fetches, and which S15F46 does not echo. S20F9 sat beside them until its send was served: the version a grant names is bound to the send that follows |
+| the addition is unobservable | 2 | S20F15 renames **and** moves in one transaction, where stream 15 needs a copy and a delete: what that buys is atomicity, and `RMACK` has one refusal code, so a host told *Rejected* cannot learn whether the source survived. S15F45's compare: every field reads, `CMPRESULT` standing where S15F44's served `VALACK` stands, and what it adds is a **second revision** of one recipe - which no served row creates or lists, and which S15F46 does not echo. S20F9 and S20F13 sat beside them and both are served, for one reason: neither reply echoes the version, and neither needs to, because the store binds it - the send must carry the version its grant named, and the upload hands a body back only for the version held |
 | the standard is contradicted | 4 | Stream 17's control-job four. The bodies are stream 16's with `PJ` rewritten to `CJ`, S17F1 builds a control job from a `PJID` where E94 builds one from its material, and the only two control-job items the dictionary defines are named by no row - so a codec for them would be this library inventing a wire and calling it E94 |
 | the addressing is missing | 1 | S17F7 alone. `DCID` is its whole body, undefined, named by stream 17 alone, and - unlike `RCPNS` and `CJID`, which both had a defined item in their slot - with no twin row anywhere to read a format off |
 
-**Five of the forty-two are gap-free**, and the figure is measured rather than asserted: S7F21,
+**Five of the forty-one are gap-free**, and the figure is measured rather than asserted: S7F21,
 S17F9, S17F13, S20F17 and S20F33. Four of those five are refused because a firmer row does their
 job and the fifth for a name, so no gap-free row anywhere here is refused on a field - and nothing
 anywhere is refused on a shape, there being no such measure left. S20F15 sits beside them, readable
@@ -812,9 +813,21 @@ the application, with "not confirmed" the answer of a machine that supplied no r
 part is what keeps it clear of S7F21: a yes the library cannot stand behind would be a claim, and
 "not confirmed" is true of a machine with no rules. The revision compare did not follow it in. Its
 fields all read now, and what it adds is a second revision of one recipe - which no served row
-creates, lists or fetches, the two that would being S15F47 and S20F13, both refused - so it sits
+creates, lists or fetches, the two that would being S15F47 and S20F13, both refused - so it sat
 beside S20F13 under the unobservable addition. **Ask a reason whether it would refuse a row already
 served**: one that would is not a reason.
+
+**The next chapter asked S20F13 the same thing, and it would have refused S20F9.** The upload by
+version was out because S20F14 does not echo the version it hands back, so a host told Accepted
+could not learn which one it got; S20F10, the grant, echoes nothing at all, and S20F9 is served
+because the store binds the version and refuses a send naming another. The same binding answers the
+upload: the body comes back only for the version held, so the question the host asked is what tells
+it which version it got. A recipe holding no version - which a stream 15 send leaves behind and
+S15F4 reports as a zero-length item - is matched by an empty `RCPVER` and by nothing else. So
+S20F13 is served, and the sentence above that called it one of the two rows that would show a second
+revision was true only of a store keeping several: against one version per recipe, which is what
+every served row treats a recipe as, it fetches the current revision by another key. S15F45 stays
+where it is, and S15F47's history is the row that would list revisions.
 
 The ten streams that hold them are 6, 7, 8, 13, 14, 15, 17, 19, 20 and 21; the other ten are
 served whole. `SecsCatalogRefusalPartitionTests` holds the table and the arithmetic, and each
