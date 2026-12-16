@@ -57,7 +57,7 @@ public class RecipeHostingTests
             Assert.NotNull(handler);
         }
 
-        Assert.Equal(29, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(30, RecipeEquipment.HandledMessages.Count);
     }
 
     [Fact(Timeout = 15_000)]
@@ -120,7 +120,7 @@ public class RecipeHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Nothing_in_this_package_claims_stream_19_and_seven_rows_of_stream_20_are_all_it_claims_there()
+    public async Task One_row_of_stream_19_and_seven_of_stream_20_are_all_this_package_claims_there()
     {
         await using var equipment = BuildEquipment();
         await using var host = BuildHost();
@@ -128,22 +128,29 @@ public class RecipeHostingTests
         // The clash chapter 42 refused stream 19 for, turned into a routing fact - and a later
         // chapter withdrew the clash as the reason, which leaves this test as the thing it always
         // was: a guard rather than a justification. Stream 19's rows are refused one at a time in
-        // SecsCatalogRefusalPartitionTests, four of them because this package answers the same
-        // transaction under stream 15's numbers. Three streams
+        // SecsCatalogRefusalPartitionTests, most of them because this package answers the same
+        // transaction under stream 15's or stream 20's numbers. Three streams
         // are called Recipe Management - 15, 19 and 20 - and they use the same function numbers
         // for different transactions: S15F11 verifies, S19F11 deletes, S20F11 sends. A package
         // that served stream 15 and quietly answered either of the others would be the exact
         // hazard the clash is - a router matching on the function alone, which nothing in the
         // reference can make a correct one do.
+        //
+        // So the guard says exactly which row of stream 19 is claimed, and it is ONE: the
+        // directory, S19F3, whose S19F4 carries a time per recipe that no served row reports. It
+        // had been filed as a duplicate of S15F3, and the firmer-row measure's own rule refuses
+        // that citation - an addition a host can read means the cited row does less. S19F11, the
+        // delete under stream 15's verify number, is not claimed; RecipeEquipment dispatches
+        // stream 19 on a switch of its own.
         foreach (var provider in new[] { equipment, host })
         {
             var router = provider.GetRequiredService<ISecsMessageRouter>();
 
             for (byte function = 1; function <= 20; function++)
             {
-                Assert.False(
-                    router.TryGetHandler(19, function, out _),
-                    $"S19F{function} is another standard's message and must not be routed here.");
+                Assert.Equal(
+                    provider == equipment && function == 3,
+                    router.TryGetHandler(19, function, out _));
             }
 
             // Stream 20 was added to this guard when it was re-read, and it guarded the whole

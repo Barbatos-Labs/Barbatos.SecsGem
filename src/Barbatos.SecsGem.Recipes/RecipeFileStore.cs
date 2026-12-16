@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Barbatos.SecsGem.Internal;
@@ -149,6 +150,28 @@ public sealed class RecipeFileStore : IRecipeStore
     /// </remarks>
     public const string AutoSelectFile = "autoselect";
 
+    /// <summary>The file the times each body was stored are kept in.</summary>
+    /// <remarks>
+    /// <para>
+    /// The <c>TIME</c> S19F4 reports beside each version, as UTC ticks. A side file for the
+    /// owners' reason - the record's field count stays even - and <strong>durable</strong>, which
+    /// needs saying because a time is something the machine observed rather than something a host
+    /// told it. The rule about observations is about the world, which an outage can change: where
+    /// a carrier is, what a sensor reads. When this store wrote a body is a fact about a record the
+    /// store still holds, and nothing that happens while the machine is off makes it untrue - the
+    /// GEM spool reports <c>SpoolStartTime</c> as its oldest message's own time across a restart
+    /// for exactly that reason.
+    /// </para>
+    /// <para>
+    /// Written on every send, because every send stores a body; and after the record, so an
+    /// interruption between the two leaves the earlier time beside the new body only for a host
+    /// that was told nothing and sends again. A directory written before this file existed has no
+    /// times, and its recipes go out with a zero-length <c>TIME</c> until they are next sent - never
+    /// with the time of the restart, which would claim a body arrived when it did not.
+    /// </para>
+    /// </remarks>
+    public const string TimesFile = "times";
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly DurableRecordDirectory _records;
     private readonly ConcurrentDictionary<string, bool> _namespaces = new(StringComparer.Ordinal);
@@ -175,6 +198,10 @@ public sealed class RecipeFileStore : IRecipeStore
 
     // The auto-select flag a host set at S15F41 - the recipes it is ON for and no others.
     private readonly ConcurrentDictionary<(string Namespace, string Id), bool> _automatic = new();
+
+    // When each body was stored - the TIME S19F4 reports - travelling as the version does.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), DateTimeOffset> _stored = new();
+    private readonly TimeProvider _timeProvider;
 
     // And the attributes of a NAMESPACE, which are NOT written down. No row in the reference sets
     // one, so this is not what a host told the machine: it is the application's own wiring,
@@ -221,9 +248,26 @@ public sealed class RecipeFileStore : IRecipeStore
     /// </para>
     /// </remarks>
     public RecipeFileStore(string directory, ILogger<RecipeFileStore>? logger = null)
+        : this(directory, TimeProvider.System, logger)
+    {
+    }
+
+    /// <summary>Opens a store over a directory, adopting whatever is already in it, with its times from <paramref name="timeProvider"/>.</summary>
+    /// <param name="directory">Where the records live. Created if it does not exist.</param>
+    /// <param name="timeProvider">
+    /// Where the time a body was stored comes from - the <c>TIME</c> S19F4 reports. The hosting
+    /// extensions pass the container's.
+    /// </param>
+    /// <param name="logger">Diagnostics. <see langword="null"/> discards them.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="directory"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="IOException">The directory cannot be created or read.</exception>
+    /// <remarks>Everything the other constructor says, which is this one with the system clock.</remarks>
+    public RecipeFileStore(string directory, TimeProvider timeProvider, ILogger<RecipeFileStore>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
+        _timeProvider = timeProvider;
         _logger = logger ?? NullLogger<RecipeFileStore>.Instance;
         _records = new DurableRecordDirectory(directory, RecordExtension, _logger);
 
@@ -323,6 +367,20 @@ public sealed class RecipeFileStore : IRecipeStore
             if (entry.Length == 3 && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
             {
                 _versions[(Text(entry[0]), Text(entry[1]))] = entry[2];
+            }
+        }
+
+        // The same rule again, and one more: a time that is not eight bytes of ticks in range is
+        // not this store's, and is dropped rather than read as some other moment.
+        foreach (var entry in _records.ReadEntries(TimesFile).Chunk(3))
+        {
+            if (entry.Length == 3
+                && entry[2].Length == sizeof(long)
+                && BinaryPrimitives.ReadInt64BigEndian(entry[2]) is var ticks and >= 0
+                && ticks <= DateTimeOffset.MaxValue.UtcTicks
+                && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
+            {
+                _stored[(Text(entry[0]), Text(entry[1]))] = new DateTimeOffset(ticks, TimeSpan.Zero);
             }
         }
 
@@ -514,6 +572,7 @@ public sealed class RecipeFileStore : IRecipeStore
                 Version = VersionOf(key.Namespace, key.Id),
                 Length = entry.Length,
                 IsLocked = _locks.ContainsKey(key),
+                StoredAt = _stored.TryGetValue(key, out var storedAt) ? storedAt : null,
                 Attributes = AttributesOf(key.Namespace, key.Id),
             });
         }
@@ -779,6 +838,21 @@ public sealed class RecipeFileStore : IRecipeStore
                 {
                     throw;
                 }
+            }
+
+            // And the time, on every send - each one stores a body. Put back if the file refuses,
+            // as the version is, so what this store answers and what the next open reads agree.
+            DateTimeOffset? previousTime = _stored.TryGetValue((recipeNamespace, recipeId), out var heldTime) ? heldTime : null;
+
+            _stored[(recipeNamespace, recipeId)] = _timeProvider.GetUtcNow();
+
+            try
+            {
+                await WriteTimesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (RollbackTime(recipeNamespace, recipeId, previousTime))
+            {
+                throw;
             }
 
             return RecipeAcknowledgement.Accepted;
@@ -1476,15 +1550,34 @@ public sealed class RecipeFileStore : IRecipeStore
         return _records.WriteEntriesAsync(OwnersFile, flat, cancellationToken);
     }
 
-    // All THREE side files at once, because the movers below carry an owner, a version and an
-    // auto-select flag behind one answer: a caller that wrote whichever one it happened to
-    // remember would leave the others claiming a name that is gone. Three tiny files, written on
+    // All FOUR side files at once, because the movers below carry an owner, a version, a time and
+    // an auto-select flag behind one answer: a caller that wrote whichever one it happened to
+    // remember would leave the others claiming a name that is gone. Four tiny files, written on
     // the paths that move a recipe.
     private async ValueTask WriteMovedAsync(CancellationToken cancellationToken)
     {
         await WriteOwnersAsync(cancellationToken).ConfigureAwait(false);
         await WriteVersionsAsync(cancellationToken).ConfigureAwait(false);
+        await WriteTimesAsync(cancellationToken).ConfigureAwait(false);
         await WriteAutoSelectAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private ValueTask WriteTimesAsync(CancellationToken cancellationToken)
+    {
+        List<ReadOnlyMemory<byte>> flat = [];
+
+        foreach (var ((space, id), storedAt) in _stored.OrderBy(pair => pair.Key.Id, StringComparer.Ordinal))
+        {
+            var ticks = new byte[sizeof(long)];
+
+            BinaryPrimitives.WriteInt64BigEndian(ticks, storedAt.UtcTicks);
+
+            flat.Add(DurableRecordDirectory.Bytes(space));
+            flat.Add(DurableRecordDirectory.Bytes(id));
+            flat.Add(ticks);
+        }
+
+        return _records.WriteEntriesAsync(TimesFile, flat, cancellationToken);
     }
 
     private ValueTask WriteAutoSelectAsync(CancellationToken cancellationToken)
@@ -1833,6 +1926,21 @@ public sealed class RecipeFileStore : IRecipeStore
         return RecipeVersion.From(item);
     }
 
+    // Puts a time back when the write failed, as RollbackVersion does for a version.
+    private bool RollbackTime(string recipeNamespace, string recipeId, DateTimeOffset? previous)
+    {
+        if (previous is { } held)
+        {
+            _stored[(recipeNamespace, recipeId)] = held;
+        }
+        else
+        {
+            _stored.TryRemove((recipeNamespace, recipeId), out _);
+        }
+
+        return false;
+    }
+
     // Puts a version back when the write failed, as RollbackOwner does for an owner.
     private bool RollbackVersion(string recipeNamespace, string recipeId, byte[]? previous)
     {
@@ -2010,6 +2118,16 @@ public sealed class RecipeFileStore : IRecipeStore
             }
         }
 
+        if (_stored.TryRemove((fromSpace, fromId), out var storedAt))
+        {
+            moved = true;
+
+            if (toSpace is not null && toId is not null)
+            {
+                _stored[(toSpace, toId)] = storedAt;
+            }
+        }
+
         if (_automatic.TryRemove((fromSpace, fromId), out _))
         {
             moved = true;
@@ -2046,6 +2164,14 @@ public sealed class RecipeFileStore : IRecipeStore
         if (_versions.TryGetValue((fromSpace, fromId), out var version))
         {
             _versions[(toSpace, toId)] = version;
+            copied = true;
+        }
+
+        // The time goes with the version, as it does in the in-memory store: the pair describes
+        // one stored body, and the copy is that body.
+        if (_stored.TryGetValue((fromSpace, fromId), out var storedAt))
+        {
+            _stored[(toSpace, toId)] = storedAt;
             copied = true;
         }
 

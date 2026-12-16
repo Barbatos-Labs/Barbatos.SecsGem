@@ -432,9 +432,13 @@ public class RecipeTests
         // and what is asserted here is which function went out.
         await pair.Host.MoveAsync("DEV", "VERSIONED", "DEV", "MOVED", RecipePair.Token);
 
+        // And stream 19's directory, the first row of that stream served here, which went in when
+        // its time per recipe was found to be an addition no served row reports.
+        await pair.Host.RequestDirectoryWithTimesAsync("DEV", RecipePair.Token);
+
         await pair.Host.DeleteNamespaceAsync("PROD", RecipePair.Token);
 
-        // "Every" asserted rather than claimed: twenty-nine primaries declared, every one of them
+        // "Every" asserted rather than claimed: thirty primaries declared, every one of them
         // sent, and the host half declares none of its own.
         Assert.Equal(
             [.. RecipeEquipment.HandledMessages.Order()],
@@ -442,9 +446,9 @@ public class RecipeTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void The_equipment_declares_twenty_two_of_stream_15s_pairs_and_seven_of_stream_20s()
+    public void The_equipment_declares_twenty_two_of_stream_15s_pairs_seven_of_stream_20s_and_one_of_stream_19s()
     {
-        Assert.Equal(29, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(30, RecipeEquipment.HandledMessages.Count);
 
         // Nine whose primary and reply are made entirely of defined items and thirteen that each
         // carry a name the reference never defines - and each of those thirteen is here for where
@@ -474,7 +478,16 @@ public class RecipeTests
         // for item and stays out.
         Assert.Equal<(byte, byte)[]>(
             [(20, 3), (20, 9), (20, 11), (20, 13), (20, 15), (20, 21), (20, 25)],
-            [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream != 15)]);
+            [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream == 20)]);
+
+        // And one of stream 19's ten: the directory, whose S19F4 carries a TIME per recipe that
+        // S15F4 does not. RCPNS stands where RCPSPEC does and RCPREV where RCPVER does, so the
+        // only new thing on the wire is the time - which is why the row is here and the other
+        // nine are not: six are rows this package answers under another number, one carries a
+        // checksum nothing defines, and two turn on a recipe state nothing defines.
+        Assert.Equal<(byte, byte)[]>(
+            [(19, 3)],
+            [.. RecipeEquipment.HandledMessages.Where(pair => pair.Stream == 19)]);
 
         // And the host declares nothing at all, because stream 15 runs one way.
         Assert.Empty(RecipeHost.HandledMessages);

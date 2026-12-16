@@ -12,7 +12,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Forty-one of the reference's two hundred and seventy-four primaries are not declared anywhere
+/// Thirty-nine of the reference's two hundred and seventy-four primaries are not declared anywhere
 /// here. <strong>This file is that list, and it is a partition</strong>: every refused primary
 /// appears exactly once, under the one measure that decides it. A row with two reasons is filed
 /// under the one that would still refuse it if the other were answered - which is the lesson of the
@@ -52,8 +52,8 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </para>
 /// <para>
 /// Three measures replaced them and the working agreement had already stated all three.
-/// <strong>A firmer row does the job</strong> decides seventeen and is still the largest measure
-/// here - seven of stream 19's ten pairs and eight of stream 20's seventeen, which are stream 15's
+/// <strong>A firmer row does the job</strong> decides sixteen and is still the largest measure
+/// here - six of stream 19's ten pairs and eight of stream 20's seventeen, which are stream 15's
 /// rows under other numbers, plus S17F9 and S17F13 which are S2F23's; <strong>the addition is
 /// unobservable</strong> decides one - S15F45's second revision, which no served row creates or
 /// lists - where it decided S20F15's atomicity too until the fourth question was asked of it; and
@@ -84,7 +84,8 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// pair. For a recipe directory that row is <strong>S7F36</strong>, the formatted process program
 /// directory: a list of entries, one per program, each entry being its row's items in order and
 /// ending in a nested list of the group that repeats. S15F4 is that with a recipe's columns, so it
-/// is served; S19F3 is then a duplicate of it, and S20F3 was one until its lock column was read;
+/// is served; S19F3 was then a duplicate of it until its time column was read, and S20F3 until
+/// its lock column was;
 /// stream 19's parameter rows are stream 15's attribute rows under the other of the two spellings
 /// the dictionary writes; and the revision
 /// history keeps a reason, but a reason about a field rather than about a nesting. <strong>So no
@@ -224,8 +225,20 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// refused and stays one. S20F15 is served and S15F45 holds the measure alone.
 /// </para>
 /// <para>
+/// <strong>And the measure the seventh chapter had said nobody measured was then measured, row by
+/// row.</strong> Each of the seventeen bodies was diffed against the row it cites. Seven are that
+/// row item for item or differ only by a name the dictionary spells twice; one shares its primary
+/// and differs in the reply; seven add something the partition had already argued about; and two
+/// add a column nobody had read. S19F4 is S15F4's directory with <c>RCPREV</c> where
+/// <c>RCPVER</c> stands and a <c>TIME</c> - defined, an <c>A[16]</c>, the item GEM's clock row
+/// carries - that no served row reports for a recipe, so S15F3 does less and S19F3 is served. S19F6
+/// echoes the version beside the body, so S15F9 does less too; S20F13 does not, because it binds the
+/// version named to the one held, so that row cites S20F13 now and stays. The measure holds
+/// sixteen, and stream 19 is no longer refused whole.
+/// </para>
+/// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
-/// forty are gap-free, and the figure is measured here rather than asserted: the claim this
+/// thirty-nine are gap-free, and the figure is measured here rather than asserted: the claim this
 /// file used to make - twenty-five refused although every field of them reads - counted reason
 /// labels and was never checked against an item. Four of the five gap-free rows are refused because
 /// a better-documented row does their job and the fifth for a name whose object appears nowhere
@@ -439,14 +452,26 @@ public class SecsCatalogRefusalPartitionTests
         new(20, 23, Reason.FirmerRow, "S15F25"),
         new(20, 33, Reason.FirmerRow, "S15F15"),
 
-        // And SEVEN of stream 19's ten, which is where the addressing measure went and then the
+        // And SIX of stream 19's ten, which is where the addressing measure went and then the
         // shape measure. The reference writes six row names in both stream 15 and stream 19, and
         // in all six RCPNS stands exactly where the defined RCPSPEC stands - so these are stream
         // 15 rows under other numbers, with the namespace spelled the way the dictionary declines
-        // to. The directory joined them in the chapter that served S15F3.
+        // to.
+        //
+        // S19F3 was here against S15F3 and is served: diffed against S15F4, its reply's RCPREV
+        // stands where RCPVER stands and what is left is TIME - a DEFINED A[16], the item GEM's
+        // clock row carries - which no served row reports for a recipe. An addition a host can
+        // read means the cited row does less, which is this measure's rule since it was first read
+        // against an item. That is the citation a whole-stream verdict had been hiding: stream 19
+        // was filed as stream 15 spelled differently, and one of its replies is not.
+        //
+        // S19F5 stays and changes citation. S19F6 echoes the version beside the body, so S15F9 -
+        // which carries none - does less; S20F13 does not, because it binds the version a host
+        // names to the one held, so an Accepted body is the version asked for. What S19F5 adds
+        // over that is the version arriving in the reply rather than in the question, which is
+        // S19F7's position against S20F11 - a round trip - under the defined RCPSPEC again.
         new(19, 1, Reason.FirmerRow, "S15F1"),
-        new(19, 3, Reason.FirmerRow, "S15F3"),
-        new(19, 5, Reason.FirmerRow, "S15F9"),
+        new(19, 5, Reason.FirmerRow, "S20F13"),
         new(19, 11, Reason.FirmerRow, "S15F13"),
 
         // S19F7 is the other row in the reference that sets a version beside a body, so S15F7 did
@@ -586,15 +611,15 @@ public class SecsCatalogRefusalPartitionTests
         .ToArray();
 
     [Fact]
-    public void Forty_of_the_references_primaries_are_not_served_and_each_is_here_once()
+    public void Thirty_nine_of_the_references_primaries_are_not_served_and_each_is_here_once()
     {
         // The arithmetic first, measured off the catalogue rather than carried forward: the
-        // reference has 274 primaries and this repository declares 234 of them.
+        // reference has 274 primaries and this repository declares 235 of them.
         var primaries = SecsCatalog.Messages.Count(message => message.IsPrimary);
 
         Assert.Equal(274, primaries);
-        Assert.Equal(40, Refused.Length);
-        Assert.Equal(234, primaries - Refused.Length);
+        Assert.Equal(39, Refused.Length);
+        Assert.Equal(235, primaries - Refused.Length);
 
         // Exactly once each, which is what makes this a partition rather than a list of notes.
         Assert.Equal(
@@ -616,11 +641,12 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void The_forty_fall_in_ten_streams_and_two_of_them_are_refused_whole()
+    public void The_thirty_nine_fall_in_ten_streams_and_one_of_them_is_refused_whole()
     {
-        // Per stream, pinned. The two streams nothing here serves at all are 17 and 19 - and 19 is
-        // one of the two the reference calls Recipe Management beside stream 15. Stream 20, the
-        // other, was the third until its versioned download was served.
+        // Per stream, pinned. The one stream nothing here serves at all is 17. Stream 19, one of
+        // the two the reference calls Recipe Management beside stream 15, was the second until its
+        // timed directory was diffed against S15F4; stream 20, the other, was the third until its
+        // versioned download was served.
         Assert.Equal<byte[]>(
             [6, 7, 8, 13, 14, 15, 17, 19, 20, 21],
             [.. Refused.Select(refusal => refusal.Stream).Distinct().Order()]);
@@ -634,7 +660,7 @@ public class SecsCatalogRefusalPartitionTests
             (14, [23]),
             (15, [11, 33, 39, 45, 47]),
             (17, [1, 3, 5, 7, 9, 11, 13]),
-            (19, [1, 3, 5, 7, 9, 11, 13, 15, 17, 19]),
+            (19, [1, 5, 7, 9, 11, 13, 15, 17, 19]),
             (20, [1, 5, 7, 17, 19, 23, 27, 29, 31, 33]),
             (21, [13, 19]),
         })
@@ -645,24 +671,26 @@ public class SecsCatalogRefusalPartitionTests
         }
 
         // And the other ten streams of the twenty are served whole, which is the figure worth
-        // keeping beside the forty: the refusals are in ten streams, not spread thin. Stream 2
+        // keeping beside the thirty-nine: the refusals are in ten streams, not spread thin. Stream 2
         // became the tenth when its reset went in, the last of its thirty-two primaries.
         Assert.Equal(20, SecsCatalog.Streams.Count);
         Assert.Equal(10, SecsCatalog.Streams.Count(stream => !Refused.Any(r => r.Stream == stream.Number)));
 
-        // Streams 17 and 19 are refused whole - which used to be described as the place a routing
-        // table decides something, and decides nothing: each of their rows is refused for itself,
-        // and the two streams come out empty because every row did, not the other way round. The
-        // third used to be stream 20, and it stopped being one the way that reading predicts: two
-        // of its rows were re-read one at a time, and the stream followed them.
-        foreach (byte stream in (byte[])[17, 19])
-        {
-            Assert.True(SecsCatalog.TryGetStream(stream, out var info));
+        // Stream 17 is refused whole - which used to be described as the place a routing table
+        // decides something, and decides nothing: each of its rows is refused for itself, and the
+        // stream comes out empty because every row did, not the other way round. Streams 19 and 20
+        // used to be refused whole too, and each stopped being so the way that reading predicts: a
+        // row was re-read one at a time, and the stream followed it.
+        Assert.True(SecsCatalog.TryGetStream(17, out var seventeen));
+        Assert.Equal(
+            seventeen!.Messages.Count(message => message.IsPrimary),
+            Refused.Count(refusal => refusal.Stream == 17));
 
-            Assert.Equal(
-                info!.Messages.Count(message => message.IsPrimary),
-                Refused.Count(refusal => refusal.Stream == stream));
-        }
+        // Stream 19 has one row served out of ten, which is the routing-table claim made by the
+        // smallest possible declaration - and S9F5 for the other nine, as at stream 15.
+        Assert.True(SecsCatalog.TryGetStream(19, out var nineteen));
+        Assert.Equal(10, nineteen!.Messages.Count(message => message.IsPrimary));
+        Assert.Equal(9, Refused.Count(refusal => refusal.Stream == 19));
 
         // And the counter-example that retired it, which needs no package to see. Stream 15 has
         // twenty-seven primaries and five of them are in this table, so a machine serving
@@ -683,12 +711,12 @@ public class SecsCatalogRefusalPartitionTests
     }
 
     [Fact]
-    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_five()
+    public void Five_of_them_are_gap_free_and_the_measures_divide_the_other_thirty_four()
     {
         // Measured, not labelled. This test used to be called "twenty-five of them carry no field
         // this library cannot read" and counted two reason labels, never looking at an item: of the
         // twenty-four it counted under the retired stream measure, twenty carry an undefined name.
-        // Five of the forty are gap-free and here they are.
+        // Five of the thirty-nine are gap-free and here they are.
         var gapFree = GapFree();
 
         Assert.Equal<string[]>(["S7F21", "S17F9", "S17F13", "S20F17", "S20F33"], gapFree);
@@ -706,7 +734,7 @@ public class SecsCatalogRefusalPartitionTests
             (Reason.FieldTheRowTurnsOn, 6),
             (Reason.ProducerAndReader, 9),
             (Reason.NameAlone, 2),
-            (Reason.FirmerRow, 17),
+            (Reason.FirmerRow, 16),
             (Reason.UnobservableAddition, 1),
             (Reason.StandardContradicted, 4),
             (Reason.AddressingMissing, 1),
@@ -883,13 +911,14 @@ public class SecsCatalogRefusalPartitionTests
         // So nothing about the bytes is in doubt: an A[n] either way, in the same slot, and a
         // SECS-II body is positional - item names never travel, so the spelling mislabels a
         // comment. What keeps these rows out is therefore which row does the job, not which name
-        // the dictionary happened to define.
+        // the dictionary happened to define - and S19F3, the first of the six, turned out to be the
+        // one whose job no served row did: its reply carries a TIME per recipe.
         Assert.True(SecsCatalog.TryGetDataItem("RCPSPEC", out var specification));
         Assert.Equal("A", specification!.FormatToken);
         Assert.False(SecsCatalog.TryGetDataItem("RCPNS", out _));
 
         Assert.Equal<Reason[]>(
-            [Reason.FirmerRow, Reason.FirmerRow, Reason.FirmerRow, Reason.FirmerRow, Reason.ProducerAndReader,
+            [Reason.FirmerRow, Reason.FirmerRow, Reason.FirmerRow, Reason.ProducerAndReader,
              Reason.FirmerRow, Reason.FirmerRow, Reason.FirmerRow, Reason.FieldTheRowTurnsOn, Reason.FieldTheRowTurnsOn],
             [.. Refused.Where(refusal => refusal.Stream == 19).OrderBy(refusal => refusal.Function).Select(refusal => refusal.Reason)]);
 
@@ -990,16 +1019,19 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Contains(((byte)7, (byte)35), GemEquipment.FormattedProcessProgramMessages);
 
         // The two other directories carry S15F3's one item under S15F3's own name, which is the
-        // firmer-row measure and not a shape - and only stream 19's is still a duplicate. Stream
-        // 20's adds RCPLOCK to every entry, and once that reads as a flag the addition is a
-        // column a host can see: S20F3 is served beside S15F3 rather than refused against it.
+        // firmer-row measure and not a shape - and neither is a duplicate any more, because the
+        // measure's own rule is to read what each reply adds. Stream 20's adds RCPLOCK to every
+        // entry, and once that reads as a flag the addition is a column a host can see: S20F3 is
+        // served beside S15F3 rather than refused against it. Stream 19's adds TIME, which is
+        // defined, and no served row reports for a recipe: S19F3 followed it.
         foreach (var twin in new[] { "S19F3", "S20F3" })
         {
             Assert.Equal(NameOf("S15F3"), NameOf(twin));
             Assert.Single(Items(twin));
         }
 
-        Assert.Contains(Refused, refusal => refusal is { Stream: 19, Function: 3, Reason: Reason.FirmerRow, Decides: "S15F3" });
+        Assert.Equal<string[]>(["RCPID", "RCPREV", "TIME"], [.. Items("S19F4")]);
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 19, Function: 3 });
         Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 20, Function: 3 });
 
         // Stream 19's parameter rows are stream 15's attribute rows, and the dictionary says so
@@ -1145,16 +1177,69 @@ public class SecsCatalogRefusalPartitionTests
         // Measured rather than asserted, and the figure has moved twice since: stream 21's blocked
         // half went out of this measure when its own family turned out to define one, and the
         // transfer status went to the field the row turns on. The firmer-row figure beside it
-        // moved once more, when its tie-break was asked whether it could break anything.
+        // moved once more, when its tie-break was asked whether it could break anything, and again
+        // when its bodies were diffed against their citations.
         Assert.Equal(9, Refused.Count(refusal => refusal.Reason == Reason.ProducerAndReader));
-        Assert.Equal(17, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+        Assert.Equal(16, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+    }
+
+    [Fact]
+    public void Every_firmer_row_body_was_diffed_against_its_citation_and_two_added_a_column_nobody_had_read()
+    {
+        // The seventh chapter said the measure was the one nobody had measured, and then measured
+        // its identical bodies and stopped. This is the rest of it: all seventeen rows it held,
+        // each body against the row it cites. Seven are that row item for item, or differ only by
+        // a name the dictionary spells twice - pinned in the test below. S17F9 shares S2F23's
+        // primary and differs in the reply. Seven add something the partition had already argued
+        // about, each in its own comment. And two added a column nobody had read.
+        //
+        // The first is S19F3. Its primary is S15F3's one item, and its reply is S15F4's directory
+        // with RCPREV where RCPVER stands, no LENGTH, no attributes - and a TIME.
+        Assert.Equal<string[]>(["RCPNS"], [.. Items("S19F3")]);
+        Assert.Equal<string[]>(["RCPID", "RCPREV", "TIME"], [.. Reply("S19F3")]);
+        Assert.Equal<string[]>(["RCPID", "RCPVER", "LENGTH", "RCPATTRNAME", "RCPATTRVAL"], [.. Reply("S15F3")]);
+
+        // TIME is defined - an A[16], the item GEM's clock row carries - so it is not a gap at all,
+        // and no served row of the three recipe streams reports one for a recipe: S15F48 and
+        // S19F20 are the only others in the region, and both are replies to refused rows.
+        Assert.True(SecsCatalog.TryGetDataItem("TIME", out var time));
+        Assert.Equal("A", time!.FormatToken);
+        Assert.Equal<string[]>(["TIME"], [.. Reply("S2F17")]);
+
+        var region = SecsCatalog.Messages
+            .Where(message => message.Stream is 15 or 19 or 20
+                && message.DataItems.Contains("TIME", StringComparer.Ordinal))
+            .Select(message => $"S{message.Stream}F{message.Function}")
+            .ToArray();
+
+        Assert.Equal<string[]>(["S15F48", "S19F4", "S19F20"], region);
+        Assert.Contains(Refused, refusal => refusal is { Stream: 15, Function: 47 });
+        Assert.Contains(Refused, refusal => refusal is { Stream: 19, Function: 19 });
+
+        // So S15F3 does less, which is the measure's own rule since it was read against an item,
+        // and S19F3 is served.
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 19, Function: 3 });
+
+        // The second is S19F5, and it stays with a different citation. S19F6 hands back the
+        // version beside the body, which S15F10 does not - so S15F9 did less there too.
+        Assert.Equal<string[]>(["RCPNS", "RCPID"], [.. Items("S19F5")]);
+        Assert.Equal<string[]>(["RCPID", "RCPREV", "LENGTH", "PPBODY"], [.. Reply("S19F5")]);
+        Assert.Equal<string[]>(["RMACK", "PPBODY"], [.. Reply("S15F9")]);
+
+        // But S20F13 does not: it binds the version a host names to the one held, so an Accepted
+        // body is the version asked for. What S19F5 adds over that is the version arriving in the
+        // answer rather than in the question - a round trip, S19F7's position against S20F11, and
+        // here too the defined RCPSPEC against the undefined RCPNS.
+        Assert.Equal<string[]>(["RCPSPEC", "RCPID", "RCPVER"], [.. Items("S20F13")]);
+        Assert.Contains(Refused, refusal => refusal is { Stream: 19, Function: 5, Reason: Reason.FirmerRow, Decides: "S20F13" });
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 20, Function: 13 });
     }
 
     [Fact]
     public void A_firmer_row_is_about_the_capability_because_only_three_of_them_share_a_body()
     {
         // The sixth measure read row by row, and the first whose rows were never checked against
-        // an item at all. "A firmer row does the job" held twenty-two and holds seventeen, and what
+        // an item at all. "A firmer row does the job" held twenty-two and holds sixteen, and what
         // the reading changed is mostly what the measure SAYS: of the twenty-two, exactly THREE
         // are item for item the row they cite.
         var identical = new[]
@@ -1225,8 +1310,8 @@ public class SecsCatalogRefusalPartitionTests
         Assert.True(Row("S15F7").IsRepresentative);
         Assert.True(Row("S20F11").IsRepresentative);
 
-        // And the tie-break is FIRMER only four times of the seventeen it still holds: S2F23 twice,
-        // S2F37 and S6F11 are definitions. The other thirteen cite a row the reference illustrated
+        // And the tie-break is FIRMER only four times of the sixteen it still holds: S2F23 twice,
+        // S2F37 and S6F11 are definitions. The other twelve cite a row the reference illustrated
         // exactly as it illustrated theirs, so for those the reason is that a served row already
         // does the job - S19F7 among them, citing S20F11, where the defined RCPSPEC against the
         // undefined RCPNS is the only thing that is firmer.
@@ -1237,7 +1322,7 @@ public class SecsCatalogRefusalPartitionTests
             [.. cited
                 .Where(refusal => !Row(refusal.Decides).IsRepresentative)
                 .Select(refusal => $"S{refusal.Stream}F{refusal.Function}")]);
-        Assert.Equal(13, cited.Count(refusal => Row(refusal.Decides).IsRepresentative));
+        Assert.Equal(12, cited.Count(refusal => Row(refusal.Decides).IsRepresentative));
 
         foreach (var function in (byte[])[9, 11, 13])
         {
@@ -1249,9 +1334,9 @@ public class SecsCatalogRefusalPartitionTests
                 || message.DataItems.Contains("RCPREV", StringComparer.Ordinal))
             .ToArray();
 
-        // Eight rows across the two refused streams carry a version under one spelling or the
-        // other, and stream 15 carries it in two - S15F4 and S15F36, both served and both
-        // reporting.
+        // Eight rows across streams 19 and 20 carry a version under one spelling or the other, and
+        // stream 15 carries it in two - S15F4 and S15F36, both served and both reporting. S19F4 is
+        // a third that reports, served since its TIME column was read.
         Assert.Equal<string[]>(
             ["S15F4", "S15F36", "S15F45", "S15F48", "S19F4", "S19F6", "S19F7", "S19F20",
              "S20F4", "S20F9", "S20F11", "S20F13"],
@@ -1288,7 +1373,7 @@ public class SecsCatalogRefusalPartitionTests
 
         Assert.Contains(Refused, refusal => refusal is { Stream: 15, Function: 45, Reason: Reason.UnobservableAddition });
 
-        Assert.Equal(17, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
+        Assert.Equal(16, Refused.Count(refusal => refusal.Reason == Reason.FirmerRow));
         Assert.Equal(1, Refused.Count(refusal => refusal.Reason == Reason.UnobservableAddition));
     }
 

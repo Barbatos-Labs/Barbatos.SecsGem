@@ -572,6 +572,29 @@ public sealed class RecipeDirectoryEntry
     /// </remarks>
     public bool? IsLocked { get; init; }
 
+    /// <summary>
+    /// Gets when the body the recipe holds was stored, or <see langword="null"/> when the store does
+    /// not say - <c>TIME</c>, which only stream 19's directory carries.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>A defined item, so nothing is read off a slot.</strong> <c>TIME</c> is an
+    /// <c>A[16]</c> in the dictionary and the same item S2F18 answers with, so S19F4 writes it in
+    /// the sixteen characters the GEM package writes - <c>yyyyMMddHHmmssff</c>, UTC - and a host
+    /// sees one format across this stack. What the row leaves to the machine is <em>which</em> time,
+    /// and it stands beside <c>RCPREV</c>, the version: so it is when the body that version
+    /// describes was stored, and it travels the way the version does - a send sets it, a rename, a
+    /// move and a copy carry it, and an attribute, an owner or a flag set leaves it alone.
+    /// </para>
+    /// <para>
+    /// S15F4 and S20F4 have no such column, so <see cref="RecipeHost.RequestDirectoryAsync"/> and
+    /// <see cref="RecipeHost.RequestDirectoryWithLocksAsync"/> leave it <see langword="null"/>. A
+    /// store that does not fill it in sends S19F4 a zero-length <c>TIME</c> - never the time of the
+    /// request, which would claim a body arrived when it did not.
+    /// </para>
+    /// </remarks>
+    public DateTimeOffset? StoredAt { get; init; }
+
     /// <summary>Gets the recipe's attributes, in the order the store gave them.</summary>
     /// <remarks>Empty when it has none, which is a zero-length list on the wire.</remarks>
     public IReadOnlyList<RecipeAttribute> Attributes { get; init; } = [];
@@ -582,6 +605,54 @@ public sealed class RecipeDirectoryEntry
         => IsLocked is true
             ? $"{Id} ({Length} bytes, {Attributes.Count} attribute(s), locked)"
             : $"{Id} ({Length} bytes, {Attributes.Count} attribute(s))";
+}
+
+/// <summary>
+/// One recipe's row in stream 19's directory - S19F4: what it is called, its version and when its
+/// body was stored.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>A type of its own because S19F4 carries less than S15F4 as well as more.</strong> It has
+/// a time per recipe, which nothing in stream 15 or stream 20 reports, and no <c>LENGTH</c> and no
+/// attributes - so a <see cref="RecipeDirectoryEntry"/> filled from it would report every recipe as
+/// zero bytes long, which is a claim about the recipe rather than about the row.
+/// </para>
+/// <para>
+/// The row's three columns all read. <c>RCPID</c> is defined. <c>RCPREV</c> is not, and it stands
+/// exactly where <c>RCPVER</c> stands in S15F4 - second, after the identifier - and where it stands
+/// in S20F11 beside S19F7, so it is the version, carried as the item it is, as
+/// <see cref="Version"/> is everywhere in this package. <c>TIME</c> is defined. And the nesting is
+/// S15F4's, which is S7F36's: a list of entries, each its row's items in order, here with no
+/// repeating group at the end.
+/// </para>
+/// </remarks>
+public sealed class RecipeTimedDirectoryEntry
+{
+    /// <summary>Gets what the recipe is called - <c>RCPID</c>.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Gets its version, or <see langword="null"/> when it has none - <c>RCPREV</c>, read as <c>RCPVER</c>.</summary>
+    /// <remarks>A copy decoded out of the reply, so it outlives the message; see <see cref="RecipeVersion"/>.</remarks>
+    public RecipeVersion? Version { get; init; }
+
+    /// <summary>
+    /// Gets when the machine stored the body, in UTC, or <see langword="null"/> when it did not say
+    /// or said it in a form this end could not read - <c>TIME</c>.
+    /// </summary>
+    /// <remarks>
+    /// Read in the sixteen characters this stack writes and in the two shorter forms GEM's clock
+    /// allows, fourteen and twelve, all as UTC - <c>Barbatos.SecsGem.ProcessJobs</c> reads S16F11's
+    /// <c>TIME</c> the same way. A value that is none of those is <see langword="null"/> here and
+    /// logged, because a host that compares two times must not be handed one it guessed.
+    /// </remarks>
+    public DateTimeOffset? StoredAt { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The identifier, its version and when it was stored, each where it is known.</returns>
+    public override string ToString()
+        => $"{Id} ({Version?.ToString() ?? "no version"}, "
+            + $"{(StoredAt is { } at ? at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + " UTC" : "stored at an unknown time")})";
 }
 
 /// <summary>

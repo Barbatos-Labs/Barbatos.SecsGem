@@ -3202,7 +3202,7 @@ both samples print OK in one process and over TCP.
 
 ## 91. Stream 20's rename that moves, because its reason refused a rename and a copy already served
 
-feat(recipes) - its hash is added by the next chapter
+`494edd7` - feat(recipes)
 
 The handover's next chapter: S20F15, by the fourth question a third time - would this reason
 refuse a row this repository already serves? It would have, twice, and the row is served.
@@ -3280,5 +3280,88 @@ the API reference's sentence about stream 19 and 20 duplicates, which still coun
 firmer-row refusals and called two rows unobservable after chapter 90 had served one of them.
 
 Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3455 tests and one
+skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
+both samples print OK in one process and over TCP.
+
+## 92. Stream 19's timed directory, because its time per recipe is an addition no served row reports
+
+feat(recipes) - its hash is added by the next chapter
+
+The handover's next chapter: the largest measure, a firmer row does the job, read a third time -
+not for whether its tie-break is firmer, but body by body, every one of its seventeen diffed
+against the row it cites and each addition read for whether a host can read it. Nobody had done
+that for all of them, and two added a column nobody had read.
+
+Of the seventeen, seven are the row they cite item for item or differ only by a name the
+dictionary spells twice; S17F9 shares S2F23's primary and differs in the reply; and seven add
+something the partition had already argued about - a lock column, an owner, a second spelling of
+a namespace - each with its own comment in the partition now. The two that were never read:
+
+S19F4 is S15F4's directory with RCPREV in RCPVER's slot and a TIME. That TIME is not a gap - it is
+defined, an A[16], the item S2F18 carries - and no served row reports one for a recipe: the region
+rows that name TIME are S15F48, S19F4 and S19F20, and S15F47 and S19F19 are refused. So S15F3 does
+less than S19F3, the citation cannot stand, and S19F3 is served - the first stream 19 route in
+this repository, at both ends and in both stores, through a new RecipeTimedDirectoryEntry and
+RecipeHost.RequestDirectoryWithTimesAsync, with IRecipeStore unchanged: RecipeDirectoryEntry gains
+StoredAt, and S20F3 and S19F3 are the two rows without a member of their own.
+
+S19F6 echoes the version beside the body, so S15F9 did less there too. But S20F13 binds the
+version a host names to the version held and answers Accepted only for that one, so what S19F5
+adds over S20F13 is a round trip. It stays refused and cites S20F13 now instead of S15F9.
+
+What the time is had to be decided, and it went the way the version went. It is when the body was
+stored: every send sets it, S15F7 and S20F11 alike, and so does the in-memory store's Add; a
+rename, a move and a copy carry it the way they carry the version; an attribute, an owner, a flag
+and SetVersion leave it alone, because none of them is a body; a delete drops it. The file store
+keeps it, in an eighth side file, times, as UTC ticks - because it is a fact about a record a host
+sent, and the GEM spool's oldest-message timestamp is the precedent. So a restart reports the time
+of the send and never the restart's, and a directory written by an earlier version of this library
+reports none rather than inventing one. A refused times write puts the old time back in memory, the
+way every other side file's undo does. Both stores take a TimeProvider, the file store through a
+new constructor overload and the in-memory one through a second constructor, and registration
+hands each the container's clock.
+
+On the wire the time goes out as UTC, yyyyMMddHHmmssff, whatever offset a store reports, and a
+store that does not say when sends a zero-length A and logs how many. A host reads GEM's three
+lengths - sixteen, fourteen and twelve characters - and anything else reads as no time and is
+counted in a log, as is an entry that names no recipe. The equipment logs a request it cannot read
+as a namespace and a namespace the store does not have, and answers both with an empty body, the
+way S15F3 does.
+
+The partition: 274 primaries, 235 declared and thirty-nine refused; a firmer row does the job
+holds sixteen, twelve of them citing a served row no better documented than their own; stream 19
+has one of ten served and nine refused, six of those as firmer rows; one stream, 17, is refused
+whole where there were two; five of the thirty-nine are still gap-free. A new partition test pins
+the diff - S19F4's items, TIME's definition, S2F17's reply, the region rows that name TIME, and the
+S20F13 citation - and the recipe region test pins S19F4's three items as defined.
+
+Every figure that moved is read back by SecsCatalogDocumentedFiguresTests, with new sites in
+CLAUDE.md, the root README and the Recipes README for the stream 19 counts. CLAUDE.md gains the
+sixteenth re-read paragraph - a refusal filed as "the same rows under another number" is a claim
+about every row's body, and has to be diffed per row - and the layering diagram names stream 19's
+one row. The Recipes README has a section for S19F3, the store rule about the time and a row in the
+restart table; the API reference, the package description, the hosting remarks, the host sample
+(DEV's directory with its times) and the smoke consumer (the route, a stamped Add on the packed
+store, and the entry's ToString) all name it. The handover records the diff and names the next
+chapter: producer and reader, at nine, asked questions 3 and 4 as a whole.
+
+Thirty-four negative controls, all caught on the first run. The in-memory store not stamping a
+send or an Add, reading the system clock instead of the one it was given, listing no time, and
+dropping it on a move or a copy; the file store listing or saving no time, never writing the times
+file, losing its undo, not adopting the file, adopting a time for a recipe that is gone, skipping
+the times file when a rename rewrites the side files, dropping the time on a move or a copy, and
+reading the system clock; the codec writing local time, writing fourteen characters, leaving the
+time column out, writing an absent time as a list, reading a number as a time, reading sixteen
+characters only, not counting what it could not read, and keeping a nameless entry; the equipment
+losing its route, answering with S15F4's body, and losing either of its two warnings; the host
+sending S15F3 and losing its warning; registration handing the file store the system clock and
+building the in-memory store without the container's; and the partition with S19F3 filed back and
+S19F5 citing S15F9 again.
+
+Also fixed on the way: the smoke consumer still asserted that no stream 19 route is declared, so
+the first smoke run failed on all three runtimes until the assertion said one is, and which; and
+the codec's summary still named two streams.
+
+Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3475 tests and one
 skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
 both samples print OK in one process and over TCP.

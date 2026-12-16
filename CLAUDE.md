@@ -31,11 +31,19 @@ Core  <-  Hsms  <-  Gem
                                stream 18 row is representative. SSID and SSSTATE are defined
                                nowhere; SubsystemId carries both readings of the first, and the
                                second is written as text and says so.)
-            ^----  Recipes    (E5 stream 15, and seven rows of stream 20 - NOT stream 19, which is
-                               also called "Recipe Management", uses all twenty of the same
+            ^----  Recipes    (E5 stream 15, seven rows of stream 20 and ONE of stream 19, which
+                               is also called "Recipe Management", uses all twenty of the same
                                function numbers and means different transactions: S15F11 verifies
-                               where S19F11 deletes, and S20F11 sends. Nothing here declares a
-                               stream 19 route and a test says so. Stream 20's seven are its
+                               where S19F11 deletes, and S20F11 sends. Stream 19's one is its
+                               TIMED DIRECTORY, S19F3, and a test says no other stream 19 route
+                               is declared: S19F4 is S15F4's directory with RCPREV in RCPVER's
+                               slot and a TIME - defined, an A[16], GEM's clock item - that no
+                               served row reports for a recipe, so S15F3 does less. The time is
+                               when the body was stored: every send sets it, a rename, move or
+                               copy carries it as the version is carried, and the file store
+                               keeps it, because it is a fact about a record a host sent - the
+                               spool's oldest-message timestamp is the precedent - and never the
+                               restart's, so an older directory reports none. Stream 20's seven are its
                                LOCK rows, its VERSIONED download and upload, and its RENAME THAT
                                MOVES. The lock rows are S20F3,
                                S20F21 and S20F25: RCPLOCK is a flag and reads as a BOOLEAN off the
@@ -504,13 +512,25 @@ the dictionary overturned it, and two more refusals have been reopened since.
 
 **The seventh chapter went at the largest measure left and found it had never been checked against
 an item** - which is the retired stream measure's fault happening again one measure along. "A
-firmer row does the job" held twenty-two and holds seventeen, and of the twenty-two exactly THREE were
+firmer row does the job" held twenty-two and holds sixteen, and of the twenty-two exactly THREE were
 item for item the row they cite, three more differing only by a name the dictionary spells twice.
 So the measure means the CAPABILITY and not the body, and each row's additions have to be read on
 their own: one a host cannot read leaves it standing, one a host CAN read means the cited row does
 *less*. Two rows went that way, to the unobservable addition, and both have since been served. **So before refusing a row as a
 duplicate, diff the two bodies** - the measure that sounds the most mechanical here was the one
-nobody had measured. It is still the largest, at seventeen.
+nobody had measured. It is still the largest, at sixteen.
+
+**The sixteenth chapter did what that sentence asked, for all seventeen rows the measure held.**
+Seven are the row they cite item for item, or differ only by a name the dictionary spells twice;
+S17F9 shares S2F23's primary and differs in the reply; seven add something the partition had
+already argued about. And two added a column **nobody had read**. S19F4 is S15F4's directory with
+`RCPREV` in `RCPVER`'s slot and a `TIME` - not a gap at all, an `A[16]`, the item GEM's clock row
+carries - which no served row reports for a recipe; so S15F3 does less and S19F3 is served, **the
+first stream 19 route here**. S19F6 echoes the version beside the body, so S15F9 does less too -
+but S20F13 binds the version a host names to the one held, so S19F5 adds only a round trip and
+cites S20F13 now. **So a refusal filed as "the same rows under another number" is a claim about
+every row's body, and has to be diffed per row** - stream 19 had been read as stream 15 spelled
+differently since the addressing measure fell, and one of its replies is not.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -706,14 +726,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 234 of the reference's 274
-primaries are declared and the other **forty are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 235 of the reference's 274
+primaries are declared and the other **thirty-nine are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
 row turns on (6), producer and reader (9), a name with no second instance (2), a firmer row does
-the job (17), the addition is unobservable (1), the standard is contradicted (4), the addressing is
+the job (16), the addition is unobservable (1), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the forty are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the thirty-nine are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -729,8 +749,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Fifteen chapters have
-re-read a measure and all fifteen moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Sixteen chapters have
+re-read a measure and all sixteen moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -754,7 +774,7 @@ sibling settled a nesting, and each is served. So the only question left was whi
 the same part in the same kind of pair, and for a recipe directory that row is **S7F36**: a list of
 entries, one per program, each entry being its row's items in order and ending in a nested list of
 the group that repeats. S15F4 is that with a recipe's columns, so S15F3 is served; S19F3 and S20F3
-are then duplicates of it, stream 19's parameter rows are stream 15's attribute rows under the other
+were then duplicates of it until their time and lock columns were read, stream 19's parameter rows are stream 15's attribute rows under the other
 of the two spellings the dictionary writes, and the revision history keeps a reason about a field.
 **Three measures have now been retired outright and all three went the same way, one row at a
 time** - a verdict about a group has never once survived being read per row here, which is why the
@@ -804,7 +824,10 @@ of the six `RCPNS` stands exactly where the defined `RCPSPEC` stands - so the fo
 the row, which is what stream 8 did for `CPBODY` off `PPBODY`'s slot, and item names never travel
 anyway. What keeps stream 19 out is per row: **four of its ten are rows this repository already
 answers** under stream 15's numbers, and the other six carry a checksum under a third spelling, a
-state their row turns on, or a list whose nesting no served sibling settles. So re-reading a
+state their row turns on, or a list whose nesting no served sibling settles. That sentence has
+moved twice since and is worth reading as it now stands: the nesting went when S15F4 was served,
+and the first of the four - the directory - went when its reply was diffed and turned out to carry
+a time nothing else reports. Nine are out and one is served. So re-reading a
 refusal has three steps and not two: ask which name stops it, ask whether anything here already
 does the job - and **ask what is in that name's slot in the row next door**.
 

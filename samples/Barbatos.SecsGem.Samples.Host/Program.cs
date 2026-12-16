@@ -2965,6 +2965,16 @@ internal static class Program
                 && intoNowhere == RecipeAcknowledgement.Rejected
                 && movedBack == RecipeAcknowledgement.Accepted;
 
+            // And stream 19's one row here, S19F3: S15F3's directory with a time per recipe, when
+            // its body was stored - the one thing about a recipe no served row reported. The two
+            // moves above stored no body, so ETCH-8 still reads as the moment S20F11 sent it.
+            var timed = await recipes.Host.RequestDirectoryWithTimesAsync("DEV", cancellationToken);
+            var timedEntry = timed.FirstOrDefault(entry => entry.Id == "ETCH-8");
+
+            Console.WriteLine($"   S19F3 -> {timed.Count} recipe(s) in DEV, ETCH-8 being {timedEntry}");
+
+            ok &= timedEntry is { StoredAt: not null } && timedEntry.Version?.ToString() == "2.0.0";
+
             // The two flags, which went in on the reference's own vocabulary: every one of the
             // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL
             // need no twin row to read a slot off.

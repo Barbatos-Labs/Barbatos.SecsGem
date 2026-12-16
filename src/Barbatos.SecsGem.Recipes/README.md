@@ -1,7 +1,8 @@
 # Barbatos.SecsGem.Recipes
 
-Recipe management - SECS-II stream 15, and seven rows of stream 20 - for **.NET 8, 9 and 10**: the
-namespace list, create and delete, the recipe directory with or without a lock column, the download
+Recipe management - SECS-II stream 15, seven rows of stream 20 and one of stream 19 - for **.NET 8,
+9 and 10**: the namespace list, create and delete, the recipe directory with or without a lock column
+or a time per recipe, the download
 in its two transactions with or without a version, the upload with or without one, the delete, the rename, the copy,
 the rename that moves, the lock with or without an owner, the unlock, the question of who holds a lock, the attribute get and
 set, the select, the current recipe and the operation abort.
@@ -32,8 +33,10 @@ different transactions:
 | F11 | Recipe **Verify** Request | Recipe **Delete** Request |
 | F13 | Recipe **Delete** Request | Recipe Parameter Request |
 
-**This package implements stream 15, and seven rows of stream 20.** It declares no stream 19 route at
-either end, and a test asserts that rather than leaving it to the eye. If a tool's manual says
+**This package implements stream 15, seven rows of stream 20 and one of stream 19.** The one is
+S19F3, the directory with a time per recipe - [below](#stream-19s-timed-directory-s19f3) - and the
+equipment declares no other stream 19 route, nor the host any at all, which a test asserts rather
+than leaving it to the eye. If a tool's manual says
 "recipe management", check the stream number before wiring anything up: the hazard is picking the
 wrong standard from a document, not an ambiguity in flight - S15F11 and S19F11 are different
 messages on the wire and nothing can confuse them there. The same holds for stream 20, whose F11 is
@@ -318,6 +321,44 @@ Three rules come with it, all tested:
 `LockAsync` refuses, and `GetLockStatusAsync` answers `null`, which is the zero-length body. S20F3
 needs no member of its own - it is `ListRecipesAsync` again, reading `IsLocked`.
 
+### Stream 19's timed directory, S19F3
+
+**S19F4 is S15F4's directory with one column S15F4 does not have: `TIME`, when each recipe was
+stored.** It was refused as a duplicate of S15F3, the stream 19 rows having been filed as stream 15
+spelled differently since `RCPNS` was read off `RCPSPEC`'s slot - and that is a claim about every
+row's *body*, which nobody had diffed. Diffed, the reply is `RCPID`, then `RCPREV` where S15F4 has
+`RCPVER`, then a `TIME` - and `TIME` is no gap: it is defined, an `A[16]`, the item GEM's clock row
+S2F18 carries. No served row of the three recipe streams reports one for a recipe, so S15F3 does
+*less*, which is the firmer-row measure's own rule, and S19F3 is served.
+
+```csharp
+// S19F3. One entry per recipe: its identifier, its version and when its body was stored.
+foreach (var entry in await host.RequestDirectoryWithTimesAsync("PROD", token))
+{
+    Console.WriteLine(entry);          // ETCH-7 (2.0.1, 2026-12-16 09:30:15 UTC)
+}
+```
+
+What the time is, decided once for both stores:
+
+- **When the body was stored.** Every send sets it - S15F7 and S20F11 alike - and so does the
+  in-memory store's `Add`. It is the version's companion: a version describes a body, and this
+  says when that body arrived.
+- **A rename, a move and a copy carry it**, exactly as they carry the version, because none of them
+  stores a new body. Setting an attribute, an owner, a flag or a version does not touch it, and a
+  delete takes it with the recipe.
+- **It goes out in UTC, in the sixteen characters GEM writes** - `yyyyMMddHHmmssff` - and a host
+  reads that form and GEM's fourteen and twelve. Text in any other form is reported as no time and
+  counted in a warning; this end does not guess at a moment a host may compare with another.
+- **A store that does not say sends a zero-length `TIME`** - an `A`, because `TIME` is defined as
+  one, where the undefined version column goes out as an empty list - and the equipment logs how
+  many it left out. `RecipeDirectoryEntry.StoredAt` is the store's door, so a store written before
+  this row serves it unchanged.
+
+Both stores take a `TimeProvider`, and the hosting methods hand them the container's, so a test
+on a fake clock reads back the times it set. The file store keeps the time, in a file of its own:
+[below](#what-a-restart-keeps-and-what-it-ends).
+
 ### Stream 19's refusal, restated
 
 Refused twice on the wrong ground, and the second time was this package's own.
@@ -338,9 +379,11 @@ names never travel - so the spelling the dictionary declines to define mislabels
 puts no byte in doubt.
 
 So stream 19 is a worse-*named* stream 15 and not a worse-documented one, and what keeps its rows
-out is per row. **Seven of the ten are rows this package already answers**: S19F1 lists namespaces
-where S15F1 does, S19F3 asks for a directory where S15F3 does, S19F5 uploads where S15F9 does,
-S19F7 downloads where S15F7 does, and S19F11 deletes where S15F13 does - and the two parameter
+out is per row - which is how one of them came to be served: its directory is
+[above](#stream-19s-timed-directory-s19f3). **Six of the ten are rows this package already
+answers**: S19F1 lists namespaces where S15F1 does, S19F5 uploads where S20F13 does - its reply
+echoes the version, which S15F10 does not and S20F13 need not, binding it at the question - S19F7
+downloads where S20F11 does, and S19F11 deletes where S15F13 does - and the two parameter
 rows are this package's attribute rows under the other of the two spellings the dictionary writes.
 It records both families: `RCPATTRID` and `RCPATTRDATA` on one side, `RCPPARNM` and `RCPPARVAL` on
 the other, all four defined `A[n]` and all four named by no message. S19F15 is S15F29 item for
@@ -696,8 +739,9 @@ Three ways in, one declaration behind them:
 `GetNamespaceAttributeAsync`, `ExistsAsync`, `SetAutoSelectAsync` and `ValidateAsync` - and stream
 20's six: an
 overload each of `RequestDownloadAsync`, `SaveAsync` and `LoadAsync` that takes a `RecipeVersion`,
-`MoveAsync`, an overload of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
-its own, being `ListRecipesAsync` with its `IsLocked` read. Each is awaited inside the
+`MoveAsync`, an overload of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 and
+S19F3 are the two without a member of their own, being `ListRecipesAsync` with its `IsLocked` or its
+`StoredAt` read. Each is awaited inside the
 transaction the host is waiting on, so none should be slow - writing a recipe to flash while a host
 holds its T3 open is how a download times out.
 
@@ -784,8 +828,8 @@ store's author would read it.
 
 Fifteen of the twenty-seven replies carry one `RMACK` and nothing else, and three more carry one beside
 a payload - so every refusal looks like every other on the wire. One carries a verdict of its own,
-S15F44's `VALACK`, whose rules are the application's. The remaining eight carry no
-acknowledgement at all: S15F2 is a list of namespaces, S15F4 and S20F4 directories, S15F28 a
+S15F44's `VALACK`, whose rules are the application's. The remaining nine carry no
+acknowledgement at all: S15F2 is a list of namespaces, S15F4, S19F4 and S20F4 directories, S15F28 a
 recipe's attribute, S15F52 a namespace's, S15F36 the current recipe, S15F38 one `BOOLEAN` and
 S20F26 a lock status. Each of these is therefore tested
 against the store, where the *reason* can be pinned:
@@ -819,7 +863,9 @@ clears it, because the machine is still set up to run the same bytes. And stream
 brings three more of the store's, given [with it](#the-versioned-download-s20f9-and-s20f11): the
 version is bound to the grant, the two downloads do not cross, and a body sent without a version
 clears the one held. Its lock rows bring [one](#the-lock-rows-s20f3-s20f21-and-s20f25): a lock
-taken in an owner's name reports that owner, and the token that releases it, to whoever asks.
+taken in an owner's name reports that owner, and the token that releases it, to whoever asks. And
+stream 19's directory brings [one](#stream-19s-timed-directory-s19f3): a recipe's time is when its
+body was stored, so a send sets it and a rename, a move or a copy carries it.
 
 There is no snapshot pair, for the reason the other transfer packages give: a recipe is not state a
 machine claims about itself, so it survives a restart through an implementation. That
@@ -880,6 +926,7 @@ megabyte should not carry a hundred megabytes to answer S15F9.
 | locks | yes | what a host took, as the **encoded item** it minted, so the token that took it still releases it |
 | lock owners | yes | what a host named - in a small file of their own, each entry naming its lock's token, so an owner comes back only beside the lock it was written for |
 | the selection | yes | what a host chose |
+| when each recipe was stored | yes | a fact about a record a host sent, as the spool's `SpoolStartTime` is the oldest held message's own timestamp - so a restart is not a send and reports the send's time, and a directory written before this file existed reports **no** time rather than the restart's |
 | download grants | **no** | a transaction in flight: the S15F5 was answered, the S15F7 never came |
 
 That is the rule every state machine in this repository keeps - **what a host told the machine comes

@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The host's end of stream 15, and of seven rows of stream 20: it asks, and nothing ever arrives
-/// unasked.
+/// The host's end of stream 15, of seven rows of stream 20 and of one of stream 19: it asks, and
+/// nothing ever arrives unasked.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +19,8 @@ namespace Barbatos.SecsGem.Recipes;
 /// route, because every one of stream 15's twenty-seven primaries is this end's, and so are all
 /// seven of the stream 20 rows this package sends - the directory with a lock column, the download
 /// that carries a version, the upload that names one, the rename that moves, the lock that names
-/// an owner, and the lock status. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
+/// an owner, and the lock status - and so is stream 19's one, the directory with a time per
+/// recipe. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
 /// serving them are the only ones in this repository whose host half answers nothing at all.
 /// </para>
 /// <para>
@@ -974,6 +975,63 @@ public sealed class RecipeHost
                 "S20F4 carried {Count} entries and {Read} of them named a recipe.",
                 body.Count,
                 entries.Count);
+        }
+
+        return entries;
+    }
+
+    /// <summary>Asks which recipes a namespace holds and when each body was stored - S19F3, answered by S19F4.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPNS</c>, written as <c>RCPSPEC</c> is.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// One entry per recipe, with its version and its time where the machine said. Empty under the
+    /// same three conditions as <see cref="RequestDirectoryAsync"/>, because S19F4 carries no
+    /// acknowledgement item either.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>The one stream 19 row this package sends</strong>, and the only directory in the
+    /// reference with a time per recipe - which is why it is here: it was refused as a duplicate of
+    /// S15F3, and S15F4 has no time to report. It carries no length and no attributes, so it is
+    /// not a replacement for <see cref="RequestDirectoryAsync"/> and the entries are a type of
+    /// their own; see <see cref="RecipeTimedDirectoryEntry"/>.
+    /// </para>
+    /// <para>
+    /// A machine that does not serve stream 19 answers S9F5, which throws on this side. A
+    /// <c>TIME</c> in none of the forms this end reads is logged and comes back
+    /// <see langword="null"/>, as one the machine did not send does.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<IReadOnlyList<RecipeTimedDirectoryEntry>> RequestDirectoryWithTimesAsync(
+        string recipeNamespace,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(19, 3, replyExpected: true)
+            {
+                Name = "RecipeDirectoryRequest",
+                Item = RecipeCodec.NamespaceBody(recipeNamespace).Named("RCPNS"),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var entries = RecipeCodec.ReadTimedDirectoryReply(reply.Item, out var unreadableTimes);
+
+        if (reply.Item is { IsList: true } body && body.Count != entries.Count)
+        {
+            _logger.LogWarning(
+                "S19F4 carried {Count} entries and {Read} of them named a recipe.",
+                body.Count,
+                entries.Count);
+        }
+
+        if (unreadableTimes > 0)
+        {
+            _logger.LogWarning(
+                "S19F4 carried {Count} TIME value(s) in no form this end reads; those recipes are reported with no time.",
+                unreadableTimes);
         }
 
         return entries;

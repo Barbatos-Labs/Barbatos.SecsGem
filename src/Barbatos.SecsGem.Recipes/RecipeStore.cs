@@ -833,12 +833,36 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     // program. A stream 15 download clears it, because a version describes the body it came with.
     private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeVersion> _versions = new();
 
+    // When each recipe's body was stored - the TIME S19F4 reports beside the version. It travels
+    // the way the version does, because it describes the same thing: the body the version names.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), DateTimeOffset> _stored = new();
+    private readonly TimeProvider _timeProvider;
+
     // The auto-select flag a host set at S15F41. Only the recipes whose flag is ON are in here,
     // because a boolean per recipe is a set of the ones it is true for.
     private readonly ConcurrentDictionary<(string Namespace, string Id), bool> _automatic = new();
     private readonly ConcurrentDictionary<(string Namespace, string Attribute), SecsItem> _namespaceAttributes = new();
 
     private long _minted;
+
+    /// <summary>Creates an empty store whose times come from the system clock.</summary>
+    public RecipeInMemoryStore()
+        : this(TimeProvider.System)
+    {
+    }
+
+    /// <summary>Creates an empty store whose times come from <paramref name="timeProvider"/>.</summary>
+    /// <param name="timeProvider">
+    /// Where the time a body was stored comes from - the <c>TIME</c> S19F4 reports. The hosting
+    /// extensions pass the container's, which is what lets a test drive it.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    public RecipeInMemoryStore(TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        _timeProvider = timeProvider;
+    }
 
     /// <summary>Gets or sets the largest recipe this store will take. Default one mebibyte.</summary>
     /// <remarks>
@@ -918,7 +942,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     /// How a machine offers a recipe a host can go and fetch, which stream 15 has no message for:
     /// there is no "I have a new recipe" primary. So the host finds out by asking - S15F1 for the
     /// namespaces and S15F3 for the recipes inside one, both served. That second half was the gap
-    /// this remark used to record.
+    /// this remark used to record. The recipe is stored now, as far as S19F4 is concerned.
     /// </remarks>
     public void Add(string recipeNamespace, string recipeId, ReadOnlyMemory<byte> body)
     {
@@ -927,6 +951,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
 
         _namespaces[recipeNamespace] = true;
         _recipes[(recipeNamespace, recipeId)] = body;
+        _stored[(recipeNamespace, recipeId)] = _timeProvider.GetUtcNow();
     }
 
     /// <summary>Gets a recipe, or <see langword="null"/> when there is none.</summary>
@@ -1012,6 +1037,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
                 Version = _versions.TryGetValue(key, out var version) ? version : null,
                 Length = (uint)body.Length,
                 IsLocked = _locks.ContainsKey(key),
+                StoredAt = _stored.TryGetValue(key, out var storedAt) ? storedAt : null,
                 Attributes = AttributesOf(key.Namespace, key.Id),
             });
         }
@@ -1227,6 +1253,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
 
         _granted.TryRemove((recipeNamespace, recipeId), out _);
         _recipes[(recipeNamespace, recipeId)] = body;
+        _stored[(recipeNamespace, recipeId)] = _timeProvider.GetUtcNow();
 
         // The version travels with the body or not at all: a stream 15 send leaves the recipe with
         // none, because whatever version it had described the bytes this one replaced.
@@ -1552,6 +1579,13 @@ public sealed class RecipeInMemoryStore : IRecipeStore
             _versions[(toSpace, toId)] = version;
         }
 
+        // And the time, which describes the body the version names: a rename does not store a
+        // body, so S19F4 reports the time it was stored under its old name.
+        if (_stored.TryRemove((fromSpace, fromId), out var storedAt) && toSpace is not null && toId is not null)
+        {
+            _stored[(toSpace, toId)] = storedAt;
+        }
+
         if (_automatic.TryRemove((fromSpace, fromId), out var automatic) && toSpace is not null && toId is not null)
         {
             _automatic[(toSpace, toId)] = automatic;
@@ -1580,6 +1614,14 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         if (_versions.TryGetValue((fromSpace, fromId), out var version))
         {
             _versions[(toSpace, toId)] = version;
+        }
+
+        // And the time with it, for the version's reason: the pair says "this version, stored
+        // then", and the copy is that version. An application that wants the copy dated sets it
+        // down again with Add.
+        if (_stored.TryGetValue((fromSpace, fromId), out var storedAt))
+        {
+            _stored[(toSpace, toId)] = storedAt;
         }
 
         // A copy does NOT inherit the flag, where it does inherit the version. A version describes

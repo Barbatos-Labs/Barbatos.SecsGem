@@ -10,7 +10,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The machine's end of stream 15, and of seven rows of stream 20: it answers, and it never asks.
+/// The machine's end of stream 15, of seven rows of stream 20 and of one of stream 19: it answers,
+/// and it never asks.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,7 +19,8 @@ namespace Barbatos.SecsGem.Recipes;
 /// All twenty-seven primaries are the host's and all twenty-seven replies are this end's, which
 /// makes stream 15 the <strong>third one-way stream</strong> in this repository after 8 and 13 -
 /// and like those two, nothing here ever arrives at a host unasked. There is no message that says
-/// a machine's recipes changed. Stream 20's rows travel the same way.
+/// a machine's recipes changed. Stream 20's rows travel the same way, and so does stream 19's one,
+/// the directory with a time per recipe.
 /// </para>
 /// <para>
 /// <strong>Twenty-two of the stream's twenty-seven pairs.</strong> Nine are every pair whose
@@ -120,9 +122,11 @@ public sealed class RecipeEquipment
     /// </para>
     /// <para>
     /// And seven of stream 20's seventeen - the directory, the versioned download and upload, the
-    /// rename and move, the owned lock and the lock status - the last seven entries, so a router
-    /// that declared these routes from the list alone gets stream 20's S9F5 for the other ten and
-    /// no stream 19 route at all.
+    /// rename and move, the owned lock and the lock status - and then one of stream 19's ten, its
+    /// directory with a time per recipe, so a router that declared these routes from the list alone
+    /// gets stream 20's S9F5 for the other ten and stream 19's for the other nine. That one was
+    /// refused as a duplicate of S15F3 until its reply was diffed against S15F4's: it carries a
+    /// <c>TIME</c>, which is defined, and which no served row reports for a recipe.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
@@ -156,6 +160,7 @@ public sealed class RecipeEquipment
         (20, 15),   // Recipe Rename/Move Request
         (20, 21),   // Recipe Lock Request, with an owner
         (20, 25),   // Recipe Lock Status Request
+        (19, 3),    // Recipe Directory Request, with a time per recipe
     ];
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
@@ -172,6 +177,7 @@ public sealed class RecipeEquipment
         {
             15 => await BuildReplyAsync(transaction, cancellationToken).ConfigureAwait(false),
             20 => await BuildStream20ReplyAsync(transaction, cancellationToken).ConfigureAwait(false),
+            19 => await BuildStream19ReplyAsync(transaction, cancellationToken).ConfigureAwait(false),
             _ => null,
         };
 
@@ -239,6 +245,18 @@ public sealed class RecipeEquipment
             15 => await OnMoveAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             21 => await OnOwnedLockAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             25 => await OnLockStatusAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            _ => null,
+        };
+
+    // And stream 19 on its own switch for the same reason, with the sharpest clash of the three:
+    // S19F11 deletes a recipe where S15F11 verifies one. One row of stream 19 is served, and the
+    // switch exists so that the next one cannot be added to the wrong stream by its number.
+    private async ValueTask<SecsMessage?> BuildStream19ReplyAsync(
+        SecsTransaction transaction,
+        CancellationToken cancellationToken)
+        => transaction.F switch
+        {
+            3 => await OnTimedDirectoryAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             _ => null,
         };
 
@@ -791,6 +809,53 @@ public sealed class RecipeEquipment
             .ConfigureAwait(false);
 
         return Reply(32, "RecipeSelectAcknowledge", RecipeCodec.CodeItem(acknowledgement));
+    }
+
+    /// <summary>Answers S19F3 with the recipes in one namespace and when each body was stored.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>The first stream 19 row this package serves</strong>, and it reads the same listing
+    /// S15F3 and S20F3 do: <see cref="RecipeDirectoryEntry.StoredAt"/> goes in the <c>TIME</c>
+    /// column, and the version in <c>RCPREV</c>, which stands where <c>RCPVER</c> stands in S15F4.
+    /// The request is a bare <c>RCPNS</c> - undefined, and standing where the defined
+    /// <c>RCPSPEC</c> stands in every row name streams 15 and 19 share - so it is read by the
+    /// method that reads S15F3's.
+    /// </para>
+    /// <para>
+    /// No acknowledgement item, so a namespace that is not there and a request this end could not
+    /// read are the zero-length body and a log line, as at S15F4. A store that leaves the time
+    /// unset still answers, with a zero-length <c>TIME</c> - logged here, because a host cannot
+    /// tell "not said" from a machine that keeps no times.
+    /// </para>
+    /// </remarks>
+    private async ValueTask<SecsMessage> OnTimedDirectoryAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadNamespace(message.Item, out var recipeNamespace))
+        {
+            _logger.LogWarning(
+                "S19F3 arrived with a body this end could not read as a namespace; answering an empty body.");
+
+            return Reply(19, 4, "RecipeDirectoryData", SecsItem.L());
+        }
+
+        var entries = await _store.ListRecipesAsync(recipeNamespace, cancellationToken).ConfigureAwait(false);
+
+        if (entries is null)
+        {
+            _logger.LogWarning(
+                "S19F3 asked for namespace {Namespace}, which this store does not have; answering an empty body.",
+                recipeNamespace);
+        }
+        else if (entries.Count(entry => entry.StoredAt is null) is > 0 and var unsaid)
+        {
+            _logger.LogWarning(
+                "S19F3 listed namespace {Namespace} and the store said nothing about when {Count} recipe(s) were stored; "
+                + "their TIME goes out zero-length.",
+                recipeNamespace,
+                unsaid);
+        }
+
+        return Reply(19, 4, "RecipeDirectoryData", RecipeCodec.TimedDirectoryReplyBody(entries));
     }
 
     /// <summary>Answers S15F3 with the recipes in one namespace.</summary>

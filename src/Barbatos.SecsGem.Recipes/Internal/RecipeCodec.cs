@@ -9,7 +9,7 @@ using System.Text;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// Every stream 15 and stream 20 body this package sends or reads, in one place.
+/// Every stream 15, stream 20 and stream 19 body this package sends or reads, in one place.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -1321,6 +1321,140 @@ internal static class RecipeCodec
         }
 
         return entries;
+    }
+
+    // --------------------------------------------------------- stream 19's directory
+
+    /// <summary>The sixteen characters <c>TIME</c> is, matching what the GEM package writes.</summary>
+    private const string TimeFormat = "yyyyMMddHHmmssff";
+
+    /// <summary>The forms a <c>TIME</c> is read in: this stack's sixteen, and GEM's fourteen and twelve.</summary>
+    private static readonly string[] TimePatterns = [TimeFormat, "yyyyMMddHHmmss", "yyMMddHHmmss"];
+
+    /// <summary>S19F4 - <c>L,n { L,3 { RCPID, RCPREV, TIME } }</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>S15F4's nesting with stream 19's columns</strong>, which is S7F36's: a list of
+    /// entries, one per recipe, each its row's items in order. S19F4 has no repeating group, so an
+    /// entry ends at <c>TIME</c>. <c>RCPREV</c> is the version - it stands where <c>RCPVER</c>
+    /// stands in S15F4 - and goes out as the item it is, zero-length where a recipe has none, the
+    /// way S15F4 writes it.
+    /// </para>
+    /// <para>
+    /// <c>TIME</c> is written in UTC in the sixteen characters the GEM package and
+    /// <c>Barbatos.SecsGem.ProcessJobs</c> write, and as a zero-length <c>A</c> where the store did
+    /// not say - an <c>A</c> because <c>TIME</c> is defined as one, where the undefined version and
+    /// lock columns go out as an empty list.
+    /// </para>
+    /// <para>
+    /// A namespace with no recipes and a namespace that is not there are both the zero-length body,
+    /// as at S15F4: S19F4 carries no acknowledgement item either.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem TimedDirectoryReplyBody(IReadOnlyList<RecipeDirectoryEntry>? entries)
+    {
+        if (entries is null || entries.Count == 0)
+        {
+            return SecsItem.L();
+        }
+
+        var rows = new List<SecsItem>(entries.Count);
+
+        foreach (var entry in entries)
+        {
+            rows.Add(SecsItem.L(
+                SecsItem.A(entry.Id).Named("RCPID"),
+                (entry.Version?.Decode() ?? SecsItem.L()).Named("RCPREV"),
+                TimeItem(entry.StoredAt)));
+        }
+
+        return SecsItem.L(rows);
+    }
+
+    /// <summary>Writes a <c>TIME</c>: UTC in sixteen characters, or zero-length for none.</summary>
+    internal static SecsItem TimeItem(DateTimeOffset? at)
+        => (at is { } value
+            ? SecsItem.A(value.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture))
+            : SecsItem.A(string.Empty)).Named("TIME");
+
+    /// <summary>Reads S19F4.</summary>
+    /// <param name="body">The reply's body.</param>
+    /// <param name="unreadableTimes">How many entries carried a <c>TIME</c> in none of the forms it is read in.</param>
+    /// <returns>The entries, which is empty for a zero-length body.</returns>
+    /// <remarks>
+    /// S15F4's reading, column for column where the two rows share one: an entry with no
+    /// identifier is dropped, an entry with fewer items is read for what it has, and the version
+    /// is a copy kept as its encoded bytes. A <c>TIME</c> that is zero-length is a machine that
+    /// did not say; one that is text in another form is counted, so the host can log it, and read
+    /// as not said - a host comparing two times must not be handed one this end guessed at.
+    /// </remarks>
+    internal static List<RecipeTimedDirectoryEntry> ReadTimedDirectoryReply(SecsItem? body, out int unreadableTimes)
+    {
+        unreadableTimes = 0;
+
+        List<RecipeTimedDirectoryEntry> entries = [];
+
+        if (body is null || !body.IsList)
+        {
+            return entries;
+        }
+
+        foreach (var row in body.Items)
+        {
+            if (!row.IsList || row.Count == 0)
+            {
+                continue;
+            }
+
+            var id = Word(row.Items[0]);
+
+            if (id.Length == 0)
+            {
+                continue;
+            }
+
+            RecipeVersion? version = null;
+
+            if (row.Count > 1 && row.Items[1] is var carried && (!carried.IsList || carried.Count > 0))
+            {
+                version = RecipeVersion.From(carried);
+            }
+
+            DateTimeOffset? storedAt = null;
+
+            if (row.Count > 2 && row.Items[2] is { IsList: false, Count: > 0 } time)
+            {
+                storedAt = TryReadTime(time);
+
+                if (storedAt is null)
+                {
+                    unreadableTimes++;
+                }
+            }
+
+            entries.Add(new RecipeTimedDirectoryEntry { Id = id, Version = version, StoredAt = storedAt });
+        }
+
+        return entries;
+    }
+
+    // A TIME in any of the three forms, as UTC. Text only: TIME is defined as an A, and a number
+    // in its place would be a reading this end chose rather than one the dictionary gives.
+    private static DateTimeOffset? TryReadTime(SecsItem item)
+    {
+        if (!item.Format.IsText())
+        {
+            return null;
+        }
+
+        return DateTime.TryParseExact(
+            item.GetString().Trim(),
+            TimePatterns,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var value)
+            ? new DateTimeOffset(value, TimeSpan.Zero)
+            : null;
     }
 
     /// <summary>Writes an <c>RMACK</c>.</summary>

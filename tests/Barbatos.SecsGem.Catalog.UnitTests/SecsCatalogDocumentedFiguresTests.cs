@@ -119,7 +119,12 @@ public class SecsCatalogDocumentedFiguresTests
             // Stream 15, twice: once in the layering diagram and once where the rival spellings
             // are blamed for how long it took.
             new($@"{Number} of {Number} pairs\. Nine have a primary and a reply", StreamServed(15), StreamPrimaries(15)),
-            new($@"which is why stream 15 ships {Number} pairs of {Number}", StreamServed(15), StreamPrimaries(15)));
+            new($@"which is why stream 15 ships {Number} pairs of {Number}", StreamServed(15), StreamPrimaries(15)),
+
+            // And the recipe streams beside it, in the diagram's first line - stream 19's one
+            // being the chapter that diffed the firmer-row bodies.
+            new($@"E5 stream 15, {Number} rows of stream 20 and {Number} of stream 19", StreamServed(20), StreamServed(19)),
+            new($@"{Number} are out and {Number} is served\.", StreamRefused(19), StreamServed(19)));
 
         // The largest measure is the one the working agreement says it is.
         Assert.Equal(Reason.FirmerRow, Enum.GetValues<Reason>().MaxBy(Count));
@@ -146,7 +151,8 @@ public class SecsCatalogDocumentedFiguresTests
                 $@"{Number} of the reference's {Number} streams hold the {Number}; the other {Number} are served whole",
                 StreamsHolding, SecsCatalog.Streams.Count, RefusedCount, StreamsWhole),
             new($@"\*\*{Number} of the stream's {Number} pairs\.\*\*", StreamServed(15), StreamPrimaries(15)),
-            new($@"And \*\*{Number} of stream 20's {Number}\*\*: S20F9 and S20F11", StreamServed(20), StreamPrimaries(20)));
+            new($@"And \*\*{Number} of stream 20's {Number}\*\*: S20F9 and S20F11", StreamServed(20), StreamPrimaries(20)),
+            new($@"And \*\*{Number} of stream 19's {Number}\*\*: S19F3", StreamServed(19), StreamPrimaries(19)));
     }
 
     [Fact]
@@ -191,7 +197,15 @@ public class SecsCatalogDocumentedFiguresTests
                 $@"\*\*{Number}\*\* of stream 20's {Number} are rows this repository already answers",
                 Refused.Count(refusal => refusal.Stream == 20 && refusal.Reason == Reason.FirmerRow),
                 StreamPrimaries(20)),
-            new Site($@"and the last {Number} are served, below", StreamServed(20)));
+            new Site($@"and the last {Number} are served, below", StreamServed(20)),
+            new Site(
+                $@"This package implements stream 15, {Number} rows of stream 20 and {Number} of stream 19\.",
+                StreamServed(20),
+                StreamServed(19)),
+            new Site(
+                $@"\*\*{Number} of the {Number} are rows this package already answers\*\*",
+                Refused.Count(refusal => refusal.Stream == 19 && refusal.Reason == Reason.FirmerRow),
+                StreamPrimaries(19)));
 
         Check(
             "src/Barbatos.SecsGem.Gem/README.md",

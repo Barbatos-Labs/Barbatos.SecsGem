@@ -13,8 +13,9 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// Both were refused as <em>rootless</em> - no vocabulary of their own - and that was true and was
 /// not the reason. Provenance is not a verdict: the same measure swept stream 15 into the same
 /// refusal and the item dictionary overturned it, so these two were owed the same re-read. Neither
-/// survives it with rows to serve, but both stated reasons have been replaced, and the new ones are
-/// about particular names rather than about a figure.
+/// survived it with rows to serve at first, but both stated reasons were replaced by reasons about
+/// particular names rather than about a figure - and both have since had rows served once those
+/// names were read row by row: seven of stream 20's, and stream 19's timed directory.
 /// </para>
 /// <para>
 /// <strong>Three streams here are called Recipe Management</strong> - 15, 19 and 20 - and they are
@@ -56,6 +57,15 @@ public class SecsCatalogRecipeRegionTests
         // The measure that let nine of stream 15's twenty-seven pairs in, applied here. Stream 19
         // has none, which the recipe chapter claimed and nothing had checked.
         Assert.Empty(Servable(19));
+
+        // And gap-free was never the same list as served, which stream 20 showed first. S19F3 is
+        // served carrying two gaps, each read off the row next door: RCPNS stands where S15F3's
+        // defined RCPSPEC stands, and RCPREV where S15F4's RCPVER - which this repository already
+        // carries untouched. What the row adds is TIME, which is defined.
+        var directory = Assert.Single(Stream(19).Messages, message => message.Function == 4);
+
+        Assert.Equal<string[]>(["RCPID", "RCPREV", "TIME"], [.. directory.DataItems]);
+        Assert.Equal<bool[]>([true, false, true], [.. directory.DataItems.Select(IsDefined)]);
     }
 
     [Fact]

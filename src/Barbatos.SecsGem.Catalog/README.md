@@ -423,8 +423,10 @@ last line had that right all along: the collision is a hazard for whoever reads 
 
 And the vocabulary split turned out to be the opposite of a reason. `RCPSPEC` being the one defined
 name of the eight is what gives `RCPNS` a format, since the reference puts the two in the same slot
-in six rows it names twice; the per-row reasons are in the partition below, and four of stream 19's
-ten are rows [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) already answers.
+in six rows it names twice; the per-row reasons are in the partition below, and three of stream
+19's ten are rows [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) already
+answers under stream 15's numbers. A fourth, the directory, it now answers under stream 19's own,
+because S19F4 turned out to carry a time no stream 15 row reports.
 
 **Stream 15 is not**, and the difference came out of the measure below rather than out of this
 section. The figure these three streams share - 108 rows, no definitions - is provenance, and
@@ -568,7 +570,7 @@ for bodies that are actually built and parsed.
 
 ## What this repository does not serve, and which measure decides it
 
-Forty of the reference's **274 primaries** are declared by nothing in this repository, and 234
+Thirty-nine of the reference's **274 primaries** are declared by nothing in this repository, and 235
 are. After eleven chapters spent re-reading those refusals one group at a time, the list is written
 down in one place and asserted as a **partition**: every refused primary appears exactly once, under
 the one measure that decides it. A row with two reasons is filed under the one that would still
@@ -580,12 +582,12 @@ every one of those the weaker reason was doing the work.
 | the field the row turns on | 6 | The undefined name is what the message is *for*, **and the row really does turn on it** - which only three of the twelve this measure held ever did alone, and one of those three, S2F19's `RSTC`, turned out to be a definition no row names. `CELLNAME`'s slot holds a `U4` and a `U4` is not what a name can be; the `RCPSTATE` that streams 15, 19 and 20 all report is a whole reply, and its twin `RCPSTAT` is a `U1` with no table - a format and no vocabulary, for a state the host has to act on; and `XFRSTAT` is a status, and the nearest unused family gives verdicts. Two verdict rows were refused here for the **attribute names** beside the verdict, where nothing declares what a recipe's attributes are - a reason that would have refused S15F4, S15F27 and S15F29, all served, so the validate is served and the revision compare moved |
 | producer and reader | 9 | Some code at the far end must *act* on the value, and **no family anywhere says what it means**: `BLKNUM` in streams 8's and 13's blocked transfers, where neither stream has a part vocabulary of its own - stream 21 does, so its blocked half is served; a checksum the receiver has to **recompute** and compare - `CHECKSUM` in streams 15 and 20, `CKSUM` in stream 19, `CHKSUM` in stream 21, and defined under none of the four names; `SPACEAVAIL` and `SPACETOTAL`, which a host does arithmetic with in a unit nobody states; and S15F48's third column, a value with no name beside it where both served attribute replies carry the pair |
 | a name with no second instance | 2 | S7F21: its object, *Reference*, appears in two of 524 row names - this row and its own acknowledgement. And S14F23, which enables attribute change reporting: twenty-four rows name an attribute and **not one reports a change**, so it enables something nothing can send, and its reply is only an `OBJACK` |
-| a firmer row does the job | 17 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eight of stream 20's seventeen against the rows this repository serves - the namespace list, the attribute get and set, the delete, the namespace create, the unlock and the two event rows. **Seven of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes; its download send cites stream 20's, the one other row that sets a version. Where two rows do one job, the better-documented source wins - and where **neither** is better documented, which is thirteen of the seventeen, the reason is that a served row already does the job, and the tie-break breaks nothing |
+| a firmer row does the job | 16 | Still the largest, and it means the **capability** rather than the body: of its twenty-two rows only three were ever item for item the row they cite. S17F9 and S17F13 against **S2F23**, and eight of stream 20's seventeen against the rows this repository serves - the namespace list, the attribute get and set, the delete, the namespace create, the unlock and the two event rows. **Six of stream 19's ten** go the same way, once you see that its undefined `RCPNS` stands where the defined `RCPSPEC` stands in six rows the reference names twice, and that its *parameter* pair is the *attribute* pair under the other of the two spellings the dictionary writes; its download send cites stream 20's, the one other row that sets a version, and its upload cites stream 20's too, which binds the version it hands back. Its directory was the seventh until the bodies were diffed: S19F4 carries a defined `TIME` per recipe that no served row reports, so it is served. Where two rows do one job, the better-documented source wins - and where **neither** is better documented, which is twelve of the sixteen, the reason is that a served row already does the job, and the tie-break breaks nothing |
 | the addition is unobservable | 1 | S15F45's compare: every field reads, `CMPRESULT` standing where S15F44's served `VALACK` stands, and what it adds is a **second revision** of one recipe - which no served row creates or lists, and which S15F46 does not echo. S20F9 and S20F13 sat beside them and both are served, for one reason: neither reply echoes the version, and neither needs to, because the store binds it - the send must carry the version its grant named, and the upload hands a body back only for the version held. And S20F15, the rename that also moves, sat here because its atomicity hides behind `RMACK`'s one refusal code - which is the reply of S15F19 and S15F21 too, both served because the store renames or copies in one step; it moves in one step as well, so it is served |
 | the standard is contradicted | 4 | Stream 17's control-job four. The bodies are stream 16's with `PJ` rewritten to `CJ`, S17F1 builds a control job from a `PJID` where E94 builds one from its material, and the only two control-job items the dictionary defines are named by no row - so a codec for them would be this library inventing a wire and calling it E94 |
 | the addressing is missing | 1 | S17F7 alone. `DCID` is its whole body, undefined, named by stream 17 alone, and - unlike `RCPNS` and `CJID`, which both had a defined item in their slot - with no twin row anywhere to read a format off |
 
-**Five of the forty are gap-free**, and the figure is measured rather than asserted: S7F21,
+**Five of the thirty-nine are gap-free**, and the figure is measured rather than asserted: S7F21,
 S17F9, S17F13, S20F17 and S20F33. Four of those five are refused because a firmer row does their
 job and the fifth for a name, so no gap-free row anywhere here is refused on a field - and nothing
 anywhere is refused on a shape, there being no such measure left. S20F15 used to sit beside them,
@@ -637,8 +639,8 @@ purpose - S6F25 and S7F35 were each refused because no served sibling settled a 
 is served - so the question was only which served row plays the same part. For a recipe directory
 that row is **S7F36**, the formatted process program directory: a list of entries, one per program,
 each entry being its row's items in order and ending in a nested list of the group that repeats.
-S15F4 is that with a recipe's columns, so `Barbatos.SecsGem.Recipes` serves S15F3 now; S19F3 is
-then a duplicate of it, and S20F3 was one until its lock column could be read; stream 19's *parameter* rows are stream 15's *attribute* rows,
+S15F4 is that with a recipe's columns, so `Barbatos.SecsGem.Recipes` serves S15F3 now; S19F3 was
+then a duplicate of it until its time column was read, and S20F3 until its lock column could be; stream 19's *parameter* rows are stream 15's *attribute* rows,
 which the item dictionary writes twice - `RCPATTRID`/`RCPATTRDATA` on one side and
 `RCPPARNM`/`RCPPARVAL` on the other, all four defined and all four named by no message; and the
 revision history keeps a reason about a field rather than about a nesting, its third column being an
@@ -675,7 +677,7 @@ rows send the whole body and compare bytes, and all three are served.
 
 **The sixth measure read that way had never been checked against an item at all**, which is the
 fault this file records about the retired stream measure happening again one measure along. "A
-firmer row does the job" held twenty-two and holds seventeen. Of the twenty-two, exactly **three** are
+firmer row does the job" held twenty-two and holds sixteen. Of the twenty-two, exactly **three** are
 item for item the row they cite - S20F17, S20F33 and S20F7 - and three more differ only by a name
 the dictionary spells twice. So the measure means the **capability**, not the body, and each row's
 additions have to be read on their own:
@@ -705,6 +707,18 @@ grant unobservable was that no send was served, and the store binds the version 
 the send that must follow it. S19F7, the only other row in the reference that sets a version,
 cites S20F11 now - which is the one place on that side where the tie-break *does* break, the
 defined `RCPSPEC` against the undefined `RCPNS`.
+
+**And then the measure was measured, which the first reading had said of it and not done.** All
+seventeen bodies it held were diffed against the rows they cite: seven are that row item for item
+or differ only by a name the dictionary spells twice, S17F9 shares S2F23's primary and differs in
+the reply, seven add something the partition had already argued about - and two add a column nobody
+had read. **S19F4** is S15F4's directory with `RCPREV` where `RCPVER` stands and a `TIME`, which is
+not a gap at all: an `A[16]`, the item S2F18 carries, and no served row of the three recipe streams
+reports one for a recipe - S15F48 and S19F20 are the only others, both replies to refused rows. So
+S15F3 does less and `Barbatos.SecsGem.Recipes` serves S19F3, the first stream 19 route in this
+repository. **S19F6** echoes the version beside the body, so S15F9 does less too - but S20F13 binds
+the version a host names to the one held, so an Accepted body is the version asked for, and S19F5
+adds only a round trip: it cites S20F13 now and stays.
 
 **And the one citation that was wrong in kind.** S20F31 was refused against S6F11 because an event
 report with any reports can carry a recipe change - true of S6F11 and of every report row in the

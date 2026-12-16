@@ -970,8 +970,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 29,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-nine");
+            RecipeEquipment.HandledMessages.Count == 30,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not thirty");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -1150,6 +1150,29 @@ internal static class Program
                 .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
             "the packed store did not move the recipe back");
 
+        // And S19F3, the one stream 19 row: the directory with a time per recipe, read off the
+        // listing's StoredAt. The store's clock is a new constructor, so a packed store without it
+        // fails to compile here, and one that did not stamp a recipe it was given fails below.
+        Assert(
+            RecipeEquipment.HandledMessages.Contains(((byte)19, (byte)3)),
+            "the packed equipment does not declare S19F3, the directory with a time per recipe");
+
+        var stamped = new RecipeInMemoryStore(TimeProvider.System);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+        stamped.Add("PROD", "ETCH-7", new byte[] { 0x53, 0x54, 0x45, 0x50 });
+
+        var stampedEntries = await stamped.ListRecipesAsync("PROD", CancellationToken.None).ConfigureAwait(false);
+
+        Assert(
+            stampedEntries is [{ StoredAt: { } storedAt }]
+                && storedAt >= before
+                && storedAt <= DateTimeOffset.UtcNow.AddSeconds(1),
+            "the packed store did not say when it stored a recipe");
+        Assert(
+            new RecipeTimedDirectoryEntry { Id = "ETCH-7" }.ToString() == "ETCH-7 (no version, stored at an unknown time)",
+            "the packed RecipeTimedDirectoryEntry does not describe a recipe stored at an unknown time");
+
         // And the two flags, which went in on the reference's own vocabulary rather than on a
         // slot: a packaging mistake that dropped either would leave two served rows unanswerable
         // with every ProjectReference build green.
@@ -1240,12 +1263,16 @@ internal static class Program
             !equipmentRouter.TryGetHandler(15, 11, out _),
             "the equipment declared the verify, whose checksum the reference never defines");
 
-        // And the other Recipe Management stream, which is a different standard.
+        // And the other Recipe Management stream, which this package answers in one row and no
+        // more: S19F3, whose reply carries a time per recipe no served row reports. The other nine
+        // are refused, six of them because a served row does their job.
         for (byte function = 1; function <= 20; function++)
         {
             Assert(
-                !equipmentRouter.TryGetHandler(19, function, out _),
-                $"the equipment declared S19F{function}, which belongs to the other Recipe Management stream");
+                equipmentRouter.TryGetHandler(19, function, out _) == (function == 3),
+                function == 3
+                    ? "the equipment did not declare S19F3, the timed directory"
+                    : $"the equipment declared S19F{function}, a stream 19 row this package refuses");
         }
 
         var hostServices = new ServiceCollection();

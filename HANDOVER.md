@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 91. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 92. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -17,7 +17,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 234 declared, 40 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 235 declared, 39 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
@@ -25,15 +25,15 @@ in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 | the field the row turns on | 6 |
 | producer and reader | 9 |
 | a name with no second instance | 2 |
-| a firmer row does the job | 17 |
+| a firmer row does the job | 16 |
 | the addition is unobservable | 1 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 40; the other ten are served whole - stream 2 joined them in chapter 87. Two
-streams are refused whole, 17 and 19 - stream 20 stopped being the third when its versioned
-download was served, and seven of its seventeen are served now that its lock rows, its versioned
-upload and its rename that moves are.
+Ten streams hold those 39; the other ten are served whole - stream 2 joined them in chapter 87. One
+stream is refused whole, 17 - stream 20 stopped being the third when its versioned download was
+served, and stream 19 stopped being the second in chapter 92, when its timed directory was. Seven of
+stream 20's seventeen are served, and one of stream 19's ten.
 
 ## What is unfinished
 
@@ -152,10 +152,25 @@ refused side-file write left the running store and a restart disagreeing about w
 was. Both have a test that makes the disk refuse in its own terms - a directory where the temporary
 file must go, which refuses an administrator too. S15F45 is now alone in its measure.
 
-### 7. What the next chapter would be
+### 7. The firmer-row bodies, diffed - done in chapter 92
+
+All seventeen bodies the measure held were diffed against the rows they cite. Seven are that row
+item for item or differ only by a name the dictionary spells twice; S17F9 shares S2F23's primary and
+differs in the reply; seven add something the partition had already argued about, each in its own
+comment; and **two added a column nobody had read**. S19F4 is S15F4's directory with `RCPREV` in
+`RCPVER`'s slot and a `TIME` - defined, an `A[16]`, the item GEM's clock row carries - that no served
+row reports for a recipe. So S15F3 does less and **S19F3 is served** at both ends and in both stores,
+the first stream 19 route here: the time is when the body was stored, set by every send, carried by
+a rename, a move and a copy as the version is, left alone by everything that is not a body, and
+**durable in the file store** in a `times` file - a fact about a record a host sent, on the GEM
+spool's precedent, so a restart reports the send's time and an older directory reports none rather
+than the restart's. S19F6 echoes the version beside the body, so S15F9 did less there too - but
+S20F13 binds the version a host names, so S19F5 adds only a round trip and **cites S20F13 now**.
+
+### 8. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
-17** - read twice, and what is left in it is four rows citing a documented row and thirteen citing a
+16** - read three times, and what is left in it is four rows citing a documented row and thirteen citing a
 served row no better documented than their own. **"The field the row turns on"** holds 6 now, and
 questions 3 and 4 below have been asked of every row in it. Chapter 87 moved S2F19 on it
 (`RIC` and `RAC`, definitions no row names); chapter 88 moved S20F25 (`RCPLOCK` is a flag, and the
@@ -165,18 +180,18 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The next chapter reads the largest measure, "a firmer row does the job"**, now that question 4
-has been asked three times of the unobservable addition and S15F45 is all that is left in it - held
-there by a second revision no served row creates, lists or fetches, which question 4 cannot move
-against a one-version store. Seventeen rows: four cite a row the reference documented (S2F23 twice,
-S2F37, S6F11) and thirteen cite a served row no better documented than their own. Questions 4 and 5
-have been asked of the measure as a whole; what has not been done is **diffing each of the seventeen
-bodies against the row it cites** and reading each addition for whether a host can read it - the
-seventh chapter's rule, applied to rows the earlier re-reads left in place because their additions
-were read back only at rows then refused. S20F17 and S20F33 are item for item the delete and the
-namespace create and should stay; the rows to start with are those whose cited row was
-itself refused when the citation was written, because a reader served since then makes the
-addition observable - S20F3 and S20F21 left on exactly that in chapter 88.
+**The next chapter reads the second-largest measure, "producer and reader", at 9**, now that every
+body in the largest has been diffed and each of its sixteen has a reason on the record - four
+citing a documented row, twelve a served row that does the same job or more. Producer and reader
+was read row by row once, in the sixth re-read, and lost seven rows; **questions 3 and 4 have never
+been asked of it as a whole**. Its nine: three block numbers (S8F7, S8F9, S13F9), four checksums
+under four spellings (S15F11, S19F9, S20F19, S21F19), the namespace space (S15F39) and the revision
+history (S15F47). The lead worth checking first, unverified: **S15F39 is refused for a quantity
+"with no unit", and `Barbatos.SecsGem.ItemTransfer` serves stream 21's `LENGTH`, which has no unit
+anywhere either** - its store reports a value count and says so. If a host does arithmetic with
+that figure, question 4 says the reason refuses a served row; if it does not, the difference is the
+thing to write down. And S15F47's third column, a value with no name beside it, is worth asking
+question 3 of - whether the reference names that column anywhere a host could read it.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -204,15 +219,16 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 8. Smaller, genuinely open
+### 9. Smaller, genuinely open
 
-- **A recipe's revision history** (S15F47) and **a per-recipe `TIME`**: stream 19's directory carries
-  a timestamp per recipe that stream 15's cannot. Nothing in stream 15 creates a revision, so the
-  history has nothing to report; the timestamp is simply a column stream 15 lacks.
+- **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
+  nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
+  chapter 92, through S19F3 - and S15F48 carries a `TIME` per revision too, so a store that ever
+  keeps history has the time half of that row already.
 - **`ItemTransfer`'s blocked half carries byte strings only**, because `ITEMPART` is defined as a
   `B`. A sender with a list to move sends it whole. That is the dictionary's constraint, not a
   shortcut, and it is documented - but it is a real asymmetry with S21F7.
-- **No stream 19 route is declared anywhere**, deliberately, and tests assert it; stream 20 has seven,
+- **One stream 19 route is declared**, S19F3, and tests assert it is the only one; stream 20 has seven,
   S20F3, S20F9, S20F11, S20F13, S20F15, S20F21 and S20F25, and a test asserts those are all. Three streams are about recipe management and
   two are called that; the package README's first section exists to stop a reader wiring up the
   wrong one, and the equipment dispatches on the stream before the function because S20F11 sends

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Adds recipe management - SECS-II stream 15, and seven rows of stream 20 - to a connection
+/// Adds recipe management - SECS-II stream 15, seven rows of stream 20 and one of stream 19 - to a connection
 /// built by <c>AddSecsGem</c>.
 /// </summary>
 /// <remarks>
@@ -39,7 +39,9 @@ public static class RecipeServiceCollectionExtensions
     /// <remarks>
     /// Enough for a simulator or a controller that passes recipes straight on. A machine whose
     /// recipes must survive a restart calls <see cref="AddRecipeFileEquipment"/> instead, or brings
-    /// a store of its own.
+    /// a store of its own. The store is built on the container's <see cref="TimeProvider"/> - the
+    /// constructor that takes one is the longest the container can satisfy - so the time S19F4
+    /// reports for each recipe comes off the clock every timer in this stack runs on.
     /// </remarks>
     public static ISecsGemBuilder AddRecipeEquipment(this ISecsGemBuilder builder)
         => builder.AddRecipeEquipment<RecipeInMemoryStore>();
@@ -64,7 +66,9 @@ public static class RecipeServiceCollectionExtensions
     /// <para>
     /// <see cref="RecipeFileStore.MaximumLength"/> keeps its default of one mebibyte. A machine
     /// that wants another builds the store itself and calls
-    /// <see cref="AddRecipeEquipment(ISecsGemBuilder, IRecipeStore)"/>.
+    /// <see cref="AddRecipeEquipment(ISecsGemBuilder, IRecipeStore)"/>. The clock is the
+    /// container's <see cref="TimeProvider"/>, or the system's where there is none, and it is where
+    /// each send's stored time comes from.
     /// </para>
     /// </remarks>
     public static ISecsGemBuilder AddRecipeFileEquipment(this ISecsGemBuilder builder, string directory)
@@ -72,8 +76,11 @@ public static class RecipeServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(directory);
 
+        // The container's clock, so the TIME S19F4 reports comes from the same TimeProvider every
+        // timer in this stack does - and a test that swaps it in drives this store too.
         builder.Services.TryAddSingleton<IRecipeStore>(provider => new RecipeFileStore(
             directory,
+            provider.GetService<TimeProvider>() ?? TimeProvider.System,
             provider.GetService<ILogger<RecipeFileStore>>()));
 
         return builder.DeclareRecipeEquipment();
