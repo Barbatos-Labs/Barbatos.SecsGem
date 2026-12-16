@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 87. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 88. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,29 +10,29 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3375 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3402 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 228 declared, 46 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 231 declared, 43 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
-| the field the row turns on | 9 |
+| the field the row turns on | 8 |
 | producer and reader | 9 |
 | a name with no second instance | 2 |
-| a firmer row does the job | 19 |
+| a firmer row does the job | 17 |
 | the addition is unobservable | 2 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 46; the other ten are served whole - stream 2 joined them in chapter 87. Two
+Ten streams hold those 43; the other ten are served whole - stream 2 joined them in chapter 87. Two
 streams are refused whole, 17 and 19 - stream 20 stopped being the third when its versioned
-download was served.
+download was served, and five of its seventeen are served now that its lock rows are.
 
 ## What is unfinished
 
@@ -104,19 +104,24 @@ of entry 41.
 ### 4. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
-19** - but it has now been read twice, and what is left in it is four rows citing a documented row
-and fifteen citing a served row no better documented than their own, every one of whose additions
-chapter 81 read on its own and found unreadable or already answered. The next largest is **"the field the row turns on", at 9**,
-and chapter 87 has already asked it question 3 below once: S2F19 - the row the measure called its
-clearest, a body that is nothing but the undefined `RSTC`, answered by an undefined `RIACK` - turned
-out to have both halves defined under names no row uses, `RIC` (an untabled `B[1]`) and `RAC` (0 OK,
-1 Denied). A code with no table is the machine's own vocabulary, as S1F5's `SFCD` is, so the row is
-served and stream 2 with it. **Question 3 has not been asked of the other nine** - `CELLNAME`,
-`RCPSTATE` four times, `RCPLOCK`, `RCPATTRNAME` twice and `XFRSTAT` - and the cheap way to ask it is
-the one that found `RIC`: list the dictionary's definitions that no row names and read them against
-each gap's meaning, not its spelling, because neither of chapter 87's pairs is an anagram or a
-prefix and the rival measure saw nothing. One candidate already ruled out: the `*RSPSTAT` family is
-a verdict status, not a transfer state, so it does not rescue `XFRSTAT`.
+17** - read twice, and what is left in it is four rows citing a documented row and thirteen citing a
+served row no better documented than their own. The next largest is **"the field the row turns on",
+at 8**, and question 3 below has now been asked of every row in it. Chapter 87 moved S2F19 on it
+(`RIC` and `RAC`, definitions no row names); chapter 88 moved S20F25 (`RCPLOCK` is a flag, and the
+reference's fifteen `BOOLEAN`s are all flags), and S20F3 and S20F21 left the firmer-row measure with
+it, because what each adds was read back only at S20F25. The other eight answered the question the
+other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RCPSTAT` is a `U1`
+with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
+the `*RSPSTAT` family is verdicts, not transfer states.
+
+**The next chapter is S15F43**, by question 4: its stated reason is that "nothing declares what a
+recipe's attributes are", and S15F4 - served - lists every recipe's attributes, name and value,
+while S15F29 sets them. A reason that would refuse a served row is the kind this file says to doubt.
+What has to be decided is what a *validation* of attributes means when the store holds no schema:
+`VALACK` reads zero off the `*ACK` family, and the list of failing attribute names is then a set the
+store can compute only against something it was told. That is the question, and it may well hold -
+but the stated reason does not, and should be replaced either way. S15F45 is the same row plus two
+versions (`RCPVER` and `RCPVER2`) a store never holds two of, so it is likely to stay.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -140,7 +145,8 @@ first thing a sceptical reader asks about:
   no family argument and is the firmest refusal of the six block rows.
 - **S15F43 and S15F45** - the validate and the revision compare. Their verdicts read zero off the
   `*ACK` family, so the verdict was never the reason; what refuses both is the **list of attribute
-  names** beside it, where nothing in the reference declares what a recipe's attributes are.
+  names** beside it, where nothing in the reference declares what a recipe's attributes are - a
+  reason the next chapter should re-read, as section 4 says.
 
 ### 5. Smaller, genuinely open
 
@@ -150,14 +156,19 @@ first thing a sceptical reader asks about:
 - **`ItemTransfer`'s blocked half carries byte strings only**, because `ITEMPART` is defined as a
   `B`. A sender with a list to move sends it whole. That is the dictionary's constraint, not a
   shortcut, and it is documented - but it is a real asymmetry with S21F7.
-- **No stream 19 route is declared anywhere**, deliberately, and tests assert it; stream 20 has two,
-  S20F9 and S20F11, and a test asserts those are all. Three streams are about recipe management and
+- **No stream 19 route is declared anywhere**, deliberately, and tests assert it; stream 20 has five,
+  S20F3, S20F9, S20F11, S20F21 and S20F25, and a test asserts those are all. Three streams are about recipe management and
   two are called that; the package README's first section exists to stop a reader wiring up the
   wrong one, and the equipment dispatches on the stream before the function because S20F11 sends
   where S15F11 verifies and S19F11 deletes.
 - **S20F13**, the versioned upload request, stays out as an addition nobody can see: S20F14 does not
   echo the version, so a host told `Accepted` cannot learn which version it is getting. If a reply
   ever has to carry it, that is the row to reopen.
+
+- **S20F26 discloses the lock token**, by the row's design and on purpose: it is how a host that
+  lost one releases the lock without an operator. A store can keep it back (`Token` null, a
+  zero-length `LOCKID`), and both shipped stores disclose. If a deployment ever has more than one
+  host per machine, that is the decision to revisit.
 
 ## How a chapter runs here
 

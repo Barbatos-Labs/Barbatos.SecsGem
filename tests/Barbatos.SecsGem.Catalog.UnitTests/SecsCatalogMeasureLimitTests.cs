@@ -86,11 +86,12 @@ public class SecsCatalogMeasureLimitTests
         Assert.Equal<string[]>(["RMACK", "RCPLOCKID"], [.. fifteen[24].DataItems]);
         Assert.Equal<string[]>(["RCPSPEC", "RCPID", "RCPLOCKID"], [.. fifteen[25].DataItems]);
 
-        // So the two rows do one job and the question is which is firmer - and stream 20's carries
-        // one field more: an OWNERID the HOST mints and the machine has to read. That fails the
-        // same test the token passes, and it is why stream 20's lock is refused at the row level
-        // and not only because the stream duplicates stream 15. The same field keeps S15F49's
-        // owner out.
+        // And stream 20's carries one field more: an OWNERID the HOST writes. This comment used to
+        // say the machine has to read it, that it failed the test the token passes, and that the
+        // same field kept S15F49's owner out. Both rows are served now, on the test's own words:
+        // the question is which end must READ the field. Nothing in the reference reads S15F49's
+        // owner back, and S20F26 reads S20F21's back to a host - so in both cases the end that
+        // reads it is an end that writes it, and the machine only keeps the item.
         Assert.Equal<string[]>(["RCPSPEC", "RCPID", "OWNERID"], [.. twenty[21].DataItems]);
         Assert.Equal<string[]>(["RCPSPEC", "RCPID"], [.. fifteen[23].DataItems]);
 

@@ -10,8 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The machine's end of stream 15, and of stream 20's versioned download: it answers, and it
-/// never asks.
+/// The machine's end of stream 15, and of five rows of stream 20: it answers, and it never asks.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,12 +52,20 @@ namespace Barbatos.SecsGem.Recipes;
 /// </description></item>
 /// </list>
 /// <para>
-/// <strong>And two pairs of stream 20</strong>, S20F9 and S20F11: stream 15's download with a
+/// <strong>And five pairs of stream 20.</strong> S20F9 and S20F11 are stream 15's download with a
 /// <c>RCPVER</c> beside it, which is the one place a host sets a recipe's version. They were
 /// refused against S15F5 and S15F7 on a tie-break that needed a firmer row, where all four are
 /// illustrations naming the same defined <c>RCPSPEC</c> - and S15F7 sets no version, so it never
 /// did S20F11's job. The two streams are dispatched apart, never on the function number alone,
 /// because S20F11 sends where S15F11 verifies and S19F11 deletes.
+/// </para>
+/// <para>
+/// <strong>The other three are the lock's</strong>, and they went in together on one item:
+/// <c>RCPLOCK</c>, a lock state the reference never defines. It is a flag, and a flag reads as a
+/// <c>BOOLEAN</c> off the RCP family exactly as <c>RCPEXIST</c> and <c>AUTOSEL</c> do - so S20F25
+/// asks it, S20F3 lists it beside every recipe, and S20F21's <c>OWNERID</c> stopped being an
+/// addition nothing reads, which is what had kept it a duplicate of S15F23. S20F23 is still one:
+/// S15F25 item for item, so a lock taken at S20F21 is released there.
 /// </para>
 /// <para>
 /// See <c>RecipeCodec</c> and <see cref="RecipeLockToken"/> for each measurement at its row, and
@@ -91,9 +98,9 @@ public sealed class RecipeEquipment
     /// reading a tool's manual: see the package README on the name clash.
     /// </para>
     /// <para>
-    /// And two of stream 20's seventeen, the versioned download - the last two entries, so a
-    /// router that declared these routes from the list alone gets stream 20's S9F5 for the other
-    /// fifteen and no stream 19 route at all.
+    /// And five of stream 20's seventeen - the directory, the versioned download, the owned lock
+    /// and the lock status - the last five entries, so a router that declared these routes from
+    /// the list alone gets stream 20's S9F5 for the other twelve and no stream 19 route at all.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
@@ -119,8 +126,11 @@ public sealed class RecipeEquipment
         (15, 49),   // Recipe Owner Set Request
         (15, 51),   // Recipe Namespace Attribute Request
         (15, 53),   // Recipe Operation Abort Request
+        (20, 3),    // Recipe Directory Request, with a lock column
         (20, 9),    // Recipe Download Request, with a version
         (20, 11),   // Recipe Download Send, with a version
+        (20, 21),   // Recipe Lock Request, with an owner
+        (20, 25),   // Recipe Lock Status Request
     ];
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
@@ -196,8 +206,11 @@ public sealed class RecipeEquipment
         CancellationToken cancellationToken)
         => transaction.F switch
         {
+            3 => await OnLockDirectoryAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             9 => await OnVersionedDownloadRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             11 => await OnVersionedDownloadSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            21 => await OnOwnedLockAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            25 => await OnLockStatusAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             _ => null,
         };
 
@@ -510,27 +523,148 @@ public sealed class RecipeEquipment
             .LockAsync(recipeNamespace, recipeId, cancellationToken)
             .ConfigureAwait(false);
 
+        return LockReply(15, "S15F23", "RCPLOCKID", recipeNamespace, recipeId, acknowledgement, token);
+    }
+
+    /// <summary>Answers S20F21, S15F23 with an owner, with S20F22.</summary>
+    /// <remarks>
+    /// The same lock and the same reply under stream 20's spelling - <c>LOCKID</c> for
+    /// <c>RCPLOCKID</c> - with the owner handed to the store as a copy of the item that arrived.
+    /// A body this end could not read is refused with no token, as S15F23's is.
+    /// </remarks>
+    private async ValueTask<SecsMessage> OnOwnedLockAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadOwnedLock(message.Item, out var recipeNamespace, out var recipeId, out var owner))
+        {
+            _logger.LogWarning("S20F21 arrived with a body this end could not read; answering RMACK Rejected.");
+
+            return Reply(
+                20,
+                22,
+                "RecipeLockAcknowledge",
+                RecipeCodec.LockReplyBody(RecipeAcknowledgement.Rejected, token: null, tokenName: "LOCKID"));
+        }
+
+        var (acknowledgement, token) = await _store
+            .LockAsync(recipeNamespace, recipeId, owner, cancellationToken)
+            .ConfigureAwait(false);
+
+        return LockReply(20, "S20F21", "LOCKID", recipeNamespace, recipeId, acknowledgement, token);
+    }
+
+    private SecsMessage LockReply(
+        byte stream,
+        string primary,
+        string tokenName,
+        string recipeNamespace,
+        string recipeId,
+        RecipeAcknowledgement acknowledgement,
+        RecipeLockToken? token)
+    {
         var granted = acknowledgement == RecipeAcknowledgement.Accepted;
 
         if (granted && token is null)
         {
-            // Worth saying out loud, because the wire cannot: S15F24 would go out with a code
+            // Worth saying out loud, because the wire cannot: the reply would go out with a code
             // meaning yes and an empty item, and a host would hold a lock with nothing to release
             // it. The store's contract says to return a token or refuse.
             _logger.LogWarning(
-                "A store accepted S15F23 for {Namespace}/{Id} and minted no token, so S15F24 "
+                "A store accepted {Primary} for {Namespace}/{Id} and minted no token, so the reply "
                 + "carries a lock nothing can release.",
+                primary,
                 recipeNamespace,
                 recipeId);
         }
 
         // The token goes out only with an acceptance. A refused lock that carried one would hand
         // a host something that looks like a lock it has, which is worse than the plain no that
-        // S15F24's single refusal code is for.
+        // the reply's single refusal code is for.
         return Reply(
-            24,
+            stream,
+            stream == 15 ? (byte)24 : (byte)22,
             "RecipeLockAcknowledge",
-            RecipeCodec.LockReplyBody(acknowledgement, granted ? token : null));
+            RecipeCodec.LockReplyBody(acknowledgement, granted ? token : null, tokenName));
+    }
+
+    /// <summary>Answers S20F25 with whether one recipe is locked, by whom and with what.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>The third reply in this package with no acknowledgement item</strong>, so a recipe
+    /// that is not there, a store that reports no locks and a request this end could not read are
+    /// one zero-length body and three log lines - S15F35's and S15F3's shape.
+    /// </para>
+    /// <para>
+    /// A recipe that is there and not locked is <em>not</em> that body: it is
+    /// <c>RCPLOCK</c> false with nothing beside it, which a host can tell apart.
+    /// </para>
+    /// </remarks>
+    private async ValueTask<SecsMessage> OnLockStatusAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadRecipeName(message.Item, out var recipeNamespace, out var recipeId))
+        {
+            _logger.LogWarning("S20F25 arrived with a body this end could not read; answering an empty body.");
+
+            return Reply(20, 26, "RecipeLockStatusData", SecsItem.L());
+        }
+
+        var status = await _store
+            .GetLockStatusAsync(recipeNamespace, recipeId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (status is null)
+        {
+            _logger.LogWarning(
+                "S20F25 asked about {Namespace}/{Id}, which this store does not have or reports no lock for; answering an empty body.",
+                recipeNamespace,
+                recipeId);
+        }
+
+        return Reply(20, 26, "RecipeLockStatusData", RecipeCodec.LockStatusBody(status));
+    }
+
+    /// <summary>Answers S20F3 with the recipes in one namespace, and whether each is locked.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>S15F3 with one more column</strong>, answered from the same
+    /// <see cref="IRecipeStore.ListRecipesAsync"/> and written by the same codec, so the two
+    /// directories cannot disagree about anything but <c>RCPLOCK</c>. It was refused as S15F3's
+    /// duplicate for as long as that column was unreadable; read as a <c>BOOLEAN</c> it is an
+    /// addition a host can see, and that makes S15F3 the row that does less.
+    /// </para>
+    /// <para>
+    /// A store that leaves <see cref="RecipeDirectoryEntry.IsLocked"/> unset still answers, with a
+    /// zero-length item in that slot - logged here, because the wire cannot tell "not said" from
+    /// a store that has no locks to say anything about.
+    /// </para>
+    /// </remarks>
+    private async ValueTask<SecsMessage> OnLockDirectoryAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadNamespace(message.Item, out var recipeNamespace))
+        {
+            _logger.LogWarning(
+                "S20F3 arrived with a body this end could not read as a namespace; answering an empty body.");
+
+            return Reply(20, 4, "RecipeDirectoryData", SecsItem.L());
+        }
+
+        var entries = await _store.ListRecipesAsync(recipeNamespace, cancellationToken).ConfigureAwait(false);
+
+        if (entries is null)
+        {
+            _logger.LogWarning(
+                "S20F3 asked for namespace {Namespace}, which this store does not have; answering an empty body.",
+                recipeNamespace);
+        }
+        else if (entries.Count(entry => entry.IsLocked is null) is > 0 and var unsaid)
+        {
+            _logger.LogWarning(
+                "S20F3 listed namespace {Namespace} and the store said nothing about the lock on {Count} recipe(s); "
+                + "their RCPLOCK goes out zero-length.",
+                recipeNamespace,
+                unsaid);
+        }
+
+        return Reply(20, 4, "RecipeDirectoryData", RecipeCodec.DirectoryReplyBody(entries, withLock: true));
     }
 
     private async ValueTask<SecsMessage> OnUnlockAsync(SecsMessage message, CancellationToken cancellationToken)

@@ -479,10 +479,11 @@ public sealed class RecipeDirectoryEntry
 
     /// <summary>Gets its version, or <see langword="null"/> when the store keeps none - <c>RCPVER</c>.</summary>
     /// <remarks>
-    /// Nothing in stream 15 ever <em>sets</em> a version - S15F7 is a namespace, an identifier and a
-    /// body - so neither store here has one and the row sends a zero-length item. See
-    /// <see cref="RecipeVersion"/>, and <see cref="IRecipeStore.CurrentAsync"/>, which reports one
-    /// the same way.
+    /// Nothing in stream 15 <em>sets</em> a version - S15F7 is a namespace, an identifier and a
+    /// body - so a recipe has one only when a host sent it with S20F11 or the application set it
+    /// through the store's own door. Both shipped stores keep one that way; a recipe without one
+    /// goes out as a zero-length item. See <see cref="RecipeVersion"/>, and
+    /// <see cref="IRecipeStore.CurrentAsync"/>, which reports one the same way.
     /// </remarks>
     public RecipeVersion? Version { get; init; }
 
@@ -494,12 +495,96 @@ public sealed class RecipeDirectoryEntry
     /// </remarks>
     public uint Length { get; init; }
 
+    /// <summary>
+    /// Gets whether the recipe is locked, or <see langword="null"/> when the store does not say -
+    /// <c>RCPLOCK</c>, which only stream 20's directory carries.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>A <c>BOOLEAN</c>, read off the recipe family's own flags.</strong> <c>RCPLOCK</c> is
+    /// undefined, and S20F25 was refused on the ground that a lock state
+    /// nobody defines cannot tell locked from unlocked - the sentence <c>RCPEXIST</c> and
+    /// <c>AUTOSEL</c> were refused on, word for word, until the reference's fifteen
+    /// <c>BOOLEAN</c>s were counted and every one of them turned out to be a yes-or-no flag.
+    /// <c>RCPOWCODE</c>, <c>RCPRENAME</c> and <c>RCPUPDT</c> are three of them, the RCP family's
+    /// own and named by no row; this is the fourth flag of that family to be read off them.
+    /// </para>
+    /// <para>
+    /// S15F4 has no such column, so S15F3 never sends it and
+    /// <see cref="RecipeHost.RequestDirectoryAsync"/> leaves it <see langword="null"/>. A store
+    /// that does not fill it in sends S20F4 a zero-length item in that slot, the way a recipe with
+    /// no version sends one in the slot before - never a <see langword="false"/> it cannot vouch
+    /// for.
+    /// </para>
+    /// </remarks>
+    public bool? IsLocked { get; init; }
+
     /// <summary>Gets the recipe's attributes, in the order the store gave them.</summary>
     /// <remarks>Empty when it has none, which is a zero-length list on the wire.</remarks>
     public IReadOnlyList<RecipeAttribute> Attributes { get; init; } = [];
 
     /// <summary>Gets a short description, for logs.</summary>
-    /// <returns>The identifier, the size and how many attributes it has.</returns>
+    /// <returns>The identifier, the size, how many attributes it has, and whether it is locked when that is known.</returns>
     public override string ToString()
-        => $"{Id} ({Length} bytes, {Attributes.Count} attribute(s))";
+        => IsLocked is true
+            ? $"{Id} ({Length} bytes, {Attributes.Count} attribute(s), locked)"
+            : $"{Id} ({Length} bytes, {Attributes.Count} attribute(s))";
+}
+
+/// <summary>
+/// Whether a recipe is locked, who took the lock and what releases it - S20F26.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>The row that asks which recipes are locked</strong>, which stream 15 does not have. A
+/// lock taken at S15F23 or S20F21 is released only by the token it was taken with, so a host that
+/// lost its token - a restart is enough - had locked a recipe until somebody walked over to the
+/// machine; <see cref="RecipeFileStore.ForgetLocksAsync"/> exists for exactly that. S20F26 carries
+/// the token back, so the host that asks can release the lock itself.
+/// </para>
+/// <para>
+/// <strong>All three fields are read without a choice.</strong> <c>RCPLOCK</c> is a
+/// <c>BOOLEAN</c> off the RCP family's flags - see <see cref="RecipeDirectoryEntry.IsLocked"/>.
+/// <c>OWNERID</c> is what a host sent at S20F21 and only a host reads it back, which is
+/// <c>RCPOWNER</c>'s position at S15F49: the item that arrived is the item that comes back.
+/// <c>LOCKID</c> stands where <c>RCPLOCKID</c> stands in S15F24, so it is a
+/// <see cref="RecipeLockToken"/> - minted by the machine and read back by the machine.
+/// </para>
+/// <para>
+/// Whose <see cref="Owner"/> it is depends on which end built this, and both ends say so: a store
+/// hands out its own, and <see cref="RecipeHost.RequestLockStatusAsync"/> hands out a copy the
+/// caller disposes.
+/// </para>
+/// </remarks>
+public sealed class RecipeLockStatus
+{
+    /// <summary>Gets whether the recipe is locked - <c>RCPLOCK</c>.</summary>
+    public required bool IsLocked { get; init; }
+
+    /// <summary>
+    /// Gets who took the lock, as the item they sent - <c>OWNERID</c>; <see langword="null"/> for
+    /// a lock taken at S15F23, which names nobody, and for a recipe that is not locked.
+    /// </summary>
+    public SecsItem? Owner { get; init; }
+
+    /// <summary>
+    /// Gets the token that releases the lock - <c>LOCKID</c>; <see langword="null"/> when the
+    /// recipe is not locked or the store will not say.
+    /// </summary>
+    /// <remarks>
+    /// A store may keep it back and report the rest, and S20F26 then carries a zero-length item in
+    /// its place. Both shipped stores report it, because the row does and because a token nobody
+    /// can recover is what made a lost one permanent.
+    /// </remarks>
+    public RecipeLockToken? Token { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>Whether it is locked, and the owner's shape when there is one.</returns>
+    /// <remarks>The owner's shape and not its text, for <see cref="RecipeAttribute.ToString"/>'s reason, and never the token.</remarks>
+    public override string ToString()
+        => !IsLocked
+            ? "not locked"
+            : Owner is { } owner
+                ? $"locked by {owner.Format}[{owner.Count}]"
+                : "locked";
 }

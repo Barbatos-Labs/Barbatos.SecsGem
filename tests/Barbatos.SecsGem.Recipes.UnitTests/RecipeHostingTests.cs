@@ -57,7 +57,7 @@ public class RecipeHostingTests
             Assert.NotNull(handler);
         }
 
-        Assert.Equal(23, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(26, RecipeEquipment.HandledMessages.Count);
     }
 
     [Fact(Timeout = 15_000)]
@@ -119,7 +119,7 @@ public class RecipeHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Nothing_in_this_package_claims_stream_19_and_two_rows_of_stream_20_are_all_it_claims_there()
+    public async Task Nothing_in_this_package_claims_stream_19_and_five_rows_of_stream_20_are_all_it_claims_there()
     {
         await using var equipment = BuildEquipment();
         await using var host = BuildHost();
@@ -150,13 +150,15 @@ public class RecipeHostingTests
             // for the stream into an S9F5 for the rest. That is the routing-table measure, retired
             // when reading the rows one at a time showed it true of every partly served stream
             // here - and the firmer-row re-read then found two rows of stream 20 that no served row
-            // does the job of: the download that sets a version, S20F9 and S20F11. So the guard is
-            // what it should always have been, a list of exactly what is claimed. The function-
-            // number hazard is answered where it lives: RecipeEquipment dispatches stream 20 on its
-            // own switch, never by the function alone.
+            // does the job of: the download that sets a version, S20F9 and S20F11. Three more came
+            // when RCPLOCK was read as a flag - the directory with a lock column, the lock that
+            // names an owner, and the lock status. So the guard is what it should always have
+            // been, a list of exactly what is claimed - and S20F23 is NOT on it, being S15F25 item
+            // for item. The function-number hazard is answered where it lives: RecipeEquipment
+            // dispatches stream 20 on its own switch, never by the function alone.
             for (byte function = 1; function <= 34; function++)
             {
-                var claimed = provider == equipment && function is 9 or 11;
+                var claimed = provider == equipment && function is 3 or 9 or 11 or 21 or 25;
 
                 Assert.Equal(
                     claimed,

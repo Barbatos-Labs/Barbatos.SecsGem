@@ -31,12 +31,19 @@ Core  <-  Hsms  <-  Gem
                                stream 18 row is representative. SSID and SSSTATE are defined
                                nowhere; SubsystemId carries both readings of the first, and the
                                second is written as text and says so.)
-            ^----  Recipes    (E5 stream 15, and two rows of stream 20 - NOT stream 19, which is
+            ^----  Recipes    (E5 stream 15, and five rows of stream 20 - NOT stream 19, which is
                                also called "Recipe Management", uses all twenty of the same
                                function numbers and means different transactions: S15F11 verifies
                                where S19F11 deletes, and S20F11 sends. Nothing here declares a
-                               stream 19 route and a test says so. Stream 20's two are its
-                               VERSIONED download, S20F9 and S20F11: S20F11 is one of the only two
+                               stream 19 route and a test says so. Stream 20's five are its
+                               LOCK rows and its VERSIONED download. The lock rows are S20F3,
+                               S20F21 and S20F25: RCPLOCK is a flag and reads as a BOOLEAN off the
+                               family RCPEXIST does, OWNERID is the host's own label read back only
+                               by a host, LOCKID is RCPLOCKID's slot - so S20F25, the one row in
+                               the reference that asks whether a recipe is locked and by whom, is
+                               served, and the two whose additions only it read back are no longer
+                               duplicates. S20F26 hands the token back: it is the recovery path the
+                               lock never had. The download is S20F9 and S20F11: S20F11 is one of the only two
                                rows anywhere that set a recipe version beside a body, so stream
                                15's download does less rather than the same, and the tie-break
                                that refused it needed a FIRMER row where both are illustrated. The
@@ -481,13 +488,13 @@ the dictionary overturned it, and two more refusals have been reopened since.
 
 **The seventh chapter went at the largest measure left and found it had never been checked against
 an item** - which is the retired stream measure's fault happening again one measure along. "A
-firmer row does the job" held twenty-two and holds nineteen, and of the twenty-two exactly THREE were
+firmer row does the job" held twenty-two and holds seventeen, and of the twenty-two exactly THREE were
 item for item the row they cite, three more differing only by a name the dictionary spells twice.
 So the measure means the CAPABILITY and not the body, and each row's additions have to be read on
 their own: one a host cannot read leaves it standing, one a host CAN read means the cited row does
 *less*. Two rows went that way, to the unobservable addition. **So before refusing a row as a
 duplicate, diff the two bodies** - the measure that sounds the most mechanical here was the one
-nobody had measured. It is still the largest, at nineteen.
+nobody had measured. It is still the largest, at seventeen.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -583,6 +590,32 @@ same way, with what performing it means, and the reset runs after S2F20 is flush
 would fill its slot** - the ninth chapter's `ITEM` family again, one stream along and two items
 deep. Stream 2 is served whole.
 
+**The twelfth chapter asked the same question of the field measure's other nine, and the answer
+differed row by row.** `RCPLOCK` at S20F25 is a lock state, and "a lock status whose lock state is
+undefined cannot tell locked from unlocked" is the sentence `RCPEXIST` and `AUTOSEL` were refused on
+before the fifteen `BOOLEAN`s were counted: a lock state is a flag, so it reads off the same family.
+The reply's other two columns were cases already served - `OWNERID` is `RCPOWNER`'s position, the
+host's label read back only by a host, and `LOCKID` stands in `RCPLOCKID`'s slot. And two firmer-row
+citations fell with it, which is the measure's own rule from the seventh chapter: S20F3 and S20F21
+had been duplicates of S15F3 and S15F23 because their additions - the lock column, the owner - were
+read back only at the row the table refused. **So when a row leaves a measure, re-read every
+citation that leaned on it being refused**: an addition that was unreadable because its reader was
+refused becomes readable the moment the reader is served. The other eight answered the question the
+other way, each for a reason worth keeping: `RCPSTATE`'s rival `RCPSTAT` is a `U1` with no table,
+which gives a format and no vocabulary for a state the HOST has to act on - where `RIC`'s untabled
+codes are the machine's own, declared by the machine that performs them; no unused definition names
+a cell; `XFRSTAT`'s nearest family, the six `*RSPSTAT`, gives verdicts rather than states; and
+`RCPATTRID` gives `RCPATTRNAME` a format that was never in doubt. That last one has a fourth
+question left - S15F4, served, already lists a recipe's attributes, so "nothing declares what a
+recipe's attributes are" would refuse a row this repository answers - and it is the next chapter's.
+
+**A lock status hands out the token, and that is a decision worth its paragraph.** The in-memory
+store's remarks had said handing a token to whoever asks would make it worthless. What a token is
+worth is naming ONE lock instance - an unlock with a stale token from an earlier lock is refused -
+and on an HSMS-SS link there is one host to keep it from. S20F26 carries it by design, and it is the
+recovery path stream 15 never had: a host that lost its token can ask, and release. A store that
+would rather not answers with no token and the reply carries a zero-length `LOCKID`.
+
 **The pair of measures that has actually decided it is gaps and own anchors.** Measured across all
 twenty streams they never disagree: seven streams have no gaps of either kind, six have no
 vocabulary of their own, and **no stream is both rootless and whole**. Every stream refused here is
@@ -601,14 +634,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 228 of the reference's 274
-primaries are declared and the other **forty-six are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 231 of the reference's 274
+primaries are declared and the other **forty-three are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (9), producer and reader (9), a name with no second instance (2), a firmer row does
-the job (19), the addition is unobservable (2), the standard is contradicted (4), the addressing is
+row turns on (8), producer and reader (9), a name with no second instance (2), a firmer row does
+the job (17), the addition is unobservable (2), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the forty-six are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the forty-three are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -624,8 +657,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Eleven chapters have
-re-read a measure and all eleven moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Twelve chapters have
+re-read a measure and all twelve moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -683,8 +716,9 @@ the end that is sending and read by the end that is receiving - the one thing an
 be. **That sentence is true and was not the reason**, which the chapter nine turns later found: a
 field whose format can be READ needs no opacity, and stream 21's own family defines a block seven
 items over. It now holds streams 8's and 13's blocked halves and nothing else. Stream 20's lock
-passes that test exactly as stream 15's does,
-and is refused for what its stream claims instead, plus an `OWNERID` the host would mint.
+passes that test exactly as stream 15's does, and was refused for what its stream claims instead,
+plus an `OWNERID` the host would mint - both reasons since replaced, and the lock rows served once
+`RCPLOCK` read as a flag and `OWNERID` as a label nothing but a host reads back.
 Streams 19 and 20 have had that re-read and neither yielded a row, but **both stated reasons were
 wrong and have been replaced** - which is the normal outcome and still worth the chapter, because a
 refusal argued from the wrong place is the thing that gets re-derived.

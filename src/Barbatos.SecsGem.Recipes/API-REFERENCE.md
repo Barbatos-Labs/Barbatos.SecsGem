@@ -16,6 +16,8 @@ Namespace `Barbatos.SecsGem.Recipes`, except where noted. Concepts and worked ex
   - [`RecipeDirectoryEntry`](#recipedirectoryentry)
   - [`RecipeAttribute`](#recipeattribute)
   - [`RecipeLockToken`](#recipelocktoken)
+  - [`RecipeLockStatus`](#recipelockstatus)
+  - [`RecipeVersion`](#recipeversion)
 - [Codes](#codes)
   - [`RecipeAcknowledgement`](#recipeacknowledgement)
 - [Registration](#registration)
@@ -24,9 +26,9 @@ Namespace `Barbatos.SecsGem.Recipes`, except where noted. Concepts and worked ex
 ## The two ends
 
 Stream 15 runs one way: the host sends all twenty-seven primaries and the equipment sends all
-twenty-seven replies, and stream 20's two rows here travel the same way. **This package implements
-stream 15 and stream 20's versioned download, and declares no stream 19 route** - see the README on
-the name collision between them.
+twenty-seven replies, and stream 20's five rows here travel the same way. **This package implements
+stream 15 and five rows of stream 20 - the versioned download and the three lock rows - and declares
+no stream 19 route**: see the README on the name collision between them.
 
 ### `RecipeHost`
 
@@ -35,9 +37,10 @@ the name collision between them.
 | Member | Notes |
 | --- | --- |
 | `RecipeHost(HsmsConnection connection, ILogger<RecipeHost>? logger = null)` | Throws `ArgumentNullException` for a null connection. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | **Empty.** Nothing in stream 15 or in stream 20's two rows arrives at a host unasked; public so the claim can be asserted. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | **Empty.** Nothing in stream 15 or in stream 20's five rows arrives at a host unasked; public so the claim can be asserted. |
 | `ValueTask<IReadOnlyList<string>> ListNamespacesAsync(CancellationToken = default)` | S15F1. The one primary here with no body at all. An unreadable reply comes back empty and logged. |
 | `ValueTask<IReadOnlyList<RecipeDirectoryEntry>> RequestDirectoryAsync(string recipeNamespace, CancellationToken = default)` | S15F3. One entry per recipe, with its version, its byte count and its attributes. **Empty covers three answers** - a namespace with no recipes, one the machine does not have, and a machine whose store serves no directory - because S15F4 carries no acknowledgement item; the equipment logs which. The attribute values are **copies** decoded out of the reply and are the caller's to dispose, since a payload of `PooledPayloadThreshold` bytes or more arrives in a buffer the codec reclaims when the message is disposed. |
+| `ValueTask<IReadOnlyList<RecipeDirectoryEntry>> RequestDirectoryWithLocksAsync(string recipeNamespace, CancellationToken = default)` | **S20F3**: S15F3 with a lock column, `RCPLOCK`, after each entry's length - a `BOOLEAN`, read off the fifteen the reference defines. Each entry's `IsLocked` is what the machine said, and `null` where it sent the column zero-length, which is how a store that does not say answers. Everything else, empty answers and attribute copies included, as `RequestDirectoryAsync`. |
 | `ValueTask<RecipeAcknowledgement> CreateNamespaceAsync(string recipeNamespace, CancellationToken = default)` | S15F15. |
 | `ValueTask<RecipeAcknowledgement> DeleteNamespaceAsync(string recipeNamespace, CancellationToken = default)` | S15F17. **The most destructive message here**: it names no recipe. |
 | `ValueTask<RecipeAcknowledgement> RequestDownloadAsync(RecipeDownloadRequest request, CancellationToken = default)` | S15F5. Unlike stream 8's inquire, it **names** what is coming. |
@@ -52,7 +55,9 @@ the name collision between them.
 | `ValueTask<RecipeAcknowledgement> AbortAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F53. Aborting is not deleting. |
 | `ValueTask<RecipeAcknowledgement> RenameAsync(string recipeNamespace, string recipeId, string newRecipeId, CancellationToken = default)` | S15F19. **One namespace, two identifiers**, because the row carries one `RCPSPEC` where the copy carries two - so a rename stays where the recipe is. `RCPIDNEW` is undefined and carried anyway: both of its readings are an `A[n]`, the live `RCPID` beside it in the body and the unused `RCPNEWID` it is an anagram of, so the rivalry puts no byte in doubt. |
 | `ValueTask<RecipeAcknowledgement> CopyAsync(string sourceNamespace, string sourceId, string destinationNamespace, string destinationId, CancellationToken = default)` | S15F21. Never leaves the machine, which is the point of having it. `RCPSPECDST` and `RCPIDDST` each extend a defined name two positions earlier in the same body and **neither has a competing definition anywhere**, which makes this the firmest of the package's three inferences. |
-| `ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F23. The token is `null` when the machine refused, and - **with a warning in the log** - when it accepted and sent none, which leaves a host holding a lock it cannot release. **Keep the token:** S15F25 is the only way back and stream 15 has no message that asks what locks a machine holds. |
+| `ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | S15F23. The token is `null` when the machine refused, and - **with a warning in the log** - when it accepted and sent none, which leaves a host holding a lock it cannot release. **Keep the token:** S15F25 is the only way back, and stream 15 has no message that asks what locks a machine holds - stream 20's S20F25 does, `RequestLockStatusAsync`, and a machine that discloses the token hands it back there. |
+| `ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(string recipeNamespace, string recipeId, SecsItem owner, CancellationToken = default)` | **S20F21**: the same lock in an owner's name. `OWNERID` is the host's own label - written here and read back only at S20F26, by a host - so it is sent as the item given, `RCPOWNER`'s arrangement. The token is the same kind S15F23's is, so `UnlockAsync` releases it. `null` token and the warning as above. Throws `ArgumentNullException` for a null owner, and `SecsException` when S20F22 carried no `RMACK`. |
+| `ValueTask<RecipeLockStatus?> RequestLockStatusAsync(string recipeNamespace, string recipeId, CancellationToken = default)` | **S20F25**: whether the recipe is locked, by whom and with what - **the question stream 15 never had a row for**. `null` is a zero-length reply, which is a recipe the machine does not have or a store that will not say; a non-empty reply that does not open with a `BOOLEAN` is `null` too, and logged. The owner is a **copy**, the caller's to dispose. Never throws for a body it cannot read: S20F26 carries no acknowledgement. |
 | `ValueTask<SecsItem?> RequestAttributeAsync(string recipeNamespace, string recipeId, string attributeName, CancellationToken = default)` | S15F27. **The value comes back as a copy of the item it arrived as** - the caller's to dispose, because a payload of `PooledPayloadThreshold` bytes or more is decoded into a buffer the codec reclaims when the reply is disposed - which is what let this row be served: `RCPATTRVAL` has two candidate readings that disagree - `RCPATTRDATA` is an `A[n]` and E39's `ATTRDATA` an `L[n]` - and a SECS-II item carries its own format, so neither has to be chosen. `null` is "no such attribute", which S15F28 says with a zero-length value because the row carries no `RMACK`; it is reported as `null` rather than as an empty list so a host can tell it from an attribute set to one. |
 | `ValueTask<RecipeAcknowledgement> SetAttributeAsync(string recipeNamespace, string recipeId, string attributeName, SecsItem value, CancellationToken = default)` | S15F29. One attribute per message, because the row carries one name and one value. The item is sent as given: a method taking a `string` or a `byte[]` would be choosing one of the two readings on the caller's behalf. |
 | `ValueTask<SecsItem?> RequestNamespaceAttributeAsync(string recipeNamespace, string attributeName, CancellationToken = default)` | S15F51 - `RequestAttributeAsync` without the recipe, and a **copy** of the item for the same reason. `null` covers a namespace the machine does not have as well as an attribute nobody set, because S15F52 carries no acknowledgement item. Served although the reference gives a namespace attribute no set row anywhere: that is stream 21's position for an item attribute, where the value reaches the store from the application and the machine mints nothing. |
@@ -77,8 +82,8 @@ Takes **no connection**: it has no primary to send.
 | Member | Notes |
 | --- | --- |
 | `RecipeEquipment(IRecipeStore store, ILogger<RecipeEquipment>? logger = null)` | Throws `ArgumentNullException` for a null store. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S15F1, F3, F5, F7, F9, F13, F15, F17, F19, F21, F23, F25, F27, F29, F31, F35, F37, F41, F49, F51 and F53 - **twenty-one** of stream 15's twenty-seven pairs - then **S20F9 and S20F11**, two of stream 20's seventeen. Nine of stream 15's are made entirely of defined items; the README gives the grounds for the other twelve. **Twelve of the twenty-one lie outside the function range stream 19 reaches at all**, where it was two of nine before the rename and the copy went in. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the twenty-three, **dispatching on the stream before the function** - S20F11 sends where S15F11 verifies. The store is asked **before** the reply bit is looked at, so a recipe sent without it is still stored. A stream 20 body carrying stream 15's three items is answered `Rejected` and logged, because read generously its `LENGTH` or its recipe would be taken for a version. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S15F1, F3, F5, F7, F9, F13, F15, F17, F19, F21, F23, F25, F27, F29, F31, F35, F37, F41, F49, F51 and F53 - **twenty-one** of stream 15's twenty-seven pairs - then **S20F3, F9, F11, F21 and F25**, five of stream 20's seventeen. Nine of stream 15's are made entirely of defined items; the README gives the grounds for the other twelve. **Twelve of the twenty-one lie outside the function range stream 19 reaches at all**, where it was two of nine before the rename and the copy went in. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the twenty-six, **dispatching on the stream before the function** - S20F11 sends where S15F11 verifies. The store is asked **before** the reply bit is looked at, so a recipe sent without it is still stored. A stream 20 body carrying stream 15's three items is answered `Rejected` and logged, because read generously its `LENGTH` or its recipe would be taken for a version. |
 
 A body this end cannot read is answered `Rejected` **and logged**. The log is the only place the
 distinction lives: `RMACK` has one refusal code, so "I could not read that" and "no" come back as
@@ -88,17 +93,19 @@ the same byte.
 
 ### `IRecipeStore`
 
-**Fourteen** methods, one per pair. Each is awaited inside the transaction the host is waiting on.
+**Twenty-five** methods, one per pair except S20F3, which is `ListRecipesAsync` with its `IsLocked`
+read. Each is awaited inside the transaction the host is waiting on.
 
-**Nine have no body and four do**, and the line between them is when they arrived rather than what
-they do: the nine shipped with this interface, and the rename, the copy, the lock and the unlock are
-default implementations that refuse, so a store written against the nine still compiles.
-`IObjectProvider` in `Barbatos.SecsGem.Objects` is the same arrangement for the same reason.
+**Nine have no body and sixteen do**, and the line between them is when they arrived rather than
+what they do: the nine shipped with this interface, and everything from the rename onwards is a
+default implementation, so a store written against the nine still compiles. Ten of the sixteen
+refuse; the other six answer rows with no acknowledgement item, and say nothing the way those rows
+do. `IObjectProvider` in `Barbatos.SecsGem.Objects` is the same arrangement for the same reason.
 
 | Member | Notes |
 | --- | --- |
 | `ValueTask<IReadOnlyList<string>> ListNamespacesAsync(CancellationToken)` | S15F1. `RCPSPEC` has no vocabulary in the reference, so what a namespace is called is the two ends' own business. |
-| `ValueTask<IReadOnlyList<RecipeDirectoryEntry>?> ListRecipesAsync(string recipeNamespace, CancellationToken)` | S15F3. **Defaulted: answers `null`** - and not a refusal, because S15F4 has no code to refuse with, so a store written against an earlier version of this interface serves no directory and the row still answers. `null` is "no such namespace" and an empty list is "none in it"; a host cannot tell them apart and a direct caller can. Both stores sort by identifier, and each recipe's attributes by name, so two answers can be diffed. |
+| `ValueTask<IReadOnlyList<RecipeDirectoryEntry>?> ListRecipesAsync(string recipeNamespace, CancellationToken)` | S15F3. **Defaulted: answers `null`** - and not a refusal, because S15F4 has no code to refuse with, so a store written against an earlier version of this interface serves no directory and the row still answers. `null` is "no such namespace" and an empty list is "none in it"; a host cannot tell them apart and a direct caller can. Both stores sort by identifier, and each recipe's attributes by name, so two answers can be diffed. **S20F3 reads the same listing** and puts each entry's `IsLocked` in its lock column: both stores set it, and a store that leaves it `null` gets a zero-length column and a log line saying how many. |
 | `ValueTask<RecipeAcknowledgement> CreateNamespaceAsync(string recipeNamespace, CancellationToken)` | S15F15. |
 | `ValueTask<RecipeAcknowledgement> DeleteNamespaceAsync(string recipeNamespace, CancellationToken)` | S15F17. |
 | `ValueTask<RecipeAcknowledgement> RequestDownloadAsync(RecipeDownloadRequest request, CancellationToken)` | S15F5. The cheap place to say no. |
@@ -111,14 +118,15 @@ default implementations that refuse, so a store written against the nine still c
 | `ValueTask<RecipeAcknowledgement> RenameAsync(string recipeNamespace, string recipeId, string newRecipeId, CancellationToken)` | S15F19. **Defaulted: refuses.** The rename stays inside `recipeNamespace`, because the row carries one `RCPSPEC`. |
 | `ValueTask<RecipeAcknowledgement> CopyAsync(string sourceNamespace, string sourceId, string destinationNamespace, string destinationId, CancellationToken)` | S15F21. **Defaulted: refuses.** |
 | `ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(string recipeNamespace, string recipeId, CancellationToken)` | S15F23. **Defaulted: refuses.** A store that accepts and returns no token leaves S15F24 carrying a code and an empty item, which a host reads as a lock it cannot release - return one or refuse. What a lock *means* is the store's too: nothing in stream 15 says a locked recipe cannot be deleted. |
+| `ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(string recipeNamespace, string recipeId, SecsItem owner, CancellationToken)` | S20F21. **Defaulted: refuses.** The owner is **the store's** from here on, for `SetOwnerAsync`'s reason; the equipment copies it out of the arriving message first. Both stores keep the lock and its owner as **one value**, because `GetLockStatusAsync` reads without a gate and must never pair a lock with somebody else's owner. In `RecipeFileStore` the owner goes in `LockOwnersFile`, written before the lock. |
+| `ValueTask<RecipeLockStatus?> GetLockStatusAsync(string recipeNamespace, string recipeId, CancellationToken)` | S20F25. **Defaulted: answers `null`** - and not a refusal, because S20F26 has no code to refuse with; `null` goes out as a zero-length body. Both stores answer `null` for a recipe they do not have, `IsLocked` false for one nobody locked, and otherwise the owner (none for a lock S15F23 took) and **the token**: S20F26 carries it, and it is how a host that lost one gets it back. A store that would rather not leaves `Token` `null`. |
 | `ValueTask<SecsItem?> GetAttributeAsync(string recipeNamespace, string recipeId, string attributeName, CancellationToken)` | S15F27. **Defaulted: answers `null`** - and not a refusal, because S15F28 has no code to refuse with. `RecipeInMemoryStore` hands out its own `SecsItem`; `RecipeFileStore` keeps the encoded bytes and decodes fresh per request, so two hosts asking at once never share one item. Either way the codec copies the value into the reply, because an item handed to a message is disposed with it. |
-| `ValueTask<RecipeAcknowledgement> SetAttributeAsync(string recipeNamespace, string recipeId, string attributeName, SecsItem value, CancellationToken)` | S15F29. **Defaulted: refuses.** The value is **the store's** from here on: the equipment copies it out of the arriving message first, because a payload of a kilobyte or more borrows a buffer the codec reclaims when that message is disposed. An application calling this directly hands over an item it must not then dispose. |
-| `ValueTask<RecipeAcknowledgement> SetAttributeAsync(string recipeNamespace, string recipeId, string attributeName, SecsItem value, CancellationToken)` | S15F29. **Defaulted: refuses.** Refused for a recipe that is not there and for one that is locked, like every other mutation here. In `RecipeFileStore` the attribute goes **inside the recipe's own record**, so setting one is a single atomic rewrite and a restart can never find a recipe without its attributes. |
+| `ValueTask<RecipeAcknowledgement> SetAttributeAsync(string recipeNamespace, string recipeId, string attributeName, SecsItem value, CancellationToken)` | S15F29. **Defaulted: refuses.** The value is **the store's** from here on: the equipment copies it out of the arriving message first, because a payload of a kilobyte or more borrows a buffer the codec reclaims when that message is disposed. An application calling this directly hands over an item it must not then dispose. Refused for a recipe that is not there and for one that is locked, like every other mutation here. In `RecipeFileStore` the attribute goes **inside the recipe's own record**, so setting one is a single atomic rewrite and a restart can never find a recipe without its attributes. |
 | `ValueTask<RecipeAcknowledgement> SetOwnerAsync(string recipeNamespace, string recipeId, SecsItem owner, CancellationToken)` | S15F49. **Defaulted: refuses.** The owner is **the store's** from here on, as a value set at S15F29 is, and for the same pooling reason. Refused for a recipe that is not there and for one that is locked. In `RecipeFileStore` it goes in the `owners` file rather than in the record, because a record's fields are two and then a pair per attribute - an **even** count, which is what lets this version read a directory an earlier one wrote. |
 | `ValueTask<bool> ExistsAsync(string recipeNamespace, string recipeId, CancellationToken)` | S15F37. **Defaulted: says it has nothing** - not a refusal, because S15F38 is one `BOOLEAN` with no acknowledgement and no third value. Both stores answer out of their index. |
 | `ValueTask<RecipeAcknowledgement> SetAutoSelectAsync(string recipeNamespace, string recipeId, bool automatic, CancellationToken)` | S15F41. **Defaulted: refuses.** Refused for a recipe that is not there and for one that is locked. `RecipeFileStore` writes it down with no argument needed - a host sets this one, so "what a host told the machine comes back" applies as written. |
 | `ValueTask<SecsItem?> GetNamespaceAttributeAsync(string recipeNamespace, string attributeName, CancellationToken)` | S15F51. **Defaulted: answers `null`** - and not a refusal, because S15F52 has no code to refuse with. The value reaches a store through `SetNamespaceAttribute`, which is **the only door**: no row in the reference sets a namespace attribute, so this is `ItemStore.Add`'s position in stream 21. |
-| `ValueTask<(string RecipeId, RecipeVersion? Version)?> CurrentAsync(string recipeNamespace, CancellationToken)` | S15F35. **Defaulted: answers `null`** - and not a refusal, because S15F36 has no code to refuse with. Per namespace, since S15F35 carries one `RCPSPEC` and asks about it: a selection somewhere else is not this namespace's answer. `RecipeInMemoryStore` reports no version, which is honest rather than incomplete - nothing in stream 15 *sets* a recipe's version, so a store holding only what the wire gave it has none. |
+| `ValueTask<(string RecipeId, RecipeVersion? Version)?> CurrentAsync(string recipeNamespace, CancellationToken)` | S15F35. **Defaulted: answers `null`** - and not a refusal, because S15F36 has no code to refuse with. Per namespace, since S15F35 carries one `RCPSPEC` and asks about it: a selection somewhere else is not this namespace's answer. Both stores report the version a host set at S20F11 or the application set through the store's own door, and `null` for a recipe that has none - which a recipe sent at S15F7 has not, since nothing in stream 15 *sets* a version. |
 | `ValueTask<RecipeAcknowledgement> UnlockAsync(string recipeNamespace, string recipeId, RecipeLockToken token, CancellationToken)` | S15F25. **Defaulted: refuses.** The token comes back as the item it went out as, so compare it with `RecipeLockToken.Matches` or against whatever the store keeps beside its own locks. |
 | `ValueTask<RecipeAcknowledgement> AbortAsync(string recipeNamespace, string recipeId, CancellationToken)` | S15F53. |
 
@@ -137,7 +145,7 @@ default implementations that refuse, so a store written against the nine still c
 | `Recipe? Find(string recipeNamespace, string recipeId)` | `null` when there is none. |
 | `bool HasNamespace(string recipeNamespace)` | Whether it is there. |
 | `int LockedCount { get; }` | How many recipes are locked. Observable for the reason `GrantedCount` is: a lock is state kept between two transactions, and S15F24 and S15F26 each carry one code, so a test reading only the wire could not tell a lock that was taken from one that was refused. |
-| `bool IsLocked(string recipeNamespace, string recipeId)` | Whether it is. Says nothing about **which** lock, deliberately: handing the token to whoever asks would make it worthless, and S15F23 has no way to ask for a lock somebody else holds. |
+| `bool IsLocked(string recipeNamespace, string recipeId)` | Whether it is. Who holds it and what releases it are `GetLockStatusAsync`'s, which is what S20F25 asks. |
 | `SecsItem? Owner(string recipeNamespace, string recipeId)` | What a host set at S15F49, or `null`. **The read-back the stream does not have**: `RCPOWNER` is named by exactly one row in the reference, so nothing asks who owns a recipe. The item is the store's; copy it before keeping it past the next set. |
 | `bool SetVersion(string recipeNamespace, string recipeId, RecipeVersion version)` | Sets what S15F4 and S15F36 report; `false` when the recipe is not there. **The application's door**, beside the host's at S20F11: no row of stream 15 sets a version, and until this existed every `RCPVER` this package sent was a zero-length item. Stays for what an application knows that no host sent. |
 | `RecipeVersion? Version(string recipeNamespace, string recipeId)` | It, or `null`. Readable from the wire as well, at S15F4 and S15F36, which is the difference from `Owner`. |
@@ -172,7 +180,7 @@ and the rules.
 | `(string Namespace, string Id)? SelectedId { get; }` | What is selected, where `RecipeInMemoryStore.Selected` is a whole `Recipe` - the body is in a file, and a property that read a megabyte off a disk would be a trap. |
 | `bool HasNamespace(string recipeNamespace)` | Whether it is there. |
 | `bool IsLocked(string recipeNamespace, string recipeId)` | Whether it is. |
-| `ValueTask<int> ForgetLocksAsync(CancellationToken cancellationToken = default)` | Forgets every lock and says how many. **The door E5 does not give** - no row of stream 15 asks which recipes are locked or forces one open, so a host that crashed holding a token would otherwise leave a recipe locked for as long as the store lasts. Not reachable from the wire, and logged as something nobody asked for. |
+| `ValueTask<int> ForgetLocksAsync(CancellationToken cancellationToken = default)` | Forgets every lock, and every lock's owner, and says how many. **The door E5 does not give** - nothing in it forces a lock open. S20F25 asks which recipes are locked and hands the token back, but a host that crashed holding one has nobody left to ask, and the recipe would otherwise stay locked for as long as the store lasts. Not reachable from the wire, and logged as something nobody asked for. |
 | `const string RecordExtension` | `.recipe` - what a finished record carries. |
 | `const string PartialExtension` | `.writing` - appended to any file while it is being written. |
 | `SecsItem? Owner(string recipeNamespace, string recipeId)` | What a host set at S15F49, **decoded fresh** out of what was written down, so two callers never share one item - `GetAttributeAsync`'s rule, and the one difference from the in-memory store. |
@@ -180,7 +188,8 @@ and the rules.
 | `bool IsAutomatic(string recipeNamespace, string recipeId)` | As the in-memory store's, and durable: a host sets the flag, so it comes back. |
 | `RecipeVersion? Version(string recipeNamespace, string recipeId)` | It, or `null`, rebuilt by **decoding** what was written down rather than through `RecipeVersion.FromEncoded` - the bytes and the wire are identical either way, but `Format`, `Count` and `ToString` answer "unknown" without the decode, and `ToString` is what an operator reads in a log. The lock token keeps `FromEncoded` because nothing prints a lock. |
 | `void SetNamespaceAttribute(string recipeNamespace, string attributeName, SecsItem value)` | As the in-memory store's, and **not durable**. A namespace attribute is set by no row in the reference, so it is not what a host told the machine: it is configuration, reaching the store the way the directory path does. This is the one place this store answers a host differently after a restart, and the README says so. |
-| `const string NamespacesFile`, `LocksFile`, `SelectedFile`, `OwnersFile`, `VersionsFile`, `AutoSelectFile` | The six small files, each rewritten whole and renamed into place. An owner, a version or a flag naming a recipe that is no longer there is dropped on adoption, which is the locks' rule and `Restore`'s. A rename, a copy and a delete rewrite **all three** of the last ones, because the mover answers about any of them. |
+| `const string NamespacesFile`, `LocksFile`, `SelectedFile`, `OwnersFile`, `VersionsFile`, `AutoSelectFile` | Six of the seven small files, each rewritten whole and renamed into place. An owner, a version or a flag naming a recipe that is no longer there is dropped on adoption, which is the locks' rule and `Restore`'s. A rename, a copy and a delete rewrite **all three** of the last ones, because the mover answers about any of them. |
+| `const string LockOwnersFile` | The seventh: whom each lock taken at S20F21 was taken for. **An entry names its lock's token**, and is adopted only beside a lock holding that token - two files cannot be written in one step, so a stale owner left by an interrupted write must never attach to the next lock on the same recipe. Written before the lock on the way in and after it on the way out, so the only thing an interruption can leave is an owner nothing adopts - and while one may be there, the next lock of either kind rewrites the file first, because a later process restarts the counter and can mint the token it names. |
 
 A file name is **a sequence number and nothing else**; the namespace and the identifier are inside
 the record. So no name a host chose is ever part of a path, and a rename is one atomic rewrite of
@@ -226,10 +235,11 @@ carried here, so the nesting was the whole of what was left.
 | Member | Notes |
 | --- | --- |
 | `required string Id { get; init; }` | `RCPID`. An entry that named no recipe is dropped on the way in, which is the reading S15F36 gives an empty `RCPID`. |
-| `RecipeVersion? Version { get; init; }` | `RCPVER`, carried untouched. `null` sends a zero-length item, because nothing in stream 15 ever *sets* a version and neither store here has one. |
+| `RecipeVersion? Version { get; init; }` | `RCPVER`, carried untouched. `null` sends a zero-length item, which is what a recipe has until a host sets a version at S20F11 or an application through the store's door - nothing in stream 15 sets one. |
 | `uint Length { get; init; }` | `LENGTH`, in **bytes** - no inference needed, since `PPBODY` is a defined `B`. The same quantity S15F5 declares. |
 | `IReadOnlyList<RecipeAttribute> Attributes { get; init; }` | The attribute pairs, sorted by name by both stores. Empty is a zero-length list. |
-| `override string ToString()` | The identifier, the size and how many attributes it has. |
+| `bool? IsLocked { get; init; }` | `RCPLOCK`, the column S20F4 adds and S15F4 does not carry: a `BOOLEAN`, read off the fifteen the reference defines. `null` when the store does not say - a store written before S20F3 - and then the column goes out zero-length. Both stores here set it. |
+| `override string ToString()` | The identifier, the size and how many attributes it has, and `locked` when it is. |
 
 ### `RecipeAttribute`
 
@@ -253,9 +263,10 @@ stem to read a format off.
 
 **Carrying it opaquely loses nothing, which is the whole argument for serving the lock.** The
 machine mints the token in S15F24 and reads it back in S15F25 - *the end that must read it is the
-end that wrote it* - so nothing in between needs to know what it is. S15F49's `RCPOWNER` fails that
-test, which is why the owner stays out: the host would choose the format and the machine would parse
-it, and the nearest definition is a `BOOLEAN` where a name would be text.
+end that wrote it* - so nothing in between needs to know what it is. S20F22's `LOCKID` is the same
+token under stream 20's spelling, in the same slot of the same reply shape, so one type serves both
+and either lock is released at S15F25. S20F26 hands it back to whoever asks, which is the recovery
+path the lock never had; see [`RecipeLockStatus`](#recipelockstatus).
 
 | Member | Notes |
 | --- | --- |
@@ -285,9 +296,9 @@ read off that rival; the item is carried untouched anyway, because a version is 
 string and nothing in this library has a use for its value.
 
 **Carried opaquely although it travels the way an owner does**, which is worth stating because that
-direction is what keeps S15F49 out. An owner is a field the far end must *parse* to act on, and its
-two readings put different bytes out. A version is a label: a host prints it, or compares it with
-`Matches`, and neither needs a format. That is `V`'s position in stream 6, which
+direction once kept S15F49 out, on the reading that an owner is a field the far end must *parse* to
+act on. Nothing in the reference reads an owner back, so it went in on the same ground as this: a
+version is a label, and a host prints it or compares it with `Matches`, and neither needs a format. That is `V`'s position in stream 6, which
 `Barbatos.SecsGem.Gem` carries untouched in six rows.
 
 | Member | Notes |
@@ -302,6 +313,23 @@ two readings put different bytes out. A version is a label: a host prints it, or
 | `SecsItem? Decode()` | A fresh item, the caller's to dispose, or `null` when there are no bytes. |
 | `bool Matches(RecipeVersion? other)` | Whether the encoded bytes are identical. |
 | `string ToString()` | **The text, when it arrived as text** - unlike a lock token, a version is something a person reads. Otherwise the format and the encoded length. |
+
+### `RecipeLockStatus`
+
+`sealed class RecipeLockStatus`
+
+Whether a recipe is locked, who took the lock and what releases it - **S20F26**, the reply to the
+one row in the reference that asks which recipes are locked. Each of its three columns is read
+without a choice: `RCPLOCK` is a flag, and every flag the reference defines is a `BOOLEAN`;
+`OWNERID` is the host's own label, kept as the item it arrived as; `LOCKID` is `RCPLOCKID` under
+another spelling.
+
+| Member | Notes |
+| --- | --- |
+| `required bool IsLocked { get; init; }` | `RCPLOCK`. |
+| `SecsItem? Owner { get; init; }` | `OWNERID` as the item it was taken with, or `null` for a lock S15F23 took - stream 15's lock has no owner. On the wire `null` is a zero-length list. A store hands out its own item, or a fresh one; `RecipeHost` hands out a copy, the caller's to dispose. Not sent when `IsLocked` is false. |
+| `RecipeLockToken? Token { get; init; }` | The token that releases the lock, or `null` - for an unlocked recipe, and for a store that keeps it back, in which case `LOCKID` goes out zero-length. **Both stores here disclose it**: a token's worth is naming one lock rather than being secret from the one host an HSMS-SS link has, and this is how a host that lost one gets it back. |
+| `override string ToString()` | `not locked`, `locked`, or `locked by` and the owner's format and count. |
 
 ## Codes
 
@@ -373,7 +401,7 @@ off a slot.
   by exactly one row in the whole reference, and a namespace attribute's value comes from the
   application rather than from the machine, which is stream 21's position for an item attribute.
 - **Stream 19 and stream 20**, which are the same capability under other numbers. Seven of stream
-  19's ten pairs and eleven of stream 20's seventeen are rows this package already answers - and
+  19's ten pairs and eight of stream 20's seventeen are rows this package already answers - and
   the measure means the *capability*, not the body: only three of its twenty-two rows are item for
   item the row they cite. Two more name a version their own reply never echoes, which is an
   addition a host cannot see.

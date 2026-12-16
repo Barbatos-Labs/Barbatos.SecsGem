@@ -2862,7 +2862,7 @@ which is what the runner's match count is for.
 
 ## 87. Stream 2's reset, because the dictionary defines both halves under names no row uses
 
-feat(gem) - its hash is added by the next chapter
+`7198cce` - feat(gem)
 
 The handover's next chapter after the firmer-row measure was the field measure, which held ten
 rows before this one and holds nine after it, read with the five questions that have moved rows. The third - does the
@@ -2931,3 +2931,92 @@ for all three documents. The first enum control renamed a member and broke the b
 was replaced. 3,375 tests across 24 projects on net10.0, no failures and one skipped as root; Gem
 and Catalog on net8.0, net9.0 and net10.0; the package smoke test on all three; both samples in
 both modes.
+
+## 88. Stream 20's lock rows, because a lock state is a flag
+
+feat(recipes) - its hash is added by the next chapter
+
+The handover's next chapter: ask the field measure's other nine rows the question that moved S2F19
+one chapter ago - does the reference write the vocabulary down somewhere else? It moved one of the
+nine, and two firmer-row citations fell with it.
+
+S20F25 asks whether a recipe is locked and by whom, the one row in the whole reference that does.
+It was refused on RCPLOCK, a lock state nobody defines: "a lock status whose lock state is undefined
+cannot tell locked from unlocked". That is the sentence RCPEXIST and AUTOSEL were refused on before
+the reference's fifteen BOOLEANs were counted and every one turned out to be a yes-or-no flag,
+three of them the RCP family's own and named by no row. A lock state is a flag. The reply's other
+two columns were cases already served: OWNERID is RCPOWNER's position - the host's own label, read
+back only by a host, so kept as the item that arrived - and LOCKID stands in RCPLOCKID's slot of
+the same reply shape. So S20F25 is served.
+
+And then S20F3 and S20F21 stop being duplicates. Both had been filed under "a firmer row does the
+job" against S15F3 and S15F23, because what each adds - a lock column in every directory entry, an
+owner on the lock - was read back only at S20F26, a row the table refused. With S20F25 served both
+additions are columns a host can read, so the stream 15 rows do less, which is the measure's own
+rule since chapter 81 read it against an item. Neither tie-break had a firmer side either: all four
+rows are illustrations.
+
+The other eight answered the question the other way, each for a reason now written beside its row
+in the partition. RCPSTATE's rival RCPSTAT is a U1 with no table: a format and no vocabulary, for a
+state the HOST has to act on - where RIC's untabled codes are the machine's own, declared by the
+machine that performs them. No unused definition names a cell. XFRSTAT's nearest unused family, the
+six *RSPSTAT items, gives verdicts rather than transfer states. And RCPATTRID gives RCPATTRNAME a
+format that was never in doubt - which leaves S15F43 with a fourth question for the next chapter:
+"nothing declares what a recipe's attributes are" would refuse S15F4, which is served and lists
+them.
+
+S20F26 hands the token back, and that is a decision rather than a leak. The in-memory store's
+remarks had said handing a token to whoever asks would make it worthless; what a token is worth is
+naming ONE lock - an unlock with a stale token from an earlier lock is refused - and an HSMS-SS
+link has one host. It is the recovery path stream 15 never had: a host that lost its token asks,
+and releases. A store may keep it back - a null Token goes out as a zero-length LOCKID - and both
+shipped stores disclose it.
+
+Recipes: RecipeHost.LockAsync with an owner (S20F21), RequestLockStatusAsync (S20F25) and
+RequestDirectoryWithLocksAsync (S20F3); RecipeLockStatus, a sealed type of three columns;
+RecipeDirectoryEntry.IsLocked, null where a store does not say and then sent zero-length;
+IRecipeStore gains the owned LockAsync (defaulted: refuses) and GetLockStatusAsync (defaulted: null,
+a zero-length body), and S20F3 is ListRecipesAsync with IsLocked read. HandledMessages is
+twenty-six. Both stores keep a lock and its owner as one value, because the status is read without a
+gate. RecipeFileStore keeps owners in a new LockOwnersFile, each entry naming its lock's token and
+adopted only beside a lock holding that token; owners are written before the lock and after the
+unlock; a lock whose write fails is rolled back in memory, anonymous ones included now. And one more
+rule, found while writing the controls and given its own test: a token's counter starts again with
+the process, so a later process can mint the very token a left-behind owner names - while such an
+entry may be in the file, the next lock of either kind rewrites it first. ForgetLocksAsync forgets
+the owners too. Stale remarks fixed on the way: four places still said no store holds a version,
+which stopped being true at chapter 86.
+
+The partition: 231 declared, 43 refused. The field the row turns on holds eight, a firmer row does
+the job seventeen - four citing a documented row, thirteen an illustrated one. Stream 20 is five
+served and twelve refused; ten streams still hold refusals and five refused rows are still
+gap-free. Every sentence stating a moved figure failed in SecsCatalogDocumentedFiguresTests and was
+corrected, across CLAUDE.md, the root README, the Catalog README and the Recipes README.
+
+Docs: a twelfth re-read paragraph and a token-disclosure paragraph in CLAUDE.md, with the layering
+diagram's Recipes note; Coverage, a reading and a roadmap row in the root README; the table, the
+twin bullets and a chapter paragraph in the Catalog README; a lock-rows section in the Recipes
+README, with its store counts, reply counts and restart table updated; every new member in the API
+reference, which also lost a duplicated SetAttributeAsync row and six stale claims; the hosting
+docs and the package description. The host sample takes a lock in an owner's name, reads the status
+and the lock column, and releases the lock with the token S20F26 handed back. The smoke consumer
+checks the three routes and drives the owned lock, the status and the disclosed token through the
+packed store - and it caught the one count this chapter missed, the equipment's twenty-three.
+
+RecipeLockStatusTests, twenty-seven tests: the status as a BOOLEAN with the owner and token beside
+it; an unlocked recipe, a missing one and a legacy store; the token the status hands back releasing
+a lock whose token was lost; an owned lock's reply under stream 20's spelling, refused for an
+unreadable body and never carrying a token on refusal; owner lifetimes in three places, each with a
+pooled B[4096] decoded by the codec; the directory's lock column, read only as a BOOLEAN and with
+the attributes after it; file-store durability of a lock and its owner, an owner left by another
+lock never attached, the same token minted again by a later process, a directory an earlier
+version wrote, and ForgetLocksAsync emptying the owners file.
+
+Seventeen controls, every one caught: the owner not copied at the owned lock, at the status reply or
+at the host; the owner or the token sent for an unlocked recipe; a lock state read in any format;
+the lock column blanked; the attributes read at the stream 15 index; either store's listing never
+locked; the status dropping the owner; owners adopted by recipe alone; stale owners not cleared;
+ForgetLocksAsync keeping owners; a refused lock carrying a token; the S20F25 route removed; and
+S20F25 put back in the partition. 3,402 tests across 24 projects on net10.0, no failures and one
+skipped as root; Recipes and Catalog on net8.0, net9.0 and net10.0; the package smoke test on all
+three; both samples in both modes.

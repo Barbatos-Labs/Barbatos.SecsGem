@@ -9,7 +9,7 @@ using System.Text;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// Every stream 15 body this package sends or reads, in one place.
+/// Every stream 15 and stream 20 body this package sends or reads, in one place.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -474,12 +474,135 @@ internal static class RecipeCodec
     /// This package already writes and reads that pair, including the case the catalogue's item
     /// list cannot show: a refusal that carries no payload at all.
     /// </remarks>
-    internal static SecsItem LockReplyBody(RecipeAcknowledgement acknowledgement, RecipeLockToken? token)
+    /// <param name="acknowledgement">The code.</param>
+    /// <param name="token">The token, written only by the caller's choice - the equipment passes one with an acceptance alone.</param>
+    /// <param name="tokenName">
+    /// <c>RCPLOCKID</c> for S15F24 and <c>LOCKID</c> for S20F22, which is the same slot under
+    /// stream 20's spelling: a code and then the token, in both rows.
+    /// </param>
+    internal static SecsItem LockReplyBody(
+        RecipeAcknowledgement acknowledgement,
+        RecipeLockToken? token,
+        string tokenName = "RCPLOCKID")
         => SecsItem.L(
             CodeItem(acknowledgement),
-            (token?.Decode() ?? SecsItem.L()).Named("RCPLOCKID"));
+            (token?.Decode() ?? SecsItem.L()).Named(tokenName));
 
-    /// <summary>Reads S15F24.</summary>
+    /// <summary>S20F21 - <c>L,3 { RCPSPEC, RCPID, OWNERID }</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// S15F23 with the owner after the identifier, which is the whole of what the row adds - and
+    /// the reason it is served: a host reads the owner back at S20F26, so S15F23 does less. The
+    /// owner goes on the wire as the item it was given, for <see cref="OwnerSetBody"/>'s reason:
+    /// <c>OWNERID</c> is undefined, a host writes it and only a host reads it, so nothing chooses.
+    /// </para>
+    /// <para>
+    /// <strong>The reply is S15F24's</strong> under stream 20's spelling -
+    /// <see cref="LockReplyBody"/> with <c>LOCKID</c> - and the token releases the lock at S15F25,
+    /// because S20F23 is S15F25 item for item and stays out as a duplicate.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem OwnedLockBody(string recipeNamespace, string recipeId, SecsItem owner)
+        => SecsItem.L(
+            SecsItem.A(recipeNamespace).Named("RCPSPEC"),
+            SecsItem.A(recipeId).Named("RCPID"),
+            owner.Named("OWNERID"));
+
+    /// <summary>Reads S20F21.</summary>
+    /// <returns>Whether all three items were there.</returns>
+    /// <remarks>
+    /// The owner is copied out of the arriving item for <see cref="TryReadOwnerSet"/>'s reason: the
+    /// store keeps it until the lock is released, and a payload of
+    /// <see cref="SecsCodecOptions.PooledPayloadThreshold"/> bytes or more borrows a buffer the
+    /// codec hands back when the message is disposed.
+    /// </remarks>
+    internal static bool TryReadOwnedLock(
+        SecsItem? body,
+        out string recipeNamespace,
+        out string recipeId,
+        out SecsItem owner)
+        => TryReadOwnerSet(body, out recipeNamespace, out recipeId, out owner);
+
+    /// <summary>S20F26 - <c>L,3 { RCPLOCK, OWNERID, LOCKID }</c>, or <c>L,0</c> for no such recipe.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong><c>RCPLOCK</c> goes out as a <c>BOOLEAN</c></strong>, off the same family that
+    /// gave <c>RCPEXIST</c> and <c>AUTOSEL</c> theirs: the reference defines fifteen items as
+    /// <c>BOOLEAN</c>, every one a yes-or-no flag, and three of them - <c>RCPOWCODE</c>,
+    /// <c>RCPRENAME</c>, <c>RCPUPDT</c> - are this family's own and named by no row. The refusal
+    /// this row had was the sentence those two were refused on before that count was made.
+    /// </para>
+    /// <para>
+    /// The owner and the token go out only for a lock, as S15F24's token goes out only with an
+    /// acceptance: a recipe that is not locked has neither, whatever a store hands back. Each is
+    /// copied in - the owner decoded out of its own bytes, the token out of its encoding - because
+    /// an item handed to a message is disposed with it. Flat, three items, like S15F36's two: the
+    /// request names one recipe, so there is nothing that repeats.
+    /// </para>
+    /// </remarks>
+    internal static SecsItem LockStatusBody(RecipeLockStatus? status)
+    {
+        if (status is null)
+        {
+            return SecsItem.L();
+        }
+
+        return SecsItem.L(
+            SecsItem.Boolean(status.IsLocked).Named("RCPLOCK"),
+            (status.IsLocked && status.Owner is { } owner
+                ? SecsItem.Decode(owner.ToByteArray())
+                : SecsItem.L()).Named("OWNERID"),
+            ((status.IsLocked ? status.Token?.Decode() : null) ?? SecsItem.L()).Named("LOCKID"));
+    }
+
+    /// <summary>Reads S20F26.</summary>
+    /// <returns>
+    /// The status, or <see langword="null"/> for a zero-length body and for one whose first item
+    /// is not a <c>BOOLEAN</c> - the row has no acknowledgement to say anything else with.
+    /// </returns>
+    /// <remarks>
+    /// The flag must be a <c>BOOLEAN</c> to be read, as <c>AUTOSEL</c> must at S15F41: a lock
+    /// state is the thing this row is for, and reading some other format as one would be choosing
+    /// a meaning for it. The owner is decoded afresh and is the caller's to dispose; an empty list
+    /// in either of the other two slots is this library's own way of writing "none" and reads as
+    /// <see langword="null"/>.
+    /// </remarks>
+    internal static RecipeLockStatus? ReadLockStatus(SecsItem? body)
+    {
+        if (body is not { IsList: true, Count: > 0 })
+        {
+            return null;
+        }
+
+        var flag = body.Items[0];
+
+        if (flag.IsList || flag.Format != SecsFormat.Boolean || flag.Count == 0)
+        {
+            return null;
+        }
+
+        SecsItem? owner = null;
+        RecipeLockToken? token = null;
+
+        if (body.Count > 1 && body.Items[1] is var carried && (!carried.IsList || carried.Count > 0))
+        {
+            owner = SecsItem.Decode(carried.ToByteArray());
+        }
+
+        if (body.Count > 2 && body.Items[2] is var minted && (!minted.IsList || minted.Count > 0))
+        {
+            token = RecipeLockToken.From(minted);
+        }
+
+        return new RecipeLockStatus
+        {
+            IsLocked = flag.GetSpan<bool>()[0],
+            Owner = owner,
+            Token = token,
+        };
+    }
+
+    /// <summary>Reads S15F24 and S20F22.</summary>
     internal static bool TryReadLockReply(SecsItem? body, out byte? code, out RecipeLockToken? token)
     {
         code = null;
@@ -893,7 +1016,8 @@ internal static class RecipeCodec
     // --------------------------------------------------------------------- the directory
 
     /// <summary>
-    /// S15F4 - <c>L,n { L,4 { RCPID, RCPVER, LENGTH, L,m { L,2 { RCPATTRNAME, RCPATTRVAL } } } }</c>.
+    /// S15F4 - <c>L,n { L,4 { RCPID, RCPVER, LENGTH, L,m { L,2 { RCPATTRNAME, RCPATTRVAL } } } }</c>,
+    /// and S20F4, the same with <c>RCPLOCK</c> after <c>LENGTH</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -910,7 +1034,14 @@ internal static class RecipeCodec
     /// S6F20 and S6F28 do. S15F1 is where a host learns which namespaces exist.
     /// </para>
     /// </remarks>
-    internal static SecsItem DirectoryReplyBody(IReadOnlyList<RecipeDirectoryEntry>? entries)
+    /// <param name="entries">The rows, or <see langword="null"/> for none.</param>
+    /// <param name="withLock">
+    /// Whether this is S20F4, which is S15F4 with <c>RCPLOCK</c> after <c>LENGTH</c> - and nothing
+    /// else, so one writer serves both rows and they cannot drift apart. The flag is a
+    /// <c>BOOLEAN</c>, read off the RCP family as S20F26's is; an entry whose store did not say
+    /// carries a zero-length item there, the way a recipe with no version does one slot earlier.
+    /// </param>
+    internal static SecsItem DirectoryReplyBody(IReadOnlyList<RecipeDirectoryEntry>? entries, bool withLock = false)
     {
         if (entries is null || entries.Count == 0)
         {
@@ -928,17 +1059,24 @@ internal static class RecipeCodec
                 attributes.Add(AttributeBody(attribute.Name, attribute.Value));
             }
 
-            rows.Add(SecsItem.L(
-                SecsItem.A(entry.Id).Named("RCPID"),
-                (entry.Version?.Decode() ?? SecsItem.L()).Named("RCPVER"),
-                SecsItem.U4(entry.Length).Named("LENGTH"),
-                SecsItem.L(attributes)));
+            rows.Add(withLock
+                ? SecsItem.L(
+                    SecsItem.A(entry.Id).Named("RCPID"),
+                    (entry.Version?.Decode() ?? SecsItem.L()).Named("RCPVER"),
+                    SecsItem.U4(entry.Length).Named("LENGTH"),
+                    (entry.IsLocked is { } locked ? SecsItem.Boolean(locked) : SecsItem.L()).Named("RCPLOCK"),
+                    SecsItem.L(attributes))
+                : SecsItem.L(
+                    SecsItem.A(entry.Id).Named("RCPID"),
+                    (entry.Version?.Decode() ?? SecsItem.L()).Named("RCPVER"),
+                    SecsItem.U4(entry.Length).Named("LENGTH"),
+                    SecsItem.L(attributes)));
         }
 
         return SecsItem.L(rows);
     }
 
-    /// <summary>Reads S15F4.</summary>
+    /// <summary>Reads S15F4 and S20F4.</summary>
     /// <returns>The entries, which is empty for a zero-length body.</returns>
     /// <remarks>
     /// <para>
@@ -957,7 +1095,9 @@ internal static class RecipeCodec
     /// as its encoded bytes.
     /// </para>
     /// </remarks>
-    internal static List<RecipeDirectoryEntry> ReadDirectoryReply(SecsItem? body)
+    /// <param name="body">The reply's body.</param>
+    /// <param name="withLock">Whether this is S20F4, whose fourth item is <c>RCPLOCK</c> and whose attributes are fifth.</param>
+    internal static List<RecipeDirectoryEntry> ReadDirectoryReply(SecsItem? body, bool withLock = false)
     {
         List<RecipeDirectoryEntry> entries = [];
 
@@ -989,11 +1129,21 @@ internal static class RecipeCodec
 
             var length = row.Count > 2 ? UInt32(row.Items[2]) : 0u;
 
+            // Only a BOOLEAN with a value in it says anything: a zero-length item is a store that
+            // did not say, and another format would be a meaning this end chose for it.
+            bool? locked = withLock
+                && row.Count > 3
+                && row.Items[3] is { IsList: false, Format: SecsFormat.Boolean, Count: > 0 } flag
+                    ? flag.GetSpan<bool>()[0]
+                    : null;
+
+            var attributesAt = withLock ? 4 : 3;
+
             List<RecipeAttribute> attributes = [];
 
-            if (row.Count > 3 && row.Items[3].IsList)
+            if (row.Count > attributesAt && row.Items[attributesAt].IsList)
             {
-                foreach (var pair in row.Items[3].Items)
+                foreach (var pair in row.Items[attributesAt].Items)
                 {
                     if (pair is not { IsList: true, Count: >= 2 })
                     {
@@ -1018,6 +1168,7 @@ internal static class RecipeCodec
                 Id = id,
                 Version = version,
                 Length = length,
+                IsLocked = locked,
                 Attributes = attributes,
             });
         }

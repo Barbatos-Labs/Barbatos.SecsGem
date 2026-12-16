@@ -10,15 +10,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The host's end of stream 15, and of stream 20's versioned download: it asks, and nothing ever
-/// arrives unasked.
+/// The host's end of stream 15, and of five rows of stream 20: it asks, and nothing ever arrives
+/// unasked.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="HandledMessages"/> is <strong>empty</strong> and <c>AddRecipeHost</c> declares no
-/// route, because every one of stream 15's twenty-seven primaries is this end's, and so are both
-/// of the stream 20 rows this package sends - S20F9 and S20F11, the download that carries a
-/// version. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
+/// route, because every one of stream 15's twenty-seven primaries is this end's, and so are all
+/// five of the stream 20 rows this package sends - the directory with a lock column, the download
+/// that carries a version, the lock that names an owner, and the lock status. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
 /// serving them are the only ones in this repository whose host half answers nothing at all.
 /// </para>
 /// <para>
@@ -487,9 +487,10 @@ public sealed class RecipeHost
     /// <remarks>
     /// <para>
     /// <strong>Keep the token.</strong> S15F25 is the only way to release the lock and it has to
-    /// carry the token back, and stream 15 has no message that asks what locks a machine is
-    /// holding - so a host that loses one has locked a recipe until somebody walks over to the
-    /// machine.
+    /// carry the token back. Stream 15 has no message that asks what locks a machine is holding;
+    /// stream 20 has one, <see cref="RequestLockStatusAsync"/>, and its reply carries the token - so
+    /// a host that lost one can ask a machine that serves S20F25. One that does not answers S9F5,
+    /// and the recipe stays locked until somebody walks over to it.
     /// </para>
     /// <para>
     /// <strong>What a lock prevents is the machine's business.</strong> E5 defines the transaction
@@ -542,7 +543,7 @@ public sealed class RecipeHost
     /// <summary>Releases a lock - S15F25, answered by S15F26.</summary>
     /// <param name="recipeNamespace">Which namespace.</param>
     /// <param name="recipeId">Which recipe.</param>
-    /// <param name="token">The token <see cref="LockAsync"/> handed back.</param>
+    /// <param name="token">The token either <c>LockAsync</c> handed back - S15F24's or S20F22's, which are one kind of token.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Whether it was released.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
@@ -569,6 +570,125 @@ public sealed class RecipeHost
             RecipeCodec.UnlockBody(recipeNamespace, recipeId, token),
             "S15F26",
             cancellationToken);
+    }
+
+    /// <summary>Locks a recipe and says who is taking the lock - S20F21, answered by S20F22.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="owner">Who - <c>OWNERID</c>, sent as the item it is given as.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// Whether it was locked, and the token to release it with - <see langword="null"/> when the
+    /// machine refused, as <see cref="LockAsync(string, string, CancellationToken)"/>'s is.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>S15F23 with a name on it</strong>, and the name is what makes it a different row:
+    /// <see cref="RequestLockStatusAsync"/> reads it back, so a host - this one after a restart, or
+    /// another one - can see whose lock it is. <c>OWNERID</c> is undefined and this method picks no
+    /// reading of it: send whichever item the far end expects, and the machine stores what arrives.
+    /// </para>
+    /// <para>
+    /// <strong>Release it with <see cref="UnlockAsync"/></strong>, which is S15F25. Stream 20's own
+    /// unlock, S20F23, is S15F25 item for item and is not served here - one transaction, one row.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(
+        string recipeNamespace,
+        string recipeId,
+        SecsItem owner,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(owner);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(20, 21, replyExpected: true)
+            {
+                Name = "RecipeLockRequest",
+                Item = RecipeCodec.OwnedLockBody(recipeNamespace, recipeId, owner),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!RecipeCodec.TryReadLockReply(reply.Item, out var code, out var token) || code is null)
+        {
+            throw new SecsException("S20F22 carried no RMACK.");
+        }
+
+        var acknowledgement = Read(code.Value, "S20F22");
+
+        if (acknowledgement != RecipeAcknowledgement.Accepted)
+        {
+            return (acknowledgement, null);
+        }
+
+        if (token is null)
+        {
+            _logger.LogWarning(
+                "S20F22 accepted the lock on {Namespace}/{Id} and carried no LOCKID, so there is nothing to release it with.",
+                recipeNamespace,
+                recipeId);
+        }
+
+        return (acknowledgement, token);
+    }
+
+    /// <summary>Asks whether a recipe is locked, by whom and with what - S20F25, answered by S20F26.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The status, or <see langword="null"/> when the machine has no such recipe, keeps no locks it
+    /// will report, or could not read the request - S20F26 has no acknowledgement item, so the
+    /// three are one zero-length body. Its <see cref="RecipeLockStatus.Owner"/> is a copy and the
+    /// caller's to dispose.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> or <paramref name="recipeId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>The question stream 15 never asks</strong>, and the way back from a lost token: the
+    /// reply carries <c>LOCKID</c>, which <see cref="UnlockAsync"/> takes as it is. A host that
+    /// restarted holding a lock asks here, checks the owner is its own, and releases it.
+    /// </para>
+    /// <para>
+    /// <c>RCPLOCK</c> is read as a <c>BOOLEAN</c>, the RCP family's format for a flag - and only
+    /// as one: a first item of any other format is not a lock state this library will choose a
+    /// meaning for, so it reads as <see langword="null"/> and is logged.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<RecipeLockStatus?> RequestLockStatusAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(20, 25, replyExpected: true)
+            {
+                Name = "RecipeLockStatusRequest",
+                Item = RecipeCodec.RecipeNameBody(recipeNamespace, recipeId),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var status = RecipeCodec.ReadLockStatus(reply.Item);
+
+        if (status is null && reply.Item is { IsList: true, Count: > 0 })
+        {
+            // Logged rather than thrown, for the reason S15F4's short rows are: the row has no
+            // acknowledgement item to carry a complaint back. A zero-length body is an answer and
+            // is not logged; this is a body that said something this end will not read.
+            _logger.LogWarning(
+                "S20F26 for {Namespace}/{Id} did not start with a BOOLEAN RCPLOCK, so its lock state is unread.",
+                recipeNamespace,
+                recipeId);
+        }
+
+        return status;
     }
 
     /// <summary>Selects a recipe for the next run - S15F31, answered by S15F32.</summary>
@@ -691,6 +811,54 @@ public sealed class RecipeHost
             // the same thing the same way.
             _logger.LogWarning(
                 "S15F4 carried {Count} entries and {Read} of them named a recipe.",
+                body.Count,
+                entries.Count);
+        }
+
+        return entries;
+    }
+
+    /// <summary>Asks which recipes a namespace holds and whether each is locked - S20F3, answered by S20F4.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// One entry per recipe, with <see cref="RecipeDirectoryEntry.IsLocked"/> filled in where the
+    /// machine said. Empty under the same three conditions as <see cref="RequestDirectoryAsync"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <see cref="RequestDirectoryAsync"/> with <c>RCPLOCK</c> after the length, and nothing else -
+    /// the same request, the same nesting, the same copies. Use this one where the machine serves
+    /// stream 20: a whole namespace's locks in one transaction, where
+    /// <see cref="RequestLockStatusAsync"/> asks one recipe and says whose lock it is.
+    /// </para>
+    /// <para>
+    /// <see cref="RecipeDirectoryEntry.IsLocked"/> is <see langword="null"/> for a row whose flag
+    /// was zero-length or not a <c>BOOLEAN</c> - a machine that did not say, which is not the
+    /// same as <see langword="false"/>.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<IReadOnlyList<RecipeDirectoryEntry>> RequestDirectoryWithLocksAsync(
+        string recipeNamespace,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+
+        using var reply = await ExchangeAsync(
+            new SecsMessage(20, 3, replyExpected: true)
+            {
+                Name = "RecipeDirectoryRequest",
+                Item = RecipeCodec.NamespaceBody(recipeNamespace),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        var entries = RecipeCodec.ReadDirectoryReply(reply.Item, withLock: true);
+
+        if (reply.Item is { IsList: true } body && body.Count != entries.Count)
+        {
+            _logger.LogWarning(
+                "S20F4 carried {Count} entries and {Read} of them named a recipe.",
                 body.Count,
                 entries.Count);
         }

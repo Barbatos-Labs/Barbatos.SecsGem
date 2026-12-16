@@ -1,9 +1,10 @@
 # Barbatos.SecsGem.Recipes
 
-Recipe management - SECS-II stream 15, and stream 20's versioned download - for **.NET 8, 9 and
-10**: the namespace list, create and delete, the recipe directory, the download in its two
-transactions with or without a version, the upload, the delete, the rename, the copy, the lock and
-unlock, the attribute get and set, the select, the current recipe and the operation abort.
+Recipe management - SECS-II stream 15, and five rows of stream 20 - for **.NET 8, 9 and 10**: the
+namespace list, create and delete, the recipe directory with or without a lock column, the download
+in its two transactions with or without a version, the upload, the delete, the rename, the copy, the
+lock with or without an owner, the unlock, the question of who holds a lock, the attribute get and
+set, the select, the current recipe and the operation abort.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -31,7 +32,7 @@ different transactions:
 | F11 | Recipe **Verify** Request | Recipe **Delete** Request |
 | F13 | Recipe **Delete** Request | Recipe Parameter Request |
 
-**This package implements stream 15, and two rows of stream 20.** It declares no stream 19 route at
+**This package implements stream 15, and five rows of stream 20.** It declares no stream 19 route at
 either end, and a test asserts that rather than leaving it to the eye. If a tool's manual says
 "recipe management", check the stream number before wiring anything up: the hazard is picking the
 wrong standard from a document, not an ambiguity in flight - S15F11 and S19F11 are different
@@ -82,8 +83,8 @@ data has to walk past them rather than quietly make the page wrong.
 
 The table above has said "stream 20: 2" since this page was written, and nobody had asked **which
 two**. A later chapter did; a later one again found a **third** that is readable without being
-gap-free - and none of the three is served, which is worth knowing before reading on, because two
-rows of stream 20 *are* served here and neither of them is among them:
+gap-free - and none of the three is served, which is worth knowing before reading on, because five
+rows of stream 20 *are* served here and not one of them is among them:
 
 | stream 20 | items | the stream 15 row it is | already served |
 | --- | --- | --- | --- |
@@ -118,15 +119,15 @@ That used to be argued from the **routing table** as well: declaring three rows 
 make the connection answer S9F5 for the other fourteen functions where silence answers S9F3. A later
 chapter retired that reading, because it is true of stream 15 too - this package serves twenty-one
 of twenty-seven pairs, so a host asking for the other six gets S9F5 from a machine running this
-very code, and nobody calls that a claim. What is left is per row, and it is enough: **ten** of
-stream 20's seventeen are rows this repository already answers - eight under stream 15's numbers
-and the two event rows under GEM's - three more carry a name that decides them, S20F13 and S20F15
-are additions a host cannot see, and the last two are served, below.
-`RecipeHostingTests.Nothing_in_this_package_claims_stream_19_and_two_rows_of_stream_20_are_all_it_claims_there`
+very code, and nobody calls that a claim. What is left is per row, and it is enough: **eight** of
+stream 20's seventeen are rows this repository already answers - six under stream 15's numbers and
+the two event rows under GEM's - two more carry a name that decides them, S20F13 and S20F15 are
+additions a host cannot see, and the last five are served, below.
+`RecipeHostingTests.Nothing_in_this_package_claims_stream_19_and_five_rows_of_stream_20_are_all_it_claims_there`
 is the decision as a routing fact, `SecsCatalogRecipeRegionTests` holds the measurement, and
 `SecsCatalogRefusalPartitionTests` files each row under the measure that decides it.
 
-### The two rows of stream 20 that are here
+### The versioned download, S20F9 and S20F11
 
 **S20F9 and S20F11 are stream 15's download with a version beside it**, and they were refused for
 the opposite of what they are. The refusal said S15F5 and S15F7 already do the job, and that where
@@ -180,6 +181,65 @@ Four rules come with it, all tested - the first three the store's and the last t
 the first nine has: a store written before them still compiles, and answers `Rejected` - the one
 refusal code `RMACK` has - which is true of a store that keeps no versions. Both stores here
 implement them, and `RecipeFileStore` writes the version down only once the send is accepted.
+
+### The lock rows, S20F3, S20F21 and S20F25
+
+**S20F25 is the row stream 15 never had: it asks whether a recipe is locked, and by whom.** It was
+refused for the field it turns on, `RCPLOCK`, a lock state nobody defines - and "cannot tell locked
+from unlocked" is the sentence the existence question and the auto-select flag were refused on,
+before the reference's fifteen `BOOLEAN`s were counted and turned out to be fifteen yes-or-no flags.
+A lock state is a flag, so it reads off the same family [they did](#the-six-pairs-that-are-not-here-row-by-row).
+The reply's other two columns are cases this package already serves:
+
+- **`OWNERID` is the host's own label**, written at S20F21 and read back only here, by a host. That
+  is `RCPOWNER`'s position exactly, so the store keeps the item that arrived and nothing here
+  chooses a format for it.
+- **`LOCKID` is `RCPLOCKID` under another spelling**, in the same slot of the same reply shape, so it
+  is a `RecipeLockToken` and an S15F25 releases what an S20F21 took.
+
+And then **S20F3 and S20F21 stop being duplicates**. Both had been filed against stream 15 rows -
+S15F3, S15F23 - because what each adds, the lock column and the owner, was read back only at the
+row this package refused. With that row served both additions are columns a host can read, so the
+stream 15 rows do *less*, which is the measure's own rule.
+
+```csharp
+// The lock, in an owner's name: S20F21. The owner is any item - text here.
+var (locked, lockToken) = await host.LockAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), token);
+
+// Who holds it: S20F25. null is a recipe the machine does not have, or a store that will not say.
+if (await host.RequestLockStatusAsync("PROD", "ETCH-7", token) is { IsLocked: true } status)
+{
+    Console.WriteLine(status);                        // locked by ASCII[5]
+    var lost = status.Token;                          // a store may disclose it - see below
+}
+
+// The directory with a lock column: S20F3.
+foreach (var entry in await host.RequestDirectoryWithLocksAsync("PROD", token))
+{
+    Console.WriteLine(entry);                         // ETCH-7 (12 bytes, 0 attribute(s), locked)
+}
+```
+
+**S20F26 hands the token back, and that is the row's design rather than a leak.** It is the
+recovery path the lock never had: a host that lost the token it was given has, in stream 15, no way
+to release the lock but an operator. What a token is worth is naming *one* lock - an unlock with a
+stale token from an earlier lock is refused - and on an HSMS-SS link there is one host to tell. A
+store that would rather not answers `IsLocked` with no `Token` and the reply carries a zero-length
+`LOCKID`; both stores here disclose it.
+
+Three rules come with it, all tested:
+
+- **A lock and its owner are one value** in both stores, because the lock status is read without a
+  gate: a reader can never see a lock with somebody else's owner.
+- **An anonymous lock has no owner**, and S20F26 says so with a zero-length `OWNERID`. S15F23 and
+  S20F21 take one kind of lock and S15F25 releases either; S20F23, stream 20's unlock, is S15F25
+  item for item and stays out as the duplicate it is.
+- **S20F3's lock column is zero-length** for a recipe whose store does not say, rather than a guess:
+  `IsLocked` is `null` on a store written before this row, and the reply logs how many it left out.
+
+`IRecipeStore` gains the two as default members, like every member after the first nine: the owned
+`LockAsync` refuses, and `GetLockStatusAsync` answers `null`, which is the zero-length body. S20F3
+needs no member of its own - it is `ListRecipesAsync` again, reading `IsLocked`.
 
 ### Stream 19's refusal, restated
 
@@ -450,7 +510,7 @@ var (locked, token2) = await host.LockAsync("PROD", "ETCH-8", token);  // S15F23
 if (locked == RecipeAcknowledgement.Accepted)
 {
     // ... and S15F25 is the only way back. Keep the token: stream 15 has no message that asks
-    // what locks a machine is holding.
+    // what locks a machine is holding - stream 20's S20F25 does, below.
     await host.UnlockAsync("PROD", "ETCH-8", token2!, token);          // S15F25
 }
 ```
@@ -479,7 +539,7 @@ nothing in it.
 [`RecipeVersion`](API-REFERENCE.md#recipeversion). A `null` version is a machine that keeps none,
 which is a different fact from nothing being selected and arrives as a different body.
 
-**A host sets one with S20F11**, the versioned download [above](#the-two-rows-of-stream-20-that-are-here),
+**A host sets one with S20F11**, the versioned download [above](#the-versioned-download-s20f9-and-s20f11),
 and an application with the store's own door. S15F4 and S15F36 both carry `RCPVER` and nothing in
 stream 15 sets it: the two rows in the reference that do are S19F7 and S20F11, and until a chapter
 read the firmer-row measure one row at a time, every `RCPVER` this package sent was a zero-length
@@ -524,25 +584,28 @@ Three ways in, one declaration behind them:
 | `AddRecipeFileEquipment(directory)` | `RecipeFileStore` - a recipe survives the restart |
 | `AddRecipeEquipment<MyStore>()` / `AddRecipeEquipment(store)` | yours, by type or already built |
 
-`IRecipeStore` is twenty-three methods, one per pair: `ListNamespacesAsync`, `ListRecipesAsync`,
+`IRecipeStore` is twenty-five methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
 `CreateNamespaceAsync`, `DeleteNamespaceAsync`, `RequestDownloadAsync`, `SaveAsync`, `LoadAsync`,
 `DeleteAsync`, `SelectAsync`, `AbortAsync`, `RenameAsync`, `CopyAsync`, `LockAsync`,
 `UnlockAsync`, `CurrentAsync`, `GetAttributeAsync`, `SetAttributeAsync`, `SetOwnerAsync` and
-`GetNamespaceAttributeAsync`, `ExistsAsync` and `SetAutoSelectAsync` - and stream 20's two, an
-overload each of `RequestDownloadAsync` and `SaveAsync` that takes a `RecipeVersion`. Each is awaited inside the
+`GetNamespaceAttributeAsync`, `ExistsAsync` and `SetAutoSelectAsync` - and stream 20's four: an
+overload each of `RequestDownloadAsync` and `SaveAsync` that takes a `RecipeVersion`, an overload
+of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
+its own, being `ListRecipesAsync` with its `IsLocked` read. Each is awaited inside the
 transaction the host is waiting on, so none should be slow - writing a recipe to flash while a host
 holds its T3 open is how a download times out.
 
-**Nine of the twenty-three have no body and fourteen do**, and the line between them is when they arrived
+**Nine of the twenty-five have no body and sixteen do**, and the line between them is when they arrived
 rather than what they do. The nine shipped with this interface; everything from the rename onwards
 came later, so they are default implementations and **a store written against the nine still
-compiles**. For nine of the fourteen the default is `Rejected`, which is also the honest answer: a machine that
+compiles**. For ten of the sixteen the default is `Rejected`, which is also the honest answer: a machine that
 will not rename a recipe says so with the one refusal code S15F20 has, and E5 has no code for "I do
-not implement this". The other five answer rows that carry no acknowledgement at all, so their
+not implement this". The other six answer rows that carry no acknowledgement at all, so their
 defaults are the other shape those rows have: `CurrentAsync` says nothing is selected,
 `GetAttributeAsync` and `GetNamespaceAttributeAsync` say the attribute is unset, `ListRecipesAsync`
-says there is no such namespace - one zero-length body each - and `ExistsAsync` says the recipe is
-not there, which is the only answer a single `BOOLEAN` has.
+says there is no such namespace, `GetLockStatusAsync` says nothing about the lock - one zero-length
+body each - and `ExistsAsync` says the recipe is not there, which is the only answer a single
+`BOOLEAN` has.
 
 **Two of them have their other half in the store's API and not in the stream.** No row sets
 a namespace attribute, so `RecipeInMemoryStore.SetNamespaceAttribute` is the only door there is -
@@ -597,10 +660,11 @@ store's author would read it.
 
 ### Seven rules `RecipeInMemoryStore` makes up
 
-Fifteen of the twenty-three replies carry one `RMACK` and nothing else, and two more carry one beside
-a payload - so every refusal looks like every other on the wire. The remaining six carry no
-acknowledgement at all: S15F2 is a list of namespaces, S15F4 a directory, S15F28 a recipe's
-attribute, S15F52 a namespace's, S15F36 the current recipe and S15F38 one `BOOLEAN`. Each of these is therefore tested
+Fifteen of the twenty-six replies carry one `RMACK` and nothing else, and three more carry one beside
+a payload - so every refusal looks like every other on the wire. The remaining eight carry no
+acknowledgement at all: S15F2 is a list of namespaces, S15F4 and S20F4 directories, S15F28 a
+recipe's attribute, S15F52 a namespace's, S15F36 the current recipe, S15F38 one `BOOLEAN` and
+S20F26 a lock status. Each of these is therefore tested
 against the store, where the *reason* can be pinned:
 
 - **A download must be granted before it is sent**, and the grant is keyed on the namespace *and*
@@ -619,6 +683,8 @@ against the store, where the *reason* can be pinned:
   namespace is checked twice.
 - **A lock is released only by the token it was taken with**, compared byte for byte - there is no
   canonical form to compare, because `RCPLOCKID` has no defined format.
+- **A lock taken in an owner's name keeps the owner beside it**, as one value, and reports both and
+  the token to an S20F25.
 
 The third and fourth have no counterpart in streams 8, 13 or 21, because stream 15 is the only one
 of the four with a **two-level space**: it can create and delete the container as well as the
@@ -627,9 +693,10 @@ only stream here with a lock - and since E5 defines the transaction without sayi
 prevents, **everything the lock actually stops is this class's invention**. A rename also carries
 one rule of its own that a delete does not: **the selection follows the recipe**, where a delete
 clears it, because the machine is still set up to run the same bytes. And stream 20's download
-brings three more of the store's, given [with it](#the-two-rows-of-stream-20-that-are-here): the
+brings three more of the store's, given [with it](#the-versioned-download-s20f9-and-s20f11): the
 version is bound to the grant, the two downloads do not cross, and a body sent without a version
-clears the one held.
+clears the one held. Its lock rows bring [one](#the-lock-rows-s20f3-s20f21-and-s20f25): a lock
+taken in an owner's name reports that owner, and the token that releases it, to whoever asks.
 
 There is no snapshot pair, for the reason the other transfer packages give: a recipe is not state a
 machine claims about itself, so it survives a restart through an implementation. That
@@ -680,6 +747,7 @@ megabyte should not carry a hundred megabytes to answer S15F9.
 | namespaces | yes | what a host asked for - and an empty one is in the small file, since it has no record to be read off |
 | recipes | yes | what a host sent |
 | locks | yes | what a host took, as the **encoded item** it minted, so the token that took it still releases it |
+| lock owners | yes | what a host named - in a small file of their own, each entry naming its lock's token, so an owner comes back only beside the lock it was written for |
 | the selection | yes | what a host chose |
 | download grants | **no** | a transaction in flight: the S15F5 was answered, the S15F7 never came |
 
@@ -693,10 +761,11 @@ is durable through an implementation, like the GEM spool, and a snapshot pair he
 mechanism over two.
 
 A lock therefore **outlives the host that took it**, and that consequence is E5's and not this
-class's: stream 15 has no message that asks which recipes are locked and none that forces one open.
-`ForgetLocksAsync()` is the door the standard does not give, for the operator who has to get the
-machine working again - deliberately not reachable from the wire, and logged as something nobody
-asked for.
+class's: nothing in E5 forces a lock open. Stream 15 has no message that asks which recipes are
+locked either; stream 20's S20F25 does, and it hands the token back, so a host that lost one can ask
+and release. `ForgetLocksAsync()` is the door the standard does not give at all, for the operator
+who has to get the machine working again - deliberately not reachable from the wire, and logged as
+something nobody asked for.
 
 ### A directory somebody else has been in
 
@@ -827,7 +896,7 @@ and all three are served in `Barbatos.SecsGem.Gem`.
 | | the reason | and what it is |
 | --- | --- | --- |
 | **S15F11/F12** verify | **nobody defines the computation** | `CHECKSUM` is defined nowhere under any spelling - see the line below - and it is not a field that could be carried untouched either, because the machine has to **recompute** it over the body it holds to answer at all. Stream 7's three verify rows send the whole body instead and are served |
-| **S15F33/F34** execution status | **the field is the message** | `RCPSTATE` is the whole reply, and its only twin `RCPSTAT` is a `U1[1]` **with no code table**, so even taking the spelling as a misprint there are no states to report |
+| **S15F33/F34** execution status | **the field is the message** | `RCPSTATE` is the whole reply, and its only twin `RCPSTAT` is a `U1[1]` **with no code table**, so even taking the spelling as a misprint there are no states to report. This is the place the lock status went the other way: a lock state is a yes-or-no flag and reads as a `BOOLEAN` off fifteen of them, where an execution state has as many values as a machine has, and the end that must act on them is the host, which did not write the codes |
 | **S15F39/F40** namespace space | **nobody sets the unit** | `SPACEAVAIL` and `SPACETOTAL` are the whole reply. A format they have, off the unused `RMSPACE`, a `U4`; a **unit** nothing anywhere gives them, and the machine would be minting two numbers a host does arithmetic with - it compares the space left against the size of what it means to send. Where stream 21's `LENGTH` survived the same gap, a store reports a count it was handed |
 | **S15F43/F44** validate | **nobody declares an attribute** | Not the verdict: `VALACK` is a code with no values, and this library reads an untabled code's zero off a family four times over - `ACKC8` off eight defined `ACKCn` siblings, and stream 21's `ACKC21`, `ABTACK` and `DELACK` off the 42 tabled `*ACK` items. What refuses the row is its **second column**. S15F44 names which attributes failed, and nothing in the reference says what a recipe's attributes are: `RCPATTRNAME` is a name a host invents at S15F29 with any value it likes, and no row anywhere lists them. A machine cannot call an attribute wrong when nothing told it what right is |
 | **S15F45/F46** revision compare | **nobody declares an attribute** | S15F43's reason twice over: `CMPRESULT` reads zero off the same family, and the reply names which attributes **differ** where nothing declares what a recipe's attributes are. And the primary asks for two revisions a store never has two of - one body per recipe, and the only rows that set a version set *the* version |

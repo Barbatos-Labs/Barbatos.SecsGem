@@ -41,7 +41,7 @@ public interface IRecipeStore
     /// </remarks>
     ValueTask<IReadOnlyList<string>> ListNamespacesAsync(CancellationToken cancellationToken);
 
-    /// <summary>Lists the recipes in one namespace - S15F3, answered by S15F4.</summary>
+    /// <summary>Lists the recipes in one namespace - S15F3 and S20F3, answered by S15F4 and S20F4.</summary>
     /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>
@@ -73,6 +73,13 @@ public interface IRecipeStore
     /// The entries' attribute values are items a store already holds, so they are the store's to
     /// dispose and not the caller's - the rule <see cref="GetAttributeAsync"/> states. A host
     /// reading the reply instead gets copies: see <see cref="RecipeHost.RequestDirectoryAsync"/>.
+    /// </para>
+    /// <para>
+    /// <strong>One listing answers both streams' directories.</strong> S20F4 is S15F4 with
+    /// <c>RCPLOCK</c> after the length, so a store that fills in
+    /// <see cref="RecipeDirectoryEntry.IsLocked"/> serves both rows from this one member, and one
+    /// that leaves it <see langword="null"/> still serves S20F3 - with a zero-length item in that
+    /// slot rather than a <see langword="false"/> it cannot vouch for.
     /// </para>
     /// </remarks>
     ValueTask<IReadOnlyList<RecipeDirectoryEntry>?> ListRecipesAsync(
@@ -328,6 +335,75 @@ public interface IRecipeStore
         RecipeLockToken token,
         CancellationToken cancellationToken)
         => ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+
+    /// <summary>Locks a recipe and records who took the lock - S20F21, answered by S20F22.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="owner">Who is taking it - <c>OWNERID</c>. <strong>The store's</strong> from here on, as an owner set at S15F49 is.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was locked, and the token when it was. The default refuses.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>S15F23 with an owner beside it</strong>, and served for the owner: this was refused
+    /// against S15F23 as a duplicate on the ground that <c>OWNERID</c> is read back only by
+    /// S20F26, a row that was refused itself. S20F25 is served now, so the owner is a column a
+    /// host can read - and an addition a host can read means the stream 15 row does
+    /// <em>less</em>, which is the firmer-row measure's own rule. Both are illustrations, so there
+    /// was no firmer source to break the tie either.
+    /// </para>
+    /// <para>
+    /// <c>OWNERID</c> is undefined and is <c>RCPOWNER</c>'s case exactly: a host sends it and only
+    /// a host reads it back, so nothing has to choose a format and the item that arrived is the
+    /// item that comes back at <see cref="GetLockStatusAsync"/>. The token is
+    /// <see cref="LockAsync(string, string, CancellationToken)"/>'s, and a lock taken here is
+    /// released by S15F25 like any other - S20F23 is S15F25 item for item, and is not served.
+    /// </para>
+    /// <para>
+    /// The default refuses rather than taking an anonymous lock, because a store that dropped the
+    /// owner would then report a lock S20F26 says nobody took.
+    /// </para>
+    /// </remarks>
+    ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(
+        string recipeNamespace,
+        string recipeId,
+        SecsItem owner,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<(RecipeAcknowledgement, RecipeLockToken?)>((RecipeAcknowledgement.Rejected, null));
+
+    /// <summary>Reports whether a recipe is locked, by whom and with what - S20F25, answered by S20F26.</summary>
+    /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
+    /// <param name="recipeId">Which recipe - <c>RCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The status, or <see langword="null"/> when there is no such recipe. The default answers
+    /// <see langword="null"/>.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Served on a family, the way the existence question and the auto-select flag
+    /// were.</strong> The whole row turns on <c>RCPLOCK</c>, which is undefined - and the refusal
+    /// said a lock state nobody defines cannot tell locked from unlocked, which is the sentence
+    /// <c>RCPEXIST</c> was refused on until the reference's fifteen <c>BOOLEAN</c>s were counted.
+    /// Every one of them is a yes-or-no flag, three of them this family's own. See
+    /// <see cref="RecipeLockStatus"/> for the other two fields.
+    /// </para>
+    /// <para>
+    /// <strong>This is the row that asks which recipes are locked</strong>, which stream 15 never
+    /// had - so a host that lost a token can read it back and release its own lock. The token is
+    /// the store's to disclose: a store that keeps it back reports the rest with a null
+    /// <see cref="RecipeLockStatus.Token"/>.
+    /// </para>
+    /// <para>
+    /// <see langword="null"/> goes out as a zero-length S20F26, because the row carries no
+    /// acknowledgement item - the way five served rows in three packages say no without one. A
+    /// recipe that is there and not locked is a status, not a <see langword="null"/>.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeLockStatus?> GetLockStatusAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult<RecipeLockStatus?>(null);
 
     /// <summary>Reports which recipe of a namespace is selected - S15F35.</summary>
     /// <param name="recipeNamespace">Which namespace - <c>RCPSPEC</c>.</param>
@@ -607,7 +683,9 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     private readonly ConcurrentDictionary<string, bool> _namespaces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Namespace, string Id), ReadOnlyMemory<byte>> _recipes = new();
     private readonly ConcurrentDictionary<(string Namespace, string Id), Grant> _granted = new();
-    private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeLockToken> _locks = new();
+    // A lock and whoever took it, as ONE value: S20F26 reports both, and a status read between
+    // two dictionaries could see a lock without the owner it was taken with.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), HeldLock> _locks = new();
 
     // Keyed by the attribute's name as well as the recipe's, because S15F27 asks for one attribute
     // by name and S15F29 sets one. The value is the item that arrived: see IRecipeStore for why
@@ -723,8 +801,17 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     /// <param name="recipeId">Which recipe.</param>
     /// <returns>Whether it is.</returns>
     /// <remarks>
-    /// Says nothing about <em>which</em> lock, deliberately: handing the token to whoever asks
-    /// would make it worthless, and S15F23 has no way to ask for a lock somebody else is holding.
+    /// <para>
+    /// Says nothing about <em>which</em> lock: <see cref="GetLockStatusAsync"/> does, owner and
+    /// token too, because S20F26 carries both.
+    /// </para>
+    /// <para>
+    /// This used to say that handing the token to whoever asks would make it worthless. Stream 20
+    /// hands it to whoever asks, and the token is worth what it always was: it names <em>one</em>
+    /// lock, so an unlock carrying a token from a lock since released and taken again is refused.
+    /// What it never was is a secret from the one host an HSMS-SS link has - and a token nobody can
+    /// recover is what made a lost one permanent.
+    /// </para>
     /// </remarks>
     public bool IsLocked(string recipeNamespace, string recipeId)
         => _locks.ContainsKey((recipeNamespace, recipeId));
@@ -743,7 +830,9 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     /// <inheritdoc />
     /// <remarks>
     /// The length is the body's own byte count, which this store has because it holds the bodies.
-    /// The version is always null: nothing in stream 15 sets one, so there is none to report.
+    /// The version is the one S20F11 or <see cref="SetVersion"/> gave the recipe, and null where
+    /// neither did - nothing in stream 15 sets one. <see cref="RecipeDirectoryEntry.IsLocked"/> is
+    /// always filled in, so S20F3 has a <c>BOOLEAN</c> for every row.
     /// </remarks>
     public ValueTask<IReadOnlyList<RecipeDirectoryEntry>?> ListRecipesAsync(
         string recipeNamespace,
@@ -775,6 +864,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
                 Id = key.Id,
                 Version = _versions.TryGetValue(key, out var version) ? version : null,
                 Length = (uint)body.Length,
+                IsLocked = _locks.ContainsKey(key),
                 Attributes = AttributesOf(key.Namespace, key.Id),
             });
         }
@@ -1013,6 +1103,9 @@ public sealed class RecipeInMemoryStore : IRecipeStore
     // A download granted and not yet sent: the length S15F5 or S20F9 declared, and the version
     // S20F9 named.
     private readonly record struct Grant(uint Length, RecipeVersion? Version);
+
+    // A lock: the token that releases it, and the owner S20F21 named - null for S15F23's.
+    private sealed record HeldLock(RecipeLockToken Token, SecsItem? Owner);
 
     /// <inheritdoc />
     public ValueTask<(RecipeAcknowledgement Acknowledgement, ReadOnlyMemory<byte> Body)> LoadAsync(
@@ -1284,6 +1377,56 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         string recipeNamespace,
         string recipeId,
         CancellationToken cancellationToken)
+        => Lock(recipeNamespace, recipeId, owner: null, cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The same lock as S15F23's, under the same rules - refused for a recipe that is not there and
+    /// for one already locked, by anybody - with the owner kept beside the token until the lock is
+    /// released. The owner is the item that arrived and is handed back as it is.
+    /// </remarks>
+    public ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(
+        string recipeNamespace,
+        string recipeId,
+        SecsItem owner,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+
+        return Lock(recipeNamespace, recipeId, owner, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The owner is this store's own item, handed out as it is held - the rule
+    /// <see cref="GetAttributeAsync"/> states. S20F26 is built from a copy of it, so a reply never
+    /// takes it.
+    /// </remarks>
+    public ValueTask<RecipeLockStatus?> GetLockStatusAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_recipes.ContainsKey((recipeNamespace, recipeId)))
+        {
+            return ValueTask.FromResult<RecipeLockStatus?>(null);
+        }
+
+        return ValueTask.FromResult<RecipeLockStatus?>(
+            _locks.TryGetValue((recipeNamespace, recipeId), out var held)
+                ? new RecipeLockStatus { IsLocked = true, Owner = held.Owner, Token = held.Token }
+                : new RecipeLockStatus { IsLocked = false });
+    }
+
+    private ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> Lock(
+        string recipeNamespace,
+        string recipeId,
+        SecsItem? owner,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(recipeNamespace);
         ArgumentNullException.ThrowIfNull(recipeId);
@@ -1304,10 +1447,12 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         var minted = RecipeLockToken.FromText(
             "LOCK-" + Interlocked.Increment(ref _minted).ToString(CultureInfo.InvariantCulture));
 
-        // Already locked is refused rather than handed the token, because S15F23 says who is
-        // asking nowhere: granting it twice would let the second asker release the first's lock.
+        // Already locked is refused rather than handed the token, because an acceptance tells a
+        // host it has just taken the lock - and it has not. S20F25 is where a host learns whose
+        // lock it is; S15F23 and S20F21 answer only whether this asker got one. The owner goes in
+        // with the token in one TryAdd, so nothing ever sees one without the other.
         return ValueTask.FromResult<(RecipeAcknowledgement, RecipeLockToken?)>(
-            _locks.TryAdd((recipeNamespace, recipeId), minted)
+            _locks.TryAdd((recipeNamespace, recipeId), new HeldLock(minted, owner))
                 ? (RecipeAcknowledgement.Accepted, minted)
                 : (RecipeAcknowledgement.Rejected, null));
     }
@@ -1324,7 +1469,7 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         ArgumentNullException.ThrowIfNull(token);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!_locks.TryGetValue((recipeNamespace, recipeId), out var held) || !held.Matches(token))
+        if (!_locks.TryGetValue((recipeNamespace, recipeId), out var held) || !held.Token.Matches(token))
         {
             // One refusal for "not locked" and for "not your lock", because S15F26 has one code
             // and inventing a second answer would be inventing a vocabulary. Which it was is in
@@ -1339,13 +1484,10 @@ public sealed class RecipeInMemoryStore : IRecipeStore
 
     /// <inheritdoc />
     /// <remarks>
-    /// <strong>No version, and that is the honest answer rather than a gap.</strong> Nothing in
-    /// stream 15 <em>sets</em> a recipe's version - the download carries a namespace, an identifier
-    /// and a body, and that is all - so a store that only holds what the wire gave it has no
-    /// version to report. It answers with the identifier and a null version, which goes out as a
-    /// zero-length item. An application whose recipes do have versions implements
-    /// <see cref="IRecipeStore.CurrentAsync"/> itself, as it would for any other fact this store
-    /// cannot know.
+    /// <strong>A version only where one was given.</strong> Nothing in stream 15 <em>sets</em> a
+    /// recipe's version - the download carries a namespace, an identifier and a body, and that is
+    /// all - so the version reported is the one S20F11 sent or <see cref="SetVersion"/> set, and a
+    /// recipe that never had one goes out with a zero-length item in its place.
     /// </remarks>
     public ValueTask<(string RecipeId, RecipeVersion? Version)?> CurrentAsync(
         string recipeNamespace,

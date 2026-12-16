@@ -59,11 +59,12 @@ namespace Barbatos.SecsGem.Recipes;
 /// snapshots make about anything in progress, and <see cref="GrantedCount"/> is zero on every open.
 /// </para>
 /// <para>
-/// A lock therefore outlives the host that took it, and that consequence is E5's rather than this
-/// class's: stream 15 has no message that asks which recipes are locked and none that forces one
-/// open, so a host that crashes holding a token leaves a recipe locked.
-/// <see cref="ForgetLocksAsync"/> is the door the standard does not give, for the operator standing
-/// at the machine.
+/// A lock therefore outlives the host that took it. Stream 15 has no message that asks which
+/// recipes are locked and none that forces one open, so a host that crashed holding a token used to
+/// leave a recipe locked until somebody intervened. <strong>Stream 20 has the first of those</strong>
+/// - S20F25, served - and its reply carries the token, so a host that lost one reads it back and
+/// releases its own lock. Nothing on the wire forces a lock open still, and
+/// <see cref="ForgetLocksAsync"/> stays the door for the operator standing at the machine.
 /// </para>
 /// <para>
 /// <strong>No <c>Capture</c> and no <c>Restore</c>.</strong> This is durable through an
@@ -88,6 +89,30 @@ public sealed class RecipeFileStore : IRecipeStore
 
     /// <summary>The file the locks are kept in.</summary>
     public const string LocksFile = "locks";
+
+    /// <summary>The file the owners of locks taken at S20F21 are kept in.</summary>
+    /// <remarks>
+    /// <para>
+    /// A side file and not a fourth entry per lock, because <see cref="LocksFile"/> is read three
+    /// entries at a time and a directory an earlier version of this library wrote has no owners in
+    /// it - the parity argument <see cref="OwnersFile"/> makes for the records.
+    /// </para>
+    /// <para>
+    /// <strong>Each owner names the token of the lock it belongs to</strong>, and is adopted only
+    /// beside a lock holding that token. Two files cannot be written in one step, so one of them
+    /// can be left behind by an interruption - and an owner keyed by the recipe alone, left behind
+    /// by a lock that never committed, would attach itself to the next lock on that recipe and
+    /// report somebody S20F21 never named. A token names one lock, so an owner left behind by
+    /// another lock matches nothing and is dropped on the next open.
+    /// </para>
+    /// <para>
+    /// <strong>Within one process.</strong> The counter in a token starts again with the process, so
+    /// a later one can mint the very token a left-behind owner names. So while the file may hold an
+    /// entry no lock adopted, the next lock of either kind rewrites it before writing the lock, and
+    /// a left-behind owner is gone before its token can be minted again.
+    /// </para>
+    /// </remarks>
+    public const string LockOwnersFile = "lockowners";
 
     /// <summary>The file the selection is kept in.</summary>
     public const string SelectedFile = "selected";
@@ -130,7 +155,9 @@ public sealed class RecipeFileStore : IRecipeStore
     // find one would undo the reason this store holds no bodies in the first place.
     private readonly ConcurrentDictionary<(string Namespace, string Id), (long Sequence, uint Length)> _recipes = new();
     private readonly ConcurrentDictionary<(string Namespace, string Id), Grant> _granted = new();
-    private readonly ConcurrentDictionary<(string Namespace, string Id), RecipeLockToken> _locks = new();
+    // A lock and the owner S20F21 named, as one value: the questions that only read take no gate,
+    // and S20F26 reports both, so two dictionaries could answer with half a lock.
+    private readonly ConcurrentDictionary<(string Namespace, string Id), HeldLock> _locks = new();
 
     // Encoded, not as a SecsItem, for the reason ItemFileStore keeps stream 21's attributes that
     // way: the bytes are what was written down, and decoding fresh per request is what stops one
@@ -160,6 +187,13 @@ public sealed class RecipeFileStore : IRecipeStore
     private Selection? _selected;
     private long _next;
     private long _minted;
+
+    // Whether LockOwnersFile may hold an entry no lock adopted: one an earlier process left when
+    // its write of the lock failed, or an unlock whose second write failed. Such an entry is
+    // harmless until a lock is minted with the same token - and the counter starts again with the
+    // process, so a later process can mint it. So the next lock of either kind rewrites the file
+    // first while this is set, and nothing can ever adopt an owner it was not taken with.
+    private bool _lockOwnersStale;
 
     /// <summary>Opens a store over a directory, adopting whatever is already in it.</summary>
     /// <param name="directory">Where the records live. Created if it does not exist.</param>
@@ -248,7 +282,25 @@ public sealed class RecipeFileStore : IRecipeStore
         {
             if (entry.Length == 3 && _recipes.ContainsKey((Text(entry[0]), Text(entry[1]))))
             {
-                _locks[(Text(entry[0]), Text(entry[1]))] = RecipeLockToken.FromEncoded(entry[2]);
+                _locks[(Text(entry[0]), Text(entry[1]))] = new HeldLock(RecipeLockToken.FromEncoded(entry[2]), null);
+            }
+        }
+
+        // An owner comes back beside the lock it was taken with and no other, which is why its
+        // entry carries that lock's token: see LockOwnersFile.
+        foreach (var entry in _records.ReadEntries(LockOwnersFile).Chunk(4))
+        {
+            var key = entry.Length == 4 ? (Text(entry[0]), Text(entry[1])) : default;
+
+            if (entry.Length == 4
+                && _locks.TryGetValue(key, out var held)
+                && held.Token.Encoded.Span.SequenceEqual(entry[2]))
+            {
+                _locks[key] = held with { Owner = entry[3] };
+            }
+            else
+            {
+                _lockOwnersStale = true;
             }
         }
 
@@ -350,11 +402,11 @@ public sealed class RecipeFileStore : IRecipeStore
     /// <returns>How many were forgotten.</returns>
     /// <remarks>
     /// <strong>The door E5 does not give.</strong> A lock is released by the token it was taken with
-    /// and by nothing else, and stream 15 has no row that asks which recipes are locked - so a host
-    /// that crashed holding a token leaves a recipe locked for as long as the store lasts, which
-    /// with this store is until somebody intervenes. This is that intervention, for the operator who
-    /// has to get the machine working again, and it is deliberately not reachable from the wire:
-    /// <see cref="RecipeEquipment"/> routes no message to it.
+    /// and by nothing else. Stream 15 has no row that asks which recipes are locked; stream 20's
+    /// S20F25 does and hands the token back, so a host that lost one can now release its own lock -
+    /// but nothing on the wire releases a lock <em>without</em> its token. This is that, for the
+    /// operator who has to get the machine working again, and it is deliberately not reachable from
+    /// the wire: <see cref="RecipeEquipment"/> routes no message to it.
     /// </remarks>
     public async ValueTask<int> ForgetLocksAsync(CancellationToken cancellationToken = default)
     {
@@ -368,6 +420,7 @@ public sealed class RecipeFileStore : IRecipeStore
             {
                 _locks.Clear();
                 await WriteLocksAsync(cancellationToken).ConfigureAwait(false);
+                await WriteLockOwnersAsync(cancellationToken).ConfigureAwait(false);
 
                 _logger.LogWarning(
                     "{Count} recipe lock(s) were forgotten by hand, which no host asked for.",
@@ -439,6 +492,7 @@ public sealed class RecipeFileStore : IRecipeStore
                 Id = key.Id,
                 Version = VersionOf(key.Namespace, key.Id),
                 Length = entry.Length,
+                IsLocked = _locks.ContainsKey(key),
                 Attributes = AttributesOf(key.Namespace, key.Id),
             });
         }
@@ -981,9 +1035,71 @@ public sealed class RecipeFileStore : IRecipeStore
     }
 
     /// <inheritdoc />
-    public async ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(
+    public ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(
         string recipeNamespace,
         string recipeId,
+        CancellationToken cancellationToken)
+        => LockCoreAsync(recipeNamespace, recipeId, owner: null, cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// Durable with the lock, for the lock's reason: a host told the machine who took it. Written
+    /// to <see cref="LockOwnersFile"/> <em>before</em> the lock goes into <see cref="LocksFile"/>,
+    /// so an interruption between the two leaves an owner with no lock - dropped on the next open -
+    /// and never a lock that has lost the owner it was taken with.
+    /// </para>
+    /// <para>
+    /// A write that fails takes the lock back out of memory as well, so the store never holds a
+    /// lock the disk does not and the host, which gets no reply, asks again.
+    /// </para>
+    /// </remarks>
+    public ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockAsync(
+        string recipeNamespace,
+        string recipeId,
+        SecsItem owner,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+
+        return LockCoreAsync(recipeNamespace, recipeId, owner.ToByteArray(), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// No gate, like the other questions that only read. The owner is decoded fresh out of what
+    /// was written down and is the caller's to dispose - <see cref="GetAttributeAsync"/>'s rule,
+    /// and the one difference from the in-memory store, which hands out its own.
+    /// </remarks>
+    public ValueTask<RecipeLockStatus?> GetLockStatusAsync(
+        string recipeNamespace,
+        string recipeId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipeNamespace);
+        ArgumentNullException.ThrowIfNull(recipeId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!_recipes.ContainsKey((recipeNamespace, recipeId)))
+        {
+            return ValueTask.FromResult<RecipeLockStatus?>(null);
+        }
+
+        return ValueTask.FromResult<RecipeLockStatus?>(
+            _locks.TryGetValue((recipeNamespace, recipeId), out var held)
+                ? new RecipeLockStatus
+                {
+                    IsLocked = true,
+                    Owner = held.Owner is { } owner ? SecsItem.Decode(owner) : null,
+                    Token = held.Token,
+                }
+                : new RecipeLockStatus { IsLocked = false });
+    }
+
+    private async ValueTask<(RecipeAcknowledgement Acknowledgement, RecipeLockToken? Token)> LockCoreAsync(
+        string recipeNamespace,
+        string recipeId,
+        byte[]? owner,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(recipeNamespace);
@@ -1010,8 +1126,23 @@ public sealed class RecipeFileStore : IRecipeStore
                     + "-"
                     + Interlocked.Increment(ref _minted).ToString(CultureInfo.InvariantCulture));
 
-            _locks[(recipeNamespace, recipeId)] = token;
-            await WriteLocksAsync(cancellationToken).ConfigureAwait(false);
+            _locks[(recipeNamespace, recipeId)] = new HeldLock(token, owner);
+
+            try
+            {
+                // An anonymous lock writes the owners too while an entry nothing adopted may be in
+                // that file, because this token may be the one it names: see _lockOwnersStale.
+                if (owner is not null || _lockOwnersStale)
+                {
+                    await WriteLockOwnersAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await WriteLocksAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (RollbackLock(recipeNamespace, recipeId))
+            {
+                throw;
+            }
 
             return (RecipeAcknowledgement.Accepted, token);
         }
@@ -1044,13 +1175,22 @@ public sealed class RecipeFileStore : IRecipeStore
 
         try
         {
-            if (!_locks.TryGetValue((recipeNamespace, recipeId), out var held) || !held.Matches(token))
+            if (!_locks.TryGetValue((recipeNamespace, recipeId), out var held) || !held.Token.Matches(token))
             {
                 return RecipeAcknowledgement.Rejected;
             }
 
             _locks.TryRemove((recipeNamespace, recipeId), out _);
             await WriteLocksAsync(cancellationToken).ConfigureAwait(false);
+
+            // After the lock, so an interruption between the two leaves an owner whose token no
+            // lock holds - which the next open drops - and never a lock that lost its owner. Stale
+            // until it is written, so a failure here makes the next lock clear it first.
+            if (held.Owner is not null)
+            {
+                _lockOwnersStale = true;
+                await WriteLockOwnersAsync(cancellationToken).ConfigureAwait(false);
+            }
 
             return RecipeAcknowledgement.Accepted;
         }
@@ -1062,11 +1202,9 @@ public sealed class RecipeFileStore : IRecipeStore
 
     /// <inheritdoc />
     /// <remarks>
-    /// No version, for <see cref="RecipeInMemoryStore.CurrentAsync"/>'s reason rather than a storage
-    /// one: nothing in stream 15 <em>sets</em> a recipe's version, so a store holding only what the
-    /// wire gave it has none to report and there would be nothing to write down. An application
-    /// whose recipes do have versions implements <see cref="IRecipeStore.CurrentAsync"/> itself and
-    /// keeps them wherever it keeps the rest of what this store cannot know.
+    /// The version is the one S20F11 sent or <see cref="SetVersionAsync"/> set, read back off the
+    /// disk after a restart - see <see cref="VersionsFile"/>. Nothing in stream 15 sets one, so a
+    /// recipe that only ever came by S15F7 has none and goes out with a zero-length item.
     /// </remarks>
     public ValueTask<(string RecipeId, RecipeVersion? Version)?> CurrentAsync(
         string recipeNamespace,
@@ -1116,7 +1254,7 @@ public sealed class RecipeFileStore : IRecipeStore
     {
         List<ReadOnlyMemory<byte>> flat = [];
 
-        foreach (var ((space, id), token) in _locks.OrderBy(pair => pair.Key.Id, StringComparer.Ordinal))
+        foreach (var ((space, id), held) in _locks.OrderBy(pair => pair.Key.Id, StringComparer.Ordinal))
         {
             flat.Add(DurableRecordDirectory.Bytes(space));
             flat.Add(DurableRecordDirectory.Bytes(id));
@@ -1125,10 +1263,46 @@ public sealed class RecipeFileStore : IRecipeStore
             // RCPLOCKID is carried opaquely on the wire, so it is carried opaquely to the disk, and
             // a store that wrote the text would have chosen a format for a name the reference never
             // defines - exactly what this package refuses to do with RCPOWNER.
-            flat.Add(token.Encoded);
+            flat.Add(held.Token.Encoded);
         }
 
         return _records.WriteEntriesAsync(LocksFile, flat, cancellationToken);
+    }
+
+    private async ValueTask WriteLockOwnersAsync(CancellationToken cancellationToken)
+    {
+        List<ReadOnlyMemory<byte>> flat = [];
+
+        foreach (var ((space, id), held) in _locks.OrderBy(pair => pair.Key.Id, StringComparer.Ordinal))
+        {
+            if (held.Owner is not { } owner)
+            {
+                continue;
+            }
+
+            flat.Add(DurableRecordDirectory.Bytes(space));
+            flat.Add(DurableRecordDirectory.Bytes(id));
+            flat.Add(held.Token.Encoded);
+            flat.Add(owner);
+        }
+
+        await _records.WriteEntriesAsync(LockOwnersFile, flat, cancellationToken).ConfigureAwait(false);
+
+        // The file now holds exactly the locks' owners, so nothing in it can attach elsewhere.
+        _lockOwnersStale = false;
+    }
+
+    // Takes a lock back out when writing it down failed, as RollbackOwner does for an owner.
+    // Returns false so the exception filter rethrows.
+    private bool RollbackLock(string recipeNamespace, string recipeId)
+    {
+        // Its owner may already be on the disk, written before the lock that failed.
+        if (_locks.TryRemove((recipeNamespace, recipeId), out var held) && held.Owner is not null)
+        {
+            _lockOwnersStale = true;
+        }
+
+        return false;
     }
 
     private ValueTask WriteOwnersAsync(CancellationToken cancellationToken)
@@ -1786,4 +1960,8 @@ public sealed class RecipeFileStore : IRecipeStore
     /// already one reference.
     /// </remarks>
     private sealed record Selection(string Namespace, string Id);
+
+    // A lock: the token that releases it, and the owner S20F21 named as it was written down - null
+    // for S15F23's.
+    private sealed record HeldLock(RecipeLockToken Token, byte[]? Owner);
 }

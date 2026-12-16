@@ -970,8 +970,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 23,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-three");
+            RecipeEquipment.HandledMessages.Count == 26,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-six");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -996,14 +996,14 @@ internal static class Program
             RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)35)),
             "the packed equipment does not declare S15F35, the current recipe");
 
-        // Stream 20's two, the versioned download - the only stream 20 routes in the repository,
-        // and the only ones in this package outside stream 15. Dispatched on the stream before the
-        // function, because S20F11 sends where S15F11 verifies.
-        foreach (byte function in (byte[])[9, 11])
+        // Stream 20's five - the versioned download and the three lock rows - the only stream 20
+        // routes in the repository, and the only ones in this package outside stream 15.
+        // Dispatched on the stream before the function, because S20F11 sends where S15F11 verifies.
+        foreach (byte function in (byte[])[3, 9, 11, 21, 25])
         {
             Assert(
                 equipmentRouter.TryGetHandler(20, function, out _),
-                $"the router has no handler for S20F{function}, the versioned download");
+                $"the router has no handler for S20F{function}, which this package serves");
         }
 
         // And the type the version is carried in, which is public API: a recipe version is the
@@ -1114,6 +1114,41 @@ internal static class Program
         Assert(
             packedStore.IsAutomatic("PROD", "ETCH-7"),
             "the packed store did not keep the auto-select flag it was given");
+
+        // And the lock rows of stream 20, through the members IRecipeStore gained for them - again
+        // default members, so a packaging mistake that lost the overrides would answer Rejected and
+        // an empty body here with every ProjectReference build green. S20F26 hands the token back,
+        // which is the recovery path the lock never had in stream 15.
+        var (ownedLock, ownedToken) = await asInterface
+            .LockAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        Assert(
+            ownedLock == RecipeAcknowledgement.Accepted && ownedToken is not null,
+            "the packed store refused a lock in an owner's name");
+
+        var lockStatus = await asInterface
+            .GetLockStatusAsync("PROD", "ETCH-7", CancellationToken.None)
+            .ConfigureAwait(false);
+
+        Assert(
+            lockStatus is { IsLocked: true } && lockStatus.Owner?.GetString() == "mes-7"
+                && lockStatus.Token is { } disclosed && disclosed.Matches(ownedToken),
+            "the packed store did not report the lock, its owner and its token");
+
+        var lockedDirectory = await packedStore
+            .ListRecipesAsync("PROD", CancellationToken.None)
+            .ConfigureAwait(false);
+
+        Assert(
+            lockedDirectory?.Count == 1 && lockedDirectory[0].IsLocked == true,
+            "the packed directory does not say the recipe is locked");
+
+        Assert(
+            await asInterface
+                .UnlockAsync("PROD", "ETCH-7", lockStatus!.Token!, CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
+            "the packed store did not release a lock with the token S20F26 disclosed");
 
         // And the recipe verify, which is the one refusal in this stream with nothing left to
         // re-read: a recipe checksum is CHECKSUM here, CKSUM in stream 19 and CHKSUM in stream 21,

@@ -2725,6 +2725,42 @@ internal static class Program
                     $"   S15F13 -> RMACK={await recipes.Host.DeleteAsync("DEV", "ETCH-9", cancellationToken)} once it is released");
             }
 
+            // And stream 20's lock, which is the same lock with an owner beside it - and S20F25,
+            // the one row in the reference that asks whether a recipe is locked and by whom. Its
+            // RCPLOCK is a flag, and every flag the reference defines is a BOOLEAN; the owner is
+            // this host's own label, read back only by a host. The token from S20F21 is thrown away
+            // on purpose: S20F26 hands it back, which is how a host that lost one releases the lock
+            // without an operator.
+            var (ownedLock, _) = await recipes.Host.LockAsync(
+                "PROD",
+                "ETCH-9",
+                SecsItem.A("sample-host"),
+                cancellationToken);
+
+            var lockStatus = await recipes.Host.RequestLockStatusAsync("PROD", "ETCH-9", cancellationToken);
+            var lockedEntry = (await recipes.Host.RequestDirectoryWithLocksAsync("PROD", cancellationToken))
+                .FirstOrDefault(entry => entry.Id == "ETCH-9");
+
+            Console.WriteLine(
+                $"   S20F21 -> RMACK={ownedLock}, then S20F25 says {lockStatus?.ToString() ?? "nothing"}"
+                + $" and S20F3 lists PROD/ETCH-9 as {(lockedEntry?.IsLocked is true ? "locked" : "not locked")}");
+
+            ok &= ownedLock == RecipeAcknowledgement.Accepted
+                && lockStatus is { IsLocked: true, Token: not null }
+                && lockStatus.Owner?.GetString() == "sample-host"
+                && lockedEntry?.IsLocked == true;
+
+            if (lockStatus?.Token is { } recovered)
+            {
+                var releasedWithDisclosed = await recipes.Host.UnlockAsync("PROD", "ETCH-9", recovered, cancellationToken);
+
+                Console.WriteLine($"   S15F25 -> RMACK={releasedWithDisclosed} with the token S20F26 disclosed");
+                ok &= releasedWithDisclosed == RecipeAcknowledgement.Accepted;
+            }
+
+            // The owner came back as a copy decoded out of the reply, so it is this end's to dispose.
+            lockStatus?.Owner?.Dispose();
+
             Console.WriteLine(
                 $"   S15F19 -> RMACK={await recipes.Host.RenameAsync("PROD", "ETCH-9", "ETCH-7", cancellationToken)}"
                 + " putting PROD back as it was");
