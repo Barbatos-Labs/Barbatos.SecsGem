@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 90. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 91. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,14 +10,14 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3437 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3455 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 233 declared, 41 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 234 declared, 40 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
@@ -26,14 +26,14 @@ in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 | producer and reader | 9 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 17 |
-| the addition is unobservable | 2 |
+| the addition is unobservable | 1 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Ten streams hold those 41; the other ten are served whole - stream 2 joined them in chapter 87. Two
+Ten streams hold those 40; the other ten are served whole - stream 2 joined them in chapter 87. Two
 streams are refused whole, 17 and 19 - stream 20 stopped being the third when its versioned
-download was served, and six of its seventeen are served now that its lock rows and its versioned
-upload are.
+download was served, and seven of its seventeen are served now that its lock rows, its versioned
+upload and its rename that moves are.
 
 ## What is unfinished
 
@@ -130,7 +130,29 @@ because there the host names one version twice. A lock does not refuse the uploa
 S15F45's partition sentence was re-read in the same chapter, as asked: S20F13 shows no second
 revision against a one-version store, so the compare stays, now beside S20F15.
 
-### 6. What the next chapter would be
+### 6. S20F15, by question 4 a third time - done in chapter 91
+
+The reason fell as predicted: "`RMACK` has one refusal code, so a host told `Rejected` cannot learn
+whether the source survived" refused S15F19 and S15F21 as surely, both served and both answered by
+that one code. So **S20F15 is served** at both ends and in both stores, from one method that the
+rename now goes through as well, so the two cannot drift. The two open decisions went the way the
+served rows already answer them: **everything the rename carries moves** - attributes, owner,
+version, auto-select flag, selection - and a grant for the old name is forgotten; and **a
+destination namespace that does not exist is refused**, because S15F15 creates one and a move is not
+a create. A locked source and a taken destination, its own name included, are refused before
+anything moves. And the advantage is visible on a wire after all: a locked recipe **copies** - a
+copy is a read - and then refuses the delete, so stream 15's way round leaves two recipes where
+S20F15 refuses and leaves one; a test drives exactly that.
+
+**Checking the one step for what it leaves behind found a defect in the file store's rename**, which
+the chapter fixed: the attributes, owner, version and flag were moved in memory before the record
+write and stayed moved if that write threw, so the store filed under the new name what the disk
+still held under the old; and the index followed the record only after the side files, so a
+refused side-file write left the running store and a restart disagreeing about where the recipe
+was. Both have a test that makes the disk refuse in its own terms - a directory where the temporary
+file must go, which refuses an administrator too. S15F45 is now alone in its measure.
+
+### 7. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 17** - read twice, and what is left in it is four rows citing a documented row and thirteen citing a
@@ -143,20 +165,18 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The next chapter is S20F15**, by question 4 a third time, asked of the last row in the
-unobservable addition that is not S15F45. Its stated reason is that the rename-and-move's advantage
-over a copy and a delete is **atomicity**, and "`RMACK` has one refusal code, so a host told
-`Rejected` cannot learn whether the source survived". Apply that everywhere and it refuses
-**S15F19 and S15F21**, both served: each answers one `RMACK`, and a host told `Rejected` learns that
-nothing changed only because the store does the rename or the copy in one step and a refusal leaves
-everything as it was. A store that does S20F15 in one step gives the same guarantee, and
-`RecipeFileStore` already does a rename as **one atomic rewrite**, because the namespace and the
-identifier are inside the record - a move across namespaces is the same rewrite. Its fields read
-already (`NEWRCPSPEC` and `NEWRCPID` extend defined names at the front, `RCPIDNEW`'s position), and
-it is not a duplicate. What has to be decided is what moves with the recipe - S15F19 carries the
-lock, selection, version, owner and attributes, so the move should too - and whether a destination
-namespace that does not exist is refused (as the copy refuses one) or created. After it, S15F45 is
-alone in its measure and the next measure to read is the largest, "a firmer row does the job".
+**The next chapter reads the largest measure, "a firmer row does the job"**, now that question 4
+has been asked three times of the unobservable addition and S15F45 is all that is left in it - held
+there by a second revision no served row creates, lists or fetches, which question 4 cannot move
+against a one-version store. Seventeen rows: four cite a row the reference documented (S2F23 twice,
+S2F37, S6F11) and thirteen cite a served row no better documented than their own. Questions 4 and 5
+have been asked of the measure as a whole; what has not been done is **diffing each of the seventeen
+bodies against the row it cites** and reading each addition for whether a host can read it - the
+seventh chapter's rule, applied to rows the earlier re-reads left in place because their additions
+were read back only at rows then refused. S20F17 and S20F33 are item for item the delete and the
+namespace create and should stay; the rows to start with are those whose cited row was
+itself refused when the citation was written, because a reader served since then makes the
+addition observable - S20F3 and S20F21 left on exactly that in chapter 88.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -184,7 +204,7 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 7. Smaller, genuinely open
+### 8. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47) and **a per-recipe `TIME`**: stream 19's directory carries
   a timestamp per recipe that stream 15's cannot. Nothing in stream 15 creates a revision, so the
@@ -192,8 +212,8 @@ first thing a sceptical reader asks about:
 - **`ItemTransfer`'s blocked half carries byte strings only**, because `ITEMPART` is defined as a
   `B`. A sender with a list to move sends it whole. That is the dictionary's constraint, not a
   shortcut, and it is documented - but it is a real asymmetry with S21F7.
-- **No stream 19 route is declared anywhere**, deliberately, and tests assert it; stream 20 has six,
-  S20F3, S20F9, S20F11, S20F13, S20F21 and S20F25, and a test asserts those are all. Three streams are about recipe management and
+- **No stream 19 route is declared anywhere**, deliberately, and tests assert it; stream 20 has seven,
+  S20F3, S20F9, S20F11, S20F13, S20F15, S20F21 and S20F25, and a test asserts those are all. Three streams are about recipe management and
   two are called that; the package README's first section exists to stop a reader wiring up the
   wrong one, and the equipment dispatches on the stream before the function because S20F11 sends
   where S15F11 verifies and S19F11 deletes.

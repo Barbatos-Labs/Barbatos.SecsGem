@@ -1,9 +1,9 @@
 # Barbatos.SecsGem.Recipes
 
-Recipe management - SECS-II stream 15, and six rows of stream 20 - for **.NET 8, 9 and 10**: the
+Recipe management - SECS-II stream 15, and seven rows of stream 20 - for **.NET 8, 9 and 10**: the
 namespace list, create and delete, the recipe directory with or without a lock column, the download
-in its two transactions with or without a version, the upload with or without one, the delete, the rename, the copy, the
-lock with or without an owner, the unlock, the question of who holds a lock, the attribute get and
+in its two transactions with or without a version, the upload with or without one, the delete, the rename, the copy,
+the rename that moves, the lock with or without an owner, the unlock, the question of who holds a lock, the attribute get and
 set, the select, the current recipe and the operation abort.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
@@ -32,7 +32,7 @@ different transactions:
 | F11 | Recipe **Verify** Request | Recipe **Delete** Request |
 | F13 | Recipe **Delete** Request | Recipe Parameter Request |
 
-**This package implements stream 15, and six rows of stream 20.** It declares no stream 19 route at
+**This package implements stream 15, and seven rows of stream 20.** It declares no stream 19 route at
 either end, and a test asserts that rather than leaving it to the eye. If a tool's manual says
 "recipe management", check the stream number before wiring anything up: the hazard is picking the
 wrong standard from a document, not an ambiguity in flight - S15F11 and S19F11 are different
@@ -83,14 +83,14 @@ data has to walk past them rather than quietly make the page wrong.
 
 The table above has said "stream 20: 2" since this page was written, and nobody had asked **which
 two**. A later chapter did; a later one again found a **third** that is readable without being
-gap-free - and none of the three is served, which is worth knowing before reading on, because six
-rows of stream 20 *are* served here and not one of them is among them:
+gap-free. The first two are not served and the third is - and the third is the only one of the
+three among the seven rows of stream 20 served here, which is worth knowing before reading on:
 
 | stream 20 | items | the stream 15 row it is | already served |
 | --- | --- | --- | --- |
 | S20F17/F18 Recipe Delete | `RCPSPEC, RCPID` → `RMACK` | S15F13/F14 Recipe Delete | yes |
 | S20F33/F34 Directory Create | `RCPSPEC` → `RMACK` | S15F15/F16 Namespace Create | yes |
-| S20F15/F16 Rename/Move | `RCPSPEC, RCPID, NEWRCPSPEC, NEWRCPID` → `RMACK` | S15F19's rename **and** S15F21's copy | as two transactions |
+| S20F15/F16 Rename/Move | `RCPSPEC, RCPID, NEWRCPSPEC, NEWRCPID` → `RMACK` | S15F19's rename **and** S15F21's copy | [served](#the-rename-that-moves-s20f15), in one transaction |
 
 The first two are **item for item, in order, with the same names**: not two rows this package is
 missing but two it already has, under different numbers.
@@ -107,12 +107,13 @@ namespaces where S15F19 carries one, so a recipe can change its name *and* its n
 transaction. Stream 15 cannot do that in one - the rename stays inside a namespace and the copy
 leaves the original where it was - so a host does it as a copy and a delete.
 
-What the single transaction would add over those two is **atomicity**, and that is the one thing its
-reply cannot report: `RMACK` has a single refusal code, so a host told `Rejected` cannot learn
-whether the source is still there. The advantage is unobservable on the wire - the same shape of
-argument `ACKC7`'s missing mismatch code makes about a verify.
+What the single transaction adds over those two is **atomicity**, and it was refused because its
+reply cannot report it: `RMACK` has a single refusal code, so a host told `Rejected` cannot learn
+whether the source is still there. That is as true of the rename and the copy, which answer with the
+same one code and are served - so it was never the reason, and
+[S20F15 is served](#the-rename-that-moves-s20f15).
 
-So those three are one capability under a second stream number - the position
+So the first two are one capability under a second stream number - the position
 `Barbatos.SecsGem.Subsystems` describes for stream 18, **serve one or the other**.
 
 That used to be argued from the **routing table** as well: declaring three rows of stream 20 would
@@ -121,9 +122,9 @@ chapter retired that reading, because it is true of stream 15 too - this package
 of twenty-seven pairs, so a host asking for the other five gets S9F5 from a machine running this
 very code, and nobody calls that a claim. What is left is per row, and it is enough: **eight** of
 stream 20's seventeen are rows this repository already answers - six under stream 15's numbers and
-the two event rows under GEM's - two more carry a name that decides them, S20F15 is an addition a
-host cannot see, and the last six are served, below.
-`RecipeHostingTests.Nothing_in_this_package_claims_stream_19_and_six_rows_of_stream_20_are_all_it_claims_there`
+the two event rows under GEM's - two more carry a name that decides them, and the last seven are
+served, below.
+`RecipeHostingTests.Nothing_in_this_package_claims_stream_19_and_seven_rows_of_stream_20_are_all_it_claims_there`
 is the decision as a routing fact, `SecsCatalogRecipeRegionTests` holds the measurement, and
 `SecsCatalogRefusalPartitionTests` files each row under the measure that decides it.
 
@@ -219,6 +220,44 @@ recipe, so this fetches the current revision by another key; an application stor
 history may answer it for an older one, and no served row would tell the host which labels exist.
 `IRecipeStore` gains it as a default member that refuses, so a store written before it says no -
 true of a store that keeps no versions.
+
+### The rename that moves, S20F15
+
+**S20F15 renames a recipe and moves it to another namespace in one transaction**, where stream 15
+needs two - its rename cannot leave a namespace and its copy leaves the original behind, so a host
+copies and then deletes. It was refused because what one transaction adds over two is
+**atomicity**, and `RMACK` has one refusal code, so "a host told `Rejected` cannot learn whether the
+source survived". Every word of that is true, and it refused S15F19 and S15F21 as surely: S15F20
+and S15F22 are the same one code, and a host told `Rejected` there learns that nothing changed only
+because the store renames or copies in one step or not at all. So the guarantee was always the
+store's, and both stores here give it for the move too:
+
+- **Accepted means the recipe has the new name and not the old one; Rejected means nothing
+  changed.** Every refusal is decided before anything moves.
+- **What travels is what travels at a rename**: the attributes, the owner, the version, the
+  auto-select flag and the selection. A grant for the old name is forgotten.
+- **What refuses it is what refuses the rename and the copy between them**: a lock on the source, a
+  destination name that is taken - including the one the recipe already has - and a destination
+  namespace that does not exist, which S15F15 creates and a move never does.
+- **A move that stays in its namespace is the rename exactly**, and both stores answer the two from
+  one method, so they cannot come to disagree about what travels.
+
+And the advantage shows on a wire after all, which is the test that matters: a **locked** recipe
+copied with S15F21 goes through, because a copy is a read, and the S15F13 that follows is refused -
+two recipes where the host meant one. Moved with S20F15 it is refused, and stays one.
+
+```csharp
+var moved = await host.MoveAsync("PROD", "ETCH-7", "DEV", "ETCH-8", token);   // S20F15
+```
+
+The body is S15F21's item for item: `NEWRCPSPEC` and `NEWRCPID` are undefined, and each extends a
+defined name **at the front**, two positions earlier in the same body - `RCPIDNEW`'s position with
+the word on the other side, which is why the rival measure sees neither. A body of S15F19's three
+items under this number is refused, `RMACK` 1, and logged. In `RecipeFileStore` the move is the
+rename's **one atomic rewrite** with the namespace rewritten too, because both are inside the record
+- identity inside the record is what made this row cost nothing there. `IRecipeStore` gains it as a
+default member that refuses, which is the honest answer of a store that does not implement it:
+Rejected says nothing changed, and nothing did.
 
 ### The lock rows, S20F3, S20F21 and S20F25
 
@@ -540,8 +579,12 @@ await host.CopyAsync("PROD", "ETCH-8", "DEV", "ETCH-8", token);       // S15F21 
 ```
 
 **A rename stays inside its namespace and a copy may cross**, because S15F19 carries one `RCPSPEC`
-and S15F21 carries two. Moving a recipe between namespaces is a copy and then a delete; nothing in
-stream 15 does it in one transaction.
+and S15F21 carries two. Moving a recipe between namespaces in stream 15 is a copy and then a
+delete; stream 20 does it in one transaction, and Rejected there means nothing changed:
+
+```csharp
+await host.MoveAsync("DEV", "ETCH-8", "ARCHIVE", "ETCH-8-2024", token); // S20F15 - name and namespace
+```
 
 And holding one still while you work on it:
 
@@ -646,22 +689,22 @@ Three ways in, one declaration behind them:
 | `AddRecipeFileEquipment(directory)` | `RecipeFileStore` - a recipe survives the restart |
 | `AddRecipeEquipment<MyStore>()` / `AddRecipeEquipment(store)` | yours, by type or already built |
 
-`IRecipeStore` is twenty-seven methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
+`IRecipeStore` is twenty-eight methods, one per pair but one: `ListNamespacesAsync`, `ListRecipesAsync`,
 `CreateNamespaceAsync`, `DeleteNamespaceAsync`, `RequestDownloadAsync`, `SaveAsync`, `LoadAsync`,
 `DeleteAsync`, `SelectAsync`, `AbortAsync`, `RenameAsync`, `CopyAsync`, `LockAsync`,
 `UnlockAsync`, `CurrentAsync`, `GetAttributeAsync`, `SetAttributeAsync`, `SetOwnerAsync`,
 `GetNamespaceAttributeAsync`, `ExistsAsync`, `SetAutoSelectAsync` and `ValidateAsync` - and stream
-20's five: an
+20's six: an
 overload each of `RequestDownloadAsync`, `SaveAsync` and `LoadAsync` that takes a `RecipeVersion`,
-an overload of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
+`MoveAsync`, an overload of `LockAsync` that takes an owner, and `GetLockStatusAsync`. S20F3 is the one without a member of
 its own, being `ListRecipesAsync` with its `IsLocked` read. Each is awaited inside the
 transaction the host is waiting on, so none should be slow - writing a recipe to flash while a host
 holds its T3 open is how a download times out.
 
-**Nine of the twenty-seven have no body and eighteen do**, and the line between them is when they arrived
+**Nine of the twenty-eight have no body and nineteen do**, and the line between them is when they arrived
 rather than what they do. The nine shipped with this interface; everything from the rename onwards
 came later, so they are default implementations and **a store written against the nine still
-compiles**. For eleven of the eighteen the default is `Rejected`, which is also the honest answer: a machine that
+compiles**. For twelve of the nineteen the default is `Rejected`, which is also the honest answer: a machine that
 will not rename a recipe says so with the one refusal code S15F20 has, and E5 has no code for "I do
 not implement this". Six answer rows that carry no acknowledgement at all, so their
 defaults are the other shape those rows have: `CurrentAsync` says nothing is selected,
@@ -756,10 +799,10 @@ against the store, where the *reason* can be pinned:
   namespace S15F2 does not list.
 - **A namespace that still holds recipes is not deleted.** S15F17 names no recipe, so one message
   could otherwise take a whole directory with it. The host has to delete the recipes first.
-- **A name that is taken is not written over** - not by a rename, not by a copy, not by a namespace
-  create. A host that got an acceptance would believe both recipes still existed.
-- **A locked recipe is not changed:** not sent over, not deleted, not renamed, and its owner is
-  not set. The download is refused at the **grant** and again at the send, for the same reason the
+- **A name that is taken is not written over** - not by a rename, not by a move, not by a copy, not
+  by a namespace create. A host that got an acceptance would believe both recipes still existed.
+- **A locked recipe is not changed:** not sent over, not deleted, not renamed or moved, and its
+  owner is not set. The download is refused at the **grant** and again at the send, for the same reason the
   namespace is checked twice.
 - **A lock is released only by the token it was taken with**, compared byte for byte - there is no
   canonical form to compare, because `RCPLOCKID` has no defined format.
@@ -812,9 +855,17 @@ the record. Both halves of that matter:
   means **no name a host chose is ever part of a path**. `RCPID` is an `A[n]` and nothing in E5
   stops a host sending `CON`, `../escape` or two identifiers differing only in case; none of those
   can escape a directory, collide with a Windows device name or become one recipe here.
-- And because the file name says nothing about which recipe it holds, a **rename** and an
-  overwriting **save** are each a single atomic rewrite of one file. A recipe never has two
-  records, so no interruption can leave a duplicate for the next start to choose between.
+- And because the file name says nothing about which recipe it holds, a **rename**, a **move** to
+  another namespace and an overwriting **save** are each a single atomic rewrite of one file. A
+  recipe never has two records, so no interruption can leave a duplicate for the next start to
+  choose between.
+- **A rewrite the disk refuses leaves the store as it was.** A rename or a move carries the
+  recipe's attributes, owner, version and flag across in memory before the record is written,
+  because the write reads them; if the write throws they go back, so the store never files under
+  the new name what the disk still holds under the old - the host gets no reply and asks again.
+  Once the record is written the index follows it at once, before the side files, so a refused
+  side file cannot leave the running store and a restart disagreeing about where the recipe is.
+  Both were defects in the rename until S20F15 made somebody check what one step leaves behind.
 
 The index is in memory and the files are the durable copy, so listing, locking and refusing cost no
 directory scan. Unlike the spool the bodies are **not** held: a machine with a hundred recipes of a

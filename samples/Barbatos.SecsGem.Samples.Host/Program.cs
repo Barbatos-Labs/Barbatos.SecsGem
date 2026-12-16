@@ -2946,6 +2946,25 @@ internal static class Program
                 && fetched.Body.Span.SequenceEqual(update)
                 && asOther == RecipeAcknowledgement.Rejected;
 
+            // And the rename that moves, S20F15: name and namespace in one transaction, where
+            // stream 15 needs a copy and a delete. The version travels with the recipe - the
+            // upload by version finds it in PROD - and a move to a namespace the machine does not
+            // have is refused, because S15F15 creates one and a move never does. Rejected means
+            // nothing changed, which is the one guarantee RMACK's single refusal code can carry.
+            var movedOut = await recipes.Host.MoveAsync("DEV", "ETCH-8", "PROD", "ETCH-8-MOVED", cancellationToken);
+            var (atNewName, _) = await recipes.Host.UploadAsync("PROD", "ETCH-8-MOVED", nextVersion, cancellationToken);
+            var intoNowhere = await recipes.Host.MoveAsync("PROD", "ETCH-8-MOVED", "NOPE", "ETCH-8", cancellationToken);
+            var movedBack = await recipes.Host.MoveAsync("PROD", "ETCH-8-MOVED", "DEV", "ETCH-8", cancellationToken);
+
+            Console.WriteLine(
+                $"   S20F15 -> RMACK={movedOut} moving DEV/ETCH-8 to PROD/ETCH-8-MOVED (S20F13 there: {atNewName}),"
+                + $" RMACK={intoNowhere} into a namespace nobody created, and RMACK={movedBack} moving it back");
+
+            ok &= movedOut == RecipeAcknowledgement.Accepted
+                && atNewName == RecipeAcknowledgement.Accepted
+                && intoNowhere == RecipeAcknowledgement.Rejected
+                && movedBack == RecipeAcknowledgement.Accepted;
+
             // The two flags, which went in on the reference's own vocabulary: every one of the
             // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL
             // need no twin row to read a slot off.

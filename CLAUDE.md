@@ -31,12 +31,13 @@ Core  <-  Hsms  <-  Gem
                                stream 18 row is representative. SSID and SSSTATE are defined
                                nowhere; SubsystemId carries both readings of the first, and the
                                second is written as text and says so.)
-            ^----  Recipes    (E5 stream 15, and six rows of stream 20 - NOT stream 19, which is
+            ^----  Recipes    (E5 stream 15, and seven rows of stream 20 - NOT stream 19, which is
                                also called "Recipe Management", uses all twenty of the same
                                function numbers and means different transactions: S15F11 verifies
                                where S19F11 deletes, and S20F11 sends. Nothing here declares a
-                               stream 19 route and a test says so. Stream 20's six are its
-                               LOCK rows and its VERSIONED download and upload. The lock rows are S20F3,
+                               stream 19 route and a test says so. Stream 20's seven are its
+                               LOCK rows, its VERSIONED download and upload, and its RENAME THAT
+                               MOVES. The lock rows are S20F3,
                                S20F21 and S20F25: RCPLOCK is a flag and reads as a BOOLEAN off the
                                family RCPEXIST does, OWNERID is the host's own label read back only
                                by a host, LOCKID is RCPLOCKID's slot - so S20F25, the one row in
@@ -52,6 +53,11 @@ Core  <-  Hsms  <-  Gem
                                version - true of S20F10 too, and the same binding answers both:
                                the body comes back Accepted only for the version the machine holds,
                                and an empty RCPVER names a recipe holding none, as S15F4 reports it.
+                               The move is S20F15, refused because its atomicity hides behind
+                               RMACK's one refusal code - as S15F19's and S15F21's would, the same
+                               code, and both are served because the store renames or copies in one
+                               step. Both stores move in one step too, so Rejected means nothing
+                               changed, and a move within one namespace is the rename exactly.
                                S20F17 and S20F33 stay out the other way: every item defined, item
                                for item the S15F13 and S15F15 this package already serves - two
                                stream numbers, one capability, serve one or the other.
@@ -653,6 +659,28 @@ recipe the upload fetches the current revision by another key, so it shows no se
 a refusal's reason is a reply that does not echo, ask whether the store can bind the question
 instead** - a reply that says yes to a condition is an echo of it.
 
+**The fifteenth chapter asked it a third time, of the unobservable addition's other row, and it
+served S20F15.** The rename that also moves was refused because what it adds over a copy and a
+delete is atomicity, and `RMACK` has one refusal code - "a host told Rejected cannot learn whether
+the source survived". Applied everywhere, that refuses S15F19 and S15F21, both served and both
+answered by the same one code: a host told Rejected at S15F20 learns the recipe kept its old name
+only because the store renames in one step or not at all. So the guarantee was always the store's,
+and the advantage **is** visible on a wire - a locked recipe copies, because a copy is a read, and
+refuses the delete, so stream 15's way round leaves two where S20F15 refuses and leaves one. The
+file store's rename was already one atomic rewrite of a record whose namespace sits beside its
+identifier, so a move to another namespace rewrites one more field of the same record; identity
+inside the record is what made the row free. Both stores answer the rename and the move from one
+method, so the two cannot drift. **And checking that one step for what it leaves behind when the
+disk refuses it found a defect in the rename**: the attributes, owner, version and flag were moved
+in memory before the record write, and a write that threw left them filed under a name the disk
+never got; the index also followed the record only after the side files, so a refused side file
+left the running store and a restart disagreeing about where the recipe was. Both are put right
+and each has a test that makes the disk refuse in its own terms - a directory where the temporary
+file must go, which refuses an administrator too. S15F45 holds the measure alone. **So when a
+refusal says the wire cannot report something, ask what the wire reports for the rows already
+served** - one refusal code has been enough for them all along, because a store that does a thing
+in one step makes "refused" mean "nothing happened".
+
 **A lock status hands out the token, and that is a decision worth its paragraph.** The in-memory
 store's remarks had said handing a token to whoever asks would make it worthless. What a token is
 worth is naming ONE lock instance - an unlock with a stale token from an earlier lock is refused -
@@ -678,14 +706,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 233 of the reference's 274
-primaries are declared and the other **forty-one are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 234 of the reference's 274
+primaries are declared and the other **forty are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
 row turns on (6), producer and reader (9), a name with no second instance (2), a firmer row does
-the job (17), the addition is unobservable (2), the standard is contradicted (4), the addressing is
+the job (17), the addition is unobservable (1), the standard is contradicted (4), the addressing is
 missing (1). Ten streams hold them and the other
-ten are served whole. **Five of the forty-one are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+ten are served whole. **Five of the forty are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -701,8 +729,8 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Fourteen chapters have
-re-read a measure and all fourteen moved rows out of it.** The sixth was the first where the measure
+now, and why the figure above reads five where it read twenty-five. **Fifteen chapters have
+re-read a measure and all fifteen moved rows out of it.** The sixth was the first where the measure
 survived: producer and reader held sixteen, the largest count in the table, and holds nine. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
@@ -803,18 +831,19 @@ stream 20's three rival-spelled gaps only `RCPSTATE` still stands, and for the o
 twin `RCPSTAT` is a `U1[1]` with **no code table**, so the two readings differ and one is a number
 with no meanings.
 
-**What keeps those three out is therefore one argument and not a mix.** S20F15 is the only one of the
-three that is not a duplicate - a rename *and* a move, where stream 15's rename cannot leave its
-namespace and its copy leaves the original behind - so a host does it as a copy and a delete. What
-the single transaction adds is **atomicity**, and `RMACK` has one refusal code: a host told Rejected
-cannot learn whether the source survived. **The advantage is unobservable on the wire**, which is
-`ACKC7`'s missing mismatch code in another stream. And the gap count decides nothing either way:
+**What kept those three out was one argument and not a mix, and it held for two of them.** S20F15
+is the only one of the three that is not a duplicate - a rename *and* a move, where stream 15's
+rename cannot leave its namespace and its copy leaves the original behind - so a host did it as a
+copy and a delete. What the single transaction adds is **atomicity**, and it was refused because
+`RMACK` has one refusal code: a host told Rejected cannot learn whether the source survived. That
+is as true of S15F19 and S15F21, and the fifteenth chapter served S20F15 on it - see that paragraph.
+S20F17 and S20F33 stay out as duplicates. And the gap count decides nothing either way:
 eighteen of stream 20's thirty-four rows carry an undefined name against twenty-two of stream 15's
 fifty-four, so the stream this repository serves has *more* gapped rows than the one it refuses.
 **Which is how three of stream 20's rows came to be served without being among its readable three**:
 S20F9, S20F11 and S20F13 all carry the undefined `RCPVER`, and a version is readable - it is carried
 untouched at S15F36 - so a gap that a served row already reads is no reason at all. Readable and
-served were never the same list.
+served were never the same list, and S20F15 is now on both.
 
 **When every row of a stream carries the same items, the item measures go quiet and the row's name
 is the evidence.** Stream 7 is where that happens: nine of its rows carry `PPID, PPBODY` and six are
@@ -890,9 +919,10 @@ the row S1F19 duplicates, carries **no acknowledgement item at all**, so `ERRCOD
 were the difference between silence and an answer. S2F24 carries one, and in the reading this
 repository puts on a wire it carries six codes with five distinguishable refusals, not the two of a
 dictionary entry the reference says it inferred from the item's name. The addition is therefore free
-text over five named refusals. And the single row left on nothing else, S20F15, is refused because
-what it adds - atomicity for a rename that also moves - cannot be seen on a wire at all, `RMACK`
-having one refusal code. Two new boxes in the partition, both names: a firmer row does the job, and
+text over five named refusals. And the single row left on nothing else, S20F15, was refused because
+what it adds - atomicity for a rename that also moves - was said to be invisible on a wire, `RMACK`
+having one refusal code; the fifteenth chapter served it, because the served rename and copy answer
+with that same one code. Two new boxes in the partition, both names: a firmer row does the job, and
 the addition is unobservable.
 
 **And where two rows do one job, the firmer source wins.** S17F9 carries S2F23's five items in

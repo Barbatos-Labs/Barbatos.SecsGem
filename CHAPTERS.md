@@ -3122,7 +3122,7 @@ both samples print OK in one process and over TCP.
 
 ## 90. Stream 20's versioned upload, because its reason refused a grant already served
 
-feat(recipes) - its hash is added by the next chapter
+`8762e2a` - feat(recipes)
 
 The handover's next chapter: S20F13, by the fourth question again - would this reason refuse a row
 this repository already serves? It would have, and the row is served.
@@ -3197,5 +3197,88 @@ the API reference's equipment row, which still said twelve of stream 15's pairs 
 twelve of twenty-one lay outside stream 19's range where it is thirteen of twenty-two.
 
 Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3437 tests and one
+skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
+both samples print OK in one process and over TCP.
+
+## 91. Stream 20's rename that moves, because its reason refused a rename and a copy already served
+
+feat(recipes) - its hash is added by the next chapter
+
+The handover's next chapter: S20F15, by the fourth question a third time - would this reason
+refuse a row this repository already serves? It would have, twice, and the row is served.
+
+S20F15 was filed under the unobservable addition because what it adds over a copy and a delete is
+atomicity, and RMACK has one refusal code, so a host told Rejected cannot learn whether the source
+survived. Every word of that is true, and it refused S15F19 and S15F21 as surely: S15F20 and S15F22
+are the same one code, and a host told Rejected there learns that nothing changed only because the
+store renames or copies in one step or not at all. So the guarantee was always the store's, and
+both stores give it for the move too. The advantage is visible on a wire after all: a locked recipe
+copies with S15F21, because a copy is a read, and refuses the S15F13 that follows - two recipes
+where the host meant one - while S20F15 refuses and leaves one. A test drives exactly that.
+
+The two decisions the handover left open went the way the served rows already answer them.
+Everything the rename carries moves - attributes, owner, version, auto-select flag and selection -
+and a grant for the old name is forgotten. A destination namespace that does not exist is refused,
+because S15F15 creates one and a move is not a create. A locked source and a taken destination,
+the recipe's own name included, are refused before anything moves. Both stores answer the rename
+from the same method now, so a move within one namespace is the rename exactly and the two cannot
+drift.
+
+Checking that one step for what it leaves behind when the disk refuses it found a defect in the
+file store's rename. The attributes, owner, version and flag were moved in memory before the record
+write, because the write reads them, and stayed moved if it threw - so the store filed under the
+new name what the disk still held under the old, and the recipe that did exist answered S15F27 with
+nothing until a restart. And the index followed the record only after the owner, version and
+selection files were written, so a refused side file left the running store and a restart
+disagreeing about where the recipe was. A failed record write now puts the side state back, and
+the index moves the moment the record is committed. Each has a test that makes the disk refuse in
+its own terms - a directory where the temporary file must go, which refuses an administrator too -
+and a retry after the first succeeds.
+
+IRecipeStore gains MoveAsync as a default member that refuses, which is honest: Rejected says
+nothing changed, and nothing did. Twenty-eight methods now, nine without a body and nineteen with
+one. The codec writes S20F15 as S15F21's body under stream 20's names - NEWRCPSPEC and NEWRCPID
+each extend a defined name at the front, two positions earlier in the same body, RCPIDNEW's
+position with the word on the other side - and reads it with the copy's reader, four items or
+nothing, so S15F19's three under S20F15 are refused and logged rather than moved into an invented
+namespace. RecipeEquipment declares twenty-nine routes and dispatches the row on stream 20's own
+switch; RecipeHost.MoveAsync sends it and throws when S20F16 carries no RMACK.
+
+The partition loses S20F15: 234 of 274 primaries declared and forty refused, and the unobservable
+addition holds S15F45 alone - a second revision no served row creates, lists or fetches. Stream 20
+has seven of seventeen served and ten refused; ten streams still hold the refusals, and five of the
+forty are still gap-free, S20F15 having carried two undefined names. A test pins that the rename,
+the copy and the move answer with the same one-code RMACK, and another that all seven served
+stream 20 rows carry an undefined name.
+
+Every figure that moved is read back by SecsCatalogDocumentedFiguresTests, which failed at the
+stale sentences in four documents before they were brought up to date. CLAUDE.md gains the
+fifteenth re-read paragraph - when a refusal says the wire cannot report something, ask what the
+wire reports for the rows already served - and the layering diagram names the move. The Recipes
+README has a section for the row and the file store's rule about a refused rewrite; the API
+reference, the package description, the hosting remarks, the host sample (DEV/ETCH-8 moved to PROD
+and found there by its version, a move into a namespace nobody created refused, and the move back)
+and the smoke consumer (the route, the move through the packed store's default member, its version
+travelling, and a refusal) all name it. The handover names the next chapter: the largest measure,
+a firmer row does the job, at seventeen, each body diffed against the row it cites.
+
+Twenty-two negative controls, all caught - two of them only on a second run, after the first
+found two holes in the tests rather than in the code. The in-memory store skipping the lock check,
+the namespace check and TryAdd, keeping the grant, leaving the attributes and the selection behind;
+the file store losing its undo, moving the index after the side files, and skipping the lock,
+namespace and taken-name checks; the codec reading S15F19's three items under S20F15 and writing
+the source namespace as the destination; the equipment replying S20F14, dispatching to the copy and
+losing its route; the host sending S15F21; the interface default accepting; and the partition with
+S20F15 filed back. The two that missed first: the in-memory store accepting a move to no name,
+which the codec refuses before the store so nothing on the wire could reach it - a test now calls
+the store directly, as an application would, for the move and the rename - and the file store
+keeping a grant for the old name, which only the in-memory store had a test for. Both are caught
+now, and so is a third control added beside them, the file store accepting a move to no name.
+
+Also fixed on the way: a partition comment that still said five stream 20 rows were served, and
+the API reference's sentence about stream 19 and 20 duplicates, which still counted twenty-two
+firmer-row refusals and called two rows unobservable after chapter 90 had served one of them.
+
+Recipes and Catalog on net8.0, net9.0 and net10.0; the whole suite on net10.0, 3455 tests and one
 skipped as root; the solution builds with no warnings; the package smoke test passes on all three;
 both samples print OK in one process and over TCP.

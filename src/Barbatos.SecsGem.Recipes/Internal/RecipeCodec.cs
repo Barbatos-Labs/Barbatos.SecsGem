@@ -425,7 +425,7 @@ internal static class RecipeCodec
         return body.Count < 2 || TryReadRecipeBody(body.Items[1], out recipe);
     }
 
-    // ----------------------------------------------------- the rename and the copy
+    // ------------------------------------------- the rename, the copy and the move
 
     /// <summary>S15F19 - <c>L,3 { RCPSPEC, RCPID, RCPIDNEW }</c>.</summary>
     /// <remarks>
@@ -505,6 +505,38 @@ internal static class RecipeCodec
 
         return destinationId.Length > 0;
     }
+
+    /// <summary>S20F15 - <c>L,4 { RCPSPEC, RCPID, NEWRCPSPEC, NEWRCPID }</c>.</summary>
+    /// <remarks>
+    /// <strong>S15F21's body item for item</strong>, under the names stream 20 gives the second
+    /// pair. <c>NEWRCPSPEC</c> and <c>NEWRCPID</c> are undefined and each extends, at the front, the
+    /// defined name two positions earlier in the same body - <c>RCPIDNEW</c>'s position with the
+    /// word on the other side, which is why the rival measure sees neither. The positions are what
+    /// travel, so the bytes are the copy's.
+    /// </remarks>
+    internal static SecsItem MoveBody(
+        string sourceNamespace,
+        string sourceId,
+        string destinationNamespace,
+        string destinationId)
+        => SecsItem.L(
+            SecsItem.A(sourceNamespace).Named("RCPSPEC"),
+            SecsItem.A(sourceId).Named("RCPID"),
+            SecsItem.A(destinationNamespace).Named("NEWRCPSPEC"),
+            SecsItem.A(destinationId).Named("NEWRCPID"));
+
+    /// <summary>Reads S20F15.</summary>
+    /// <remarks>
+    /// The copy's reader, because the body is the copy's: four items, a destination namespace that
+    /// may be blank and a destination identifier that may not.
+    /// </remarks>
+    internal static bool TryReadMove(
+        SecsItem? body,
+        out string sourceNamespace,
+        out string sourceId,
+        out string destinationNamespace,
+        out string destinationId)
+        => TryReadCopy(body, out sourceNamespace, out sourceId, out destinationNamespace, out destinationId);
 
     // ------------------------------------------------------------------- the lock
 

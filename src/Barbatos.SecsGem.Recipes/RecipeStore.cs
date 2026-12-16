@@ -13,13 +13,13 @@ namespace Barbatos.SecsGem.Recipes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Twenty-seven methods: one for each of the twenty-two stream 15 pairs this package implements, and
-/// five for stream 20, whose directory shares S15F3's. Each is awaited inside the transaction the
+/// Twenty-eight methods: one for each of the twenty-two stream 15 pairs this package implements, and
+/// six for stream 20, whose directory shares S15F3's. Each is awaited inside the transaction the
 /// host is waiting on, so none should be slow - writing a recipe to flash while a host holds its
 /// T3 open is how a download times out.
 /// </para>
 /// <para>
-/// <strong>Nine of the twenty-seven have no body and eighteen do</strong>, and the line between them is
+/// <strong>Nine of the twenty-eight have no body and nineteen do</strong>, and the line between them is
 /// when they arrived rather than what they do. The nine shipped with this interface; everything
 /// from the rename onwards came later, so they are
 /// <see href="https://learn.microsoft.com/dotnet/csharp/language-reference/proposals/csharp-8.0/default-interface-methods">default
@@ -328,6 +328,51 @@ public interface IRecipeStore
     /// correct and nothing to choose.
     /// </remarks>
     ValueTask<RecipeAcknowledgement> CopyAsync(
+        string sourceNamespace,
+        string sourceId,
+        string destinationNamespace,
+        string destinationId,
+        CancellationToken cancellationToken)
+        => ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+
+    /// <summary>Renames a recipe and moves it to another namespace, in one step - S20F15.</summary>
+    /// <param name="sourceNamespace">Which namespace it is in - <c>RCPSPEC</c>.</param>
+    /// <param name="sourceId">What it is called - <c>RCPID</c>.</param>
+    /// <param name="destinationNamespace">Which namespace it goes to - <c>NEWRCPSPEC</c>. May be the source's.</param>
+    /// <param name="destinationId">What it will be called - <c>NEWRCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was moved. <strong>The default refuses.</strong></returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Stream 20's rename and move, and what it is worth is that it is one step.</strong>
+    /// Stream 15 does the same with <see cref="CopyAsync"/> and then
+    /// <see cref="DeleteAsync"/>, and a host doing it that way can be left with both - a locked
+    /// source copies, because a copy is a read, and then refuses the delete. Here the answer is
+    /// one <c>RMACK</c>: <see cref="RecipeAcknowledgement.Accepted"/> means the recipe is under the
+    /// new name and not the old one, and <see cref="RecipeAcknowledgement.Rejected"/> means
+    /// <strong>nothing changed</strong>.
+    /// </para>
+    /// <para>
+    /// The refusal this replaced said a host could not know that: "<c>RMACK</c> has one refusal
+    /// code, so a host told Rejected cannot learn whether the source survived". True of the code
+    /// and not the reason, because it is as true of <see cref="RenameAsync"/> and
+    /// <see cref="CopyAsync"/>, whose replies are the same one code - a host told Rejected at
+    /// S15F20 learns that the recipe still has its old name only because the store renames in one
+    /// step or not at all. So the guarantee is the store's to give: check everything before
+    /// changing anything, and leave nothing changed when its own write fails. An implementation
+    /// that cannot is better off keeping the default.
+    /// </para>
+    /// <para>
+    /// What travels with the recipe is what travels at <see cref="RenameAsync"/>: its attributes,
+    /// its owner, its version, its auto-select flag and the selection. What refuses it is what
+    /// refuses the rename and the copy between them: a lock on the source, a destination name that
+    /// is taken - including the name it already has - and a destination namespace that does not
+    /// exist, which is created at S15F15 and never by a move. With the destination namespace equal
+    /// to the source's this is <see cref="RenameAsync"/> exactly, and both shipped stores answer
+    /// the two from one method.
+    /// </para>
+    /// </remarks>
+    ValueTask<RecipeAcknowledgement> MoveAsync(
         string sourceNamespace,
         string sourceId,
         string destinationNamespace,
@@ -745,8 +790,8 @@ public interface IRecipeStore
 /// <item><description><c>LENGTH</c> is compared with what arrives - possible here because <c>PPBODY</c> is a <c>B</c>.</description></item>
 /// <item><description>A namespace must exist before a recipe goes into it.</description></item>
 /// <item><description>A namespace that still holds recipes is not deleted.</description></item>
-/// <item><description>A name that is taken is not written over - not by a rename, not by a copy, not by a namespace create.</description></item>
-/// <item><description>A locked recipe is not changed: not sent over, not deleted, not renamed, and its owner is not set.</description></item>
+/// <item><description>A name that is taken is not written over - not by a rename, not by a move, not by a copy, not by a namespace create.</description></item>
+/// <item><description>A locked recipe is not changed: not sent over, not deleted, not renamed or moved, and its owner is not set.</description></item>
 /// <item><description>A lock is released only by the token it was taken with.</description></item>
 /// </list>
 /// <para>
@@ -1345,44 +1390,87 @@ public sealed class RecipeInMemoryStore : IRecipeStore
         ArgumentNullException.ThrowIfNull(newRecipeId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (newRecipeId.Length == 0)
+        // A move that stays where it is: S15F19 is S20F15 with one namespace, so the two are one
+        // method and cannot come to disagree about what travels with a recipe.
+        return ValueTask.FromResult(Move(recipeNamespace, recipeId, recipeNamespace, newRecipeId));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The rename's own method with the namespace left free, so every rule the rename keeps the
+    /// move keeps too - and the one it adds, a destination namespace that must exist, is the copy's.
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> MoveAsync(
+        string sourceNamespace,
+        string sourceId,
+        string destinationNamespace,
+        string destinationId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sourceNamespace);
+        ArgumentNullException.ThrowIfNull(sourceId);
+        ArgumentNullException.ThrowIfNull(destinationNamespace);
+        ArgumentNullException.ThrowIfNull(destinationId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(Move(sourceNamespace, sourceId, destinationNamespace, destinationId));
+    }
+
+    // The rename and the move. Everything that can refuse is asked before anything changes, and the
+    // one change that can still lose - TryAdd, to a writer that took the name meanwhile - is the
+    // first, so a Rejected from here has changed nothing. That is the guarantee S15F20 and S20F16
+    // both rest on, since RMACK has one refusal code and no way to say how far a refused move got.
+    private RecipeAcknowledgement Move(string fromSpace, string fromId, string toSpace, string toId)
+    {
+        if (toId.Length == 0)
         {
-            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+            return RecipeAcknowledgement.Rejected;
         }
 
-        if (!_recipes.TryGetValue((recipeNamespace, recipeId), out var body))
+        if (!_recipes.TryGetValue((fromSpace, fromId), out var body))
         {
-            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+            return RecipeAcknowledgement.Rejected;
         }
 
-        if (_locks.ContainsKey((recipeNamespace, recipeId)))
+        // A lock refuses a move as it refuses a rename: both change what the recipe is called. It
+        // does not refuse a copy, which is why a host moving a locked recipe with S15F21 and S15F13
+        // ends up with two of it and a host using S20F15 ends up with one.
+        if (_locks.ContainsKey((fromSpace, fromId)))
         {
-            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+            return RecipeAcknowledgement.Rejected;
         }
 
-        // TryAdd rather than an assignment, so a rename onto a name that is taken is refused
+        // The destination namespace has to exist, for the copy's reason: S15F15 creates namespaces
+        // and nothing else does. For a rename it is the source's own, which exists because the
+        // recipe does.
+        if (!_namespaces.ContainsKey(toSpace))
+        {
+            return RecipeAcknowledgement.Rejected;
+        }
+
+        // TryAdd rather than an assignment, so a move onto a name that is taken is refused
         // instead of taking the other recipe's place. A host meaning to replace one has S15F13 and
         // then this; a host that got an acceptance here would believe both recipes still existed.
-        // This also catches a rename to the name it already has.
-        if (!_recipes.TryAdd((recipeNamespace, newRecipeId), body))
+        // This also catches a move to the name and namespace it already has.
+        if (!_recipes.TryAdd((toSpace, toId), body))
         {
-            return ValueTask.FromResult(RecipeAcknowledgement.Rejected);
+            return RecipeAcknowledgement.Rejected;
         }
 
-        _recipes.TryRemove((recipeNamespace, recipeId), out _);
-        _granted.TryRemove((recipeNamespace, recipeId), out _);
-        MoveAttributes(recipeNamespace, recipeId, recipeNamespace, newRecipeId);
+        _recipes.TryRemove((fromSpace, fromId), out _);
+        _granted.TryRemove((fromSpace, fromId), out _);
+        MoveAttributes(fromSpace, fromId, toSpace, toId);
 
         // And the selection follows the recipe, where a delete clears it: the machine is still set
         // up to run the same bytes, so reporting nothing selected would be false.
         if (Selected is { } selected
-            && string.Equals(selected.Namespace, recipeNamespace, StringComparison.Ordinal)
-            && string.Equals(selected.Id, recipeId, StringComparison.Ordinal))
+            && string.Equals(selected.Namespace, fromSpace, StringComparison.Ordinal)
+            && string.Equals(selected.Id, fromId, StringComparison.Ordinal))
         {
-            Selected = new Recipe { Namespace = recipeNamespace, Id = newRecipeId, Body = body };
+            Selected = new Recipe { Namespace = toSpace, Id = toId, Body = body };
         }
 
-        return ValueTask.FromResult(RecipeAcknowledgement.Accepted);
+        return RecipeAcknowledgement.Accepted;
     }
 
     /// <inheritdoc />

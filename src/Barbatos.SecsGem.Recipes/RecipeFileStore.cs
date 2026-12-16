@@ -38,10 +38,12 @@ namespace Barbatos.SecsGem.Recipes;
 /// host chose is ever part of a path - so there is nothing to escape, no reserved device name to
 /// collide with, and two identifiers that differ only in case stay two recipes on a file system
 /// that would have made them one. And because the file name says nothing about which recipe it
-/// holds, <see cref="RenameAsync"/> and an overwriting
+/// holds, <see cref="RenameAsync"/>, <see cref="MoveAsync"/> and an overwriting
 /// <see cref="SaveAsync(string, string, ReadOnlyMemory{byte}, CancellationToken)"/> are each a
 /// single atomic rewrite of one file: <strong>a recipe never has two records</strong>, so no
-/// interruption can leave a duplicate for the next start to choose between.
+/// interruption can leave a duplicate for the next start to choose between. That is what made
+/// S20F15 cost nothing here - a move to another namespace rewrites one more field of the same
+/// record.
 /// </para>
 /// <para>
 /// <strong>The index is in memory and the files are the durable copy</strong>, so listing, locking
@@ -1000,7 +1002,7 @@ public sealed class RecipeFileStore : IRecipeStore
     /// between them, and an interruption in that window would leave the fab with two recipes where
     /// the host asked for one.
     /// </remarks>
-    public async ValueTask<RecipeAcknowledgement> RenameAsync(
+    public ValueTask<RecipeAcknowledgement> RenameAsync(
         string recipeNamespace,
         string recipeId,
         string newRecipeId,
@@ -1010,14 +1012,63 @@ public sealed class RecipeFileStore : IRecipeStore
         ArgumentNullException.ThrowIfNull(recipeId);
         ArgumentNullException.ThrowIfNull(newRecipeId);
 
+        // A move that stays where it is, as in the in-memory store: one method, so the rename and
+        // the move cannot come to disagree about what travels with a recipe.
+        return MoveCoreAsync(recipeNamespace, recipeId, recipeNamespace, newRecipeId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// <strong>The rename's one atomic rewrite, with the namespace rewritten as well</strong> - which
+    /// costs nothing, because the namespace is inside the record beside the identifier and the file
+    /// name is a sequence number. So a move across namespaces is exactly as atomic as a rename
+    /// within one, and this store answers both from one method. Identity inside the record is what
+    /// made this row free; a store that named its files after recipes would have had to move one.
+    /// </para>
+    /// <para>
+    /// Rejected changes nothing, because every question is asked before anything moves. And a
+    /// record write the disk refuses puts back what had been moved in memory before it throws, so
+    /// the store never files under the new name what the disk still holds under the old - the
+    /// host gets no reply and asks again. Once the record is written the index follows it at once,
+    /// before the owner, version and selection files are written, so a refusal there leaves the
+    /// recipe where its record says it is.
+    /// </para>
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> MoveAsync(
+        string sourceNamespace,
+        string sourceId,
+        string destinationNamespace,
+        string destinationId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sourceNamespace);
+        ArgumentNullException.ThrowIfNull(sourceId);
+        ArgumentNullException.ThrowIfNull(destinationNamespace);
+        ArgumentNullException.ThrowIfNull(destinationId);
+
+        return MoveCoreAsync(sourceNamespace, sourceId, destinationNamespace, destinationId, cancellationToken);
+    }
+
+    private async ValueTask<RecipeAcknowledgement> MoveCoreAsync(
+        string fromSpace,
+        string fromId,
+        string toSpace,
+        string toId,
+        CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            if (newRecipeId.Length == 0
-                || !_recipes.TryGetValue((recipeNamespace, recipeId), out var entry)
-                || _locks.ContainsKey((recipeNamespace, recipeId))
-                || _recipes.ContainsKey((recipeNamespace, newRecipeId)))
+            // Every refusal before any change: a lock, a destination namespace S15F15 never created
+            // - for a rename the source's own, which exists because the recipe does - and a taken
+            // name, which includes the one the recipe already has.
+            if (toId.Length == 0
+                || !_recipes.TryGetValue((fromSpace, fromId), out var entry)
+                || _locks.ContainsKey((fromSpace, fromId))
+                || !_namespaces.ContainsKey(toSpace)
+                || _recipes.ContainsKey((toSpace, toId)))
             {
                 return RecipeAcknowledgement.Rejected;
             }
@@ -1030,25 +1081,45 @@ public sealed class RecipeFileStore : IRecipeStore
             // Before the write and not after, because WriteRecordAsync reads the index to decide
             // what goes in the record: moving them afterwards would write the new name with the old
             // name's attributes still filed under it, and a restart would read none.
-            var moved = MoveAttributes(recipeNamespace, recipeId, recipeNamespace, newRecipeId);
+            var moved = MoveAttributes(fromSpace, fromId, toSpace, toId);
 
-            await WriteRecordAsync(entry.Sequence, recipeNamespace, newRecipeId, record.Body, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await WriteRecordAsync(entry.Sequence, toSpace, toId, record.Body, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // The write is the commit and it did not happen, so the record on the disk still
+                // has the old name and the index goes back to it. Without this a refused write left
+                // the attributes, the owner, the version and the flag filed under a recipe that did
+                // not exist, and the one that did answered S15F27 with nothing until a restart.
+                MoveAttributes(toSpace, toId, fromSpace, fromId);
+                throw;
+            }
+
+            // Committed. The whole entry moves - neither a rename nor a move touches the body, so
+            // the length it recorded is still the length - and it moves NOW, before the side files:
+            // written after them, a refused side file left the index at the old name while the
+            // record on the disk had the new one, and a restart disagreed with the running store.
+            _recipes[(toSpace, toId)] = entry;
+            _recipes.TryRemove((fromSpace, fromId), out _);
+            _granted.TryRemove((fromSpace, fromId), out _);
+
+            var selected = IsSelected(fromSpace, fromId);
+
+            if (selected)
+            {
+                _selected = new Selection(toSpace, toId);
+            }
 
             if (moved)
             {
                 await WriteMovedAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            // The whole entry moves: a rename does not touch the body, so the length it recorded is
-            // still the length.
-            _recipes[(recipeNamespace, newRecipeId)] = entry;
-            _recipes.TryRemove((recipeNamespace, recipeId), out _);
-            _granted.TryRemove((recipeNamespace, recipeId), out _);
-
-            if (IsSelected(recipeNamespace, recipeId))
+            if (selected)
             {
-                _selected = new Selection(recipeNamespace, newRecipeId);
                 await WriteSelectedAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -1309,7 +1380,7 @@ public sealed class RecipeFileStore : IRecipeStore
 
     private static string Text(byte[] entry) => DurableRecordDirectory.Text(entry);
 
-    /// <summary>Whether a recipe is the selected one, which the delete and the rename ask.</summary>
+    /// <summary>Whether a recipe is the selected one, which the delete, the rename and the move ask.</summary>
     private bool IsSelected(string recipeNamespace, string recipeId)
         => _selected is { } selected
             && string.Equals(selected.Namespace, recipeNamespace, StringComparison.Ordinal)
@@ -1458,8 +1529,8 @@ public sealed class RecipeFileStore : IRecipeStore
     {
         // The attributes come out of the index rather than off the caller, so every path that
         // rewrites a record keeps them without having to remember to - an overwrite at S15F7, a
-        // rename, a copy and the attribute set itself. Move or copy the index first; the write
-        // reads it.
+        // rename, a move, a copy and the attribute set itself. Move or copy the index first; the
+        // write reads it.
         List<ReadOnlyMemory<byte>> fields =
         [
             DurableRecordDirectory.Bytes(recipeNamespace),

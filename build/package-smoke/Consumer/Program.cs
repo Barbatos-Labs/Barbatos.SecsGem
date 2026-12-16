@@ -970,8 +970,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            RecipeEquipment.HandledMessages.Count == 28,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-eight");
+            RecipeEquipment.HandledMessages.Count == 29,
+            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not twenty-nine");
 
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
@@ -1119,6 +1119,36 @@ internal static class Program
             RecipeVersion.AreSame(null, RecipeVersion.FromText(string.Empty))
                 && !RecipeVersion.AreSame(nextVersion, null),
             "the packed RecipeVersion.AreSame does not count no version as one answer");
+
+        // And S20F15, the rename that moves: through a default member, so a lost override would
+        // refuse it here with every ProjectReference build green. The version travels with the
+        // recipe, a namespace nobody created is refused, and the move back leaves the store as it
+        // was for the checks below.
+        Assert(
+            RecipeEquipment.HandledMessages.Contains(((byte)20, (byte)15)),
+            "the packed equipment does not declare S20F15, the rename that moves");
+
+        await packedStore.CreateNamespaceAsync("ARCHIVE", CancellationToken.None).ConfigureAwait(false);
+
+        Assert(
+            await asInterface
+                .MoveAsync("PROD", "ETCH-7", "ARCHIVE", "ETCH-7-OLD", CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted
+                && packedStore.Version("ARCHIVE", "ETCH-7-OLD")?.ToString() == "2.0.0"
+                && packedStore.Find("PROD", "ETCH-7") is null,
+            "the packed store did not move the recipe, with its version, in one transaction");
+
+        Assert(
+            await asInterface
+                .MoveAsync("ARCHIVE", "ETCH-7-OLD", "NOT-A-NAMESPACE", "ETCH-7", CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Rejected,
+            "the packed store moved a recipe into a namespace nobody created");
+
+        Assert(
+            await asInterface
+                .MoveAsync("ARCHIVE", "ETCH-7-OLD", "PROD", "ETCH-7", CancellationToken.None)
+                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
+            "the packed store did not move the recipe back");
 
         // And the two flags, which went in on the reference's own vocabulary rather than on a
         // slot: a packaging mistake that dropped either would leave two served rows unanswerable

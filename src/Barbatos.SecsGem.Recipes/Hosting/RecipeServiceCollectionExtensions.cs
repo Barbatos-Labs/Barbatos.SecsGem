@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Adds recipe management - SECS-II stream 15, and six rows of stream 20 - to a connection
+/// Adds recipe management - SECS-II stream 15, and seven rows of stream 20 - to a connection
 /// built by <c>AddSecsGem</c>.
 /// </summary>
 /// <remarks>
@@ -23,7 +23,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// </para>
 /// <para>
 /// Neither stream shares a stream and function pair with any other package here: stream 15 is
-/// this package's alone, and its six stream 20 rows are the only stream 20 routes in the
+/// this package's alone, and its seven stream 20 rows are the only stream 20 routes in the
 /// repository. It sits beside <c>AddGemEquipment</c>, which answers stream 7 - and that is worth a
 /// word, because stream 7 is where this stream's recipe body comes from. A machine can serve both:
 /// stream 7's process programs and stream 15's namespaced recipes are the same <c>PPBODY</c>
@@ -108,7 +108,7 @@ public static class RecipeServiceCollectionExtensions
     /// <para>
     /// Registers <see cref="RecipeEquipment"/>, the store as a singleton, and a handler for every
     /// pair in <see cref="RecipeEquipment.HandledMessages"/> - the twenty-two stream 15 primaries
-    /// this package implements and stream 20's five.
+    /// this package implements and stream 20's seven.
     /// </para>
     /// <para>
     /// The store is registered with <c>TryAdd</c>, so an <see cref="IRecipeStore"/> already in the
@@ -142,7 +142,7 @@ public static class RecipeServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="RecipeHost"/> and <strong>nothing else</strong>. Every message in
-    /// stream 15 is a primary the host sends or a reply to one, and so are stream 20's five, so
+    /// stream 15 is a primary the host sends or a reply to one, and so are stream 20's seven, so
     /// there is no route to declare -
     /// the third such registration in this repository, beside <c>AddControlProgramHost</c> and
     /// <c>AddDataSetHost</c>. <see cref="RecipeHost.HandledMessages"/> is empty for the same

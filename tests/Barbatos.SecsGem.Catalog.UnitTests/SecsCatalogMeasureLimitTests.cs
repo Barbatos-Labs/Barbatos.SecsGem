@@ -156,9 +156,9 @@ public class SecsCatalogMeasureLimitTests
         //   S20F17, S20F33       the delete and the namespace create this repository already serves
         //                        at S15F13 and S15F15, item for item
         //
-        // S20F15 sits beside them, readable without being gap-free, and is the one row anywhere
-        // here refused because what it adds cannot be seen on a wire: its rename and move in one
-        // transaction buys atomicity that RMACK's single refusal code cannot report.
+        // S20F15 used to sit beside them, readable without being gap-free and refused because its
+        // atomicity was said to be invisible behind RMACK's single refusal code - which is as true
+        // of the rename and the copy served at S15F19 and S15F21. It is served.
         //
         // Two earlier rows were refused on a SHAPE and both have since been served, so that kind
         // of reason is gone from the gap-free rows: S6F25 by asking why its sibling's body exceeds

@@ -57,7 +57,7 @@ public class RecipeHostingTests
             Assert.NotNull(handler);
         }
 
-        Assert.Equal(28, RecipeEquipment.HandledMessages.Count);
+        Assert.Equal(29, RecipeEquipment.HandledMessages.Count);
     }
 
     [Fact(Timeout = 15_000)]
@@ -120,7 +120,7 @@ public class RecipeHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Nothing_in_this_package_claims_stream_19_and_six_rows_of_stream_20_are_all_it_claims_there()
+    public async Task Nothing_in_this_package_claims_stream_19_and_seven_rows_of_stream_20_are_all_it_claims_there()
     {
         await using var equipment = BuildEquipment();
         await using var host = BuildHost();
@@ -154,13 +154,14 @@ public class RecipeHostingTests
             // does the job of: the download that sets a version, S20F9 and S20F11. Three more came
             // when RCPLOCK was read as a flag - the directory with a lock column, the lock that
             // names an owner, and the lock status. And one more when the reason refusing the upload
-            // by version was found to refuse S20F9 as well. So the guard is what it should always
+            // by version was found to refuse S20F9 as well, and another when the reason refusing
+            // the rename that moves was found to refuse S15F19 and S15F21. So the guard is what it should always
             // have been, a list of exactly what is claimed - and S20F23 is NOT on it, being S15F25
             // item for item. The function-number hazard is answered where it lives: RecipeEquipment
             // dispatches stream 20 on its own switch, never by the function alone.
             for (byte function = 1; function <= 34; function++)
             {
-                var claimed = provider == equipment && function is 3 or 9 or 11 or 13 or 21 or 25;
+                var claimed = provider == equipment && function is 3 or 9 or 11 or 13 or 15 or 21 or 25;
 
                 Assert.Equal(
                     claimed,

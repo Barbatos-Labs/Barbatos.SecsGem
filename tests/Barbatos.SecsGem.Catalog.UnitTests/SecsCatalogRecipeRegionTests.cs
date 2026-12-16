@@ -166,7 +166,7 @@ public class SecsCatalogRecipeRegionTests
     }
 
     [Fact]
-    public void And_all_three_are_things_stream_15_already_does()
+    public void Two_of_the_three_are_things_stream_15_already_does_and_the_third_is_served_beside_them()
     {
         var fifteen = Stream(15);
         var twenty = Stream(20);
@@ -188,34 +188,39 @@ public class SecsCatalogRecipeRegionTests
             Assert.Equal<string[]>(["RMACK"], [.. theirReply.DataItems]);
         }
 
-        // The third is not a duplicate, and saying so is what makes the refusal honest. S20F15 is
-        // a rename AND a move: it carries two namespaces where stream 15's rename carries one, so
-        // a recipe can change its name and its namespace in one transaction. Stream 15 cannot do
-        // that in one - its rename stays inside a namespace and its copy leaves the original
-        // where it was.
+        // The third is not a duplicate, and saying so is what made the refusal honest while it
+        // stood. S20F15 is a rename AND a move: it carries two namespaces where stream 15's rename
+        // carries one, so a recipe can change its name and its namespace in one transaction.
+        // Stream 15 cannot do that in one - its rename stays inside a namespace and its copy
+        // leaves the original where it was.
         var ourRename = Assert.Single(fifteen.Messages, m => m.Function == 19);
         var ourCopy = Assert.Single(fifteen.Messages, m => m.Function == 21);
 
         Assert.Equal<string[]>(["RCPSPEC", "RCPID", "RCPIDNEW"], [.. ourRename.DataItems]);
         Assert.Equal<string[]>(["RCPSPEC", "RCPID", "RCPSPECDST", "RCPIDDST"], [.. ourCopy.DataItems]);
 
-        // What it would add over the copy and the delete a host already has is ATOMICITY - and
-        // that is the one thing its reply cannot report. RMACK has a single refusal code, so a
-        // host told Rejected cannot learn whether the source is still there. The advantage is
-        // unobservable on the wire, which is the same shape of argument ACKC7's missing mismatch
-        // code makes about a verify.
+        // What it adds over the copy and the delete a host already has is ATOMICITY, and it was
+        // refused because RMACK has a single refusal code: a host told Rejected cannot learn
+        // whether the source is still there. True, and as true of the rename and the copy this
+        // repository serves, whose replies are the same one RMACK - a host told Rejected at S15F20
+        // learns the recipe kept its name only because the store renames in one step. So the
+        // guarantee is the store's, the shipped stores give it for the move as well, and the
+        // advantage shows on the wire: a locked recipe copies and refuses the delete, where the
+        // move refuses and leaves one recipe. S20F15 is served.
         Assert.Equal<string[]>(["RMACK"], [.. twenty.Messages.Single(m => m.Function == 16).DataItems]);
+        Assert.Equal<string[]>(["RMACK"], [.. fifteen.Messages.Single(m => m.Function == 20).DataItems]);
+        Assert.Equal<string[]>(["RMACK"], [.. fifteen.Messages.Single(m => m.Function == 22).DataItems]);
         Assert.True(SecsCatalog.TryGetDataItem("RMACK", out var rmack));
         Assert.Equal(3, rmack!.Codes.Count);
 
-        // So it is still one capability under two stream numbers - serve one or the other, as
-        // Barbatos.SecsGem.Subsystems says of stream 18. The sentence that used to end this test
+        // The other two are still one capability under two stream numbers - serve one or the
+        // other, as Barbatos.SecsGem.Subsystems says of stream 18. The sentence that used to end this test
         // went on to say that declaring those three would turn an honest S9F3 for the stream into
         // an S9F5 for the rest, which is the retired routing-table measure; and stream 20 is
-        // declared now anyway, for two rows that are NOT among its readable three - S20F9 and
-        // S20F11, the versioned download, which carry the undefined RCPVER and are served because
-        // a version is readable and no stream 15 row sets one. Readable and served were never the
-        // same list.
+        // declared now anyway, and its first routes were two rows that are NOT among its readable
+        // three - S20F9 and S20F11, the versioned download, which carry the undefined RCPVER and
+        // are served because a version is readable and no stream 15 row sets one. Readable and
+        // served were never the same list, and S20F15 is now on both.
         Assert.Equal(17, twenty.Messages.Count(message => message.Function % 2 == 1));
         Assert.DoesNotContain((byte)9, Servable(20));
         Assert.DoesNotContain((byte)11, Servable(20));
@@ -303,11 +308,11 @@ public class SecsCatalogRecipeRegionTests
         //
         // Which turned out not to stop either of them. S15F19 is served: both readings of
         // RCPIDNEW are an A[n], so the rivalry puts no byte in doubt. S20F15 is readable for the
-        // same reason and stays out because what its single transaction adds over a copy and a
+        // same reason and was kept out because what its single transaction adds over a copy and a
         // delete is atomicity, and RMACK has one refusal code - so a host told Rejected cannot
-        // learn whether the source survived. It is the only row in the repository refused on that,
-        // and it replaced a reading about what declaring its stream would claim, which
-        // SecsCatalogRefusalPartitionTests retired.
+        // learn whether the source survived. That reason refused S15F19 as well, answered by the
+        // same one code, so it was never the reason: both are served, and a store doing either in
+        // one step is what makes Rejected mean that nothing changed.
         Assert.False(IsDefined("RCPIDNEW"));
         Assert.False(IsDefined("NEWRCPID"));
 

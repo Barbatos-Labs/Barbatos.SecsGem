@@ -10,16 +10,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The host's end of stream 15, and of six rows of stream 20: it asks, and nothing ever arrives
+/// The host's end of stream 15, and of seven rows of stream 20: it asks, and nothing ever arrives
 /// unasked.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="HandledMessages"/> is <strong>empty</strong> and <c>AddRecipeHost</c> declares no
 /// route, because every one of stream 15's twenty-seven primaries is this end's, and so are all
-/// six of the stream 20 rows this package sends - the directory with a lock column, the download
-/// that carries a version, the upload that names one, the lock that names an owner, and the lock
-/// status. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
+/// seven of the stream 20 rows this package sends - the directory with a lock column, the download
+/// that carries a version, the upload that names one, the rename that moves, the lock that names
+/// an owner, and the lock status. Stream 15 is the third one-way stream here, after 13 and 8, and the three packages
 /// serving them are the only ones in this repository whose host half answers nothing at all.
 /// </para>
 /// <para>
@@ -461,9 +461,9 @@ public sealed class RecipeHost
     /// <remarks>
     /// <para>
     /// <strong>One namespace, two identifiers</strong>, because S15F19 carries one <c>RCPSPEC</c>
-    /// where S15F21 carries two. Moving a recipe between namespaces is
-    /// <see cref="CopyAsync"/> and then <see cref="DeleteAsync"/>; nothing in stream 15 does it in
-    /// one transaction.
+    /// where S15F21 carries two. Moving a recipe between namespaces in stream 15 is
+    /// <see cref="CopyAsync"/> and then <see cref="DeleteAsync"/>, two transactions; stream 20 does it
+    /// in one, at <see cref="MoveAsync"/>.
     /// </para>
     /// <para>
     /// <c>RCPIDNEW</c> is undefined and this package carries it anyway, because its two readings
@@ -531,6 +531,58 @@ public sealed class RecipeHost
             "RecipeCopyRequest",
             RecipeCodec.CopyBody(sourceNamespace, sourceId, destinationNamespace, destinationId),
             "S15F22",
+            cancellationToken);
+    }
+
+    /// <summary>Renames a recipe and moves it to another namespace, in one step - S20F15, answered by S20F16.</summary>
+    /// <param name="sourceNamespace">Which namespace it is in - <c>RCPSPEC</c>.</param>
+    /// <param name="sourceId">What it is called - <c>RCPID</c>.</param>
+    /// <param name="destinationNamespace">Which namespace it goes to - <c>NEWRCPSPEC</c>. May be the source's.</param>
+    /// <param name="destinationId">What it will be called - <c>NEWRCPID</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was moved.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>What this buys over <see cref="CopyAsync"/> and <see cref="DeleteAsync"/> is one
+    /// answer.</strong> Two transactions can stop halfway - a locked recipe copies, because a copy
+    /// is a read, and then refuses the delete - and leave the host holding two recipes it meant to
+    /// be one. Here <see cref="RecipeAcknowledgement.Accepted"/> means the recipe has the new name
+    /// and not the old, and <see cref="RecipeAcknowledgement.Rejected"/> means nothing changed:
+    /// against a machine of this package's that is a guarantee, because both shipped stores move in
+    /// one step or not at all, exactly as they rename.
+    /// </para>
+    /// <para>
+    /// <c>RMACK</c> still has one refusal code, so a refusal does not say <em>why</em> - a lock, a
+    /// taken name and a destination namespace that does not exist all answer Rejected, as they do
+    /// at S15F20 and S15F22. A host that needs to know asks S20F25 for the lock and S15F3 for the
+    /// names.
+    /// </para>
+    /// <para>
+    /// A machine that does not serve stream 20 answers S9F5 and this throws on the timeout or the
+    /// abort; one of this package's with a store written before the row was served answers
+    /// Rejected, the store's default.
+    /// </para>
+    /// </remarks>
+    public ValueTask<RecipeAcknowledgement> MoveAsync(
+        string sourceNamespace,
+        string sourceId,
+        string destinationNamespace,
+        string destinationId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceNamespace);
+        ArgumentNullException.ThrowIfNull(sourceId);
+        ArgumentNullException.ThrowIfNull(destinationNamespace);
+        ArgumentNullException.ThrowIfNull(destinationId);
+
+        return AcknowledgedAsync(
+            20,
+            15,
+            "RecipeRenameMoveRequest",
+            RecipeCodec.MoveBody(sourceNamespace, sourceId, destinationNamespace, destinationId),
+            "S20F16",
             cancellationToken);
     }
 

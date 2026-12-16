@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Barbatos.SecsGem.Recipes;
 
 /// <summary>
-/// The machine's end of stream 15, and of six rows of stream 20: it answers, and it never asks.
+/// The machine's end of stream 15, and of seven rows of stream 20: it answers, and it never asks.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,7 +18,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// All twenty-seven primaries are the host's and all twenty-seven replies are this end's, which
 /// makes stream 15 the <strong>third one-way stream</strong> in this repository after 8 and 13 -
 /// and like those two, nothing here ever arrives at a host unasked. There is no message that says
-/// a machine's recipes changed. Stream 20's two rows travel the same way.
+/// a machine's recipes changed. Stream 20's rows travel the same way.
 /// </para>
 /// <para>
 /// <strong>Twenty-two of the stream's twenty-seven pairs.</strong> Nine are every pair whose
@@ -57,7 +57,7 @@ namespace Barbatos.SecsGem.Recipes;
 /// </description></item>
 /// </list>
 /// <para>
-/// <strong>And six pairs of stream 20.</strong> S20F9 and S20F11 are stream 15's download with a
+/// <strong>And seven pairs of stream 20.</strong> S20F9 and S20F11 are stream 15's download with a
 /// <c>RCPVER</c> beside it, which is the one place a host sets a recipe's version. They were
 /// refused against S15F5 and S15F7 on a tie-break that needed a firmer row, where all four are
 /// illustrations naming the same defined <c>RCPSPEC</c> - and S15F7 sets no version, so it never
@@ -70,6 +70,15 @@ namespace Barbatos.SecsGem.Recipes;
 /// binds the version and refuses a send that names another. The same binding answers this row: the
 /// body comes back Accepted only when the version named is the version held, so the question the
 /// host asked is what tells it which version it got.
+/// </para>
+/// <para>
+/// <strong>S20F15 renames and moves in one step</strong>, refused because what it adds over
+/// stream 15's copy and delete is atomicity and <c>RMACK</c> has one refusal code, so "a host told
+/// Rejected cannot learn whether the source survived". S15F20 and S15F22 are the same one code, and
+/// a host told Rejected there learns that nothing changed only because the store renames or copies
+/// in one step or not at all - so the guarantee was always the store's, and both shipped stores give
+/// it: see <see cref="IRecipeStore.MoveAsync"/>. The body is S15F21's item for item, and a move
+/// that stays in its namespace is S15F19 exactly, answered by the same store method.
 /// </para>
 /// <para>
 /// <strong>The other three are the lock's</strong>, and they went in together on one item:
@@ -110,10 +119,10 @@ public sealed class RecipeEquipment
     /// reading a tool's manual: see the package README on the name clash.
     /// </para>
     /// <para>
-    /// And six of stream 20's seventeen - the directory, the versioned download and upload, the
-    /// owned lock and the lock status - the last six entries, so a router that declared these
-    /// routes from the list alone gets stream 20's S9F5 for the other eleven and no stream 19
-    /// route at all.
+    /// And seven of stream 20's seventeen - the directory, the versioned download and upload, the
+    /// rename and move, the owned lock and the lock status - the last seven entries, so a router
+    /// that declared these routes from the list alone gets stream 20's S9F5 for the other ten and
+    /// no stream 19 route at all.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
@@ -144,6 +153,7 @@ public sealed class RecipeEquipment
         (20, 9),    // Recipe Download Request, with a version
         (20, 11),   // Recipe Download Send, with a version
         (20, 13),   // Recipe Upload Request, by version
+        (20, 15),   // Recipe Rename/Move Request
         (20, 21),   // Recipe Lock Request, with an owner
         (20, 25),   // Recipe Lock Status Request
     ];
@@ -226,6 +236,7 @@ public sealed class RecipeEquipment
             9 => await OnVersionedDownloadRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             11 => await OnVersionedDownloadSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             13 => await OnVersionedUploadAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            15 => await OnMoveAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             21 => await OnOwnedLockAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             25 => await OnLockStatusAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             _ => null,
@@ -446,6 +457,27 @@ public sealed class RecipeEquipment
             .ConfigureAwait(false);
 
         return Reply(22, "RecipeCopyAcknowledge", RecipeCodec.CodeItem(acknowledgement));
+    }
+
+    private async ValueTask<SecsMessage> OnMoveAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!RecipeCodec.TryReadMove(
+            message.Item,
+            out var sourceNamespace,
+            out var sourceId,
+            out var destinationNamespace,
+            out var destinationId))
+        {
+            return Refuse(20, 16, "RecipeRenameMoveAcknowledge", "S20F15");
+        }
+
+        // One store call and one RMACK. What makes Rejected mean "nothing changed" is the store's
+        // one step, as it is at S15F20 - which is why the row could be served at all.
+        var acknowledgement = await _store
+            .MoveAsync(sourceNamespace, sourceId, destinationNamespace, destinationId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Reply(20, 16, "RecipeRenameMoveAcknowledge", RecipeCodec.CodeItem(acknowledgement));
     }
 
     private async ValueTask<SecsMessage> OnAttributeGetAsync(SecsMessage message, CancellationToken cancellationToken)
