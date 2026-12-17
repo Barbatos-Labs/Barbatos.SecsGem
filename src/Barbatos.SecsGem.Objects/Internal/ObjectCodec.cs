@@ -68,8 +68,16 @@ internal static class ObjectCodec
         return SecsItem.L(entries);
     }
 
-    /// <summary>Reads S14F14, S14F16 and S14F18.</summary>
+    /// <summary>Reads S14F14, S14F16 and S14F18, and the name lists in S14F1 and S14F19.</summary>
     /// <returns><see langword="false"/> when the body is not a list of names at all.</returns>
+    /// <remarks>
+    /// <strong>An element that is not text makes the list unreadable rather than shorter.</strong>
+    /// It used to be skipped, and S14F1's and S14F19's <c>ATTRID</c> lists are read here - where
+    /// the empty list asks for every attribute. So a list of one numeric <c>ATTRID</c> came out as
+    /// the list of none, and the machine answered with every attribute of the object, through
+    /// every provider on stream 14: carriers, substrates, both job kinds, and E116's modules. An
+    /// empty name is still read, as a name nothing has.
+    /// </remarks>
     internal static bool TryReadNameList(SecsItem? body, out List<string> names)
     {
         names = [];
@@ -94,10 +102,13 @@ internal static class ObjectCodec
 
         foreach (var entry in body.Items)
         {
-            if (entry.Format.IsText())
+            if (!entry.Format.IsText())
             {
-                names.Add(Text(entry));
+                names.Clear();
+                return false;
             }
+
+            names.Add(Text(entry));
         }
 
         return true;

@@ -166,16 +166,25 @@ public sealed class EnhancedServicesEquipment
                     return Empty(reply, name, $"S2F{transaction.F}");
                 }
 
-                var request = new EnhancedValueRequest { ObjectSpecification = specification, Ids = ids };
+                // The provider is asked about the identifiers it can be asked about. When every one
+                // the host sent was unreadable it is not asked at all: an empty list is its
+                // "everything", and the host named something - only nothing this end could read.
+                var readable = EnhancedCodec.Readable(ids);
+                IReadOnlyList<SecsItem>? values = [];
 
-                var values = transaction.F switch
+                if (ids.Count == 0 || readable.Count > 0)
                 {
-                    55 => await _provider.GetEquipmentConstantsAsync(request, cancellationToken).ConfigureAwait(false),
-                    57 => await _provider.GetStatusVariablesAsync(request, cancellationToken).ConfigureAwait(false),
-                    _ => await _provider.GetDataVariablesAsync(request, cancellationToken).ConfigureAwait(false),
-                };
+                    var request = new EnhancedValueRequest { ObjectSpecification = specification, Ids = readable };
 
-                return Reply(reply, name, EnhancedCodec.ValueDataBody(EnhancedCodec.Aligned(values ?? [], ids.Count)));
+                    values = transaction.F switch
+                    {
+                        55 => await _provider.GetEquipmentConstantsAsync(request, cancellationToken).ConfigureAwait(false),
+                        57 => await _provider.GetStatusVariablesAsync(request, cancellationToken).ConfigureAwait(false),
+                        _ => await _provider.GetDataVariablesAsync(request, cancellationToken).ConfigureAwait(false),
+                    };
+                }
+
+                return Reply(reply, name, EnhancedCodec.ValueDataBody(EnhancedCodec.Aligned(values ?? [], ids)));
             }
 
             case 61:
@@ -185,9 +194,16 @@ public sealed class EnhancedServicesEquipment
                     return Empty(62, "EnhancedAlarmStatusData", "S2F61");
                 }
 
-                var alarms = await _provider.GetAlarmsAsync(
-                    new EnhancedAlarmRequest { ObjectSpecification = specification, AlarmIds = ids },
-                    cancellationToken).ConfigureAwait(false);
+                // S2F62's entries carry their own ALID, so an unreadable one is simply not asked
+                // about - and a request of nothing but unreadable ones asks about nothing rather
+                // than reaching the provider as the empty list, which is every alarm.
+                var readable = EnhancedCodec.Readable(ids);
+
+                var alarms = ids.Count > 0 && readable.Count == 0
+                    ? []
+                    : await _provider.GetAlarmsAsync(
+                        new EnhancedAlarmRequest { ObjectSpecification = specification, AlarmIds = readable },
+                        cancellationToken).ConfigureAwait(false);
 
                 return Reply(62, "EnhancedAlarmStatusData", EnhancedCodec.AlarmDataBody(alarms ?? []));
             }

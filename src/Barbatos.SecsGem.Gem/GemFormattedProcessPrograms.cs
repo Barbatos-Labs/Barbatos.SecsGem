@@ -195,7 +195,13 @@ public interface IGemFormattedProcessProgramStore
     /// <summary>Deletes every program.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The ACKC7 to answer S7F17 with.</returns>
-    /// <remarks>What an S7F17 carrying an empty list means. E5 is explicit that it means all of them.</remarks>
+    /// <remarks>
+    /// What an S7F17 carrying an empty list means. E5 is explicit that it means all of them - and
+    /// only the host's own zero-length list reaches here. A list holding anything that is not text,
+    /// a bare value that is not text, or no body at all is answered <c>LengthError</c> without asking the store, and
+    /// a zero-length <c>PPID</c> inside the list is one identifier, which <see cref="DeleteAsync"/>
+    /// is asked about: skipping either used to leave the empty list, and so delete every program.
+    /// </remarks>
     ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken);
 
     /// <summary>Lists what is stored.</summary>

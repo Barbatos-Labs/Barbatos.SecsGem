@@ -2012,8 +2012,9 @@ public sealed class GemEquipment : IAsyncDisposable
                 // which keeps the reply positionally aligned with the request. Dropping it instead
                 // would silently shift every later value by one.
                 values.Add(
-                    id <= uint.MaxValue
-                    && Model.Variables.TryGetValue((uint)id, out var variable)
+                    id is { } known
+                    && known <= uint.MaxValue
+                    && Model.Variables.TryGetValue((uint)known, out var variable)
                     && variable.Kind == GemVariableKind.Status
                         ? variable.Read().Named(variable.Name)
                         : SecsItem.L());
@@ -2046,7 +2047,7 @@ public sealed class GemEquipment : IAsyncDisposable
             foreach (var id in requested)
             {
                 values.Add(
-                    id <= uint.MaxValue && Model.Constants.TryGetValue((uint)id, out var constant)
+                    id is { } known && known <= uint.MaxValue && Model.Constants.TryGetValue((uint)known, out var constant)
                         ? constant.Read().Named(constant.Name)
                         : SecsItem.L());
             }
@@ -2155,7 +2156,19 @@ public sealed class GemEquipment : IAsyncDisposable
                     break;
                 }
 
-                definitions.Add(((uint)reportId, ReadIdList(entry[1]).Select(id => (uint)id).ToArray()));
+                // An element that is not a VID refuses the message rather than shortening the list:
+                // a definition with no variables deletes the report, so a list of one unreadable
+                // VID used to delete exactly the report the host was defining.
+                if (!TryNarrowIds(ReadIdList(entry[1]), out var variables, out var unreadable))
+                {
+                    drack = unreadable
+                        ? GemDefineReportAcknowledgement.InvalidFormat
+                        : GemDefineReportAcknowledgement.UnknownVariable;
+                    wellFormed = false;
+                    break;
+                }
+
+                definitions.Add(((uint)reportId, variables));
             }
 
             if (wellFormed)
@@ -2188,7 +2201,18 @@ public sealed class GemEquipment : IAsyncDisposable
                     break;
                 }
 
-                links.Add(((uint)eventId, ReadIdList(entry[1]).Select(id => (uint)id).ToArray()));
+                // The same refusal S2F33 makes, for the same reason one step along: a link with no
+                // reports unlinks every report from the event.
+                if (!TryNarrowIds(ReadIdList(entry[1]), out var reports, out var unreadable))
+                {
+                    lrack = unreadable
+                        ? GemLinkReportAcknowledgement.InvalidFormat
+                        : GemLinkReportAcknowledgement.UnknownReport;
+                    wellFormed = false;
+                    break;
+                }
+
+                links.Add(((uint)eventId, reports));
             }
 
             if (wellFormed)
@@ -2233,11 +2257,10 @@ public sealed class GemEquipment : IAsyncDisposable
         if (request.Item is { IsList: true, Count: 2 } body)
         {
             var notifying = body[0].FirstValueOrDefault<bool>();
-            var ids = ReadIdList(body[1]);
 
-            if (ids.Count == 1 && ids[0] <= uint.MaxValue)
+            if (TryReadSingleId(body[1], out var eventId))
             {
-                ackc6 = Model.SetEventNotifying((uint)ids[0], notifying);
+                ackc6 = Model.SetEventNotifying(eventId, notifying);
             }
         }
 
@@ -2255,9 +2278,11 @@ public sealed class GemEquipment : IAsyncDisposable
         if (request.Item is { IsList: true, Count: 2 } body)
         {
             var enabled = body[0].FirstValueOrDefault<bool>();
-            var ids = ReadIdList(body[1]).Where(id => id <= uint.MaxValue).Select(id => (uint)id).ToArray();
 
-            erack = ids.Length == ReadIdList(body[1]).Count
+            // ERACK's one refusal for an element that is not a CEID as well as for one no U4
+            // holds. Dropping it instead is what made a list of one unreadable CEID switch every
+            // event on the machine, since the empty list is E30's "all of them".
+            erack = TryNarrowIds(ReadIdList(body[1]), out var ids, out _)
                 ? Model.SetEventsEnabled(ids, enabled)
                 : GemEnableEventAcknowledgement.UnknownEvent;
         }
@@ -2587,13 +2612,27 @@ public sealed class GemEquipment : IAsyncDisposable
                 }
 
                 List<byte> functions = [];
+                var readable = true;
 
                 foreach (var named in entry[1].Items)
                 {
-                    if (GemItems.TryReadCode(named, out var function))
+                    if (!GemItems.TryReadCode(named, out var function))
                     {
-                        functions.Add(function);
+                        readable = false;
+                        break;
                     }
+
+                    functions.Add(function);
+                }
+
+                // An unreadable function refuses the entry the way an unreadable entry does. It
+                // used to be skipped, and a list of one unreadable function then read as the empty
+                // list - which names the whole stream, so the machine stopped spooling every
+                // message of a stream the host had asked about one function of.
+                if (!readable)
+                {
+                    acknowledgement = GemSpoolResetAcknowledgement.Error;
+                    continue;
                 }
 
                 // An empty function list names the whole stream. The reading is this library's,
@@ -2735,10 +2774,21 @@ public sealed class GemEquipment : IAsyncDisposable
             return null;
         }
 
-        var ids = ReadTextList(request.Item);
+        // A body that is not a list of text deletes nothing: LengthError, the code S7F3 answers
+        // for a body this stack could not read, because ACKC7 has none closer.
+        if (ReadTextList(request.Item) is not { } ids)
+        {
+            return new SecsMessage(7, 18, replyExpected: false)
+            {
+                Name = "DeleteProcessProgramAcknowledge",
+                Item = SecsItem.B((byte)GemProcessProgramAcknowledgement.LengthError).Named("ACKC7"),
+            };
+        }
 
         // An empty list means every program. E5 is explicit about that, and it is the one place
-        // where answering the literal request would do far less than the host asked for.
+        // where answering the literal request would do far less than the host asked for - so it
+        // is the host's own zero-length list and nothing else. An empty PPID inside a list of one
+        // names a program, one nobody has, and is answered NotFound by the stores that ship here.
         var acknowledgement = ids.Count == 0
             ? await DeleteEveryProgramAsync(cancellationToken).ConfigureAwait(false)
             : GemProcessProgramAcknowledgement.Accepted;
@@ -3624,13 +3674,23 @@ public sealed class GemEquipment : IAsyncDisposable
         var entries = new List<SecsItem>();
 
         // An empty list asks about every variable that has limits, which is the only answer that
-        // is short enough to be useful on a machine with hundreds of variables.
-        var variables = requested.Count == 0
-            ? Model.DefinedLimits.Order().ToArray()
-            : requested.Where(id => id <= uint.MaxValue).Select(id => (uint)id).ToArray();
+        // is short enough to be useful on a machine with hundreds of variables. Otherwise one entry
+        // per element the host sent: one that is not a VID, or is a number no U4 holds, is a
+        // zero-length item in its place. Both used to be dropped, which shifted every later entry
+        // onto the wrong variable - and a list of one unreadable VID became "every variable".
+        IEnumerable<ulong?> variables = requested.Count == 0
+            ? Model.DefinedLimits.Order().Select(id => (ulong?)id)
+            : requested;
 
-        foreach (var variableId in variables)
+        foreach (var candidate in variables)
         {
+            if (candidate is not { } wide || wide > uint.MaxValue)
+            {
+                entries.Add(SecsItem.L());
+                continue;
+            }
+
+            var variableId = (uint)wide;
             Model.Variables.TryGetValue(variableId, out var variable);
 
             entries.Add(GemLimitCodec.WriteAttributes(
@@ -3990,32 +4050,43 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
-    /// <summary>Reads a list of text items, tolerating a bare one where a list was expected.</summary>
-    private static List<string> ReadTextList(SecsItem? item)
+    /// <summary>Reads a list of text identifiers, keeping every position the host sent.</summary>
+    /// <returns>
+    /// One entry per element, its trailing padding trimmed - a zero-length one and one of spaces
+    /// both being the empty identifier - or <see langword="null"/> when the body is not a list of
+    /// text: no body at all, a bare value that is not text, or an element that is not text. A bare
+    /// text item where the list belongs is tolerated as a list of one.
+    /// </returns>
+    /// <remarks>
+    /// The reader S7F17 takes its <c>PPID</c>s from, and the reason it returns null rather than a
+    /// shorter list is that row's: <strong>its zero-length list deletes every program.</strong>
+    /// This used to skip an element it could not read, and skip a zero-length one too, so a list
+    /// of one empty <c>PPID</c>, a list of one number and a message with no body at all each came
+    /// out as the list of none - and the machine deleted everything it held. Only the host's own
+    /// zero-length list means every; an empty identifier is a program nobody has.
+    /// </remarks>
+    private static List<string>? ReadTextList(SecsItem? item)
     {
-        List<string> values = [];
-
         if (item is null)
         {
-            return values;
+            return null;
         }
 
         if (!item.IsList)
         {
-            if (item.Format.IsText() && item.Count > 0)
-            {
-                values.Add(item.GetString().TrimEnd());
-            }
-
-            return values;
+            return item.Format.IsText() ? [item.GetString().TrimEnd()] : null;
         }
+
+        List<string> values = new(item.Count);
 
         foreach (var element in item.Items)
         {
-            if (element.Format.IsText() && element.Count > 0)
+            if (!element.Format.IsText())
             {
-                values.Add(element.GetString().TrimEnd());
+                return null;
             }
+
+            values.Add(element.GetString().TrimEnd());
         }
 
         return values;
@@ -4039,8 +4110,16 @@ public sealed class GemEquipment : IAsyncDisposable
         }
         else
         {
-            foreach (var id in requested)
+            foreach (var candidate in requested)
             {
+                // An element that is not an SVID has no identifier to echo, so its place holds a
+                // zero-length item - the placeholder S1F4 and S5F6 put where a value would be.
+                if (candidate is not { } id)
+                {
+                    entries.Add(SecsItem.L());
+                    continue;
+                }
+
                 var known = id <= uint.MaxValue
                     && Model.Variables.TryGetValue((uint)id, out var variable)
                     && variable.Kind == GemVariableKind.Status;
@@ -4079,8 +4158,14 @@ public sealed class GemEquipment : IAsyncDisposable
         }
         else
         {
-            foreach (var id in requested)
+            foreach (var candidate in requested)
             {
+                if (candidate is not { } id)
+                {
+                    entries.Add(SecsItem.L());
+                    continue;
+                }
+
                 var known = id <= uint.MaxValue
                     && Model.Variables.TryGetValue((uint)id, out var variable)
                     && variable.Kind == GemVariableKind.Data;
@@ -4126,8 +4211,14 @@ public sealed class GemEquipment : IAsyncDisposable
         }
         else
         {
-            foreach (var id in requested)
+            foreach (var candidate in requested)
             {
+                if (candidate is not { } id)
+                {
+                    entries.Add(SecsItem.L());
+                    continue;
+                }
+
                 var known = id <= uint.MaxValue && Model.Events.TryGetValue((uint)id, out _);
 
                 entries.Add(CollectionEventNamelistEntry(
@@ -4335,8 +4426,14 @@ public sealed class GemEquipment : IAsyncDisposable
         }
         else
         {
-            foreach (var id in requested)
+            foreach (var candidate in requested)
             {
+                if (candidate is not { } id)
+                {
+                    entries.Add(SecsItem.L());
+                    continue;
+                }
+
                 var known = id <= uint.MaxValue && Model.Constants.TryGetValue((uint)id, out _);
                 entries.Add(ConstantNamelistEntry(
                     (uint)Math.Min(id, uint.MaxValue),
@@ -4367,7 +4464,7 @@ public sealed class GemEquipment : IAsyncDisposable
         {
             foreach (var id in requested)
             {
-                entries.Add(Model.Alarms.TryGetValue(id, out var alarm) ? AlarmListEntry(alarm) : SecsItem.L());
+                entries.Add(id is { } known && Model.Alarms.TryGetValue(known, out var alarm) ? AlarmListEntry(alarm) : SecsItem.L());
             }
         }
 
@@ -4400,23 +4497,22 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnEventReportRequest(SecsMessage request)
     {
-        var ids = ReadIdList(request.Item);
-        var eventId = ids.Count > 0 && ids[0] <= uint.MaxValue ? (uint)ids[0] : 0u;
+        // An identifier that cannot be read is one this machine does not have - never event zero,
+        // which is what it used to default to and which a machine may well declare.
+        var known = TryReadSingleId(request.Item, out var eventId) && Model.Events.ContainsKey(eventId);
 
         // Answered even when the event is disabled. S2F37 governs what the equipment sends on its
         // own; a host asking directly has already said it wants this one now.
         return new SecsMessage(6, 16, replyExpected: false)
         {
             Name = "EventReportData",
-            Item = Model.Events.ContainsKey(eventId) ? EventReportBody(eventId) : SecsItem.L(),
+            Item = known ? EventReportBody(eventId) : SecsItem.L(),
         };
     }
 
     private SecsMessage OnIndividualReportRequest(SecsMessage request)
     {
-        var ids = ReadIdList(request.Item);
-        var reportId = ids.Count > 0 && ids[0] <= uint.MaxValue ? (uint)ids[0] : 0u;
-        var defined = Model.VariablesForReport(reportId).Count > 0;
+        var defined = TryReadSingleId(request.Item, out var reportId) && Model.VariablesForReport(reportId).Count > 0;
 
         return new SecsMessage(6, 20, replyExpected: false)
         {
@@ -4427,27 +4523,27 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnAnnotatedIndividualReportRequest(SecsMessage request)
     {
-        var ids = ReadIdList(request.Item);
-        var reportId = ids.Count > 0 && ids[0] <= uint.MaxValue ? (uint)ids[0] : 0u;
+        var readable = TryReadSingleId(request.Item, out var reportId);
 
         // No "is this report defined" branch, which is worth a line because the sibling handler
         // above has one and it is dead there too: a report the machine does not define has no
         // variables, so the body comes out as the same empty list either way. A control removed
         // the branch and the whole suite stayed green, which is what a conditional that cannot
         // change the answer looks like from the outside - and leaving it would imply a distinction
-        // S6F18 has no way to make, since the row carries no acknowledgement.
+        // S6F18 has no way to make, since the row carries no acknowledgement. The readable branch
+        // is not that one: an RPTID that cannot be read used to become report zero, which a
+        // machine may define, and then the body was report zero's.
         return new SecsMessage(6, 18, replyExpected: false)
         {
             Name = "AnnotatedIndividualReportData",
-            Item = SecsItem.L(AnnotatedReportValues(reportId)),
+            Item = readable ? SecsItem.L(AnnotatedReportValues(reportId)) : SecsItem.L(),
         };
     }
 
     private SecsMessage OnDataTransferRequest(SecsMessage request)
     {
-        var ids = ReadIdList(request.Item);
-        var dataId = ids.Count > 0 && ids[0] <= uint.MaxValue ? (uint)ids[0] : 0u;
-        var data = AnswerDataTransfer(dataId);
+        // An unreadable DATAID never reaches the application: it used to arrive there as zero.
+        var data = TryReadSingleId(request.Item, out var dataId) ? AnswerDataTransfer(dataId) : null;
 
         return new SecsMessage(6, 8, replyExpected: false)
         {
@@ -4463,10 +4559,7 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnNotificationReportRequest(SecsMessage request)
     {
-        var ids = ReadIdList(request.Item);
-        var eventId = ids.Count > 0 && ids[0] <= uint.MaxValue ? (uint)ids[0] : 0u;
-
-        if (!Model.Events.ContainsKey(eventId))
+        if (!TryReadSingleId(request.Item, out var eventId) || !Model.Events.ContainsKey(eventId))
         {
             return new SecsMessage(6, 28, replyExpected: false)
             {
@@ -5342,14 +5435,32 @@ public sealed class GemEquipment : IAsyncDisposable
     }
 
     /// <summary>Reads a list of identifiers, accepting whatever numeric format the host chose.</summary>
+    /// <returns>
+    /// One entry per element the host sent, in its order: the identifier, or <see langword="null"/>
+    /// for an element that is not one.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// GEM says an identifier is "a number", not "a U4". Equipment that only accepts U4 works with
     /// the host it was tested against and fails with the next one, which is the single most common
     /// shape of SECS interop bug.
+    /// </para>
+    /// <para>
+    /// <strong>A list of n is n, whatever this end could read.</strong> An element that is not an
+    /// identifier - a zero-length <c>U4</c>, text that is not digits, a list - keeps its position
+    /// as <see langword="null"/> rather than being dropped. It used to be dropped, and a list of
+    /// one unreadable identifier then read as the list of none, which every row that takes one
+    /// reads as <em>every</em>: S1F3 answered with every status variable, S2F37 switched every
+    /// event, S2F33 deleted the report and S2F35 unlinked every report from the event. Only the
+    /// host's own zero-length list means every, and a row that changes something refuses an
+    /// element it cannot read where a row that answers puts a zero-length item in its place -
+    /// E5's rule for an identifier the machine does not have, and an element nobody could read
+    /// names none it has.
+    /// </para>
     /// </remarks>
-    private static List<ulong> ReadIdList(SecsItem? item)
+    private static List<ulong?> ReadIdList(SecsItem? item)
     {
-        List<ulong> ids = [];
+        List<ulong?> ids = [];
 
         if (item is null)
         {
@@ -5359,24 +5470,68 @@ public sealed class GemEquipment : IAsyncDisposable
         if (!item.IsList)
         {
             // A bare value where a list was expected is one identifier. Tolerated, because hosts
-            // send it and refusing achieves nothing.
-            if (TryReadId(item, out var single))
-            {
-                ids.Add(single);
-            }
+            // send it and refusing achieves nothing - and one bare value that cannot be read is
+            // still one position, not none.
+            ids.Add(TryReadId(item, out var single) ? single : null);
 
             return ids;
         }
 
         foreach (var element in item.Items)
         {
-            if (TryReadId(element, out var id))
-            {
-                ids.Add(id);
-            }
+            ids.Add(TryReadId(element, out var id) ? id : null);
         }
 
         return ids;
+    }
+
+    /// <summary>Narrows a positional identifier list to the <c>U4</c>s a model keys on.</summary>
+    /// <returns>
+    /// <see langword="false"/> when an element could not be read, or is a number no <c>U4</c>
+    /// holds - which the old cast wrapped round onto a small identifier this machine may well have.
+    /// </returns>
+    private static bool TryNarrowIds(List<ulong?> ids, out uint[] narrowed, out bool unreadable)
+    {
+        narrowed = new uint[ids.Count];
+        unreadable = false;
+
+        for (var i = 0; i < ids.Count; i++)
+        {
+            if (ids[i] is not { } id)
+            {
+                unreadable = true;
+                return false;
+            }
+
+            if (id > uint.MaxValue)
+            {
+                return false;
+            }
+
+            narrowed[i] = (uint)id;
+        }
+
+        return true;
+    }
+
+    /// <summary>Reads the one identifier a single-identifier row carries, bare or in a list of one.</summary>
+    /// <returns>
+    /// <see langword="false"/> when there is not exactly one, or it cannot be read, or no <c>U4</c>
+    /// holds it. The caller answers that as an identifier it does not have - never as identifier
+    /// zero, which is what an absent one used to become and which a machine may well declare.
+    /// </returns>
+    private static bool TryReadSingleId(SecsItem? item, out uint id)
+    {
+        id = 0;
+        var ids = ReadIdList(item);
+
+        if (ids is not [{ } only] || only > uint.MaxValue)
+        {
+            return false;
+        }
+
+        id = (uint)only;
+        return true;
     }
 
     private static bool TryReadDataIdList(SecsItem? item, out ReadOnlySpan<SecsItem> entries)

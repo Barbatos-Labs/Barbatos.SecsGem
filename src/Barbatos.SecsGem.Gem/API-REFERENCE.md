@@ -194,11 +194,19 @@ reached this table, and the count above it was right the whole time. A list nobo
 stale while the figure beside it is being checked, which is why `GemHostTests` asserts the count
 and nothing asserts this table: read it against `HandledMessages` itself.
 
-Three details in the discovery messages are decisions rather than transcription:
+Four details in the discovery messages are decisions rather than transcription:
 
 - **An unknown identifier still gets an entry.** S1F12 and S2F30 answer with the identifier the
   host asked about and empty names, rather than dropping it, so the reply stays aligned with the
   request.
+- **An element that is not an identifier keeps its place too**, as a zero-length item - a
+  zero-length `U4`, text that is not digits, a number no `U4` holds. It used to be dropped, and a
+  list of one such element was then the empty list, which asks for everything. Every request row
+  that reads a list keeps its length now: S1F3, S1F11, S1F21, S1F23, S2F13, S2F29, S2F47 and S5F5
+  answer it in place, and S2F33, S2F35, S2F37, S2F43 and S7F17 refuse it, because each of those
+  reads the empty list as "delete" or "all of them". The single-identifier rows - S6F7, S6F15,
+  S6F17, S6F19, S6F27 - answer an unreadable one as an identifier the machine does not have, and
+  never as zero. `GemListPositionTests` sends each shape.
 - **An undocumented bound is a zero-length item, not a zero.** `ECMIN`, `ECMAX` and `ECDEF` come
   from optional delegates on `GemEquipmentConstant`; where there is none, S2F30 says so. "No
   documented bound" and "the bound is zero" are different answers, and a host acting on the second
@@ -305,9 +313,9 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `IsEventNotifying` | `bool IsEventNotifying(uint eventId)` | S6F29's switch, and a different question: S2F37 says whether the event reports, this says whether it may be announced with S6F25. Every declared event starts notifying |
 | `IsAlarmEnabled` | `bool IsAlarmEnabled(ulong alarmId)` | |
 | `Reset` | `void Reset()` | Back to what the model was built with. Called when communication is re-established. |
-| `DefineReports` | `GemDefineReportAcknowledgement DefineReports(IReadOnlyList<(uint ReportId, IReadOnlyList<uint> VariableIds)> definitions)` | S2F33. Empty list deletes every report **and** every link; an entry with no variables deletes that one. |
-| `LinkEventReports` | `GemLinkReportAcknowledgement LinkEventReports(IReadOnlyList<(uint EventId, IReadOnlyList<uint> ReportIds)> links)` | S2F35. Empty list deletes every link; an entry with no reports deletes that event's. |
-| `SetEventsEnabled` | `GemEnableEventAcknowledgement SetEventsEnabled(IReadOnlyList<uint> eventIds, bool enabled)` | S2F37. Empty list means every event. |
+| `DefineReports` | `GemDefineReportAcknowledgement DefineReports(IReadOnlyList<(uint ReportId, IReadOnlyList<uint> VariableIds)> definitions)` | S2F33. Empty list deletes every report **and** every link; an entry with no variables deletes that one - so the wire refuses an S2F33 whose `VID` list holds an element it cannot read (DRACK 2) or a number no `U4` holds (DRACK 4) before it gets here, rather than handing this an empty list. |
+| `LinkEventReports` | `GemLinkReportAcknowledgement LinkEventReports(IReadOnlyList<(uint EventId, IReadOnlyList<uint> ReportIds)> links)` | S2F35. Empty list deletes every link; an entry with no reports deletes that event's. The same guard on the wire: LRACK 2 or 5. |
+| `SetEventsEnabled` | `GemEnableEventAcknowledgement SetEventsEnabled(IReadOnlyList<uint> eventIds, bool enabled)` | S2F37. Empty list means every event - and only the host's own empty list reaches it that way: an unreadable `CEID` is ERACK 1 on the wire. |
 | `SetEventNotifying` | `GemReportAcknowledgement SetEventNotifying(uint eventId, bool notifying)` | S6F29. One event, because the row carries one `CEID` and not a list - and zero is an identifier here rather than "every event", because nothing says otherwise. An undeclared event gets `Error`, the only refusal `ACKC6` has |
 | `SetAlarmEnabled` | `GemAlarmAcknowledgement SetAlarmEnabled(ulong alarmId, bool enabled)` | S5F3. Zero means every alarm. |
 
@@ -1148,7 +1156,7 @@ of the three, stream 7 is unknown and the connection answers S9F3 for all of it.
 | `SaveAsync` | `ValueTask<GemProcessProgramAcknowledgement> SaveAsync(string id, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)` | S7F4 (ACKC7) |
 | `LoadAsync` | `ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken)` | S7F6, and **S7F10, S7F32 and the stream 7 commands**; `null` means no such program |
 | `DeleteAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAsync(string id, CancellationToken cancellationToken)` | S7F18 |
-| `DeleteAllAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)` | S7F18, for an S7F17 carrying an empty list |
+| `DeleteAllAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)` | S7F18, for an S7F17 carrying an empty list - the host's own zero-length list and nothing else: a list holding an empty `PPID` names a program nobody has, and one holding something that is not text, or no body at all, is `LengthError` before a store is asked |
 | `ListAsync` | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)` | S7F20 and S7F8 |
 
 **The stream 7 sweep added five messages and not one method here**, which was a constraint on the
@@ -1252,7 +1260,7 @@ The structured half of stream 7, opt-in separately from the unformatted one.
 | `SaveAsync` | `ValueTask<GemProcessProgramAcknowledgement> SaveAsync(GemFormattedProcessProgram program, CancellationToken cancellationToken)` | S7F24 (ACKC7) |
 | `LoadAsync` | `ValueTask<GemFormattedProcessProgram?> LoadAsync(string id, CancellationToken cancellationToken)` | S7F26; `null` means no such program, and is answered with a zero-length list |
 | `DeleteAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAsync(string id, CancellationToken cancellationToken)` | S7F18 |
-| `DeleteAllAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)` | S7F18, for an S7F17 carrying an empty list |
+| `DeleteAllAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)` | S7F18, for an S7F17 carrying an empty list - the host's own zero-length list and nothing else: a list holding an empty `PPID` names a program nobody has, and one holding something that is not text, or no body at all, is `LengthError` before a store is asked |
 | `ListAsync` | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)` | S7F20 |
 
 There is no `InquireAsync`. The formatted load inquire is S7F33, which the catalogue flags as a

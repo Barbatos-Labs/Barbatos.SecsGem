@@ -3774,7 +3774,7 @@ blocks.
 
 ## 97. S19F9's checksum stays, because a checksum is one function implemented at two ends
 
-test(catalog) - its hash is added by the next chapter
+`2663ad9` - test(catalog)
 
 The lead the last chapter left was S19F9/F10, the one checksum the machine mints, asked a question
 the block rows never needed: what does the reader do with the value? It is the first re-read in
@@ -3823,3 +3823,61 @@ length, and S19F9 or S20F19 moved in the partition - and the new test fails unde
 Catalog passes on net8.0, net9.0 and net10.0; the whole suite passes on net10.0, 3582 tests with
 one skipped as root; the solution builds with no warnings; the package smoke test passes on all
 three.
+
+## 98. A list of n identifiers is n, because only the host's own empty list means every
+
+fix(gem,objects,itemtransfer) - its hash is added by the next chapter
+
+The lead the last chapter left was the padded-identifier sweep: stream 8's text identifier had been
+read trimmed with the empty one meaning a slot, and nobody had asked each other codec what its
+empty identifier means. The answer was mostly harmless. A field of spaces trimmed to the empty one
+reads as empty, and every package that gives the empty field a meaning gives it the standard's -
+ITEMTYPE at S21F1, a reserve with no carrier at E87, a recipe identifier the store treats like any
+other - while Gem's stream 7 stores refuse an empty PPID on every write.
+
+What the sweep found instead was one step to the side: list readers that dropped what they could
+not read. A zero-length U4, text that is not digits, a number no U4 holds, a PPID or ATTRID that is
+not text, a blank name - each was skipped, so a list of one unreadable element became the list of
+none, and the list of none is the request for every one. S1F3 answered with every status variable,
+S2F37 switched every event, S2F33 deleted the report it was defining, S2F35 unlinked every report
+from the event, S7F17 deleted every program - from a list of one empty PPID, one number, or no body
+at all - and S2F43 suppressed the whole stream. In Objects, S2F55 to S2F61 handed a provider the
+empty list, and S14F1, S14F19 and S1F19 asked every stream 14 provider for every attribute; S21F3
+did the same in ItemTransfer. The single-identifier rows had the other half of it: S6F7, S6F15,
+S6F17, S6F19 and S6F27 read an absent or unreadable identifier as zero, a real identifier a model
+may declare. Two casts wrapped 2^32 onto zero at S2F33 and S2F35, where Objects clamped it onto the
+largest U4.
+
+The rule now is that a list of n is n, and only the host's own zero-length list means every. Gem's
+ReadIdList keeps one position per element, null where it could not read one, and a bare value is
+one position whether or not it reads. A row that changes something refuses the element with the
+code it already has for a bad one - ERACK UnknownEvent, DRACK and LRACK InvalidFormat, an oversized
+identifier as unknown, ACKC7 LengthError for a delete whose body is not a list of text. A row that
+answers keeps the position with a zero-length item, E5's answer for an identifier the machine does
+not have: S1F3, S2F13, the four namelists, S5F5 and S2F47. A single-identifier row answers an
+unreadable identifier as an unknown one. Objects passes a provider only the readable identifiers,
+fills the unreadable positions afterwards and does not ask at all when none could be read; its
+attribute name list is refused whole when it holds anything that is not text, which S1F19 can now
+say with ERRCODE 1. ItemTransfer keeps a blank ATTRID as a name that matches nothing, and reads a
+bare one as a list of one. A zero-length PPID inside S7F17's list is one identifier, asked about
+and answered NotFound.
+
+Thirty-nine tests in three new files - GemListPositionTests, ObjectListPositionTests and
+ItemListPositionTests - and twenty-four controls, every one caught. One was caught only after a
+test for a bare unreadable identifier was added: the first draft drove lists alone, and the bare
+branch was the one a control removed with the suite green. CLAUDE.md has the rule as a paragraph:
+when a reader skips an element, ask what the shorter list means.
+
+One stale figure turned up on the way: the root README's roadmap row for what is next still said
+thirty-six refused primaries where the partition holds thirty-five, in the one sentence
+SecsCatalogDocumentedFiguresTests had no site for. It has one now, which failed against the old
+text before the text was corrected.
+
+The next lead is the same defect one reader along: S2F41's ReadCommandParameters drops a pair it
+cannot read and keeps the last of a repeated name, so a command runs with fewer parameters than
+the host sent and HCACK can say it was performed. The partition is unchanged, 239 declared and 35
+refused.
+
+Gem, Objects, ItemTransfer and Catalog pass on net8.0, net9.0 and net10.0; the whole suite passes on
+net10.0, 3621 tests with one skipped as root; the solution builds with no warnings; the package
+smoke test passes on all three.

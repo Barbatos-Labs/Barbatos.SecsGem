@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 97. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 98. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3582 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3621 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -338,7 +338,41 @@ Two stale figures turned up on the way: the partition file's own header still sa
 refused where the table holds thirty-five, and two comments counted four spellings of the checksum
 where there are three in four rows.
 
-### 13. What the next chapter would be
+### 13. The padded-identifier sweep, and the list readers it found - done in chapter 98
+
+**The lead asked what each codec's empty identifier means, and the answer was mostly harmless.** A
+field of spaces trimmed to the empty one reads as empty, and every package that gives the empty
+field a meaning gives it the standard's: `ITEMTYPE` empty at S21F1, a reserve with no carrier at
+E87, a recipe identifier the store treats like any other. Gem's stream 7 stores refuse an empty
+`PPID` on every write. No other package gives the empty identifier a slot, as stream 8 did.
+
+**What the sweep found instead was one step to the side: list readers that dropped what they could
+not read.** A zero-length `U4`, text that is not digits, a number no `U4` holds, a `PPID` or `ATTRID`
+that is not text, a blank name - each was skipped, so **a list of one unreadable element became the
+list of none**, and the list of none is the request for every one. S1F3 answered with every status
+variable, S2F37 switched every event, S2F33 deleted the report it was defining, S2F35 unlinked every
+report from the event, S7F17 deleted every program (from a list of one empty `PPID`, one number, or
+no body at all), S2F43 suppressed the whole stream, S2F55 to S2F61 handed a provider the empty list,
+S14F1, S14F19 and S1F19 asked for every attribute through every stream 14 provider, and S21F3 did
+the same in `ItemTransfer`. The single-identifier rows had the other half of it: S6F7, S6F15, S6F17,
+S6F19 and S6F27 read an absent or unreadable identifier as **zero**, which is a real identifier a
+model may declare. And two casts wrapped `2^32` onto zero, where `Objects` clamped it onto the
+largest `U4`.
+
+**The rule now: a list of n is n.** Only the host's own zero-length list means every. A row that
+changes something refuses an element it cannot read with the code it already has for a bad element;
+a row that answers keeps the position with a zero-length item, E5's answer for an identifier the
+machine does not have; a single-identifier row answers an unreadable identifier as an unknown one;
+and a provider is never handed an empty list the host did not send. Thirty-nine tests in three new
+files (`GemListPositionTests`, `ObjectListPositionTests`, `ItemListPositionTests`) and twenty-four
+controls, every one caught - one only after a test for a **bare** unreadable identifier was added,
+because the first draft drove lists alone and the bare branch was the one a control removed unseen.
+
+One stale figure turned up on the way and is pinned now: the root README's roadmap still said
+**thirty-six** refused primaries where the partition holds thirty-five, in the one sentence
+`SecsCatalogDocumentedFiguresTests` had no site for.
+
+### 14. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -357,10 +391,10 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the padded-identifier sweep in section 14** - a code chapter
-rather than a re-read, and the one open item that can find a defect: stream 8's text identifier was
-read trimmed with the empty one meaning a slot, and nobody has asked each other codec what its empty
-identifier means. If a partition chapter is wanted instead, the measure with the least reading
+So the lead for the next chapter is **the command parameters in section 15** - the same defect
+class as chapter 98, one reader along: S2F41's parameter list drops a pair it cannot read, so a
+command runs with fewer parameters than the host sent and `HCACK` says it was performed. If a
+partition chapter is wanted instead, the measure with the least reading
 behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has had question 3 in
 effect - its object is written down, as `PDEREF`, one of the 213 definitions nothing names, and that
 is the refusal - but S14F23 has not: does the dictionary write an attribute change report down
@@ -392,7 +426,7 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 14. Smaller, genuinely open
+### 15. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
@@ -415,12 +449,15 @@ first thing a sceptical reader asks about:
   revisions may answer it for them, and nothing served tells a host which labels exist - that is
   S15F47's job, still refused.
 
-- **A padded identifier elsewhere** - the next chapter's lead in section 13. Stream 8's defect was
-  a text identifier read trimmed, with the empty one meaning a slot. No other package gives the
-  empty identifier a slot, as far as a search for one finds; where an empty text field means
-  "every" or "none", a field of spaces now reads the same after trimming, which is probably what a
-  host padding fixed-width fields means - but nobody has checked package by package, and a sweep
-  that asks each codec what its empty identifier means would settle it.
+- **Command parameters that are dropped** - the next chapter's lead in section 14. Gem's
+  `ReadCommandParameters` (S2F41) skips a pair that is not a list of two or whose `CPNAME` is not
+  text, and a repeated name keeps the last value, so the handler sees fewer parameters than the host
+  sent and the reply can say Accepted. `HCACK` 3, "at least one parameter is invalid", and `CPACK`
+  per parameter are the codes the row already has for it. `Subsystems` and `ProcessJobs` read their
+  parameter lists through the same kind of `Entries` loop and want the same question asked.
+- **`Objects`' relation query compares attribute text untrimmed** (S14F11's `ATTRDATA` against the
+  provider's). It is data rather than an identifier, so padding may be meant - but a fixed-width
+  host would find nothing, and nobody has decided which.
 
 - **S20F26 discloses the lock token**, by the row's design and on purpose: it is how a host that
   lost one releases the lock without an operator. A store can keep it back (`Token` null, a

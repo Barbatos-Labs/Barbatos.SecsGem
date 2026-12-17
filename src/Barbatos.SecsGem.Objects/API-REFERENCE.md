@@ -76,7 +76,7 @@ live. Each is awaited inside a transaction, so none should take long.
 | `GetObjectTypesAsync` | `ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken)` | S14F13 |
 | `GetInstancesAsync` | `ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken)` | S14F15 |
 | `GetAttributeNamesAsync` | `ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectSpecification, string objectType, CancellationToken)` | S14F17 |
-| `GetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(ObjectAttributeRequest, CancellationToken)` | S14F1, S14F19 **and S1F19** - one provider method for all three, since what they ask for is the same thing |
+| `GetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(ObjectAttributeRequest, CancellationToken)` | S14F1, S14F19 **and S1F19** - one provider method for all three, since what they ask for is the same thing. An empty `Attributes` is the host's own zero-length list and nothing else: an `ATTRID` list holding anything that is not text never reaches here, because skipping the element would have left the request for every attribute |
 | `FindAsync` | `ValueTask<IReadOnlyList<string>> FindAsync(ObjectRelationRequest, CancellationToken)` | S14F11. **Has a default**, which answers the query out of `GetInstancesAsync` and `GetAttributesAsync` - so every provider already written gets it for nothing, and one with an index over its attributes overrides it and does the work where the work is cheap |
 | `GetErrorAsync` | `ValueTask<ObjectAttributeError?> GetErrorAsync(string objectSpecification, CancellationToken)` | S14F25. **Has a default** reporting none, which is the honest answer from a provider that keeps no errors. An object the provider does not have is answered by `ObjectServices` and never reaches here |
 | `SetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(ObjectAttributeWrite, CancellationToken)` | S14F3 and S14F21 |
@@ -249,7 +249,7 @@ stream 14 this half has a direction, so it has two classes rather than one.
 | `CommandAsync` | `ValueTask<EnhancedCommandResult> CommandAsync(string objectSpecification, string command, IReadOnlyList<ObjectParameter>? parameters = null, uint dataId = 0, CancellationToken = default)` | S2F49. Read `IsAccepted`, not the code: `CompletionLater` is a success. |
 | `BindReportAsync` | `ValueTask<EnhancedReportBindResult> BindReportAsync(uint reportId, string objectSpecification, CancellationToken = default)` | S2F51. The report is defined with GEM's S2F33. |
 | `UnbindReportAsync` | `ValueTask<EnhancedReportBindResult> UnbindReportAsync(uint reportId, string objectSpecification, CancellationToken = default)` | S2F53. |
-| `GetEquipmentConstantsAsync` | `ValueTask<int> (string objectSpecification, IReadOnlyList<uint> ids, Action<IReadOnlyList<SecsItem>> read, CancellationToken = default)` | S2F55. Positional; an empty list asks for all. |
+| `GetEquipmentConstantsAsync` | `ValueTask<int> (string objectSpecification, IReadOnlyList<uint> ids, Action<IReadOnlyList<SecsItem>> read, CancellationToken = default)` | S2F55. Positional; an empty list asks for all - only the host's own: an element that is not an identifier keeps its place as a zero-length item and is never passed on. |
 | `GetStatusVariablesAsync` | as above | S2F57. |
 | `GetDataVariablesAsync` | as above | S2F59. |
 | `GetAlarmsAsync` | `ValueTask<IReadOnlyList<EnhancedAlarm>> GetAlarmsAsync(string objectSpecification, IReadOnlyList<uint> alarmIds, CancellationToken = default)` | S2F61. Not positional: entries carry their own `ALID`. |
@@ -323,8 +323,8 @@ report twice is denied.
 | `EnhancedCommandRequest` | `ObjectSpecification`, `Command`, `DataId`, `Parameters` (`ObjectParameter`, shared with S14F9) |
 | `EnhancedCommandResult` | `Acknowledgement`, `Parameters`, `IsAccepted`, `static From(code)` |
 | `EnhancedParameterResult` | `Name`, `Acknowledgement` |
-| `EnhancedValueRequest` | `ObjectSpecification`, `Ids` - one type for `ECID`, `SVID` and `VID`, all `U4` |
-| `EnhancedAlarmRequest` | `ObjectSpecification`, `AlarmIds` |
+| `EnhancedValueRequest` | `ObjectSpecification`, `Ids` - one type for `ECID`, `SVID` and `VID`, all `U4`. Holds only the identifiers that were readable; the reply puts a zero-length item where each unreadable one stood, and the provider is not asked when none was readable |
+| `EnhancedAlarmRequest` | `ObjectSpecification`, `AlarmIds` - the readable ones; a list with none readable is answered with no alarms and never reaches the provider as an empty list |
 | `EnhancedAlarm` | `Id`, `Code` (`ALCD`), `Text`, `IsSet` (bit 7 of the code) |
 | `EnhancedDiagnosticRequest` | `ObjectSpecification`, `DataId` |
 | `EnhancedReportBinding` | `ReportId`, `ObjectSpecification` |

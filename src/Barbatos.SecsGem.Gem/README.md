@@ -129,6 +129,18 @@ should. A batch that fails validation **changes nothing at all**, because a host
 entitled to assume its definition was rejected in full. Deleting a report also unlinks it, because
 a link to a report that no longer exists is not a link.
 
+**Only the host's own empty list means "all of them".** In GEM the list of none is the biggest
+thing a host can ask for - every status variable at S1F3, every event at S2F37, the deletion of a
+report at S2F33 and of every link at S2F35, every program at S7F17, a whole stream at S2F43 - so an
+element this end cannot read (a zero-length `U4`, text that is not digits, a number no `U4` holds)
+is never dropped to make the list shorter. A row that changes something refuses the message:
+DRACK and LRACK 2, ERACK 1, ACKC7 `LengthError`, RSPACK 1. A row that answers keeps the element's
+place with the zero-length item an unknown identifier gets, so a positional reply stays positional.
+A row that takes one identifier - S6F7, S6F15, S6F17, S6F19, S6F27 - answers an unreadable one as
+an identifier it does not have, never as identifier zero, which a machine may well declare. Each of
+those used to do the most a host can ask for; none of them was tested, because no test had ever
+sent one.
+
 The state is reset when communication is re-established, which `ResetLinkStateOnDisconnect`
 controls. A host that reconnects has not re-sent its definitions and E30 never promised they
 survived - keeping them would be inventing a guarantee, and it shows up as a host receiving a

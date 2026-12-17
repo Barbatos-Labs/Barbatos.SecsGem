@@ -231,7 +231,20 @@ internal static class EnhancedCodec
     }
 
     /// <summary>Reads S2F55, S2F57, S2F59 and S2F61.</summary>
-    internal static bool TryReadValueRequest(SecsItem? body, out string objectSpecification, out List<uint> ids)
+    /// <param name="body">The request.</param>
+    /// <param name="objectSpecification">The object - <c>OBJSPEC</c>.</param>
+    /// <param name="ids">
+    /// One entry per element the host sent, in its order: the identifier, or <see langword="null"/>
+    /// for an element that is not one - including a number no <c>U4</c> holds.
+    /// </param>
+    /// <remarks>
+    /// <strong>A list of n is n.</strong> An element this end could not read keeps its position
+    /// rather than being dropped, because dropping it made a list of one unreadable identifier the
+    /// list of none, and that is "everything" here as it is at GEM's S1F3 - a host asking about one
+    /// variable got all of them, with nothing to say which was which. A number wider than a U4 was
+    /// clamped onto 4294967295, an identifier the host never named; it is unreadable now too.
+    /// </remarks>
+    internal static bool TryReadValueRequest(SecsItem? body, out string objectSpecification, out List<uint?> ids)
     {
         objectSpecification = string.Empty;
         ids = [];
@@ -254,24 +267,36 @@ internal static class EnhancedCodec
 
         if (!requested.IsList)
         {
-            // A bare identifier where a list of one was expected.
-            if (Identifier(requested) is { } single)
-            {
-                ids.Add((uint)Math.Min(single, uint.MaxValue));
-            }
+            // A bare identifier where a list of one was expected - one position, read or not.
+            ids.Add(Narrow(Identifier(requested)));
 
             return true;
         }
 
         foreach (var entry in requested.Items)
         {
-            if (Identifier(entry) is { } id)
-            {
-                ids.Add((uint)Math.Min(id, uint.MaxValue));
-            }
+            ids.Add(Narrow(Identifier(entry)));
         }
 
         return true;
+
+        static uint? Narrow(ulong? id) => id is { } value && value <= uint.MaxValue ? (uint)value : null;
+    }
+
+    /// <summary>The identifiers a provider can be asked about, in the order the host sent them.</summary>
+    internal static List<uint> Readable(List<uint?> ids)
+    {
+        List<uint> readable = new(ids.Count);
+
+        foreach (var id in ids)
+        {
+            if (id is { } value)
+            {
+                readable.Add(value);
+            }
+        }
+
+        return readable;
     }
 
     /// <summary>S2F56, S2F58 and S2F60 - the values, positionally.</summary>
@@ -415,18 +440,22 @@ internal static class EnhancedCodec
     /// and long ones are trimmed. An empty request asked for everything, so there is nothing to
     /// line up against and the answer passes through.
     /// </remarks>
-    internal static IReadOnlyList<SecsItem> Aligned(IReadOnlyList<SecsItem> values, int requested)
+    internal static IReadOnlyList<SecsItem> Aligned(IReadOnlyList<SecsItem> values, List<uint?> requested)
     {
-        if (requested == 0 || values.Count == requested)
+        if (requested.Count == 0)
         {
             return values;
         }
 
-        var aligned = new SecsItem[requested];
+        // The provider answered the readable identifiers in order, so its n-th value goes to the
+        // n-th readable position and every unreadable one gets the zero-length item an unknown
+        // identifier gets. A short answer is padded and a long one trimmed, as before.
+        var aligned = new SecsItem[requested.Count];
+        var next = 0;
 
-        for (var i = 0; i < requested; i++)
+        for (var i = 0; i < requested.Count; i++)
         {
-            aligned[i] = i < values.Count ? values[i] : SecsItem.L();
+            aligned[i] = requested[i] is not null && next < values.Count ? values[next++] : SecsItem.L();
         }
 
         return aligned;

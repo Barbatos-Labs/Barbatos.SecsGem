@@ -152,7 +152,8 @@ public class SecsCatalogDocumentedFiguresTests
                 StreamsHolding, SecsCatalog.Streams.Count, RefusedCount, StreamsWhole),
             new($@"\*\*{Number} of the stream's {Number} pairs\.\*\*", StreamServed(15), StreamPrimaries(15)),
             new($@"And \*\*{Number} of stream 20's {Number}\*\*: S20F9 and S20F11", StreamServed(20), StreamPrimaries(20)),
-            new($@"And \*\*{Number} of stream 19's {Number}\*\*: S19F3", StreamServed(19), StreamPrimaries(19)));
+            new($@"And \*\*{Number} of stream 19's {Number}\*\*: S19F3", StreamServed(19), StreamPrimaries(19)),
+            new($@"\| next \| \*\*The {Number} refused primaries\*\*, re-read one measure at a time", RefusedCount));
     }
 
     [Fact]

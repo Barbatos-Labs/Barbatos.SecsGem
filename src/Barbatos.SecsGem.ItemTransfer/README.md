@@ -179,6 +179,11 @@ var temperature = await peer.AttributesAsync(
 which is disposed when the call returns. Copy anything you keep. That is the same contract
 `Barbatos.SecsGem.Objects` states for the same two items.
 
+**Only the requester's own empty `ATTRID` list asks for every attribute.** A name that is blank or
+all spaces is still a name and matches nothing, and a bare `ATTRID` where the list belongs is a list
+of one. The reader used to drop a blank name, which made a request for one attribute nobody has into
+the request for all of them - `ItemListPositionTests` drives each shape.
+
 ## The store
 
 `IItemStore` is six methods, one per implemented primary: `ListAsync`, `AttributesAsync`,

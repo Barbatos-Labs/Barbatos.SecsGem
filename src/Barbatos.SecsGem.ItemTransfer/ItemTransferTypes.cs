@@ -251,8 +251,16 @@ public sealed class ItemAttributeRequest
 
     /// <summary>Gets which attributes - the <c>ATTRID</c> list. Empty means every one the item has.</summary>
     /// <remarks>
+    /// <para>
     /// Empty meaning "all of them" is the reading stream 14 uses for the same item in S14F1, which
     /// is where this package takes it from rather than deciding it.
+    /// </para>
+    /// <para>
+    /// On the answering end it is empty only when the requester sent a zero-length list. A blank
+    /// <c>ATTRID</c> arrives as the empty string, a name no attribute has, and a bare one where the
+    /// list belongs as a list of one: the reader used to drop both, and a request for one name it
+    /// could not read became the request for every attribute.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<string> Attributes { get; init; } = [];
 

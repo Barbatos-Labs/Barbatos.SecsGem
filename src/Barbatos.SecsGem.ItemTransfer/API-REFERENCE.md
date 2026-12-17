@@ -60,7 +60,7 @@ waiting on.
 | Member | Notes |
 | --- | --- |
 | `ValueTask<IReadOnlyList<Item>> ListAsync(string itemType, CancellationToken)` | S21F1. Empty asks for every kind. `ITEMTYPE` has no vocabulary in the reference, so what a type means is the two ends' own business. |
-| `ValueTask<IReadOnlyList<ItemAttribute>> AttributesAsync(ItemAttributeRequest request, CancellationToken)` | S21F3. An empty attribute list asks for all of them, which is S14F1's reading of the same item. Empty is the only refusal S21F4 has. **Whatever is handed back stays the store's**: the codec copies each value into the reply and disposes nothing. |
+| `ValueTask<IReadOnlyList<ItemAttribute>> AttributesAsync(ItemAttributeRequest request, CancellationToken)` | S21F3. An empty attribute list asks for all of them, which is S14F1's reading of the same item - and only the requester's own zero-length list: a blank name is a name that matches nothing, and a bare `ATTRID` is a list of one. Empty is the only refusal S21F4 has. **Whatever is handed back stays the store's**: the codec copies each value into the reply and disposes nothing. |
 | `ValueTask<ItemTransferGrant> RequestAsync(ItemTransferRequest request, CancellationToken)` | S21F5. The cheap place to say no: after the grant, the next message is the whole item. |
 | `ValueTask<ItemAcknowledgement> SaveAsync(string itemId, uint dataId, ItemPayload data, CancellationToken)` | S21F7. The payload is already copied out of the arriving message. |
 | `ValueTask<ItemAcknowledgement> AbortAsync(string itemId, uint dataId, CancellationToken)` | S21F15. |
@@ -163,7 +163,7 @@ The contents of an item, as **the encoded item that carried them**. A deliberate
 | Member | Notes |
 | --- | --- |
 | `required string ItemId { get; init; }` | Which item. |
-| `IReadOnlyList<string> Attributes { get; init; }` | Which attributes. **Empty asks for all of them.** |
+| `IReadOnlyList<string> Attributes { get; init; }` | Which attributes. **Empty asks for all of them.** On the answering end it is empty only when the requester sent a zero-length list: a blank `ATTRID` arrives here as `""` rather than being dropped. |
 
 ### `ItemTransferRequest`
 

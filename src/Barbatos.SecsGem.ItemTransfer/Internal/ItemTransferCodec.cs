@@ -152,6 +152,14 @@ internal static class ItemTransferCodec
     }
 
     /// <summary>Reads S21F3.</summary>
+    /// <remarks>
+    /// <strong>Every <c>ATTRID</c> the host sent is one name asked for</strong>, including one that
+    /// reads empty - a zero-length or padded <c>A</c>, or a list where a name should be - which
+    /// names an attribute nothing has. Those used to be dropped, and so was a bare <c>ATTRID</c>
+    /// where a list of one was expected, and either way a request for one attribute could come
+    /// out as the empty list: which is every attribute the item has, stream 14's reading of the
+    /// same item. Only the host's own zero-length list, or no list at all, means every.
+    /// </remarks>
     internal static bool TryReadAttributeRequest(SecsItem? body, out ItemAttributeRequest? request)
     {
         request = null;
@@ -170,15 +178,21 @@ internal static class ItemTransferCodec
 
         List<string> names = [];
 
-        if (body.Count > 1 && body.Items[1].IsList)
+        if (body.Count > 1)
         {
-            foreach (var name in body.Items[1].Items)
-            {
-                var read = Word(name);
+            var requested = body.Items[1];
 
-                if (read.Length > 0)
+            if (!requested.IsList)
+            {
+                // A bare name where a list of one was expected - the tolerance every list reader
+                // in this package has.
+                names.Add(Word(requested));
+            }
+            else
+            {
+                foreach (var name in requested.Items)
                 {
-                    names.Add(read);
+                    names.Add(Word(name));
                 }
             }
         }

@@ -118,8 +118,17 @@ public sealed class EnhancedValueRequest
 
     /// <summary>Which identifiers. An empty list asks for all of them.</summary>
     /// <remarks>
+    /// <para>
     /// "All of them" is the rule GEM's own S1F3 and S2F13 follow, and this stream is those
     /// messages with an object in front, so it follows them here too.
+    /// </para>
+    /// <para>
+    /// Empty only when the host sent a zero-length list. An element that is not an identifier - a
+    /// zero-length <c>U4</c>, text, a number no <c>U4</c> holds - is left out of this list and
+    /// answered with a zero-length item in its own place, and when nothing the host asked about
+    /// could be read the provider is not asked at all. Passing on only the readable ones used to
+    /// turn a list of one unreadable identifier into this empty list, and so into every value.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<uint> Ids { get; init; } = [];
 }
@@ -131,6 +140,11 @@ public sealed class EnhancedAlarmRequest
     public required string ObjectSpecification { get; init; }
 
     /// <summary>Which alarms - <c>ALID</c>. An empty list asks for all of them.</summary>
+    /// <remarks>
+    /// Empty only when the host sent a zero-length list: an <c>ALID</c> that cannot be read is
+    /// left out, and a request in which none could be read is answered with no alarms without
+    /// asking the provider - <see cref="EnhancedValueRequest.Ids"/>' rule, for the same reason.
+    /// </remarks>
     public IReadOnlyList<uint> AlarmIds { get; init; } = [];
 }
 
@@ -296,7 +310,9 @@ public sealed class EnhancedReportBindResult
 /// </para>
 /// <para>
 /// An empty request list asks for everything, and then there is nothing to align to: return what
-/// you have, in whatever order you keep it.
+/// you have, in whatever order you keep it. The list a provider sees holds only the identifiers
+/// this library could read, so align to that list; the positions of the unreadable ones are filled
+/// in afterwards, and a provider is never handed an empty list that the host did not send.
 /// </para>
 /// <para>
 /// Every method is asked inside a transaction the other end is waiting on, so none should take

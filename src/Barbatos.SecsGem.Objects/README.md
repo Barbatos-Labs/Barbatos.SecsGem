@@ -105,7 +105,10 @@ if (!found)
 
 An empty attribute list asks for all of them. That is this library reading a standard that gives no
 explicit marker for "everything": a zero-length `ATTRID` list is the only thing such a request can
-look like, and a provider is free to treat it as an error instead.
+look like, and a provider is free to treat it as an error instead. A list holding anything that is
+not text is not read as a list of names at all - S14F2 and S14F20 answer with no objects and S1F20
+with `ERRCODE` 1 - because skipping the bad element left an empty list, and that is the request for
+everything. A blank name is a name: it matches no attribute.
 
 Several objects at once:
 
@@ -309,7 +312,13 @@ provider cannot put a host's readings out of step, and it says so in the log whe
 count that does not match. The alarm reply is not positional: its entries carry their own `ALID`,
 so an alarm the machine does not have is simply absent.
 
-An empty identifier list asks for everything, which is also GEM's rule for S1F3 and S2F13.
+An empty identifier list asks for everything, which is also GEM's rule for S1F3 and S2F13 - and
+**only the host's own empty list does**. An element that is not an identifier - a zero-length `U4`,
+text, a number no `U4` holds - keeps its place as a zero-length item, the same answer an unknown
+identifier gets, and is never passed to the provider. A provider is not asked at all when nothing in
+the list is readable. Dropping the element instead turned a list of one unreadable identifier into
+the empty list, which a provider answers with every value it has; `ObjectListPositionTests` drives
+each shape.
 
 ### Answering it
 

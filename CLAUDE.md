@@ -1417,6 +1417,18 @@ enough attribute would land on the Large Object Heap, which is a non-negotiable 
 is the cheaper reading, and **it is not observable on a wire**: a buffer nobody returns is never
 lent out again, which is why there is no test for it and only a remark in both file stores.
 
+**A list of n is n, and only the host's own empty list means every.** Chapter 98 went looking for
+padded identifiers and found list readers that skipped what they could not read - a zero-length
+`U4`, text where a number belongs, a number no `U4` holds, a blank name - so a list of one
+unreadable element came out as the list of none, which rows in three packages read as
+*every*: every status variable, every event switched, every program deleted, every attribute. And
+five single-identifier rows read an unreadable one as zero, a real identifier. A row that changes
+something refuses the element with the code it already has; a row that answers keeps the position
+with a zero-length item, E5's answer for an identifier the machine lacks; a provider is never
+handed an empty list nobody sent. **So when a reader skips an element, ask what the shorter list
+means** - and drive a bare value as well as a list, because the bare branch is the one a control
+removed unseen.
+
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is
 embedded in the assembly - so the first run after a control sweep can report a failure that is not
