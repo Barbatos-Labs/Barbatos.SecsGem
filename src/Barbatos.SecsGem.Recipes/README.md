@@ -1175,7 +1175,7 @@ them.
 
 | | the reason | and what it is |
 | --- | --- | --- |
-| **S15F11/F12** verify | **nobody defines the computation** | `CHECKSUM` is defined nowhere under any spelling - see the line below - and it is not a field that could be carried untouched either, because the machine has to **recompute** it over the body it holds to answer at all. Stream 7's three verify rows send the whole body instead and are served |
+| **S15F11/F12** verify | **nobody defines the computation** | `CHECKSUM` is defined nowhere under any spelling - see the line below - and it is not a field that could be carried untouched either, because the machine has to **recompute** it over the body it holds to answer at all: one function, implemented at both ends, and the reference names none. Stream 7's three verify rows send the whole body instead and are served. The reply is not the obstacle - `VERIFYRSPSTAT` reads into `VFACK`'s slot |
 | **S15F33/F34** execution status | **the field is the message** | `RCPSTATE` is the whole reply, and its only twin `RCPSTAT` is a `U1[1]` **with no code table**, so even taking the spelling as a misprint there are no states to report. This is the place the lock status went the other way: a lock state is a yes-or-no flag and reads as a `BOOLEAN` off fifteen of them, where an execution state has as many values as a machine has, and the end that must act on them is the host, which did not write the codes |
 | **S15F45/F46** revision compare | **nobody can see a second revision** | Every field reads: `RCPVER2` extends `RCPVER` one position earlier in the same body, `CMPRESULT` stands where S15F44's `VALACK` stands, and the names are S15F44's. What the row adds is its operands - two revisions of one recipe - and every served row treats a recipe as one: S15F4 lists one version beside it and S20F11 replaces the version it sends. S15F47, the row that would list revisions, is refused; S20F13, served, fetches the one revision a store here holds; and S15F46 does not even echo which two were compared |
 | **S15F47/F48** revision history | **nobody names the value** | Not a shape: S15F48 is three flat items, which is `S1F12`'s shape and `S2F30`'s. `RCPVER` is carried untouched at S15F36 and `TIME` is defined - but the third column is an `RCPATTRVAL` with **no `RCPATTRNAME` beside it**, one unnamed value per revision, and no row of stream 15 sets one. Both served attribute replies carry the pair, so a host there knows what it is holding; here the machine would mint a value only it understands |
@@ -1190,6 +1190,21 @@ uninterpretable**, which ranks it below an item gap and above nothing.
 the three**. No spelling is a misspelling of something written down elsewhere - it simply never says
 what a recipe checksum is - so there is nothing to carry and nothing to compare.
 `SecsCatalogRecipeRegionTests` asserts all three in one breath rather than once per package.
+
+**S19F9 was re-read for the one thing that sets it apart, and it stayed.** It is the only checksum
+the machine *mints*, so a host that only compared one `CKSUM` with an earlier one would need no
+algorithm at all. But no other row carries the name, so that host is asking whether a recipe has
+changed - which [S19F3's time](#stream-19s-timed-directory-s19f3) already answers, set by every
+send - and the row's name is the one the reference gives S15F11 and S20F19. Of its six verify
+pairs, the other five carry the host's copy for the machine to compare, so a verify compares with
+the verifier's own copy, and at S19F10 the verifier is the host. A checksum is **one function
+implemented at two ends** whichever end compares, and the reference names no function, where every
+vocabulary this repository serves as the machine's own is implemented at one end. A host that means
+to check the machine's copy against its own can upload it - S15F9, or S20F13 by version - and
+compare the bytes, under the one function both ends share. And S15F12's reply would read: `VFACK`
+is undefined, and the dictionary's `VERIFYRSPSTAT` - a `B[1]` with OK, Denied and Verification
+failed, named by no row - fills its slot the way `RAC` fills S2F20's. The checksum in the primary
+is what keeps the row out.
 
 ## What is not here yet
 

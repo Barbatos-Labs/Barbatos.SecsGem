@@ -3673,7 +3673,7 @@ a second TCP run over the same directory finds the program the first one sent.
 
 ## 96. Stream 13's blocked send, because a block is a piece of the stream's own whole send
 
-feat(datasets) - its hash is added by the next chapter
+`2610dd0` - feat(datasets)
 
 S13F9 was the last block row in the reference still refused, held under producer and reader for
 its PAYLOAD: DSDATA is defined nowhere, so two blocks of one could be the bytes of one encoding cut
@@ -3771,3 +3771,55 @@ net10.0, 3581 tests with one skipped as root; the solution builds with no warnin
 smoke test passes on all three; both samples print OK in one process and over TCP, and a second TCP
 run against an equipment restarted over the same directory lists the data set the first one sent in
 blocks.
+
+## 97. S19F9's checksum stays, because a checksum is one function implemented at two ends
+
+test(catalog) - its hash is added by the next chapter
+
+The lead the last chapter left was S19F9/F10, the one checksum the machine mints, asked a question
+the block rows never needed: what does the reader do with the value? It is the first re-read in
+this repository that moved no row, and the reason the four checksum rows share came out of it
+sharper rather than weaker.
+
+There were two readings. A host that only compared one CKSUM with an earlier one would need neither
+a format nor an algorithm - the lock token's position with the ends swapped. But no other row in
+the reference names CKSUM, so the earlier value is the same machine's, and what that host asks is
+whether the recipe changed - which S19F3's TIME, served since chapter 92 and set by every send,
+already answers. A reading that makes a row redundant is a reading to doubt. The row's name decides
+the other reading: the reference has six verify pairs, every primary the host's, and the other five
+carry the host's copy for the machine to compare - stream 7's three the whole body, S15F11 and
+S20F19 a checksum. A verify compares with the verifier's own copy, and at S19F10 the verifier is the
+host, which must recompute the machine's checksum.
+
+So a checksum is one function implemented at two ends, whichever end compares, and the reference
+names none: no spelling is defined, no item has SUM in its name, and the unused VERIFY family gives
+a type as untabled text, a depth, a verdict and a flag. Question 4 keeps that a reason: every
+vocabulary served here as the machine's own is implemented at one end - SFCD and RIC are codes the
+host names and the machine performs, the validator a rule only the machine applies - and stream 7's
+verifies need no agreement because they compare the body whole, under the identity. A host that
+wants S19F9's capability uploads the body at S15F9 or S20F13.
+
+Question 3 found a reading for the reply, and it moves nothing: VFACK is the only undefined verify
+acknowledgement, and VERIFYRSPSTAT - a B[1] verdict with OK, Denied and Verification failed that no
+row names - fills its slot as RAC fills RIACK's. VERIFYSUCCESS cannot, a BOOLEAN's zero being false.
+The checksum in the primary is what refuses S15F11 and S20F19.
+
+All of it is one test in SecsCatalogRefusalPartitionTests, so the reason cannot drift back into a
+count, and the partition is unchanged at 239 declared and 35 refused. CLAUDE.md gains the chapter's
+paragraph and the rule it leaves - when a refusal survives every question, write down which and
+why, because the reading that keeps a row is the half nobody records - and the producer-and-reader
+rows it keeps are restated as a checksum both ends compute and a column with no name, the block
+number and the quantity having left. The Recipes and Catalog READMEs say the same, and the handover
+points the next chapter at the padded-identifier sweep. Two stale figures turned up on the way: the
+partition file's own header said thirty-eight refused, and two comments counted four checksum
+spellings where there are three in four rows.
+
+Sixteen controls, each breaking one fact the new test pins - a CKSUM in another row, the directory
+without its TIME, a defined CKSUM, an item with SUM in its name, S19F9 renamed or carrying a copy,
+VERIFYSUCCESS not a BOOLEAN, VERIFYRSPSTAT named by a row or given a fourth code, VERIFYTYPE or SFCD
+given a table, stream 7 acknowledging with VFACK, a verify sent by the equipment, TIME of any
+length, and S19F9 or S20F19 moved in the partition - and the new test fails under every one alone.
+
+Catalog passes on net8.0, net9.0 and net10.0; the whole suite passes on net10.0, 3582 tests with
+one skipped as root; the solution builds with no warnings; the package smoke test passes on all
+three.

@@ -508,10 +508,10 @@ stream 21's item attributes have no set row either - `Barbatos.SecsGem.ItemTrans
 with the value coming off its store as an item the application put there. **So ask what would have
 to read the field, and whether anything in the reference ever does** - a field nobody reads is the
 sender's own data however it travels. What the measure keeps is the rows where some code must *act*
-on the value: a block number the receiver orders by, a checksum it recomputes, a quantity a host
-does arithmetic with, and a column whose name is not on the wire. Stream 7 is the control - its
-three verify rows send the whole body and compare bytes rather than a checksum, and all three are
-served.
+on the value: a checksum both ends compute, and a column whose name is not on the wire. A block
+number the receiver orders by and a quantity a host does arithmetic with were the other two, and
+each turned out to be readable. Stream 7 is the control - its three verify rows send the whole body
+and compare bytes rather than a checksum, and all three are served.
 
 **A capability whose other half is the store's API is this repository's normal shape.** Stream 8 has
 no row that gives a control program a revision, stream 21 none that sets an attribute, stream 15
@@ -623,6 +623,30 @@ declared and never sent, where the file store, the status reply and the in-memor
 remarks all said a declared length with nothing behind it is not a data set. **So when the measure
 says a field has no format, ask what the stream's own whole-body row already reads it as** - a block
 is a piece of something, and the stream usually serves the something.
+
+**The twenty-first chapter asked the last checksum row what its reader does with the value, and it
+is the first re-read here that moved nothing.** S19F9 was the lead because it is the one checksum
+the MACHINE mints - S19F10 hands the host a `CKSUM`, where S15F11 and S20F19 hand the machine a
+`CHECKSUM` and S21F19's receiver recomputes what its sender sent - so a host that only compared one
+`CKSUM` with an earlier one would need neither a format nor an algorithm, the lock token's position
+with the ends swapped. But no other row anywhere carries the name, so the earlier value is the same
+machine's and what is asked is whether the recipe changed - which S19F3's `TIME`, served since
+chapter 92 and set by every send, already answers. **A reading that makes a row redundant is a
+reading to doubt**, stream 7's rule, and the row's name says which reading the reference meant: of
+its six verify pairs, every primary the host's, the other five carry the host's copy for the machine
+to compare, so a verify compares with the verifier's own copy and at S19F10 the verifier is the
+host. That reading recomputes the machine's checksum, and the reason the four rows share came out
+sharper rather than weaker: **a checksum is one function implemented at two ends**, whichever end
+compares, and the reference names no function. Question 4 is what keeps it a reason - every
+vocabulary served here as the machine's own is implemented at ONE end: `SFCD` and `RIC` are codes
+the host names and the machine performs, the validator a rule only the machine applies, and stream
+7's verifies need no agreement because they compare the body whole, under the identity, which is
+the only function the reference fixes. Question 3 found the reply a reading - `VFACK` is the only
+undefined verify acknowledgement, and `VERIFYRSPSTAT`, a `B[1]` verdict no row names, fills its slot
+as `RAC` fills `RIACK`'s - and that moves nothing while the primary carries the checksum. **So when
+a refusal survives every question, write down which question it survived and why** - the reading
+that keeps a row is the half nobody records, and the next chapter would otherwise re-derive the one
+that seemed to move it.
 
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
@@ -842,9 +866,9 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Twenty chapters have
-re-read a measure and all twenty moved rows out of it.** The sixth was the first where the measure
-survived: producer and reader held sixteen, the largest count in the table, and holds five. So a
+now, and why the figure above reads five where it read twenty-five. **Twenty-one chapters have
+re-read a measure, and twenty of them moved rows out of it** - the twenty-first moved none, and its
+paragraph says why. The sixth was the first where the measure survived: producer and reader held sixteen, the largest count in the table, and holds five. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
 field. Two were stream-level verdicts holding

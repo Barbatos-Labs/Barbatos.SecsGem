@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 96. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 97. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3581 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3582 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -304,7 +304,41 @@ The decisions the row forced, each with a test:
   CLAUDE.md rule from the matrix chapter - compare a second implementation with its sibling member
   by member - found it again.
 
-### 12. What the next chapter would be
+### 12. S19F9's checksum, by what its reader does - done in chapter 97, and nothing moved
+
+**The first re-read in this repository that moved no row**, and the lead's own counter-argument is
+what held. S19F9 is the one checksum the machine mints, so a host that only compared one `CKSUM`
+with an earlier one would need no algorithm - the lock token's position with the ends swapped. But
+**no other row anywhere names `CKSUM`**, so the earlier value is the same machine's and what that
+host is asking is whether the recipe changed - which S19F3's `TIME`, served since chapter 92 and set
+by every send, already answers. A reading that makes a row redundant is a reading to doubt. And the
+row's **name** decides the other reading: the reference has six verify pairs, every primary the
+host's, and the other five carry the host's copy for the machine to compare - stream 7's three the
+whole body, S15F11 and S20F19 a checksum. A verify compares with the verifier's own copy, and at
+S19F10 the verifier is the host, which must then recompute the machine's checksum.
+
+So the four checksum rows keep the reason they share, and it is sharper for the re-read: **a
+checksum is one function implemented at two ends**, whichever end compares, and the reference names
+no function - none of the three spellings is defined, no item has `SUM` in its name, and the unused
+`VERIFY*` family gives a type as untabled text, a depth, a verdict and a flag. **Question 4 is what
+keeps it a reason**: every vocabulary served here as the machine's own is implemented at one end -
+`SFCD` and `RIC` are codes the host names and the machine performs, the validator a rule only the
+machine applies - and stream 7's verifies need no agreement because they compare the body whole,
+under the identity, the only function the reference fixes. A host that wants S19F9's capability has
+it already: S15F9 and S20F13 upload the body.
+
+**Question 3 found a reading for the reply, and it moves nothing**: `VFACK` is the only undefined
+verify acknowledgement, and `VERIFYRSPSTAT` - a `B[1]` with OK, Denied and Verification failed,
+named by no row, zero agreeing with every tabled `*ACK` - fills its slot as `RAC` fills `RIACK`'s.
+`VERIFYSUCCESS` cannot be the reading, because a `BOOLEAN`'s zero is false. It is the primary's
+checksum that refuses S15F11 and S20F19. All of this is one test in
+`SecsCatalogRefusalPartitionTests`, so the reason cannot drift back into a count.
+
+Two stale figures turned up on the way: the partition file's own header still said thirty-eight
+refused where the table holds thirty-five, and two comments counted four spellings of the checksum
+where there are three in four rows.
+
+### 13. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -317,25 +351,20 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**No block row is left anywhere, and the producer-and-reader measure is down to five**: the four
-checksum rows under three spellings (S15F11, S20F19, S19F9, S21F19) and S15F47's nameless column.
-The lead for the next chapter is **S19F9/F10, by a question the block rows did not need: what does
-the reader do with the value?** It is the only checksum row where the **machine** mints the checksum
-and the host reads it - S19F10 is `RCPID, CKSUM, RMACK`, where S15F11 and S20F19 have the host send
-one for the machine to recompute, and S21F19's receiver must recompute what the sender sent. If all
-a host ever does with a `CKSUM` is compare it with an earlier `CKSUM` the same machine minted - has
-this recipe changed since I last asked? - then the value is opaque to its reader the way a lock
-token is opaque to the machine, and any deterministic function of the stored body would do, stated
-in the docs. The argument against, to be weighed and not assumed: a host verifying a download
-compares with **its own** computation, which needs the algorithm the reference never gives, and the
-machine cannot tell which of the two a host means. The row's name is "Recipe Verify", which leans
-that way. Stream 19's `RCPNS` reads off `RCPSPEC`'s slot, so the addressing is not the question.
+**No block row is left anywhere, and the producer-and-reader measure holds five** - the four
+checksum rows under three spellings (S15F11, S20F19, S19F9, S21F19) and S15F47's nameless column -
+and since chapter 97 the checksum four have been asked every question below and stayed. The
+partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
+in it is mostly what this library cannot honestly put on a wire.
 
-And one finding to carry along whatever the answer: the dictionary defines **`VERIFYRSPSTAT`** - a
-`B[1]` with OK, Denied and Verification failed - and **`VERIFYSUCCESS`**, a `BOOLEAN`, and no row
-names either. `VFACK`, S15F12's and S20F20's whole reply, is undefined. That is question 3's shape
-exactly (`RIC` and `RAC` for S2F19), but it does not move those two rows on its own, because their
-primary carries a `CHECKSUM` the machine must recompute.
+So the lead for the next chapter is **the padded-identifier sweep in section 14** - a code chapter
+rather than a re-read, and the one open item that can find a defect: stream 8's text identifier was
+read trimmed with the empty one meaning a slot, and nobody has asked each other codec what its empty
+identifier means. If a partition chapter is wanted instead, the measure with the least reading
+behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has had question 3 in
+effect - its object is written down, as `PDEREF`, one of the 213 definitions nothing names, and that
+is the refusal - but S14F23 has not: does the dictionary write an attribute change report down
+somewhere no row uses?
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -354,16 +383,16 @@ first thing a sceptical reader asks about:
   undefined code with no family: a flag is a `BOOLEAN` fifteen times out of fifteen, an untabled
   `*ACK` reads zero off forty-one siblings, a count is a U-type seventy-nine times over. Nothing
   covers a state. A blocked transfer therefore reports its progress to nobody.
-- **S19F9** - the one checksum the machine mints. The next chapter's lead above, and the row the
-  other three checksum refusals should be re-read beside: if a minted checksum reads, the three
-  that must be recomputed still do not, and saying why in one place is worth the chapter either way.
+- **S19F9** - the one checksum the machine mints, re-read in chapter 97 and still out: compared
+  with an earlier value it asks what S19F3's `TIME` answers, and compared with the host's copy it is
+  one function at two ends that the reference never names. Section 12 has the whole argument.
 - **S15F45** - the revision compare. Every field reads since the validate went in - `CMPRESULT`
   stands where `VALACK` stands - and what it adds is a **second revision** of one recipe: no served
   row creates one, S15F4 lists one version per recipe, and S20F11 replaces the version it carries.
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 13. Smaller, genuinely open
+### 14. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
@@ -386,12 +415,12 @@ first thing a sceptical reader asks about:
   revisions may answer it for them, and nothing served tells a host which labels exist - that is
   S15F47's job, still refused.
 
-- **A padded identifier elsewhere.** Stream 8's defect was a text identifier read trimmed, with the
-  empty one meaning a slot. No other package gives the empty identifier a slot, as far as a search
-  for one finds; where an empty text field means "every" or "none", a field of spaces now reads the
-  same after trimming, which is probably what a host padding fixed-width fields means - but nobody
-  has checked package by package, and a sweep that asks each codec what its empty identifier means
-  would settle it.
+- **A padded identifier elsewhere** - the next chapter's lead in section 13. Stream 8's defect was
+  a text identifier read trimmed, with the empty one meaning a slot. No other package gives the
+  empty identifier a slot, as far as a search for one finds; where an empty text field means
+  "every" or "none", a field of spaces now reads the same after trimming, which is probably what a
+  host padding fixed-width fields means - but nobody has checked package by package, and a sweep
+  that asks each codec what its empty identifier means would settle it.
 
 - **S20F26 discloses the lock token**, by the row's design and on purpose: it is how a host that
   lost one releases the lock without an operator. A store can keep it back (`Token` null, a

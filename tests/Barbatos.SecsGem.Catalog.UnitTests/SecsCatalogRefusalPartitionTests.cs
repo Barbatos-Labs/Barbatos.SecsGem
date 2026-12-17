@@ -12,7 +12,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Thirty-eight of the reference's two hundred and seventy-four primaries are not declared anywhere
+/// Thirty-five of the reference's two hundred and seventy-four primaries are not declared anywhere
 /// here. <strong>This file is that list, and it is a partition</strong>: every refused primary
 /// appears exactly once, under the one measure that decides it. A row with two reasons is filed
 /// under the one that would still refuse it if the other were answered - which is the lesson of the
@@ -112,7 +112,7 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// <para>
 /// So the twelve that stay are the rows where some code must <em>act</em> on the value and not
 /// merely carry it: seven blocked transfers whose receiver has to order what arrives, four recipe
-/// checksums whose reader has to recompute one - under four spellings the reference defines none of
+/// checksums whose reader has to recompute one - under three spellings the reference defines none of
 /// - and a namespace space whose two numbers a host does arithmetic with in a unit nobody wrote
 /// down. Stream 7 shows what the alternative looks like: its three verify rows send the whole body
 /// and compare bytes, and all three are served. What the measure draws a line with now is
@@ -252,8 +252,23 @@ namespace Barbatos.SecsGem.Catalog.UnitTests;
 /// holds eight.
 /// </para>
 /// <para>
+/// <strong>And the last re-read moved nothing, which is the first time.</strong> S19F9 was the lead
+/// because it is the one checksum the machine mints, so the question was new: what does the host do
+/// with a <c>CKSUM</c>? Compare it with an earlier one and the value is opaque - but no other row
+/// carries the name, so the earlier one is the same machine's, and whether a recipe has changed is
+/// what S19F3's <c>TIME</c> already answers. A reading that makes a row redundant is a reading to
+/// doubt. Compare it with the host's own copy, which is what the other five verify pairs in the
+/// reference all do, and the host recomputes the machine's checksum with an algorithm and a span
+/// nothing gives. So the four rows keep the reason they share, sharpened: a checksum is
+/// <strong>one function implemented at two ends</strong>, where every vocabulary served here as the
+/// machine's own - <c>SFCD</c>, <c>RIC</c>, the validator - is implemented at one, and stream 7's
+/// verifies, which need no agreement, compare the body whole. The third question found
+/// <c>VFACK</c> a reading, <c>VERIFYRSPSTAT</c>, and it moves nothing while the primary carries the
+/// checksum.
+/// </para>
+/// <para>
 /// <strong>What the partition shows at a glance.</strong> Only <strong>five</strong> of the
-/// thirty-eight are gap-free, and the figure is measured here rather than asserted: the claim this
+/// thirty-five are gap-free, and the figure is measured here rather than asserted: the claim this
 /// file used to make - twenty-five refused although every field of them reads - counted reason
 /// labels and was never checked against an item. Four of the five gap-free rows are refused because
 /// a better-documented row does their job and the fifth for a name whose object appears nowhere
@@ -403,6 +418,15 @@ public class SecsCatalogRefusalPartitionTests
         // that reading at the one format their streams fix: a run of a B's bytes. Its end is the
         // grant's LENGTH counted in values, which is ItemTransfer's reading of the item. What is
         // left in this measure is per row, and none of it is about a block.
+        //
+        // The recipe checksum, in four rows under three spellings, none of them defined. A checksum
+        // is one function implemented at two ends - whichever end compares, both compute it - and
+        // the reference names no function; every vocabulary served here as the machine's own is
+        // implemented at one. S15F11 hands the machine a CHECKSUM to recompute over the body it
+        // holds. Its reply would read: VFACK is the only undefined verify acknowledgement, and the
+        // dictionary's VERIFYRSPSTAT - a B[1] verdict no row names, zero agreeing with every tabled
+        // *ACK - fills its slot the way RAC fills RIACK's at S2F20. The primary is what refuses.
+        // S21F19's receiver recomputes what its sender sent, and in stream 21 either end sends.
         new(15, 11, Reason.ProducerAndReader, "CHECKSUM"),
         new(21, 19, Reason.ProducerAndReader, "CHKSUM"),
 
@@ -411,9 +435,14 @@ public class SecsCatalogRefusalPartitionTests
         // FirmerRow - which is what stops the partition saying two things about one body.
         new(20, 19, Reason.ProducerAndReader, "CHECKSUM"),
 
-        // And the third spelling of the recipe checksum. S15F11 is CHECKSUM, S20F19 is CHECKSUM,
-        // S19F9 is CKSUM, S21F19 is CHKSUM; the reference defines none of the four, and all four
-        // rows are refused for the same reason under four names.
+        // And the third spelling, the one checksum the MACHINE mints: S19F10 hands the host a
+        // CKSUM, so the question here is what the host does with it, and it was asked last. Compared
+        // with an earlier CKSUM the value would be opaque - but no other row carries the name, so
+        // the earlier one is this machine's and the question is whether the recipe changed, which
+        // S19F3's TIME, served, already answers; a reading that makes a row redundant is a reading
+        // to doubt. Compared with the host's own copy, which is what the reference's other five
+        // verify pairs all do, the host recomputes the machine's checksum. It stays, on the reason
+        // the four share - the first re-read here that moved no row.
         new(19, 9, Reason.ProducerAndReader, "CKSUM"),
 
         // S15F39, the namespace space, was here on SPACEAVAIL: RMSPACE - the RM family's own space,
@@ -1113,8 +1142,8 @@ public class SecsCatalogRefusalPartitionTests
             Assert.False(SecsCatalog.TryGetDataItem(name, out _), name);
         }
 
-        // Four are the recipe checksum under its four spellings, where the reader has to
-        // RECOMPUTE - and the reference defines none of the four, so there is not even a format to
+        // Four are the recipe checksum under its three spellings, where the reader has to
+        // RECOMPUTE - and the reference defines none of the three, so there is not even a format to
         // read off a slot. Stream 7 shows what the alternative looks like: its three verify rows
         // send the whole body and compare bytes, and all three are served here.
         foreach (var name in new[] { "CHECKSUM", "CKSUM", "CHKSUM" })
@@ -1709,6 +1738,161 @@ public class SecsCatalogRefusalPartitionTests
         Assert.Contains("LENGTH", Items("S13F1"));
         Assert.DoesNotContain("BLKEND", Items("S13F9"));
         Assert.DoesNotContain(Refused, refusal => refusal.Stream is 8 or 13);
+    }
+
+    [Fact]
+    public void A_checksum_is_one_function_implemented_at_two_ends_and_the_reference_writes_none_down()
+    {
+        // The first re-read here that moved no row, measured so its reason cannot drift back into
+        // a count. S19F9 was the lead because it is the one checksum the MACHINE mints - S19F10
+        // hands the host a CKSUM, where S15F11 and S20F19 hand the machine a CHECKSUM and S21F19's
+        // receiver recomputes what its sender sent - so the question was new: what does the host
+        // do with the value? There are two answers.
+        //
+        // The first is to compare it with an earlier CKSUM. That reader needs neither a format nor
+        // an algorithm - the lock token's position with the ends swapped - but no other row
+        // anywhere carries the name, so the earlier one is the same machine's and what is asked is
+        // whether the recipe changed. S19F3, served, already answers that: its reply carries a
+        // TIME per recipe, which every send sets, beside the revision. A reading that makes a row
+        // redundant is a reading to doubt, because the reference wrote the row anyway.
+        Assert.Equal<string[]>(
+            ["S19F10"],
+            [..
+                SecsCatalog.Messages
+                    .Where(message => message.DataItems.Contains("CKSUM", StringComparer.Ordinal))
+                    .Select(message => $"S{message.Stream}F{message.Function}"),
+            ]);
+
+        Assert.Equal<string[]>(["RCPID", "CKSUM", "RMACK"], [.. Reply("S19F9")]);
+        Assert.Equal<string[]>(["RCPID", "RCPREV", "TIME"], [.. Reply("S19F3")]);
+        Assert.True(SecsCatalog.TryGetDataItem("TIME", out var time));
+        Assert.Equal(("A", "16"), (time!.FormatToken, time.Length));
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 19, Function: 3 });
+
+        // The second is the row's own name. The reference has six verify pairs, every primary the
+        // host's, and the other five carry the HOST's copy for the machine to compare: stream 7's
+        // three the whole body, S15F11 and S20F19 a checksum of it. S19F9 carries no copy and
+        // shares its name with the two that carry a checksum. A verify compares with the
+        // verifier's own copy, and here the verifier is the host - which must then recompute the
+        // machine's checksum over the recipe it holds, with an algorithm and a span the reference
+        // never gives.
+        var verifies = SecsCatalog.Messages
+            .Where(message => message.IsPrimary && message.Name.Contains("Verify", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Equal<string[]>(
+            ["S7F9", "S7F15", "S7F27", "S15F11", "S19F9", "S20F19"],
+            [.. verifies.Select(message => $"S{message.Stream}F{message.Function}")]);
+
+        Assert.All(verifies, message => Assert.Equal(SecsMessageDirection.HostToEquipment, message.Direction));
+
+        Assert.Equal<string[]>(
+            ["S19F9"],
+            [..
+                verifies
+                    .Where(message => !message.DataItems.Any(item => item is "PPBODY" or "CHECKSUM"))
+                    .Select(message => $"S{message.Stream}F{message.Function}"),
+            ]);
+
+        Assert.Equal(NameOf("S15F11"), NameOf("S19F9"));
+        Assert.Equal(NameOf("S20F19"), NameOf("S19F9"));
+
+        // So the four rows keep the reason they share, and it is sharper for the re-read: a
+        // checksum is ONE FUNCTION IMPLEMENTED AT TWO ENDS - whichever end compares, both compute
+        // it - and the reference names no function. None of the three spellings is defined, no
+        // item anywhere has a SUM in its name, and the verify vocabulary the dictionary writes and
+        // no row uses gives a type as untabled text, a depth, a verdict and a flag. A type with no
+        // table names no algorithm.
+        foreach (var name in new[] { "CHECKSUM", "CKSUM", "CHKSUM" })
+        {
+            Assert.False(SecsCatalog.TryGetDataItem(name, out _), name);
+        }
+
+        Assert.DoesNotContain(SecsCatalog.DataItems, item => item.Name.Contains("SUM", StringComparison.Ordinal));
+
+        Assert.Equal<string[]>(
+            ["VERIFYDEPTH", "VERIFYRSPSTAT", "VERIFYSUCCESS", "VERIFYTYPE"],
+            [..
+                SecsCatalog.DataItems
+                    .Where(item => item.Name.StartsWith("VERIFY", StringComparison.Ordinal))
+                    .Select(item => item.Name)
+                    .Order(StringComparer.Ordinal),
+            ]);
+
+        Assert.True(SecsCatalog.TryGetDataItem("VERIFYTYPE", out var verifyType));
+        Assert.Equal("A", verifyType!.FormatToken);
+        Assert.False(verifyType.IsCoded);
+        Assert.True(verifyType.IsNamedByNoMessage);
+
+        // The fourth question - would this reason refuse a row already served? - is what keeps it
+        // a reason. Every vocabulary this repository serves as the machine's own is implemented at
+        // ONE end: S1F5's SFCD and S2F19's RIC are untabled codes the host names and the machine
+        // performs, and S15F43's validator is a rule only the machine applies. And the one verify
+        // that needs no agreement is served three times over: stream 7's carries PPBODY, a
+        // defined B, and compares it whole - the identity, the only function the reference fixes.
+        foreach (var name in new[] { "SFCD", "RIC" })
+        {
+            Assert.True(SecsCatalog.TryGetDataItem(name, out var code), name);
+            Assert.Equal("B", code!.FormatToken);
+            Assert.False(code.IsCoded, name);
+        }
+
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 1, Function: 5 } or { Stream: 2, Function: 19 } or { Stream: 15, Function: 43 });
+
+        Assert.True(SecsCatalog.TryGetDataItem("PPBODY", out var body));
+        Assert.Equal("B", body!.FormatToken);
+        Assert.Contains(((byte)7, (byte)9), GemEquipment.ProcessProgramMessages);
+        Assert.Contains(((byte)7, (byte)15), GemEquipment.ProcessProgramMatrixMessages);
+        Assert.Contains(((byte)7, (byte)27), GemEquipment.FormattedProcessProgramMessages);
+
+        // And what S19F9 would add over that is a shorter reply. A host that means to check the
+        // machine's copy against its own can already have the body: S15F9's upload is served and
+        // hands it back whole, which the host compares under the one function both ends share.
+        Assert.Contains("PPBODY", Reply("S15F9"));
+        Assert.DoesNotContain(Refused, refusal => refusal is { Stream: 15, Function: 9 });
+
+        // Question 3 found a reading for the REPLY, and it moves nothing. VFACK, the whole of
+        // S15F12 and S20F20, is undefined, and the only verify acknowledgement that is - stream
+        // 7's three reply with ACKC7 and S19F10 with RMACK, both defined. The dictionary defines
+        // VERIFYRSPSTAT, a B[1] verdict no row names whose zero agrees with every tabled *ACK, and
+        // has nowhere else to belong: S2F19's RIC and RAC again. Its sibling VERIFYSUCCESS cannot
+        // be the reading, because a BOOLEAN's zero is false and an acknowledgement's is acceptance.
+        // A reply that reads leaves the row where it was, because the PRIMARY carries the checksum.
+        Assert.False(SecsCatalog.TryGetDataItem("VFACK", out _));
+        Assert.Equal<string[]>(["VFACK"], [.. Reply("S15F11")]);
+        Assert.Equal<string[]>(["VFACK"], [.. Reply("S20F19")]);
+
+        foreach (var verify in new[] { "S7F9", "S7F15", "S7F27" })
+        {
+            Assert.Equal<string[]>(["ACKC7"], [.. Reply(verify)]);
+        }
+
+        Assert.Contains("RMACK", Reply("S19F9"));
+
+        Assert.True(SecsCatalog.TryGetDataItem("VERIFYRSPSTAT", out var verdict));
+        Assert.Equal(("B", "1"), (verdict!.FormatToken, verdict.Length));
+        Assert.True(verdict.IsNamedByNoMessage);
+        Assert.Equal<string[]>(
+            ["0 = OK", "1 = Denied", "2 = Verification failed"],
+            [.. verdict.Codes.Select(code => code.ToString())]);
+
+        Assert.True(SecsCatalog.TryGetDataItem("VERIFYSUCCESS", out var success));
+        Assert.Equal("BOOLEAN", success!.FormatToken);
+        Assert.True(success.IsNamedByNoMessage);
+
+        // All four stay, each filed on the name it carries.
+        Assert.Equal<string[]>(
+            ["S15F11 CHECKSUM", "S19F9 CKSUM", "S20F19 CHECKSUM", "S21F19 CHKSUM"],
+            [..
+                Refused
+                    .Where(refusal => refusal.Decides is "CHECKSUM" or "CKSUM" or "CHKSUM")
+                    .OrderBy(refusal => refusal.Stream)
+                    .Select(refusal => $"S{refusal.Stream}F{refusal.Function} {refusal.Decides}"),
+            ]);
+
+        Assert.All(
+            Refused.Where(refusal => refusal.Decides is "CHECKSUM" or "CKSUM" or "CHKSUM"),
+            refusal => Assert.Equal(Reason.ProducerAndReader, refusal.Reason));
     }
 
     [Fact]
