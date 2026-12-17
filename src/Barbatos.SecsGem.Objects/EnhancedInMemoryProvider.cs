@@ -55,7 +55,7 @@ public sealed class EnhancedInMemoryProvider : IEnhancedServiceProvider
 {
     private readonly ConcurrentDictionary<(string Object, EnhancedVariableKind Kind, uint Id), ReadOnlyMemory<byte>> _values = new();
     private readonly ConcurrentDictionary<(string Object, uint DataId), ReadOnlyMemory<byte>> _diagnostics = new();
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<uint, EnhancedAlarm>> _alarms = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<ulong, EnhancedAlarm>> _alarms = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Object, string Command), Func<EnhancedCommandRequest, EnhancedCommandResult>> _commands = new();
     private readonly ConcurrentDictionary<string, byte> _objects = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(uint ReportId, string Object), byte> _bindings = new();
@@ -100,14 +100,19 @@ public sealed class EnhancedInMemoryProvider : IEnhancedServiceProvider
     /// <param name="objectSpecification">Which object.</param>
     /// <param name="alarm">The alarm. Replaces one of the same <c>ALID</c>.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Kept under its whole <c>ALID</c>. It used to be filed under the identifier clamped onto a
+    /// <c>U4</c>, so two alarms wider than one replaced each other, and either answered a host that
+    /// asked for alarm 4294967295. One that wide can only be reported in answer to "every alarm",
+    /// because S2F61 asks by <c>U4</c>, and S2F62 writes it as the <c>U8</c> it is.
+    /// </remarks>
     public void SetAlarm(string objectSpecification, EnhancedAlarm alarm)
     {
         ArgumentNullException.ThrowIfNull(objectSpecification);
         ArgumentNullException.ThrowIfNull(alarm);
 
         AddObject(objectSpecification);
-        _alarms.GetOrAdd(objectSpecification, _ => new ConcurrentDictionary<uint, EnhancedAlarm>())
-            [(uint)Math.Min(alarm.Id, uint.MaxValue)] = alarm;
+        _alarms.GetOrAdd(objectSpecification, _ => new ConcurrentDictionary<ulong, EnhancedAlarm>())[alarm.Id] = alarm;
     }
 
     /// <summary>Sets one of an object's diagnostics.</summary>

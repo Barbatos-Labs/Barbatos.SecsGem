@@ -66,8 +66,8 @@ public class EnhancedWireTests
         Assert.Equal(EnhancedCommandAcknowledgement.NoSuchObject, result.Acknowledgement);
     }
 
-    [Fact]
-    public async Task A_parameter_acknowledgement_list_is_read_even_when_the_entries_are_ragged()
+    [Fact(Timeout = 15_000)]
+    public async Task A_parameter_acknowledgement_list_keeps_an_entry_with_no_code_in_its_place()
     {
         await using var pair = EnhancedPair.Start(answer: _ => Reply(
             50,
@@ -76,21 +76,25 @@ public class EnhancedWireTests
                 SecsItem.L(
                     SecsItem.L(SecsItem.A("TEMP"), SecsItem.B(2)),
 
-                    // An entry with no code at all, which the reader skips rather than reading the
-                    // next entry's name as this one's code.
+                    // An entry with no code at all. The reader used to skip it, so the host was
+                    // told the machine had refused TEMP and TIME alone - a reply's list of n is n
+                    // at the end that reads it, and a code nobody sent reads as Error, never as
+                    // nought.
                     SecsItem.L(SecsItem.A("RATE")),
                     SecsItem.L(SecsItem.A("TIME"), SecsItem.U4(1))))));
 
         await pair.OpenAsync();
 
-        var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: EnhancedPair.Token);
+        var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(EnhancedCommandAcknowledgement.InvalidParameter, result.Acknowledgement);
-        Assert.Equal(2, result.Parameters.Count);
-        Assert.Equal("TEMP", result.Parameters[0].Name);
-        Assert.Equal(EnhancedParameterAcknowledgement.IllegalValue, result.Parameters[0].Acknowledgement);
-        Assert.Equal("TIME", result.Parameters[1].Name);
-        Assert.Equal(EnhancedParameterAcknowledgement.NameDoesNotExist, result.Parameters[1].Acknowledgement);
+        Assert.Equal(
+            [
+                ("TEMP", EnhancedParameterAcknowledgement.IllegalValue),
+                ("RATE", EnhancedParameterAcknowledgement.Error),
+                ("TIME", EnhancedParameterAcknowledgement.NameDoesNotExist),
+            ],
+            result.Parameters.Select(parameter => (parameter.Name, parameter.Acknowledgement)));
     }
 
     [Fact]

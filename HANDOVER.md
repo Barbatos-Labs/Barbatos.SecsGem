@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 100. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 101. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3670 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3706 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -429,7 +429,29 @@ its digits. Eight tests (`GemHostCommandResultTests`, one CPACK agreement test, 
 repeated `LOTID` and prints the fault, and the smoke consumer touches the new types from the
 packed assembly.
 
-### 16. What the next chapter would be
+### 16. S2F49 and S2F50 read whole in Objects - done in chapter 101
+
+**The last parameter reader carrying something the host did not send, and the reply it answers
+with.** `ObjectCodec.TryReadParameterList` read an entry of three items as its first two, a `CPVAL`
+that was a list as the empty string, and one of several values as its first. S2F49 now refuses each
+with `HCACK` 3 and names the parameter in S2F50 - `CPACK` 3, or 1 for a name that is a number,
+named by its digits - as GEM's S2F41 has since chapter 99; a pair with nothing to name it by refuses
+with an empty list. S14F9 and S14F27 share the reader and refuse the whole message. A `DATAID` that
+is not a `U4` refuses the command; a report that wide is not bound; a diagnostic that wide is
+answered with a zero-length `DATAID`, where nought was a number the host may have used.
+
+**At the host, S2F50 is read the way chapter 100 read S2F42 and S18F2**: every entry kept in order,
+an unreadable or missing `CPACK` as `Error` - the first reserved code, which every reserved one
+folds onto, logged - and an `HCACK` that cannot be read is no answer, where a zero-length one used
+to read as `Accepted`. `EnhancedCommandAcknowledgement` gained `Other` at 7. Both enums are asserted
+against the reference in `EnhancedCodesAgreeWithTheReferenceTests`, making Objects the fourth reader
+of each, and `CPACK`'s zero is kept as this package's own reading because a provider may list a
+parameter it accepted. The alarm row lost its clamps too: an application alarm wider than a `U4` is
+filed and written as itself (a `U8`), where two of them replaced each other under 4294967295, and an
+entry whose `ALID` or `ALCD` cannot be read fails the reply instead of reading as alarm nought or a
+cleared alarm. 36 tests in two new files and 33 controls.
+
+### 17. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -448,19 +470,21 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **`Objects`' three S2F49 tolerances, in section 17** - the last
-parameter reader in the repository that still carries something the host did not send - **and the
-S2F50 reader at the other end of the same row**, which chapter 100 found while closing its own:
-`EnhancedCodec.TryReadCommandResult` reads a zero-length `HCACK` as `Accepted`, casts a reserved one
-onto an enum with no member at 7, skips a fault entry whose name is not text or that has no code,
-and reads a zero-length `CPACK` as `Accepted` - `GemHost`'s and `SubsystemHost`'s defects together,
-one package along. Neither `EnhancedCommandAcknowledgement` nor `EnhancedParameterAcknowledgement`
-is asserted against the reference, so CLAUDE.md's "HCACK in Gem, Subsystems and ProcessJobs" and
-"CPACK in Gem, Subsystems and ProcessJobs" each miss a fourth reader. If a partition chapter is
-wanted instead, the measure with the least reading behind it is **"a name with no second instance"**
-(S7F21, S14F23). S7F21 has had question 3 in effect - its object is written down, as `PDEREF`, one
-of the 213 definitions nothing names, and that is the refusal - but S14F23 has not: does the
-dictionary write an attribute change report down somewhere no row uses?
+So the lead for the next chapter is **the clamp onto a type's maximum, across the repository**.
+HANDOVER said chapter 98 had refused it everywhere else, and chapter 101 found that untrue: a grep
+for `Math.Min(..., MaxValue)` under `src/` finds about seventy sites in eleven packages - DataSets
+sixteen, Gem twenty-three across its two ends, Subsystems six, Material five, WaferMap and
+ControlPrograms four each, Recipes and ProcessJobs three, Carriers three, MaterialFlow and
+ItemTransfer one. Not every one is a defect: a count clamped for display, or a relation clamped onto
+a value no table defines and then refused, loses nothing. The ones that are read an identifier, a
+block number or a declared length a host sent as a different number - S8F9's block 4294967296 asked
+for as block 4294967295, an S13F1 data set identifier that wide read as another. So the chapter is a
+classification first, by what each clamped number is to its row, and then the fix chapter 101 made
+in Objects: an identifier no `U4` holds is unreadable, and a row says so with the code it already
+has. If a partition chapter is wanted instead, the measure with the least reading behind it is **"a
+name with no second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its object is
+written down, as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but
+S14F23 has not: does the dictionary write an attribute change report down somewhere no row uses?
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -488,7 +512,7 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 17. Smaller, genuinely open
+### 18. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
@@ -511,12 +535,6 @@ first thing a sceptical reader asks about:
   revisions may answer it for them, and nothing served tells a host which labels exist - that is
   S15F47's job, still refused.
 
-- **`Objects`' S2F49 reading has three tolerances left** - the next chapter's lead in section 16. An
-  entry of more than two items is read as its first two; a `CPVAL` that is a list is read as text;
-  and a `DATAID` that is unreadable reads as zero, one that is too large is clamped onto the largest
-  `U4`. None of them changes how many parameters an action gets, which is why chapter 99 left them -
-  but the first two are the "carried as something the host did not send" half of the same rule, and
-  chapter 98 refused the clamp everywhere else.
 - **`Objects`' relation query compares attribute text untrimmed** (S14F11's `ATTRDATA` against the
   provider's). It is data rather than an identifier, so padding may be meant - but a fixed-width
   host would find nothing, and nobody has decided which.

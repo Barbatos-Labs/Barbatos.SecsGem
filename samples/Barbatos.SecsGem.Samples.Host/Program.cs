@@ -776,12 +776,29 @@ internal static class Program
         // and this is the one line of the sample that says so out loud: this package cannot see
         // GEM's control state, so an equipment that performs work gates it itself, exactly as
         // GemRemoteCommand.RequiresRemoteControl does above.
+        //
+        // A refusal of a parameter names it: S2F50 carries one CPACK per parameter refused, and
+        // the host reads that list entry for entry, so a program this chamber does not hold is
+        // reported against PPID rather than as a bare InvalidParameter.
         chamberData.SetCommand(
             SecondChamber,
             "PP-SELECT",
             request => request.Parameters.Count == 0
                 ? EnhancedCommandResult.From(EnhancedCommandAcknowledgement.InvalidParameter)
-                : EnhancedCommandResult.From(EnhancedCommandAcknowledgement.CompletionLater));
+                : request.Parameters.All(p => p.Name != "PPID" || p.Value == StartedProgram)
+                    ? EnhancedCommandResult.From(EnhancedCommandAcknowledgement.CompletionLater)
+                    : new EnhancedCommandResult
+                    {
+                        Acknowledgement = EnhancedCommandAcknowledgement.InvalidParameter,
+                        Parameters =
+                        [
+                            new EnhancedParameterResult
+                            {
+                                Name = "PPID",
+                                Acknowledgement = EnhancedParameterAcknowledgement.IllegalValue,
+                            },
+                        ],
+                    });
 
         // E87's state machines, with one load port, in service and clear.
         var carrierManager = new CarrierManager();
@@ -3377,6 +3394,21 @@ internal static class Program
 
             Console.WriteLine($"   S2F49  -> the same command to PM9: HCACK={nowhere.Acknowledgement}");
             ok &= nowhere.Acknowledgement == EnhancedCommandAcknowledgement.NoSuchObject;
+
+            // A program the chamber does not hold. The refusal names the parameter, and a CPACK
+            // this end cannot read would still keep its entry - as Error, the first reserved code.
+            var unknown = await enhanced.CommandAsync(
+                SecondChamber,
+                "PP-SELECT",
+                [new ObjectParameter { Name = "PPID", Value = "RECIPE-404" }],
+                dataId: 2,
+                cancellationToken);
+
+            Console.WriteLine(
+                $"   S2F49  -> PP-SELECT RECIPE-404 on {SecondChamber}: HCACK={unknown.Acknowledgement}, refused "
+                + string.Join(", ", unknown.Parameters.Select(p => $"{p.Name}={p.Acknowledgement}")));
+            ok &= unknown.Acknowledgement == EnhancedCommandAcknowledgement.InvalidParameter
+                && unknown.Parameters is [{ Name: "PPID", Acknowledgement: EnhancedParameterAcknowledgement.IllegalValue }];
 
             // An alarm list scoped to one chamber, which S5F5 cannot do either.
             var alarms = await enhanced.GetAlarmsAsync(SecondChamber, [], cancellationToken);

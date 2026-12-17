@@ -83,11 +83,13 @@ internal sealed class EnhancedPair : IAsyncDisposable
     /// <param name="configure">Fills the machine's data before the link opens.</param>
     /// <param name="answer">Replaces the equipment with bodies the test writes itself.</param>
     /// <param name="provider">A provider of the test's own, in place of the in-memory one.</param>
+    /// <param name="hostLogger">Where the asking end logs, for a test that reads what it said.</param>
     /// <returns>The pair.</returns>
     public static EnhancedPair Start(
         Action<EnhancedInMemoryProvider>? configure = null,
         Func<SecsTransaction, SecsMessage?>? answer = null,
-        IEnhancedServiceProvider? provider = null)
+        IEnhancedServiceProvider? provider = null,
+        RecordingLogger<EnhancedServicesHost>? hostLogger = null)
     {
         var options = new SecsGemOptions
         {
@@ -149,7 +151,7 @@ internal sealed class EnhancedPair : IAsyncDisposable
             passive,
             hostLink,
             equipmentLink,
-            new EnhancedServicesHost(hostLink),
+            new EnhancedServicesHost(hostLink, hostLogger),
             pending,
             store,
             asked);

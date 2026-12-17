@@ -85,7 +85,7 @@ public sealed class EnhancedServicesHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return EnhancedCodec.TryReadCommandResult(reply.Item)
+        return EnhancedCodec.TryReadCommandResult(reply.Item, _logger)
             ?? throw new SecsException("S2F50 did not carry an acknowledgement.");
     }
 
@@ -232,7 +232,15 @@ public sealed class EnhancedServicesHost
             throw new SecsException("S2F64 did not carry diagnostic data.");
         }
 
-        if (echoed != dataId)
+        if (echoed is null)
+        {
+            // A zero-length DATAID is what this library's equipment answers a request it could
+            // not read with; from anybody else it is a reply that cannot be correlated at all.
+            _logger.LogWarning(
+                "S2F64 echoed no DATAID this end could read, for a request that asked for {Asked}.",
+                dataId);
+        }
+        else if (echoed != dataId)
         {
             // Worth saying and not worth throwing: the only thing S2F64 can be correlated by is
             // the DATAID it echoes, so a machine that echoes a different one has answered a

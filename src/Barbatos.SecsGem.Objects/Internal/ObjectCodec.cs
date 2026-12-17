@@ -742,13 +742,43 @@ internal static class ObjectCodec
 
     /// <summary>Reads an action's parameters, nested or flat.</summary>
     /// <remarks>
-    /// The same two shapes an attribute list is read in, and one more tolerance besides: a value
-    /// that is not text is read as its digits, because <c>CPVAL</c> is an <c>A</c> item in the
-    /// catalogue and a machine that sends a number has still said what it meant.
+    /// The rows with no list to name a parameter in - S14F9 and S14F27 - refuse the whole message
+    /// when this answers false; S2F49 names each parameter through the other overload.
     /// </remarks>
     internal static bool TryReadParameterList(SecsItem? item, out List<ObjectParameter> parameters)
+        => TryReadParameterList(item, out parameters, out _);
+
+    /// <summary>Reads an action's parameters, nested or flat, and names each one it could not read.</summary>
+    /// <param name="item">The list, or <see langword="null"/> where the body carries none.</param>
+    /// <param name="parameters">The pairs, in the order they arrived, a repeated name kept twice.</param>
+    /// <param name="faults">
+    /// One entry per pair that could not be read and can still be named: <c>CPACK</c> 1 for a name
+    /// that is a number rather than text, named by its digits; 3 for a name with no value, with more
+    /// than one item after it, or with a value that is a list or more than one value.
+    /// </param>
+    /// <returns><see langword="true"/> when every pair was read - and only then may the action run.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>A list of n parameters is n</strong>, which GEM's S2F41 has said since the chapter
+    /// that found it skipping pairs - and this reader was the last one in the repository still
+    /// carrying something the host did not send. An entry of three items was read as its first two;
+    /// a <c>CPVAL</c> that was a list was read as the empty string; and one of several values was
+    /// read as its first. Each is refused now, and a pair whose name cannot be read at all - a list,
+    /// or nothing - refuses the message with nothing to name it by.
+    /// </para>
+    /// <para>
+    /// The tolerances that stay are the ones that lose nothing: a flat run of pairs as well as a
+    /// nested one, and a single number where the catalogue says <c>A</c>, read as its digits -
+    /// a machine that sends 450 has still said 450.
+    /// </para>
+    /// </remarks>
+    internal static bool TryReadParameterList(
+        SecsItem? item,
+        out List<ObjectParameter> parameters,
+        out List<EnhancedParameterResult> faults)
     {
         parameters = [];
+        faults = [];
 
         if (item is null)
         {
@@ -760,41 +790,87 @@ internal static class ObjectCodec
             return false;
         }
 
-        if (item.Count == 0)
-        {
-            return true;
-        }
+        var unnamed = false;
 
-        if (item.Items[0].IsList)
+        if (item.Count > 0 && item.Items[0].IsList)
         {
             foreach (var entry in item.Items)
             {
-                if (!entry.IsList || entry.Count < 2 || !entry.Items[0].Format.IsText())
+                if (!entry.IsList || entry.Count == 0)
                 {
-                    return false;
+                    unnamed = true;
+                    continue;
                 }
 
-                parameters.Add(new ObjectParameter { Name = Text(entry.Items[0]), Value = Value(entry.Items[1]) });
+                unnamed |= !ReadParameter(entry.Items[0], entry.Count == 2 ? entry.Items[1] : null, parameters, faults);
             }
-
-            return true;
+        }
+        else
+        {
+            for (var i = 0; i < item.Count; i += 2)
+            {
+                unnamed |= !ReadParameter(item.Items[i], i + 1 < item.Count ? item.Items[i + 1] : null, parameters, faults);
+            }
         }
 
-        if (item.Count % 2 != 0)
-        {
-            return false;
-        }
+        return faults.Count == 0 && !unnamed;
+    }
 
-        for (var i = 0; i + 1 < item.Count; i += 2)
+    /// <summary>Reads one pair into the parameters or the faults.</summary>
+    /// <returns><see langword="false"/> for a pair with no name this end could put in a fault.</returns>
+    private static bool ReadParameter(
+        SecsItem name,
+        SecsItem? value,
+        List<ObjectParameter> parameters,
+        List<EnhancedParameterResult> faults)
+    {
+        if (!name.Format.IsText())
         {
-            if (!item.Items[i].Format.IsText())
+            if (name.IsList || name.Count != 1)
             {
                 return false;
             }
 
-            parameters.Add(new ObjectParameter { Name = Text(item.Items[i]), Value = Value(item.Items[i + 1]) });
+            faults.Add(new EnhancedParameterResult
+            {
+                Name = Value(name),
+                Acknowledgement = EnhancedParameterAcknowledgement.NameDoesNotExist,
+            });
+
+            return true;
         }
 
+        var text = Text(name);
+
+        if (value is null || !TryReadValue(value, out var read))
+        {
+            faults.Add(new EnhancedParameterResult
+            {
+                Name = text,
+                Acknowledgement = EnhancedParameterAcknowledgement.IllegalFormat,
+            });
+
+            return true;
+        }
+
+        parameters.Add(new ObjectParameter { Name = text, Value = read });
+        return true;
+    }
+
+    /// <summary>Reads a parameter value that is text or one value, and nothing else.</summary>
+    /// <remarks>
+    /// A list, or an array of several values, has no reading as one string that is not a choice
+    /// this end would be making for the host - which is what <see cref="Value"/> used to make.
+    /// </remarks>
+    internal static bool TryReadValue(SecsItem item, out string value)
+    {
+        if (!item.Format.IsText() && (item.IsList || item.Count > 1))
+        {
+            value = string.Empty;
+            return false;
+        }
+
+        value = Value(item);
         return true;
     }
 

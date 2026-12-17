@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Microsoft.Extensions.Logging;
+
 namespace Barbatos.SecsGem.Objects;
 
 /// <summary>
@@ -69,9 +71,22 @@ internal static class EnhancedCodec
             ObjectCodec.ParameterListBody(request.Parameters));
 
     /// <summary>Reads S2F49.</summary>
-    internal static bool TryReadCommand(SecsItem? body, out EnhancedCommandRequest? request)
+    /// <param name="body">The request.</param>
+    /// <param name="request">The command, when every part of it was read.</param>
+    /// <param name="faults">The parameters that could not be read and can be named, for S2F50's list.</param>
+    /// <remarks>
+    /// <c>DATAID</c> is a <c>U4</c>, and one this end cannot read refuses the command as surely as a
+    /// parameter does: it used to arrive at the handler as nought, and a number wider than a
+    /// <c>U4</c> as 4294967295 - two correlation numbers the host never chose, handed to the only
+    /// code that reads one. GEM's S6F7 refused its own unreadable <c>DATAID</c> in chapter 98.
+    /// </remarks>
+    internal static bool TryReadCommand(
+        SecsItem? body,
+        out EnhancedCommandRequest? request,
+        out List<EnhancedParameterResult> faults)
     {
         request = null;
+        faults = [];
 
         if (body is not { IsList: true } list || list.Count < 3)
         {
@@ -83,14 +98,19 @@ internal static class EnhancedCodec
             return false;
         }
 
-        if (!ObjectCodec.TryReadParameterList(list.Count > 3 ? list.Items[3] : null, out var parameters))
+        if (!ObjectCodec.TryReadParameterList(list.Count > 3 ? list.Items[3] : null, out var parameters, out faults))
+        {
+            return false;
+        }
+
+        if (Identifier(list.Items[0]) is not { } id || id > uint.MaxValue)
         {
             return false;
         }
 
         request = new EnhancedCommandRequest
         {
-            DataId = Identifier(list.Items[0]) is { } id ? (uint)Math.Min(id, uint.MaxValue) : 0u,
+            DataId = (uint)id,
             ObjectSpecification = ObjectCodec.Text(list.Items[1]),
             Command = ObjectCodec.Text(list.Items[2]),
             Parameters = parameters,
@@ -117,13 +137,28 @@ internal static class EnhancedCodec
     }
 
     /// <summary>Reads S2F50.</summary>
+    /// <param name="body">The reply.</param>
+    /// <param name="logger">Where a code E5 reserves is reported.</param>
+    /// <returns>The result, or <see langword="null"/> for a reply with no <c>HCACK</c> this end can read.</returns>
     /// <remarks>
+    /// <para>
     /// The code is inside the list, which is the trap GEM's own host side documents for S2F42: a
     /// reader that takes the body as a bare <c>HCACK</c> reads the length of a list as an
     /// acknowledgement. A bare code is accepted too, because a machine that sends one has still
     /// said what it meant.
+    /// </para>
+    /// <para>
+    /// <strong>A reply's list of n is n at the end that reads it.</strong> This kept only the
+    /// entries with a text name and two items, so a machine that refused a parameter without a code
+    /// beside it, or echoed a numeric name, was reported as having refused the others alone - and
+    /// it read a zero-length <c>HCACK</c> or <c>CPACK</c> as nought, which is success. Every entry
+    /// is kept now, in order: a name that is a number reads as its digits, one that is neither as
+    /// the empty string, and a code it cannot read, or one E5 reserves, as
+    /// <see cref="EnhancedParameterAcknowledgement.Error"/>. An <c>HCACK</c> it cannot read is no
+    /// answer at all, and a reserved one is <see cref="EnhancedCommandAcknowledgement.Other"/>.
+    /// </para>
     /// </remarks>
-    internal static EnhancedCommandResult? TryReadCommandResult(SecsItem? body)
+    internal static EnhancedCommandResult? TryReadCommandResult(SecsItem? body, ILogger logger)
     {
         if (body is null)
         {
@@ -132,38 +167,87 @@ internal static class EnhancedCodec
 
         if (!body.IsList)
         {
-            return body.Count == 0
-                ? null
-                : EnhancedCommandResult.From((EnhancedCommandAcknowledgement)body.FirstValueOrDefault<byte>());
+            return ReadCode(body) is { } bare ? EnhancedCommandResult.From(CommandAcknowledgement(bare, logger)) : null;
         }
 
-        if (body.Count == 0)
+        if (body.Count == 0 || ReadCode(body.Items[0]) is not { } code)
         {
             return null;
         }
 
-        var code = (EnhancedCommandAcknowledgement)Code(body.Items[0]);
         List<EnhancedParameterResult> parameters = [];
 
         if (body.Count > 1 && body.Items[1] is { IsList: true } list)
         {
             foreach (var entry in list.Items)
             {
-                if (entry is not { IsList: true } pair || pair.Count < 2 || !pair.Items[0].Format.IsText())
-                {
-                    continue;
-                }
+                // An entry that is not a list is a name with no code beside it.
+                var pair = entry.IsList ? entry : null;
+                var nameItem = pair is null ? entry : pair.Count > 0 ? pair.Items[0] : null;
+                var name = nameItem is null ? string.Empty : FaultName(nameItem);
 
                 parameters.Add(new EnhancedParameterResult
                 {
-                    Name = ObjectCodec.Text(pair.Items[0]),
-                    Acknowledgement = (EnhancedParameterAcknowledgement)Code(pair.Items[1]),
+                    Name = name,
+                    Acknowledgement = ParameterAcknowledgement(
+                        pair is { Count: > 1 } ? ReadCode(pair.Items[1]) : null,
+                        name,
+                        logger),
                 });
             }
         }
 
-        return new EnhancedCommandResult { Acknowledgement = code, Parameters = parameters };
+        return new EnhancedCommandResult { Acknowledgement = CommandAcknowledgement(code, logger), Parameters = parameters };
     }
+
+    /// <summary>Names an <c>HCACK</c>, folding the codes E5 reserves onto the member it gave them.</summary>
+    private static EnhancedCommandAcknowledgement CommandAcknowledgement(byte code, ILogger logger)
+    {
+        if (code < (byte)EnhancedCommandAcknowledgement.Other)
+        {
+            return (EnhancedCommandAcknowledgement)code;
+        }
+
+        logger.LogWarning("S2F50 carried HCACK {Code}, which E5 reserves for the equipment and does not name.", code);
+
+        return EnhancedCommandAcknowledgement.Other;
+    }
+
+    /// <summary>Names a <c>CPACK</c>, folding a reserved or unreadable one onto the first reserved code.</summary>
+    private static EnhancedParameterAcknowledgement ParameterAcknowledgement(byte? code, string name, ILogger logger)
+    {
+        switch (code)
+        {
+            case null:
+                return EnhancedParameterAcknowledgement.Error;
+
+            case <= (byte)EnhancedParameterAcknowledgement.Error:
+                return (EnhancedParameterAcknowledgement)code.Value;
+
+            default:
+                logger.LogWarning(
+                    "S2F50 carried CPACK {Code} for '{Name}', which E5 reserves for the equipment and does not name.",
+                    code,
+                    name);
+
+                return EnhancedParameterAcknowledgement.Error;
+        }
+    }
+
+    /// <summary>Reads a parameter's name as the machine echoed it: text, or a number's digits.</summary>
+    private static string FaultName(SecsItem item)
+    {
+        if (item.Format.IsText())
+        {
+            return ObjectCodec.Text(item);
+        }
+
+        return item.IsList || item.Count != 1 ? string.Empty : ObjectCodec.Value(item);
+    }
+
+    /// <summary>Reads an acknowledgement byte, or <see langword="null"/> for an item that carries none.</summary>
+    private static byte? ReadCode(SecsItem item)
+        => item.IsList || item.Count == 0 || item.Format.IsText() ? null : item.FirstValueOrDefault<byte>();
 
     /// <summary>S2F51 and S2F53 - a report and the object it is about.</summary>
     internal static SecsItem BindingBody(EnhancedReportBinding binding)
@@ -181,14 +265,16 @@ internal static class EnhancedCodec
             return false;
         }
 
-        if (Identifier(list.Items[0]) is not { } id)
+        // A number no U4 holds is not a report this end could bind: it used to be clamped onto
+        // 4294967295, which is a report the host never named.
+        if (Identifier(list.Items[0]) is not { } id || id > uint.MaxValue)
         {
             return false;
         }
 
         binding = new EnhancedReportBinding
         {
-            ReportId = (uint)Math.Min(id, uint.MaxValue),
+            ReportId = (uint)id,
             ObjectSpecification = ObjectCodec.Text(list.Items[1]),
         };
 
@@ -336,7 +422,9 @@ internal static class EnhancedCodec
         {
             entries[i] = SecsItem.L(
                 SecsItem.B(alarms[i].Code).Named("ALCD"),
-                SecsItem.U4((uint)Math.Min(alarms[i].Id, uint.MaxValue)).Named("ALID"),
+                // ALID is a U4, and an application's alarm wider than one is written as the U8
+                // it is rather than clamped onto 4294967295 - an alarm it does not have.
+                (alarms[i].Id <= uint.MaxValue ? SecsItem.U4((uint)alarms[i].Id) : SecsItem.U8(alarms[i].Id)).Named("ALID"),
                 SecsItem.A(alarms[i].Text).Named("ALTX"));
         }
 
@@ -355,15 +443,21 @@ internal static class EnhancedCodec
 
         foreach (var entry in body.Items)
         {
-            if (entry is not { IsList: true } triple || triple.Count < 2)
+            // An entry this end cannot read fails the reply, as one that is not a list already
+            // did: an unreadable ALID used to be alarm nought and an unreadable ALCD a cleared
+            // alarm, both of them things the machine never said.
+            if (entry is not { IsList: true } triple
+                || triple.Count < 2
+                || ReadCode(triple.Items[0]) is not { } alarmCode
+                || Identifier(triple.Items[1]) is not { } alarmId)
             {
                 return false;
             }
 
             alarms.Add(new EnhancedAlarm
             {
-                Code = Code(triple.Items[0]),
-                Id = Identifier(triple.Items[1]) ?? 0UL,
+                Code = alarmCode,
+                Id = alarmId,
                 Text = triple.Count > 2 && triple.Items[2].Format.IsText()
                     ? ObjectCodec.Text(triple.Items[2])
                     : string.Empty,
@@ -389,7 +483,7 @@ internal static class EnhancedCodec
             return false;
         }
 
-        if (Identifier(list.Items[1]) is not { } id)
+        if (Identifier(list.Items[1]) is not { } id || id > uint.MaxValue)
         {
             return false;
         }
@@ -397,22 +491,35 @@ internal static class EnhancedCodec
         request = new EnhancedDiagnosticRequest
         {
             ObjectSpecification = ObjectCodec.Text(list.Items[0]),
-            DataId = (uint)Math.Min(id, uint.MaxValue),
+            DataId = (uint)id,
         };
 
         return true;
     }
 
     /// <summary>S2F64 - the diagnostic echoed back with its data.</summary>
-    internal static SecsItem DiagnosticDataBody(uint dataId, SecsItem? data)
+    /// <param name="dataId">
+    /// The request's <c>DATAID</c>, or <see langword="null"/> for one this end could not read -
+    /// written as a zero-length item, E5's answer for an identifier a machine does not have, where it
+    /// used to be nought, a number the host may well have used.
+    /// </param>
+    /// <param name="data">The diagnostic, or <see langword="null"/> for none.</param>
+    internal static SecsItem DiagnosticDataBody(uint? dataId, SecsItem? data)
         => SecsItem.L(
-            SecsItem.U4(dataId).Named("DATAID"),
+            (dataId is { } id ? SecsItem.U4(id) : SecsItem.U4(Array.Empty<uint>())).Named("DATAID"),
             data ?? SecsItem.L());
 
     /// <summary>Reads S2F64 as a view into the reply.</summary>
-    internal static bool TryReadDiagnosticData(SecsItem? body, out uint dataId, out SecsItem? data)
+    /// <param name="body">The reply.</param>
+    /// <param name="dataId">
+    /// The <c>DATAID</c> echoed, or <see langword="null"/> for one this end could not read - a
+    /// zero-length item, or a number no <c>U4</c> holds. It used to read as nought, or clamped,
+    /// either of which can match the request and hide a reply to a question nobody asked.
+    /// </param>
+    /// <param name="data">The diagnostic, or <see langword="null"/> for none.</param>
+    internal static bool TryReadDiagnosticData(SecsItem? body, out uint? dataId, out SecsItem? data)
     {
-        dataId = 0;
+        dataId = null;
         data = null;
 
         if (body is not { IsList: true } list || list.Count < 2)
@@ -420,7 +527,7 @@ internal static class EnhancedCodec
             return false;
         }
 
-        dataId = Identifier(list.Items[0]) is { } id ? (uint)Math.Min(id, uint.MaxValue) : 0u;
+        dataId = Identifier(list.Items[0]) is { } id && id <= uint.MaxValue ? (uint)id : null;
 
         // A zero-length item is how this library says absent, here as everywhere: a diagnostic
         // the machine does not have comes back as an empty list rather than as a missing item.

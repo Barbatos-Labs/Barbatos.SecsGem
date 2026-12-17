@@ -3933,7 +3933,7 @@ smoke test passes on all three.
 
 ## 100. A reply's list of n faults is n, because a refusal nobody can read is a refusal nobody learns of
 
-fix(gem,subsystems) - its hash is added by the next chapter
+`80313da` - fix(gem,subsystems)
 
 Chapter 99 taught the equipment to name the parameters it refused - HCACK 3 with each CPNAME and its
 CPACK - and nothing at the host could hear it. GemHost.SendCommandAsync returned HCACK and dropped
@@ -3977,3 +3977,56 @@ against the reference, which makes it the fourth reader of both.
 Gem, Subsystems and ProcessJobs pass on net8.0, net9.0 and net10.0; the whole suite passes on
 net10.0, 3670 tests with one skipped as root; the solution builds with no warnings; the host sample
 prints OK; the package smoke test passes on all three.
+
+## 101. S2F49 runs with what the host sent and S2F50 is read whole, because the last parameter reader and its reply had both defects
+
+fix(objects) - its hash is added by the next chapter
+
+Chapter 100's lead was Objects' three S2F49 tolerances, and reading the row whole found every
+defect chapters 98 to 100 had closed in Gem, in one package. ObjectCodec read an entry of more than
+two items as its first two, a CPVAL that was a list or an array as the empty string or its first
+value, and a name with no value as a parameter set to nothing; a pair with no name was skipped, so a
+command ran with less than the host sent and was answered as if it had all of it. The reader now
+hands back every fault: a value this end cannot read names its parameter with CPACK 3, a name that
+is a number is named by its digits with CPACK 1, and a pair with nothing to name refuses the command
+with nothing to name. S2F49 answers HCACK 3 with the list; S14F9 and S14F27, which share the reader
+and have no list to name one in, refuse the whole message. What stays tolerated is what loses
+nothing: a flat run of pairs, one number where the catalogue says A, and a name given twice, kept
+twice because the handler gets a list.
+
+The identifiers were the clamp HANDOVER said chapter 98 had refused everywhere else. A DATAID that
+was not a U4 reached the handler as nought or as 4294967295, an S2F51 report ID that wide was bound
+as another report, an S2F63 diagnostic request was answered for a DATAID the host never sent, and
+the in-memory provider filed an alarm wider than a U4 under 4294967295, so two of them became one.
+Each now refuses with the code it has - HCACK 3, a binding not made, a zero-length DATAID and no
+data - and an alarm is filed and reported as itself, as a U8 where a U4 cannot hold it. S2F62 with
+an unreadable ALCD or ALID fails the reply rather than reporting alarm nought, and an S2F64 echo the
+host cannot read is logged and the data still handed over.
+
+The other end had GemHost's and SubsystemHost's defects together. EnhancedServicesHost.CommandAsync
+read a zero-length HCACK as nought, which is success, cast a reserved one, and skipped an S2F50
+entry whose name was not text or that had no code. Every entry is kept in order now: a numeric name
+reads as its digits, and a missing, unreadable or reserved CPACK reads as Error, the first code E5
+reserves, the reserved one logged. An HCACK that cannot be read is no answer and throws, and a
+reserved one is the new EnhancedCommandAcknowledgement.Other, at 7. Both enums are asserted against
+the reference's tables in EnhancedCodesAgreeWithTheReferenceTests, which makes Objects the fourth
+reader of HCACK and CPACK that CLAUDE.md names, and CPACK's zero is this package's own, said beside
+ProcessJobs' one.
+
+That sentence had named three readers of each and the fourth was asserted nowhere, so CLAUDE.md now
+says a list of the packages that read an item is a claim about every package, checked with a grep.
+The same check undid HANDOVER's claim about the clamp: a grep for Math.Min(..., MaxValue) finds
+about seventy sites in eleven packages, among them S8F9's block number and S13F1's data set
+identifier, and HANDOVER makes classifying them the next chapter's lead.
+
+Thirty-six tests - EnhancedCommandParameterTests and the two agreement tests - and thirty-three
+negative controls, every one caught. The equipment-side pair helper takes a host logger, the ragged
+S2F50 test now expects the entry with no code in its place, and the test project references the
+catalogue for the agreement tests. The host sample's chamber names PPID when it refuses a program it
+does not hold, and the host prints the fault; the smoke consumer checks Other is 7 and Error is 4
+from the packed assembly. The Objects README and API reference describe both ends, and HANDOVER
+records the chapter.
+
+Objects passes on net8.0, net9.0 and net10.0; the whole suite passes on net10.0, 3706 tests with
+one skipped as root; the solution builds with no warnings; the host sample prints OK; the package
+smoke test passes on all three.

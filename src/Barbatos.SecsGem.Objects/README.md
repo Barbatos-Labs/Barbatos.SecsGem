@@ -320,6 +320,28 @@ the list is readable. Dropping the element instead turned a list of one unreadab
 the empty list, which a provider answers with every value it has; `ObjectListPositionTests` drives
 each shape.
 
+**A command runs with what the host sent or not at all, and S2F50 says which parameter.** S2F49's
+parameter list is read the way GEM's S2F41 has been since chapter 99: an entry of more than two
+items, a `CPVAL` that is a list or more than one value, or a name with no value refuses the command
+with `HCACK` 3 and names the parameter with `CPACK` 3; a name that is a number rather than text is
+named by its digits with `CPACK` 1; a pair with no name at all refuses it with nothing to name. The
+three-item entry used to be read as its first two and the list value as the empty string. What
+stays tolerated is what loses nothing - a flat run of pairs as well as nested ones, one number where
+the catalogue says `A`, and a name given twice, kept twice because the handler gets a list. S14F9
+and S14F27 read their parameters with the same reader and, having no list to name one in, refuse
+the whole message. A `DATAID` that is not a `U4` refuses the command too, where it used to reach the
+handler as nought or as 4294967295; a report that wide is not bound, and a diagnostic that wide is
+answered with a zero-length `DATAID` and no data.
+
+**And the host keeps every entry of S2F50's list.** `EnhancedServicesHost.CommandAsync` used to
+skip an entry whose name was not text or that had no code, and read a zero-length `HCACK` or
+`CPACK` as nought - which for `HCACK` is success. Every entry is kept now, in order: a name that is
+a number reads as its digits, a code that is missing or unreadable reads as
+`EnhancedParameterAcknowledgement.Error`, and so does one E5 reserves, which is logged. An `HCACK`
+that cannot be read is no answer and throws, and a reserved one is the new
+`EnhancedCommandAcknowledgement.Other`. Both enums are asserted against the reference's tables, and
+`CPACK`'s zero is this package's own: a provider may list a parameter it accepted.
+
 ### Answering it
 
 ```csharp
@@ -391,6 +413,7 @@ item doing the same job, which the codec says out loud:
 
 `CPACK` is defined, but only from 1 upwards - E5 expects that list to carry the parameters that
 *failed* - so nought and four are this library's, named as the E40 package named the same item.
+Four is also the first code E5 reserves, so every reserved code reads as it.
 
 ## Stream 1's one E39 row
 

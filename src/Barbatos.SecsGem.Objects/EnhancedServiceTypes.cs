@@ -49,16 +49,42 @@ public enum EnhancedCommandAcknowledgement : byte
     /// <summary>There is no such object to command.</summary>
     /// <remarks>The reason this stream exists, in one code. See the remarks on this enum.</remarks>
     NoSuchObject = 6,
+
+    /// <summary>Some other answer: E5 reserves 7 to 63 for the equipment to define.</summary>
+    /// <remarks>
+    /// Every code from 7 upwards reads as this one, and the host logs the code that arrived - the
+    /// member <c>Barbatos.SecsGem.Gem</c> and <c>Barbatos.SecsGem.Subsystems</c> already have, at
+    /// the same value, for the same item. Added in the chapter that read S2F50 whole: this enum
+    /// stopped at 6 while the table reserves 7 to 63, so an equipment-specific acknowledgement
+    /// arrived as a cast with no name on it. Never a success, as no unnamed code is anywhere here.
+    /// </remarks>
+    Other = 7,
 }
 
 /// <summary>
 /// <c>CPACK</c> - what was wrong with one parameter of an enhanced remote command, S2F50.
 /// </summary>
 /// <remarks>
-/// The catalogue defines 1, 2 and 3 and reserves 4 upwards; it defines no zero, because E5 expects
+/// <para>
+/// The catalogue defines 1, 2 and 3 and reserves 4 to 63; it defines no zero, because E5 expects
 /// this list to carry only the parameters that failed. Nought and four are this library's, named
 /// the way the E40 package named the same item for the same reason - a caller that has a code in
 /// hand should not have to know which codes were the standard's.
+/// </para>
+/// <para>
+/// <strong>This is the one reading of <c>CPACK</c> here with a zero beside a list of failures</strong>,
+/// and it is kept on purpose: an <see cref="IEnhancedServiceProvider"/> may list a parameter it
+/// accepted, this package's own equipment writes the zero it is given, and its own host reads it
+/// back as <see cref="Accepted"/>. <c>Barbatos.SecsGem.Gem</c> and
+/// <c>Barbatos.SecsGem.Subsystems</c> read S2F42 and S18F2 with no zero, because nothing they
+/// serve ever sends one; <c>Barbatos.SecsGem.ProcessJobs</c> has a zero for S16F18, which answers
+/// every parameter named. A test asserts each reading against the reference's table.
+/// </para>
+/// <para>
+/// <see cref="Error"/> is the first reserved code, so every code from 5 upwards reads as it, and so
+/// does a <c>CPACK</c> the host could not read at all - a zero-length item, a list, or none beside
+/// the name. It used to read as nought, which is <see cref="Accepted"/>.
+/// </para>
 /// </remarks>
 public enum EnhancedParameterAcknowledgement : byte
 {
@@ -75,6 +101,10 @@ public enum EnhancedParameterAcknowledgement : byte
     IllegalFormat = 3,
 
     /// <summary>Equipment specific: something else was wrong with it.</summary>
+    /// <remarks>
+    /// The first code E5 reserves. Every reserved code reads as this one, the host logging the code
+    /// that arrived, and so does a code the host could not read.
+    /// </remarks>
     Error = 4,
 }
 

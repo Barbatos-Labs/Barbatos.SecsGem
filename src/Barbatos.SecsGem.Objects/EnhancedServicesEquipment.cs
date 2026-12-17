@@ -111,19 +111,26 @@ public sealed class EnhancedServicesEquipment
         {
             case 49:
             {
-                if (!EnhancedCodec.TryReadCommand(transaction.Message.Item, out var request) || request is null)
+                if (!EnhancedCodec.TryReadCommand(transaction.Message.Item, out var request, out var faults)
+                    || request is null)
                 {
                     // S2F50 has a code, unlike the namelist replies in stream 14, so an unreadable
                     // body is said rather than answered with silence. Three is the only defined
                     // code for "what you sent was wrong" that does not also claim the command does
-                    // not exist, which this end cannot know.
-                    _logger.LogWarning("S2F49 arrived with a body this end could not read.");
+                    // not exist, which this end cannot know - and the list names each parameter
+                    // that could be named, as GEM's S2F42 does. Nothing has run.
+                    _logger.LogWarning(
+                        "S2F49 arrived with a body this end could not read; {Count} parameter(s) named in the reply.",
+                        faults.Count);
 
                     return Reply(
                         50,
                         "EnhancedRemoteCommandAcknowledge",
-                        EnhancedCodec.CommandResultBody(
-                            EnhancedCommandResult.From(EnhancedCommandAcknowledgement.InvalidParameter)));
+                        EnhancedCodec.CommandResultBody(new EnhancedCommandResult
+                        {
+                            Acknowledgement = EnhancedCommandAcknowledgement.InvalidParameter,
+                            Parameters = faults,
+                        }));
                 }
 
                 var result = await CommandedAsync(request, cancellationToken).ConfigureAwait(false);
@@ -213,10 +220,12 @@ public sealed class EnhancedServicesEquipment
                 if (!EnhancedCodec.TryReadDiagnosticRequest(transaction.Message.Item, out var request)
                     || request is null)
                 {
+                    // No DATAID to echo, so the position holds a zero-length item rather than
+                    // nought - which is a DATAID a host may have used, and would have matched.
                     return Reply(
                         64,
                         "EnhancedDiagnosticDataReport",
-                        EnhancedCodec.DiagnosticDataBody(0, null));
+                        EnhancedCodec.DiagnosticDataBody(null, null));
                 }
 
                 var data = await _provider.GetDiagnosticsAsync(request, cancellationToken).ConfigureAwait(false);

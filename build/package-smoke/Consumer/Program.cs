@@ -3032,6 +3032,15 @@ internal static class Program
             nowhere.Acknowledgement == EnhancedCommandAcknowledgement.NoSuchObject,
             $"a command to an undeclared object answered {nowhere.Acknowledgement}, not NoSuchObject");
 
+        // The first reserved code of each, which a host folds an unreadable answer onto: HCACK 7
+        // and CPACK 4, the latter because CPACK has no zero in E5 and this package's 0 is its own.
+        Assert(
+            (byte)EnhancedCommandAcknowledgement.Other == 7,
+            $"EnhancedCommandAcknowledgement.Other is {(byte)EnhancedCommandAcknowledgement.Other}, not HCACK 7");
+        Assert(
+            (byte)EnhancedParameterAcknowledgement.Error == 4,
+            $"EnhancedParameterAcknowledgement.Error is {(byte)EnhancedParameterAcknowledgement.Error}, not CPACK 4");
+
         // And the positional rule, which is the one thing a caller can get silently wrong.
         var values = await store.GetStatusVariablesAsync(
             new EnhancedValueRequest { ObjectSpecification = "PM1", Ids = [1234, 7777] },
