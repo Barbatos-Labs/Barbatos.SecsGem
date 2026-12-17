@@ -130,7 +130,7 @@ public class MaterialWireTests
     }
 
     [Fact]
-    public async Task An_entry_short_of_its_fields_is_dropped_rather_than_padded()
+    public async Task An_entry_short_of_its_fields_fails_the_reply_rather_than_being_dropped_or_padded()
     {
         await using var pair = MaterialPair.Start(equipmentAnswer: _ => Reply(
             2,
@@ -140,12 +140,11 @@ public class MaterialWireTests
 
         await pair.OpenAsync();
 
-        var material = await pair.Host.RequestStatusAsync(MaterialPair.Token);
-
-        // Padding the short one would invent a quantity. Dropping it loses a row a host can see
-        // is missing; inventing one puts a number in a fab report that nobody sent.
-        var only = Assert.Single(material);
-        Assert.Equal("LOT-A", only.MaterialId);
+        // Padding the short one would invent a quantity. Dropping it - which this used to do, on the
+        // ground that a host can see a row is missing - reports a machine holding one lot where it
+        // listed two, and no host can tell that from a machine holding one. A list of n is n, or
+        // no answer.
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.RequestStatusAsync(MaterialPair.Token));
     }
 
     [Fact]

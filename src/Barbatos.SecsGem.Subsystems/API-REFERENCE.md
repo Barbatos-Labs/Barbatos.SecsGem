@@ -54,14 +54,14 @@ Both send primaries, and the two sets are disjoint - six at the equipment, two a
 | --- | --- |
 | `SubsystemHost(HsmsConnection connection, ILogger<SubsystemHost>? logger = null)` | Throws `ArgumentNullException` for a null connection. |
 | `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S18F11 and F13. |
-| `SubsystemAcknowledgement ReportAcknowledgement { get; set; }` | What this end answers a report with. `Accepted` by default - the only code in `SSACK`'s table that means anything here. |
-| `ValueTask<SubsystemCommandResult> CommandAsync(SubsystemCommand command, CancellationToken = default)` | S18F1. `SecsException` when the reply carries no `HCACK`. |
-| `ValueTask<string?> StatusAsync(SubsystemId id, CancellationToken = default)` | S18F3. `null` when there is no such subsystem - S18F4 has no code to say it with. |
-| `ValueTask<string?> ReadAsync(SubsystemId id, uint variableId, CancellationToken = default)` | S18F5. `null` for an unknown variable, which **cannot** be refused where a write can. |
+| `SubsystemAcknowledgement ReportAcknowledgement { get; set; }` | What this end answers a report it could read with. `Accepted` by default - the only code in `SSACK`'s table that means anything here. A report it could not read is answered `Other` whatever this says. |
+| `ValueTask<SubsystemCommandResult> CommandAsync(SubsystemCommand command, CancellationToken = default)` | S18F1. `SecsException` when the reply carries no `HCACK`, or echoes an `SSID` past any `U4`. |
+| `ValueTask<string?> StatusAsync(SubsystemId id, CancellationToken = default)` | S18F3. `null` when there is no such subsystem - S18F4 has no code to say it with. `SecsException` when the reply echoes an `SSID` past any `U4`. |
+| `ValueTask<string?> ReadAsync(SubsystemId id, uint variableId, CancellationToken = default)` | S18F5. `null` for an unknown variable, which **cannot** be refused where a write can. `SecsException` when the reply echoes an `SSID` or `VID` past any `U4`. |
 | `ValueTask<SubsystemAcknowledgement> WriteAsync(SubsystemVariable variable, CancellationToken = default)` | S18F7. The one transaction `SSACK`'s table was written for. |
-| `ValueTask<IReadOnlyList<Subsystem>> ListAsync(CancellationToken = default)` | S18F9. An unreadable reply comes back empty and logged. |
-| `ValueTask<SubsystemCodeCondition> ReadCodeAsync(string targetId, CancellationToken = default)` | S18F15. `SecsException` when the reply is not a code condition. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Raises the report, then acknowledges. A report it could not read is **still** acknowledged. |
+| `ValueTask<IReadOnlyList<Subsystem>> ListAsync(CancellationToken = default)` | S18F9. `SecsException` when an entry cannot be read - short of three fields, a flat run with fields left over, an `SSID` past any `U4` - because a shorter list is a different answer. The empty listing is "none". |
+| `ValueTask<SubsystemCodeCondition> ReadCodeAsync(string targetId, CancellationToken = default)` | S18F15. `SecsException` when the reply is not a code condition - including a `STATUS` that is there and is text, a list or past 255. A missing or zero-length one is status nought. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Raises the report, then acknowledges with `ReportAcknowledgement`. A report it could not read - an `SSID`, `CEID` or `ALID` past any `U4`, or not a number - is **still** answered, with `Other`, and nothing is raised. |
 
 A reply that answers for another subsystem, variable or target is **logged and still returned** -
 the same choice `Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wrong `DATAID`.
@@ -83,6 +83,11 @@ the same choice `Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wron
 
 Three of the six have nowhere to refuse, because S18F4, S18F6 and S18F10 carry no acknowledgement
 code at all.
+
+An `SSID` or `VID` this end cannot read - text where a number belongs is a *name*, but a number past
+any `U4` is nothing - is **never handed to the store**: S18F2 answers `InvalidParameter`, S18F8
+`UnknownVariable`, and S18F4 and S18F6 answer as for a subsystem or variable that does not exist.
+Each used to be clamped onto 4294967295 and asked about, which is another subsystem's number.
 
 ### `SubsystemInMemoryStore`
 

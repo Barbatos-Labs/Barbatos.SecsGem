@@ -227,12 +227,27 @@ stack:
 - **S18F8** carries an `SSACK`, so a write is refused with a reason.
 - **S18F4, S18F6 and S18F10** carry **no code at all**. A status, a variable and a listing are data
   and nothing else, so a subsystem that does not exist and a variable that does not exist both come
-  back as an empty value - and `StatusAsync` and `ReadAsync` return `null` for one.
+  back as an empty value - and `StatusAsync` and `ReadAsync` return `null` for one. **A listing is
+  n subsystems or no answer**: an entry short of its three fields, a flat run with fields left over
+  or an `SSID` this end cannot read makes `ListAsync` throw, where it used to drop the entry and
+  report a machine with three subsystems as having two. The empty listing is the one that says
+  "none".
 - **S18F16** carries an `SSACK` whose named codes are all about writing a variable, so a failed
   code read is `Other`. Inventing a meaning for 1, 2 or 3 would put a write's vocabulary on a
   reader.
 
 The asymmetry worth remembering: **a write can be refused and a read of the same variable cannot.**
+
+## A number is read as itself or not at all
+
+Every number in this stream is **matched**: an `SSID` that travels as a `U4`, a `VID`, a `CEID`, an
+`ALID` and S18F16's `STATUS` each name something. So one wider than its field is not read, at either
+end, where every one of them used to be clamped onto the field's maximum - which did not hide the
+subsystem the sender's bug was about, it named a different one. The equipment refuses with the code
+the row already has for a body it cannot read, and the store is never asked; the host throws on a
+reply and answers `Other` to a report. A field that is absent keeps its documented default - an
+S18F16 with no `STATUS` is status nought, and so is a zero-length one - but a `STATUS` that is there
+and is text, a list or past 255 fails the read.
 
 ## `SSACK` serves four replies and its table was written for one
 
@@ -242,9 +257,13 @@ Acknowledging an event report with "value out of range" would be noise, so in th
 transactions the honest answers are `Accepted` and `Other`, and that is what `SubsystemHost`
 offers.
 
-A host that cannot make sense of a report **still acknowledges it**. `SSACK` has no code for "that
-made no sense", and leaving the machine unanswered leaves it on its T3 - which a negative control
-demonstrated by hanging the test suite rather than failing it.
+A host that cannot read a report **still answers it, with `Other`, and raises nothing**. Leaving
+the machine unanswered leaves it on its T3 - which a negative control demonstrated by hanging the
+test suite rather than failing it - so a reply always goes. It used to be `ReportAcknowledgement`,
+`Accepted` by default, with the event or alarm raised as whatever the reader had managed: an
+`SSID` it could not read became the empty name and a `CEID` past any `U4` became event 4294967295,
+so the machine was told a report had landed that nobody had seen. `SSACK` has no code for "that made
+no sense", and `Other` is the one code in its table that claims nothing.
 
 `CPACK` has a quirk of its own: **its table starts at 1 and has no code zero**, because the list in
 S18F2 carries the parameters that were *wrong* and not the ones that were fine. So

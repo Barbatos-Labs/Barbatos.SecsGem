@@ -1477,11 +1477,13 @@ cannot read; a field that is there and unreadable refuses, and only one that is 
 documented default. HANDOVER carries the classification and the two packages' worth of sites still
 to do.
 
-**And a reported number is a third case**, which is why four of the sixty-eight were left alone on
+**And a reported number is a third case**, which is why some of the sixty-eight are left alone on
 purpose: a directory's length column, handed to the caller and never acted on, is neither ordered
 nor matched by this end - but a `uint` property cannot say "unreadable", so putting it right is a
 change to a public type and not to a reader. The fourth is S5F18's `ERRCODE`, which a plan had
 filed with the matched numbers until the site was read: a reason handed to a caller is reported.
+Chapter 104 found three more in `Material` - `QUA`, `TTC` and stream 4's `ERRCODE` - and reads them
+through two helpers named `Reported`, so the chapter that changes their types finds them in a grep.
 
 **An event is raised only when its arguments can say what was not read.** Chapter 103 found every
 stream 6 primary a host answers raising its event for a body it could not read, with the refusal
@@ -1492,6 +1494,16 @@ that can be empty and its time a value that can be null; a `DATAID` is a number,
 real one. **So when a handler refuses a body, ask whether the event it raises could be told from
 one that arrived whole** - if not, the refusal goes on the wire, the reason goes in the log, and
 nothing is raised.
+
+**And that rule had stopped one stream short**, which chapter 104 found through S18F13 - S5F1
+re-addressed by an `SSID`. `GemHost` still raised S5F1 as alarm nought, cleared, S10F1 as a blank
+message from terminal nought and S10F7 as the main console gone. A rule applied stream by stream
+has to be re-asked of every row that shares a shape with one it reached, in whichever package
+serves it. Two corollaries came with it. **The refusal is the one code that claims nothing**:
+`Barbatos.SecsGem.Subsystems` answered an unreadable report with its configured acknowledgement,
+`Accepted` by default, where `Other` says only that it was not taken. And **a primary that has a
+reply gets one even when nothing in it can be read**: S4F1 and S4F17 with no readable port were
+logged and dropped like the seven posted handoff steps, and the sender sat out its T3.
 
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is

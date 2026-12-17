@@ -203,7 +203,7 @@ public sealed class SubsystemWireTests
     }
 
     [Fact]
-    public async Task A_listing_entry_short_of_its_three_fields_is_dropped()
+    public async Task A_listing_entry_short_of_its_three_fields_fails_the_listing()
     {
         await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 10, replyExpected: false)
         {
@@ -217,13 +217,14 @@ public sealed class SubsystemWireTests
 
         await pair.OpenAsync();
 
-        // Dropped rather than padded: a subsystem with no state is not a subsystem, and inventing
-        // one would put a state on something nobody described.
-        Assert.Equal(SubsystemId.Named("A"), Assert.Single(await pair.Host.ListAsync(SubsystemPair.Token)).Id);
+        // Neither padded nor dropped. Padding would put a state on something nobody described; this
+        // used to drop it instead, and a listing of one is a machine that does not have subsystem B
+        // - which a host acts on by never asking about B again. A list of n is n, or no answer.
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.ListAsync(SubsystemPair.Token));
     }
 
     [Fact]
-    public async Task A_listing_with_a_body_nothing_can_be_read_from_is_reported()
+    public async Task A_listing_with_a_body_nothing_can_be_read_from_is_no_answer()
     {
         await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 10, replyExpected: false)
         {
@@ -232,10 +233,11 @@ public sealed class SubsystemWireTests
 
         await pair.OpenAsync();
 
-        Assert.Empty(await pair.Host.ListAsync(SubsystemPair.Token));
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("S18F10", StringComparison.Ordinal));
+        // It used to come back empty with a warning, on the ground that a listing that could not be
+        // parsed and a machine with no subsystems were not worth an exception between them. The
+        // empty list is the answer that says "none", so it cannot also be the one for "unreadable".
+        var thrown = await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.ListAsync(SubsystemPair.Token));
+        Assert.Contains("S18F10", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -410,7 +412,7 @@ public sealed class SubsystemWireTests
     }
 
     [Fact]
-    public async Task An_event_this_end_cannot_read_is_still_acknowledged()
+    public async Task An_event_this_end_cannot_read_is_still_answered_but_not_as_accepted()
     {
         await using var pair = SubsystemPair.Start();
         await pair.OpenAsync();
@@ -426,11 +428,12 @@ public sealed class SubsystemWireTests
 
         using var reply = await pair.EquipmentLink.SendAsync(primary, SubsystemPair.Token);
 
-        // SSACK has no code for "that made no sense", so the machine is acknowledged and the log
-        // carries the complaint. Leaving it unanswered would hang the machine on its T3.
+        // Answered, because leaving it unanswered would hang the machine on its T3 - but with Other,
+        // SSACK's one code that is not Accepted in a report's reply. It used to be Accepted, which
+        // told the machine its report had landed when nothing was raised to anybody.
         Assert.Equal(12, reply.F);
         Assert.Equal<byte?>(
-            (byte)SubsystemAcknowledgement.Accepted,
+            (byte)SubsystemAcknowledgement.Other,
             reply.Item?.FirstValueOrDefault<byte>());
 
         Assert.False(raised);

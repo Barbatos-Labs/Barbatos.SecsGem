@@ -154,6 +154,12 @@ public sealed class GemHost : IAsyncDisposable
     public event EventHandler<GemEventReportEventArgs>? EventReportReceived;
 
     /// <summary>Raised after an alarm arrives, before it is acknowledged.</summary>
+    /// <remarks>
+    /// <strong>Raised only for a body this end could read whole</strong> - an <c>ALCD</c>, an
+    /// <c>ALID</c> and an <c>ALTX</c>. Anything less is answered <c>ACKC5</c> 1 and logged, and
+    /// nothing is raised: it used to be raised as alarm nought, category nought, cleared, which is
+    /// a real alarm being cleared, and a host that tracks alarms cleared one the machine never named.
+    /// </remarks>
     public event EventHandler<GemHostAlarmEventArgs>? AlarmReceived;
 
     /// <summary>Raised after an exception post arrives, before it is acknowledged - S5F9.</summary>
@@ -185,6 +191,11 @@ public sealed class GemHost : IAsyncDisposable
     /// <para>
     /// Nothing to acknowledge, so these arguments carry no settable code - the row has no reply at
     /// all, which is the same position stream 9 is in.
+    /// </para>
+    /// <para>
+    /// <strong>Not raised for a <c>TID</c> this end cannot read</strong>, which is only logged,
+    /// since the row has no reply to refuse with. Terminal nought is the main terminal, so an
+    /// unreadable one used to report the operator's own console as gone.
     /// </para>
     /// </remarks>
     public event EventHandler<GemTerminalUnavailableEventArgs>? TerminalNotAccessible;
@@ -262,6 +273,9 @@ public sealed class GemHost : IAsyncDisposable
     /// There is a person waiting on the other end of this one, so a handler that cannot deal with
     /// the message now should say so through
     /// <see cref="GemTerminalRequestEventArgs.Acknowledgement"/> rather than accept it and drop it.
+    /// <strong>Not raised for a body this end cannot read</strong> - not a <c>TID</c> and a text,
+    /// or a <c>TID</c> that is not a byte - which is answered <c>ACKC10</c> 1, will not be
+    /// displayed, and logged. It used to be raised as an empty message from terminal nought.
     /// </remarks>
     public event EventHandler<GemTerminalRequestEventArgs>? TerminalRequestReceived;
 
@@ -2933,26 +2947,32 @@ public sealed class GemHost : IAsyncDisposable
 
     private SecsMessage OnAlarmReport(SecsMessage request)
     {
-        var code = (byte)0;
-        var id = 0UL;
-        var text = string.Empty;
+        // Refused unless all three were read: an ALCD and an ALID are numbers, nought is a real one
+        // of each, and the arguments have no way to say "not read". Chapter 103 asked this of every
+        // stream 6 primary and stopped there; S18F13 is this row re-addressed, which is how it was
+        // found.
+        var acknowledgement = GemAlarmAcknowledgement.Error;
 
-        if (request.Item is { IsList: true, Count: 3 } body)
+        if (request.Item is { IsList: true, Count: 3 } body
+            && GemItems.TryReadCode(body[0], out var code)
+            && GemItems.TryReadId(body[1], out var id))
         {
-            GemItems.TryReadCode(body[0], out code);
-            GemItems.TryReadId(body[1], out id);
-            text = GemItems.ReadText(body[2]);
+            var args = new GemHostAlarmEventArgs(new GemAlarmReport(code, id, GemItems.ReadText(body[2])));
+
+            _logger.LogInformation("Alarm {Alarm} from the equipment.", args.Alarm);
+            AlarmReceived?.Invoke(this, args);
+            acknowledgement = args.Acknowledgement;
         }
-
-        var args = new GemHostAlarmEventArgs(new GemAlarmReport(code, id, text));
-
-        _logger.LogInformation("Alarm {Alarm} from the equipment.", args.Alarm);
-        AlarmReceived?.Invoke(this, args);
+        else
+        {
+            _logger.LogWarning(
+                "S5F1 arrived with a body this host could not read as ALCD, ALID and ALTX, so it was refused and nothing was raised.");
+        }
 
         return new SecsMessage(5, 2, replyExpected: false)
         {
             Name = "AlarmReportAcknowledge",
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC5"),
+            Item = SecsItem.B((byte)acknowledgement).Named("ACKC5"),
         };
     }
 
@@ -3132,10 +3152,17 @@ public sealed class GemHost : IAsyncDisposable
     /// </remarks>
     private SecsMessage OnTerminalNotAccessible(SecsMessage request)
     {
-        var id = GemItems.TryReadCode(request.Item, out var code) ? code : (byte)0;
-
-        _logger.LogWarning("The equipment says terminal {Terminal} cannot be reached.", id);
-        TerminalNotAccessible?.Invoke(this, new GemTerminalUnavailableEventArgs(id));
+        if (GemItems.TryReadCode(request.Item, out var id))
+        {
+            _logger.LogWarning("The equipment says terminal {Terminal} cannot be reached.", id);
+            TerminalNotAccessible?.Invoke(this, new GemTerminalUnavailableEventArgs(id));
+        }
+        else
+        {
+            // S10F8 has no body, so there is nothing to refuse with and the log is the record.
+            _logger.LogWarning(
+                "S10F7 arrived with a TID this host could not read, so nothing was raised.");
+        }
 
         return new SecsMessage(10, 8, replyExpected: false) { Name = "TerminalNotAccessibleIgnored" };
     }
@@ -3341,26 +3368,30 @@ public sealed class GemHost : IAsyncDisposable
 
     private SecsMessage OnTerminalRequest(SecsMessage request)
     {
-        var terminalId = (byte)0;
-        var text = string.Empty;
+        // Terminal nought is the main terminal, so a TID this end could not read is refused rather
+        // than raised as a blank message from the operator's own console.
+        var acknowledgement = GemTerminalAcknowledgement.WillNotDisplay;
 
-        if (request.Item is { IsList: true, Count: 2 } body)
+        if (request.Item is { IsList: true, Count: 2 } body && GemItems.TryReadCode(body[0], out var terminalId))
         {
-            GemItems.TryReadCode(body[0], out terminalId);
-
             var blocks = GemItems.ReadTextBlocks(body[1]);
-            text = blocks.Count > 0 ? blocks[0] : string.Empty;
+            var text = blocks.Count > 0 ? blocks[0] : string.Empty;
+            var args = new GemTerminalRequestEventArgs(terminalId, text);
+
+            _logger.LogInformation("Terminal {Terminal} sent: {Text}", terminalId, text);
+            TerminalRequestReceived?.Invoke(this, args);
+            acknowledgement = args.Acknowledgement;
         }
-
-        var args = new GemTerminalRequestEventArgs(terminalId, text);
-
-        _logger.LogInformation("Terminal {Terminal} sent: {Text}", terminalId, text);
-        TerminalRequestReceived?.Invoke(this, args);
+        else
+        {
+            _logger.LogWarning(
+                "S10F1 arrived with a body this host could not read as TID and TEXT, so it was refused and nothing was raised.");
+        }
 
         return new SecsMessage(10, 2, replyExpected: false)
         {
             Name = "TerminalAcknowledge",
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC10"),
+            Item = SecsItem.B((byte)acknowledgement).Named("ACKC10"),
         };
     }
 

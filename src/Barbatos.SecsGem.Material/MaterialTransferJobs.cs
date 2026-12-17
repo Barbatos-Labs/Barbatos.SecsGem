@@ -98,16 +98,29 @@ public sealed class MaterialTransferJobs
     /// <summary>Gets or sets what this machine answers a job command with - S4F22.</summary>
     /// <remarks>
     /// Refuses by default, for <see cref="AnswerCreate"/>'s reason: a command on a job this machine
-    /// never created cannot be carried out, and a machine with no handler has created none.
+    /// never created cannot be carried out, and a machine with no handler has created none. Asked
+    /// only with every parameter the host sent: an entry that is not a pair of text items refuses
+    /// the command with <c>ERRCODE</c> 1 before this is consulted, where it used to be dropped.
     /// </remarks>
     public Func<string, string, IReadOnlyList<(string Name, string Value)>, MaterialTransferJobResult> AnswerCommand { get; set; }
         = static (_, _, _) => new MaterialTransferJobResult(string.Empty, 1, "this equipment takes no transfer job commands");
 
     /// <summary>Gets or sets what this machine answers a multi-block inquire with - S4F26.</summary>
     /// <remarks>
+    /// <para>
     /// <strong>Grants by default</strong>, the opposite way round from the two above and for the
     /// reason every other inquire in this repository grants: a handshake whose only purpose is to
     /// let this end refuse should not refuse by silence.
+    /// </para>
+    /// <para>
+    /// <strong>Asked only about numbers this end could read as themselves.</strong> A
+    /// <c>DATAID</c> or a <c>DATALENGTH</c> that is not a number is
+    /// <see cref="MaterialGrant.DuplicateOrInvalid"/>, and so is a <c>DATAID</c> no <c>U4</c>
+    /// holds, because it is matched and a clamp names another message; a <c>DATALENGTH</c> no
+    /// <c>U4</c> holds is <see cref="MaterialGrant.NoSpace"/>, because it is only ordered against
+    /// room and is more than any room this delegate can be told about. Neither asks it: clamped,
+    /// the length was 4294967295 and the default granted it.
+    /// </para>
     /// </remarks>
     public Func<uint, uint, MaterialGrant> AnswerMultiBlockInquiry { get; set; }
         = static (_, _) => MaterialGrant.Accepted;
@@ -336,9 +349,19 @@ public sealed class MaterialTransferJobs
     {
         var grant = MaterialGrant.DuplicateOrInvalid;
 
-        if (request.Item is { IsList: true, Count: 2 } body)
+        if (request.Item is { IsList: true, Count: 2 } body
+            && MaterialCodec.TryReadUnsignedOf(body[0], out var dataId)
+            && dataId <= uint.MaxValue
+            && MaterialCodec.TryReadUnsignedOf(body[1], out var length))
         {
-            grant = AnswerMultiBlockInquiry(MaterialCodec.UInt32Of(body[0]), MaterialCodec.UInt32Of(body[1]));
+            grant = length > uint.MaxValue
+                ? MaterialGrant.NoSpace
+                : AnswerMultiBlockInquiry((uint)dataId, (uint)length);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "S4F25 arrived with a DATAID and a DATALENGTH this end could not read, so it was refused without asking.");
         }
 
         return new SecsMessage(4, 26, replyExpected: false)

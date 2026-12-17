@@ -63,22 +63,35 @@ internal static class MaterialCodec
     }
 
     /// <summary>Reads S3F2.</summary>
+    /// <remarks>
+    /// <strong>A list of n is n, or no answer</strong>: an entry short of its three fields, a flat
+    /// run with fields left over, or a <c>LOC</c> that is not a number a <c>U4</c> holds fails the
+    /// whole reply, where each used to be dropped or read as location nought or 4294967295 - a
+    /// machine reported as holding less material than it listed, or holding it somewhere else.
+    /// <c>QUA</c> is a reported number and is still clamped; see <see cref="ReportedByte"/>.
+    /// </remarks>
     internal static bool TryReadStatus(SecsItem? body, out List<MaterialStatus> material)
     {
         material = [];
 
-        if (body is null || !body.IsList)
+        if (body is null || Entries(body, 3) is not { } entries)
         {
             return false;
         }
 
-        foreach (var entry in Entries(body, 3))
+        foreach (var entry in entries)
         {
+            if (!TryReadU4(entry[1], out var location))
+            {
+                material = [];
+                return false;
+            }
+
             material.Add(new MaterialStatus
             {
                 MaterialId = Text(entry[0]),
-                Location = UInt32(entry[1]),
-                Quantity = Byte(entry[2]),
+                Location = location,
+                Quantity = ReportedByte(entry[2]),
             });
         }
 
@@ -102,22 +115,32 @@ internal static class MaterialCodec
     }
 
     /// <summary>Reads S3F4.</summary>
+    /// <remarks>
+    /// The same rule as <see cref="TryReadStatus"/>: every entry, or no answer. <c>TTC</c> is a
+    /// reported number and is still clamped; see <see cref="ReportedU4"/>.
+    /// </remarks>
     internal static bool TryReadCompletion(SecsItem? body, out List<MaterialCompletion> material)
     {
         material = [];
 
-        if (body is null || !body.IsList)
+        if (body is null || Entries(body, 3) is not { } entries)
         {
             return false;
         }
 
-        foreach (var entry in Entries(body, 3))
+        foreach (var entry in entries)
         {
+            if (!TryReadU4(entry[1], out var location))
+            {
+                material = [];
+                return false;
+            }
+
             material.Add(new MaterialCompletion
             {
                 MaterialId = Text(entry[0]),
-                Location = UInt32(entry[1]),
-                TimeToCompletion = UInt32(entry[2]),
+                Location = location,
+                TimeToCompletion = ReportedU4(entry[2]),
             });
         }
 
@@ -164,7 +187,7 @@ internal static class MaterialCodec
             return true;
         }
 
-        if (body.Count < 2)
+        if (body.Count < 2 || !TryReadU4(body.Items[1], out var location))
         {
             return false;
         }
@@ -172,7 +195,7 @@ internal static class MaterialCodec
         material = new MaterialLocation
         {
             MaterialId = Text(body.Items[0]),
-            Location = UInt32(body.Items[1]),
+            Location = location,
         };
 
         return true;
@@ -189,7 +212,7 @@ internal static class MaterialCodec
     {
         transfer = null;
 
-        if (body is null || !body.IsList || body.Count < 2)
+        if (body is null || !body.IsList || body.Count < 2 || !TryReadU4(body.Items[1], out var destination))
         {
             return false;
         }
@@ -197,7 +220,7 @@ internal static class MaterialCodec
         transfer = new MaterialTransfer
         {
             MaterialId = Text(body.Items[0]),
-            Destination = UInt32(body.Items[1]),
+            Destination = destination,
         };
 
         return true;
@@ -215,7 +238,11 @@ internal static class MaterialCodec
     {
         change = null;
 
-        if (body is null || !body.IsList || body.Count < 3)
+        if (body is null
+            || !body.IsList
+            || body.Count < 3
+            || !TryReadU4(body.Items[1], out var location)
+            || !TryReadByte(body.Items[2], out var status))
         {
             return false;
         }
@@ -223,8 +250,8 @@ internal static class MaterialCodec
         change = new MaterialStatusChange
         {
             MaterialId = Text(body.Items[0]),
-            Location = UInt32(body.Items[1]),
-            Status = Byte(body.Items[2]),
+            Location = location,
+            Status = status,
         };
 
         return true;
@@ -242,7 +269,11 @@ internal static class MaterialCodec
     {
         movement = null;
 
-        if (body is null || !body.IsList || body.Count < 3)
+        if (body is null
+            || !body.IsList
+            || body.Count < 3
+            || !TryReadU4(body.Items[1], out var location)
+            || !TryReadU4(body.Items[2], out var destination))
         {
             return false;
         }
@@ -250,8 +281,8 @@ internal static class MaterialCodec
         movement = new MaterialMovement
         {
             MaterialId = Text(body.Items[0]),
-            Location = UInt32(body.Items[1]),
-            Destination = UInt32(body.Items[2]),
+            Location = location,
+            Destination = destination,
         };
 
         return true;
@@ -290,7 +321,9 @@ internal static class MaterialCodec
     /// A bare <c>PTN</c> with no material reads as a port and an empty identifier, because a
     /// handoff step is about a port first: a machine that names the port and leaves the material
     /// out has still said which interlock it means, and dropping the message would stall a
-    /// handshake over an item E5 does not say is required.
+    /// handshake over an item E5 does not say is required. <strong>A port no byte holds is not
+    /// read</strong>: <c>PTN</c> is a <c>U1</c>, and clamping one onto 255 named another port's
+    /// interlock.
     /// </remarks>
     internal static bool TryReadHandoff(SecsItem? body, out byte portId, out string materialId)
     {
@@ -304,22 +337,13 @@ internal static class MaterialCodec
 
         if (!body.IsList)
         {
-            if (!TryReadUnsigned(body, out var bare))
-            {
-                return false;
-            }
-
-            portId = (byte)Math.Min(bare, byte.MaxValue);
-
-            return true;
+            return TryReadByte(body, out portId);
         }
 
-        if (body.Count == 0 || !TryReadUnsigned(body.Items[0], out var port))
+        if (body.Count == 0 || !TryReadByte(body.Items[0], out portId))
         {
             return false;
         }
-
-        portId = (byte)Math.Min(port, byte.MaxValue);
 
         if (body.Count > 1)
         {
@@ -331,7 +355,7 @@ internal static class MaterialCodec
 
     internal static SecsItem DataIdBody(uint dataId) => SecsItem.U4(dataId).Named("DATAID");
 
-    /// <summary>Reads a bare <c>DATAID</c>.</summary>
+    /// <summary>Reads a bare <c>DATAID</c>, refusing one no <c>U4</c> holds.</summary>
     internal static uint? TryReadDataId(SecsItem? item)
     {
         if (item is null)
@@ -344,7 +368,7 @@ internal static class MaterialCodec
             return item.Count == 1 ? TryReadDataId(item.Items[0]) : null;
         }
 
-        return TryReadUnsigned(item, out var value) ? (uint)Math.Min(value, uint.MaxValue) : null;
+        return TryReadU4(item, out var value) ? value : null;
     }
 
     // --------------------------------------------------------- acknowledgement codes
@@ -384,17 +408,26 @@ internal static class MaterialCodec
     /// <summary>Reads the repeating entries of a multi-entry body, nested or flat.</summary>
     /// <param name="body">The body.</param>
     /// <param name="width">How many fields an entry has.</param>
-    /// <returns>The entries, each exactly <paramref name="width"/> items wide.</returns>
+    /// <returns>
+    /// The entries, each exactly <paramref name="width"/> items wide, or <see langword="null"/>
+    /// when one of them is not.
+    /// </returns>
     /// <remarks>
     /// Three shapes are accepted: a list of entries, which is what this library writes; one bare
     /// entry, which is a machine with one piece of material not bothering to wrap it; and a flat
     /// run of fields, which is a machine that wrapped nothing at all. An entry short of
-    /// <paramref name="width"/> fields is dropped rather than padded - a status with no location is
-    /// not a status, and inventing a location of zero would put material on a load port.
+    /// <paramref name="width"/> fields, or a flat run with fields left over, is not read at all -
+    /// it used to be dropped, which reported less material than the machine listed, and padding it
+    /// would invent a location of nought and put material on a load port.
     /// </remarks>
-    private static List<SecsItem[]> Entries(SecsItem body, int width)
+    private static List<SecsItem[]>? Entries(SecsItem body, int width)
     {
         List<SecsItem[]> entries = [];
+
+        if (!body.IsList)
+        {
+            return null;
+        }
 
         if (body.Count == 0)
         {
@@ -406,17 +439,24 @@ internal static class MaterialCodec
         {
             foreach (var entry in body.Items)
             {
-                if (entry.IsList && entry.Count >= width)
+                if (!entry.IsList || entry.Count < width)
                 {
-                    entries.Add([.. entry.Items[..width]]);
+                    return null;
                 }
+
+                entries.Add([.. entry.Items[..width]]);
             }
 
             return entries;
         }
 
-        // Bare fields: one entry, or several laid end to end.
-        for (var i = 0; i + width <= body.Count; i += width)
+        // Bare fields: one entry, or several laid end to end - and nothing left over.
+        if (body.Count % width != 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < body.Count; i += width)
         {
             entries.Add([.. body.Items[i..(i + width)]]);
         }
@@ -427,18 +467,59 @@ internal static class MaterialCodec
     private static string Text(SecsItem item)
         => item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
 
-    private static byte Byte(SecsItem item) => (byte)Math.Min(Unsigned(item), byte.MaxValue);
+    /// <summary>Reads a field that is a byte, refusing one no byte holds.</summary>
+    private static bool TryReadByte(SecsItem item, out byte value)
+    {
+        value = 0;
 
-    private static uint UInt32(SecsItem item) => (uint)Math.Min(Unsigned(item), uint.MaxValue);
+        if (!TryReadUnsigned(item, out var wide) || wide > byte.MaxValue)
+        {
+            return false;
+        }
 
-    private static ulong Unsigned(SecsItem item) => TryReadUnsigned(item, out var value) ? value : 0;
+        value = (byte)wide;
+        return true;
+    }
+
+    /// <summary>Reads a field that is a <c>U4</c>, refusing one no <c>U4</c> holds.</summary>
+    private static bool TryReadU4(SecsItem item, out uint value)
+    {
+        value = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        value = (uint)wide;
+        return true;
+    }
+
+    /// <summary>Reads a <em>reported</em> byte - <c>QUA</c> - clamped, and nought when unreadable.</summary>
+    /// <remarks>
+    /// <strong>Kept deliberately, and not for the reason it was written.</strong> A reported number
+    /// is handed to the caller and neither matched nor ordered by this end, and its property is a
+    /// plain <c>byte</c> that cannot say "unreadable" - so putting it right is a change to a public
+    /// type, which is one decision for every reported number in the repository rather than a line
+    /// here. The handover lists them together.
+    /// </remarks>
+    private static byte ReportedByte(SecsItem item)
+        => TryReadUnsigned(item, out var value) ? (byte)Math.Min(value, byte.MaxValue) : (byte)0;
+
+    /// <summary>Reads a <em>reported</em> <c>U4</c> - <c>TTC</c>, <c>ERRCODE</c> - clamped, and nought when unreadable.</summary>
+    /// <remarks>See <see cref="ReportedByte"/> for why these two are the only clamps left here.</remarks>
+    private static uint ReportedU4(SecsItem item)
+        => TryReadUnsigned(item, out var value) ? (uint)Math.Min(value, uint.MaxValue) : 0;
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// Every number in this stream is a location, a quantity, a count of time or a code, so a
-    /// value too large for its field is clamped rather than refused: a machine that sends a
-    /// location of four billion has a bug, and dropping the message it came in would hide which
-    /// material the bug is about.
+    /// <strong>Tolerant of the format, and never of the value.</strong> A location, a destination,
+    /// a port, a status, a <c>DATAID</c> and a step index are each <em>matched</em>: the number
+    /// names something. So a value too large for its field is not read, where it used to be
+    /// clamped onto the field's maximum because "dropping the message would hide which material the
+    /// bug is about" - the sentence every other codec in this repository copied, and the one that
+    /// defeats itself: the clamp did not hide the material, it put it somewhere else. A refusal
+    /// leaves the sender's own number in the trace, where the bug is.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {
@@ -528,11 +609,16 @@ internal static class MaterialCodec
     /// <summary>Reads S4F19's body.</summary>
     /// <param name="body">The item.</param>
     /// <param name="request">The job.</param>
-    /// <returns><see langword="false"/> when the body is not ten items, or names no link.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the body is not ten items, names no link, or carries a
+    /// <c>DATAID</c> that is not a number a <c>U4</c> holds.
+    /// </returns>
     /// <remarks>
     /// A job with no <c>TRLINK</c> is refused for the reason <see cref="TryReadHandoffLink"/> gives:
     /// every later message addresses the link by that string. A job with no <c>TRJOBNAME</c> is
-    /// allowed, because S4F20 mints the identifier everything afterwards uses.
+    /// allowed, because S4F20 mints the identifier everything afterwards uses. The <c>DATAID</c> is
+    /// matched - it ties the job to the S4F25 inquire before it - so one this end cannot read is
+    /// refused rather than read as nought or clamped onto another job's number.
     /// </remarks>
     internal static bool TryReadTransferJob(SecsItem? body, out MaterialTransferJobRequest? request)
     {
@@ -545,14 +631,14 @@ internal static class MaterialCodec
 
         var link = Text(body[2]);
 
-        if (link.Length == 0)
+        if (link.Length == 0 || !TryReadU4(body[0], out var dataId))
         {
             return false;
         }
 
         request = new MaterialTransferJobRequest
         {
-            DataId = UInt32(body[0]),
+            DataId = dataId,
             JobName = Text(body[1]),
             Link = new MaterialHandoffLink
             {
@@ -588,12 +674,13 @@ internal static class MaterialCodec
     /// <param name="offset">0 for S4F22, 1 for S4F20, which carries a TRJOBID first.</param>
     /// <returns>The verdict.</returns>
     /// <remarks>
-    /// <c>TRACK</c> comes back as the text it is, and the verdict is read from <c>ERRCODE</c> - see
-    /// <see cref="MaterialTransferJobResult"/> for why that is a reading and not a shortcut.
+    /// <c>TRACK</c> comes back as the text it is, and so does <c>ERRCODE</c> - see
+    /// <see cref="MaterialTransferJobResult"/> for why neither is a verdict. <c>ERRCODE</c> is a
+    /// reported number and still clamped; see <see cref="ReportedU4"/>.
     /// </remarks>
     internal static MaterialTransferJobResult ReadTransferJobResult(SecsItem body, int offset) => new(
         Text(body[offset]),
-        UInt32(body[offset + 1]),
+        ReportedU4(body[offset + 1]),
         Text(body[offset + 2]));
 
     /// <summary>Writes S4F21's body: a job, a command name and its parameters.</summary>
@@ -627,7 +714,17 @@ internal static class MaterialCodec
     /// <param name="jobId">TRJOBID.</param>
     /// <param name="command">TRCMDNAME.</param>
     /// <param name="parameters">The CPNAME and CPVAL pairs, which may be empty.</param>
-    /// <returns><see langword="false"/> when the body is not three items or names no job.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the body is not three items, names no job, or carries a
+    /// parameter that is not a pair of text items.
+    /// </returns>
+    /// <remarks>
+    /// <strong>A list of n parameters is n, and a command runs with what the host sent or not at
+    /// all</strong> - chapter 99's rule, which this reader was missed by. An entry that was not a
+    /// pair used to be dropped and a name or value that was not text read as the empty string, so
+    /// <see cref="MaterialTransferJobs.AnswerCommand"/> ran the command with less than the host
+    /// sent. A parameter list that is not a list at all used to read as none.
+    /// </remarks>
     internal static bool TryReadTransferJobCommand(
         SecsItem? body,
         out string jobId,
@@ -651,28 +748,59 @@ internal static class MaterialCodec
         }
 
         command = Text(body[1]);
-        List<(string, string)> pairs = [];
 
-        if (body[2].IsList)
+        if (!TryReadParameters(body[2], out var pairs))
         {
-            foreach (var entry in body[2].Items)
-            {
-                if (entry is { IsList: true, Count: 2 })
-                {
-                    pairs.Add((Text(entry[0]), Text(entry[1])));
-                }
-            }
+            return false;
         }
 
         parameters = pairs;
         return true;
     }
 
+    /// <summary>Reads a <c>CPNAME</c> and <c>CPVAL</c> list, every entry a pair of text items or none.</summary>
+    /// <remarks>
+    /// Both items are <c>A</c> in the dictionary and neither is inferred, so what is not text is
+    /// not read - the reading <c>Barbatos.SecsGem.Subsystems</c> gives S18F1's identical list. A
+    /// repeated name is kept twice, because the list carries both and the handler decides.
+    /// </remarks>
+    private static bool TryReadParameters(SecsItem list, out List<(string Name, string Value)> parameters)
+    {
+        parameters = [];
+
+        if (!list.IsList)
+        {
+            return false;
+        }
+
+        foreach (var entry in list.Items)
+        {
+            if (entry is not { IsList: true, Count: 2 }
+                || !IsText(entry[0])
+                || !IsText(entry[1]))
+            {
+                parameters = [];
+                return false;
+            }
+
+            parameters.Add((Text(entry[0]), Text(entry[1])));
+        }
+
+        return true;
+
+        static bool IsText(SecsItem item) => !item.IsList && item.Format.IsText();
+    }
+
     /// <summary>Reads a text item for a caller outside this class.</summary>
     internal static string TextOf(SecsItem item) => Text(item);
 
-    /// <summary>Reads an unsigned item for a caller outside this class.</summary>
-    internal static uint UInt32Of(SecsItem item) => UInt32(item);
+    /// <summary>Reads an unsigned item of any width for a caller outside this class.</summary>
+    /// <remarks>
+    /// The caller is S4F25, whose two numbers this end treats differently - a <c>DATAID</c> it
+    /// matches and a <c>DATALENGTH</c> it only orders - so it is handed the number as it arrived
+    /// and decides.
+    /// </remarks>
+    internal static bool TryReadUnsignedOf(SecsItem item, out ulong value) => TryReadUnsigned(item, out value);
 
     /// <summary>Writes S4F23's body: a job, its state, and a reason when there is one.</summary>
     internal static SecsItem TransferJobAlertBody(
@@ -717,7 +845,7 @@ internal static class MaterialCodec
             JobId = jobId,
             JobName = Text(body[1]),
             State = (MaterialTransferJobState)state,
-            ErrorCode = UInt32(body[3]),
+            ErrorCode = ReportedU4(body[3]),
             ErrorText = Text(body[4]),
         };
 
@@ -824,15 +952,27 @@ internal static class MaterialCodec
     /// <param name="index">MCINDEX, or zero.</param>
     /// <param name="command">HOCMDNAME, or empty.</param>
     /// <param name="parameters">The CPNAME and CPVAL pairs, or empty.</param>
-    /// <param name="code">The acknowledgement byte, or zero.</param>
+    /// <param name="code">The acknowledgement byte, or zero for the three rows that carry none.</param>
     /// <param name="errorCode">ERRCODE, or zero.</param>
     /// <param name="errorText">ERRTEXT, or empty.</param>
-    /// <returns><see langword="false"/> when the body names no link.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the body names no link, carries a field this end cannot read,
+    /// or is one of the four acknowledgement rows and carries no acknowledgement it can read.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// One reader for four shapes, switching on the function the way the writers are switched by
-    /// the caller. The link is the only field whose absence is fatal: a message addressed to no
-    /// link cannot be acted on, where a missing index or a missing reason leaves a step that still
-    /// says which link it is about and which step it is.
+    /// the caller. A missing index or a missing reason leaves a step that still says which link it
+    /// is about and which step it is, so either may be absent.
+    /// </para>
+    /// <para>
+    /// <strong>What is there is read as itself, or the notice is not read.</strong> An
+    /// <c>MCINDEX</c> that is text or wider than a <c>U4</c> used to read as step nought or step
+    /// 4294967295, a parameter that was not a pair was dropped, and an acknowledgement that was
+    /// missing or unreadable read as nought - <em>accepted</em>, on the four rows whose whole point
+    /// is the acknowledgement. Each would have been raised as a step the other end never reported.
+    /// <c>ERRCODE</c> is a reported number and still clamped; see <see cref="ReportedU4"/>.
+    /// </para>
     /// </remarks>
     internal static bool TryReadHandoffNotice(
         MaterialHandoffNotice notice,
@@ -877,37 +1017,43 @@ internal static class MaterialCodec
 
         switch (notice)
         {
-            case MaterialHandoffNotice.Command when items.Count >= 3:
-                index = UInt32(items[1]);
-                command = Text(items[2]);
-
-                if (items.Count >= 4 && items[3].IsList)
+            case MaterialHandoffNotice.Command:
+                if ((items.Count >= 2 && !TryReadU4(items[1], out index))
+                    || (items.Count >= 4 && !TryReadParameters(items[3], out parameters)))
                 {
-                    foreach (var pair in items[3].Items)
-                    {
-                        if (pair is { IsList: true, Count: 2 })
-                        {
-                            parameters.Add((Text(pair[0]), Text(pair[1])));
-                        }
-                    }
+                    return false;
                 }
 
+                command = items.Count >= 3 ? Text(items[2]) : string.Empty;
                 break;
 
-            case MaterialHandoffNotice.CommandComplete when items.Count >= 3:
-                index = UInt32(items[1]);
-                code = ReadCode(items[2]) ?? 0;
+            case MaterialHandoffNotice.CommandComplete:
+                if (items.Count < 3 || !TryReadU4(items[1], out index) || ReadCode(items[2]) is not { } completed)
+                {
+                    return false;
+                }
+
+                code = completed;
                 break;
 
-            case MaterialHandoffNotice.Verified when items.Count >= 2:
-                code = ReadCode(items[1]) ?? 0;
-                errorCode = items.Count >= 3 ? UInt32(items[2]) : 0;
+            case MaterialHandoffNotice.Verified:
+                if (items.Count < 2 || ReadCode(items[1]) is not { } verified)
+                {
+                    return false;
+                }
+
+                code = verified;
+                errorCode = items.Count >= 3 ? ReportedU4(items[2]) : 0;
                 errorText = items.Count >= 4 ? Text(items[3]) : string.Empty;
                 break;
 
-            case MaterialHandoffNotice.CancelReadyAcknowledge or MaterialHandoffNotice.HaltAcknowledge
-                when items.Count >= 2:
-                code = ReadCode(items[1]) ?? 0;
+            case MaterialHandoffNotice.CancelReadyAcknowledge or MaterialHandoffNotice.HaltAcknowledge:
+                if (items.Count < 2 || ReadCode(items[1]) is not { } answered)
+                {
+                    return false;
+                }
+
+                code = answered;
                 break;
 
             default:

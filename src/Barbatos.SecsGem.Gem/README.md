@@ -1533,6 +1533,15 @@ exception's identifier is a string that can be empty and its time a value that c
 `DATAID` is a number, and nought is a real one. A time S6F1 cannot parse still raises the group,
 with `SampledAt` null, for the same reason.
 
+**So are stream 5's alarm and stream 10's two primaries**, which that rule had stopped short of and
+which `Barbatos.SecsGem.Subsystems`' S18F13 - this alarm re-addressed - is how it was found. An S5F1
+without an `ALCD` that fits a byte or an `ALID` that is a number is answered `ACKC5` 1, where it
+used to raise alarm nought, category nought, cleared - a real alarm being cleared. An S10F1 without
+a `TID` that fits a byte is answered `ACKC10` 1, will not be displayed, where it used to raise a
+blank message from terminal nought, the operator's own console. And an S10F7 with no readable `TID`
+is logged and nothing else, because the row has no reply to refuse with - it used to report the main
+terminal gone.
+
 **And a reply list is n entries or no answer.** `RequestNotificationReportsAsync` (S6F28) and
 `ListServiceProgramsAsync` (S2F12) throw `SecsException` for an identifier they cannot read as a
 `U4`, where they used to skip it or clamp it: a directory one entry short is a machine holding less

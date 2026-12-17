@@ -622,6 +622,155 @@ public class GemNumberTests
         Assert.Null(seen.SampledAt);
     }
 
+    // ----------------------------------------------------------------- the host: streams 5 and 10
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task An_alarm_report_this_host_cannot_read_is_refused_rather_than_raised_as_alarm_nought(int broken)
+    {
+        var log = new RecordingLogger<GemHost>();
+
+        await using var pair = GemPair.Start(Model, hostLogger: log);
+        await pair.OpenAsync();
+
+        var raised = 0;
+        pair.Host.AlarmReceived += (_, _) => raised++;
+
+        // An ALCD no byte holds, an ALID that is a word, and a body one item short. Each used to be
+        // raised as alarm nought, category nought - a real alarm, cleared - and answered Accepted.
+        var body = broken switch
+        {
+            0 => SecsItem.L(SecsItem.U2(300), SecsItem.U4(7u), SecsItem.A("door")),
+            1 => SecsItem.L(SecsItem.B(0x80), SecsItem.A("door"), SecsItem.A("door")),
+            _ => SecsItem.L(SecsItem.B(0x80), SecsItem.U4(7u)),
+        };
+
+        using var primary = new SecsMessage(5, 1, replyExpected: true) { Item = body };
+        using var reply = await pair.AskHostAsync(primary);
+
+        Assert.Equal(2, reply.F);
+        Assert.Equal((byte)GemAlarmAcknowledgement.Error, reply.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal(0, raised);
+        Assert.Contains(
+            log.From(LogLevel.Warning),
+            message => message.Contains("S5F1 arrived with a body this host could not read", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_alarm_report_at_the_boundary_is_raised_as_itself()
+    {
+        await using var pair = GemPair.Start(Model);
+        await pair.OpenAsync();
+
+        GemHostAlarmEventArgs? seen = null;
+        pair.Host.AlarmReceived += (_, e) => seen = e;
+
+        using var primary = new SecsMessage(5, 1, replyExpected: true)
+        {
+            Item = SecsItem.L(SecsItem.U1(255), SecsItem.U8(PastAnyU4), SecsItem.A("door")),
+        };
+
+        using var reply = await pair.AskHostAsync(primary);
+
+        // An ALID is a ulong here, so one wider than a U4 is still itself, and an ALCD of 255 is
+        // the largest a byte holds.
+        Assert.Equal((byte)GemAlarmAcknowledgement.Accepted, reply.Item!.FirstValueOrDefault<byte>());
+        Assert.NotNull(seen);
+        Assert.Equal(PastAnyU4, seen!.Alarm.Id);
+        Assert.Equal((byte)255, seen.Alarm.Code);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_terminal_request_this_host_cannot_read_will_not_be_displayed_and_is_raised_to_nobody(int broken)
+    {
+        var log = new RecordingLogger<GemHost>();
+
+        await using var pair = GemPair.Start(Model, hostLogger: log);
+        await pair.OpenAsync();
+
+        var raised = 0;
+        pair.Host.TerminalRequestReceived += (_, _) => raised++;
+
+        // A TID no byte holds, a TID that is a word, and a bare text with no TID at all. Each used
+        // to be raised as a message from terminal nought, the operator's own console.
+        var body = broken switch
+        {
+            0 => SecsItem.L(SecsItem.U2(256), SecsItem.A("hello")),
+            1 => SecsItem.L(SecsItem.A("one"), SecsItem.A("hello")),
+            _ => SecsItem.A("hello"),
+        };
+
+        using var primary = new SecsMessage(10, 1, replyExpected: true) { Item = body };
+        using var reply = await pair.AskHostAsync(primary);
+
+        Assert.Equal(2, reply.F);
+        Assert.Equal((byte)GemTerminalAcknowledgement.WillNotDisplay, reply.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal(0, raised);
+        Assert.Contains(
+            log.From(LogLevel.Warning),
+            message => message.Contains("S10F1 arrived with a body this host could not read", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_terminal_request_at_the_boundary_is_raised_as_itself()
+    {
+        await using var pair = GemPair.Start(Model);
+        await pair.OpenAsync();
+
+        GemTerminalRequestEventArgs? seen = null;
+        pair.Host.TerminalRequestReceived += (_, e) => seen = e;
+
+        using var primary = new SecsMessage(10, 1, replyExpected: true)
+        {
+            Item = SecsItem.L(SecsItem.U2(255), SecsItem.A("hello")),
+        };
+
+        using var reply = await pair.AskHostAsync(primary);
+
+        Assert.Equal((byte)GemTerminalAcknowledgement.Accepted, reply.Item!.FirstValueOrDefault<byte>());
+        Assert.NotNull(seen);
+        Assert.Equal((byte)255, seen!.TerminalId);
+        Assert.Equal("hello", seen.Text);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_terminal_not_accessible_this_host_cannot_read_is_logged_and_raised_to_nobody()
+    {
+        var log = new RecordingLogger<GemHost>();
+
+        await using var pair = GemPair.Start(Model, hostLogger: log);
+        await pair.OpenAsync();
+
+        List<byte> seen = [];
+        pair.Host.TerminalNotAccessible += (_, e) => seen.Add(e.TerminalId);
+
+        // S10F7 has no reply, so the only record of a refusal is the log - and the reading that
+        // follows proves the first was handled rather than still on its way.
+        using (var unreadable = new SecsMessage(10, 7, replyExpected: false) { Item = SecsItem.U2(256) })
+        {
+            await pair.EquipmentLink.PostAsync(unreadable, TestContext.Current.CancellationToken);
+        }
+
+        await GemPair.WaitUntilAsync(
+            () => log.From(LogLevel.Warning).Any(m => m.Contains("S10F7 arrived with a TID", StringComparison.Ordinal)),
+            "the unreadable S10F7 to be logged");
+
+        using (var readable = new SecsMessage(10, 7, replyExpected: false) { Item = SecsItem.B(255) })
+        {
+            await pair.EquipmentLink.PostAsync(readable, TestContext.Current.CancellationToken);
+        }
+
+        await GemPair.WaitUntilAsync(() => seen.Count > 0, "the readable S10F7 to be raised");
+
+        // It used to be raised as terminal nought, which reports the main console as gone.
+        Assert.Equal((byte)255, Assert.Single(seen));
+    }
+
     // ----------------------------------------------------------------- helpers
 
     private static SecsMessage Inquire(SecsItem id, SecsItem length) => new(2, 1, replyExpected: true)

@@ -4088,7 +4088,7 @@ smoke test passes on all three.
 
 ## 103. A matched number is read as itself, and no event is raised for a body it cannot describe
 
-fix(gem) - its hash is added by the next chapter
+`4710bcd` - fix(gem)
 
 Chapter 102 classified sixty-eight clamps onto a type's maximum and fixed the transfer packages;
 this chapter is Gem's twenty-three, at both ends. Reading the sites rather than the plan moved one
@@ -4132,3 +4132,61 @@ Gem, Objects and Catalog pass on net8.0, net9.0 and net10.0; the whole suite pas
 3758 tests with one skipped as root; the solution builds with no warnings; the host sample prints
 OK in one process and over TCP against the equipment sample; the package smoke test passes on all
 three.
+
+## 104. Streams 3, 4 and 18 read a number as itself, and the event rule reaches streams 5 and 10
+
+fix(material) - its hash is added by the next chapter
+
+Chapter 102 classified sixty-eight clamps onto a type's maximum and chapter 103 fixed Gem's; this
+chapter is Subsystems' and Material's, at both ends. Reading the sites found five defects the plan
+did not name, one of them back in Gem.
+
+Subsystems. An SSID that travels as a number, the VID at S18F5, F6 and F7, S18F11's CEID, S18F13's
+ALID and S18F16's STATUS were each clamped onto the field's maximum, so a VID one past any U4 read
+or wrote variable 4294967295. Each is read as itself now. The equipment refuses with the code its
+row has - HCACK InvalidParameter, SSACK UnknownVariable, and for the two rows with no code the
+answer for a subsystem or variable that does not exist - and never asks the store. The host throws
+on a reply that echoes one; a STATUS that is there and is text, a list or past 255 fails S18F16,
+where an absent or zero-length one is still nought. ListAsync dropped what it could not read - an
+entry short of three fields, a flat run with a field left over, an SSID past any U4 - so a machine
+with three subsystems was reported as having two; it throws now, and the empty listing is the one
+that says none. And a report the host could not read was answered with ReportAcknowledgement,
+Accepted by default, and raised with whatever had been read. It is answered Other, the one code in
+SSACK's table that claims nothing, and raised to nobody.
+
+Material, stream 3. Every LOC, DESTLOC and MATLSTATUS, and S3F15's DATAID, is read as itself: an
+S3F11 to destination 4294967296 used to move the lot to 4294967295. The host answers S3F5, F7, F13
+and F35 Denied for a number it cannot read and raises nothing, and S3F2, S3F4 and S3F10 throw for an
+entry they cannot read where the entry used to be dropped. QUA and TTC are reported numbers - handed
+to the caller and neither matched nor ordered - so they keep their clamp, read through two helpers
+named Reported, and a test pins it so the chapter that changes their types fails on purpose.
+
+Material, stream 4. A port no byte holds, an MCINDEX no U4 holds and S4F19's DATAID are refused.
+Three defects came with them. S4F1 and S4F17 with no readable port were logged and dropped like the
+seven posted steps, so the sender sat out its T3; they answer RSACK InvalidPort and RRACK Denied
+now, without asking a delegate. A handoff notice with its HOACK missing read as nought, the
+favourable answer, so S4F31, F33, F37 and F41 are not raised without a code that fits a byte. And
+chapter 99's parameter sweep had missed this package: S4F21 and S4F29 skipped an entry that was not
+two text items, so a command arrived with three of its four parameters. S4F21 now refuses without
+asking AnswerCommand, and S4F29 is not raised. S4F25's DATALENGTH is the one number here that is
+only ordered, so one past any U4 is NoSpace without asking; a DATAID past any U4, or either field
+not a number, is DuplicateOrInvalid. Stream 4's ERRCODE is reported and keeps its clamp.
+
+Gem. Chapter 103's rule - an event is raised only when its arguments can say what was not read - had
+stopped at stream 6, and S18F13 is S5F1 re-addressed, which is how it was found. S5F1 without an
+ALCD that fits a byte or an ALID that is a number raised alarm nought, cleared, and is answered
+ACKC5 1 now; S10F1 without a TID that fits a byte raised a blank message from terminal nought, the
+operator's own console, and is answered ACKC10 1; S10F7 reported the main terminal gone, and is only
+logged, since the row has no reply.
+
+85 tests in SubsystemNumberTests, MaterialNumberTests and MaterialHandoffNumberTests, and nine in
+GemNumberTests; four older tests restated, each of which had asserted a dropped entry or an
+unreadable report acknowledged Accepted. 51 controls, every one caught. The READMEs and API
+references of all three packages say what each row now does, CLAUDE.md records that the event rule
+had stopped a stream short and the two corollaries that came with it, and the handover's section 17
+carries chapter 105's lead: ProcessJobs, Carriers and WaferMap.
+
+Subsystems, Material, Gem and Catalog pass on net8.0, net9.0 and net10.0; the whole suite passes on
+net10.0, 3852 tests with one skipped as root; the solution builds with no warnings; the host sample
+prints OK in one process and over TCP against the equipment sample; the package smoke test passes on
+all three.

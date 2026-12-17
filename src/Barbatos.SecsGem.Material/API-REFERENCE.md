@@ -50,7 +50,9 @@ to release.
 
 A reply with no acknowledgement code throws `SecsException`, never `Accepted`. A body this end
 cannot read is answered `Denied` on S3F12, `DuplicateOrInvalid` on S3F16, and a zero-length list on
-S3F10 - which carries material and a location and has no code in it to refuse with.
+S3F10 - which carries material and a location and has no code in it to refuse with. A `DESTLOC` or a
+`DATAID` past any `U4` is a body this end cannot read, and the source is never asked: clamped, it
+was location or data set 4294967295, somebody else's.
 
 ### `MaterialHost`
 
@@ -72,7 +74,14 @@ S3F10 - which carries material and a location and has no code in it to refuse wi
 | `InquireMultiBlockAsync` | `ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, CancellationToken = default)` | S3F15. |
 
 A report this end cannot read is answered `Denied` inside the transaction the equipment is already
-waiting on. A host that subscribes to nothing still answers every report with `Accepted`.
+waiting on, **and nothing is raised** - a `LOC` past any `U4` or a `MATLSTATUS` past 255 included,
+since the arguments hold numbers and nought is a real one. A host that subscribes to nothing still
+answers every report it could read with `Accepted`.
+
+A reply is n entries or no answer: `RequestStatusAsync`, `RequestTimeToCompletionAsync` and
+`FindMaterialAsync` throw `SecsException` for an entry short of its fields, a flat run with fields
+left over or a `LOC` past any `U4`, where an entry used to be dropped. `QUA` and `TTC` are reported
+numbers and are still clamped onto 255 and 4294967295 - see the README.
 
 ## Either end
 
@@ -88,14 +97,14 @@ primaries.
 | --- | --- | --- |
 | constructor | `MaterialHandoff(HsmsConnection, ILogger<MaterialHandoff>? = null)` | |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | Seventeen: the handshake's S4F1, F3, F5, F7, F9, F11, F13, F15, F17 and the protocol's S4F27, F29, F31, F33, F35, F37, F39, F41. Disjoint function numbers, so the two protocols cannot be confused for each other. The only list here that is both what a type sends and what it answers. |
-| `HandoffReported` | `event EventHandler<MaterialHandoffEventArgs>?` | Every step this end is told about, including the two it answers. Raised **before** `AnswerOffer` or `AnswerRequest` is consulted, and a test pins that order - so it carries what arrived, not what this end did about it. A handler that wants both records them in the answer delegate, the one place both exist at once. |
+| `HandoffReported` | `event EventHandler<MaterialHandoffEventArgs>?` | Every step this end is told about, including the two it answers. **Not raised for a port no byte holds**, or a body with no port at all: S4F1 is answered `InvalidPort` and S4F17 `Denied`, neither delegate asked, and the other seven are logged. Raised **before** `AnswerOffer` or `AnswerRequest` is consulted, and a test pins that order - so it carries what arrived, not what this end did about it. A handler that wants both records them in the answer delegate, the one place both exist at once. |
 | `AnswerOffer` | `Func<byte, string, MaterialSendAcknowledgement> { get; set; }` | What S4F2 says. Accepts by default. A delegate rather than a member on `IMaterialSource`, which would break every implementation of it - and an offer is not a question about what material this machine holds. |
 | `AnswerRequest` | `Func<byte, string, MaterialReceiveAcknowledgement> { get; set; }` | What S4F18 says. Grants by default. |
 | `OfferAsync` | `ValueTask<MaterialSendAcknowledgement> OfferAsync(byte portId, string materialId, CancellationToken = default)` | S4F1, answered by S4F2. Throws `SecsException` when the reply carries no `RSACK`. |
 | `RequestMaterialAsync` | `ValueTask<MaterialReceiveAcknowledgement> RequestMaterialAsync(byte portId, string materialId, CancellationToken = default)` | S4F17, answered by S4F18. |
 | `ReportAsync` | `ValueTask ReportAsync(MaterialHandoffStep step, byte portId, string materialId, CancellationToken = default)` | The other seven, **posted**: E5 gives them no secondary. `ArgumentOutOfRangeException` for the two that are answered. |
 | `HandoffLinkAnnounced` | `event EventHandler<MaterialHandoffAnnouncementEventArgs>?` | S4F27. Its own event because it is the one row of the eight that carries a descriptor rather than acting on a link already named. A descriptor with no `TRLINK` is dropped with a logged reason rather than raised under an empty name. |
-| `HandoffLinkReported` | `event EventHandler<MaterialHandoffLinkEventArgs>?` | S4F29 to S4F41. Seven rows and four shapes, so which members are populated depends on `Notice` - that type lists which. No acknowledgement to set: none of the seven is answered. |
+| `HandoffLinkReported` | `event EventHandler<MaterialHandoffLinkEventArgs>?` | S4F29 to S4F41. Seven rows and four shapes, so which members are populated depends on `Notice` - that type lists which. No acknowledgement to set: none of the seven is answered. **Not raised** - only logged - for an `MCINDEX` no `U4` holds, an S4F29 parameter that is not a pair of text items, or an S4F31, S4F33, S4F37 or S4F41 whose code is missing or is not a byte: an absent code used to read as nought, the favourable answer. |
 | `AnnounceLinkAsync` | `ValueTask AnnounceLinkAsync(MaterialHandoffLink, CancellationToken = default)` | S4F27, **posted**. Where a `TRLINK` comes from. `ArgumentException` when the link names nothing. |
 | `SendCommandAsync` | `ValueTask SendCommandAsync(string link, uint index, string command, IReadOnlyList<(string, string)> parameters, CancellationToken = default)` | S4F29, posted. No command set is defined here: `HOCMDNAME` is tabled nowhere, so what a handoff understands is between the two ends. |
 | `ReportCommandCompleteAsync` | `ValueTask ReportCommandCompleteAsync(string link, uint index, MaterialHandoffAcknowledgement, CancellationToken = default)` | S4F31, posted. Carries the index back. |
@@ -208,14 +217,14 @@ the stream where **the two ends declare different messages**.
 | --- | --- | --- |
 | `EquipmentMessages` | `static IReadOnlyList<(byte, byte)>` | S4F19, S4F21, S4F25 - what a machine answers |
 | `HostMessages` | `static IReadOnlyList<(byte, byte)>` | S4F23 alone - what a host answers |
-| `CreateAsync(request)` | `ValueTask<(string JobId, MaterialTransferJobResult)>` | S4F19. **The identifier is minted here** and comes back from this call; everything later addresses the job by it. Throws `SecsException` when S4F20 was not four items |
+| `CreateAsync(request)` | `ValueTask<(string JobId, MaterialTransferJobResult)>` | S4F19. **The identifier is minted here** and comes back from this call; everything later addresses the job by it. Throws `SecsException` when S4F20 was not four items. At the machine, a `DATAID` past any `U4` refuses the request without asking `AnswerCreate` |
 | `SendCommandAsync(jobId, command, parameters)` | `ValueTask<MaterialTransferJobResult>` | S4F21. `TRCMDNAME` is an `A` with no table, the same position `HOCMDNAME` is in - the string is carried and nothing here takes a view. Throws `SecsException` when S4F22 was not three items |
 | `InquireMultiBlockAsync(dataId, length)` | `ValueTask<MaterialGrant>` | S4F25. Here rather than left to S2F39 because this package does not depend on `Barbatos.SecsGem.Gem`: a machine doing handoff and nothing else has no S2F39 to fall back on |
 | `AlertAsync(jobId, state, jobName, errorCode, errorText)` | `ValueTask` | S4F23. Answered by an S4F24 with no body, so there is nothing to hand back |
 | `JobAlerted` | `event EventHandler<MaterialTransferJobAlertEventArgs>?` | S4F23 at the host end |
 | `AnswerCreate` | `Func<MaterialTransferJobRequest, (string, MaterialTransferJobResult)>` | **Refuses by default**, and the identifier it returns is the job's: a machine that accepted without minting one would leave a host with a job it could not command |
-| `AnswerCommand` | `Func<string, string, IReadOnlyList<(string, string)>, MaterialTransferJobResult>` | Refuses by default, for the same reason |
-| `AnswerMultiBlockInquiry` | `Func<uint, uint, MaterialGrant>` | **Grants by default** - a handshake whose only purpose is to let this end refuse should not refuse by silence |
+| `AnswerCommand` | `Func<string, string, IReadOnlyList<(string, string)>, MaterialTransferJobResult>` | Refuses by default, for the same reason. Handed every parameter the host sent or not asked at all: an entry that is not a pair of text items refuses the command |
+| `AnswerMultiBlockInquiry` | `Func<uint, uint, MaterialGrant>` | **Grants by default** - a handshake whose only purpose is to let this end refuse should not refuse by silence. Not asked for a `DATAID` past any `U4` or a field that is not a number - `DuplicateOrInvalid` - nor for a `DATALENGTH` past any `U4`, which is `NoSpace` |
 
 ---
 

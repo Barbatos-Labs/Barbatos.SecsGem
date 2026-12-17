@@ -52,17 +52,36 @@ public sealed class MaterialHost
     ];
 
     /// <summary>Raised when material turns up - S3F5.</summary>
+    /// <remarks>
+    /// <strong>Not raised for a body this end cannot read whole</strong>, which is answered
+    /// <c>ACKC3</c> 1 and logged instead - and that includes a <c>LOC</c> that is text or a number
+    /// no <c>U4</c> holds. A location is a number and every value of it is a place, so an argument
+    /// cannot say "not read": the first used to arrive as location nought, the second clamped onto
+    /// 4294967295, and a handler acted on material somewhere it never was. The same holds for the
+    /// other three events here.
+    /// </remarks>
     public event EventHandler<MaterialLocationEventArgs>? MaterialFound;
 
     /// <summary>Raised when material goes missing - S3F7.</summary>
-    /// <remarks>The location is where it was last seen. A machine that knew where it is would not have lost it.</remarks>
+    /// <remarks>
+    /// The location is where it was last seen. A machine that knew where it is would not have lost
+    /// it. Not raised for a body this end cannot read whole, for <see cref="MaterialFound"/>'s reason.
+    /// </remarks>
     public event EventHandler<MaterialLocationEventArgs>? MaterialLost;
 
     /// <summary>Raised when material starts doing something else - S3F13.</summary>
+    /// <remarks>
+    /// Not raised for a body this end cannot read whole, for <see cref="MaterialFound"/>'s reason -
+    /// and a <c>MATLSTATUS</c> no byte holds is one, where it used to be clamped onto status 255.
+    /// </remarks>
     public event EventHandler<MaterialStatusChangeEventArgs>? MaterialStatusChanged;
 
     /// <summary>Raised when material has moved - S3F35.</summary>
-    /// <remarks>The message to wait for after an accepted S3F11: the transfer was agreed to then, and this is it arriving.</remarks>
+    /// <remarks>
+    /// The message to wait for after an accepted S3F11: the transfer was agreed to then, and this is
+    /// it arriving. Not raised for a body this end cannot read whole, for
+    /// <see cref="MaterialFound"/>'s reason, which covers both locations.
+    /// </remarks>
     public event EventHandler<MaterialMovementEventArgs>? MaterialMoved;
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
@@ -98,7 +117,11 @@ public sealed class MaterialHost
     /// <summary>Asks what material the machine holds - S3F1, answered by S3F2.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The material and where it is. An empty list means the machine is empty.</returns>
-    /// <exception cref="SecsException">The reply was not material status data.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not material status data, or carried an entry this end could not read - one
+    /// short of its three fields, or a <c>LOC</c> that is not a number a <c>U4</c> holds. A list of
+    /// n is n or no answer: a shorter one would report material the machine holds as gone.
+    /// </exception>
     public async ValueTask<IReadOnlyList<MaterialStatus>> RequestStatusAsync(
         CancellationToken cancellationToken = default)
     {
@@ -117,7 +140,10 @@ public sealed class MaterialHost
     /// <summary>Asks how long each piece of material has left - S3F3, answered by S3F4.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The material and its remaining time.</returns>
-    /// <exception cref="SecsException">The reply was not time to completion data.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not time to completion data, or carried an entry this end could not read, for
+    /// <see cref="RequestStatusAsync"/>'s reason.
+    /// </exception>
     /// <remarks>
     /// <c>TTC</c> comes back as the number the machine sent, in whatever unit the machine counts
     /// in; see <see cref="MaterialCompletion.TimeToCompletion"/> for why this library does not
@@ -143,7 +169,9 @@ public sealed class MaterialHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Where it is, or <see langword="null"/> when the machine does not have it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="materialId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not material location data.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not material location data, or its <c>LOC</c> is not a number a <c>U4</c> holds.
+    /// </exception>
     /// <remarks>
     /// <see langword="null"/> is not a failure: S3F10 has no acknowledgement code, so a machine
     /// that does not have the material answers the zero-length list E5 uses for no data.

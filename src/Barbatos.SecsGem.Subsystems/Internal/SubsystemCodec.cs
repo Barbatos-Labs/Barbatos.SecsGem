@@ -78,6 +78,13 @@ internal static class SubsystemCodec
     /// guessing would make two subsystems into one. The carrier package learned this with
     /// <c>Enum.TryParse</c>, which accepted a number where a name was promised and silently put a
     /// port into the wrong access mode.
+    /// <para>
+    /// <strong>And a number as itself.</strong> A number no <c>U4</c> holds is not read, where it
+    /// used to be clamped onto 4294967295 - which is another subsystem's number, so a command, a
+    /// read or a write addressed to one the host never named. Every row that carries an
+    /// <c>SSID</c> already has a way to say it could not read the body, and that is what a
+    /// subsystem this end cannot name gets.
+    /// </para>
     /// </remarks>
     internal static bool TryReadSubsystemId(SecsItem? item, out SubsystemId id)
     {
@@ -99,12 +106,12 @@ internal static class SubsystemCodec
             return true;
         }
 
-        if (!TryReadUnsigned(item, out var number))
+        if (!TryReadU4(item, out var number))
         {
             return false;
         }
 
-        id = SubsystemId.Numbered((uint)Math.Min(number, uint.MaxValue));
+        id = SubsystemId.Numbered(number);
         return true;
     }
 
@@ -384,13 +391,7 @@ internal static class SubsystemCodec
             return false;
         }
 
-        if (!TryReadSubsystemId(body.Items[0], out id) || !TryReadUnsigned(body.Items[1], out var vid))
-        {
-            return false;
-        }
-
-        variableId = (uint)Math.Min(vid, uint.MaxValue);
-        return true;
+        return TryReadSubsystemId(body.Items[0], out id) && TryReadU4(body.Items[1], out variableId);
     }
 
     /// <summary>S18F6 and S18F7 - <c>L,3 { SSID, VID, SV }</c>.</summary>
@@ -415,7 +416,7 @@ internal static class SubsystemCodec
             return false;
         }
 
-        if (!TryReadSubsystemId(body.Items[0], out var id) || !TryReadUnsigned(body.Items[1], out var vid))
+        if (!TryReadSubsystemId(body.Items[0], out var id) || !TryReadU4(body.Items[1], out var vid))
         {
             return false;
         }
@@ -423,7 +424,7 @@ internal static class SubsystemCodec
         variable = new SubsystemVariable
         {
             Subsystem = id,
-            VariableId = (uint)Math.Min(vid, uint.MaxValue),
+            VariableId = vid,
             Value = Word(body.Items[2]),
         };
 
@@ -493,20 +494,36 @@ internal static class SubsystemCodec
     }
 
     /// <summary>Reads S18F10, nested or flat.</summary>
-    internal static List<Subsystem> ReadList(SecsItem? body)
+    /// <param name="body">The reply body.</param>
+    /// <param name="subsystems">Every subsystem the machine listed, or none.</param>
+    /// <returns><see langword="false"/> when an entry could not be read.</returns>
+    /// <remarks>
+    /// <strong>A listing of n is n, or no answer.</strong> An entry short of its three fields, a
+    /// flat run with fields left over and an <c>SSID</c> this end cannot read all used to be
+    /// skipped, so a machine with three subsystems and one garbled entry was reported as having
+    /// two - and a host that stops asking about a subsystem the machine "does not have" never
+    /// learns it was there. The empty listing is the one answer that says "none".
+    /// </remarks>
+    internal static bool TryReadList(SecsItem? body, out List<Subsystem> subsystems)
     {
-        List<Subsystem> subsystems = [];
+        subsystems = [];
 
-        if (body is null || body.Count == 0)
+        if (body is null || (body.IsList && body.Count == 0))
         {
-            return subsystems;
+            return true;
         }
 
-        foreach (var entry in Entries(body, 3))
+        if (Entries(body, 3) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var entry in entries)
         {
             if (!TryReadSubsystemId(entry[0], out var id))
             {
-                continue;
+                subsystems = [];
+                return false;
             }
 
             subsystems.Add(new Subsystem
@@ -517,7 +534,7 @@ internal static class SubsystemCodec
             });
         }
 
-        return subsystems;
+        return true;
     }
 
     // ----------------------------------------------------------- events and alarms
@@ -539,7 +556,7 @@ internal static class SubsystemCodec
             return false;
         }
 
-        if (!TryReadSubsystemId(body.Items[0], out var id) || !TryReadUnsigned(body.Items[1], out var ceid))
+        if (!TryReadSubsystemId(body.Items[0], out var id) || !TryReadU4(body.Items[1], out var ceid))
         {
             return false;
         }
@@ -547,7 +564,7 @@ internal static class SubsystemCodec
         report = new SubsystemEvent
         {
             Subsystem = id,
-            EventId = (uint)Math.Min(ceid, uint.MaxValue),
+            EventId = ceid,
             Time = body.Count > 2 ? Word(body.Items[2]) : string.Empty,
         };
 
@@ -575,7 +592,7 @@ internal static class SubsystemCodec
 
         if (!TryReadSubsystemId(body.Items[0], out var id)
             || ReadCode(body.Items[1]) is not { } code
-            || !TryReadUnsigned(body.Items[2], out var alid))
+            || !TryReadU4(body.Items[2], out var alid))
         {
             return false;
         }
@@ -587,7 +604,7 @@ internal static class SubsystemCodec
         alarm = new SubsystemAlarm
         {
             Subsystem = id,
-            AlarmId = (uint)Math.Min(alid, uint.MaxValue),
+            AlarmId = alid,
             IsSet = (code & 0x80) != 0,
             Text = body.Count > 3 ? Word(body.Items[3]) : string.Empty,
         };
@@ -633,6 +650,13 @@ internal static class SubsystemCodec
             SecsItem.A(condition.Condition).Named("CONDITION"));
 
     /// <summary>Reads S18F16.</summary>
+    /// <remarks>
+    /// <c>STATUS</c> is a <c>U1</c> with no table, so it is a code the caller compares, and a code
+    /// is read as itself or the reply is not read: one no byte holds used to be clamped onto 255,
+    /// another status, and one that was text or a list read as nought, a real one. A zero-length
+    /// <c>STATUS</c> is E5's "no value" and reads as nought, as an absent one does - a reader that
+    /// refused the read has nothing to report a status of.
+    /// </remarks>
     internal static bool TryReadCodeCondition(
         SecsItem? body,
         out string targetId,
@@ -665,9 +689,9 @@ internal static class SubsystemCodec
             materialId = Word(body.Items[2]);
         }
 
-        if (body.Count > 3)
+        if (body.Count > 3 && !TryReadStatusCode(body.Items[3], out status))
         {
-            status = Byte(body.Items[3]);
+            return false;
         }
 
         if (body.Count > 4)
@@ -715,19 +739,27 @@ internal static class SubsystemCodec
     /// <summary>Reads the repeating entries of a multi-entry body, nested or flat.</summary>
     /// <param name="body">The body.</param>
     /// <param name="width">How many fields an entry has.</param>
-    /// <returns>The entries, each exactly <paramref name="width"/> items wide.</returns>
+    /// <returns>
+    /// The entries, each exactly <paramref name="width"/> items wide, or <see langword="null"/>
+    /// when one of them is not.
+    /// </returns>
     /// <remarks>
     /// Three shapes are accepted: a list of entries, which is what this library writes; one bare
     /// entry, which is a machine with one subsystem not bothering to wrap it; and a flat run of
-    /// fields. An entry short of <paramref name="width"/> fields is dropped rather than padded - a
-    /// subsystem with no identifier is not a subsystem, and inventing one would put a state on
-    /// something that does not exist.
+    /// fields. An entry short of <paramref name="width"/> fields, or a flat run with fields left
+    /// over, is not read at all - it used to be dropped, which reported a machine as having fewer
+    /// subsystems than it listed, and padding it would invent an identifier.
     /// </remarks>
-    private static List<SecsItem[]> Entries(SecsItem body, int width)
+    private static List<SecsItem[]>? Entries(SecsItem body, int width)
     {
         List<SecsItem[]> entries = [];
 
-        if (body.Count == 0 || !body.IsList)
+        if (!body.IsList)
+        {
+            return null;
+        }
+
+        if (body.Count == 0)
         {
             return entries;
         }
@@ -736,16 +768,23 @@ internal static class SubsystemCodec
         {
             foreach (var entry in body.Items)
             {
-                if (entry.IsList && entry.Count >= width)
+                if (!entry.IsList || entry.Count < width)
                 {
-                    entries.Add([.. entry.Items[..width]]);
+                    return null;
                 }
+
+                entries.Add([.. entry.Items[..width]]);
             }
 
             return entries;
         }
 
-        for (var i = 0; i + width <= body.Count; i += width)
+        if (body.Count % width != 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < body.Count; i += width)
         {
             entries.Add([.. body.Items[i..(i + width)]]);
         }
@@ -779,16 +818,50 @@ internal static class SubsystemCodec
     private static string Truncate(string? value, int length)
         => value is null ? string.Empty : value.Length <= length ? value : value[..length];
 
-    private static byte Byte(SecsItem item) => (byte)Math.Min(Unsigned(item), byte.MaxValue);
+    /// <summary>Reads a <c>STATUS</c>: a byte, or nought when the item is zero-length.</summary>
+    private static bool TryReadStatusCode(SecsItem item, out byte status)
+    {
+        status = 0;
 
-    private static ulong Unsigned(SecsItem item) => TryReadUnsigned(item, out var value) ? value : 0;
+        return item is { IsList: false, Count: 0 } || TryReadByte(item, out status);
+    }
+
+    /// <summary>Reads a field that is a byte, refusing one no byte holds.</summary>
+    private static bool TryReadByte(SecsItem item, out byte value)
+    {
+        value = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > byte.MaxValue)
+        {
+            return false;
+        }
+
+        value = (byte)wide;
+        return true;
+    }
+
+    /// <summary>Reads a field that is a <c>U4</c>, refusing one no <c>U4</c> holds.</summary>
+    private static bool TryReadU4(SecsItem item, out uint value)
+    {
+        value = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        value = (uint)wide;
+        return true;
+    }
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// Every number in this stream is an identifier, a variable number or a code, so a value too
-    /// large for its field is clamped rather than refused - the same rule the other E5 packages
-    /// here keep, and for the same reason: dropping the message would hide which subsystem the
-    /// sender's bug is about.
+    /// <strong>Tolerant of the format, and never of the value.</strong> Every number in this
+    /// stream is an identifier, a variable number or a code, and each is <em>matched</em> - a
+    /// subsystem, a variable, an event or an alarm is named by it. So a value too large for its
+    /// field is not read, where it used to be clamped onto the field's maximum "so as not to hide
+    /// which subsystem the sender's bug is about": the clamp did not hide the subsystem, it named a
+    /// different one. A refusal leaves the sender's own number in the trace.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {

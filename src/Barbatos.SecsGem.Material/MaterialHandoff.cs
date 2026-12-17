@@ -117,6 +117,14 @@ public sealed class MaterialHandoff
     /// is why these event arguments do not carry an acknowledgement that would be meaningless for
     /// seven of the nine steps.
     /// </para>
+    /// <para>
+    /// <strong>Not raised for a step whose port this end cannot read</strong> - text, a list, or a
+    /// number no byte holds. <see cref="MaterialHandoffEventArgs.PortId"/> is a number and every
+    /// value of it is a port, so an argument cannot say "not read"; the one no byte holds used to be
+    /// clamped onto 255. An offer and a request this end cannot read are answered
+    /// <see cref="MaterialSendAcknowledgement.InvalidPort"/> and
+    /// <see cref="MaterialReceiveAcknowledgement.Denied"/> without consulting the delegates.
+    /// </para>
     /// </remarks>
     public event EventHandler<MaterialHandoffEventArgs>? HandoffReported;
 
@@ -135,7 +143,10 @@ public sealed class MaterialHandoff
     /// <see cref="MaterialHandoffLinkEventArgs"/> are populated depends on its
     /// <see cref="MaterialHandoffLinkEventArgs.Notice"/> - that type lists which. None of the
     /// seven is answered, so there is no acknowledgement for a handler to set: this end answers a
-    /// cancel with S4F37 and a halt with S4F41, which are primaries of their own.
+    /// cancel with S4F37 and a halt with S4F41, which are primaries of their own. Not raised for a
+    /// notice carrying an index, a parameter or an acknowledgement this end cannot read, nor for
+    /// one of the four acknowledgement rows that carries no acknowledgement - which used to be
+    /// raised as <see cref="MaterialHandoffAcknowledgement.Accepted"/>.
     /// </remarks>
     public event EventHandler<MaterialHandoffLinkEventArgs>? HandoffLinkReported;
 
@@ -524,10 +535,31 @@ public sealed class MaterialHandoff
 
         if (!MaterialCodec.TryReadHandoff(transaction.Message.Item, out var portId, out var materialId))
         {
-            // No acknowledgement code exists on seven of the nine, so there is nothing to refuse
-            // with: a body this reader cannot make sense of is logged and dropped, and the
-            // interlock stalls, which is what a handler would see on a lost message anyway.
-            _logger.LogWarning("S4F{F} did not carry a port and a piece of material.", transaction.F);
+            // Raised to nobody: a port is a number, nought is a real one, and a port no byte holds
+            // used to be clamped onto 255 - another port's interlock. Seven of the nine have no
+            // acknowledgement, so for them the log is all there is and the interlock stalls, which
+            // is what a handler would see on a lost message anyway. The two that have one say no
+            // with it, where they used to be left on the sender's T3 like the other seven.
+            _logger.LogWarning(
+                "S4F{F} did not carry a port and a piece of material this end could read, so nothing was raised.",
+                transaction.F);
+
+            if (transaction.ReplyExpected && step is MaterialHandoffStep.ReadyToSend or MaterialHandoffStep.RequestToReceive)
+            {
+                using var refusal = step is MaterialHandoffStep.ReadyToSend
+                    ? new SecsMessage(4, 2, replyExpected: false)
+                    {
+                        Name = "ReadyToSendAcknowledge",
+                        Item = MaterialCodec.CodeBody((byte)MaterialSendAcknowledgement.InvalidPort, "RSACK"),
+                    }
+                    : new SecsMessage(4, 18, replyExpected: false)
+                    {
+                        Name = "RequestToReceiveAcknowledge",
+                        Item = MaterialCodec.CodeBody((byte)MaterialReceiveAcknowledgement.Denied, "RRACK"),
+                    };
+
+                await transaction.ReplyAsync(refusal, cancellationToken).ConfigureAwait(false);
+            }
 
             return;
         }
@@ -605,7 +637,9 @@ public sealed class MaterialHandoff
             out var errorCode,
             out var errorText))
         {
-            _logger.LogWarning("S4F{F} did not name a handoff link.", (byte)notice);
+            _logger.LogWarning(
+                "S4F{F} did not name a handoff link, or carried an index, a parameter or an acknowledgement this end could not read, so nothing was raised.",
+                (byte)notice);
 
             return;
         }

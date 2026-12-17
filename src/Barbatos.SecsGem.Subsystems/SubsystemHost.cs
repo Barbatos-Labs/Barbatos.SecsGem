@@ -52,11 +52,22 @@ public sealed class SubsystemHost
     ];
 
     /// <summary>Raised when a subsystem reports an event - S18F11.</summary>
-    /// <remarks>Raised before the acknowledgement goes out, so a handler that throws is a handler that leaves the machine waiting on its T3.</remarks>
+    /// <remarks>
+    /// Raised before the acknowledgement goes out, so a handler that throws is a handler that
+    /// leaves the machine waiting on its T3. <strong>Not raised for a report this end cannot read
+    /// whole</strong> - an <c>SSID</c> or a <c>CEID</c> that is not a number a <c>U4</c> holds -
+    /// because <see cref="SubsystemEvent.EventId"/> is a number, nought is a real event, and an
+    /// argument that cannot say "not read" would tell a handler an event happened that nobody
+    /// reported. That report is answered <see cref="SubsystemAcknowledgement.Other"/> and logged.
+    /// </remarks>
     public event EventHandler<SubsystemEventArgs>? EventReported;
 
     /// <summary>Raised when a subsystem raises or clears an alarm - S18F13.</summary>
-    /// <remarks>Including a clear: <see cref="SubsystemAlarm.IsSet"/> is the top bit of <c>ALCD</c>, and the same message carries both.</remarks>
+    /// <remarks>
+    /// Including a clear: <see cref="SubsystemAlarm.IsSet"/> is the top bit of <c>ALCD</c>, and the
+    /// same message carries both. Not raised for a report this end cannot read whole, for the
+    /// reason <see cref="EventReported"/> gives - alarm nought cleared is a real report.
+    /// </remarks>
     public event EventHandler<SubsystemAlarmEventArgs>? AlarmReported;
 
     /// <summary>Gets or sets what this end answers an event or an alarm report with.</summary>
@@ -64,7 +75,9 @@ public sealed class SubsystemHost
     /// <see cref="SubsystemAcknowledgement.Accepted"/> by default, which is the only code in
     /// <c>SSACK</c>'s table that means anything here - the other three were written for a variable
     /// write. A host that wants to refuse a report has <see cref="SubsystemAcknowledgement.Other"/>
-    /// and nothing more specific, and that is the table's limit rather than this package's.
+    /// and nothing more specific, and that is the table's limit rather than this package's. A
+    /// report this end could not read is answered <see cref="SubsystemAcknowledgement.Other"/>
+    /// whatever this is set to, because nobody heard it.
     /// </remarks>
     public SubsystemAcknowledgement ReportAcknowledgement { get; set; } = SubsystemAcknowledgement.Accepted;
 
@@ -73,7 +86,9 @@ public sealed class SubsystemHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The answer, and which parameters were wrong if the machine said.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="command"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
+    /// <exception cref="SecsException">
+    /// The reply carried no acknowledgement code, or echoed an <c>SSID</c> no <c>U4</c> holds.
+    /// </exception>
     /// <remarks>
     /// <strong>Two codes are successes</strong> - see
     /// <see cref="SubsystemCommandResult.IsAccepted"/>. The body is S2F41's with an <c>SSID</c> in
@@ -96,7 +111,7 @@ public sealed class SubsystemHost
 
         if (!SubsystemCodec.TryReadCommandResult(reply.Item, out var echoed, out var code, out var faults))
         {
-            throw new SecsException("S18F2 carried no HCACK.");
+            throw new SecsException("S18F2 did not carry an SSID and an HCACK this end could read.");
         }
 
         if (echoed != command.Subsystem)
@@ -121,7 +136,9 @@ public sealed class SubsystemHost
     /// <param name="id">Which subsystem.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its state, or <see langword="null"/> when the machine has no such subsystem.</returns>
-    /// <exception cref="SecsException">The reply was not a subsystem status.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not a subsystem status, or echoed an <c>SSID</c> no <c>U4</c> holds.
+    /// </exception>
     /// <remarks>
     /// <see langword="null"/> is what an empty <c>SSSTATE</c> means: S18F4 has no acknowledgement
     /// code, so "no such subsystem" and "here is its state" arrive in the same shape and are told
@@ -161,7 +178,9 @@ public sealed class SubsystemHost
     /// <param name="variableId">Which variable - <c>VID</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its value, or <see langword="null"/> when there is no such subsystem or variable.</returns>
-    /// <exception cref="SecsException">The reply was not a subsystem variable.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not a subsystem variable, or echoed an <c>SSID</c> or a <c>VID</c> no <c>U4</c> holds.
+    /// </exception>
     /// <remarks>
     /// <strong>A read cannot be refused and a write can.</strong> S18F6 carries no acknowledgement
     /// code, so an unknown variable comes back as an empty value - while
@@ -230,10 +249,21 @@ public sealed class SubsystemHost
     /// <summary>Asks what subsystems the machine has - S18F9, answered by S18F10.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Them, with their names and states. Empty when the machine declares none.</returns>
+    /// <exception cref="SecsException">
+    /// The reply was not a listing, or listed an entry this end could not read.
+    /// </exception>
     /// <remarks>
-    /// The only primary in stream 18 with no body. An unreadable reply comes back empty rather
-    /// than throwing, with the log saying which happened - a listing that could not be parsed and
-    /// a machine with no subsystems are not worth an exception between them.
+    /// <para>
+    /// The only primary in stream 18 with no body. <strong>A listing of n is n, or no
+    /// answer.</strong> An entry short of its three fields, a flat run with fields left over, or an
+    /// <c>SSID</c> that is not text or a number a <c>U4</c> holds throws - none of them is dropped.
+    /// </para>
+    /// <para>
+    /// This used to read what it could and return the rest, and an unreadable body as empty, on the
+    /// ground that a listing that could not be parsed and a machine with no subsystems were not
+    /// worth an exception between them. They are: the empty list is the answer that says "none",
+    /// and a host acts on it - a subsystem missing from a listing is one it stops asking about.
+    /// </para>
     /// </remarks>
     public async ValueTask<IReadOnlyList<Subsystem>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -241,11 +271,9 @@ public sealed class SubsystemHost
             new SecsMessage(18, 9, replyExpected: true) { Name = "SubsystemListRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        var subsystems = SubsystemCodec.ReadList(reply.Item);
-
-        if (subsystems.Count == 0 && reply.Item is { Count: > 0 })
+        if (!SubsystemCodec.TryReadList(reply.Item, out var subsystems))
         {
-            _logger.LogWarning("S18F10 carried a body with no readable subsystem in it.");
+            throw new SecsException("S18F10 listed an entry this end could not read.");
         }
 
         return subsystems;
@@ -256,7 +284,10 @@ public sealed class SubsystemHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What the reader reports.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="targetId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a code condition.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not a code condition - including one whose <c>STATUS</c> is there and is text,
+    /// a list or past 255. A missing or zero-length <c>STATUS</c> is status nought.
+    /// </exception>
     /// <remarks>
     /// The one pair in stream 18 that is not GEM's message set re-addressed - and the only pair
     /// whose every item name the dictionary defines.
@@ -311,8 +342,10 @@ public sealed class SubsystemHost
     /// <exception cref="ArgumentNullException"><paramref name="transaction"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The report is raised before the acknowledgement is sent, and the acknowledgement is
-    /// <see cref="ReportAcknowledgement"/> either way: a host that could not make sense of a report
-    /// still heard one, and <c>SSACK</c> has no code for "that made no sense".
+    /// <see cref="ReportAcknowledgement"/> for a report this end read. One it could not read is
+    /// raised to nobody and answered <see cref="SubsystemAcknowledgement.Other"/> - still answered,
+    /// because leaving the machine on its T3 would be worse, but not <c>Accepted</c>, which used
+    /// to tell a machine its report had landed when no handler ever saw it.
     /// </remarks>
     public async ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)
     {
@@ -330,19 +363,16 @@ public sealed class SubsystemHost
             return;
         }
 
-        if (transaction.F == 11)
-        {
-            RaiseEvent(transaction.Message);
-        }
-        else
-        {
-            RaiseAlarm(transaction.Message);
-        }
+        var read = transaction.F == 11
+            ? RaiseEvent(transaction.Message)
+            : RaiseAlarm(transaction.Message);
 
         using var reply = new SecsMessage(18, (byte)(transaction.F + 1), replyExpected: false)
         {
             Name = transaction.F == 11 ? "SubsystemEventReportAcknowledge" : "SubsystemAlarmReportAcknowledge",
-            Item = SubsystemCodec.CodeBody((byte)ReportAcknowledgement, "SSACK"),
+            Item = SubsystemCodec.CodeBody(
+                (byte)(read ? ReportAcknowledgement : SubsystemAcknowledgement.Other),
+                "SSACK"),
         };
 
         if (transaction.ReplyExpected)
@@ -353,23 +383,26 @@ public sealed class SubsystemHost
 
     // ---------------------------------------------------------------- the pieces
 
-    private void RaiseEvent(SecsMessage message)
+    private bool RaiseEvent(SecsMessage message)
     {
         if (!SubsystemCodec.TryReadEvent(message.Item, out var report) || report is null)
         {
-            _logger.LogWarning("S18F11 arrived with a body this end could not read.");
-            return;
+            _logger.LogWarning(
+                "S18F11 arrived with a body this end could not read as an SSID and a CEID, so it was answered SSACK Other and nothing was raised.");
+            return false;
         }
 
         EventReported?.Invoke(this, new SubsystemEventArgs(report));
+        return true;
     }
 
-    private void RaiseAlarm(SecsMessage message)
+    private bool RaiseAlarm(SecsMessage message)
     {
         if (!SubsystemCodec.TryReadAlarm(message.Item, out var alarm, out var category) || alarm is null)
         {
-            _logger.LogWarning("S18F13 arrived with a body this end could not read.");
-            return;
+            _logger.LogWarning(
+                "S18F13 arrived with a body this end could not read as an SSID, an ALCD and an ALID, so it was answered SSACK Other and nothing was raised.");
+            return false;
         }
 
         var named = category <= (byte)SubsystemAlarmCategory.DataIntegrity
@@ -391,6 +424,8 @@ public sealed class SubsystemHost
             Category = named,
             Text = alarm.Text,
         }));
+
+        return true;
     }
 
     private SubsystemCommandAcknowledgement ReadCommandAcknowledgement(byte code)

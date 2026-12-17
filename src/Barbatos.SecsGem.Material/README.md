@@ -293,7 +293,12 @@ in them. So one enum serves all three and zero is the favourable answer, read of
 [`Barbatos.SecsGem.ControlPrograms`](../Barbatos.SecsGem.ControlPrograms/README.md) gives `ACKC8`.
 Every non-zero code is a refusal the reference gives no reason for, and the arriving code is
 logged. S4F33 is the one row that *can* say why, in `ERRCODE` and `ERRTEXT` beside the code -
-neither tabled either, so both pass through untouched.
+neither tabled either, so both pass through untouched. **A notice whose code is missing or is not a
+byte is not raised**, nor one whose `MCINDEX` no `U4` holds: an absent `HOACK` used to read as
+nought, which is the favourable answer, so a machine that said nothing was reported as having
+accepted. And S4F29's `CPNAME`/`CPVAL` list is every pair the sender put in it or the notice is not
+raised - an entry that was not two text items used to be skipped, so a command arrived with three
+of its four parameters and nobody could tell.
 
 **The order is documented and not enforced**, as it is for the handshake above and for stream 3:
 nothing here tracks which commands are outstanding or which links are open. A link is an agreement
@@ -362,6 +367,31 @@ that with S5F18's `ACKA`. This row has nothing to play that part.
 A row is refused for an uninterpretable field only when that field is **the one the message turns
 on** - `ENABLE`, `CELLNAME`, `CHKSUM`. What S4F19 turns on is the job and the link, and both are
 defined.
+
+## A number is read as itself or not at all
+
+Every number in these two streams is one of three kinds, and the kind decides what a number too
+large for its field does. Most are **matched** - a `LOC` or `DESTLOC`, a `MATLSTATUS`, a port's
+`PTN`, an `MCINDEX`, a `DATAID` - because each names something, and one past its field is not read
+at either end. Each used to be clamped onto the field's maximum, which did not hide the material the
+sender's bug was about: it named location 4294967295 or port 255, somebody else's. The equipment
+refuses with the code the row already has - S3F12 `Denied`, S3F16 and S4F26 `DuplicateOrInvalid`,
+S4F20 a refusal with nothing asked - and the host answers a report `Denied` and raises nothing, and
+throws on a reply whose entry it cannot read, because a shorter list is a different answer.
+
+**S4F1 and S4F17 now say no.** A body with no port this end can read used to be logged and dropped
+like the seven posted steps, which left the sender waiting out its T3 on the two that are answered.
+S4F2 answers `InvalidPort` and S4F18 `Denied`, neither delegate is asked, and nothing is raised.
+
+S4F25's `DATALENGTH` is the one number here that is only **ordered** - compared with room - so one
+past any `U4` is `NoSpace` without asking: it is larger than any room this end can be told about,
+and clamped it was a smaller length that a handler granting whatever fits granted.
+
+And three are **reported** - `QUA` at S3F2, `TTC` at S3F4 and the `ERRCODE` stream 4 carries at
+S4F20, S4F22, S4F23 and S4F33 - which this end hands to the caller and neither matches nor orders.
+Those are still clamped, deliberately: their properties are a plain `byte` and `uint` that cannot
+say "unreadable", so putting them right is a change to public types, and one decision for every
+reported number in the repository rather than a line in this package.
 
 ## What is not here yet
 

@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 103. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 104. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3758 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3852 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -451,7 +451,7 @@ filed and written as itself (a `U8`), where two of them replaced each other unde
 entry whose `ALID` or `ALCD` cannot be read fails the reply instead of reading as alarm nought or a
 cleared alarm. 36 tests in two new files and 33 controls.
 
-### 17. The clamp onto a type's maximum, classified - done in chapters 102 and 103, transfer and Gem
+### 17. The clamp onto a type's maximum - done in chapters 102 to 104, all but three packages
 
 **A clamp keeps order and loses identity**, and that one sentence sorts all sixty-eight sites a grep
 for `Math.Min(..., MaxValue)` finds under `src/`. A number this end only *orders* - a namespace's
@@ -490,6 +490,11 @@ it rather than from the grep:
   **Chapter 103 added a fourth**: S5F18's `ERRCODE`, `GemExceptionAbortResult.ErrorCode`, a reason
   handed to the caller and neither matched nor ordered here - the plan below had listed it with the
   matched ones, and reading the site put it in this bullet. It is the only clamp left in `Gem`.
+  **Chapter 104 added three more**, all in `Material`: S3F2's `QUA` (`MaterialStatus.Quantity`, a
+  `byte`), S3F4's `TTC` (`MaterialCompletion.TimeToCompletion`) and the `ERRCODE` stream 4 carries
+  at S4F20, S4F22, S4F23 and S4F33 (`MaterialTransferJobResult.ErrorCode` and the handoff link's).
+  They are read through two helpers named `Reported` so the next chapter finds them in one grep, and
+  a test pins the clamp so that chapter's change shows up as a deliberate failure.
 
 - **Fixed in chapter 103: Gem, both ends, twenty-two of the twenty-three sites.** The equipment:
   S2F1, S2F5, S2F7 and S2F9 read their `SPID` as itself and refuse one no `U4` holds with the code
@@ -507,14 +512,31 @@ it rather than from the grep:
   whose time will not parse; a `DATAID` is a number and nought is a real one. 31 tests in
   `GemNumberTests`, one older test restated (S6F5's, which had asserted the raise), 44 controls.
 
-- **Chapter 104: Subsystems and the material packages.** Subsystems' `SSID`, the S18F5-F7 `VID`s,
-  S18F11's `CEID`, S18F13's `ALID` and its byte helper for S18F16's status; Material's ports,
-  `DATAID` and the byte and `U4` helpers under quantities, locations and error codes; ProcessJobs'
-  S16F20 queue position and two codes; Carriers' port byte; and WaferMap's three helpers and its
-  signed reader, about thirty callers. **WaferMap is where the rule started** - its README says
-  counts are clamped deliberately, and Material's "would hide which material" is the sentence every
-  other codec copied - so that chapter re-reads the original reason before it touches a site: a row
-  count is ordered against a map's size, and may be one of the few that keeps its clamp.
+- **Fixed in chapter 104: Subsystems and Material, both ends.** Every `SSID` that travels as a
+  number, the S18F5-F7 `VID`s, S18F11's `CEID`, S18F13's `ALID` and S18F16's `STATUS`; every `LOC`,
+  `DESTLOC`, `MATLSTATUS`, `PTN`, `MCINDEX` and `DATAID` in streams 3 and 4, and S4F25's
+  `DATALENGTH`, which is ordered and so is `NoSpace` past any `U4` rather than refused. The
+  equipment ends refuse with the code each row has and never ask the store or a delegate; the host
+  ends answer a report they cannot read with their refusal and **raise nothing**, and throw on a
+  reply entry they cannot read - `ListAsync`, `RequestStatusAsync`, `RequestTimeToCompletionAsync`.
+  Reading the sites found five defects beyond the clamp. Subsystems answered a report it could not
+  read with `Accepted`, its configured code, where `Other` is the one that claims nothing. S4F1 and
+  S4F17 with no readable port got no reply at all and left the sender on its T3; they answer
+  `InvalidPort` and `Denied` now. A handoff notice with its `HOACK` missing read as nought, the
+  favourable answer. Chapter 99's parameter sweep had missed `Material`'s two lists, S4F21's and
+  S4F29's, which still dropped a malformed pair. And chapter 103's rule had stopped at stream 6 -
+  `GemHost` still raised S5F1 as alarm nought, S10F1 as a message from terminal nought and S10F7 as
+  the main console gone, found through S18F13, which is S5F1 re-addressed. 85 tests in three
+  new files, four older ones restated, 51 controls.
+
+- **Chapter 105: the last three packages.** ProcessJobs' S16F20 queue position and two codes;
+  Carriers' port byte; and WaferMap's three helpers and its signed reader, about thirty callers.
+  **WaferMap is where the rule started** - its README says counts are clamped deliberately, and
+  Material's "would hide which material" was the sentence every other codec copied - so that chapter
+  re-reads the original reason before it touches a site: a row count is ordered against a map's
+  size, and may be one of the few that keeps its clamp. Ask each host primary there the chapter 103
+  question too - can the event arguments say "not read"? - because chapter 104 found the rule had
+  stopped one stream short.
 
 ### 18. What the next chapter would be
 
@@ -535,13 +557,13 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the clamp's Subsystems and material half**, section 17's last
-bullet, which starts from the classification there and not from a fresh grep, and asks each number
-the one question that sorted the transfer packages and Gem: does this end match it, or only order
-it? Chapter 103 adds a second question for every primary a host end answers - **can the event
-arguments say "not read"?** - and a third for every reply list: is it n entries, or no answer? After
-it, the **four reported numbers** (three length columns and S5F18's `ERRCODE`) are one chapter's
-public-type decision, best taken together. If a partition chapter is wanted instead, the measure
+So the lead for the next chapter is **the clamp's last three packages**, section 17's last bullet,
+which starts from the classification there and not from a fresh grep, and asks each number the one
+question that sorted the others: does this end match it, or only order it? Chapter 103 adds a second
+question for every primary a host end answers - **can the event arguments say "not read"?** - and a
+third for every reply list: is it n entries, or no answer? After it, the **reported numbers** (three
+length columns, S5F18's and stream 4's `ERRCODE`, `QUA` and `TTC`) are one chapter's public-type
+decision, best taken together. If a partition chapter is wanted instead, the measure
 with the least reading behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has
 had question 3 in effect - its object is written down, as `PDEREF`, one of the 213 definitions
 nothing names, and that is the refusal - but S14F23 has not: does the dictionary write an attribute
