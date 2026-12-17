@@ -1381,17 +1381,34 @@ internal static class Program
         Console.WriteLine("-- then tells the equipment to do something --");
         Console.WriteLine();
 
-        var hcack = await host.SendCommandAsync(
+        var start = await host.SendHostCommandAsync(
             "START",
             [("LOTID", StartedLot), ("PPID", "RECIPE-7")],
             cancellationToken);
 
-        Console.WriteLine($"   S2F41 -> HCACK={hcack}");
+        Console.WriteLine($"   S2F41 -> HCACK={start}");
 
         // Accepted is "done" and CompletionLater is "accepted, completion will be a collection
         // event". Both are success, which is the fact a host reading the raw byte is one typo away
-        // from getting backwards.
-        ok &= hcack is GemHostCommandAcknowledgement.Accepted or GemHostCommandAcknowledgement.CompletionLater;
+        // from getting backwards - and IsAccepted is both.
+        ok &= start.IsAccepted;
+
+        if (equipment is not null)
+        {
+            // S2F42 also names the parameters it refused, and SendHostCommandAsync hands them back.
+            // A name given twice is one this library's equipment will not choose between, so the
+            // command is refused before START runs and the reply says which parameter and why.
+            var refused = await host.SendHostCommandAsync(
+                "START",
+                [("LOTID", StartedLot), ("LOTID", "LOT-OTHER")],
+                cancellationToken);
+
+            Console.WriteLine(
+                $"   S2F41 -> HCACK={refused}: {string.Join(", ", refused.Faults.Select(fault => $"{fault.Name} {fault.Acknowledgement}"))}");
+
+            ok &= refused.Acknowledgement is GemHostCommandAcknowledgement.InvalidParameter
+                && refused.Faults is [{ Name: "LOTID", Acknowledgement: GemCommandParameterAcknowledgement.IllegalValue }];
+        }
 
         if (equipment is not null)
         {

@@ -355,6 +355,33 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
     }
 
     [Fact(Timeout = 15_000)]
+    public void The_parameter_acknowledgement_starts_at_one_because_the_item_does()
+    {
+        // CPACK is the one acknowledgement in the reference with no code zero - S2F42's list
+        // carries the parameters that were wrong - so it cannot sit in the Guarded table, whose
+        // arithmetic assumes the names run from zero. This package reads it since GemHost started
+        // handing S2F42's list back, and it is the third package to: Barbatos.SecsGem.Subsystems
+        // reads it for S18F2 the same way, member for member and name for name, and
+        // Barbatos.SecsGem.ProcessJobs reads it with a zero for S16F18, on purpose. Each asserts
+        // the reference's own table, which is what keeps the three transitive.
+        Assert.True(SecsCatalog.TryGetDataItem("CPACK", out var cpack));
+        Assert.Equal(4, cpack!.Codes.Count);
+        Assert.Equal("1", cpack.Codes[0].Value);
+        Assert.Equal("4-63", cpack.Codes[^1].Value);
+        Assert.DoesNotContain(cpack.Codes, code => code.Value == "0");
+
+        Assert.Equal<byte[]>(
+            [1, 2, 3, 4],
+            [.. Enum.GetValues<GemCommandParameterAcknowledgement>().Select(value => (byte)value)]);
+
+        // SubsystemParameterAcknowledgement's names exactly: two enums for one item that disagree on
+        // a name are a trap for anybody reading both.
+        Assert.Equal<string[]>(
+            ["UnknownName", "IllegalValue", "IllegalFormat", "Other"],
+            Enum.GetNames<GemCommandParameterAcknowledgement>());
+    }
+
+    [Fact(Timeout = 15_000)]
     public void No_guarded_enum_has_a_member_beyond_its_boundary()
     {
         // Because a member above the catch-all could never be reached: the reader folds everything
@@ -373,6 +400,7 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         AssertHighest<GemProcessProgramGrant>(6);
         AssertHighest<GemProcessProgramAcknowledgement>(7);
         AssertHighest<GemHostCommandAcknowledgement>(7);
+        AssertHighest<GemCommandParameterAcknowledgement>(4);
         AssertHighest<GemRemoteCommandAcknowledgement>(3);
         AssertHighest<GemMultiBlockGrant>(3);
         AssertHighest<GemReportAcknowledgement>(1);

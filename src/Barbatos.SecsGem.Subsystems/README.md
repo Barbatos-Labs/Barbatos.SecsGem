@@ -249,7 +249,13 @@ demonstrated by hanging the test suite rather than failing it.
 `CPACK` has a quirk of its own: **its table starts at 1 and has no code zero**, because the list in
 S18F2 carries the parameters that were *wrong* and not the ones that were fine. So
 `SubsystemParameterAcknowledgement` has no success member, deliberately, and a machine that sends a
-zero is logged and read as `Other`.
+zero is logged and read as `Other`. `Barbatos.SecsGem.Gem` reads the same item for S2F42 with an
+enum of the same four names.
+
+**And `SubsystemHost` keeps every entry the machine sent**, nested or as a flat run. It used to keep
+only the entries of two with a code it could read, and read a name echoed as a number as the empty
+string - so a machine that refused `TEMP` without a code beside it was reported as having refused
+the others alone. An entry with no code reads as `Other` now, and a numeric name as its digits.
 
 ## It closed a hole in the GEM package
 

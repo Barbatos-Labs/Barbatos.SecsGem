@@ -200,6 +200,11 @@ public class GemReservedAcknowledgementTests
         // rather than an enum, so it does not fit the signature either. It is driven in
         // GemStream2Tests.A_reserved_spooling_code_folds_onto_the_boundary, and this note is here
         // so a sweep counting sites against this file does not conclude there are none.
+        //
+        // CPACK's is not here for the same two reasons: it sits inside S2F42's list, one per
+        // refused parameter, and SendHostCommandAsync returns a result rather than an enum. It is
+        // driven in GemHostCommandResultTests, with a reserved 40 and the zero CPACK's table does
+        // not name, both of which must read as Other and be logged.
     }
 
     /// <summary>Drives one reader against a machine that answers <see cref="Reserved"/>.</summary>

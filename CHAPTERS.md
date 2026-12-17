@@ -3884,7 +3884,7 @@ smoke test passes on all three.
 
 ## 99. A list of n parameters is n, because a command runs with what the host sent or not at all
 
-fix(gem,subsystems,processjobs,wafermap) - its hash is added by the next chapter
+`f1c2e46` - fix(gem,subsystems,processjobs,wafermap)
 
 Chapter 98 left one lead, the same defect class one reader along: S2F41's parameter list skipped a
 pair it could not read - a name with no value, a name that was not text, a list where a pair
@@ -3930,3 +3930,50 @@ reply as the next lead: GemHost returns S2F42's HCACK and drops the parameters t
 Gem, Subsystems, ProcessJobs and WaferMap pass on net8.0, net9.0 and net10.0; the whole suite passes
 on net10.0, 3662 tests with one skipped as root; the solution builds with no warnings; the package
 smoke test passes on all three.
+
+## 100. A reply's list of n faults is n, because a refusal nobody can read is a refusal nobody learns of
+
+fix(gem,subsystems) - its hash is added by the next chapter
+
+Chapter 99 taught the equipment to name the parameters it refused - HCACK 3 with each CPNAME and its
+CPACK - and nothing at the host could hear it. GemHost.SendCommandAsync returned HCACK and dropped
+S2F42's list, so a host told 3 learned which parameter only from a trace. That was the lead chapter
+99 left, and it was a public API addition, so it is a result type rather than a changed return.
+
+GemHost.SendHostCommandAsync sends the same S2F41 and returns GemHostCommandResult: the HCACK,
+IsAccepted (Accepted or CompletionLater), and a GemCommandParameterFault per entry of the list, in
+the order the machine sent them. SendCommandAsync is now that method's Acknowledgement, so the two
+cannot drift. GemCommandParameterAcknowledgement is CPACK's third enum in this repository and the
+second with no member at zero, because the list carries the parameters that were wrong; it is
+asserted against the reference's table and name for name with Subsystems', and the equipment now
+writes its codes through it rather than through three private bytes.
+
+Reading the list whole found the same defect one package along. SubsystemHost kept only the S18F2
+entries of two with a code it could read, and read a name echoed as a number as the empty string, so
+a machine that refused a parameter without a code beside it was reported as having refused the
+others alone. Both hosts now keep every entry in order: a CPACK outside the table - zero included -
+or a missing one reads as Other, a reserved one is logged, a bare entry is a name with no code, and
+a numeric name reads as its digits. A fault list is the machine's answer, and an entry the host
+cannot read keeps its place.
+
+The rule is chapter 99's from the other end: a reply's list of n is n at the end that reads it.
+CLAUDE.md says so, and says that when an equipment end starts saying something new, the host end
+that has to hear it is the next thing to read.
+
+Eight tests - GemHostCommandResultTests, one CPACK agreement test, two cases in
+SubsystemParameterTests - and sixteen negative controls, every one caught. One control also failed
+an unrelated GemMessageTests test once, in 22 ms; neither the control run alone nor the suite
+seventeen times repeated it, and HANDOVER records it as unreproduced. The host sample now sends
+START through the new method and a repeated LOTID, printing the fault; the smoke consumer touches
+the new types from the packed assembly. The Gem and Subsystems READMEs and API references describe
+the result, and the Gem reference's reserved-code table and site counts gain CPACK. HANDOVER names
+the next lead: Objects' three S2F49 tolerances - an entry of more than two items read as its first
+two, a list CPVAL read as text, and a DATAID read as zero or clamped - and the S2F50 reader at the
+other end of that row, which has GemHost's and SubsystemHost's defects together: a zero-length HCACK
+reads as Accepted, a reserved one is cast, a fault with a numeric name or no code is skipped, and a
+zero-length CPACK reads as Accepted. Neither of Objects' two enums for those items is asserted
+against the reference, which makes it the fourth reader of both.
+
+Gem, Subsystems and ProcessJobs pass on net8.0, net9.0 and net10.0; the whole suite passes on
+net10.0, 3670 tests with one skipped as root; the solution builds with no warnings; the host sample
+prints OK; the package smoke test passes on all three.

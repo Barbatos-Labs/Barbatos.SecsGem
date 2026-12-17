@@ -286,11 +286,17 @@ internal static class SubsystemCodec
     }
 
     /// <summary>Reads S18F2.</summary>
+    /// <remarks>
+    /// Every entry of the fault list is kept, in order, nested or as a flat run - an entry with no
+    /// <c>CPACK</c> comes back with a <see langword="null"/> code rather than vanishing, and a name
+    /// the machine echoed as a number is read as its digits. A list of faults one short is a
+    /// parameter the host goes on believing was fine.
+    /// </remarks>
     internal static bool TryReadCommandResult(
         SecsItem? body,
         out SubsystemId id,
         out byte acknowledgement,
-        out List<(string Name, byte Code)> faults)
+        out List<(string Name, byte? Code)> faults)
     {
         id = default;
         acknowledgement = 0;
@@ -308,13 +314,22 @@ internal static class SubsystemCodec
 
         acknowledgement = code;
 
-        if (body.Count > 2)
+        if (body.Count > 2 && body.Items[2] is { IsList: true, Count: > 0 } list)
         {
-            foreach (var entry in Entries(body.Items[2], 2))
+            if (list.Items[0].IsList)
             {
-                if (ReadCode(entry[1]) is { } fault)
+                foreach (var entry in list.Items)
                 {
-                    faults.Add((Text(entry[0]), fault));
+                    faults.Add(entry.IsList
+                        ? (entry.Count > 0 ? Word(entry.Items[0]) : string.Empty, entry.Count > 1 ? ReadCode(entry.Items[1]) : null)
+                        : (Word(entry), null));
+                }
+            }
+            else
+            {
+                for (var i = 0; i < list.Count; i += 2)
+                {
+                    faults.Add((Word(list.Items[i]), i + 1 < list.Count ? ReadCode(list.Items[i + 1]) : null));
                 }
             }
         }

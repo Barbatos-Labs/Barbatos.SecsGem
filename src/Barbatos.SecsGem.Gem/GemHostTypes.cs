@@ -621,6 +621,60 @@ public sealed class GemExceptionAbortResult
         : ErrorText.Length == 0 ? $"refused: {ErrorCode}" : $"refused: {ErrorCode} {ErrorText}";
 }
 
+/// <summary>What was wrong with one parameter of a host command - S2F42's <c>CPNAME</c> and <c>CPACK</c>.</summary>
+/// <param name="Name">
+/// Which parameter. Text as it arrived, trimmed; a number's digits, because the equipment echoes a
+/// <c>CPNAME</c> that was not text as the item it arrived as; empty when the entry named nothing
+/// this end could read.
+/// </param>
+/// <param name="Acknowledgement">What was wrong with it.</param>
+public readonly record struct GemCommandParameterFault(string Name, GemCommandParameterAcknowledgement Acknowledgement);
+
+/// <summary>What a machine answers a host command with - S2F42, whole.</summary>
+/// <remarks>
+/// <para>
+/// <strong>S2F42 is a code and a list, and <see cref="GemHost.SendCommandAsync"/> returns the code
+/// alone.</strong> The list names each parameter the equipment refused, with its <c>CPACK</c>, and
+/// since the chapter that stopped <see cref="GemEquipment"/> running a command with fewer parameters
+/// than the host sent, it is filled whenever a list could not be read. A host told
+/// <see cref="GemHostCommandAcknowledgement.InvalidParameter"/> learns which parameter here and
+/// nowhere else.
+/// </para>
+/// <para>
+/// <strong>Every entry the machine sent is here, in its order.</strong> An entry whose
+/// <c>CPACK</c> is outside the table, or missing, reads as
+/// <see cref="GemCommandParameterAcknowledgement.Other"/> rather than being dropped - a list of
+/// faults one short is a parameter the host goes on believing was fine.
+/// </para>
+/// </remarks>
+public sealed class GemHostCommandResult
+{
+    /// <summary>Gets <c>HCACK</c>.</summary>
+    public required GemHostCommandAcknowledgement Acknowledgement { get; init; }
+
+    /// <summary>Gets the parameters the machine refused, if any.</summary>
+    /// <remarks>
+    /// E5 does not require the list even for
+    /// <see cref="GemHostCommandAcknowledgement.InvalidParameter"/>, so an empty one says the
+    /// machine named none, not that every parameter was fine.
+    /// </remarks>
+    public IReadOnlyList<GemCommandParameterFault> Faults { get; init; } = [];
+
+    /// <summary>Gets whether the command was taken.</summary>
+    /// <remarks>
+    /// <strong>Two codes are successes.</strong> <see cref="GemHostCommandAcknowledgement.Accepted"/>
+    /// means done and <see cref="GemHostCommandAcknowledgement.CompletionLater"/> means accepted and
+    /// not yet finished.
+    /// </remarks>
+    public bool IsAccepted => Acknowledgement is GemHostCommandAcknowledgement.Accepted
+        or GemHostCommandAcknowledgement.CompletionLater;
+
+    /// <summary>Returns the code, and how many parameters were refused.</summary>
+    /// <returns>For example <c>InvalidParameter, 2 bad parameter(s)</c>.</returns>
+    public override string ToString()
+        => Faults.Count == 0 ? $"{Acknowledgement}" : $"{Acknowledgement}, {Faults.Count} bad parameter(s)";
+}
+
 /// <summary>An exception notice the equipment sent - S5F9, S5F11, S5F13 or S5F15.</summary>
 public sealed class GemHostExceptionEventArgs : EventArgs
 {

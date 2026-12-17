@@ -93,7 +93,8 @@ public class SubsystemCodesAgreeWithTheReferenceTests
     {
         // The one place in this repository where two packages read one item differently, and it is
         // a decision rather than a contradiction - so it is asserted here, where somebody noticing
-        // the difference will look.
+        // the difference will look. Barbatos.SecsGem.Gem reads it as this package does, for S2F42,
+        // with an enum of the same four names.
         //
         // S18F2 and S2F42 carry the parameters that were WRONG: a list of failures needs no code
         // for success, which is why CPACK has no zero and why this enum has no member at zero.

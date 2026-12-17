@@ -113,7 +113,7 @@ public sealed class SubsystemHost
             Acknowledgement = ReadCommandAcknowledgement(code),
             Faults = [.. faults.Select(fault => new SubsystemParameterFault(
                 fault.Name,
-                ReadParameterAcknowledgement(fault.Code)))],
+                fault.Code is { } code ? ReadParameterAcknowledgement(code) : SubsystemParameterAcknowledgement.Other))],
         };
     }
 

@@ -1060,7 +1060,7 @@ public sealed class GemHost : IAsyncDisposable
         return (GemReportAcknowledgement)ReadNamedCode(reply, 1, "ACKC6");
     }
 
-    /// <summary>Sends a remote command - S2F41.</summary>
+    /// <summary>Sends a remote command - S2F41 - and returns HCACK alone.</summary>
     /// <param name="command">RCMD.</param>
     /// <param name="parameters">The CPNAME and CPVAL pairs, which may be empty.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -1077,8 +1077,39 @@ public sealed class GemHost : IAsyncDisposable
     /// the S2F41 itself - but a remote command whose parameters are a lot number and a recipe name
     /// is the overwhelming majority of them.
     /// </para>
+    /// <para>
+    /// <strong>S2F42 also names the parameters it refused</strong>, and this method drops them. A
+    /// host that needs to know which parameter an <c>InvalidParameter</c> was about calls
+    /// <see cref="SendHostCommandAsync"/>, which sends the same message and returns the reply whole.
+    /// </para>
     /// </remarks>
     public async ValueTask<GemHostCommandAcknowledgement> SendCommandAsync(
+        string command,
+        IReadOnlyList<(string Name, string Value)> parameters,
+        CancellationToken cancellationToken = default)
+        => (await SendHostCommandAsync(command, parameters, cancellationToken).ConfigureAwait(false)).Acknowledgement;
+
+    /// <summary>Sends a remote command - S2F41 - and returns S2F42 whole.</summary>
+    /// <param name="command">RCMD.</param>
+    /// <param name="parameters">The CPNAME and CPVAL pairs, which may be empty.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>HCACK, and each parameter the machine refused with its CPACK.</returns>
+    /// <exception cref="SecsException">S2F42 carried no HCACK.</exception>
+    /// <remarks>
+    /// <para>
+    /// The same message as <see cref="SendCommandAsync"/>, read further. A machine that answers
+    /// <see cref="GemHostCommandAcknowledgement.InvalidParameter"/> may say which parameters and why
+    /// - <see cref="GemEquipment"/> does, for every pair it could not read - and this is the only
+    /// place a host can learn it without a trace of the wire.
+    /// </para>
+    /// <para>
+    /// <strong>Every entry in the list is kept, in order.</strong> A <c>CPACK</c> outside the
+    /// table - zero included, because the table starts at 1 - or missing altogether reads as
+    /// <see cref="GemCommandParameterAcknowledgement.Other"/>, and a reserved code is logged. A
+    /// reply list read one entry short would leave the host believing a refused parameter was fine.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<GemHostCommandResult> SendHostCommandAsync(
         string command,
         IReadOnlyList<(string Name, string Value)> parameters,
         CancellationToken cancellationToken = default)
@@ -1104,20 +1135,19 @@ public sealed class GemHost : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
 
         // S2F42 is L[2]{HCACK, L[n]{parameter acknowledgements}}, so the code is inside the list.
-        var hcack = ReadCode(reply, 0);
-
-        if (hcack < (byte)GemHostCommandAcknowledgement.Other)
-        {
-            return (GemHostCommandAcknowledgement)hcack;
-        }
-
         // E5 reserves 7 to 63 for the equipment. Reading one of those as itself would hand back an
         // enum value with no name, which is what this used to do.
-        _logger.LogInformation(
-            "S2F42 carried HCACK {Code}, which E5 reserves for the equipment and does not name.",
-            hcack);
+        var hcack = (GemHostCommandAcknowledgement)ReadNamedCode(
+            reply,
+            (byte)GemHostCommandAcknowledgement.Other,
+            "HCACK",
+            0);
 
-        return GemHostCommandAcknowledgement.Other;
+        return new GemHostCommandResult
+        {
+            Acknowledgement = hcack,
+            Faults = ReadParameterFaults(reply),
+        };
     }
 
     // ----------------------------------------------------------------- stream 5
@@ -2702,6 +2732,55 @@ public sealed class GemHost : IAsyncDisposable
             code);
 
         return reserved;
+    }
+
+    /// <summary>Reads S2F42's list of refused parameters, every entry of it.</summary>
+    /// <param name="reply">The S2F42.</param>
+    /// <returns>One fault per entry the machine sent, in order; empty when it sent no list.</returns>
+    private List<GemCommandParameterFault> ReadParameterFaults(SecsMessage reply)
+    {
+        List<GemCommandParameterFault> faults = [];
+
+        if (reply.Item is not { IsList: true, Count: > 1 } body || !body[1].IsList)
+        {
+            return faults;
+        }
+
+        foreach (var entry in body[1].Items)
+        {
+            var pair = entry.IsList ? entry : null;
+            var name = pair is null ? FaultName(entry) : pair.Count > 0 ? FaultName(pair[0]) : string.Empty;
+            var hasCode = GemItems.TryReadCode(pair is { Count: > 1 } ? pair[1] : null, out var code);
+
+            if (hasCode && code is >= (byte)GemCommandParameterAcknowledgement.UnknownName
+                and < (byte)GemCommandParameterAcknowledgement.Other)
+            {
+                faults.Add(new GemCommandParameterFault(name, (GemCommandParameterAcknowledgement)code));
+                continue;
+            }
+
+            // Zero included: CPACK's table starts at 1, so a machine that sent zero has said
+            // something the item has no meaning for. And an entry with no code at all is still a
+            // parameter the machine named, so it keeps its place rather than vanishing.
+            if (hasCode)
+            {
+                _logger.LogInformation(
+                    "S2F42 carried CPACK {Code} for '{Name}', which E5 reserves for the equipment and does not name.",
+                    code,
+                    name);
+            }
+
+            faults.Add(new GemCommandParameterFault(name, GemCommandParameterAcknowledgement.Other));
+        }
+
+        return faults;
+
+        static string FaultName(SecsItem item)
+            => item.Format.IsText()
+                ? GemItems.ReadText(item)
+                : !item.IsList && GemItems.TryReadId(item, out var number)
+                    ? number.ToString(CultureInfo.InvariantCulture)
+                    : string.Empty;
     }
 
     /// <summary>Reads an acknowledgement code, or says why the reply was not one.</summary>

@@ -595,6 +595,32 @@ would lose the one field the row has for it.
 
 ---
 
+### `GemHostCommandResult`
+
+`public sealed class GemHostCommandResult`
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `Acknowledgement` | `required GemHostCommandAcknowledgement { get; init; }` | `HCACK`, with 7 to 63 folded onto `Other` |
+| `Faults` | `IReadOnlyList<GemCommandParameterFault> { get; init; }` | Every entry of S2F42's list, in order. Empty when the machine named none - which E5 allows even for `InvalidParameter`, so empty is not "every parameter was fine" |
+| `IsAccepted` | `bool { get; }` | `Accepted` or `CompletionLater` |
+| `ToString` | `string ToString()` | `InvalidParameter, 2 bad parameter(s)` |
+
+What `SendHostCommandAsync` returns: S2F42 whole, where `SendCommandAsync` returns its code.
+`Barbatos.SecsGem.Subsystems`' `SubsystemCommandResult` is the same shape for S18F2, less the
+`SSID`.
+
+### `GemCommandParameterFault`
+
+`public readonly record struct GemCommandParameterFault(string Name, GemCommandParameterAcknowledgement Acknowledgement)`
+
+One entry of S2F42's list. `Name` is the `CPNAME` as text, trimmed; a number's digits where the
+machine echoed one (this package's equipment echoes a name that arrived as a number as the item it
+arrived as); empty where the entry named nothing this end could read. `Acknowledgement` is `Other`
+for a `CPACK` outside the table - zero included - or missing.
+
+---
+
 ### `GemCollectionEvent`
 
 `public sealed class GemCollectionEvent`
@@ -1413,6 +1439,7 @@ non-zero member already covered the whole range:
 | `PPGNT` | 0-5 | 6-63 | `GemProcessProgramGrant.Other` |
 | `ACKC7` | 0-6 | 7-63 | `GemProcessProgramAcknowledgement.Other` |
 | `HCACK` | 0-6 | 7-63 | `GemHostCommandAcknowledgement.Other` |
+| `CPACK` | 1-3 | 4-63, and 0 | `GemCommandParameterAcknowledgement.Other` |
 | `CMDA` | 0-2 | 3-63 | `GemRemoteCommandAcknowledgement.Other` |
 | `GRANT6` | 0-2 | 3-63 | `GemMultiBlockGrant.Other` |
 | `GRANT` | 0-3 | 4-63 | `GemGrant.Other` |
@@ -1421,7 +1448,8 @@ non-zero member already covered the whole range:
 | `ACKC6` | 0 | 1-63 | `GemReportAcknowledgement.Error` |
 
 `ACKC7` is read at **seven** sites now, `PPGNT` at **four**, `CMDA` at **four**, `GRANT` at
-**two** and `ACKC6` at **one**, and the counts matter more than the table above: the stream 7 sweep
+**two**, `ACKC6` at **one** and `CPACK` at **one** - inside S2F42's list, so it is driven in
+`GemHostCommandResultTests` rather than beside the others, and the counts matter more than the table above: the stream 7 sweep
 added two `CMDA` readers, a control moved the boundary at one of them, and the whole suite stayed
 green. The same hole `ACKC7` had when one of its three sites was driven.
 
@@ -1536,7 +1564,8 @@ table claiming it.
 | `LinkEventsAsync(links)` | S2F35 | `GemLinkReportAcknowledgement` |
 | `EnableEventsAsync(enable, ceids)` | S2F37 | `GemEnableEventAcknowledgement`. Empty list means every event |
 | `EnableNotificationReportAsync(enable, ceid)` | S6F29 | `GemReportAcknowledgement`. One event per message. The only site in this package that **reads** `ACKC6` - every other one writes it - so its fold boundary is 1, where `Error` is both the single refusal and the whole reserved range |
-| `SendCommandAsync(command, parameters)` | S2F41 | `GemHostCommandAcknowledgement`. **`CompletionLater` (4) is a success** |
+| `SendCommandAsync(command, parameters)` | S2F41 | `GemHostCommandAcknowledgement`. **`CompletionLater` (4) is a success**. Drops the parameters S2F42 names; see the next row |
+| `SendHostCommandAsync(command, parameters)` | S2F41 | `GemHostCommandResult` - `HCACK` and every `CPNAME`/`CPACK` entry of S2F42's list, in order. A `CPACK` outside the table (zero included) or missing reads as `Other`, never dropped; a reserved one is logged. A name echoed as a number reads as its digits. Throws `SecsException` when S2F42 carried no `HCACK` |
 | `SendRemoteCommandAsync(command)` | S2F21 | `GemRemoteCommandAcknowledgement`. The same command table, the same control-state rule, and three codes instead of seven - so "will complete later" arrives as `CannotPerformNow`. A host that needs the distinction sends S2F41 with an empty parameter list |
 | `InquireServiceProgramAsync(spid, length)` | S2F1 | `GemGrant`. **Not optional before a send**: S2F3 carries no `SPID`, so this is where the identifier comes from. The grant is consumed by one send |
 | `SendServiceProgramAsync(text)` | S2F3 | `GemServiceProgramResult` - the verdict and the `ACKC2` byte, because that item is undefined. The text travels exactly as given, not trimmed |
@@ -1692,6 +1721,7 @@ truthiness rather than for zero has it exactly backwards.
 | `GemLinkReportAcknowledgement` | S2F36 LRACK | `Accepted` 0, `InsufficientSpace` 1, `InvalidFormat` 2, `LinkAlreadyDefined` 3, `UnknownEvent` 4, `UnknownReport` 5 |
 | `GemEnableEventAcknowledgement` | S2F38 ERACK | `Accepted` 0, `UnknownEvent` 1 |
 | `GemHostCommandAcknowledgement` | S2F42 HCACK | `Accepted` 0, `InvalidCommand` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `AlreadyInDesiredCondition` 5, `NoSuchObject` 6, `Other` 7 - E5's reserved range 7 to 63, added once `Barbatos.SecsGem.Subsystems` served the same item for S18F2 |
+| `GemCommandParameterAcknowledgement` | S2F42 CPACK | `UnknownName` 1, `IllegalValue` 2, `IllegalFormat` 3, `Other` 4 - **no member at zero**, because the table has none: the list carries the parameters that were wrong. `Barbatos.SecsGem.Subsystems`' S18F2 enum, name for name; `Barbatos.SecsGem.ProcessJobs` reads the same item with a zero for S16F18, on purpose. The equipment writes 1 for a name that is not text, 2 for a name given twice, 3 for a pair with no value or more than one |
 | `GemRemoteCommandAcknowledgement` | S2F22 CMDA | `Performed` 0, `DoesNotExist` 1, `CannotPerformNow` 2, `Other` 3 - and the three are what a handler's seven `HCACK` codes narrow onto. Also `Barbatos.SecsGem.ProcessJobs`' item for S16F4 and S16F24, member for member |
 | `GemMultiBlockGrant` | S6F6 GRANT6 | `Ok` 0, `Busy` 1, `NoSpace` 2, `Other` 3 - the same four names `Barbatos.SecsGem.DataSets` gives the same item. Not `GRANT`, which has five |
 | `GemAlarmAcknowledgement` | ACKC5 | `Accepted` 0, `Error` 1 |

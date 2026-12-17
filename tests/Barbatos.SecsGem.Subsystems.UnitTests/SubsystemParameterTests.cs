@@ -91,6 +91,43 @@ public sealed class SubsystemParameterTests
             }),
     };
 
+    [Theory(Timeout = 15_000)]
+    [InlineData("nested")]
+    [InlineData("a flat run")]
+    public async Task The_host_keeps_every_fault_the_machine_named(string shape)
+    {
+        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 2, replyExpected: false)
+        {
+            Item = SecsItem.L(
+                SecsItem.A("CHAMBER-A").Named("SSID"),
+                SecsItem.B(3).Named("HCACK"),
+                shape == "nested"
+                    ? SecsItem.L(
+                        SecsItem.L(SecsItem.U4(7u), SecsItem.B(1)),
+                        SecsItem.L(SecsItem.A("PRESSURE"), SecsItem.B(3)),
+                        SecsItem.L(SecsItem.A("TEMP")))
+                    : SecsItem.L(SecsItem.U4(7u), SecsItem.B(1), SecsItem.A("PRESSURE"), SecsItem.B(3), SecsItem.A("TEMP"))),
+        });
+
+        await pair.OpenAsync();
+
+        var result = await pair.Host.CommandAsync(
+            new SubsystemCommand { Subsystem = Chamber, Command = "PUMP" },
+            TestContext.Current.CancellationToken);
+
+        // Three named, three read. The reader used to keep only entries of two with a readable
+        // code, and read a name echoed as a number as the empty string - so a machine that refused
+        // TEMP without saying why was reported as having refused PRESSURE alone.
+        Assert.Equal(SubsystemCommandAcknowledgement.InvalidParameter, result.Acknowledgement);
+        Assert.Equal(
+            [
+                new SubsystemParameterFault("7", SubsystemParameterAcknowledgement.UnknownName),
+                new SubsystemParameterFault("PRESSURE", SubsystemParameterAcknowledgement.IllegalFormat),
+                new SubsystemParameterFault("TEMP", SubsystemParameterAcknowledgement.Other),
+            ],
+            result.Faults);
+    }
+
     private static SecsItem Entries(SecsItem second)
         => SecsItem.L(SecsItem.L(SecsItem.A("TARGET"), SecsItem.A("4.0")), second);
 

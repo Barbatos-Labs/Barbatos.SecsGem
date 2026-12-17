@@ -150,7 +150,7 @@ One subsystem, as S18F10 lists it.
 | --- | --- |
 | `required SubsystemId Subsystem` | `SSID` |
 | `required SubsystemCommandAcknowledgement Acknowledgement` | `HCACK` |
-| `IReadOnlyList<SubsystemParameterFault> Faults` | the `CPNAME` / `CPACK` pairs |
+| `IReadOnlyList<SubsystemParameterFault> Faults` | the `CPNAME` / `CPACK` pairs - at the host, every entry the machine sent, in order: one with no `CPACK` reads as `Other` and a name echoed as a number as its digits |
 | `bool IsAccepted` | **two codes are successes**: `Accepted` and `CompletionLater` |
 
 ### `SubsystemParameter`

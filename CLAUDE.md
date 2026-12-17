@@ -1238,9 +1238,9 @@ an invariant that holds over every row is not tested by assertions about some of
 reference's own table, never against another package's enum, because that is what makes the
 agreement transitive when three packages serve one item. All six of the tabled items served from
 more than one package here are asserted that way: GRANT in Material, ControlPrograms and
-ItemTransfer; HCACK in Gem, Subsystems and ProcessJobs; CPACK in Subsystems and ProcessJobs; CMDA
-in Gem and ProcessJobs; GRANT6 in Gem and DataSets; and ALCD in the one package that reads it. So
-are `PRSTATE` against `PRSTATE`, `ControlJobCommands` against `CTLJOBCMD`, and every one of GEM's
+ItemTransfer; HCACK in Gem, Subsystems and ProcessJobs; CPACK in Gem, Subsystems and ProcessJobs;
+CMDA in Gem and ProcessJobs; GRANT6 in Gem and DataSets; and ALCD in the one package that reads it.
+So are `PRSTATE` against `PRSTATE`, `ControlJobCommands` against `CTLJOBCMD`, and every one of GEM's
 acknowledgement enums against its item's code table.
 
 The last two of those became shared when the coverage sweep served S2F22 and S6F6, **and the
@@ -1253,20 +1253,22 @@ re-read whatever each side says about the other, since one of those remarks will
 
 **Two packages may read one item differently if each says so and each is asserted.** There is one:
 CPACK has no code zero, because the list in S18F2 and S2F42 carries the parameters that were wrong -
-so `Barbatos.SecsGem.Subsystems` has no member at zero. `Barbatos.SecsGem.ProcessJobs` reads S16F18
-as one code per parameter named, successes included, so it has one. Neither shape can be had from
-the catalogue, which records the items a row carries and not how the row is built. What would be
-wrong is one package reading it both ways, or either side not mentioning the other. Those test projects reference
+so `Barbatos.SecsGem.Subsystems` has no member at zero, and nor has `Barbatos.SecsGem.Gem` since it
+began reading S2F42's list. `Barbatos.SecsGem.ProcessJobs` reads S16F18 as one code per parameter
+named, successes included, so it has one. Neither shape can be had from the catalogue, which records
+the items a row carries and not how the row is built. What would be wrong is one package reading it
+both ways, or either side not mentioning the other. Those test projects reference
 `Barbatos.SecsGem.Catalog` while the libraries do not and must not - the dependency is the test's,
 not the layer's.
 
 **And counting the reader sites is the only thing that finds an undriven one.** The matrix chapter
 added two `ACKC7` readers and one `PPGNT` reader, counted what was there, and found **four readers
 that had never been driven at all**: the plain verify, the formatted verify, the availability
-question and the formatted load inquire. None of them was wrong - a comparison of enum against
-table passes whether or not a call exists - so what was missing was the proof, and four chapters
-had each added a reader without adding its line. The counts are in the Gem package's API reference
-so a sweep can check them: `ACKC7` at seven sites, `PPGNT` at four, `CMDA` at four, `GRANT` at two.
+question and the formatted load inquire. None of them was wrong - a comparison of enum against table
+passes whether or not a call exists - so what was missing was the proof, and four chapters had each
+added a reader without adding its line. The counts are in the Gem package's API reference so a sweep
+can check them: `ACKC7` at seven sites, `PPGNT` at four, `CMDA` at four, `GRANT` at two, `CPACK` at
+one.
 
 **An acknowledgement item with a reserved range needs a member at the first reserved code**, and the
 reader has to fold the range onto it rather than casting. Sixteen of GEM's sixteen such items do;
@@ -1440,6 +1442,15 @@ missed one of its own class**, because it searched for the loop it had already s
 reads its identifier lists through a helper with another name, and S16F25 with one unreadable
 material identifier unbound all of them. So a sweep for a defect is a sweep for **what the code
 does** - every reader of a list - and not for the shape of the first instance.
+
+**And a reply's list of n is n at the end that reads it.** Chapter 100 gave the host the S2F42
+list chapter 99 had the equipment fill: `GemHost.SendCommandAsync` returned `HCACK` alone, so the
+refusals the equipment had just learned to name went nowhere a host could see them. Reading it
+whole found the same defect at `SubsystemHost`, one package along: S18F2's faults kept only the
+entries of two with a code it could read, so a machine that refused a parameter without a code was
+reported as having refused the others alone. A fault list is the machine's answer, and an entry
+it cannot read keeps its place as `Other`. **So when an equipment end starts saying something new,
+read the host end that has to hear it** - a reply nothing surfaces is a refusal nobody learns of.
 
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is

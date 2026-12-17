@@ -150,7 +150,8 @@ that is not text (echoed as it arrived), 3 for a pair with no value or more than
 twice is refused too**, `CPACK` 2, because the handler is given one value per name and keeping the
 last would be choosing for the host. A blank name is a name, and the handler sees it. S7F41 carries
 the same list and its `CMDA` has no parameter code, so it answers `CannotPerformNow`. The handler is
-never run with a list the host did not send.
+never run with a list the host did not send. A host built on this package reads the list back with
+`GemHost.SendHostCommandAsync`, below.
 
 The state is reset when communication is re-established, which `ResetLinkStateOnDisconnect`
 controls. A host that reconnects has not re-sent its definitions and E30 never promised they
@@ -1437,6 +1438,31 @@ host.EventReportReceived += (_, e) =>
 
 var hcack = await host.SendCommandAsync("START", [("LOTID", "LOT-1")]);
 ```
+
+**S2F42 is a code and a list, and `SendCommandAsync` returns the code.** The list names each
+parameter the machine refused, with its `CPACK`, and a host told `InvalidParameter` learns which one
+nowhere else. `SendHostCommandAsync` sends the same message and returns it whole:
+
+```csharp
+var result = await host.SendHostCommandAsync("START", [("LOTID", "LOT-1"), ("PPID", "RECIPE-7")]);
+
+if (!result.IsAccepted)
+{
+    foreach (var fault in result.Faults)
+    {
+        // CPACK has no code zero - the list carries the parameters that were WRONG - so every
+        // entry is a refusal: UnknownName, IllegalValue, IllegalFormat, or Other.
+        Console.WriteLine($"{fault.Name}: {fault.Acknowledgement}");
+    }
+}
+```
+
+`IsAccepted` is `Accepted` or `CompletionLater`, the two successes. **Every entry the machine sent
+comes back, in order**: a `CPACK` the table does not name - a reserved code, or the zero it has no
+meaning for - or no code at all reads as `Other` rather than vanishing, because a list of faults
+one short is a parameter the host goes on believing was fine. A name the machine echoed as a
+number, which this package's own equipment does for a `CPNAME` that arrived as one, reads as its
+digits.
 
 **It is not a second state machine.** A host has no control state to defend, nothing to spool and
 no reports of its own, so there is no loop to run and nothing to configure but an identity. E30

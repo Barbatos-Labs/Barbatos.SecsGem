@@ -5506,15 +5506,13 @@ public sealed class GemEquipment : IAsyncDisposable
         return faults.Count == 0 && !unnamed;
     }
 
-    // CPACK's three named codes. Written as bytes here because nothing in this package reads them
-    // back: S2F42's list is this end's account of what it refused, and a handler that wants to name
-    // a parameter answers HCACK 3 on its own.
-    private const byte UnknownName = 1;
-    private const byte IllegalValue = 2;
-    private const byte IllegalFormat = 3;
+    // CPACK's three named codes, the enum GemHost reads them back as - one item, one reading.
+    private const GemCommandParameterAcknowledgement UnknownName = GemCommandParameterAcknowledgement.UnknownName;
+    private const GemCommandParameterAcknowledgement IllegalValue = GemCommandParameterAcknowledgement.IllegalValue;
+    private const GemCommandParameterAcknowledgement IllegalFormat = GemCommandParameterAcknowledgement.IllegalFormat;
 
-    private static SecsItem ParameterFault(SecsItem name, byte code)
-        => SecsItem.L(name.Named("CPNAME"), SecsItem.B(code).Named("CPACK"));
+    private static SecsItem ParameterFault(SecsItem name, GemCommandParameterAcknowledgement code)
+        => SecsItem.L(name.Named("CPNAME"), SecsItem.B((byte)code).Named("CPACK"));
 
     /// <summary>Reads a list of identifiers, accepting whatever numeric format the host chose.</summary>
     /// <returns>

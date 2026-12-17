@@ -199,8 +199,9 @@ public class ProcessJobStateAgreesWithTheReferenceTests
     public void The_parameter_acknowledgement_has_a_zero_the_item_does_not_and_that_is_deliberate()
     {
         // The one place in this repository where two packages read one item differently.
-        // Barbatos.SecsGem.Subsystems has no member at zero and says why; this package has one and
-        // says why. Both are asserted, on both sides, so the difference reads as a decision rather
+        // Barbatos.SecsGem.Subsystems has no member at zero and says why - and nor, since GemHost
+        // began handing S2F42's list back, has Barbatos.SecsGem.Gem; this package has one and says
+        // why. Both are asserted, on both sides, so the difference reads as a decision rather
         // than as one of them being wrong.
         //
         // CPACK's table starts at 1 because the list in S18F2 and S2F42 carries the parameters

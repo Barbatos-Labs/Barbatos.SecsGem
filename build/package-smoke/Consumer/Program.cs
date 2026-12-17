@@ -646,6 +646,18 @@ internal static class Program
                 router.TryGetHandler(stream, function, out _),
                 $"the router has no handler for S{stream}F{function}, so AddGemHost did not declare it");
         }
+
+        // S2F42 read whole, from the packed assembly: two codes are successes and a refusal can
+        // name the parameter it was about.
+        var later = new GemHostCommandResult { Acknowledgement = GemHostCommandAcknowledgement.CompletionLater };
+        var refused = new GemHostCommandResult
+        {
+            Acknowledgement = GemHostCommandAcknowledgement.InvalidParameter,
+            Faults = [new GemCommandParameterFault("LOTID", GemCommandParameterAcknowledgement.IllegalValue)],
+        };
+
+        Assert(later.IsAccepted && !refused.IsAccepted, "HCACK 4 is a success and HCACK 3 is not");
+        Assert((byte)GemCommandParameterAcknowledgement.UnknownName == 1, "CPACK's table starts at 1");
     }
 
     /// <summary>

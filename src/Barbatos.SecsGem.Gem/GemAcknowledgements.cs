@@ -277,6 +277,44 @@ public enum GemHostCommandAcknowledgement : byte
     Other = 7,
 }
 
+/// <summary>
+/// S2F42 CPACK - what was wrong with one parameter of a host command.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>There is no member at zero, and that is the item's doing.</strong> <c>CPACK</c>'s table
+/// starts at 1 and reserves 4 to 63, because S2F42's list carries the parameters that were
+/// <em>wrong</em> and not the ones that were fine - so a success code would describe a different
+/// message. <c>Barbatos.SecsGem.Subsystems</c> reads the same item for S18F2 the same way, member for
+/// member; <c>Barbatos.SecsGem.ProcessJobs</c> reads it with a zero for S16F18, which answers every
+/// parameter named, and says so.
+/// </para>
+/// <para>
+/// <see cref="GemEquipment"/> writes three of these since a command whose list it cannot read is
+/// refused rather than run short: <see cref="UnknownName"/> for a <c>CPNAME</c> that is not text,
+/// <see cref="IllegalValue"/> for a name given twice, and <see cref="IllegalFormat"/> for a pair
+/// with no value or more than one.
+/// </para>
+/// </remarks>
+public enum GemCommandParameterAcknowledgement : byte
+{
+    /// <summary>The parameter name (<c>CPNAME</c>) does not exist.</summary>
+    UnknownName = 1,
+
+    /// <summary>An illegal value was given for <c>CPVAL</c>.</summary>
+    IllegalValue = 2,
+
+    /// <summary>An illegal format was given for <c>CPVAL</c>.</summary>
+    IllegalFormat = 3,
+
+    /// <summary>Some other complaint: E5 reserves 4 to 63 for the equipment to define.</summary>
+    /// <remarks>
+    /// Every code from 4 upwards reads as this one, and so does a zero, which the table does not
+    /// name at all - and the arriving code is logged, which is the only place it survives.
+    /// </remarks>
+    Other = 4,
+}
+
 /// <summary>ACKC5 - the answer to an alarm message, in stream 5.</summary>
 public enum GemAlarmAcknowledgement : byte
 {
