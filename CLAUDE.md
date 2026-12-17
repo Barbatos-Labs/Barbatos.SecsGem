@@ -182,10 +182,16 @@ Core  <-  Hsms  <-  Gem
                                primary is the host's, stream 8 being the other, so the host end
                                declares no message at all.
                                Its payload item DSDATA is defined nowhere, which is why a data set
-                               is carried as the encoded item rather than as a chosen format - and
-                               why S13F9/F10, the blocked send, stays out: stream 13's whole DS*
-                               vocabulary is an identifier, a name and a period, so a block is a
-                               shared gap here where stream 21's own ITEM family defines one.)
+                               is carried as the encoded item rather than as a chosen format. The
+                               blocked send, S13F9/F10, is served by reading a block off the
+                               stream's OWN whole send: DSDATA is one item at S13F3, so a block is
+                               an item too, carrying a run of the whole's values in the whole's
+                               format - the only assembly under which one block IS the whole, and
+                               the one S8F7 and S21F11 already are at the format their streams fix,
+                               a B. Its end is S13F1's LENGTH counted in values, which is how
+                               ItemTransfer reads the same item. The stores join blocks at the
+                               level of the encoding - headers added, bodies end to end - and never
+                               decode one.)
             ^----  WaferMap, Material, Objects   (E5 streams 12 and 3, and E39's two - stream 14
                                                  plus the OBJSPEC half of stream 2, S2F49-S2F64;
                                                  all three deliberately not on Gem, so the
@@ -597,6 +603,27 @@ happened" is the one meaning a host can always act on. **So when a refusal says 
 something, ask whether the transfer it belongs to said it earlier** - and
 `SecsCatalogRefusalPartitionTests` counts the four rows so the rule cannot drift into a story.
 
+**The twentieth chapter asked S13F9 which served row plays its part, and the answer was in its own
+stream.** It was the last block row left, held for its PAYLOAD: `DSDATA` has no format, so two
+blocks of one could be a list of two items, one item whose values were split, or the bytes of one
+encoding cut in two, and stream 13's DS* family chooses nothing. S13F3 chooses. `DSDATA` is one item
+there - this repository has carried it as the encoded item that arrived since the stream went in -
+and **one name does not mean two things in one stream**, so a block's `DSDATA` is an item too, which
+retires the bytes reading. And a block is a piece of a whole, so **one block must be the whole**,
+which retires the list reading: a data set sent in one block would come back as a list of one. What
+is left is a run of the whole's values in the whole's format, and both block sends already served
+are exactly that at the one format their streams fix - S8F7's `CPBODY` and S21F11's block, which
+stream 21's own `ITEMPART` makes a `B`, are runs of a `B`'s bytes. Its end needed nothing new: S13F1
+names `LENGTH`, the nineteenth chapter's rule puts the end there, and `LENGTH` counts values
+everywhere this repository reads it - `Barbatos.SecsGem.ItemTransfer` says so outright, and a byte
+of a `B` is one of its values. So **stream 13 is served whole**, and the producer-and-reader measure
+holds no block row at all. Writing a second store found one defect, by the rule the stream 7 matrix
+chapter wrote down: the in-memory store granted an open for read of a data set that had been
+declared and never sent, where the file store, the status reply and the in-memory store's own
+remarks all said a declared length with nothing behind it is not a data set. **So when the measure
+says a field has no format, ask what the stream's own whole-body row already reads it as** - a block
+is a piece of something, and the stream usually serves the something.
+
 **The eighth chapter re-read a measure that had already been re-read once - and not for this
 question.** "The field the row turns on" was read for WHAT STANDS IN THE GAP'S SLOT; what nobody
 had asked is whether the row turns on the field at all. Of its twelve rows only THREE carry it
@@ -642,7 +669,8 @@ vocabulary is an acknowledgement and two remote-command parameters and stream 13
 identifier, a name and a period, and both are true; but `BLKNUM` is ONE item that three streams
 name, and once S21F11 read its format the format was read everywhere it is named - see that
 chapter's paragraph. S8F7 needed no family argument and was held one chapter longer on its missing
-BLKEND, until the nineteenth found its end in the grant's LENGTH. **So before leaving a shared gap
+BLKEND, until the nineteenth found its end in the grant's LENGTH; S13F9 one more, until the
+twentieth read its payload off S13F3. **So before leaving a shared gap
 alone, ask whether the stream's own family defines the vocabulary and simply never uses it** - that
 is the difference between the two kinds of gap, and it had been read off the message rows alone.
 
@@ -791,14 +819,14 @@ streams were. Both are finished now - stream 6 served five of its last seven pai
 ten of its last ten - so **every row of every stream has either been served or refused with a reason on
 the record**, and there is nothing left that nobody has argued about.
 
-**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 238 of the reference's 274
-primaries are declared and the other **thirty-six are a partition** - each appears exactly once,
+**And the record is one table now: `SecsCatalogRefusalPartitionTests`.** 239 of the reference's 274
+primaries are declared and the other **thirty-five are a partition** - each appears exactly once,
 under the one measure that decides it, and a row with two reasons is filed under the one that would
 still refuse it if the other were answered. The **seven** measures and their counts: the field the
-row turns on (6), producer and reader (6), a name with no second instance (2), a firmer row does
+row turns on (6), producer and reader (5), a name with no second instance (2), a firmer row does
 the job (16), the addition is unobservable (1), the standard is contradicted (4), the addressing is
-missing (1). Nine streams hold them and the other
-eleven are served whole. **Five of the thirty-six are gap-free** - S7F21, S17F9, S17F13, S20F17 and
+missing (1). Eight streams hold them and the other
+twelve are served whole. **Five of the thirty-five are gap-free** - S7F21, S17F9, S17F13, S20F17 and
 S20F33 - and four of those five are refused because a firmer row does their job, so no gap-free row
 here is refused on a field; and nothing anywhere is refused on a shape, there being no such measure
 left.
@@ -814,9 +842,9 @@ sentence that states a partition figure gets a site in that file in the same com
 
 Re-read a refusal by starting from its row in that table, and if the table is what turns out to be
 wrong, that is the chapter - which is how it came to have nine measures at its widest and seven
-now, and why the figure above reads five where it read twenty-five. **Nineteen chapters have
-re-read a measure and all nineteen moved rows out of it.** The sixth was the first where the measure
-survived: producer and reader held sixteen, the largest count in the table, and holds six. So a
+now, and why the figure above reads five where it read twenty-five. **Twenty chapters have
+re-read a measure and all twenty moved rows out of it.** The sixth was the first where the measure
+survived: producer and reader held sixteen, the largest count in the table, and holds five. So a
 measure can be right and still be reaching rows it does not decide, and the way to tell is to read
 its own words back - this one says "must read", and two of its rows had nothing that reads the
 field. Two were stream-level verdicts holding
@@ -872,7 +900,9 @@ argued from a count: no blocked transfer, because `BLKNUM`, `BLKEND` and `BLKSIZ
 the end that is sending and read by the end that is receiving - the one thing an opaque field cannot
 be. **That sentence is true and was not the reason**, which the chapter nine turns later found: a
 field whose format can be READ needs no opacity, and stream 21's own family defines a block seven
-items over. It now holds streams 8's and 13's blocked halves and nothing else. Stream 20's lock
+items over. It held streams 8's and 13's blocked halves for nine chapters more, and holds no block
+row now: the item was the reference's and not a stream's, stream 8's end was its grant's `LENGTH`,
+and stream 13's payload was what its own S13F3 already carries. Stream 20's lock
 passes that test exactly as stream 15's does, and was refused for what its stream claims instead,
 plus an `OWNERID` the host would mint - both reasons since replaced, and the lock rows served once
 `RCPLOCK` read as a flag and `OWNERID` as a label nothing but a host reads back.

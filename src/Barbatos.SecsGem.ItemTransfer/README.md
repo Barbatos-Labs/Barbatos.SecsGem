@@ -106,8 +106,10 @@ and 21 name, so the `U4` this package reads it as is the reading wherever it is 
 **request**, S8F9, writing `BLKNUM` and `BLKEND` exactly as S21F11 does here, and the **send**,
 S8F7, which carries no `BLKEND` and needs none - its receiver was told a `LENGTH` at S8F1, where
 this stream's S21F9 negotiates a block size and never a total, which is why S21F11 has to say when
-it is done. What keeps S13F9 out is its own: `DSDATA` has no format, so its blocks have no
-assembly.
+it is done. And `Barbatos.SecsGem.DataSets` serves S13F9, whose `DSDATA` has no format: a block
+there is an item of the whole's format carrying a run of its values, read off stream 13's own whole
+send, and its end is S13F1's `LENGTH` counted in **values** - the reading this package gives that
+item, below.
 
 Twenty-six of the thirty fields the eight implemented pairs carry are either defined or read off
 that family, so the half left out contributes no firm ground this package is missing.

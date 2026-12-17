@@ -12,10 +12,10 @@ namespace Barbatos.SecsGem.DataSets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Six methods, and between them they are the whole of what an equipment does in stream 13: one
-/// decides whether a data set may be opened at all, one takes what the host sent, one hands back
-/// what the host asked for, one lists what there is, one closes, and one answers how big a data
-/// set is and whether it is there.
+/// Seven methods, and between them they are the whole of what an equipment does in stream 13: one
+/// decides whether a data set may be opened at all, one takes what the host sent whole and one
+/// what it sent in blocks, one hands back what the host asked for, one lists what there is, one
+/// closes, and one answers how big a data set is and whether it is there.
 /// </para>
 /// <para>
 /// <strong>This is the arrival point, not a notification.</strong> There is no event for "a data
@@ -73,6 +73,34 @@ public interface IDataSetStore
     /// </remarks>
     ValueTask<DataSetAcknowledgement> SaveAsync(DataSetContent content, CancellationToken cancellationToken);
 
+    /// <summary>Takes one block of a data set the host is sending in pieces - S13F9.</summary>
+    /// <param name="block">The block: which data set, the run's correlation number, which block, and the values.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was accepted - and, for the block that completes the run, the data set.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Defaulted, and the default refuses</strong> with
+    /// <see cref="DataSetAcknowledgement.NotAvailable"/>, so a store written before S13F9 was served
+    /// still compiles and answers it truthfully: the data set cannot be taken this way, and S13F3
+    /// still takes it whole. Not <see cref="DataSetAcknowledgement.InvalidData"/>, which would tell
+    /// a host its values were wrong when they were never looked at.
+    /// </para>
+    /// <para>
+    /// The two shipped stores take blocks by one set of rules - see <see cref="DataSetBlock"/> for
+    /// the reading and <see cref="DataSetInMemoryStore"/> for the rules. A store of an
+    /// application's own may keep different ones; what it must not do is answer
+    /// <see cref="DataSetAcknowledgement.Accepted"/> to a block it has not kept, because S13F10 is
+    /// the only thing a host learns about it.
+    /// </para>
+    /// </remarks>
+    ValueTask<DataSetAcknowledgement> SaveBlockAsync(DataSetBlock block, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(DataSetAcknowledgement.NotAvailable);
+    }
+
     /// <summary>Hands back a data set the host asked for - S13F7.</summary>
     /// <param name="request">Which data set, and the correlation number to be echoed.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -127,6 +155,24 @@ public interface IDataSetStore
 /// decision sits here and not in <see cref="DataSetEquipment"/>.
 /// </para>
 /// <para>
+/// <strong>It takes a data set in blocks</strong>, S13F9, by rules both shipped stores share. A
+/// run begins with the first block after an open for send and takes its number as the base, its
+/// format as the format and its <c>DATAID</c> as the run's; every later block must carry the next
+/// number, the same format and the same <c>DATAID</c>, and may not carry the value count past the
+/// open's <c>LENGTH</c>. The block that brings the count to the <c>LENGTH</c> stores the data set,
+/// so a run is visible exactly when S13F3's whole send would be. Until then nothing a host can ask
+/// sees it: the directory, the status and a read all report what was there before.
+/// </para>
+/// <para>
+/// <strong>A refused block changes nothing</strong>, which is the one meaning a host can always act
+/// on - <see cref="DataSetAcknowledgement.InvalidDataSet"/> for a data set not open for send,
+/// <see cref="DataSetAcknowledgement.InvalidData"/> for a block that is not the run's next. And a
+/// run in progress is the transfer the open was for, so an S13F3 or a close in the middle of one is
+/// refused with <see cref="DataSetAcknowledgement.InvalidData"/> too, changing nothing: what
+/// arrived so far is not the data set the host declared. Stream 13 has no abort; a new open is how
+/// a host abandons a run, because an open begins a new transfer.
+/// </para>
+/// <para>
 /// <strong>The length it reports is the length it was given.</strong> On a data set the host sent,
 /// that is the <c>LENGTH</c> the open declared; on one handed to <see cref="Add"/>, it is whatever
 /// the caller passed, and zero if they passed nothing. It is never computed from the payload,
@@ -138,6 +184,8 @@ public sealed class DataSetInMemoryStore : IDataSetStore
 {
     private readonly ConcurrentDictionary<uint, Held> _dataSets = new();
     private readonly ConcurrentDictionary<uint, DataSetOpenMode> _open = new();
+    private readonly Dictionary<uint, DataSetSendRun> _runs = [];
+    private readonly object _sync = new();
 
     /// <summary>Gets or sets how many data sets may be held. Default 64.</summary>
     /// <remarks>An open for send beyond this is refused with <see cref="DataSetGrant.NoSpace"/>, which is what the code is for.</remarks>
@@ -174,33 +222,71 @@ public sealed class DataSetInMemoryStore : IDataSetStore
     /// <returns>Whether it is.</returns>
     public bool IsOpen(uint dataSetId, out DataSetOpenMode mode) => _open.TryGetValue(dataSetId, out mode);
 
+    /// <summary>Gets how many values of a blocked send have arrived for a data set.</summary>
+    /// <param name="dataSetId">Which data set.</param>
+    /// <returns>The values taken so far, or <see langword="null"/> when no run is in progress for it.</returns>
+    /// <remarks>
+    /// Nothing a host can ask reports this - a run is a transaction in flight - so it is here for a
+    /// simulator, a test, or an operator wondering why a close was refused.
+    /// </remarks>
+    public long? ReceivedCount(uint dataSetId)
+    {
+        lock (_sync)
+        {
+            return _runs.TryGetValue(dataSetId, out var run) ? run.Received : null;
+        }
+    }
+
     /// <inheritdoc />
+    /// <remarks>
+    /// A granted open of either kind ends any blocked send in progress for that data set, because
+    /// an open begins a new transfer - and stream 13 has no abort, so this is how a host abandons a
+    /// run. A refused open changes nothing.
+    /// </remarks>
     public ValueTask<DataSetOpening> OpenAsync(DataSetOpenRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
+        lock (_sync)
+        {
+            var opening = Open(request);
+
+            if (opening.IsGranted)
+            {
+                _runs.Remove(request.DataSetId);
+            }
+
+            return ValueTask.FromResult(opening);
+        }
+    }
+
+    private DataSetOpening Open(DataSetOpenRequest request)
+    {
         if (request.Mode == DataSetOpenMode.Request)
         {
             // GRANT6 has no "no such data set", so "not interested" is the only reading left. A
-            // host that wants the difference asks S13F15, whose reply has an ACKC13 in it.
-            if (!_dataSets.TryGetValue(request.DataSetId, out var held))
+            // host that wants the difference asks S13F15, whose reply has an ACKC13 in it. A
+            // declared length with no contents behind it is not a data set either - S13F16 says so
+            // and so does the file store, which this open granted until the blocked send's chapter
+            // compared the two and found the in-memory one granting a read of nothing.
+            if (!_dataSets.TryGetValue(request.DataSetId, out var held) || held.Data is null)
             {
-                return ValueTask.FromResult(new DataSetOpening { Grant = DataSetGrant.NoSpace });
+                return new DataSetOpening { Grant = DataSetGrant.NoSpace };
             }
 
             _open[request.DataSetId] = DataSetOpenMode.Request;
 
-            return ValueTask.FromResult(new DataSetOpening
+            return new DataSetOpening
             {
                 Grant = DataSetGrant.Ok,
                 Length = held.Length,
-            });
+            };
         }
 
         if (!_dataSets.ContainsKey(request.DataSetId) && _dataSets.Count >= Capacity)
         {
-            return ValueTask.FromResult(new DataSetOpening { Grant = DataSetGrant.NoSpace });
+            return new DataSetOpening { Grant = DataSetGrant.NoSpace };
         }
 
         _open[request.DataSetId] = DataSetOpenMode.Send;
@@ -212,26 +298,86 @@ public sealed class DataSetInMemoryStore : IDataSetStore
             _ => new Held(null, request.Length),
             (_, existing) => existing with { Length = request.Length });
 
-        return ValueTask.FromResult(new DataSetOpening { Grant = DataSetGrant.Ok });
+        return new DataSetOpening { Grant = DataSetGrant.Ok };
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Refused with <see cref="DataSetAcknowledgement.InvalidData"/> while a blocked send is in
+    /// progress for the data set, changing nothing: the run is the transfer the open was for.
+    /// </remarks>
     public ValueTask<DataSetAcknowledgement> SaveAsync(DataSetContent content, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!_open.TryGetValue(content.DataSetId, out var mode) || mode != DataSetOpenMode.Send)
+        lock (_sync)
         {
-            return ValueTask.FromResult(DataSetAcknowledgement.InvalidDataSet);
+            if (!_open.TryGetValue(content.DataSetId, out var mode) || mode != DataSetOpenMode.Send)
+            {
+                return ValueTask.FromResult(DataSetAcknowledgement.InvalidDataSet);
+            }
+
+            if (_runs.ContainsKey(content.DataSetId))
+            {
+                return ValueTask.FromResult(DataSetAcknowledgement.InvalidData);
+            }
+
+            _dataSets.AddOrUpdate(
+                content.DataSetId,
+                _ => new Held(content.Data, 0),
+                (_, existing) => existing with { Data = content.Data });
+
+            return ValueTask.FromResult(DataSetAcknowledgement.Accepted);
         }
+    }
 
-        _dataSets.AddOrUpdate(
-            content.DataSetId,
-            _ => new Held(content.Data, 0),
-            (_, existing) => existing with { Data = content.Data });
+    /// <inheritdoc />
+    /// <remarks>
+    /// The rules are the class remarks' and <see cref="DataSetBlock"/>'s. The finished data set is
+    /// one array, joined from the blocks, because that is how this store holds every data set; it
+    /// reports the format and the value count it was joined from, which a data set sent whole
+    /// reports too.
+    /// </remarks>
+    public ValueTask<DataSetAcknowledgement> SaveBlockAsync(DataSetBlock block, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(DataSetAcknowledgement.Accepted);
+        lock (_sync)
+        {
+            if (!_open.TryGetValue(block.DataSetId, out var mode) || mode != DataSetOpenMode.Send
+                || !_dataSets.TryGetValue(block.DataSetId, out var held))
+            {
+                return ValueTask.FromResult(DataSetAcknowledgement.InvalidDataSet);
+            }
+
+            _runs.TryGetValue(block.DataSetId, out var run);
+
+            if (!DataSetSendRun.TryRead(block.Data, out var piece)
+                || !DataSetSendRun.TryAdmit(run, held.Length, block.DataId, block.Number, piece, out var admitted))
+            {
+                return ValueTask.FromResult(DataSetAcknowledgement.InvalidData);
+            }
+
+            if (!admitted.Completes(piece, held.Length))
+            {
+                admitted.Take(piece);
+                _runs[block.DataSetId] = admitted;
+
+                return ValueTask.FromResult(DataSetAcknowledgement.Accepted);
+            }
+
+            var data = DataSetPayload.FromEncoded(
+                DataSetSendRun.Join(admitted.With(piece)),
+                admitted.Format,
+                admitted.CountWith(piece));
+
+            _dataSets[block.DataSetId] = held with { Data = data };
+            _runs.Remove(block.DataSetId);
+
+            return ValueTask.FromResult(DataSetAcknowledgement.Accepted);
+        }
     }
 
     /// <inheritdoc />
@@ -268,14 +414,32 @@ public sealed class DataSetInMemoryStore : IDataSetStore
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Refused with <see cref="DataSetAcknowledgement.InvalidData"/> while a blocked send is in
+    /// progress, changing nothing: what has arrived is fewer values than the open declared, and a
+    /// close that kept it would store a data set the host never described, where one that dropped
+    /// it would answer a refusal by losing what was sent. Send the rest, or open again.
+    /// </remarks>
     public ValueTask<DataSetAcknowledgement> CloseAsync(uint dataSetId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(
-            _open.TryRemove(dataSetId, out _)
-                ? DataSetAcknowledgement.Accepted
-                : DataSetAcknowledgement.InvalidDataSet);
+        lock (_sync)
+        {
+            if (!_open.ContainsKey(dataSetId))
+            {
+                return ValueTask.FromResult(DataSetAcknowledgement.InvalidDataSet);
+            }
+
+            if (_runs.ContainsKey(dataSetId))
+            {
+                return ValueTask.FromResult(DataSetAcknowledgement.InvalidData);
+            }
+
+            _open.TryRemove(dataSetId, out _);
+
+            return ValueTask.FromResult(DataSetAcknowledgement.Accepted);
+        }
     }
 
     /// <inheritdoc />

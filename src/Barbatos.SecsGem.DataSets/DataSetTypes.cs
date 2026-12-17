@@ -111,11 +111,14 @@ public enum DataSetOpenMode : byte
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>This type exists because <c>DSDATA</c> is the one item stream 13 needs that the
-/// catalogue never defines.</strong> Every other name in the fourteen rows this package implements
-/// has a dictionary entry: <c>DSID</c>, <c>DATAID</c> and <c>LENGTH</c> are each a <c>U4</c>, and
-/// both code tables arrive with their values. <c>DSDATA</c> arrives with nothing, so this library
-/// does not get to say what format a data set is in - and does not.
+/// <strong>This type exists because <c>DSDATA</c> is the one payload stream 13 needs that the
+/// catalogue never defines.</strong> Every other name in the sixteen rows this package implements
+/// has a dictionary entry or a reading this repository already gives it: <c>DSID</c>,
+/// <c>DATAID</c> and <c>LENGTH</c> are each a <c>U4</c>, both code tables arrive with their values,
+/// and S13F9's <c>BLKNUM</c> is the <c>U4</c> stream 21's own <c>ITEM</c> family reads it as.
+/// <c>DSDATA</c> arrives with nothing, so this library does not get to say what format a data set
+/// is in - and does not. A block of one is the same item carrying a run of the values, in whatever
+/// format the first block brought; see <see cref="DataSetBlock"/>.
 /// </para>
 /// <para>
 /// So what is kept is the item <em>as encoded</em>: format header, length header and payload,
@@ -332,6 +335,72 @@ public sealed class DataSetContent
         => $"data set {DataSetId} #{DataId}: {Data}";
 }
 
+/// <summary>One block of a data set arriving in pieces - S13F9.</summary>
+/// <remarks>
+/// <para>
+/// <strong>A block is an item of the whole's format carrying a run of its values.</strong>
+/// <c>DSDATA</c> is the same item at S13F9 as at S13F3, so a block is an encoded item too, and of
+/// the three ways the blocks of one could join up this is the only one under which a data set sent
+/// in a single block is the data set S13F3 sends. Bytes of one encoding cut in two would make
+/// <c>DSDATA</c> a <c>B</c> here and the item itself there; blocks as the elements of a list would
+/// turn a data set sent in one block into a list of one. The two blocked sends this repository
+/// already serves, S8F7 and S21F11, are this reading at the one format their streams fix - a run of
+/// a <c>B</c>'s bytes - and this is it at every format: elements of a list join into a list, values
+/// of an array into an array.
+/// </para>
+/// <para>
+/// <strong>The end is the open's <c>LENGTH</c>, counted in values.</strong> S13F9 carries no
+/// <c>BLKEND</c>, and of the reference's four block messages the flag is named by exactly the two
+/// whose receiver was never told a length; S13F1 told this one. A value count is what
+/// <c>Barbatos.SecsGem.ItemTransfer</c> reads <c>LENGTH</c> as, and it is what stream 8 and stream
+/// 15 read it as too, a byte of a <c>B</c> being one of its values - one item, one reading. The
+/// block that brings the values taken to the declared count is the last, and the data set is
+/// stored with it, as S13F3 stores one.
+/// </para>
+/// </remarks>
+public sealed class DataSetBlock
+{
+    /// <summary>The number <see cref="DataSetHost.SendInBlocksAsync"/> gives a data set's first block.</summary>
+    /// <remarks>
+    /// One, the base <c>Barbatos.SecsGem.ControlPrograms</c> counts stream 8's blocks from. The
+    /// shipped stores take whatever number a run's first block carries as its base, because the
+    /// receiver appends and finds nothing by number; a host of an application's own may count from
+    /// anywhere.
+    /// </remarks>
+    public const uint FirstNumber = 1;
+
+    /// <summary>The most bytes of values <see cref="DataSetHost.SendInBlocksAsync"/> puts in one block: 64 KiB.</summary>
+    /// <remarks>
+    /// The largest power of two that keeps a block off the large object heap, which begins at
+    /// 85,000 bytes - the cap stream 8's blocks have, for the same reason: each block is copied
+    /// into a message, and a data set is sent in blocks because it is too large to want in one.
+    /// </remarks>
+    public const int MaximumSize = 64 * 1024;
+
+    /// <summary>Gets which data set - <c>DSID</c>.</summary>
+    public required uint DataSetId { get; init; }
+
+    /// <summary>Gets the run's correlation number - <c>DATAID</c>.</summary>
+    /// <remarks>
+    /// The same in every block of one run, which is what a correlation number is for here: the
+    /// first block's binds the run, and a block carrying another belongs to another transfer. See
+    /// <see cref="DataSetRequest.DataId"/> for why the item is read that way at all.
+    /// </remarks>
+    public required uint DataId { get; init; }
+
+    /// <summary>Gets which block it is - <c>BLKNUM</c>.</summary>
+    /// <remarks>A <c>U4</c> on the wire, as S21F11's and S8F7's are.</remarks>
+    public required uint Number { get; init; }
+
+    /// <summary>Gets the block - <c>DSDATA</c>, as the encoded item that carried it.</summary>
+    public required DataSetPayload Data { get; init; }
+
+    /// <summary>Gets a short description, for logs.</summary>
+    /// <returns>The identifiers, the number and the block.</returns>
+    public override string ToString()
+        => $"data set {DataSetId} #{DataId}, block {Number}: {Data}";
+}
+
 /// <summary>What S13F7 asked for.</summary>
 public sealed class DataSetRequest
 {
@@ -348,7 +417,7 @@ public sealed class DataSetRequest
     /// </para>
     /// <para>
     /// The rows settle it. Stream 13 has a <em>separate</em> item for which piece - <c>BLKNUM</c>,
-    /// in the blocked send this package leaves out - so <c>DATAID</c> is not that. And every one of
+    /// in the blocked send - so <c>DATAID</c> is not that. And every one of
     /// the thirty-two messages in the catalogue that names <c>DATAID</c> is a report, a request or
     /// a multi-block inquire, which is where a correlation number belongs; three packages in this
     /// repository already serve it that way, all three as a <c>U4</c>, agreeing with the

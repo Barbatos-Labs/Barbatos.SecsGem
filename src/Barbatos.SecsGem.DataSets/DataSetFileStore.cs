@@ -50,6 +50,14 @@ namespace Barbatos.SecsGem.DataSets;
 /// a save needs, what the directory lists, what the status reports - is the same in both.
 /// </para>
 /// <para>
+/// <strong>A blocked send is a transaction in flight too</strong>, so nothing is written for it
+/// until the block that completes it - S13F9's rules are <see cref="DataSetInMemoryStore"/>'s, and
+/// a restart mid-run ends the run the way an interruption ends: the host was never told the data
+/// set arrived, and sends it again. The finished data set is written as one record, the header and
+/// the blocks streamed into it one after another and committed with one rename, so a data set sent
+/// in blocks to keep each message small is never joined into one array here.
+/// </para>
+/// <para>
 /// No <c>Capture</c>/<c>Restore</c> pair, for the reason the in-memory store gives: a data set is
 /// not state a machine claims about itself, so it survives a restart through an implementation.
 /// </para>
@@ -69,6 +77,7 @@ public sealed class DataSetFileStore : IDataSetStore
     private readonly ConcurrentDictionary<uint, Held> _dataSets = new();
     private readonly ConcurrentDictionary<uint, DataSetOpenMode> _open = new();
     private readonly ConcurrentDictionary<uint, uint> _declared = new();
+    private readonly ConcurrentDictionary<uint, DataSetSendRun> _runs = new();
     private readonly DurableRecordDirectory _records;
     private readonly ILogger _logger;
 
@@ -161,6 +170,28 @@ public sealed class DataSetFileStore : IDataSetStore
     /// <returns>Whether it is.</returns>
     public bool IsOpen(uint dataSetId, out DataSetOpenMode mode) => _open.TryGetValue(dataSetId, out mode);
 
+    /// <summary>Gets how many values of a blocked send have arrived for a data set.</summary>
+    /// <param name="dataSetId">Which data set.</param>
+    /// <param name="cancellationToken">Cancels the wait for the store.</param>
+    /// <returns>The values taken so far, or <see langword="null"/> when no run is in progress for it.</returns>
+    /// <remarks>
+    /// Kept in memory and nowhere else - a run is a transaction in flight - so it is
+    /// <see langword="null"/> for every data set on every open of the store.
+    /// </remarks>
+    public async ValueTask<long?> ReceivedCountAsync(uint dataSetId, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return _runs.TryGetValue(dataSetId, out var run) ? run.Received : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Gets whether a data set is held, contents and all.</summary>
     /// <param name="dataSetId">Which data set.</param>
     /// <returns>Whether it is.</returns>
@@ -197,7 +228,7 @@ public sealed class DataSetFileStore : IDataSetStore
 
         try
         {
-            await WriteAsync(dataSetId, length, data, cancellationToken).ConfigureAwait(false);
+            await WriteAsync(dataSetId, length, [data.Encoded], cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -206,6 +237,10 @@ public sealed class DataSetFileStore : IDataSetStore
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A granted open of either kind ends any blocked send in progress for that data set, as it does
+    /// in the in-memory store: an open begins a new transfer, and stream 13 has no abort.
+    /// </remarks>
     public async ValueTask<DataSetOpening> OpenAsync(DataSetOpenRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -214,47 +249,59 @@ public sealed class DataSetFileStore : IDataSetStore
 
         try
         {
-            if (request.Mode == DataSetOpenMode.Request)
+            var opening = Open(request);
+
+            if (opening.IsGranted)
             {
-                // GRANT6 has no "no such data set", so "not interested" is the only reading left. A
-                // host that wants the difference asks S13F15, whose reply has an ACKC13 in it.
-                if (!_dataSets.TryGetValue(request.DataSetId, out var held))
-                {
-                    return new DataSetOpening { Grant = DataSetGrant.NoSpace };
-                }
-
-                _open[request.DataSetId] = DataSetOpenMode.Request;
-
-                return new DataSetOpening
-                {
-                    Grant = DataSetGrant.Ok,
-                    Length = held.Length,
-                };
+                _runs.TryRemove(request.DataSetId, out _);
             }
 
-            // A declaration with no data yet counts against capacity, which is what the in-memory
-            // store's null-contents entry does by sitting in the same dictionary.
-            var taken = _dataSets.Count + _declared.Keys.Count(id => !_dataSets.ContainsKey(id));
-
-            if (!_dataSets.ContainsKey(request.DataSetId) && !_declared.ContainsKey(request.DataSetId)
-                && taken >= Capacity)
-            {
-                return new DataSetOpening { Grant = DataSetGrant.NoSpace };
-            }
-
-            _open[request.DataSetId] = DataSetOpenMode.Send;
-
-            // Remembered rather than written: S13F1 is the only place the host says how long it is,
-            // and until the data arrives this is a number about a data set that does not exist yet.
-            // Writing it now would put a length on the disk beside a payload it does not describe.
-            _declared[request.DataSetId] = request.Length;
-
-            return new DataSetOpening { Grant = DataSetGrant.Ok };
+            return opening;
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private DataSetOpening Open(DataSetOpenRequest request)
+    {
+        if (request.Mode == DataSetOpenMode.Request)
+        {
+            // GRANT6 has no "no such data set", so "not interested" is the only reading left. A
+            // host that wants the difference asks S13F15, whose reply has an ACKC13 in it.
+            if (!_dataSets.TryGetValue(request.DataSetId, out var held))
+            {
+                return new DataSetOpening { Grant = DataSetGrant.NoSpace };
+            }
+
+            _open[request.DataSetId] = DataSetOpenMode.Request;
+
+            return new DataSetOpening
+            {
+                Grant = DataSetGrant.Ok,
+                Length = held.Length,
+            };
+        }
+
+        // A declaration with no data yet counts against capacity, which is what the in-memory
+        // store's null-contents entry does by sitting in the same dictionary.
+        var taken = _dataSets.Count + _declared.Keys.Count(id => !_dataSets.ContainsKey(id));
+
+        if (!_dataSets.ContainsKey(request.DataSetId) && !_declared.ContainsKey(request.DataSetId)
+            && taken >= Capacity)
+        {
+            return new DataSetOpening { Grant = DataSetGrant.NoSpace };
+        }
+
+        _open[request.DataSetId] = DataSetOpenMode.Send;
+
+        // Remembered rather than written: S13F1 is the only place the host says how long it is,
+        // and until the data arrives this is a number about a data set that does not exist yet.
+        // Writing it now would put a length on the disk beside a payload it does not describe.
+        _declared[request.DataSetId] = request.Length;
+
+        return new DataSetOpening { Grant = DataSetGrant.Ok };
     }
 
     /// <inheritdoc />
@@ -276,13 +323,61 @@ public sealed class DataSetFileStore : IDataSetStore
                 return DataSetAcknowledgement.InvalidDataSet;
             }
 
-            // The declared length if the open gave one, otherwise whatever this data set was
-            // already reporting: a second send under one open must not silently lose the number.
-            var length = _declared.TryGetValue(content.DataSetId, out var declared)
-                ? declared
-                : _dataSets.TryGetValue(content.DataSetId, out var held) ? held.Length : 0u;
+            if (_runs.ContainsKey(content.DataSetId))
+            {
+                return DataSetAcknowledgement.InvalidData;
+            }
 
-            await WriteAsync(content.DataSetId, length, content.Data, cancellationToken).ConfigureAwait(false);
+            await WriteAsync(content.DataSetId, Declared(content.DataSetId), [content.Data.Encoded], cancellationToken)
+                .ConfigureAwait(false);
+
+            return DataSetAcknowledgement.Accepted;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The record goes down with the block that completes the run and before its acknowledgement,
+    /// as S13F3's does. A write that fails has taken nothing: the run still waits for that block.
+    /// </remarks>
+    public async ValueTask<DataSetAcknowledgement> SaveBlockAsync(DataSetBlock block, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (!_open.TryGetValue(block.DataSetId, out var mode) || mode != DataSetOpenMode.Send)
+            {
+                return DataSetAcknowledgement.InvalidDataSet;
+            }
+
+            var declared = Declared(block.DataSetId);
+
+            _runs.TryGetValue(block.DataSetId, out var run);
+
+            if (!DataSetSendRun.TryRead(block.Data, out var piece)
+                || !DataSetSendRun.TryAdmit(run, declared, block.DataId, block.Number, piece, out var admitted))
+            {
+                return DataSetAcknowledgement.InvalidData;
+            }
+
+            if (!admitted.Completes(piece, declared))
+            {
+                admitted.Take(piece);
+                _runs[block.DataSetId] = admitted;
+
+                return DataSetAcknowledgement.Accepted;
+            }
+
+            await WriteAsync(block.DataSetId, declared, admitted.With(piece), cancellationToken).ConfigureAwait(false);
+
+            _runs.TryRemove(block.DataSetId, out _);
 
             return DataSetAcknowledgement.Accepted;
         }
@@ -360,10 +455,19 @@ public sealed class DataSetFileStore : IDataSetStore
 
         try
         {
-            if (!_open.TryRemove(dataSetId, out _))
+            if (!_open.ContainsKey(dataSetId))
             {
                 return DataSetAcknowledgement.InvalidDataSet;
             }
+
+            // Refused while a blocked send is in progress, changing nothing - the in-memory
+            // store's rule, for its reason: fewer values than the open declared are not a data set.
+            if (_runs.ContainsKey(dataSetId))
+            {
+                return DataSetAcknowledgement.InvalidData;
+            }
+
+            _open.TryRemove(dataSetId, out _);
 
             if (!_dataSets.ContainsKey(dataSetId))
             {
@@ -405,15 +509,27 @@ public sealed class DataSetFileStore : IDataSetStore
 
     // ---------------------------------------------------------------- the files
 
+    /// <summary>The length a data set open for send was declared with.</summary>
+    /// <remarks>
+    /// The declared length if the open gave one, otherwise whatever this data set was already
+    /// reporting: a second send under one open must not silently lose the number.
+    /// </remarks>
+    private uint Declared(uint dataSetId)
+        => _declared.TryGetValue(dataSetId, out var declared)
+            ? declared
+            : _dataSets.TryGetValue(dataSetId, out var held) ? held.Length : 0u;
+
     /// <summary>Writes one data set's record and moves the index onto it.</summary>
     /// <remarks>
-    /// The identifier and the length as four bytes each, then the encoded item. An existing data
-    /// set keeps its sequence number, which is what makes a replacement one atomic rewrite.
+    /// The identifier and the length as four bytes each, then the encoded item - in one piece for
+    /// S13F3 and <see cref="AddAsync"/>, and as a header and the blocks for S13F9, which the record
+    /// directory writes one after another into the same file. An existing data set keeps its
+    /// sequence number, which is what makes a replacement one atomic rewrite.
     /// </remarks>
     private async ValueTask WriteAsync(
         uint dataSetId,
         uint length,
-        DataSetPayload data,
+        IReadOnlyList<ReadOnlyMemory<byte>> encoded,
         CancellationToken cancellationToken)
     {
         var sequence = _dataSets.TryGetValue(dataSetId, out var held) ? held.Sequence : _next;
@@ -421,7 +537,7 @@ public sealed class DataSetFileStore : IDataSetStore
         await _records.WriteRecordAsync(
             sequence,
             [DurableRecordDirectory.Bytes(dataSetId), DurableRecordDirectory.Bytes(length)],
-            data.Encoded,
+            encoded,
             cancellationToken).ConfigureAwait(false);
 
         _next = Math.Max(_next, sequence + 1);

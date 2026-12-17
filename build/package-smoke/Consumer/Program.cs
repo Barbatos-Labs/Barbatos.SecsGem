@@ -764,8 +764,8 @@ internal static class Program
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            DataSetEquipment.HandledMessages.Count == 7,
-            $"the equipment declares {DataSetEquipment.HandledMessages.Count} message(s), not seven");
+            DataSetEquipment.HandledMessages.Count == 8,
+            $"the equipment declares {DataSetEquipment.HandledMessages.Count} message(s), not eight");
 
         foreach (var (stream, function) in DataSetEquipment.HandledMessages)
         {
@@ -775,8 +775,8 @@ internal static class Program
         }
 
         Assert(
-            !equipmentRouter.TryGetHandler(13, 9, out _),
-            "the equipment declared S13F9, the blocked send this package deliberately leaves out");
+            DataSetEquipment.HandledMessages.Contains(((byte)13, (byte)9)) && equipmentRouter.TryGetHandler(13, 9, out _),
+            "the equipment does not declare S13F9, the blocked send");
 
         var hostServices = new ServiceCollection();
 
@@ -834,6 +834,48 @@ internal static class Program
         Assert(
             again!.ToByteArray().AsSpan().SequenceEqual(expected),
             "the data set did not survive the round trip through its encoded form");
+
+        // And the blocked send through the interface, whose SaveBlockAsync is a default method the
+        // shipped store overrides - so a packaging mistake that lost the override would answer
+        // NotAvailable. Two blocks of a U4 join into the one U4 they were cut from, at the value
+        // count the open declared.
+        var blockedOpen = await store.OpenAsync(
+            new DataSetOpenRequest { DataSetId = 42, Mode = DataSetOpenMode.Send, Length = 5 },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert(blockedOpen.IsGranted, $"the in-memory store refused an open for a blocked send with {blockedOpen.Grant}");
+
+        await SendDataSetBlocksAsync(store, 42).ConfigureAwait(false);
+
+        Assert(store is DataSetInMemoryStore, $"AddDataSetEquipment registered {store.GetType().Name}");
+
+        using var whole = SecsItem.U4(1, 2, 3, 4, 5);
+
+        Assert(
+            ((DataSetInMemoryStore)store).Get(42) is { } joined && joined.Encoded.Span.SequenceEqual(whole.ToByteArray()),
+            "two blocks of a U4 did not join into the U4 they were cut from");
+    }
+
+    /// <summary>Sends two blocks of a U4 - three values and then two - and asserts both are accepted.</summary>
+    /// <param name="store">The store to send them to, already open for send with a length of five.</param>
+    /// <param name="dataSetId">Which data set.</param>
+    /// <returns>A task that completes when both are in.</returns>
+    private static async Task SendDataSetBlocksAsync(IDataSetStore store, uint dataSetId)
+    {
+        using var first = SecsItem.U4(1, 2, 3);
+        using var second = SecsItem.U4(4, 5);
+
+        var one = await store.SaveBlockAsync(
+            new DataSetBlock { DataSetId = dataSetId, DataId = 2, Number = DataSetBlock.FirstNumber, Data = DataSetPayload.From(first) },
+            CancellationToken.None).ConfigureAwait(false);
+
+        var two = await store.SaveBlockAsync(
+            new DataSetBlock { DataSetId = dataSetId, DataId = 2, Number = DataSetBlock.FirstNumber + 1, Data = DataSetPayload.From(second) },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert(
+            one == DataSetAcknowledgement.Accepted && two == DataSetAcknowledgement.Accepted,
+            $"{store.GetType().Name} answered {one} and {two} to the two blocks of a data set it had opened");
     }
 
     /// <summary>
@@ -1763,6 +1805,34 @@ internal static class Program
                 using var decoded = payload?.Decode();
 
                 Assert(decoded is { Count: 2 }, "the data set came back from the disk as something else");
+
+                // And one sent in blocks, which the store writes only at the last block - so a
+                // store opened over the directory afterwards finds it whole, joined into one U4.
+                var blockedOpen = await store
+                    .OpenAsync(new DataSetOpenRequest { DataSetId = 43u, Mode = DataSetOpenMode.Send, Length = 5u }, CancellationToken.None)
+                    .ConfigureAwait(false);
+
+                Assert(blockedOpen.IsGranted, $"the file store refused an open for a blocked send with {blockedOpen.Grant}");
+
+                await SendDataSetBlocksAsync(store, 43u).ConfigureAwait(false);
+
+                var third = new DataSetFileStore(dataSets);
+
+                Assert(third.Count == 2, $"a third data set store found {third.Count} data set(s), not two");
+
+                var thirdOpen = await third
+                    .OpenAsync(new DataSetOpenRequest { DataSetId = 43u, Mode = DataSetOpenMode.Request }, CancellationToken.None)
+                    .ConfigureAwait(false);
+
+                var blocked = thirdOpen.IsGranted
+                    ? await third.LoadAsync(new DataSetRequest { DataSetId = 43u, DataId = 1u }, CancellationToken.None).ConfigureAwait(false)
+                    : null;
+
+                using var whole = SecsItem.U4(1, 2, 3, 4, 5);
+
+                Assert(
+                    thirdOpen.Length == 5u && blocked is not null && blocked.Encoded.Span.SequenceEqual(whole.ToByteArray()),
+                    "a data set sent in blocks came back from the disk as something other than the U4 it was cut from");
             }
 
             // ---------------------------------------------------------------- stream 21

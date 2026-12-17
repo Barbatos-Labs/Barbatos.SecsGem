@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 95. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 96. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,28 +10,28 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3544 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3581 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
 | Samples | both modes run and print `OK` |
 | Working tree | clean at each chapter's commit |
 
-**The reference's 274 primaries: 238 declared, 36 refused.** Every refused row appears exactly once
+**The reference's 274 primaries: 239 declared, 35 refused.** Every refused row appears exactly once
 in `SecsCatalogRefusalPartitionTests`, under the one measure that decides it:
 
 | measure | rows |
 | --- | --- |
 | the field the row turns on | 6 |
-| producer and reader | 6 |
+| producer and reader | 5 |
 | a name with no second instance | 2 |
 | a firmer row does the job | 16 |
 | the addition is unobservable | 1 |
 | the standard is contradicted | 4 |
 | the addressing is missing | 1 |
 
-Nine streams hold those 36; the other eleven are served whole - stream 2 joined them in chapter 87
-and stream 8 in chapter 95. One
+Eight streams hold those 35; the other twelve are served whole - stream 2 joined them in chapter 87,
+stream 8 in chapter 95 and stream 13 in chapter 96. One
 stream is refused whole, 17 - stream 20 stopped being the third when its versioned download was
 served, and stream 19 stopped being the second in chapter 92, when its timed directory was. Seven of
 stream 20's seventeen are served, one of stream 19's ten, and twenty-three of stream 15's
@@ -268,7 +268,43 @@ The decisions the row forced, each with a test:
   statements in four documents: the boot program is still write-only over the wire, but `AddAsync`
   is no longer the only door for a named program, only for one with a revision.
 
-### 11. What the next chapter would be
+### 11. Stream 13's blocked send, by question 2 - done in chapter 96
+
+The lead held, and its own counter-argument was what decided it. Reading a block as a `B` slice of
+the encoded bytes - stream 21's assembly - would make `DSDATA` an item at S13F3 and a `B` at S13F9,
+one name meaning two things in one stream, and stream 21 had `ITEMPART` to carry the slice where
+stream 13 has nothing. So a block's `DSDATA` is an **item**, read off S13F3. And a block is a piece
+of a whole, so **one block must be the whole** - which retires the reading where blocks are the
+elements of a list, since a data set sent in one block would come back a list of one. What is left
+is a run of the whole's values in the whole's format, and S8F7 and S21F11 are exactly that at the
+one format their streams fix, a `B`. Its end is S13F1's `LENGTH` counted in values, which is how
+`Barbatos.SecsGem.ItemTransfer` reads the item. **Stream 13 is served whole**, and the
+producer-and-reader measure holds no block row.
+
+The decisions the row forced, each with a test:
+
+- **The first block sets the run** - its number as the base, its format, its `DATAID` - and each
+  later one must carry the next number, the same format and the same `DATAID`, without taking the
+  value count past `LENGTH`. The block that reaches `LENGTH` stores the data set.
+- **A refused block changes nothing**: `InvalidDataSet` when the data set is not open for send,
+  `InvalidData` otherwise. S13F3 or a close mid-run is refused `InvalidData`, because fewer values
+  than were declared are not the data set; a granted open of either kind abandons the run, stream
+  13 having no abort.
+- **The stores join at the level of the encoding** - lengths summed into one new header, bodies end
+  to end - and never decode a block. The file store writes one record from the pieces at the last
+  block, through the pieces overload chapter 95 added, and a test pins a join that needs a three-byte
+  length header.
+- **The host cuts a data set into blocks itself** (`SendInBlocksAsync`): a list between its
+  elements, an array in whole values, an empty data set as one empty block, and a payload that is
+  not one well-formed item refused before the open, so the equipment is never told a length for a
+  data set that will not arrive.
+- **Writing the rules for both stores found a defect in the older one**: `DataSetInMemoryStore`
+  granted an open for read of a data set declared and never sent, where the file store, S13F16 and
+  the in-memory store's own remarks all said a length with nothing behind it is not a data set. The
+  CLAUDE.md rule from the matrix chapter - compare a second implementation with its sibling member
+  by member - found it again.
+
+### 12. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -281,19 +317,25 @@ other way, and the partition's comments say how for each: `RCPSTATE`'s rival `RC
 with no table - a format and no vocabulary, for a state the host must act on; nothing names a cell;
 the `*RSPSTAT` family is verdicts, not transfer states.
 
-**The lead for the next chapter is S13F9, the last block row, by question 2.** It is refused on its
-payload: `DSDATA` has no format, so nothing says whether three blocks are three items, one item's
-encoding cut in three, or a list. Its end is not in doubt - S13F13 closes the data set - and its
-number reads. The question is **which served row plays the same part**, which is how the retired
-shape measure was emptied: S21F11 is the blocked half of a stream whose whole send carries an
-undefined payload as the encoded item that arrived, exactly as `DSDATA` is carried here, and stream
-21 settled its assembly as byte slices because `ITEMPART` is a `B`. And `Barbatos.SecsGem.DataSets`
-already holds a payload as its encoded **bytes**. The argument against, to be weighed rather than
-assumed: under that reading `DSDATA` would be an item at S13F3 and a `B` slice at S13F9, which is one
-item meaning two things in one repository - the rule `GRANT` is asserted on across three packages -
-where stream 21 had a second item, `ITEMPART`, to carry the slice. If that holds, S13F9 stays and
-the reason is sharper; if a block's `DSDATA` can be read as an item whose bytes are the slice, it
-may not.
+**No block row is left anywhere, and the producer-and-reader measure is down to five**: the four
+checksum rows under three spellings (S15F11, S20F19, S19F9, S21F19) and S15F47's nameless column.
+The lead for the next chapter is **S19F9/F10, by a question the block rows did not need: what does
+the reader do with the value?** It is the only checksum row where the **machine** mints the checksum
+and the host reads it - S19F10 is `RCPID, CKSUM, RMACK`, where S15F11 and S20F19 have the host send
+one for the machine to recompute, and S21F19's receiver must recompute what the sender sent. If all
+a host ever does with a `CKSUM` is compare it with an earlier `CKSUM` the same machine minted - has
+this recipe changed since I last asked? - then the value is opaque to its reader the way a lock
+token is opaque to the machine, and any deterministic function of the stored body would do, stated
+in the docs. The argument against, to be weighed and not assumed: a host verifying a download
+compares with **its own** computation, which needs the algorithm the reference never gives, and the
+machine cannot tell which of the two a host means. The row's name is "Recipe Verify", which leans
+that way. Stream 19's `RCPNS` reads off `RCPSPEC`'s slot, so the addressing is not the question.
+
+And one finding to carry along whatever the answer: the dictionary defines **`VERIFYRSPSTAT`** - a
+`B[1]` with OK, Denied and Verification failed - and **`VERIFYSUCCESS`**, a `BOOLEAN`, and no row
+names either. `VFACK`, S15F12's and S20F20's whole reply, is undefined. That is question 3's shape
+exactly (`RIC` and `RAC` for S2F19), but it does not move those two rows on its own, because their
+primary carries a `CHECKSUM` the machine must recompute.
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -312,16 +354,16 @@ first thing a sceptical reader asks about:
   undefined code with no family: a flag is a `BOOLEAN` fifteen times out of fifteen, an untabled
   `*ACK` reads zero off forty-one siblings, a count is a U-type seventy-nine times over. Nothing
   covers a state. A blocked transfer therefore reports its progress to nobody.
-- **S13F9** - the blocked data set send, and the last block row in the reference still refused.
-  Its block number reads and its end is S13F13; what is left is `DSDATA`, a payload with no format,
-  so a block has nothing to be a slice of. It is the next chapter's lead above.
+- **S19F9** - the one checksum the machine mints. The next chapter's lead above, and the row the
+  other three checksum refusals should be re-read beside: if a minted checksum reads, the three
+  that must be recomputed still do not, and saying why in one place is worth the chapter either way.
 - **S15F45** - the revision compare. Every field reads since the validate went in - `CMPRESULT`
   stands where `VALACK` stands - and what it adds is a **second revision** of one recipe: no served
   row creates one, S15F4 lists one version per recipe, and S20F11 replaces the version it carries.
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 12. Smaller, genuinely open
+### 13. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
@@ -329,7 +371,11 @@ first thing a sceptical reader asks about:
   keeps history has the time half of that row already.
 - **`ItemTransfer`'s blocked half carries byte strings only**, because `ITEMPART` is defined as a
   `B`. A sender with a list to move sends it whole. That is the dictionary's constraint, not a
-  shortcut, and it is documented - but it is a real asymmetry with S21F7.
+  shortcut, and it is documented - but it is a real asymmetry with S21F7, and since chapter 96 with
+  stream 13 too, whose blocks carry any format because `DSDATA` has none to fix.
+- **A blocked data set send does not survive a restart part way through**, by design - a run is a
+  transaction in flight, as an open is. A host that loses the connection mid-run opens again and
+  sends from the first block; nothing on the wire reports how far a run got.
 - **One stream 19 route is declared**, S19F3, and tests assert it is the only one; stream 20 has seven,
   S20F3, S20F9, S20F11, S20F13, S20F15, S20F21 and S20F25, and a test asserts those are all. Three streams are about recipe management and
   two are called that; the package README's first section exists to stop a reader wiring up the

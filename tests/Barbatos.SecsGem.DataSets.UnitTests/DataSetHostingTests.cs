@@ -80,7 +80,7 @@ public class DataSetHostingTests
         return services.BuildServiceProvider();
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_equipment_graph_resolves_and_brings_the_in_memory_store_with_it()
     {
         await using var provider = BuildEquipment();
@@ -92,7 +92,7 @@ public class DataSetHostingTests
         Assert.IsType<DataSetInMemoryStore>(provider.GetRequiredService<IDataSetStore>());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_host_graph_resolves()
     {
         await using var provider = BuildHost();
@@ -103,7 +103,7 @@ public class DataSetHostingTests
         Assert.Same(provider.GetRequiredService<DataSetHost>(), host);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task Every_message_the_equipment_answers_is_in_the_routing_table()
     {
         await using var provider = BuildEquipment();
@@ -120,8 +120,8 @@ public class DataSetHostingTests
         }
     }
 
-    [Fact]
-    public async Task The_equipment_claims_no_secondary_and_not_the_blocked_send()
+    [Fact(Timeout = 15_000)]
+    public async Task The_equipment_claims_the_blocked_send_and_no_secondary()
     {
         await using var provider = BuildEquipment();
 
@@ -130,15 +130,16 @@ public class DataSetHostingTests
         // The replies are this end's to send, so claiming one would be answering itself.
         Assert.False(router.TryGetHandler(13, 2, out _));
         Assert.False(router.TryGetHandler(13, 4, out _));
-
-        // And the blocked send stays out. Not because its block items are undefined - stream 8's
-        // blocked send carries the same ones and is served - but because DSDATA has no format, so
-        // blocks of an encoded item have no assembly.
-        Assert.False(router.TryGetHandler(13, 9, out _));
         Assert.False(router.TryGetHandler(13, 10, out _));
+
+        // And the blocked send is in. It stayed out for nine chapters on its payload - DSDATA has
+        // no format, so blocks of an encoded item were said to have no assembly - and the stream's
+        // own S13F3 settled it: DSDATA is one item there, so a block is one item here, carrying a
+        // run of the whole's values. That is the only assembly under which one block is the whole.
+        Assert.True(router.TryGetHandler(13, 9, out _));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_host_registration_adds_no_route_at_all()
     {
         await using var provider = BuildHost();
@@ -146,7 +147,7 @@ public class DataSetHostingTests
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
         // The claim in DataSetHost.HandledMessages, asserted against the table rather than left in
-        // a comment: all seven primaries are the host's own, so nothing in stream 13 arrives here.
+        // a comment: all eight primaries are the host's own, so nothing in stream 13 arrives here.
         for (byte function = 1; function <= 16; function++)
         {
             Assert.False(
@@ -155,7 +156,7 @@ public class DataSetHostingTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_store_already_registered_wins_over_the_in_memory_one()
     {
         var services = new ServiceCollection();

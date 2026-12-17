@@ -2273,8 +2273,8 @@ internal static class Program
 
             Console.WriteLine($"   S13F13 -> ACKC13={await dataSets.CloseAsync(41, cancellationToken)}");
 
-            // And one going the other way, which is the same seven transactions in the other
-            // order. The length is declared in the open rather than sent with the data.
+            // And one going the other way, which is the same transactions in the other order. The
+            // length is declared in the open rather than sent with the data.
             using var recipeData = SecsItem.L(
                 SecsItem.A("recipe-7"),
                 SecsItem.B(0x01, 0x02, 0x03));
@@ -2292,6 +2292,43 @@ internal static class Program
 
                 await dataSets.CloseAsync(42, cancellationToken);
             }
+
+            // And one too large to want in a single message, sent in blocks. Each block is an item
+            // of the data set's own format carrying a run of its values - a thousand U2s at 600
+            // bytes a block is four blocks of 300, 300, 300 and 100 - and the open declares the
+            // value count, which is how the machine knows the last block: S13F9 has no end marker.
+            var readings = new ushort[1000];
+
+            for (var i = 0; i < readings.Length; i++)
+            {
+                readings[i] = (ushort)(i * 7);
+            }
+
+            DataSetGrant seriesGrant;
+            DataSetAcknowledgement? seriesLast;
+
+            using (var series = SecsItem.U2(readings))
+            {
+                (seriesGrant, seriesLast) = await dataSets.SendInBlocksAsync(
+                    43,
+                    DataSetPayload.From(series),
+                    blockSize: 600,
+                    cancellationToken: cancellationToken);
+            }
+
+            Console.WriteLine($"   S13F1 + S13F9 x4 -> GRANT6={seriesGrant}, last ACKC13={seriesLast}");
+            ok &= seriesGrant == DataSetGrant.Ok && seriesLast == DataSetAcknowledgement.Accepted;
+
+            await dataSets.CloseAsync(43, cancellationToken);
+
+            // The machine joined the four into one item, as if the thousand had come in one S13F3.
+            var seriesOpen = await dataSets.OpenAsync(43, DataSetOpenMode.Request, cancellationToken: cancellationToken);
+            var seriesBack = seriesOpen.IsGranted ? await dataSets.GetAsync(43, cancellationToken) : null;
+
+            Console.WriteLine($"   S13F7  -> {seriesBack}, LENGTH={seriesOpen.Length}");
+            ok &= seriesBack?.Format == SecsFormat.U2 && seriesBack.Count == 1000 && seriesOpen.Length == 1000;
+
+            await dataSets.CloseAsync(43, cancellationToken);
 
             // A data set the machine has never heard of, which is the honest answer this stream
             // can give and the reason to ask the status rather than the open.

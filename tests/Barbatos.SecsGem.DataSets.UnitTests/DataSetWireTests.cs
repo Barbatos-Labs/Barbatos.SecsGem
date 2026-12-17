@@ -17,7 +17,7 @@ namespace Barbatos.SecsGem.DataSets.UnitTests;
 /// </remarks>
 public sealed class DataSetWireTests
 {
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_grant_outside_the_table_reads_as_other()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 2, replyExpected: false)
@@ -35,7 +35,7 @@ public sealed class DataSetWireTests
         Assert.False(opening.IsGranted);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_acknowledgement_outside_the_table_reads_as_other()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 4, replyExpected: false)
@@ -54,7 +54,7 @@ public sealed class DataSetWireTests
             await pair.Host.SendAsync(41, data, DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_grant_with_a_length_beside_it_is_read_either_way()
     {
         await using var pair = DataSetPair.Start(answer: transaction => new SecsMessage(13, (byte)(transaction.F + 1), replyExpected: false)
@@ -74,7 +74,7 @@ public sealed class DataSetWireTests
         Assert.Equal(640u, opening.Length);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_sent_as_one_flat_item_is_read()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 12, replyExpected: false)
@@ -89,7 +89,7 @@ public sealed class DataSetWireTests
         Assert.Equal<uint>([3, 4, 5], await pair.Host.ListAsync(DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_whose_entries_are_each_wrapped_is_read()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 12, replyExpected: false)
@@ -104,7 +104,7 @@ public sealed class DataSetWireTests
         Assert.Equal<uint>([11, 12], await pair.Host.ListAsync(DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_directory_entry_that_is_not_a_number_is_skipped()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 12, replyExpected: false)
@@ -121,7 +121,7 @@ public sealed class DataSetWireTests
         Assert.Equal<uint>([11, 13], await pair.Host.ListAsync(DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_grant_reply_with_no_code_throws()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 2, replyExpected: false)
@@ -137,7 +137,7 @@ public sealed class DataSetWireTests
         Assert.Contains("GRANT6", thrown.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_status_reply_that_is_not_a_status_throws()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 16, replyExpected: false)
@@ -153,7 +153,7 @@ public sealed class DataSetWireTests
         Assert.Contains("S13F16", thrown.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_data_set_reply_that_echoes_another_identifier_is_still_read()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 8, replyExpected: false)
@@ -185,7 +185,7 @@ public sealed class DataSetWireTests
                 && message.Contains("asked for 41", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_status_reply_about_another_data_set_is_reported()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 16, replyExpected: false)
@@ -209,7 +209,7 @@ public sealed class DataSetWireTests
                 && message.Contains("about 41", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_declaring_no_length_still_names_the_data_set()
     {
         await using var pair = DataSetPair.Start();
@@ -232,7 +232,7 @@ public sealed class DataSetWireTests
         Assert.Equal(DataSetOpenMode.Send, mode);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_send_body_of_two_items_is_refused_rather_than_guessed()
     {
         await using var pair = DataSetPair.Start();
@@ -258,7 +258,7 @@ public sealed class DataSetWireTests
         Assert.Null(pair.Memory.Get(41));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_unreadable_open_is_refused_with_the_only_final_code_that_table_has()
     {
         await using var pair = DataSetPair.Start();
@@ -279,7 +279,7 @@ public sealed class DataSetWireTests
         Assert.Equal(0, pair.Memory.OpenCount);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_unreadable_status_request_is_answered_with_nothing()
     {
         await using var pair = DataSetPair.Start();
@@ -301,26 +301,24 @@ public sealed class DataSetWireTests
         Assert.Equal(0, reply.Item.Count);
     }
 
-    [Fact]
-    public async Task A_function_outside_the_seven_is_logged_and_left_alone()
+    [Fact(Timeout = 15_000)]
+    public async Task A_function_outside_the_eight_is_logged_and_left_alone()
     {
         // Only reachable if an application routes a function the package does not declare, since
-        // the router answers S9F5 for anything undeclared - so the harness routes one. The
-        // previous chapter had the same branch and no way to reach it; this is that way.
-        await using var pair = DataSetPair.Start(alsoRoute: [(13, 9)]);
+        // the router answers S9F5 for anything undeclared - so the harness routes one. It was S13F9
+        // until the blocked send was served; S13F17 is past the end of the stream, so nothing will
+        // ever serve it and the branch stays reachable this way.
+        await using var pair = DataSetPair.Start(alsoRoute: [(13, 17)]);
         await pair.OpenAsync();
 
-        // No reply bit: the handler has nothing to answer S13F9 with, and E5 gives this package no
+        // No reply bit: the handler has nothing to answer S13F17 with, and E5 gives this package no
         // reply to send, so asking for one would leave the sender on a T3 that a fake clock never
         // elapses.
-        using var primary = new SecsMessage(13, 9, replyExpected: false)
+        using var primary = new SecsMessage(13, 17, replyExpected: false)
         {
-            Name = "DataSetSendBlock",
             Item = SecsItem.L(
                 SecsItem.U4(41).Named("DSID"),
-                SecsItem.U4(1).Named("DATAID"),
-                SecsItem.U2(1).Named("BLKNUM"),
-                SecsItem.A("one block").Named("DSDATA")),
+                SecsItem.A("not a stream 13 row").Named("DSDATA")),
         };
 
         await pair.HostLink.PostAsync(primary, DataSetPair.Token);
@@ -339,11 +337,11 @@ public sealed class DataSetWireTests
         Assert.Null(pair.Memory.Get(41));
         Assert.Contains(
             pair.Log.From(LogLevel.Warning),
-            message => message.Contains("S13F9", StringComparison.Ordinal)
+            message => message.Contains("S13F17", StringComparison.Ordinal)
                 && message.Contains("nothing to answer it", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_message_from_another_stream_is_logged_and_left_alone()
     {
         // The stream guard, same shape and same reachability: routed by hand, because nothing in

@@ -10,7 +10,7 @@ namespace Barbatos.SecsGem.DataSets.UnitTests;
 /// </summary>
 public sealed class DataSetTests
 {
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_to_send_is_granted()
     {
         await using var pair = DataSetPair.Start();
@@ -26,7 +26,7 @@ public sealed class DataSetTests
         Assert.Equal(0u, opening.Length);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_to_send_beyond_capacity_has_no_room()
     {
         var store = new DataSetInMemoryStore { Capacity = 1 };
@@ -41,7 +41,7 @@ public sealed class DataSetTests
         Assert.Equal(DataSetGrant.NoSpace, opening.Grant);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_data_set_crosses_unchanged()
     {
         await using var pair = DataSetPair.Start();
@@ -69,7 +69,7 @@ public sealed class DataSetTests
         Assert.Equal(SecsFormat.List, held.Format);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_send_to_a_data_set_nothing_opened_is_refused()
     {
         await using var pair = DataSetPair.Start();
@@ -84,7 +84,7 @@ public sealed class DataSetTests
         Assert.Null(pair.Memory.Get(41));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_to_read_reports_the_length_the_open_declared()
     {
         await using var pair = DataSetPair.Start();
@@ -105,7 +105,7 @@ public sealed class DataSetTests
         Assert.Equal(4096u, opening.Length);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_to_read_of_a_data_set_that_is_not_there_has_no_room()
     {
         await using var pair = DataSetPair.Start();
@@ -119,7 +119,7 @@ public sealed class DataSetTests
         Assert.Equal(0u, opening.Length);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_get_returns_the_data_set()
     {
         var store = new DataSetInMemoryStore();
@@ -139,7 +139,7 @@ public sealed class DataSetTests
         Assert.Equal("the contents", item.GetString());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_get_of_a_data_set_that_is_not_there_returns_null()
     {
         await using var pair = DataSetPair.Start();
@@ -150,7 +150,7 @@ public sealed class DataSetTests
         Assert.Null(await pair.Host.GetAsync(999, DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_directory_lists_what_is_there_in_order()
     {
         // The identifiers are spread across the range on purpose, and it is the only reason this
@@ -176,7 +176,7 @@ public sealed class DataSetTests
             await pair.Host.ListAsync(DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_directory_of_an_equipment_with_nothing_is_empty()
     {
         await using var pair = DataSetPair.Start();
@@ -185,7 +185,7 @@ public sealed class DataSetTests
         Assert.Empty(await pair.Host.ListAsync(DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_for_send_is_not_in_the_directory_until_the_data_arrives()
     {
         await using var pair = DataSetPair.Start();
@@ -205,7 +205,7 @@ public sealed class DataSetTests
         Assert.True((await pair.Host.StatusAsync(41, DataSetPair.Token)).Exists);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_get_of_a_data_set_nothing_opened_hands_back_nothing()
     {
         var store = new DataSetInMemoryStore();
@@ -223,7 +223,7 @@ public sealed class DataSetTests
         Assert.NotNull(await pair.Host.GetAsync(41, DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_close_closes_and_a_second_close_is_refused()
     {
         await using var pair = DataSetPair.Start();
@@ -235,7 +235,7 @@ public sealed class DataSetTests
         Assert.Equal(DataSetAcknowledgement.InvalidDataSet, await pair.Host.CloseAsync(41, DataSetPair.Token));
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_close_does_not_delete()
     {
         await using var pair = DataSetPair.Start();
@@ -253,7 +253,7 @@ public sealed class DataSetTests
         Assert.True(status.Exists);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_status_says_a_data_set_is_there_and_how_long()
     {
         var store = new DataSetInMemoryStore();
@@ -270,7 +270,7 @@ public sealed class DataSetTests
         Assert.Equal(DataSetAcknowledgement.Accepted, status.Acknowledgement);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_status_of_a_data_set_that_is_not_there_says_so()
     {
         await using var pair = DataSetPair.Start();
@@ -284,7 +284,7 @@ public sealed class DataSetTests
         Assert.Equal(999u, status.DataSetId);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task A_data_set_fetched_from_one_link_can_be_sent_over_another()
     {
         var upstream = new DataSetInMemoryStore();
@@ -317,7 +317,7 @@ public sealed class DataSetTests
         Assert.Equal(expected, second.Memory.Get(41)!.Encoded.ToArray());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task The_host_asks_every_primary_the_equipment_declares()
     {
         await using var pair = DataSetPair.Start();
@@ -325,9 +325,12 @@ public sealed class DataSetTests
 
         await pair.Host.OpenAsync(41, DataSetOpenMode.Send, 8, DataSetPair.Token);
 
-        using var data = SecsItem.A("all seven");
+        using var data = SecsItem.A("all eight");
         await pair.Host.SendAsync(41, data, DataSetPair.Token);
         await pair.Host.CloseAsync(41, DataSetPair.Token);
+
+        using var blocked = SecsItem.U4(1, 2, 3);
+        await pair.Host.SendInBlocksAsync(42, DataSetPayload.From(blocked), 4, DataSetPair.Token);
         await pair.Host.OpenAsync(41, DataSetOpenMode.Request, cancellationToken: DataSetPair.Token);
         await pair.Host.GetAsync(41, DataSetPair.Token);
         await pair.Host.ListAsync(DataSetPair.Token);
@@ -340,19 +343,20 @@ public sealed class DataSetTests
             pair.Asked.Distinct().Order());
     }
 
-    [Fact]
-    public void The_equipment_declares_seven_and_the_host_declares_none()
+    [Fact(Timeout = 15_000)]
+    public void The_equipment_declares_eight_and_the_host_declares_none()
     {
         Assert.Equal<(byte, byte)>(
-            [(13, 1), (13, 3), (13, 5), (13, 7), (13, 11), (13, 13), (13, 15)],
+            [(13, 1), (13, 3), (13, 5), (13, 7), (13, 9), (13, 11), (13, 13), (13, 15)],
             DataSetEquipment.HandledMessages);
 
-        // All seven primaries are the host's, so nothing in stream 13 ever arrives at a host
-        // unasked. This is the only end in the repository with an empty list.
+        // All eight primaries are the host's, so nothing in stream 13 ever arrives at a host
+        // unasked. One of two ends in the repository with an empty list - stream 8's host is the
+        // other.
         Assert.Empty(DataSetHost.HandledMessages);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public async Task An_open_the_host_was_not_asked_for_is_refused_before_the_wire()
     {
         await using var pair = DataSetPair.Start();

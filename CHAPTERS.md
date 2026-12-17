@@ -3564,7 +3564,7 @@ over TCP.
 
 ## 95. Stream 8's blocked send, because a declared length is an end given in advance
 
-feat(controlprograms) - its hash is added by the next chapter
+`754ce1a` - feat(controlprograms)
 
 S8F7's reason was read back the way the eighteenth chapter read its sibling's, and it stopped one
 message short. "Nothing tells the receiver the last block has arrived" - no BLKEND, and an inquire
@@ -3670,3 +3670,104 @@ net10.0 - the last four because DurableRecordDirectory is compiled into each; th
 passes on net10.0, 3544 tests with one skipped as root; the solution builds with no warnings;
 the package smoke test passes on all three; both samples print OK in one process and over TCP, and
 a second TCP run over the same directory finds the program the first one sent.
+
+## 96. Stream 13's blocked send, because a block is a piece of the stream's own whole send
+
+feat(datasets) - its hash is added by the next chapter
+
+S13F9 was the last block row in the reference still refused, held under producer and reader for
+its PAYLOAD: DSDATA is defined nowhere, so two blocks of one could be the bytes of one encoding cut
+in two, two items that join into a list, or two items of the whole's format each carrying a run of
+its values - and stream 13's DS* family chooses nothing. The question that moved it is the one
+that emptied the retired shape measure: which served row plays the same part. The stream's own
+S13F3 does. DSDATA is one item there - this package has carried it as the encoded item that
+arrived since the stream went in - and one name does not mean two things in one stream, so a
+block's DSDATA is an item too, which retires the bytes reading, the one HANDOVER's lead had
+proposed and then argued against. And a block is a piece of a whole, so one block must BE the
+whole, which retires the list reading: a data set sent in a single block would come back as a list
+of one. What is left is a run of the whole's values in the whole's format, and both blocked sends
+already served are exactly that at the one format their streams fix - S8F7's CPBODY and S21F11's
+block, which ITEMPART makes a B, are runs of a B's bytes. The end needed nothing new: of the
+reference's four block messages BLKEND is named by the two whose receiver was never told a length,
+S13F1 tells this one, and LENGTH counts values wherever this repository reads it - ItemTransfer
+says so outright. So S13F9/F10 is served at both ends and in both stores, stream 13 is served
+whole, and the producer-and-reader measure holds no block row.
+
+The host's SendBlockAsync sends L[4] { U4 DSID, U4 DATAID, U4 BLKNUM, DSDATA } and reads ACKC13,
+taking the item as SendAsync does; DATAID is a parameter there and nowhere else, because only the
+caller knows which run a block belongs to. SendInBlocksAsync cuts a DataSetPayload before it opens
+- a list between its elements, an array in whole values, at most 64 KiB of values a block, an
+empty data set as one empty block - so a payload that is not one well-formed item is refused before
+the equipment is told a length; it then opens with the value count, sends every block under one
+DATAID numbered from DataSetBlock.FirstNumber, and stops at the first refusal. IDataSetStore gains
+SaveBlockAsync, defaulted to NotAvailable, which is true of a store that takes no blocks and is not
+InvalidData, which would blame values nobody looked at. The equipment declares all eight
+primaries, and a body that is not four items is refused InvalidData and logged.
+
+The rules both shipped stores keep, each with a test: the first block after an open for send sets
+the run's base number, format and DATAID; each later block must carry the next number, the same
+format and the same DATAID without taking the value count past LENGTH; the block that reaches
+LENGTH stores the data set. A refused block changes nothing - InvalidDataSet when the data set is
+not open for send, InvalidData otherwise - the rename's rule from chapter 91 and stream 8's from
+chapter 95. S13F3 or a close mid-run is refused InvalidData, because fewer values than were
+declared are not the data set; a granted open of either kind abandons the run, stream 13 having no
+abort, and a refused open changes nothing. Until the last block the directory, the status and a
+read report what was there before.
+
+The stores join blocks at the level of the encoding and never decode one: a run keeps each block's
+body, and the last writes one new header with the lengths summed - the minimal number of length
+bytes, which a join of 120,000 bytes needs three of. The file store writes the record from the
+pieces through the overload chapter 95 added to DurableRecordDirectory, so a run is never copied
+into one array on its way to the disk; a write the disk refuses leaves the run waiting for the same
+last block and the previous record standing. ReceivedCount and ReceivedCountAsync report a run's
+progress to an operator, since nothing on the wire does.
+
+Writing the rules for a second store found a defect in the first, by the rule the stream 7 matrix
+chapter wrote down. DataSetInMemoryStore granted an open for read of a data set that had been
+declared and never sent - a LENGTH with nothing behind it - where the file store refused it, S13F16
+reported no data set, and the in-memory store's own remarks said a declaration is not a data set.
+Both refuse it now with NoSpace, and a test drives both, including mid-run, where the refusal must
+leave the run to complete.
+
+SecsCatalogRefusalPartitionTests loses S13F9, so 239 of the reference's 274 primaries are declared
+and thirty-five refused, producer and reader holds five, and eight streams hold the refusals with
+twelve served whole. A new test pairs each of the three block rows with its stream's whole send -
+S8F7 and S8F3's CPBODY, S13F9 and S13F3's DSDATA, S21F11 and S21F7's ITEMDATA - and pins that
+DSDATA is undefined, that LENGTH is in S13F1 and that S13F9 names no BLKEND. The root README, the
+Catalog README and CLAUDE.md carry the figures; CLAUDE.md gains the twentieth chapter's paragraph,
+and the layering entry for DataSets says how the blocked send is read. The DataSets README replaces
+its leave-out with a section on the blocked send, and corrects a sentence that had a host finding a
+data set with S13F13, the close, where it means S13F11; the API reference, the ItemTransfer README
+and peer remarks, the Catalog API reference, two catalogue test comments and HANDOVER, whose lead is
+now S19F9 - the one checksum the machine mints - follow. The host sample sends a thousand U2s in
+four blocks and reads back one U2[1000]; the smoke consumer asserts eight routes with S13F9 among
+them, a blocked send into the in-memory store through the interface's default method, and one into
+the file store read back by a third store over the same directory.
+
+DataSetSendBlockTests adds thirty-six tests, every one with a timeout, and the project carries
+the attribute on every test now: the assembly of an array, a list, text and an empty data set, one
+block equal to the whole send; the rules one by one, a run refused at the largest item SECS-II can
+encode, and the script both stores answer identically; the file store writing nothing until the
+last block, a restart ending the run, a three-byte header and a refused write; and over the wire a
+round trip, a list's elements and an array's values never split, a refused open and a refused block
+stopping the host, a malformed payload and an out-of-range block size refused before the wire, a
+body of three items and one of five refused out loud, BLKNUM in U1, U2 and U8 with a U8 past any U4
+clamped, one DATAID per run, and ACKC13 read off its table. Four older tests said S13F9 was out and
+now say it is in, and the every-primary sweep sends one.
+
+Fifty-three negative controls, fifty-one caught and two kept. Five were missed on the first run and
+are caught now, each by a test written so the control had something to land on: the cap that stops
+a run joining into an item larger than three length bytes can describe, a header with no length
+bytes - which SECS-II forbids and the codec had been refusing with nothing to show it - a block
+size cut by bytes rather than whole values, a five-item body read as its first four, and a U8 block
+number wrapped rather than clamped. The two kept: the bound in the codec's skip, which only makes a
+truncated element fail where it is rather than at the end, every caller comparing the end with the
+length - an equivalent mutant; and the file store joining the blocks before it writes, the same
+bytes on the disk and a large object heap allocation no wire can see, which is chapter 95's limit
+again.
+
+DataSets, Catalog and ItemTransfer pass on net8.0, net9.0 and net10.0; the whole suite passes on
+net10.0, 3581 tests with one skipped as root; the solution builds with no warnings; the package
+smoke test passes on all three; both samples print OK in one process and over TCP, and a second TCP
+run against an equipment restarted over the same directory lists the data set the first one sent in
+blocks.

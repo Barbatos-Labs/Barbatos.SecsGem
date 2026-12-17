@@ -101,7 +101,7 @@ public static class DataSetServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="DataSetEquipment"/>, the store as a singleton, and a handler for every
-    /// pair in <see cref="DataSetEquipment.HandledMessages"/> - all seven primaries this package
+    /// pair in <see cref="DataSetEquipment.HandledMessages"/> - all eight primaries this package
     /// implements.
     /// </para>
     /// <para>

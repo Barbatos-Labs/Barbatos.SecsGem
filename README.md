@@ -154,21 +154,21 @@ dotnet run -c Release --project benchmarks/Barbatos.SecsGem.Benchmarks -- --filt
 
 ## Coverage, and what is not here
 
-**238 of the reference's 274 primaries are declared.** The other thirty-six are not "rows nobody
+**239 of the reference's 274 primaries are declared.** The other thirty-five are not "rows nobody
 has got to": each is refused for a stated reason, written down once and asserted as a partition -
 every refused primary appears exactly once, under the one measure that decides it.
 
 | the measure | rows |
 | --- | --- |
 | the field the row turns on is undefined, and the row really does turn on it | 6 |
-| some code at the far end must act on the value, and no family says what it means | 6 |
+| some code at the far end must act on the value, and no family says what it means | 5 |
 | the name's object appears nowhere else, and the reply is only an acknowledgement | 2 |
 | a row this repository already serves does the same job, from a firmer source where one is firmer | 16 |
 | every field reads and the job is new, but what it adds cannot be seen on the wire | 1 |
 | the row describes a transaction the standard it names does not have | 4 |
 | one undefined name addresses the capability, and nothing anywhere reads it | 1 |
 
-Five of the thirty-six are gap-free, and four of those five are refused because a firmer row does
+Five of the thirty-five are gap-free, and four of those five are refused because a firmer row does
 their job - so the frontier is rows whose fields cannot honestly go on a wire, and rows that would
 say a second time what this repository already says. **Three measures have been retired outright**,
 holding thirty-seven of these rows between them: what declaring a stream claims, two readings of one
@@ -238,9 +238,13 @@ since "nothing tells the receiver the last block has arrived" was the reason it 
 does, before the first block. Of the reference's four messages that carry a block, the two that name
 `BLKEND` are the two whose receiver was never told a length, and S8F7 follows S8F1's `LENGTH` - a
 declared length is an end given in advance. So S8F7 is served, the block that reaches the grant
-storing the program, and stream 8 is served whole; stream 13's blocked send stays out because its
-payload has no format to assemble blocks of. Nine of the reference's twenty streams hold the
-thirty-six; the other eleven are served whole. The table, the arithmetic and the per-row reasons are
+storing the program, and stream 8 is served whole. A nineteenth asked stream 13's blocked send,
+held for a payload with no format to assemble blocks of, which served row plays its part - and the
+answer was its own stream's whole send. `DSDATA` is one item at S13F3, so a block of it is an item
+too, carrying a run of the whole's values in the whole's format: the only assembly under which one
+block is the whole, and the one S8F7 and S21F11 already are at the `B` their streams fix. Its end
+is S13F1's `LENGTH` counted in values, and stream 13 is served whole. Eight of the reference's
+twenty streams hold the thirty-five; the other twelve are served whole. The table, the arithmetic and the per-row reasons are
 in
 [`Barbatos.SecsGem.Catalog`](src/Barbatos.SecsGem.Catalog/README.md#what-this-repository-does-not-serve-and-which-measure-decides-it).
 
@@ -275,6 +279,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 93 | **Stream 15's namespace space.** The second-largest measure asked both newest questions at once: does the reference write the vocabulary down elsewhere, and would the reason refuse a served row? S15F39 was refused for a unit nobody states, and the refusal named the comparison that states it - the `LENGTH` a host is about to declare, which every grant here already compares with a store's room. S15F39 served at both ends and in both stores, in bytes of recipe body with `RMSPACE`'s `U4`, each grant reserving its length against an opt-in `NamespaceCapacity`. | Done |
 | 94 | **Stream 8's blocked request.** The block rows' own reason read back: "streams 8 and 13 have no block family of their own" was a claim about a stream, and `BLKNUM` is an item three streams name, which S21F11 already reads as a `U4` beside `BLKEND`'s `BOOLEAN`. S8F9 served at both ends and in both stores, blocks counted from one - the base whose mismatch is loud - in a size the machine chooses, and the file store reading only the block asked for off the disk. S8F7 refiled on its missing end, S13F9 on `DSDATA`. | Done |
 | 95 | **Stream 8's blocked send.** Its end read off the grant: of the reference's four block-carrying messages, `BLKEND` is named by exactly the two whose receiver was never told a length, and S8F7 follows S8F1's `LENGTH`. S8F7 served at both ends and in both stores - the block that reaches the granted length stores the program, a refused block changes nothing, the abort's `CPID` names the run - and the file store writes the blocks one after another into one atomic record. Stream 8 served whole. | Done |
+| 96 | **Stream 13's blocked send.** Its payload read off the stream's own whole send: `DSDATA` is one item at S13F3, so a block is an item too, and one block must be the whole - which leaves a run of the whole's values in the whole's format, what S8F7 and S21F11 already are for a `B`. S13F9 served at both ends and in both stores, ending at S13F1's `LENGTH` counted in values; the stores join blocks at the level of the encoding, a refused block changes nothing, and the host cuts a data set between its values. Writing the rules for both stores found the in-memory one granting a read of a declared length with nothing behind it. Stream 13 served whole. | Done |
 | next | **The thirty-six refused primaries**, re-read one measure at a time. The largest is "a firmer row does the job"; see [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md) for where to start. | Open |
 
 ## Licence

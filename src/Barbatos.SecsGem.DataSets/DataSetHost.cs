@@ -14,8 +14,9 @@ namespace Barbatos.SecsGem.DataSets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Six methods for seven primaries - the open is one method because S13F1 and S13F5 differ by a
-/// field and a direction, and both are answered by a grant.
+/// Eight methods for eight primaries - the open is one method because S13F1 and S13F5 differ by a
+/// field and a direction, and both are answered by a grant; and the blocked send of S13F9 is two,
+/// one block at a time and a whole data set cut into blocks after its open.
 /// </para>
 /// <para>
 /// <strong>The sequence is documented and not enforced.</strong> E5 names the steps and this class
@@ -56,8 +57,8 @@ public sealed class DataSetHost
     /// <summary>Every primary this end answers: none.</summary>
     /// <remarks>
     /// <para>
-    /// Empty, and that is the fact rather than an omission. All seven of stream 13's primaries are
-    /// marked host to equipment in the catalogue and all seven replies the other way, so nothing in
+    /// Empty, and that is the fact rather than an omission. All eight of stream 13's primaries are
+    /// marked host to equipment in the catalogue and all eight replies the other way, so nothing in
     /// this stream ever arrives at a host unasked - not a report, not an error, not a notification
     /// that a new data set exists. This is one of two ends in this repository with nothing to
     /// declare - <c>ControlProgramHost</c> is the other, stream 8 being the other one-way stream -
@@ -196,6 +197,134 @@ public sealed class DataSetHost
         return ReadAcknowledgement(reply, "S13F4");
     }
 
+    /// <summary>Sends one block of a data set - S13F9, answered by S13F10.</summary>
+    /// <param name="dataSetId">Which data set - <c>DSID</c>.</param>
+    /// <param name="dataId">
+    /// The run's correlation number - <c>DATAID</c>, the same in every block of one run. A parameter
+    /// here where <see cref="SendAsync(uint, SecsItem, CancellationToken)"/> chooses its own, because a
+    /// run is several messages and only the caller knows which run a block belongs to;
+    /// <see cref="SendInBlocksAsync"/> chooses one per run itself.
+    /// </param>
+    /// <param name="blockNumber">
+    /// Which block - <c>BLKNUM</c>. The shipped stores take the first block's number as the base and
+    /// then each number after it; <see cref="SendInBlocksAsync"/> counts from
+    /// <see cref="DataSetBlock.FirstNumber"/>.
+    /// </param>
+    /// <param name="data">
+    /// The block - <c>DSDATA</c>: an item of the whole data set's format carrying a run of its values.
+    /// <strong>Taken</strong>: it goes into the outgoing message and is disposed with it.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the equipment took the block - and, for the last one, the data set.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Open first, with the whole data set's value count as its length.</strong> S13F9
+    /// carries no <c>BLKEND</c>, and the equipment knows the last block by the <c>LENGTH</c> S13F1
+    /// declared: the block that brings the values it has taken to that count stores the data set. A
+    /// value is an element of a list, a character of text, a number of anything numeric.
+    /// </para>
+    /// <para>
+    /// The shipped stores change nothing when they refuse a block, so the blocks already taken
+    /// stand: send the right one, or open again, which begins a new transfer. A close in the middle
+    /// of a run is refused, because fewer values than were declared are not the data set.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<DataSetAcknowledgement> SendBlockAsync(
+        uint dataSetId,
+        uint dataId,
+        uint blockNumber,
+        SecsItem data,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+
+        using var reply = await RequestAsync(
+            new SecsMessage(13, 9, replyExpected: true)
+            {
+                Name = "DataSetSendBlock",
+                Item = DataSetCodec.SendBlockBody(dataSetId, dataId, blockNumber, data),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return ReadAcknowledgement(reply, "S13F10");
+    }
+
+    /// <summary>Opens a data set for send, then sends it a block at a time if the open was granted - S13F1 and a run of S13F9s.</summary>
+    /// <param name="dataSetId">Which data set - <c>DSID</c>.</param>
+    /// <param name="data">The whole data set. Stays the caller's, and may be sent again.</param>
+    /// <param name="blockSize">
+    /// The most bytes of values a block carries. At most <see cref="DataSetBlock.MaximumSize"/>. A
+    /// value is never split, so a block of a list carries more than this only when one element of
+    /// the list alone is larger.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The grant, and the acknowledgement of the last block sent when there was one to get.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="blockSize"/> is below one or above <see cref="DataSetBlock.MaximumSize"/>.</exception>
+    /// <exception cref="SecsException">The payload is not one well-formed item, or a reply carried no code.</exception>
+    /// <remarks>
+    /// <para>
+    /// The length declared is the data set's value count - its elements if it is a list, its
+    /// characters if it is text, its numbers otherwise - which is how the equipment knows the last
+    /// block. Every block is an item of the data set's own format carrying the next run of its
+    /// values, all of them under one <c>DATAID</c> and numbered from
+    /// <see cref="DataSetBlock.FirstNumber"/>; an empty data set is one empty block. The block size
+    /// is this end's choice and never travels.
+    /// </para>
+    /// <para>
+    /// It stops at the first refused block and returns that refusal. The shipped stores have then
+    /// changed nothing, so the run is still waiting; the next open abandons it. The data set is not
+    /// closed here, as <see cref="SendAsync(uint, DataSetPayload, CancellationToken)"/> does not close
+    /// one: <see cref="CloseAsync"/> is the caller's next step either way.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<(DataSetGrant Grant, DataSetAcknowledgement? Acknowledgement)> SendInBlocksAsync(
+        uint dataSetId,
+        DataSetPayload data,
+        int blockSize = DataSetBlock.MaximumSize,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentOutOfRangeException.ThrowIfLessThan(blockSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(blockSize, DataSetBlock.MaximumSize);
+
+        // Cut before the open, so a payload that is not one item is refused here and the equipment
+        // is never told a length for a data set that will not arrive.
+        if (!DataSetCodec.TryCut(data.Encoded, blockSize, out var blocks, out var values))
+        {
+            throw new SecsException("The data set is not one well-formed encoded item, so it cannot be cut into blocks.");
+        }
+
+        var opening = await OpenAsync(dataSetId, DataSetOpenMode.Send, (uint)values, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!opening.IsGranted)
+        {
+            return (opening.Grant, null);
+        }
+
+        var dataId = NextDataId();
+        var number = DataSetBlock.FirstNumber;
+        var acknowledgement = DataSetAcknowledgement.Accepted;
+
+        foreach (var block in blocks)
+        {
+            acknowledgement = await SendBlockAsync(dataSetId, dataId, number, SecsItem.Decode(block), cancellationToken)
+                .ConfigureAwait(false);
+
+            if (acknowledgement != DataSetAcknowledgement.Accepted)
+            {
+                break;
+            }
+
+            number++;
+        }
+
+        return (opening.Grant, acknowledgement);
+    }
+
     /// <summary>Asks for a data set - S13F7, answered by S13F8.</summary>
     /// <param name="dataSetId">Which data set - <c>DSID</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -309,7 +438,7 @@ public sealed class DataSetHost
     /// <returns>The status.</returns>
     /// <exception cref="SecsException">The reply was not a data set status.</exception>
     /// <remarks>
-    /// The transaction to send first. Of stream 13's seven replies this is the only one that
+    /// The transaction to send first. Of stream 13's eight replies this is the only one that
     /// carries a length and an acknowledgement together, so it is the only way to tell "I have not
     /// got that" from "I will not give it to you" before committing to an open.
     /// </remarks>

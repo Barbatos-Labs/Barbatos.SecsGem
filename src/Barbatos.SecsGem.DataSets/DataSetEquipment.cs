@@ -14,8 +14,8 @@ namespace Barbatos.SecsGem.DataSets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Stream 13 runs entirely one way.</strong> All seven
-/// primaries are the host's, all seven replies are the equipment's, and there is no message the
+/// <strong>Stream 13 runs entirely one way.</strong> All eight
+/// primaries are the host's, all eight replies are the equipment's, and there is no message the
 /// equipment may start - not even an error report. Stream 12 is the mirror of that, the equipment
 /// sending every primary; stream 3 has both ends sending; stream 4 has every row travelling either
 /// way. Six streams, four answers to the question of who begins, and this is one of the two that
@@ -24,7 +24,7 @@ namespace Barbatos.SecsGem.DataSets;
 /// </para>
 /// <para>
 /// So this class takes no <see cref="HsmsConnection"/>. It has no primary to send, no timer, no
-/// state and nothing to dispose: it decodes seven primaries, hands each to an
+/// state and nothing to dispose: it decodes eight primaries, hands each to an
 /// <see cref="IDataSetStore"/> and sends back what the store decided. There are no events either,
 /// because the store's own methods are the arrival point - see <see cref="IDataSetStore"/>.
 /// </para>
@@ -32,7 +32,8 @@ namespace Barbatos.SecsGem.DataSets;
 /// <strong>A body this end cannot read is refused, not dropped</strong> - but what it can be
 /// refused with varies by row, and the differences are E5's. S13F4 and S13F14 carry an
 /// <c>ACKC13</c>, so an unreadable send or close is answered in the transaction the host is
-/// already waiting on. S13F2 and S13F6 carry a <c>GRANT6</c>, whose only final refusal is
+/// already waiting on, and so is an unreadable block, S13F10 being the same code. S13F2 and S13F6
+/// carry a <c>GRANT6</c>, whose only final refusal is
 /// <see cref="DataSetGrant.NoSpace"/> - "not interested" rather than "that made no sense", because
 /// the table has no word for the second and <see cref="DataSetGrant.Busy"/> would invite a retry
 /// of a message that will break again. And S13F8 and S13F16 carry no code at all, so an unreadable
@@ -59,10 +60,10 @@ public sealed class DataSetEquipment
         _logger = logger ?? NullLogger<DataSetEquipment>.Instance;
     }
 
-    /// <summary>Every primary this end answers: all seven of them.</summary>
+    /// <summary>Every primary this end answers: all eight of them.</summary>
     /// <remarks>
-    /// The whole of stream 13 as the host sends it, less the blocked send of S13F9. Every one of
-    /// the seven has a reply, which is unusual in this stack - stream 4 has seven primaries with no
+    /// The whole of stream 13 as the host sends it, the blocked send of S13F9 included. Every one of
+    /// the eight has a reply, which is unusual in this stack - stream 4 has seven primaries with no
     /// reply at all.
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
@@ -71,6 +72,7 @@ public sealed class DataSetEquipment
         (13, 3),   // Data Set Send
         (13, 5),   // Open Data Set Request
         (13, 7),   // Data Set Get
+        (13, 9),   // Data Set Send Block
         (13, 11),  // Data Set Directory Request
         (13, 13),  // Data Set Close
         (13, 15),  // Data Set Status Request
@@ -122,6 +124,7 @@ public sealed class DataSetEquipment
             3 => await OnSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             5 => await OnOpenRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             7 => await OnGetAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            9 => await OnSendBlockAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             11 => await OnDirectoryAsync(cancellationToken).ConfigureAwait(false),
             13 => await OnCloseAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             15 => await OnStatusAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
@@ -209,6 +212,30 @@ public sealed class DataSetEquipment
         return Reply(
             4,
             "DataSetSendAcknowledge",
+            DataSetCodec.CodeBody((byte)acknowledgement, "ACKC13"));
+    }
+
+    private async ValueTask<SecsMessage> OnSendBlockAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        if (!DataSetCodec.TryReadSendBlock(message.Item, out var dataSetId, out var dataId, out var number, out var data)
+            || data is null)
+        {
+            return Refuse(10, "DataSetSendBlockAcknowledge", DataSetAcknowledgement.InvalidData, "S13F9");
+        }
+
+        var acknowledgement = await _store.SaveBlockAsync(
+            new DataSetBlock
+            {
+                DataSetId = dataSetId,
+                DataId = dataId,
+                Number = number,
+                Data = data,
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return Reply(
+            10,
+            "DataSetSendBlockAcknowledge",
             DataSetCodec.CodeBody((byte)acknowledgement, "ACKC13"));
     }
 

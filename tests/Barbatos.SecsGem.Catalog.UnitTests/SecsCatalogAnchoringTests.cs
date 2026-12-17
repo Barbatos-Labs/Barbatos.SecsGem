@@ -145,8 +145,8 @@ public sealed class SecsCatalogAnchoringTests
         // 21's own ITEM family reads it, and an item reads the same wherever it is named, so the
         // block request of stream 8 is served beside stream 21's blocked half. DSDATA is undefined
         // in one stream only, so it is a hole in a row and the payload is carried untouched - and
-        // blocks of a payload with no format have no assembly, which keeps S13F9 out. Same word in
-        // the old measure, different answer in this one.
+        // its blocks are read off the stream's own whole send, where DSDATA is one item, so S13F9
+        // is served too. Same word in the old measure, different answer in this one.
         Assert.Contains("BLKNUM", dataSets.Anchoring.SharedGaps);
         Assert.Contains("DSDATA", dataSets.Anchoring.OwnGaps);
 

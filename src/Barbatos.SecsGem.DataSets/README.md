@@ -1,7 +1,8 @@
 # Barbatos.SecsGem.DataSets
 
-Data set transfer - SECS-II stream 13 - for **.NET 8, 9 and 10**: open for send or for read, send,
-get, close, the directory and the status request, with both code tables as enums rather than bytes.
+Data set transfer - SECS-II stream 13 - for **.NET 8, 9 and 10**: open for send or for read, send
+whole or in blocks, get, close, the directory and the status request, with both code tables as enums
+rather than bytes.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -30,7 +31,7 @@ Six streams in this stack, four answers to the question of who begins:
 | **Stream 13, data set transfer** | **the host, and only the host** |
 | Stream 8, control program transfer | the host, and only the host |
 
-All seven primaries are marked host to equipment in the catalogue and all seven replies the other
+All eight primaries are marked host to equipment in the catalogue and all eight replies the other
 way. Nothing in stream 13 ever arrives at a host unasked: there is no report, no error message, and
 **no primary that says a new data set exists**. So `DataSetHost.HandledMessages` is empty and
 `AddDataSetHost` adds no route to the message table - the only registration in this repository that
@@ -46,6 +47,7 @@ to break.
 | S13F3 / F4 | host sends it, equipment acknowledges |
 | S13F5 / F6 | host asks to read one, equipment grants and says how long it is |
 | S13F7 / F8 | host fetches it, equipment hands it over |
+| S13F9 / F10 | host sends it a block at a time, equipment acknowledges each |
 | S13F11 / F12 | host asks what there is, equipment lists it |
 | S13F13 / F14 | host closes, equipment acknowledges |
 | S13F15 / F16 | host asks whether one is there and how big, equipment says |
@@ -115,8 +117,10 @@ services
     .AddDataSetEquipment();                 // or AddDataSetEquipment<MyStore>()
 ```
 
-`IDataSetStore` is six methods and they are the whole of what an equipment does in this stream:
-`OpenAsync`, `SaveAsync`, `LoadAsync`, `ListAsync`, `CloseAsync`, `StatusAsync`. Each is awaited
+`IDataSetStore` is seven methods and they are the whole of what an equipment does in this stream:
+`OpenAsync`, `SaveAsync`, `SaveBlockAsync`, `LoadAsync`, `ListAsync`, `CloseAsync`, `StatusAsync`.
+`SaveBlockAsync` has a default that answers `NotAvailable`, so a store written before the blocked
+send was served still compiles and says truthfully that it does not take one. Each is awaited
 inside the transaction the host is waiting on, so none of them should be slow - writing a megabyte
 to a database while a host holds its T3 open is how a transfer times out.
 
@@ -132,7 +136,7 @@ out of taste.
 The catalogue marks four of stream 13's sixteen rows as definitions and twelve as a representative
 subset, which is the firmest showing of any stream nothing in this repository had implemented. Of
 the seven item names the stream uses, five have dictionary entries and they cover every field this
-package writes except one:
+package writes except two:
 
 ```
 DSID     U4   defined
@@ -140,6 +144,7 @@ DATAID   U4   defined - and already served as a U4 by three other packages here
 LENGTH   U4   defined
 GRANT6   B[1] defined, three codes and a reserved range
 ACKC13   B[1] defined, four codes and no reserved range
+BLKNUM   U4   defined nowhere - read as stream 21's ITEM family reads a block number
 DSDATA   --   defined nowhere
 ```
 
@@ -185,17 +190,23 @@ pay it twice.
 and all. Code that assumed stream 7's meaning would find two spare bytes in front of its data and a
 format byte it never wrote. Hence a named type rather than a bare `ReadOnlyMemory<byte>`.
 
-### And it is why `LENGTH` is not checked
+### And it is why `LENGTH` is not checked against a whole send
 
 S13F1 declares how long the data set is so the equipment can refuse for space before the bytes are
 on the wire, and that part works: the number is handed to the store, which is the only thing that
 knows whether it has room.
 
-What cannot be done is comparing it with what then arrives. `LENGTH` is a `U4` and nothing says
-what it counts; `DSDATA` has no format to measure. Stream 7 *does* check the equivalent, and can,
-because `PPBODY` is a `B` and `ACKC7` has a **length error** code to report it with. `ACKC13` has
-no such code. A store with its own definition of length refuses a mismatch with
-`DataSetAcknowledgement.InvalidData`; this library does not compute one.
+What a whole send does not do is compare it with what then arrives. `ACKC13` has no length error
+code to report a mismatch with - stream 7 checks the equivalent because `ACKC7` has one - and a
+data set sent in one message is complete whatever its count, so a store that refused one for its
+length would be refusing a data set it has in full. A store with its own definition of length
+refuses a mismatch with `DataSetAcknowledgement.InvalidData`; the shipped ones do not.
+
+**A blocked send is where `LENGTH` does work**, because there it is the only thing that marks the
+last block - see below. What it counts there is **values**: the elements of a list, the characters
+of text, the numbers of anything numeric. That is the reading `Barbatos.SecsGem.ItemTransfer` gives
+the same item and says so, and it agrees with every other stream here that reads it, a byte of a
+`B` being one of its values.
 
 ### An empty payload is how "I have not got it" arrives
 
@@ -215,7 +226,7 @@ to open a data set it has never heard of can only answer `NoSpace`, in the table
 of it - and a refusal to a `DataSetOpenMode.Request` tells a host nothing about which of the two
 happened.
 
-That is why **S13F15 is the transaction to send first**. Of stream 13's seven replies it is the
+That is why **S13F15 is the transaction to send first**. Of stream 13's eight replies it is the
 only one carrying a length and an acknowledgement together, and `ACKC13` *does* have a word for a
 data set that is not there.
 
@@ -257,6 +268,10 @@ and what `DataSetInMemoryStore` does:
 
 - `SaveAsync` refuses a data set that was not opened for send, with `InvalidDataSet`.
 - `LoadAsync` hands back nothing for one that was not opened for read.
+- An open for read of a data set that was **declared and never sent** is refused with `NoSpace`: a
+  length with nothing behind it is not a data set, which S13F16 already said. The in-memory store
+  granted it until the blocked send's chapter wrote the same rules for both stores and compared
+  them - the file store had refused it all along.
 - A **close is not a delete**. Stream 13 has no message that removes a data set, so one that
   deleted would be this library inventing one.
 - The length it reports is **the length it was given** - the `LENGTH` the open declared, or
@@ -291,31 +306,77 @@ The dictionary gives `DATAID` a format and no description, so two readings are o
 host invents to match a reply to its request, or a name for one piece of data inside the set.
 
 The rows settle it. Stream 13 has a **separate item for which piece** - `BLKNUM`, in the blocked
-send this package leaves out - so `DATAID` is not that. And every one of the thirty-two messages in
+send - so `DATAID` is not that. And every one of the thirty-two messages in
 the catalogue that names `DATAID` is a report, a request or a multi-block inquire, which is where a
 correlation number belongs; three packages in this repository already serve it that way, all three
 as a `U4`, agreeing with the dictionary.
 
-So `DataSetHost` generates it, one per send or get, and it is not a parameter. S13F8 is checked for
+So `DataSetHost` generates it, one per send, get or blocked run, and it is a parameter only of
+`SendBlockAsync`, whose caller is the one who knows which run a block belongs to. S13F8 is checked for
 echoing back the identifiers it was asked with - the rule `Barbatos.SecsGem.Objects` keeps on
 S2F64, and the only correlation stream 13 offers. A mismatch is logged and the data is still
 returned: a host that wants to act on it has the log, and one that wanted the data has the data.
 
-## What is not here yet
+## A data set too large for one message
 
-- **S13F9 / F10, the blocked send** - and its block number is no longer the reason, though it was
-  for a long time. `BLKNUM` has no dictionary entry anywhere, and for that the blocked halves of
-  streams 8, 13 and 21 were all left out; then stream 21's own `ITEM` family turned out to define a
-  whole block vocabulary no row names, and since an item name is the reference's and not a
-  stream's, the `U4` that reading gives is the reading wherever `BLKNUM` is named.
-  `Barbatos.SecsGem.ItemTransfer` serves S21F9 and S21F11 on it, and
-  `Barbatos.SecsGem.ControlPrograms` serves both of stream 8's block rows. **What keeps this row out is
-  `DSDATA`.** A block is a slice of something: S21F11's are slices of a `B` because stream 21's
-  `ITEMPART` is defined as one, and S8F10's are slices of a `CPBODY` read off `PPBODY`'s `B` - where
-  `DSDATA` has no format at all, so nothing says whether three blocks are three items, one item's
-  encoding cut in three, or a list. The end is not what is missing: the open declares a length,
-  which is how stream 8's blocked send knows its last block, and S13F13 closes the data set. A data
-  set too large for one message is, for now, several data sets.
+```csharp
+var payload = DataSetPayload.From(contents);          // a copy; the item stays yours
+
+var (grant, acknowledgement) = await host.SendInBlocksAsync(41, payload, cancellationToken: cancellationToken);
+
+if (grant == DataSetGrant.Ok && acknowledgement == DataSetAcknowledgement.Accepted)
+{
+    await host.CloseAsync(41, cancellationToken);
+}
+```
+
+`SendInBlocksAsync` opens the data set with its **value count** as the length, cuts it into blocks
+of at most 64 KiB of values - never splitting a value, so a list is cut between its elements - and
+sends them as S13F9s under one `DATAID`, numbered from `DataSetBlock.FirstNumber`, stopping at the
+first refusal. `SendBlockAsync` sends one block, for a host that cuts its own.
+
+**What a block is had to be read, because `DSDATA` has no format.** Two blocks of one could be the
+bytes of one encoding cut in two, two items that join into a list, or two items of the whole's
+format each carrying a run of its values. The stream's own whole send settles it. `DSDATA` is one
+item at S13F3 - this package has carried it as the encoded item that arrived since the stream went
+in - and one name does not mean two things in one stream, so a block is an item too, which retires
+the bytes. And a block is a piece of a whole, so **one block must be the whole**, which retires the
+list: a data set sent in a single block would come back as a list of one. What is left is a run of
+the whole's values in the whole's format, and it is what both blocked sends this repository already
+serves are at the one format their streams fix - S8F7's `CPBODY` and S21F11's block are runs of a
+`B`'s bytes.
+
+| a block of | carries | the blocks join into |
+| --- | --- | --- |
+| a list | a run of its elements, whole | one list |
+| text or a number array | a run of its values | one item of that format |
+| a `B` | a run of its bytes | one `B` - S8F7 and S21F11 exactly |
+
+**The end is the open's `LENGTH`.** S13F9 carries no `BLKEND`, and of the reference's four block
+messages the flag is named by exactly the two whose receiver was never told a length - S8F10 and
+S21F11. S13F1 told this one, so the block that brings the values taken to the declared count is the
+last, and the data set is stored with it as S13F3 would store it.
+
+The shipped stores take blocks by one set of rules:
+
+- The first block after an open for send begins the run: its number is the base, its format the
+  format, its `DATAID` the run's.
+- Every later block carries the next number, the same format and the same `DATAID`, and may not
+  take the count past `LENGTH`.
+- **A refused block changes nothing** - `InvalidDataSet` for a data set not open for send,
+  `InvalidData` for any other. "Nothing happened" is the one meaning a host can always act on: send
+  the right block, or open again.
+- An S13F3 or a close in the middle of a run is refused with `InvalidData`, changing nothing: what
+  has arrived is fewer values than were declared, and is not the data set.
+- A granted open of either kind abandons the run - stream 13 has no abort, and an open begins a new
+  transfer. A refused open changes nothing.
+- Until the last block, nothing a host can ask sees the run: the directory, the status and a read
+  all report what was there before.
+
+The stores join blocks **at the level of the encoding** - the lengths summed into one new header,
+the bodies end to end - and never decode one, so a run costs what its bytes cost. Its progress is
+reported by `DataSetInMemoryStore.ReceivedCount` and `DataSetFileStore.ReceivedCountAsync`, for an
+operator wondering why a close was refused; nothing on the wire reports it.
 
 ## A store that outlives the process
 
@@ -338,6 +399,7 @@ constructed. The mechanism is shared source with the control program, recipe and
 | the length it reports | yes | written **with** the payload - see below |
 | an open | **no** | a transaction in flight: `OpenCount` is zero on every open of the store |
 | a declared length with no data | **no** | the same thing from the other side |
+| a blocked send part way through | **no** | in flight like the open it belongs to; the record is written whole by the last block |
 
 **The last row is the sharp one.** S13F1 is where a host says how long a data set will be, because
 S13F3 does not carry a length - so between the open and the data there is a number and no data set.
@@ -354,7 +416,7 @@ it for the life of the process with nothing behind it. Every rule a host can obs
 both: what an open grants, what a save needs, what the directory lists, what the status reports.
 
 `AddAsync` puts a data set in without a transaction, which is how an equipment offers one for a host
-to fetch: stream 13 has no "I have a new data set" primary, so a host finds out with S13F13.
+to fetch: stream 13 has no "I have a new data set" primary, so a host finds out with S13F11.
 
 ## Documentation
 

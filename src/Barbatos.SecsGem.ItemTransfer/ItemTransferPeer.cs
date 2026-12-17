@@ -297,8 +297,9 @@ public sealed class ItemTransferPeer
     /// their blocked halves out - until it was noticed that <c>BLKNUM</c> is one item three streams
     /// name, so this reading of it is the reading wherever it is named, and both halves of stream
     /// 8's blocked transfer are served on it - the send with no end marker, because its receiver
-    /// was told a <c>LENGTH</c> where this row's never is. What keeps S13F9 out is its own: no
-    /// format for the payload.
+    /// was told a <c>LENGTH</c> where this row's never is. Stream 13's blocked send is served too,
+    /// its payload read off the stream's own whole send and its end off a <c>LENGTH</c> counted in
+    /// values, as this package counts it.
     /// </para>
     /// </remarks>
     public async ValueTask<(ItemBlockGrant Grant, uint DataId)> RequestBlocksAsync(

@@ -38,7 +38,7 @@ public class DataSetGrantAgreesWithTheReferenceTests
         return item!;
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void Every_named_code_sits_where_the_reference_puts_it()
     {
         var table = Item("GRANT6");
@@ -60,7 +60,7 @@ public class DataSetGrantAgreesWithTheReferenceTests
         Assert.Equal<string[]>(["Ok", "Busy", "NoSpace", "Other"], Enum.GetNames<DataSetGrant>());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void It_is_one_code_shorter_than_GRANT_and_that_is_the_difference_worth_knowing()
     {
         var six = Item("GRANT6");

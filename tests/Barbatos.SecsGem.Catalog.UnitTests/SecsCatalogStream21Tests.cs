@@ -149,9 +149,9 @@ public sealed class SecsCatalogStream21Tests
         // repository - S8F7 to S8F10, S13F9 and S13F10, and S21F9 to S21F14 - and turned out to
         // decide none of them: stream 21's own ITEM family reads its blocks, an item reads the same
         // wherever it is named so stream 8's block request reads too, S8F7's end is the LENGTH its
-        // grant declared, and what keeps S13F9 out is a payload with no format. Still worth
-        // pinning: a definition arriving for any of these would change what the served halves are
-        // reading against.
+        // grant declared, and S13F9's payload is read off S13F3's, where DSDATA is one item. All
+        // three halves are served. Still worth pinning: a definition arriving for any of these
+        // would change what the served halves are reading against.
         foreach (var name in (string[])["BLKNUM", "BLKSIZE", "BLKACK", "BLKEND", "CHECKSUM", "CHKSUM", "CKSUM"])
         {
             Assert.False(

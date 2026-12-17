@@ -11,7 +11,7 @@ namespace Barbatos.SecsGem.DataSets.UnitTests;
 /// </summary>
 public sealed class DataSetPayloadTests
 {
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_outlives_the_item_it_was_made_from()
     {
         var item = SecsItem.L(
@@ -34,7 +34,7 @@ public sealed class DataSetPayloadTests
         Assert.Equal<byte>([1, 2, 3], again.Items[1].GetSpan<byte>().ToArray());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_remembers_the_format_it_was_made_from()
     {
         using var item = SecsItem.U4(7);
@@ -42,7 +42,7 @@ public sealed class DataSetPayloadTests
         Assert.Equal(SecsFormat.U4, DataSetPayload.From(item).Format);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_from_bytes_keeps_the_caller_s_buffer()
     {
         using var item = SecsItem.A("already mine");
@@ -57,7 +57,7 @@ public sealed class DataSetPayloadTests
         Assert.Equal(SecsFormat.ASCII, payload.Format);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_from_bytes_need_not_say_what_format_they_are()
     {
         using var item = SecsItem.A("x");
@@ -70,7 +70,7 @@ public sealed class DataSetPayloadTests
         Assert.False(payload.IsEmpty);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void An_empty_payload_decodes_to_nothing()
     {
         var payload = DataSetPayload.FromEncoded(default);
@@ -80,7 +80,7 @@ public sealed class DataSetPayloadTests
         Assert.Null(payload.Count);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void An_item_that_carried_nothing_is_empty_though_its_bytes_are_not()
     {
         using var nothing = SecsItem.L();
@@ -102,7 +102,7 @@ public sealed class DataSetPayloadTests
         Assert.Equal(SecsFormat.List, again.Format);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void An_empty_string_and_an_empty_binary_are_empty_too()
     {
         // Not just lists: any item carrying no values is a data set that is not there.
@@ -113,7 +113,7 @@ public sealed class DataSetPayloadTests
         Assert.True(DataSetPayload.From(binary).IsEmpty);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void Bytes_with_an_unknown_count_are_not_a_known_absence()
     {
         using var nothing = SecsItem.L();
@@ -126,7 +126,7 @@ public sealed class DataSetPayloadTests
         Assert.True(DataSetPayload.FromEncoded(nothing.ToByteArray(), SecsFormat.List, 0).IsEmpty);
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_round_trips_every_format_a_data_set_might_be_in()
     {
         // DSDATA has no defined format, so the only promise worth testing is that this package has
@@ -158,7 +158,7 @@ public sealed class DataSetPayloadTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_describes_itself_for_a_log()
     {
         using var item = SecsItem.A("1234");
@@ -167,7 +167,7 @@ public sealed class DataSetPayloadTests
         Assert.Equal("unknown, 0 encoded bytes", DataSetPayload.FromEncoded(default).ToString());
     }
 
-    [Fact]
+    [Fact(Timeout = 15_000)]
     public void A_payload_needs_an_item()
     {
         Assert.Throws<ArgumentNullException>(() => DataSetPayload.From(null!));

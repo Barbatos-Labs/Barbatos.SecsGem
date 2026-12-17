@@ -102,8 +102,10 @@ vocabulary no row writes down - which kept every blocked transfer out until stre
 family turned out to define one that no row names; an item name is the reference's and not a
 stream's, so that reading now serves stream 21's blocked half and both of stream 8's block rows.
 `DSDATA` is an **own** gap, a hole in one row of a stream whose siblings' payloads are defined, so a
-data set is carried untouched instead - and blocks of it have no assembly, which is what keeps
-S13F9 out. Same word in the older measure; different answer in this one.
+data set is carried untouched instead - and blocks of it were held to have no assembly until the
+stream's own whole send was read for one: `DSDATA` is one item at S13F3, so a block is an item of
+the whole's format carrying a run of its values, and S13F9 is served. Same word in the older
+measure; different answer in this one.
 
 ## `SecsDataItemRival`
 
