@@ -295,7 +295,12 @@ internal static class WaferMapCodec
         var items = body.Items;
         List<WaferMapRow> rows = [];
 
-        foreach (var entry in Entries(items, 2))
+        if (Entries(items, 2) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var entry in entries)
         {
             if (!TryReadRow(entry.First, entry.Second, out var row) || row is null)
             {
@@ -406,7 +411,12 @@ internal static class WaferMapCodec
         var items = body.Items;
         List<WaferMapPoint> points = [];
 
-        foreach (var entry in Entries(items, 2))
+        if (Entries(items, 2) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var entry in entries)
         {
             if (!TryReadCoordinate(entry.First, out var position))
             {
@@ -542,23 +552,38 @@ internal static class WaferMapCodec
     /// <summary>Reads the repeating entries of a map data body, flat or nested.</summary>
     /// <param name="items">The body.</param>
     /// <param name="index">Where the entries start - always 2, after <c>MID</c> and <c>IDTYP</c>.</param>
-    /// <returns>The entries, each a descriptor and its bins.</returns>
+    /// <returns>
+    /// The entries, each a descriptor and its bins - or <see langword="null"/> when an element is
+    /// neither a pair nor half of one.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// Three shapes arrive in practice and all three are accepted: a list of two-element lists,
     /// which is what this library writes; a list of pairs flattened into one list; and the two
     /// items left bare in the body, which is one entry. See the remarks on this class for why.
+    /// </para>
+    /// <para>
+    /// <strong>A map of n entries is n.</strong> An element that was neither - a list of one, or a
+    /// descriptor left without its bins at the end of a flattened run - used to be skipped, so a
+    /// map arrived a row or a point short and was accepted whole, where a row whose descriptor
+    /// could not be read already refused it. The map is the die a machine will or will not
+    /// process; one short of what was sent is refused like one that cannot be read.
+    /// </para>
     /// </remarks>
-    private static List<(SecsItem First, SecsItem Second)> Entries(ReadOnlySpan<SecsItem> items, int index)
+    private static List<(SecsItem First, SecsItem Second)>? Entries(ReadOnlySpan<SecsItem> items, int index)
     {
         List<(SecsItem, SecsItem)> entries = [];
 
         if (!items[index].IsList)
         {
-            // Flat: MID, IDTYP, <descriptor>, <bins>.
-            if (items.Length > index + 1)
+            // Flat: MID, IDTYP, <descriptor>, <bins>. A descriptor with no bins after it is half
+            // an entry, and half an entry is not a map of none.
+            if (items.Length <= index + 1)
             {
-                entries.Add((items[index], items[index + 1]));
+                return null;
             }
+
+            entries.Add((items[index], items[index + 1]));
 
             return entries;
         }
@@ -580,7 +605,10 @@ internal static class WaferMapCodec
             {
                 entries.Add((element, list.Items[i + 1]));
                 i++;
+                continue;
             }
+
+            return null;
         }
 
         return entries;

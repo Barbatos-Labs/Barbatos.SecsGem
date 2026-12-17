@@ -113,7 +113,12 @@ internal static class ProcessJobCodec
 
         if (body.Count > 2)
         {
-            material = ReadMaterial(body.Items[2]);
+            if (ReadMaterial(body.Items[2]) is not { } read || read.Contains(string.Empty))
+            {
+                return false;
+            }
+
+            material = read;
         }
 
         return processJobId.Length > 0;
@@ -229,7 +234,17 @@ internal static class ProcessJobCodec
         }
 
         command = Text(body.Items[^1]);
-        processJobIds = ReadMaterial(body.Items[0]);
+
+        // One CMDA per job named, so a name this end cannot read refuses the message rather than
+        // leaving a job out of the answer - the command would otherwise be performed on fewer jobs
+        // than the host named, and the reply would be one entry short with nothing to say why. A
+        // blank name is kept: it is a job nobody has, and S16F24 says so in its place.
+        if (ReadMaterial(body.Items[0]) is not { } read)
+        {
+            return false;
+        }
+
+        processJobIds = read;
 
         return processJobIds.Count > 0 && command.Length > 0;
     }
@@ -451,7 +466,16 @@ internal static class ProcessJobCodec
         }
 
         processJobId = Text(body.Items[0]);
-        material = ReadMaterial(body.Items[1]);
+
+        // A material identifier that cannot be read, or reads as nothing, refuses the message
+        // rather than leaving the list one shorter: S16F25 binds the list it is given in place of
+        // the one the job had, so a list of one unreadable MID used to unbind every material.
+        if (ReadMaterial(body.Items[1]) is not { } read || read.Contains(string.Empty))
+        {
+            return false;
+        }
+
+        material = read;
 
         return processJobId.Length > 0;
     }
@@ -495,7 +519,11 @@ internal static class ProcessJobCodec
     internal static SecsItem ReorderBody(IReadOnlyList<string> processJobIds) => MaterialList(processJobIds);
 
     /// <summary>Reads S16F21.</summary>
-    internal static List<string> ReadReorder(SecsItem? body) => body is null ? [] : ReadMaterial(body);
+    /// <returns>
+    /// The jobs in their new order, or <see langword="null"/> when one of them cannot be read - a
+    /// reorder one entry short of what the host sent could match the queue and be performed.
+    /// </returns>
+    internal static List<string>? ReadReorder(SecsItem? body) => body is null ? [] : ReadMaterial(body);
 
     /// <summary>S16F22 - a bare <c>HCACK</c>.</summary>
     internal static SecsItem HostCommandAcknowledgeBody(byte acknowledgement)
@@ -551,6 +579,78 @@ internal static class ProcessJobCodec
         }
 
         return processJobId.Length > 0;
+    }
+
+    /// <summary>Reads S16F17 on the end that changes the parameters, keeping every entry it was sent.</summary>
+    /// <param name="body">The message body.</param>
+    /// <param name="processJobId">Which job.</param>
+    /// <param name="entries">
+    /// One per entry the host sent, in its order: a parameter to change, or the <c>CPACK</c> its
+    /// entry already earns - 1 for a name that is not text, echoed as its digits where it has any;
+    /// 3 for an entry with no value, or a value that is a list.
+    /// </param>
+    /// <returns><see langword="false"/> when there is no job or no list of entries to read.</returns>
+    /// <remarks>
+    /// <strong>A list of n parameters is n, and S16F18 answers n codes.</strong>
+    /// <see cref="TryReadParameterChange"/>, which the host reads S16F28 with, drops what it cannot
+    /// read; this end used to read the change the same way, so an entry it could not read was
+    /// neither changed nor answered - a host that sent three saw two codes and nothing about the
+    /// third. A blank name is passed on, and the job answers it as a name it does not have.
+    /// </remarks>
+    internal static bool TryReadParameterChangeRequest(
+        SecsItem? body,
+        out string processJobId,
+        out List<(ProcessJobParameter Parameter, ProcessJobParameterAcknowledgement? Fault)> entries)
+    {
+        processJobId = string.Empty;
+        entries = [];
+
+        if (body is null || !body.IsList || body.Count < 2 || !body.Items[1].IsList)
+        {
+            return false;
+        }
+
+        processJobId = Text(body.Items[0]);
+        var list = body.Items[1];
+
+        if (list.Count > 0 && !list.Items[0].IsList)
+        {
+            // The flat run: pairs or nothing, and an odd one out is a name with no value.
+            for (var i = 0; i < list.Count; i += 2)
+            {
+                entries.Add(ParameterEntry(list.Items[i], i + 1 < list.Count ? list.Items[i + 1] : null));
+            }
+        }
+        else
+        {
+            foreach (var entry in list.Items)
+            {
+                entries.Add(entry is { IsList: true, Count: 2 }
+                    ? ParameterEntry(entry.Items[0], entry.Items[1])
+                    : ParameterEntry(entry is { IsList: true, Count: > 0 } ? entry.Items[0] : entry, null));
+            }
+        }
+
+        return processJobId.Length > 0;
+    }
+
+    private static (ProcessJobParameter Parameter, ProcessJobParameterAcknowledgement? Fault) ParameterEntry(
+        SecsItem name,
+        SecsItem? value)
+    {
+        if (name.IsList || !name.Format.IsText())
+        {
+            return (new ProcessJobParameter { Name = Value(name), Value = string.Empty },
+                ProcessJobParameterAcknowledgement.NameDoesNotExist);
+        }
+
+        if (value is null || value.IsList)
+        {
+            return (new ProcessJobParameter { Name = Text(name), Value = string.Empty },
+                ProcessJobParameterAcknowledgement.IllegalFormat);
+        }
+
+        return (new ProcessJobParameter { Name = Text(name), Value = Value(value) }, null);
     }
 
     /// <summary>S16F18 - one <c>CPACK</c> per parameter.</summary>
@@ -618,7 +718,15 @@ internal static class ProcessJobCodec
 
         if (body.Count > 1)
         {
-            names = ReadMaterial(body.Items[1]);
+            // An empty name list asks for every parameter, so a list holding a name this end cannot
+            // read answers none rather than being read as that list. A blank name stays: it is a
+            // name no parameter has.
+            if (ReadMaterial(body.Items[1]) is not { } read)
+            {
+                return false;
+            }
+
+            names = read;
         }
 
         return processJobId.Length > 0;
@@ -655,34 +763,42 @@ internal static class ProcessJobCodec
     }
 
     /// <summary>Reads a list of identifiers, or one bare identifier.</summary>
+    /// <returns>
+    /// One entry per element the host sent, blank ones included, or <see langword="null"/> when an
+    /// element is not text - nor a list whose first item is.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// A zero-length list is a job with no material, which is a real thing: E40 lets a host bind
     /// material later, and S16F15 exists for exactly that.
+    /// </para>
+    /// <para>
+    /// <strong>Which is why a list of one unreadable identifier must not become one.</strong> This
+    /// used to skip an element it could not read and a blank one too, so S16F25 bound the empty
+    /// list - unbinding every material the job had - S16F1 created a job without the material the
+    /// host named, and S16F27, where the empty list asks for every parameter, answered with all
+    /// of them. The callers decide what a blank identifier is: no material, or a name nothing has.
+    /// </para>
     /// </remarks>
-    private static List<string> ReadMaterial(SecsItem item)
+    private static List<string>? ReadMaterial(SecsItem item)
     {
-        List<string> material = [];
-
         if (!item.IsList)
         {
-            var single = Text(item);
-
-            if (single.Length > 0)
-            {
-                material.Add(single);
-            }
-
-            return material;
+            return item.Format.IsText() ? [Text(item)] : null;
         }
+
+        List<string> material = new(item.Count);
 
         foreach (var entry in item.Items)
         {
-            var text = entry.IsList && entry.Count > 0 ? Text(entry.Items[0]) : Text(entry);
+            var element = entry.IsList && entry.Count > 0 ? entry.Items[0] : entry;
 
-            if (text.Length > 0)
+            if (element.IsList || !element.Format.IsText())
             {
-                material.Add(text);
+                return null;
             }
+
+            material.Add(Text(element));
         }
 
         return material;

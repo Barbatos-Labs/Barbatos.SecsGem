@@ -194,6 +194,20 @@ Partial success is normal and not an error. S16F18 carries one `CPACK` per name 
 `CMDA` per job, so a change naming four parameters where one is misspelt leaves the other three
 changed and says which failed. Nothing is rolled back: a job that started is started.
 
+**And one code per entry the host sent, readable or not.** An S16F17 entry with no value, a list
+where the value belongs or a name that is not text used to be dropped, so the reply was shorter
+than the request and every code after it answered the wrong name. Each is answered where it stood
+now - `IllegalFormat` for the value, `NameDoesNotExist` for the name - and is not applied.
+
+**A list of n material or job identifiers is n.** An element this end cannot read - a number where
+a `MID` or `PRJOBID` belongs, a blank, a nested list - used to be dropped, and the shorter list
+then did something the host never asked for: S16F25 with one unreadable element unbound **every**
+piece of material, S16F27 read **every** parameter, S16F1 created a job over less material than it
+named. The rows that change something refuse the message - `PJACK` 1 at S16F2, S16F16 and S16F26,
+`HCACK` 3 at S16F22, an empty S16F24 - and S16F27 answers with no parameters at all. A blank job
+identifier in S16F23 is kept and answered as a job the machine does not have, because that reply
+is positional and a blank names nothing it could have done.
+
 ## Stream 14 describes what stream 16 drives
 
 S16F1 carries three items - identifier, recipe, material - so everything else a job has is an

@@ -142,7 +142,7 @@ One subsystem, as S18F10 lists it.
 | --- | --- |
 | `required SubsystemId Subsystem` | `SSID` |
 | `required string Command` | `RCMD` |
-| `IReadOnlyList<SubsystemParameter> Parameters` | the `CPNAME` / `CPVAL` pairs |
+| `IReadOnlyList<SubsystemParameter> Parameters` | the `CPNAME` / `CPVAL` pairs - every one the host sent, in order and repeats included. A command with a pair the equipment cannot read never reaches the store: it is answered `InvalidParameter` with that pair in `Faults` |
 
 ### `SubsystemCommandResult`
 

@@ -231,6 +231,14 @@ public sealed class GemRemoteCommandContext
     public string Command { get; }
 
     /// <summary>Gets the parameters, keyed by CPNAME. Ordinal comparison, as the wire is bytes.</summary>
+    /// <remarks>
+    /// Every pair the host sent, one value per name. A command whose list holds a pair the equipment
+    /// cannot read - no value, more than one, a name that is not text - or names one parameter twice
+    /// is refused before any handler runs: HCACK 3 at S2F41, naming each refused <c>CPNAME</c> with
+    /// its <c>CPACK</c>, and <c>CannotPerformNow</c> at S7F41, whose <c>CMDA</c> has no parameter
+    /// code. Keeping either of two values for one name would be choosing for the host. A blank name
+    /// is a key like any other.
+    /// </remarks>
     public IReadOnlyDictionary<string, SecsItem> Parameters { get; }
 
     /// <summary>Gets the PPID the command is about, or an empty string when it is about none.</summary>

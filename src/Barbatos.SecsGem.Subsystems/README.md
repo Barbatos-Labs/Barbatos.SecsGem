@@ -217,7 +217,13 @@ stack:
 - **S18F2** carries an `HCACK`, so a command is refused with a reason - including
   `NoSuchSubsystem`, which is more than most of this stack gets. An unreadable body is answered
   `InvalidParameter`, not `InvalidCommand`: the command may well exist and what went wrong was the
-  body.
+  body. **So is a parameter this end cannot read**, and the store is never asked: an entry with no
+  value, a value that is a list or not text, a flat run with a name left over, a name that is not
+  text. Each comes back in the reply's list with its `CPACK` - `IllegalFormat` for the value,
+  `UnknownName` for the name, echoed as it arrived - and the store sees every pair the host
+  sent or none, because a command that ran with three of four parameters would be one the host
+  never sent. A name given twice is not refused: `SubsystemCommand.Parameters` is a list, so the
+  store sees both and decides.
 - **S18F8** carries an `SSACK`, so a write is refused with a reason.
 - **S18F4, S18F6 and S18F10** carry **no code at all**. A status, a variable and a listing are data
   and nothing else, so a subsystem that does not exist and a variable that does not exist both come

@@ -3826,7 +3826,7 @@ three.
 
 ## 98. A list of n identifiers is n, because only the host's own empty list means every
 
-fix(gem,objects,itemtransfer) - its hash is added by the next chapter
+`d069c71` - fix(gem,objects,itemtransfer)
 
 The lead the last chapter left was the padded-identifier sweep: stream 8's text identifier had been
 read trimmed with the empty one meaning a slot, and nobody had asked each other codec what its
@@ -3880,4 +3880,53 @@ refused.
 
 Gem, Objects, ItemTransfer and Catalog pass on net8.0, net9.0 and net10.0; the whole suite passes on
 net10.0, 3621 tests with one skipped as root; the solution builds with no warnings; the package
+smoke test passes on all three.
+
+## 99. A list of n parameters is n, because a command runs with what the host sent or not at all
+
+fix(gem,subsystems,processjobs,wafermap) - its hash is added by the next chapter
+
+Chapter 98 left one lead, the same defect class one reader along: S2F41's parameter list skipped a
+pair it could not read - a name with no value, a name that was not text, a list where a pair
+belongs - and a repeated name kept the last value, so a command ran with fewer parameters than the
+host sent and S2F42 answered Accepted. S7F41 reads the same list through the same reader. Asked of
+every package that reads a parameter list, the answer was the same in three more. Subsystems
+skipped a short entry at S18F1 and read a value that was not text as the empty string. ProcessJobs
+dropped an S16F17 entry, so the reply was shorter than the request and every code after the gap
+answered the wrong name. WaferMap skipped a map element that fit none of its three shapes, so a map
+of five rows with one malformed came back as four.
+
+And chapter 98's sweep had missed a list reader of its own class, because it looked at the Entries
+loops and ProcessJobs reads identifier lists through ReadMaterial, which dropped a blank or a
+non-text element. S16F25 with one unreadable MID unbound every piece of material; S16F27 with one
+unreadable name read every parameter; S16F1 and S16F15 took less material than the host named;
+S16F21 reordered a shorter queue and S16F23 commanded fewer jobs.
+
+The rule is chapter 98's carried to parameters, and each row refuses with the code it already has.
+S2F42 answers HCACK 3 with a CPNAME/CPACK entry per refused parameter - 1 for a name that is not
+text, echoed as it arrived; 2 for a name given twice; 3 for no value or more than one - and the
+handler is never run. S7F42 has no parameter code in CMDA, so it answers CannotPerformNow. S18F2
+answers HCACK 3 with the faults, and the store is not asked. S16F18 gives one CPACK per entry sent,
+an unreadable one answered where it stood and not applied. S16F2, F16 and F26 answer PJACK 1, S16F22
+HCACK 3, S16F24 and S16F28 empty. A map that cannot be read whole is refused the way a body of the
+wrong shape is - MDACK Rejected where the equipment sends it, a SecsException where it answers a
+request - and nothing is saved. Objects was already strict - S2F49, S14F9 and S14F27 refuse the
+whole message - and is the precedent.
+
+Two readings were chosen rather than found, and the docs say which. Gem hands its handler a
+dictionary, so a repeated name is refused, since keeping either value would be choosing for the
+host; Subsystems hands its store a list, so it keeps both and the store decides. And a blank name
+is a name at both ends, where a blank identifier in a list that changes something is refused,
+because it names nothing the machine could have.
+
+Forty-one tests in four new files - GemCommandParameterTests, SubsystemParameterTests,
+ProcessJobListPositionTests and WaferMapEntryCountTests - and twenty-six negative controls, every
+one caught. One was caught only after a second pass, and it was chapter 98's lesson again: the first
+draft drove ProcessJobs' material lists as lists, and a control that read a bare number as the list
+of none passed until a test sent one bare. The Gem, Subsystems, ProcessJobs and WaferMap READMEs and
+API references say what a host gets for a list it sent, and HANDOVER names the host end of the same
+reply as the next lead: GemHost returns S2F42's HCACK and drops the parameters the equipment named.
+
+Gem, Subsystems, ProcessJobs and WaferMap pass on net8.0, net9.0 and net10.0; the whole suite passes
+on net10.0, 3662 tests with one skipped as root; the solution builds with no warnings; the package
 smoke test passes on all three.

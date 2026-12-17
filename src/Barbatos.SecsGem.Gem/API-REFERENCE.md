@@ -177,7 +177,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S2F27 | Initiate Processing Request | S2F28 (`PRACK`) - through `AnswerInitiateProcessing`, which refuses by default |
 | S2F39 | Multi-block Inquire | S2F40 (`GRANT`) - through `AnswerMultiBlockInquiry`, which grants by default |
 | S2F25 | Loopback Diagnostic Request | S2F26 - the body echoed. Answered **off-line as well as on**, since it changes nothing and refusing it would make the link untestable where a host most wants to test it |
-| S2F41 | Host Command Send | S2F42 (HCACK) |
+| S2F41 | Host Command Send | S2F42 (HCACK, and the parameters refused). A pair that cannot be read - no value, more than one, a name that is not text, a name given twice - refuses the command with HCACK 3 and a `CPNAME`/`CPACK` entry for it (3, 3, 1 with the name echoed, 2); the handler is never run with fewer parameters than the host sent |
 | S5F3 | Enable/Disable Alarm Send | S5F4 (ACKC5) |
 | S5F5 | List Alarms Request | S5F6 - ALCD, ALID, ALTX |
 | S5F7 | List Enabled Alarm Request | S5F8 - the enabled subset, same shape as S5F6 |
@@ -656,7 +656,7 @@ and therefore every other message on the link. A handler that throws is logged a
 | --- | --- | --- |
 | ctor | `GemRemoteCommandContext(string command, IReadOnlyDictionary<string, SecsItem> parameters)` | |
 | `Command` | `string { get; }` | RCMD. |
-| `Parameters` | `IReadOnlyDictionary<string, SecsItem> { get; }` | Keyed by CPNAME, ordinal. |
+| `Parameters` | `IReadOnlyDictionary<string, SecsItem> { get; }` | Keyed by CPNAME, ordinal. Every pair the host sent, one value per name: a command whose list has a pair the equipment cannot read, or a name given twice, is refused before any handler runs - HCACK 3 at S2F41, `CannotPerformNow` at S7F41. A blank name is a key like any other. |
 | `ProcessProgramId` | `string { get; init; }` | PPID, for S7F37 and S7F41. Empty for S2F21 and S2F41, which name no program - and empty means "the host did not say", not a program called the empty string. |
 | `GetText` | `string? GetText(string name)` | The value when present and a text item. |
 | `GetValue<T>` | `T? GetValue<T>(string name) where T : unmanaged, IEquatable<T>` | The first element when present and the width matches. |

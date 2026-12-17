@@ -339,7 +339,17 @@ public sealed class SubsystemCommand
     public required string Command { get; init; }
 
     /// <summary>Gets its parameters - the <c>CPNAME</c> and <c>CPVAL</c> pairs, which may be empty.</summary>
-    /// <remarks>Both are <c>A</c> in the dictionary, so both are text here and neither is inferred.</remarks>
+    /// <remarks>
+    /// <para>Both are <c>A</c> in the dictionary, so both are text here and neither is inferred.</para>
+    /// <para>
+    /// Every pair the host sent, in its order, a repeated name included - a list, so the store sees
+    /// both and decides. A command whose list holds a pair the equipment cannot read (no value, a
+    /// value that is a list or not text, a name that is not text) never reaches a store: it is
+    /// answered <c>InvalidParameter</c> with the pair in <see cref="SubsystemCommandResult.Faults"/>,
+    /// because a command run with fewer parameters than the host sent is a command the host never
+    /// sent.
+    /// </para>
+    /// </remarks>
     public IReadOnlyList<SubsystemParameter> Parameters { get; init; } = [];
 
     /// <summary>Gets a short description, for logs.</summary>

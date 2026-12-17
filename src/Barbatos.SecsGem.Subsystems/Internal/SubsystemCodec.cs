@@ -129,9 +129,32 @@ internal static class SubsystemCodec
     }
 
     /// <summary>Reads S18F1.</summary>
-    internal static bool TryReadCommand(SecsItem? body, out SubsystemCommand? command)
+    /// <param name="body">The message body.</param>
+    /// <param name="command">The command, holding only the parameters that could be read.</param>
+    /// <param name="faults">One per parameter that could not be read and can still be named.</param>
+    /// <param name="parametersRead">
+    /// Whether every parameter was read. When it is not, the command must not run: the caller
+    /// answers <c>HCACK</c> 3 with <paramref name="faults"/> and never asks the store.
+    /// </param>
+    /// <returns><see langword="false"/> when there is no subsystem or command to answer about.</returns>
+    /// <remarks>
+    /// <strong>A list of n parameters is n.</strong> An entry short of a name and a value used to be
+    /// dropped and a name or value that was not text read as the empty string, so a store ran the
+    /// command with fewer parameters than the host sent, or with a value the host never sent, and
+    /// S18F2 could say Accepted. Both items are <c>A</c> in the dictionary and neither is inferred,
+    /// so what is not text is refused: <c>CPACK</c> 1 for a name, 3 for a value or for an entry
+    /// with no value. A repeated name is kept twice, because <see cref="SubsystemCommand.Parameters"/>
+    /// is a list and can carry both.
+    /// </remarks>
+    internal static bool TryReadCommand(
+        SecsItem? body,
+        out SubsystemCommand? command,
+        out List<SubsystemParameterFault> faults,
+        out bool parametersRead)
     {
         command = null;
+        faults = [];
+        parametersRead = true;
 
         if (body is null || !body.IsList || body.Count < 2)
         {
@@ -147,10 +170,7 @@ internal static class SubsystemCodec
 
         if (body.Count > 2)
         {
-            foreach (var entry in Entries(body.Items[2], 2))
-            {
-                parameters.Add(new SubsystemParameter(Text(entry[0]), Text(entry[1])));
-            }
+            parametersRead = TryReadParameters(body.Items[2], parameters, faults);
         }
 
         command = new SubsystemCommand
@@ -159,6 +179,90 @@ internal static class SubsystemCodec
             Command = Text(body.Items[1]),
             Parameters = parameters,
         };
+
+        return true;
+    }
+
+    /// <summary>Reads S18F1's parameter list, nested or as one flat run of names and values.</summary>
+    /// <returns><see langword="true"/> when every entry was a text name and a text value.</returns>
+    private static bool TryReadParameters(
+        SecsItem list,
+        List<SubsystemParameter> parameters,
+        List<SubsystemParameterFault> faults)
+    {
+        if (!list.IsList)
+        {
+            return false;
+        }
+
+        if (list.Count == 0)
+        {
+            return true;
+        }
+
+        var read = true;
+
+        if (!list.Items[0].IsList)
+        {
+            // The flat run, which the other readers here tolerate as well: it is pairs or nothing,
+            // and an odd one out is a name with no value rather than a pair to drop.
+            for (var i = 0; i < list.Count; i += 2)
+            {
+                read &= TryReadParameter(
+                    list.Items[i],
+                    i + 1 < list.Count ? list.Items[i + 1] : null,
+                    parameters,
+                    faults);
+            }
+
+            return read;
+        }
+
+        foreach (var entry in list.Items)
+        {
+            if (entry is { IsList: true, Count: 2 })
+            {
+                read &= TryReadParameter(entry.Items[0], entry.Items[1], parameters, faults);
+            }
+            else
+            {
+                read &= TryReadParameter(entry is { IsList: true, Count: > 0 } ? entry.Items[0] : entry, null, parameters, faults);
+            }
+        }
+
+        return read;
+    }
+
+    private static bool TryReadParameter(
+        SecsItem name,
+        SecsItem? value,
+        List<SubsystemParameter> parameters,
+        List<SubsystemParameterFault> faults)
+    {
+        if (name.IsList || !name.Format.IsText())
+        {
+            // A number is echoed as its digits so the host can see which entry it was; a list has
+            // nothing to echo, and the HCACK says the rest.
+            var echo = Word(name);
+
+            if (echo.Length > 0)
+            {
+                faults.Add(new SubsystemParameterFault(echo, SubsystemParameterAcknowledgement.UnknownName));
+            }
+
+            return false;
+        }
+
+        var text = Text(name);
+
+        if (value is null || value.IsList || !value.Format.IsText())
+        {
+            faults.Add(new SubsystemParameterFault(text, SubsystemParameterAcknowledgement.IllegalFormat));
+
+            return false;
+        }
+
+        parameters.Add(new SubsystemParameter(text, Text(value)));
 
         return true;
     }

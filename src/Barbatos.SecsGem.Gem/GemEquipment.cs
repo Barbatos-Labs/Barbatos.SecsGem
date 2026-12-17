@@ -2297,6 +2297,7 @@ public sealed class GemEquipment : IAsyncDisposable
     private async ValueTask<SecsMessage> OnHostCommandAsync(SecsMessage request, CancellationToken cancellationToken)
     {
         var hcack = GemHostCommandAcknowledgement.InvalidCommand;
+        List<SecsItem> faults = [];
 
         if (request.Item is { IsList: true, Count: 2 } body && body[0].Format.IsText())
         {
@@ -2312,9 +2313,17 @@ public sealed class GemEquipment : IAsyncDisposable
                 // changes what the machine does is refused unless the host is actually in charge.
                 hcack = GemHostCommandAcknowledgement.CannotPerformNow;
             }
+            else if (!TryReadCommandParameters(body[1], out var parameters, out var parameterFaults))
+            {
+                // A list of n parameters is n. A pair this end cannot read used to be skipped, so
+                // the handler ran the command with fewer parameters than the host sent and the
+                // reply could say it was performed. HCACK 3 is the row's own code for it, and the
+                // list names each parameter that could be named - nothing has run.
+                hcack = GemHostCommandAcknowledgement.InvalidParameter;
+                faults = parameterFaults;
+            }
             else
             {
-                var parameters = ReadCommandParameters(body[1]);
                 var context = new GemRemoteCommandContext(name, parameters);
 
                 try
@@ -2341,7 +2350,7 @@ public sealed class GemEquipment : IAsyncDisposable
             Name = "HostCommandAcknowledge",
             Item = SecsItem.L(
                 SecsItem.B((byte)hcack).Named("HCACK"),
-                SecsItem.L()),
+                SecsItem.L(faults)),
         };
     }
 
@@ -3203,10 +3212,13 @@ public sealed class GemEquipment : IAsyncDisposable
         }
 
         // The third item when there is one, read exactly as S2F41's parameter list is read. S7F37
-        // carries two items and no list, which is the same thing as an empty one.
-        var parameters = body.Count > 2
-            ? ReadCommandParameters(body[2])
-            : new Dictionary<string, SecsItem>(StringComparer.Ordinal);
+        // carries two items and no list, which is the same thing as an empty one. A list holding a
+        // pair this end cannot read runs nothing: CMDA has no code for a bad parameter, so the
+        // answer is the one it has for a command that exists and is not being performed.
+        if (!TryReadCommandParameters(body.Count > 2 ? body[2] : null, out var parameters, out _))
+        {
+            return GemRemoteCommandAcknowledgement.CannotPerformNow;
+        }
 
         try
         {
@@ -5414,25 +5426,95 @@ public sealed class GemEquipment : IAsyncDisposable
         return item.TryGetSpan<byte>(out var bytes) && bytes.Length > 0 ? bytes[0] : (byte)0xFF;
     }
 
-    private static Dictionary<string, SecsItem> ReadCommandParameters(SecsItem list)
+    /// <summary>Reads a command's <c>CPNAME</c>/<c>CPVAL</c> list - S2F41's, and S7F41's after it.</summary>
+    /// <param name="list">The list, or <see langword="null"/> where the row carries none (S7F37).</param>
+    /// <param name="parameters">The pairs, keyed by name.</param>
+    /// <param name="faults">
+    /// One <c>L,2 { CPNAME, CPACK }</c> per pair that could not be read and can still be named:
+    /// <c>CPACK</c> 1 for a name that is not text, echoed as it arrived; 2 for a second value under
+    /// a name already given; 3 for a name with no value, or with more than one item after it.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when every pair was read - and only then may the command run.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>A list of n parameters is n.</strong> This used to skip a pair it could not read and
+    /// keep the last of a repeated name, so a host that sent three parameters could have a command
+    /// performed with two, or with a value it had sent and then overruled, and be told
+    /// <c>HCACK</c> 0. The row has a code for exactly this - 3, "at least one parameter is
+    /// invalid" - and a list in its reply to say which.
+    /// </para>
+    /// <para>
+    /// A repeated name is refused rather than kept twice because
+    /// <see cref="GemRemoteCommandContext.Parameters"/> holds one value per name: the second could
+    /// not reach the handler, and a command run with one of them is a command the host did not
+    /// send. A body that is not a list of pairs at all, or a pair with nothing in it to name, is
+    /// refused the same way with nothing in the list.
+    /// </para>
+    /// </remarks>
+    private static bool TryReadCommandParameters(
+        SecsItem? list,
+        out Dictionary<string, SecsItem> parameters,
+        out List<SecsItem> faults)
     {
-        var parameters = new Dictionary<string, SecsItem>(StringComparer.Ordinal);
+        parameters = new Dictionary<string, SecsItem>(StringComparer.Ordinal);
+        faults = [];
+
+        if (list is null)
+        {
+            return true;
+        }
 
         if (!list.IsList)
         {
-            return parameters;
+            return false;
         }
+
+        var unnamed = false;
 
         foreach (var pair in list.Items)
         {
-            if (pair.IsList && pair.Count == 2 && pair[0].Format.IsText())
+            if (pair is not { IsList: true, Count: 2 })
             {
-                parameters[pair[0].GetString().TrimEnd()] = pair[1];
+                if (pair is { IsList: true, Count: > 0 } && pair[0].Format.IsText())
+                {
+                    faults.Add(ParameterFault(SecsItem.A(pair[0].GetString().TrimEnd()), IllegalFormat));
+                }
+                else
+                {
+                    unnamed = true;
+                }
+
+                continue;
+            }
+
+            if (!pair[0].Format.IsText())
+            {
+                faults.Add(ParameterFault(SecsItem.Decode(pair[0].ToByteArray()), UnknownName));
+                continue;
+            }
+
+            var name = pair[0].GetString().TrimEnd();
+
+            if (!parameters.TryAdd(name, pair[1]))
+            {
+                faults.Add(ParameterFault(SecsItem.A(name), IllegalValue));
             }
         }
 
-        return parameters;
+        return faults.Count == 0 && !unnamed;
     }
+
+    // CPACK's three named codes. Written as bytes here because nothing in this package reads them
+    // back: S2F42's list is this end's account of what it refused, and a handler that wants to name
+    // a parameter answers HCACK 3 on its own.
+    private const byte UnknownName = 1;
+    private const byte IllegalValue = 2;
+    private const byte IllegalFormat = 3;
+
+    private static SecsItem ParameterFault(SecsItem name, byte code)
+        => SecsItem.L(name.Named("CPNAME"), SecsItem.B(code).Named("CPACK"));
 
     /// <summary>Reads a list of identifiers, accepting whatever numeric format the host chose.</summary>
     /// <returns>

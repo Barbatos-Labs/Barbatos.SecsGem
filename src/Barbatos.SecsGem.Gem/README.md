@@ -141,6 +141,17 @@ an identifier it does not have, never as identifier zero, which a machine may we
 those used to do the most a host can ask for; none of them was tested, because no test had ever
 sent one.
 
+**And a command runs with the parameters the host sent, or not at all.** S2F41's list is pairs of
+`CPNAME` and `CPVAL`, and a pair this end cannot read - a name with no value, a name that is not
+text, a list where a pair belongs - used to be skipped, so START ran with three of the host's four
+parameters and answered `Accepted`. Now the command is refused with HCACK 3 and the reply's list
+names each parameter it could not take, with the `CPACK` the reference gives for it: 1 for a name
+that is not text (echoed as it arrived), 3 for a pair with no value or more than one. **A name given
+twice is refused too**, `CPACK` 2, because the handler is given one value per name and keeping the
+last would be choosing for the host. A blank name is a name, and the handler sees it. S7F41 carries
+the same list and its `CMDA` has no parameter code, so it answers `CannotPerformNow`. The handler is
+never run with a list the host did not send.
+
 The state is reset when communication is re-established, which `ResetLinkStateOnDisconnect`
 controls. A host that reconnects has not re-sent its definitions and E30 never promised they
 survived - keeping them would be inventing a guarantee, and it shows up as a host receiving a

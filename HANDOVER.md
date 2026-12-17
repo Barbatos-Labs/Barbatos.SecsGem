@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 98. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
+transfer chapter, and brought up to date by chapter 99. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
 is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3621 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3662 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -372,7 +372,43 @@ One stale figure turned up on the way and is pinned now: the root README's roadm
 **thirty-six** refused primaries where the partition holds thirty-five, in the one sentence
 `SecsCatalogDocumentedFiguresTests` had no site for.
 
-### 14. What the next chapter would be
+### 14. The command parameters, and the material lists beside them - done in chapter 99
+
+**The lead chapter 98 left was the same defect one reader along, and it was.** S2F41's parameter
+list skipped a pair it could not read - a name with no value, a name that was not text, a list where
+a pair belongs - and a repeated name kept the last value, so a command ran with fewer parameters
+than the host sent and S2F42 said `Accepted`. S7F41 carries the same list through the same reader.
+`Subsystems` did it at S18F1 and read a value that was not text as the empty string. In
+`ProcessJobs` S16F17 dropped an entry, so its reply was shorter than the request and every code
+after the gap answered the wrong name. `WaferMap` skipped a map element that fit none of its three
+shapes, so a map of five rows with one malformed came back as four rows.
+
+**And chapter 98's sweep had missed a list reader of its own class**, because it looked for the
+`Entries` loops and `ProcessJobs` reads identifier lists through `ReadMaterial`, which dropped a
+blank or a non-text element. S16F25 with one unreadable `MID` unbound **every** piece of material,
+S16F27 with one unreadable name read **every** parameter, S16F1 and S16F15 took less material than
+the host named, S16F21 reordered a shorter queue and S16F23 commanded fewer jobs.
+
+**The rule is chapter 98's, carried to parameters: a list of n is n, and a command runs with what
+the host sent or not at all.** Each row refuses with the code it already has: `HCACK` 3 at S2F42
+with a `CPNAME`/`CPACK` entry per refused parameter (1 a name that is not text, echoed as it
+arrived; 2 a name given twice; 3 no value or more than one), `CMDA` `CannotPerformNow` at S7F42,
+`HCACK` 3 with the faults at S18F2, one `CPACK` per entry at S16F18 with the unreadable ones not
+applied, `PJACK` 1 at S16F2, F16 and F26, `HCACK` 3 at S16F22, an empty S16F24, an empty S16F28, and
+for a map `MDACK` `Rejected` or a `SecsException`, whichever end is reading it. `Objects` was
+already strict - S2F49, S14F9 and S14F27 refuse the whole message - and was the precedent. Forty-one
+tests in four new files (`GemCommandParameterTests`, `SubsystemParameterTests`,
+`ProcessJobListPositionTests`, `WaferMapEntryCountTests`) and twenty-six controls, every one caught
+- one only after a test sent a material list **bare**, which is chapter 98's lesson repeated a
+chapter later.
+
+**Two readings were chosen rather than found, and both are written down.** Gem's handler is given a
+dictionary, so a repeated name is refused - keeping either value would be choosing for the host -
+where `Subsystems` hands its store a list and keeps both. And a blank name is a name at both ends; a
+blank *identifier* in a list that changes something is refused, because a blank names nothing the
+machine could have.
+
+### 15. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -391,9 +427,10 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the command parameters in section 15** - the same defect
-class as chapter 98, one reader along: S2F41's parameter list drops a pair it cannot read, so a
-command runs with fewer parameters than the host sent and `HCACK` says it was performed. If a
+So the lead for the next chapter is **the host end of the same reply, in section 16**: S2F42 and
+S18F2 now name the parameters they refused, and `GemHost.SendCommandAsync` hands back the `HCACK`
+alone, so a host told 3 cannot learn which parameter without a trace - `Subsystems`' host already
+returns its faults. `Objects`' three leftovers sit beside it. If a
 partition chapter is wanted instead, the measure with the least reading
 behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has had question 3 in
 effect - its object is written down, as `PDEREF`, one of the 213 definitions nothing names, and that
@@ -426,7 +463,7 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 15. Smaller, genuinely open
+### 16. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since
@@ -449,12 +486,18 @@ first thing a sceptical reader asks about:
   revisions may answer it for them, and nothing served tells a host which labels exist - that is
   S15F47's job, still refused.
 
-- **Command parameters that are dropped** - the next chapter's lead in section 14. Gem's
-  `ReadCommandParameters` (S2F41) skips a pair that is not a list of two or whose `CPNAME` is not
-  text, and a repeated name keeps the last value, so the handler sees fewer parameters than the host
-  sent and the reply can say Accepted. `HCACK` 3, "at least one parameter is invalid", and `CPACK`
-  per parameter are the codes the row already has for it. `Subsystems` and `ProcessJobs` read their
-  parameter lists through the same kind of `Entries` loop and want the same question asked.
+- **`GemHost` does not surface S2F42's refused parameters** - the next chapter's lead in section 15,
+  above. The equipment end names each refused `CPNAME` with its `CPACK` since chapter 99, and
+  `SendCommandAsync` returns `GemHostCommandAcknowledgement` and nothing else, so the reason is on
+  the wire and not in the API. `SubsystemHost` returns `SubsystemCommandResult.Faults` for the same
+  reply shape, which is the model. It is a public API addition, so it wants a result type rather
+  than a changed return.
+- **`Objects`' S2F49 reading has three tolerances left.** An entry of more than two items is read as
+  its first two; a `CPVAL` that is a list is read as text; and a `DATAID` that is unreadable reads
+  as zero, one that is too large is clamped onto the largest `U4`. None of them changes how many
+  parameters an action gets, which is why chapter 99 left them - but the first two are the "carried
+  as something the host did not send" half of the same rule, and chapter 98 refused the clamp
+  everywhere else.
 - **`Objects`' relation query compares attribute text untrimmed** (S14F11's `ATTRDATA` against the
   provider's). It is data rather than an identifier, so padding may be meant - but a fixed-width
   host would find nothing, and nobody has decided which.

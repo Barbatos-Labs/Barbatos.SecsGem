@@ -180,7 +180,8 @@ public sealed class SubsystemEquipment
 
     private async ValueTask<SecsMessage> OnCommandAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!SubsystemCodec.TryReadCommand(message.Item, out var command) || command is null)
+        if (!SubsystemCodec.TryReadCommand(message.Item, out var command, out var faults, out var parametersRead)
+            || command is null)
         {
             _logger.LogWarning("S18F1 arrived with a body this end could not read; answering HCACK InvalidParameter.");
 
@@ -190,6 +191,24 @@ public sealed class SubsystemEquipment
                 {
                     Subsystem = SubsystemId.Named(string.Empty),
                     Acknowledgement = SubsystemCommandAcknowledgement.InvalidParameter,
+                }));
+        }
+
+        if (!parametersRead)
+        {
+            // The store is not asked: a command run with the parameters that happened to be
+            // readable is a command the host did not send. HCACK 3 is the row's own code for it,
+            // and the faults name every parameter that can be named.
+            _logger.LogWarning(
+                "S18F1 '{Command}' carried a parameter this end could not read; answering HCACK InvalidParameter.",
+                command.Command);
+
+            return Reply(2, "SubsystemCommandAcknowledge", SubsystemCodec.CommandResultBody(
+                new SubsystemCommandResult
+                {
+                    Subsystem = command.Subsystem,
+                    Acknowledgement = SubsystemCommandAcknowledgement.InvalidParameter,
+                    Faults = faults,
                 }));
         }
 

@@ -1429,6 +1429,18 @@ handed an empty list nobody sent. **So when a reader skips an element, ask what 
 means** - and drive a bare value as well as a list, because the bare branch is the one a control
 removed unseen.
 
+**A list of n parameters is n too, and a command runs with what the host sent or not at all.**
+Chapter 99 asked the same of every parameter list and found the shorter list doing the other harm:
+not *every*, but *less* - S2F41 ran START with three of the host's four parameters and answered
+`Accepted`, S16F17's reply was one code short and every code after the gap named the wrong
+parameter, a wafer map came back a row short. The row's own codes refuse it - `HCACK` 3 naming each
+`CPNAME` with its `CPACK`, one `CPACK` per entry, `PJACK` 1 - and a repeated name is refused where
+the handler gets a dictionary and kept where the store gets a list. **And chapter 98's sweep had
+missed one of its own class**, because it searched for the loop it had already seen: `ProcessJobs`
+reads its identifier lists through a helper with another name, and S16F25 with one unreadable
+material identifier unbound all of them. So a sweep for a defect is a sweep for **what the code
+does** - every reader of a list - and not for the shape of the first instance.
+
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is
 embedded in the assembly - so the first run after a control sweep can report a failure that is not

@@ -249,6 +249,14 @@ shapes: that one, a flattened list of alternating descriptors and bins, and the 
 bare in the body. If a vendor nests differently again,
 [`Internal/WaferMapCodec.cs`](Internal/WaferMapCodec.cs) is the only file to change.
 
+**Tolerant about the shape, never about the count.** An element that fits none of the three - a
+list of one, a descriptor left over at the end of a flattened run, a bare descriptor with no bins -
+used to be skipped, so a map of five rows with one malformed came back as a map of four, and a
+prober would have tested four rows and reported the wafer done. A map that cannot be read whole
+is now answered the way a body of the wrong shape is - `MDACK` `Rejected` where the equipment sends
+it (S12F7, S12F11) and a `SecsException` where it answers a request (S12F14, S12F18), with nothing
+saved either way: a map with a row missing is a wrong map, not a shorter one.
+
 The same file is where formats are read tolerantly and written exactly. Writing follows the
 catalogue, because a receiver is entitled to the format the standard names. Reading accepts any
 numeric format for a numeric field, either `B` or `U1` for bins, and `NULBC` as a number as well as

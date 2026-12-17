@@ -305,7 +305,7 @@ public sealed class ProcessJobEquipment
 
     private SecsMessage ParametersChanged(SecsItem? body)
     {
-        if (!ProcessJobCodec.TryReadParameterChange(body, out var processJobId, out var parameters))
+        if (!ProcessJobCodec.TryReadParameterChangeRequest(body, out var processJobId, out var parameters))
         {
             return Reply(
                 18,
@@ -320,8 +320,18 @@ public sealed class ProcessJobEquipment
         // the opposite of the all-or-nothing rule the stream 14 providers follow, and it is the
         // message's own doing - a reply with one code per name is a reply that expects partial
         // success.
-        foreach (var parameter in parameters)
+        //
+        // And one code per entry the host SENT, not per entry this end could read: an entry it
+        // cannot read is answered with the code it earns and changes nothing, where it used to be
+        // dropped - neither changed nor answered, so a host that sent three saw two codes.
+        foreach (var (parameter, fault) in parameters)
         {
+            if (fault is { } refused)
+            {
+                results.Add(new ProcessJobParameterResult { Name = parameter.Name, Acknowledgement = refused });
+                continue;
+            }
+
             var result = _manager.ChangeParameter(processJobId, parameter.Name, parameter.Value);
 
             results.Add(new ProcessJobParameterResult
@@ -386,7 +396,18 @@ public sealed class ProcessJobEquipment
 
     private SecsMessage Reordered(SecsItem? body)
     {
-        var processJobIds = ProcessJobCodec.ReadReorder(body);
+        if (ProcessJobCodec.ReadReorder(body) is not { } processJobIds)
+        {
+            // The answer the manager gives a reorder of the wrong length, because that is what
+            // reading it one entry short would have made it - and quietly, a reorder of the right one.
+            _logger.LogWarning("S16F21 named a job this end could not read; answering HCACK 3.");
+
+            return Reply(
+                22,
+                "ProcessJobQueueReorderAcknowledge",
+                ProcessJobCodec.HostCommandAcknowledgeBody((byte)ProcessJobQueueAcknowledgement.ParameterInvalid));
+        }
+
         var result = _manager.Reorder(processJobIds);
 
         if (!result.IsAccepted)
