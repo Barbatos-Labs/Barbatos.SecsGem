@@ -223,11 +223,18 @@ internal static class RecipeCodec
             SecsItem.U4(request.Length).Named("LENGTH"));
 
     /// <summary>Reads S15F5. A body short of its length reads as a length of zero.</summary>
+    /// <remarks>
+    /// A length that is there is read as itself or refuses the request: it is what the store
+    /// reserves and what S15F7's body is checked against, so one read as nought or clamped would
+    /// grant a download the host never described.
+    /// </remarks>
     internal static bool TryReadDownloadRequest(SecsItem? body, out RecipeDownloadRequest? request)
     {
         request = null;
+        var length = 0u;
 
-        if (!TryReadRecipeName(body, out var recipeNamespace, out var recipeId))
+        if (!TryReadRecipeName(body, out var recipeNamespace, out var recipeId)
+            || (body!.Count > 2 && !TryReadLength(body.Items[2], out length)))
         {
             return false;
         }
@@ -236,7 +243,7 @@ internal static class RecipeCodec
         {
             Namespace = recipeNamespace,
             Id = recipeId,
-            Length = body!.Count > 2 ? UInt32(body.Items[2]) : 0,
+            Length = length,
         };
 
         return true;
@@ -297,15 +304,17 @@ internal static class RecipeCodec
         request = null;
         version = null;
 
-        if (!TryReadRecipeName(body, out var recipeNamespace, out var recipeId) || body!.Count < 4)
+        // The length reads the way S15F5's does - as itself, or not at all - so the two grants
+        // cannot disagree about a body both of them would describe.
+        if (!TryReadRecipeName(body, out var recipeNamespace, out var recipeId)
+            || body!.Count < 4
+            || !TryReadLength(body.Items[3], out var length))
         {
             return false;
         }
 
-        // The length reads the way S15F5's does - clamped, and nought when it is not a number - so
-        // the two grants cannot disagree about a body both of them would describe.
         version = RecipeVersion.From(body.Items[2]);
-        request = new RecipeDownloadRequest { Namespace = recipeNamespace, Id = recipeId, Length = UInt32(body.Items[3]) };
+        request = new RecipeDownloadRequest { Namespace = recipeNamespace, Id = recipeId, Length = length };
 
         return true;
     }
@@ -982,9 +991,12 @@ internal static class RecipeCodec
     /// </param>
     /// <returns>The space, or <see langword="null"/> when the machine reported none or none could be read.</returns>
     /// <remarks>
-    /// Any unsigned format is read, and a signed one that is not negative, clamped to a <c>U4</c> -
-    /// the rule every length here is read by, because a figure in a wider format is still the same
-    /// figure.
+    /// Any unsigned format is read, and a signed one that is not negative, clamped to a <c>U4</c>.
+    /// This is the one number in the package a clamp is right for, because <strong>a clamp keeps
+    /// order and loses identity</strong> and a space is only ever ordered: a host compares it with
+    /// the <c>LENGTH</c> it means to send, which is a <c>U4</c>, so every comparison it can make
+    /// comes out the same for 4294967295 as for any figure above it. A machine with more than four
+    /// gigabytes free is not lying, and refusing its answer would lose that.
     /// </remarks>
     internal static RecipeNamespaceSpace? ReadSpaceReply(SecsItem? body, out bool unreadable)
     {
@@ -1621,14 +1633,43 @@ internal static class RecipeCodec
                 : string.Empty;
     }
 
+    /// <summary>Reads a length that is only reported, clamping one no <c>U4</c> holds.</summary>
+    /// <remarks>
+    /// The directory's length column, which this end hands to its caller and never acts on. What an
+    /// unreadable one should come back as is a question about
+    /// <see cref="RecipeDirectoryEntry.Length"/>'s type, and nought is what it has always been.
+    /// </remarks>
     private static uint UInt32(SecsItem item)
         => TryReadUnsigned(item, out var value) ? (uint)Math.Min(value, uint.MaxValue) : 0;
 
+    /// <summary>Reads a declared length - S15F5's and S20F9's <c>LENGTH</c>.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="length">The length.</param>
+    /// <returns>Whether there was a number a <c>U4</c> holds.</returns>
+    /// <remarks>
+    /// One no <c>U4</c> holds is not read at all. It used to be clamped, under a rule every E5
+    /// package here stated, and <strong>a clamp keeps order and loses identity</strong>: a declared
+    /// length is ordered against a namespace's capacity, which the clamp kept, and matched against
+    /// the body that arrives, which it did not - a grant for 4294967295 bytes is a grant for a body
+    /// the host never described. The space reply is the other way round, and keeps its clamp.
+    /// </remarks>
+    private static bool TryReadLength(SecsItem item, out uint length)
+    {
+        length = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        length = (uint)wide;
+        return true;
+    }
+
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The only numbers in the rows this package implements are a length and a namespace's space,
-    /// which is counted in the length's unit, so a value too large for its field is clamped rather
-    /// than refused - the same rule the other E5 packages here keep.
+    /// Narrowed by <see cref="TryReadLength"/>, <see cref="UInt32"/>, <see cref="ReadSpaceReply"/>
+    /// and <see cref="ReadCode"/>, which each say what a value too wide for its field means.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {

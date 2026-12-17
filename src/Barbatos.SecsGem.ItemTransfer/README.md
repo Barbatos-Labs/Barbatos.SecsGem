@@ -220,6 +220,14 @@ business and nothing here interprets it.
   else, so an unreadable request is answered with an empty list and a log line - the reply cannot
   name an item whose identifier this end failed to read.
 
+**A number is read as itself or not at all.** A `DATAID`, a declared `LENGTH` or a `BLKNUM` no `U4`
+holds is a body this end cannot read, refused as above, and so is one that is there and is not a
+number. Both used to be read as something else - clamped onto 4294967295, or nought - so a block
+4294967296 was stored as block 4294967295. A clamp keeps order and loses identity, and those three
+are matched. A block size is only ordered - a receiver grants it or less and the sender compares -
+so it keeps its clamp, and so does the length beside an item in S21F2's directory, which this end
+reports. At the sending end, an S21F12 echo no `U4` holds throws rather than naming another block.
+
 `GRANT` is named by seven messages across five streams, two of them stream 21's, and this package is
 the **third** here to serve it after `Barbatos.SecsGem.Material` (S3F16) and
 `Barbatos.SecsGem.ControlPrograms` (S8F2). One item cannot mean two things in one repository, so a

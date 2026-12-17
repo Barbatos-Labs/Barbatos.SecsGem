@@ -1,8 +1,8 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 101. **Read [`CLAUDE.md`](CLAUDE.md) first** - it
-is the working agreement and it holds the reasoning this file only points at. Every chapter's own
+transfer chapter, and brought up to date by chapter 102. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
 ## The state, measured
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3706 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3727 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -451,7 +451,65 @@ filed and written as itself (a `U8`), where two of them replaced each other unde
 entry whose `ALID` or `ALCD` cannot be read fails the reply instead of reading as alarm nought or a
 cleared alarm. 36 tests in two new files and 33 controls.
 
-### 17. What the next chapter would be
+### 17. The clamp onto a type's maximum, classified - done in chapter 102, the transfer half
+
+**A clamp keeps order and loses identity**, and that one sentence sorts all sixty-eight sites a grep
+for `Math.Min(..., MaxValue)` finds under `src/`. A number this end only *orders* - a namespace's
+free space compared with a `LENGTH`, a block size a receiver grants or reduces, a code compared with
+a table that stops short of 255 - comes out of every comparison the same at 4294967295 as above it,
+so the clamp loses nothing and stays. A number this end *matches* - an identifier, a correlation
+`DATAID`, a block number, a declared length the body is checked against - is another number once
+clamped, and filing it names something the host never sent. The reason the codecs gave for clamping,
+that refusing "would hide which data set the sender's bug is about", defeats itself exactly there:
+the clamp does not hide the data set, it names a different one. A refusal leaves the sender's own
+number in the trace, where the bug is.
+
+Chapter 102 fixed the four transfer packages: every matched number is read as itself, and a row that
+cannot read one answers with the code it already has for a body it cannot read. **A field that is
+there and unreadable refuses; a field that is absent keeps its documented default of nought** -
+S13F1 and S21F5 with no `LENGTH`, S13F7 and S21F15 with no `DATAID`. 21 tests in four new files, two
+older ones restated, and 43 controls. The whole classification, so the next two chapters start from
+it rather than from the grep:
+
+- **Fixed in chapter 102.** ControlPrograms: S8F1 `LENGTH`, and `BLKNUM` at S8F7, S8F9 and the
+  host's S8F10. DataSets: every `DSID`, `DATAID`, `LENGTH` and block number at S13F1, F3, F5, F7,
+  F9, F13 and F15, and at the host's S13F8, S13F12 (an entry no `U4` holds is left out and
+  *counted*, and the count is logged) and S13F16. ItemTransfer: S21F5's `DATAID` and `LENGTH`,
+  S21F7's and S21F9's `DATAID`, `BLKNUM` at S21F11 and the host's S21F12, S21F15's `DATAID`.
+  Recipes: S15F5's and S20F9's `LENGTH`.
+
+- **Kept, because only ordered.** Recipes' S15F40 space, ItemTransfer's `BLKSIZE` at S21F9 and
+  S21F10, Objects' `ATTRRELN` (clamped onto 255 and then refused against a table that does not
+  define it), and the numbers this end computed rather than received - Carriers' two, MaterialFlow's
+  slot - which lose nothing because nobody sent them.
+
+- **Deferred, because only reported.** Three host-side length columns this end hands its caller and
+  never acts on: S13F2/F6's (`DataSetOpening.Length`), S21F2's (`Item.Length`) and S15F4/S20F4's
+  (`RecipeDirectoryEntry.Length`). A `uint` cannot say "unreadable", so the fix is a type change on
+  a public member, which is a decision worth its own chapter rather than a line in this one.
+
+- **Chapter 103: Gem, both ends, twenty-three sites.** The equipment: the four service program rows
+  (S2F1's inquire, S2F5, S2F7 and S2F9 - `SPID` each time), S2F39's `DATAID` and `DATALENGTH`, and
+  the four name-list replies (S1F12, S1F22, S1F24, S2F30), which echo a requested identifier clamped
+  and should echo it as itself, a `U8` where no `U4` holds it. Three inquires - S2F1, S7F1 and the
+  matrix S7F13 - clamp a declared length onto an `int`, where a length a store cannot hold is the
+  grant's `NoSpace` and not a smaller length. The host: the identifier lists in S6F28 and S2F12,
+  S5F18's `ERRCODE`, and the primaries it answers - the `DATAID` of S6F3 and S6F25, of S6F9, of
+  S6F11 and S6F13, S6F5's `DATAID` and length, S6F1's `TRID` and `SMPLN`. Where those read an
+  unreadable `CEID` or `DATAID` as nought today they should refuse with `ACKC6` and raise nothing,
+  as `OnUnformattedData` already does; a reply list with an entry no `U4` holds should throw,
+  chapter 101's S2F62 precedent.
+
+- **Chapter 104: Subsystems and the material packages.** Subsystems' `SSID`, the S18F5-F7 `VID`s,
+  S18F11's `CEID`, S18F13's `ALID` and its byte helper for S18F16's status; Material's ports,
+  `DATAID` and the byte and `U4` helpers under quantities, locations and error codes; ProcessJobs'
+  S16F20 queue position and two codes; Carriers' port byte; and WaferMap's three helpers and its
+  signed reader, about thirty callers. **WaferMap is where the rule started** - its README says
+  counts are clamped deliberately, and Material's "would hide which material" is the sentence every
+  other codec copied - so that chapter re-reads the original reason before it touches a site: a row
+  count is ordered against a map's size, and may be one of the few that keeps its clamp.
+
+### 18. What the next chapter would be
 
 The partition is the frontier, and the largest measure is still **"a firmer row does the job", at
 16** - read three times, and what is left in it is four rows citing a documented row and twelve citing a
@@ -470,21 +528,14 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the clamp onto a type's maximum, across the repository**.
-HANDOVER said chapter 98 had refused it everywhere else, and chapter 101 found that untrue: a grep
-for `Math.Min(..., MaxValue)` under `src/` finds about seventy sites in eleven packages - DataSets
-sixteen, Gem twenty-three across its two ends, Subsystems six, Material five, WaferMap and
-ControlPrograms four each, Recipes and ProcessJobs three, Carriers three, MaterialFlow and
-ItemTransfer one. Not every one is a defect: a count clamped for display, or a relation clamped onto
-a value no table defines and then refused, loses nothing. The ones that are read an identifier, a
-block number or a declared length a host sent as a different number - S8F9's block 4294967296 asked
-for as block 4294967295, an S13F1 data set identifier that wide read as another. So the chapter is a
-classification first, by what each clamped number is to its row, and then the fix chapter 101 made
-in Objects: an identifier no `U4` holds is unreadable, and a row says so with the code it already
-has. If a partition chapter is wanted instead, the measure with the least reading behind it is **"a
-name with no second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its object is
-written down, as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but
-S14F23 has not: does the dictionary write an attribute change report down somewhere no row uses?
+So the lead for the next chapter is **the clamp's Gem half**, section 17's twenty-three sites, and
+after it the Subsystems and material half. Both start from the classification there and not from a
+fresh grep, and both ask each number the one question that sorted the transfer packages: does this
+end match it, or only order it? If a partition chapter is wanted instead, the measure with the least
+reading behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has had question 3
+in effect - its object is written down, as `PDEREF`, one of the 213 definitions nothing names, and
+that is the refusal - but S14F23 has not: does the dictionary write an attribute change report down
+somewhere no row uses?
 
 The questions that have actually moved rows, in the order they have worked:
 
@@ -512,7 +563,7 @@ first thing a sceptical reader asks about:
   If a store ever keeps several versions, this row and S15F47 are the two to reopen together -
   S20F13 is served already and answers for whichever version a store holds.
 
-### 18. Smaller, genuinely open
+### 19. Smaller, genuinely open
 
 - **A recipe's revision history** (S15F47). Nothing served creates a revision, so the history has
   nothing to report. The per-recipe `TIME` that used to sit beside it in this bullet is served since

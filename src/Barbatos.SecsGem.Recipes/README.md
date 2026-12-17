@@ -834,7 +834,11 @@ What the space is, decided once for both stores:
   namespace it fills past its capacity reports no space left rather than a figure below zero.
 - **A host reads any unsigned format** and clamps it to a `U4`, because a machine with more than
   four gigabytes free is not lying; a body that is not two numbers comes back as `null`, and a
-  warning says so.
+  warning says so. The clamp is right here where it was wrong for a declared length: a clamp
+  keeps order and loses identity, and a space is only ever compared with a `LENGTH`, which is a
+  `U4` - every comparison comes out the same. (The directory's length column keeps one too, for
+  another reason: this end only reports it, and `RecipeDirectoryEntry.Length` cannot say
+  "unreadable".)
 
 `RecipeFileStore` takes the same property and does **not** write it down: it is configuration,
 supplied on every start like the directory. What it is measured against is durable already, and the
@@ -1046,6 +1050,13 @@ not - and its anagram `VLAACK` agrees about zero.
 
 An `RMACK` item carrying **no value** throws rather than falling through to a zero. Zero means
 accepted, so a machine that sent `B,0` said nothing, and nothing is not yes.
+
+**A `LENGTH` is read as itself or not at all.** S15F5's and S20F9's - what the store reserves and
+what S15F7's body is checked against - refuse the request when no `U4` holds them, or when they are
+there and are not a number, where they used to be clamped onto 4294967295 or read as nought. A clamp
+keeps order and loses identity, and a declared length is matched as well as ordered. S15F40's space
+is the one number in the package a clamp is right for, because a host only ever orders it against a
+`LENGTH` - see [the namespace space](#stream-15s-namespace-space-s15f39).
 
 ## The four pairs that are not here, row by row
 

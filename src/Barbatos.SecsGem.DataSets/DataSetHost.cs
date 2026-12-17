@@ -393,7 +393,8 @@ public sealed class DataSetHost
     /// The only primary in stream 13 with no body: it asks nothing in particular, so there is
     /// nothing to get wrong. An unreadable reply comes back empty rather than throwing, because a
     /// directory that could not be parsed and a machine with no data sets are not worth
-    /// distinguishing by an exception - and the log says which happened.
+    /// distinguishing by an exception - and the log says which happened. So does an entry left out
+    /// because it was not a number or a <c>U4</c> could not hold it.
     /// </remarks>
     public async ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -401,11 +402,14 @@ public sealed class DataSetHost
             new SecsMessage(13, 11, replyExpected: true) { Name = "DataSetDirectoryRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        var dataSetIds = DataSetCodec.ReadDirectory(reply.Item);
+        var dataSetIds = DataSetCodec.ReadDirectory(reply.Item, out var skipped);
 
-        if (dataSetIds.Count == 0 && reply.Item is { Count: > 0 })
+        if (skipped > 0)
         {
-            _logger.LogWarning("S13F12 carried a body with no readable DSID in it.");
+            _logger.LogWarning(
+                "S13F12 carried {Skipped} entries with no DSID this end could read; {Count} came back.",
+                skipped,
+                dataSetIds.Count);
         }
 
         return dataSetIds;

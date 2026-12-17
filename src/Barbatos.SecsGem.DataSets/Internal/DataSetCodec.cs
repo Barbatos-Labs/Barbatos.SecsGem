@@ -60,6 +60,11 @@ internal static class DataSetCodec
             SecsItem.U4(length).Named("LENGTH"));
 
     /// <summary>Reads S13F1. A bare <c>DSID</c> with no length reads as a length of zero.</summary>
+    /// <remarks>
+    /// A length that is there is read as itself or refuses the open: it is what the data must come
+    /// to, so reading one this end cannot take as nought would declare a data set the host never
+    /// described. Only a body with no length at all reads as zero.
+    /// </remarks>
     internal static bool TryReadOpenSend(SecsItem? body, out uint dataSetId, out uint length)
     {
         dataSetId = 0;
@@ -74,33 +79,15 @@ internal static class DataSetCodec
         {
             // A machine that declared no length. E5 asks for one, and refusing the whole open over
             // it would lose the identifier too - which is the only part this end can act on.
-            return TryReadUnsigned(body, out var bare) && Set(bare, out dataSetId);
+            return TryReadU4(body, out dataSetId);
         }
 
-        if (body.Count == 0)
+        if (body.Count == 0 || !TryReadU4(body.Items[0], out dataSetId))
         {
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[0], out var id))
-        {
-            return false;
-        }
-
-        dataSetId = (uint)Math.Min(id, uint.MaxValue);
-
-        if (body.Count > 1 && TryReadUnsigned(body.Items[1], out var declared))
-        {
-            length = (uint)Math.Min(declared, uint.MaxValue);
-        }
-
-        return true;
-
-        static bool Set(ulong value, out uint target)
-        {
-            target = (uint)Math.Min(value, uint.MaxValue);
-            return true;
-        }
+        return body.Count == 1 || TryReadU4(body.Items[1], out length);
     }
 
     /// <summary>S13F6 - <c>L,2 { GRANT6, LENGTH }</c>.</summary>
@@ -189,13 +176,11 @@ internal static class DataSetCodec
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[0], out var id) || !TryReadUnsigned(body.Items[1], out var correlation))
+        if (!TryReadU4(body.Items[0], out dataSetId) || !TryReadU4(body.Items[1], out dataId))
         {
             return false;
         }
 
-        dataSetId = (uint)Math.Min(id, uint.MaxValue);
-        dataId = (uint)Math.Min(correlation, uint.MaxValue);
         data = DataSetPayload.From(body.Items[2]);
 
         return true;
@@ -208,6 +193,10 @@ internal static class DataSetCodec
             SecsItem.U4(dataId).Named("DATAID"));
 
     /// <summary>Reads S13F7. A bare <c>DSID</c> reads as a correlation number of zero.</summary>
+    /// <remarks>
+    /// A correlation number that is there is read as itself or refuses the request, because nought
+    /// is a correlation number too.
+    /// </remarks>
     internal static bool TryReadRequest(SecsItem? body, out uint dataSetId, out uint dataId)
     {
         dataSetId = 0;
@@ -220,28 +209,15 @@ internal static class DataSetCodec
 
         if (!body.IsList)
         {
-            if (!TryReadUnsigned(body, out var bare))
-            {
-                return false;
-            }
-
-            dataSetId = (uint)Math.Min(bare, uint.MaxValue);
-            return true;
+            return TryReadU4(body, out dataSetId);
         }
 
-        if (body.Count == 0 || !TryReadUnsigned(body.Items[0], out var id))
+        if (body.Count == 0 || !TryReadU4(body.Items[0], out dataSetId))
         {
             return false;
         }
 
-        dataSetId = (uint)Math.Min(id, uint.MaxValue);
-
-        if (body.Count > 1 && TryReadUnsigned(body.Items[1], out var correlation))
-        {
-            dataId = (uint)Math.Min(correlation, uint.MaxValue);
-        }
-
-        return true;
+        return body.Count == 1 || TryReadU4(body.Items[1], out dataId);
     }
 
     // ------------------------------------------------------- identifiers and lists
@@ -264,13 +240,7 @@ internal static class DataSetCodec
             return item.Count == 1 && TryReadDataSetId(item.Items[0], out dataSetId);
         }
 
-        if (!TryReadUnsigned(item, out var value))
-        {
-            return false;
-        }
-
-        dataSetId = (uint)Math.Min(value, uint.MaxValue);
-        return true;
+        return TryReadU4(item, out dataSetId);
     }
 
     /// <summary>S13F12 - <c>L,n { DSID }</c>, one <c>U4</c> item per data set.</summary>
@@ -297,24 +267,38 @@ internal static class DataSetCodec
     }
 
     /// <summary>Reads S13F12, nested or flat.</summary>
+    /// <param name="body">The reply's body.</param>
+    /// <param name="skipped">How many entries carried no identifier this end could read.</param>
+    /// <returns>The identifiers that could be read, in the order they came.</returns>
     /// <remarks>
+    /// <para>
     /// Three shapes: a list of one-value items, which is what this library writes; one numeric item
     /// carrying every identifier at once, which is the shape a flat item list cannot rule out; and
     /// a zero-length list, which is a machine with no data sets. An entry that is not a number is
     /// skipped rather than read as zero - zero is a data set identifier.
+    /// </para>
+    /// <para>
+    /// So is a number no <c>U4</c> holds, which used to be clamped onto 4294967295: a data set the
+    /// host could then ask about, and be told about another or none. An entry left out is a data
+    /// set this end could not have named in a request anyway, which is why skipping it loses
+    /// nothing a host can use - but the count comes back, so the host can say it happened.
+    /// </para>
     /// </remarks>
-    internal static List<uint> ReadDirectory(SecsItem? body)
+    internal static List<uint> ReadDirectory(SecsItem? body, out int skipped)
     {
         List<uint> dataSetIds = [];
+        var unread = 0;
 
         if (body is null || body.Count == 0)
         {
+            skipped = 0;
             return dataSetIds;
         }
 
         if (!body.IsList)
         {
-            AddValues(body, dataSetIds);
+            AddValues(body, dataSetIds, ref unread);
+            skipped = unread;
             return dataSetIds;
         }
 
@@ -327,39 +311,47 @@ internal static class DataSetCodec
                 {
                     dataSetIds.Add(wrapped);
                 }
+                else
+                {
+                    unread++;
+                }
 
                 continue;
             }
 
-            AddValues(entry, dataSetIds);
+            AddValues(entry, dataSetIds, ref unread);
         }
 
+        skipped = unread;
         return dataSetIds;
 
-        static void AddValues(SecsItem item, List<uint> into)
+        static void AddValues(SecsItem item, List<uint> into, ref int unread)
         {
-            if (item.Count == 0)
-            {
-                return;
-            }
-
             if (item.Count == 1)
             {
-                if (TryReadUnsigned(item, out var single))
+                if (TryReadU4(item, out var single))
                 {
-                    into.Add((uint)Math.Min(single, uint.MaxValue));
+                    into.Add(single);
+                }
+                else
+                {
+                    unread++;
                 }
 
                 return;
             }
 
-            if (item.TryGetSpan<uint>(out var values))
+            if (item.Count > 1 && item.TryGetSpan<uint>(out var values))
             {
                 foreach (var value in values)
                 {
                     into.Add(value);
                 }
+
+                return;
             }
+
+            unread++;
         }
     }
 
@@ -388,15 +380,13 @@ internal static class DataSetCodec
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[0], out var id)
-            || !TryReadUnsigned(body.Items[1], out var declared)
+        if (!TryReadU4(body.Items[0], out dataSetId)
+            || !TryReadU4(body.Items[1], out length)
             || ReadCode(body.Items[2]) is not { } code)
         {
             return false;
         }
 
-        dataSetId = (uint)Math.Min(id, uint.MaxValue);
-        length = (uint)Math.Min(declared, uint.MaxValue);
         acknowledgement = code;
 
         return true;
@@ -424,8 +414,8 @@ internal static class DataSetCodec
     /// <remarks>
     /// Exactly four items, for S13F3's reason one item over: <c>DSDATA</c> has no format to tell a
     /// fourth field from a block by, so three could be a block with no number or a number with no
-    /// block. The three numbers are read as S13F3's two are, clamped rather than refused, and the
-    /// block is copied out of the message because a store keeps it past this transaction.
+    /// block. The three numbers are read as S13F3's two are, refused when no <c>U4</c> holds them, and
+    /// the block is copied out of the message because a store keeps it past this transaction.
     /// </remarks>
     internal static bool TryReadSendBlock(
         SecsItem? body,
@@ -444,16 +434,13 @@ internal static class DataSetCodec
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[0], out var id)
-            || !TryReadUnsigned(body.Items[1], out var correlation)
-            || !TryReadUnsigned(body.Items[2], out var number))
+        if (!TryReadU4(body.Items[0], out dataSetId)
+            || !TryReadU4(body.Items[1], out dataId)
+            || !TryReadU4(body.Items[2], out blockNumber))
         {
             return false;
         }
 
-        dataSetId = (uint)Math.Min(id, uint.MaxValue);
-        dataId = (uint)Math.Min(correlation, uint.MaxValue);
-        blockNumber = (uint)Math.Min(number, uint.MaxValue);
         data = DataSetPayload.From(body.Items[3]);
 
         return true;
@@ -697,12 +684,45 @@ internal static class DataSetCodec
 
     // ------------------------------------------------------------------- the pieces
 
+    /// <summary>Reads an identifier, a correlation number or a length, in whatever unsigned format arrived.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="value">The number.</param>
+    /// <returns>Whether there was a number a <c>U4</c> holds.</returns>
+    /// <remarks>
+    /// <para>
+    /// Every number in this stream is one of those three, and all three are <c>U4</c>s. One no
+    /// <c>U4</c> holds used to be clamped onto 4294967295, under a rule borrowed from stream 3: that
+    /// dropping the message would hide which data set the sender's bug was about. <strong>A clamp
+    /// keeps order and loses identity</strong>, and it hid exactly that - a <c>DSID</c> of
+    /// 4294967296 was filed as data set 4294967295, which is not hiding the data set but naming
+    /// another. Every number here is matched rather than ordered: an identifier names a data set,
+    /// a correlation number pairs a reply with its request, and a length is what the data must
+    /// come to. So one no <c>U4</c> holds is not read, and the row refuses it with the code it has
+    /// for a body it cannot read - which leaves the sender's number in the trace, where the bug is.
+    /// </para>
+    /// <para>
+    /// The one place a clamp is left is the length beside a grant at S13F2 and S13F6, which this
+    /// end reports and does not act on; what an unreadable figure there should come back as is a
+    /// question about <see cref="DataSetOpening.Length"/>'s type, not about this reader.
+    /// </para>
+    /// </remarks>
+    private static bool TryReadU4(SecsItem item, out uint value)
+    {
+        value = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        value = (uint)wide;
+        return true;
+    }
+
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// Every number in this stream is an identifier, a correlation number or a length, so a value
-    /// too large for its field is clamped rather than refused - the same rule stream 3 keeps one
-    /// package over, and for the same reason: dropping the message would hide which data set the
-    /// sender's bug is about.
+    /// Narrowed by <see cref="TryReadU4"/> and by <see cref="ReadCode"/>, which say what a value too
+    /// wide for its field means.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {

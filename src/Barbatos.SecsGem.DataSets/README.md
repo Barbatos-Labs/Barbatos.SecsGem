@@ -300,6 +300,19 @@ carrying every identifier at once. One place is deliberately **not** generous - 
 items is refused rather than guessed at, because the second of two could be the correlation number
 or it could be the data, and `DSDATA` has no format to tell them apart by.
 
+**And a number is read as itself or not at all**, which is the other place the generosity stops.
+Every number in this stream - a `DSID`, a `DATAID`, a `LENGTH`, a `BLKNUM` - is a `U4`, and one no
+`U4` holds used to be clamped onto 4294967295, so data set 4294967296 was opened, stored and
+answered as data set 4294967295. The rule that did it said refusing would hide which data set the
+sender's bug was about; the clamp named another instead. A clamp keeps order and loses identity, and
+each of these numbers is matched rather than ordered, so one that wide is an unreadable body now and
+is refused as above. So is a `LENGTH` or a `DATAID` that is there and is not a number, where it used
+to read as nought: only a body that leaves one off reads as zero. A directory entry that wide is left
+out like one that is not a number, and `ListAsync` logs how many it left out. The length beside a
+grant at S13F2 and S13F6 is the one clamp left, because this end reports it and does nothing by it -
+what an unreadable figure there should come back as is a question about `DataSetOpening.Length`'s
+type.
+
 ## `DATAID`, and the one inference
 
 The dictionary gives `DATAID` a format and no description, so two readings are open: a number the

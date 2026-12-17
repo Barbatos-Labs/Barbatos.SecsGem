@@ -1463,6 +1463,25 @@ saying chapter 98 had refused the clamp onto 4294967295 everywhere else, and a g
 *every* or *everywhere* is checked with a grep before it is written, and again before it is
 believed** - the grep for an item is its name across `src/`, not the packages somebody remembers.
 
+**A clamp keeps order and loses identity.** Chapter 102 classified the sixty-eight `Math.Min(...,
+MaxValue)` sites that grep found, and one question sorted every one: does this end *match* the
+number or only *order* it? A space compared with a `LENGTH`, a block size a receiver grants or
+reduces, a code compared with a table that stops short of 255 - each comes out of every comparison
+the same at 4294967295 as above it, so the clamp loses nothing. An identifier, a correlation
+`DATAID`, a block number, a length the body is checked against - each is another number once
+clamped. The codecs' own reason, that refusing "would hide which data set the sender's bug is
+about", was copied from package to package and defeats itself there: **the clamp does not hide the
+data set, it names a different one**, and a refusal is what leaves the sender's number in the trace.
+So a matched number is read as itself or the row refuses with the code it already has for a body it
+cannot read; a field that is there and unreadable refuses, and only one that is absent keeps its
+documented default. HANDOVER carries the classification and the two packages' worth of sites still
+to do.
+
+**And a reported number is a third case**, which is why three of the sixty-eight were left alone on
+purpose: a directory's length column, handed to the caller and never acted on, is neither ordered
+nor matched by this end - but a `uint` property cannot say "unreadable", so putting it right is a
+change to a public type and not to a reader.
+
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is
 embedded in the assembly - so the first run after a control sweep can report a failure that is not

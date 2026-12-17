@@ -369,7 +369,7 @@ public sealed class ItemTransferPeer
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The block number the other end echoed, and whether it took it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="itemId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no <c>BLKACK</c>.</exception>
+    /// <exception cref="SecsException">The reply carried no <c>BLKACK</c>, or a block number no <c>U4</c> holds.</exception>
     /// <remarks>
     /// <para>
     /// <strong>Bytes, not an item.</strong> A block is a <c>B</c> because <c>ITEMPART</c> is
@@ -405,7 +405,7 @@ public sealed class ItemTransferPeer
 
         if (!ItemTransferCodec.TryReadBlockAcknowledge(reply.Item, out var echoed, out var code))
         {
-            throw new SecsException("S21F12 carried no BLKACK.");
+            throw new SecsException("S21F12 did not carry a block number and a BLKACK this end could read.");
         }
 
         if (code == 0)

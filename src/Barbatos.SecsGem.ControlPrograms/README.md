@@ -355,6 +355,15 @@ compared, because `DSDATA` has no format to measure and `ACKC13` has no length-e
   revision are data and nothing else, so an unreadable request is answered with an empty body: the
   reply cannot name a program whose identifier this end failed to read.
 
+**A number is read as itself or not at all.** A length or a block number no `U4` holds is a body
+this end cannot read, refused as above. Both used to be clamped onto 4294967295, under a rule every
+E5 package here stated - that refusing would hide which program the sender's bug was about - and
+the clamp named another instead: S8F9's block 4294967296 was answered with block 4294967295, and an
+S8F1 length that wide granted an end S8F7's last block could never reach. A clamp keeps order and
+loses identity, and both numbers here are matched: a block number names one block, and a length is
+the end the last block is recognised by. At the host, an S8F10 whose number no `U4` holds is a reply
+this end cannot read, and throws.
+
 `Barbatos.SecsGem.Material` serves the same `GRANT` item for S3F16, and these five names and
 numbers match `MaterialGrant` member for member. One item cannot mean two things in one repository,
 so a test asserts it rather than leaving it to the eye.

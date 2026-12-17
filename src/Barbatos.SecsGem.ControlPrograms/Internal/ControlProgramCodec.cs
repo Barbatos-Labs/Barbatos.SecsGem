@@ -83,13 +83,7 @@ internal static class ControlProgramCodec
             return item.Count == 1 && TryReadInquire(item.Items[0], out length);
         }
 
-        if (!TryReadUnsigned(item, out var value))
-        {
-            return false;
-        }
-
-        length = (uint)Math.Min(value, uint.MaxValue);
-        return true;
+        return TryReadU4(item, out length);
     }
 
     /// <summary>S8F3 - a bare <c>CPBODY</c>, with no identifier at all.</summary>
@@ -212,8 +206,8 @@ internal static class ControlProgramCodec
     /// <summary>Reads S8F9.</summary>
     /// <returns>Whether an identifier and a number were both there.</returns>
     /// <remarks>
-    /// The number is read in whatever unsigned format arrived and clamped, the rule every number in
-    /// this package keeps; a negative one is no block at all. An empty identifier is refused as
+    /// The number is read in whatever unsigned format arrived, and one no <c>U4</c> holds is no
+    /// block at all, as a negative one is - see <see cref="TryReadU4"/>. An empty identifier is refused as
     /// S8F5's is - by <see cref="TryReadId"/>, which refuses one of spaces too - because the boot
     /// program has no name a host can ask with.
     /// </remarks>
@@ -232,13 +226,7 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[1], out var number))
-        {
-            return false;
-        }
-
-        blockNumber = (uint)Math.Min(number, uint.MaxValue);
-        return true;
+        return TryReadU4(body.Items[1], out blockNumber);
     }
 
     /// <summary>S8F7 - <c>L,3 { CPID, BLKNUM, CPBODY }</c>.</summary>
@@ -288,7 +276,7 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[1], out var number))
+        if (!TryReadU4(body.Items[1], out var number))
         {
             return false;
         }
@@ -298,7 +286,7 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        blockNumber = (uint)Math.Min(number, uint.MaxValue);
+        blockNumber = number;
         return true;
     }
 
@@ -346,13 +334,13 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        if (!TryReadUnsigned(body.Items[1], out var number))
+        if (!TryReadU4(body.Items[1], out var number))
         {
             return false;
         }
 
         controlProgramId = Word(body.Items[0]);
-        blockNumber = (uint)Math.Min(number, uint.MaxValue);
+        blockNumber = number;
         last = flag.FirstValueOrDefault<bool>();
         block = Bytes(body.Items[3]);
 
@@ -570,11 +558,42 @@ internal static class ControlProgramCodec
     private static string Truncate(string? value, int length)
         => value is null ? string.Empty : value.Length <= length ? value : value[..length];
 
+    /// <summary>Reads a length or a block number, in whatever unsigned format arrived.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="value">The number.</param>
+    /// <returns>Whether there was a number a <c>U4</c> holds.</returns>
+    /// <remarks>
+    /// <para>
+    /// The numbers in the rows this package implements are a length, a code and a block number.
+    /// A code is read by <see cref="ReadCode"/>, which refuses one no byte holds; the other two
+    /// are <c>U4</c>s, and one no <c>U4</c> holds is not read at all.
+    /// </para>
+    /// <para>
+    /// Both used to be clamped onto 4294967295, under a rule every E5 package here stated - that
+    /// refusing the message would hide which program the sender's bug was about. <strong>A clamp
+    /// keeps order and loses identity</strong>, and neither number here is only ordered: a block
+    /// number names one block, so S8F9's block 4294967296 was answered with block 4294967295; and a
+    /// length is the end S8F7's last block is recognised by, so a declared length was replaced with
+    /// one the host never sent. A refusal is what keeps the sender's number in the trace.
+    /// </para>
+    /// </remarks>
+    private static bool TryReadU4(SecsItem item, out uint value)
+    {
+        value = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        value = (uint)wide;
+        return true;
+    }
+
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The numbers in the rows this package implements are a length, a code and a block number, so
-    /// a value too large for its field is clamped rather than refused - the same rule the other E5
-    /// packages here keep.
+    /// Never as a number on its own: <see cref="TryReadU4"/> and <see cref="ReadCode"/> narrow it
+    /// and say what a value too wide for its field means, and <see cref="Word"/> takes its digits.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {

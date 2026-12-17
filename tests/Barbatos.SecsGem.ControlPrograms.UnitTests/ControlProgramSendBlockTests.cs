@@ -734,15 +734,17 @@ public sealed class ControlProgramSendBlockTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_block_number_past_any_U4_is_clamped_and_never_wraps_to_a_small_one()
+    public async Task A_block_number_past_any_U4_is_refused_and_never_wraps_to_a_small_one()
     {
         await using var pair = ControlProgramPair.Start();
         await pair.OpenAsync();
 
         await pair.Host.InquireAsync(10, Token);
 
-        // 2^32 + 1 in a U8. Clamped, it begins a run at the largest number, after which no block
-        // can follow; wrapped, it would be block one and block two would complete the program.
+        // 2^32 + 1 in a U8. Wrapped, it would be block one and block two would complete the
+        // program. It used to be clamped, which began a run at the largest number - a block the
+        // host never sent - and it is refused now, as no block at all: a clamp keeps order and
+        // loses identity, and a block number is nothing but an identity.
         using (var first = await pair.HostLink.SendAsync(
             new SecsMessage(8, 7, replyExpected: true)
             {
@@ -750,11 +752,15 @@ public sealed class ControlProgramSendBlockTests
             },
             Token))
         {
-            Assert.Equal((byte)ControlProgramAcknowledgement.Accepted, first.Item!.FirstValueOrDefault<byte>());
+            Assert.Equal((byte)ControlProgramAcknowledgement.Denied, first.Item!.FirstValueOrDefault<byte>());
         }
 
-        Assert.Equal(ControlProgramAcknowledgement.Denied, await pair.Host.SendBlockAsync("BOOT-A", 2, new byte[] { 4, 5, 6, 7, 8, 9 }, Token));
+        // The refused block took nothing and the grant stands, so the host's real first block
+        // begins the run and its second completes it - with none of the refused block's bytes.
         Assert.Null(pair.Memory.Find("BOOT-A"));
+        Assert.Equal(ControlProgramAcknowledgement.Accepted, await pair.Host.SendBlockAsync("BOOT-A", 1, new byte[] { 10, 11, 12, 13 }, Token));
+        Assert.Equal(ControlProgramAcknowledgement.Accepted, await pair.Host.SendBlockAsync("BOOT-A", 2, new byte[] { 4, 5, 6, 7, 8, 9 }, Token));
+        Assert.Equal(new byte[] { 10, 11, 12, 13, 4, 5, 6, 7, 8, 9 }, pair.Memory.Find("BOOT-A")!.Body.ToArray());
     }
 
     [Fact(Timeout = 15_000)]

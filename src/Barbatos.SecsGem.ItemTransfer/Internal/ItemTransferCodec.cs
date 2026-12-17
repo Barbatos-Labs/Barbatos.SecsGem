@@ -303,11 +303,20 @@ internal static class ItemTransferCodec
             return false;
         }
 
+        // A correlation number and a length that are there are read as themselves or refuse the
+        // request: nought is a correlation number, and a length nobody declared is not nought.
+        var length = 0u;
+
+        if (!TryReadU4(body.Items[1], out var dataId) || (body.Count > 2 && !TryReadU4(body.Items[2], out length)))
+        {
+            return false;
+        }
+
         request = new ItemTransferRequest
         {
             ItemId = itemId,
-            DataId = UInt32(body.Items[1]),
-            Length = body.Count > 2 ? UInt32(body.Items[2]) : 0,
+            DataId = dataId,
+            Length = length,
         };
 
         return true;
@@ -352,7 +361,11 @@ internal static class ItemTransferCodec
             return false;
         }
 
-        dataId = UInt32(body.Items[1]);
+        if (!TryReadU4(body.Items[1], out dataId))
+        {
+            return false;
+        }
+
         data = ItemPayload.From(body.Items[2]);
 
         return true;
@@ -406,10 +419,17 @@ internal static class ItemTransferCodec
             return false;
         }
 
+        if (!TryReadU4(body.Items[1], out var dataId))
+        {
+            return false;
+        }
+
+        // The size is the one number here that is only ordered - a receiver grants it or less - so
+        // it is read by UInt32, whose clamp keeps that comparison.
         request = new ItemBlockRequest
         {
             ItemId = itemId,
-            DataId = UInt32(body.Items[1]),
+            DataId = dataId,
             BlockSize = body.Count > 2 ? UInt32(body.Items[2]) : 0,
         };
 
@@ -509,7 +529,11 @@ internal static class ItemTransferCodec
             return false;
         }
 
-        blockNumber = UInt32(body.Items[1]);
+        if (!TryReadU4(body.Items[1], out blockNumber))
+        {
+            return false;
+        }
+
         last = flag.GetSpan<bool>()[0];
         data = body.Count > 3 ? ItemPayload.From(body.Items[3]) : ItemPayload.From(SecsItem.L());
 
@@ -530,7 +554,7 @@ internal static class ItemTransferCodec
             SecsItem.B(code).Named("BLKACK"));
 
     /// <summary>Reads S21F12.</summary>
-    /// <returns>Whether both items were there.</returns>
+    /// <returns>Whether both items were there, and the number was one a <c>U4</c> holds.</returns>
     internal static bool TryReadBlockAcknowledge(SecsItem? body, out uint blockNumber, out byte code)
     {
         blockNumber = 0;
@@ -546,7 +570,11 @@ internal static class ItemTransferCodec
             return false;
         }
 
-        blockNumber = UInt32(body.Items[0]);
+        if (!TryReadU4(body.Items[0], out blockNumber))
+        {
+            return false;
+        }
+
         code = acknowledgement;
 
         return true;
@@ -558,7 +586,7 @@ internal static class ItemTransferCodec
             SecsItem.A(itemId).Named("ITEMID"),
             SecsItem.U4(dataId).Named("DATAID"));
 
-    /// <summary>Reads S21F15. A bare identifier reads as a correlation number of zero.</summary>
+    /// <summary>Reads S21F15. A bare identifier reads as a correlation number of zero; one that is there is read as itself or refuses.</summary>
     internal static bool TryReadAbort(SecsItem? body, out string itemId, out uint dataId)
     {
         itemId = string.Empty;
@@ -587,12 +615,7 @@ internal static class ItemTransferCodec
             return false;
         }
 
-        if (body.Count > 1)
-        {
-            dataId = UInt32(body.Items[1]);
-        }
-
-        return true;
+        return body.Count == 1 || TryReadU4(body.Items[1], out dataId);
     }
 
     /// <summary>S21F17 - a bare <c>ITEMID</c>.</summary>
@@ -702,14 +725,52 @@ internal static class ItemTransferCodec
                 : string.Empty;
     }
 
+    /// <summary>Reads a number that is only ordered or only reported, clamping one no <c>U4</c> holds.</summary>
+    /// <remarks>
+    /// <para>
+    /// <strong>A clamp keeps order and loses identity</strong>, so this is for the numbers whose
+    /// identity nothing here depends on: a block size, which a receiver grants or reduces and a
+    /// sender compares with what it offered - both comparisons a clamp keeps - and the length
+    /// beside an item in S21F2's directory, which this end reports. What an unreadable length there
+    /// should come back as is a question about <see cref="Item.Length"/>'s type, and nought is what
+    /// it has always been.
+    /// </para>
+    /// <para>
+    /// Every other number in the twelve rows - a correlation number, a declared length, a block
+    /// number - is matched, and goes through <see cref="TryReadU4"/>.
+    /// </para>
+    /// </remarks>
     private static uint UInt32(SecsItem item)
         => TryReadUnsigned(item, out var value) ? (uint)Math.Min(value, uint.MaxValue) : 0;
 
+    /// <summary>Reads a correlation number, a declared length or a block number.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="value">The number.</param>
+    /// <returns>Whether there was a number a <c>U4</c> holds.</returns>
+    /// <remarks>
+    /// One no <c>U4</c> holds is not read at all. It used to be clamped onto 4294967295, under a
+    /// rule every E5 package here stated - that refusing the message would hide which item the
+    /// sender's bug was about - and the clamp named another instead: a block 4294967296 was stored
+    /// as block 4294967295, and a correlation number that wide was granted as a different one. A
+    /// refusal keeps the sender's number in the trace, where the bug is.
+    /// </remarks>
+    private static bool TryReadU4(SecsItem item, out uint value)
+    {
+        value = 0;
+
+        if (!TryReadUnsigned(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        value = (uint)wide;
+        return true;
+    }
+
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// The numbers in the twelve rows this package implements are a correlation number and a
-    /// length, so a value too large for its field is clamped rather than refused - the same rule
-    /// the other E5 packages here keep.
+    /// Narrowed by <see cref="TryReadU4"/>, <see cref="UInt32"/> and <see cref="ReadCode"/>, which
+    /// say what a value too wide for its field means.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {

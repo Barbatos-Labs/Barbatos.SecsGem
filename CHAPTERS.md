@@ -3980,7 +3980,7 @@ prints OK; the package smoke test passes on all three.
 
 ## 101. S2F49 runs with what the host sent and S2F50 is read whole, because the last parameter reader and its reply had both defects
 
-fix(objects) - its hash is added by the next chapter
+`6090feb` - fix(objects)
 
 Chapter 100's lead was Objects' three S2F49 tolerances, and reading the row whole found every
 defect chapters 98 to 100 had closed in Gem, in one package. ObjectCodec read an entry of more than
@@ -4029,4 +4029,59 @@ records the chapter.
 
 Objects passes on net8.0, net9.0 and net10.0; the whole suite passes on net10.0, 3706 tests with
 one skipped as root; the solution builds with no warnings; the host sample prints OK; the package
+smoke test passes on all three.
+
+## 102. A number is read as itself or not at all, because a clamp keeps order and loses identity
+
+fix(transfer) - its hash is added by the next chapter
+
+Chapter 101 found HANDOVER's claim untrue that chapter 98 had refused the clamp onto a type's
+maximum everywhere but Objects: a grep for Math.Min(..., MaxValue) under src/ finds sixty-eight
+sites in eleven packages. This chapter classified all of them by one question - does this end match
+the number, or only order it? - and fixed the four transfer packages.
+
+A clamp keeps order and loses identity. A namespace's free space compared with a LENGTH, a block
+size a receiver grants or reduces, a code compared with a table that stops short of 255: each comes
+out of every comparison the same at 4294967295 as above it, so those clamps stay. An identifier, a
+correlation DATAID, a block number and a length the body is checked against are another number once
+clamped. The reason the codecs gave - "dropping the message would hide which data set the sender's
+bug is about", stated in stream 13 and copied as "the same rule the other E5 packages keep" - is
+defeated by exactly those: the clamp did not hide the data set, it named a different one. S8F9 asked
+for block 4294967296 was answered with block 4294967295; S13F1 with a DSID that wide opened another
+data set; S21F11's first block that wide began a run at a number the sender never used.
+
+So every matched number in streams 8, 13, 15/20 and 21 is read as itself, and a row that cannot read
+one answers with the code it already has for a body it cannot read. ControlPrograms: S8F1's LENGTH
+and BLKNUM at S8F7, S8F9 and the host's S8F10. DataSets: every DSID, DATAID, LENGTH and block number
+at S13F1, F3, F5, F7, F9, F13 and F15, and at the host's S13F8 and S13F16. ItemTransfer: S21F5's
+DATAID and LENGTH, S21F7's and S21F9's DATAID, BLKNUM at S21F11 and the host's S21F12, and S21F15's
+DATAID. Recipes: S15F5's and S20F9's LENGTH. A field that is there and unreadable now refuses, where
+it used to read as nought - a length of nought grants an empty body, and nought is a correlation
+number too; a field that is absent keeps its documented default. The host's S13F12 leaves out an
+entry no U4 holds, as it already left out one that was not a number, and now counts both and logs
+the count.
+
+Three clamps stay on purpose and say why: Recipes' namespace space, ItemTransfer's BLKSIZE, and the
+host-side length columns of S13F2/F6, S21F2 and S15F4/S20F4. The first two are only ordered; the
+third is only reported, and a uint property cannot say "unreadable", so that fix is a change to a
+public type and is left for a chapter that decides it. Every remaining site is classified in
+HANDOVER: twenty-three in Gem for chapter 103, and Subsystems, Material, ProcessJobs, Carriers and
+WaferMap for chapter 104 - which starts by re-reading WaferMap's counts, where the rule began.
+
+CLAUDE.md states the rule. Each codec's TryReadU4 or TryReadLength carries it in its remarks, and
+the four package READMEs and three API references say what a host now sees. No public member
+changed, so the samples and the smoke consumer do not.
+
+Twenty-one tests in four new files - ControlProgramNumberTests, DataSetNumberTests,
+ItemTransferNumberTests and RecipeLengthTests - drive each row over the wire with a number one past
+any U4, with one that is there and is not a number, and with the largest U4 in a wider format, which
+must still be itself. Two older tests asserted the clamp and are restated: S8F7's wide block is
+denied and the host's real first block then starts the run, and S13F9's wide block reaches no store.
+Forty-three negative controls, one per reading site plus each helper wrapped and saturated, are all
+caught; the one that was missed at first - S13F7 with a bare DSID that wide - found a case no test
+sent, and has one now.
+
+ControlPrograms, DataSets, ItemTransfer and Recipes pass on net8.0, net9.0 and net10.0; the whole
+suite passes on net10.0, 3727 tests with one skipped as root; the solution builds with no warnings;
+the host sample prints OK in one process and over TCP against the equipment sample; the package
 smoke test passes on all three.

@@ -760,7 +760,7 @@ public sealed class DataSetSendBlockTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_block_number_reads_in_any_unsigned_format_and_one_past_any_U4_is_clamped()
+    public async Task A_block_number_reads_in_any_unsigned_format_and_one_past_any_U4_is_refused()
     {
         // The store records the number of every block it is handed, whatever it answers.
         var store = new RefusingFromTheSecondBlock();
@@ -768,8 +768,9 @@ public sealed class DataSetSendBlockTests
         await using var pair = DataSetPair.Start(store);
         await pair.OpenAsync();
 
-        // A U8 past any U4 reads as the largest U4, never wrapped round to a small number - which
-        // would put a block where a store expects an early one - and U1 and U2 read as themselves.
+        // A U8 past any U4 is no block at all, never wrapped round to a small number - which would
+        // put a block where a store expects an early one - and never clamped onto the largest U4
+        // either, which named a block the host never sent. U1 and U2 read as themselves.
         SecsItem[] numbers = [SecsItem.U8(0x1_0000_0001ul), SecsItem.U1(2), SecsItem.U2(3)];
 
         foreach (var number in numbers)
@@ -784,7 +785,7 @@ public sealed class DataSetSendBlockTests
             Assert.Equal(10, reply.F);
         }
 
-        Assert.Equal([uint.MaxValue, 2u, 3u], store.Numbers);
+        Assert.Equal([2u, 3u], store.Numbers);
     }
 
     [Fact(Timeout = 15_000)]
