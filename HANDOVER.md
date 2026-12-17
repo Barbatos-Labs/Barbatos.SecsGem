@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 102. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 103. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3727 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **3758 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -451,7 +451,7 @@ filed and written as itself (a `U8`), where two of them replaced each other unde
 entry whose `ALID` or `ALCD` cannot be read fails the reply instead of reading as alarm nought or a
 cleared alarm. 36 tests in two new files and 33 controls.
 
-### 17. The clamp onto a type's maximum, classified - done in chapter 102, the transfer half
+### 17. The clamp onto a type's maximum, classified - done in chapters 102 and 103, transfer and Gem
 
 **A clamp keeps order and loses identity**, and that one sentence sorts all sixty-eight sites a grep
 for `Math.Min(..., MaxValue)` finds under `src/`. A number this end only *orders* - a namespace's
@@ -487,18 +487,25 @@ it rather than from the grep:
   never acts on: S13F2/F6's (`DataSetOpening.Length`), S21F2's (`Item.Length`) and S15F4/S20F4's
   (`RecipeDirectoryEntry.Length`). A `uint` cannot say "unreadable", so the fix is a type change on
   a public member, which is a decision worth its own chapter rather than a line in this one.
+  **Chapter 103 added a fourth**: S5F18's `ERRCODE`, `GemExceptionAbortResult.ErrorCode`, a reason
+  handed to the caller and neither matched nor ordered here - the plan below had listed it with the
+  matched ones, and reading the site put it in this bullet. It is the only clamp left in `Gem`.
 
-- **Chapter 103: Gem, both ends, twenty-three sites.** The equipment: the four service program rows
-  (S2F1's inquire, S2F5, S2F7 and S2F9 - `SPID` each time), S2F39's `DATAID` and `DATALENGTH`, and
-  the four name-list replies (S1F12, S1F22, S1F24, S2F30), which echo a requested identifier clamped
-  and should echo it as itself, a `U8` where no `U4` holds it. Three inquires - S2F1, S7F1 and the
-  matrix S7F13 - clamp a declared length onto an `int`, where a length a store cannot hold is the
-  grant's `NoSpace` and not a smaller length. The host: the identifier lists in S6F28 and S2F12,
-  S5F18's `ERRCODE`, and the primaries it answers - the `DATAID` of S6F3 and S6F25, of S6F9, of
-  S6F11 and S6F13, S6F5's `DATAID` and length, S6F1's `TRID` and `SMPLN`. Where those read an
-  unreadable `CEID` or `DATAID` as nought today they should refuse with `ACKC6` and raise nothing,
-  as `OnUnformattedData` already does; a reply list with an entry no `U4` holds should throw,
-  chapter 101's S2F62 precedent.
+- **Fixed in chapter 103: Gem, both ends, twenty-two of the twenty-three sites.** The equipment:
+  S2F1, S2F5, S2F7 and S2F9 read their `SPID` as itself and refuse one no `U4` holds with the code
+  each already had; S2F39 refuses a wide `DATAID` as `DuplicateOrInvalid` and a wide `DATALENGTH`
+  as `NoSpace`, neither asking the delegate; S2F1, S7F1 and S7F13 answer a length no `int` holds
+  `NoSpace` without asking the store; the four name-lists echo as itself, a `U8` where it must be.
+  The host: S6F28 and S2F12 throw for an entry they cannot read, skipped or wide; and every stream 6
+  primary it answers - S6F1, F3, F5, F9, F11, F13, F25 - refuses a body it cannot read whole and
+  **raises nothing**. Two things came out of reading the sites rather than the plan. An S2F1 this
+  end could not read left the previous inquire's grant standing, so the S2F3 after it was filed under
+  a program the host had not named. And S6F11 skipped a report it could not read and acknowledged
+  the rest as Accepted - a list of n read as fewer, one host primary chapter 98's sweep never
+  reached. The line on raising is **what the arguments can say**: `ExceptionReceived` still fires for
+  an unreadable post because a string can be empty and a time null, and S6F1 still raises a group
+  whose time will not parse; a `DATAID` is a number and nought is a real one. 31 tests in
+  `GemNumberTests`, one older test restated (S6F5's, which had asserted the raise), 44 controls.
 
 - **Chapter 104: Subsystems and the material packages.** Subsystems' `SSID`, the S18F5-F7 `VID`s,
   S18F11's `CEID`, S18F13's `ALID` and its byte helper for S18F16's status; Material's ports,
@@ -528,14 +535,17 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the clamp's Gem half**, section 17's twenty-three sites, and
-after it the Subsystems and material half. Both start from the classification there and not from a
-fresh grep, and both ask each number the one question that sorted the transfer packages: does this
-end match it, or only order it? If a partition chapter is wanted instead, the measure with the least
-reading behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has had question 3
-in effect - its object is written down, as `PDEREF`, one of the 213 definitions nothing names, and
-that is the refusal - but S14F23 has not: does the dictionary write an attribute change report down
-somewhere no row uses?
+So the lead for the next chapter is **the clamp's Subsystems and material half**, section 17's last
+bullet, which starts from the classification there and not from a fresh grep, and asks each number
+the one question that sorted the transfer packages and Gem: does this end match it, or only order
+it? Chapter 103 adds a second question for every primary a host end answers - **can the event
+arguments say "not read"?** - and a third for every reply list: is it n entries, or no answer? After
+it, the **four reported numbers** (three length columns and S5F18's `ERRCODE`) are one chapter's
+public-type decision, best taken together. If a partition chapter is wanted instead, the measure
+with the least reading behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has
+had question 3 in effect - its object is written down, as `PDEREF`, one of the 213 definitions
+nothing names, and that is the refusal - but S14F23 has not: does the dictionary write an attribute
+change report down somewhere no row uses?
 
 The questions that have actually moved rows, in the order they have worked:
 

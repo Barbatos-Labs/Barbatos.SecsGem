@@ -68,6 +68,34 @@ internal static class GemItems
         }
     }
 
+    /// <summary>Reads an identifier this end matches, which no <c>U4</c> may fail to hold.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="value">The identifier.</param>
+    /// <returns>
+    /// <see langword="false"/> when <see cref="TryReadId"/> would, and when the number is larger
+    /// than any <c>U4</c>.
+    /// </returns>
+    /// <remarks>
+    /// The reader for a number this end <em>matches</em> - a <c>SPID</c>, a correlation
+    /// <c>DATAID</c>, a trace's <c>TRID</c> - where the reader it replaces clamped onto
+    /// 4294967295. A clamp keeps order and loses identity: a number clamped is another number, so
+    /// filing it names something the far end never sent. A row that cannot read one answers with
+    /// the code it already has for a body it cannot read, which leaves the sender's own number in
+    /// the trace.
+    /// </remarks>
+    internal static bool TryReadU4(SecsItem item, out uint value)
+    {
+        value = 0;
+
+        if (!TryReadId(item, out var wide) || wide > uint.MaxValue)
+        {
+            return false;
+        }
+
+        value = (uint)wide;
+        return true;
+    }
+
     /// <summary>Reads an acknowledgement code.</summary>
     /// <param name="item">The item, which may be <see langword="null"/>.</param>
     /// <param name="code">The code.</param>

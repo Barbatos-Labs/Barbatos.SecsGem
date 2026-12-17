@@ -2404,24 +2404,33 @@ public sealed class GemEquipment : IAsyncDisposable
         // that GRANT6 has not - "Duplicate identifier / invalid" - and the only one of the four
         // that fits a malformed inquire.
         var grant = GemGrant.DuplicateOrInvalid;
+        long granted = -1;
 
         if (request.Item is { IsList: true, Count: 2 } body
-            && TryReadId(body[0], out var id)
+            && GemItems.TryReadU4(body[0], out var spid)
             && TryReadId(body[1], out var length))
         {
-            var spid = (uint)Math.Min(id, uint.MaxValue);
+            // A SPID no U4 holds is refused rather than clamped onto 4294967295, because the send
+            // after this one is filed under it and a clamped one is somebody else's program. A
+            // length no int holds is NoSpace without asking the store, whose limit is an int: a
+            // smaller length would be a grant for a program no store behind this interface can
+            // hold.
+            grant = length > int.MaxValue
+                ? GemGrant.NoSpace
+                : await _servicePrograms
+                    .InquireAsync(spid, (int)length, cancellationToken)
+                    .ConfigureAwait(false);
 
-            grant = await _servicePrograms
-                .InquireAsync(spid, (int)Math.Min(length, int.MaxValue), cancellationToken)
-                .ConfigureAwait(false);
-
-            // The identifier the S2F3 after this one will be filed under, because that row carries
-            // none of its own. A refused inquire leaves nothing granted, so the send that followed
-            // it would have nowhere to go - which is the refusal doing its job.
-            Interlocked.Exchange(
-                ref _grantedServiceProgram,
-                grant == GemGrant.Accepted ? spid : -1);
+            granted = grant == GemGrant.Accepted ? spid : -1;
         }
+
+        // The identifier the S2F3 after this one will be filed under, because that row carries
+        // none of its own. A refused inquire leaves nothing granted, so the send that followed it
+        // would have nowhere to go - which is the refusal doing its job. That holds for an inquire
+        // this end could not read as well: the send after it answers THIS inquire, and filing it
+        // under the one an earlier inquire was granted would store the text as a program the host
+        // did not name.
+        Interlocked.Exchange(ref _grantedServiceProgram, granted);
 
         return new SecsMessage(2, 2, replyExpected: false)
         {
@@ -2472,9 +2481,11 @@ public sealed class GemEquipment : IAsyncDisposable
             return null;
         }
 
-        var text = request.Item is { } item && TryReadId(item, out var id)
+        // A SPID no U4 holds names no program here, so it is answered as one this machine does
+        // not have - where clamping it onto 4294967295 would hand back that program instead.
+        var text = request.Item is { } item && GemItems.TryReadU4(item, out var id)
             ? await _servicePrograms
-                .LoadAsync((uint)Math.Min(id, uint.MaxValue), cancellationToken)
+                .LoadAsync(id, cancellationToken)
                 .ConfigureAwait(false)
             : null;
 
@@ -2499,10 +2510,10 @@ public sealed class GemEquipment : IAsyncDisposable
 
         var acknowledgement = GemServiceProgramAcknowledgement.Error;
 
-        if (request.Item is { } item && TryReadId(item, out var id))
+        if (request.Item is { } item && GemItems.TryReadU4(item, out var id))
         {
             acknowledgement = await _servicePrograms
-                .RunAsync((uint)Math.Min(id, uint.MaxValue), cancellationToken)
+                .RunAsync(id, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -2520,9 +2531,9 @@ public sealed class GemEquipment : IAsyncDisposable
             return null;
         }
 
-        var results = request.Item is { } item && TryReadId(item, out var id)
+        var results = request.Item is { } item && GemItems.TryReadU4(item, out var id)
             ? await _servicePrograms
-                .ResultsAsync((uint)Math.Min(id, uint.MaxValue), cancellationToken)
+                .ResultsAsync(id, cancellationToken)
                 .ConfigureAwait(false)
             : null;
 
@@ -2580,12 +2591,16 @@ public sealed class GemEquipment : IAsyncDisposable
         var grant = GemGrant.DuplicateOrInvalid;
 
         if (request.Item is { IsList: true, Count: 2 } body
-            && TryReadId(body[0], out var dataId)
+            && GemItems.TryReadU4(body[0], out var dataId)
             && TryReadId(body[1], out var length))
         {
-            grant = AnswerMultiBlockInquiry(
-                (uint)Math.Min(dataId, uint.MaxValue),
-                (uint)Math.Min(length, uint.MaxValue));
+            // DATAID is matched - it names the message the grant is for - so one no U4 holds is
+            // refused as unreadable. DATALENGTH is only ordered against the room an application
+            // has, and a length no U4 holds is more than the delegate can even be told: NoSpace,
+            // where a clamp would ask a default that grants everything about a smaller message.
+            grant = length > uint.MaxValue
+                ? GemGrant.NoSpace
+                : AnswerMultiBlockInquiry(dataId, (uint)length);
         }
 
         return new SecsMessage(2, 40, replyExpected: false)
@@ -2702,9 +2717,13 @@ public sealed class GemEquipment : IAsyncDisposable
             && body[0].Format.IsText()
             && TryReadId(body[1], out var length))
         {
-            grant = await _programs
-                .InquireAsync(body[0].GetString().TrimEnd(), (int)Math.Min(length, int.MaxValue), cancellationToken)
-                .ConfigureAwait(false);
+            // A length no int holds is NoSpace without asking the store, whose limit is an int:
+            // clamped, it was a smaller length, and a store whose limit is int.MaxValue granted it.
+            grant = length > int.MaxValue
+                ? GemProcessProgramGrant.NoSpace
+                : await _programs
+                    .InquireAsync(body[0].GetString().TrimEnd(), (int)length, cancellationToken)
+                    .ConfigureAwait(false);
         }
 
         return new SecsMessage(7, 2, replyExpected: false)
@@ -3417,9 +3436,13 @@ public sealed class GemEquipment : IAsyncDisposable
             && body[0].Format.IsText()
             && TryReadId(body[1], out var length))
         {
-            grant = await _matrices
-                .InquireAsync(body[0].GetString().TrimEnd(), (int)Math.Min(length, int.MaxValue), cancellationToken)
-                .ConfigureAwait(false);
+            // A length no int holds is NoSpace without asking the store, whose limit is an int:
+            // clamped, it was a smaller length, and a store whose limit is int.MaxValue granted it.
+            grant = length > int.MaxValue
+                ? GemProcessProgramGrant.NoSpace
+                : await _matrices
+                    .InquireAsync(body[0].GetString().TrimEnd(), (int)length, cancellationToken)
+                    .ConfigureAwait(false);
         }
 
         return new SecsMessage(7, 14, replyExpected: false)
@@ -4136,7 +4159,9 @@ public sealed class GemEquipment : IAsyncDisposable
                     && Model.Variables.TryGetValue((uint)id, out var variable)
                     && variable.Kind == GemVariableKind.Status;
 
-                entries.Add(StatusNamelistEntry((uint)Math.Min(id, uint.MaxValue), known ? Model.Variables[(uint)id] : null));
+                // Echoed as itself, a U8 where no U4 holds it: clamped, the entry named
+                // 4294967295, an SVID the host never asked about.
+                entries.Add(StatusNamelistEntry(id, known ? Model.Variables[(uint)id] : null));
             }
         }
 
@@ -4182,9 +4207,7 @@ public sealed class GemEquipment : IAsyncDisposable
                     && Model.Variables.TryGetValue((uint)id, out var variable)
                     && variable.Kind == GemVariableKind.Data;
 
-                entries.Add(DataVariableNamelistEntry(
-                    (uint)Math.Min(id, uint.MaxValue),
-                    known ? Model.Variables[(uint)id] : null));
+                entries.Add(DataVariableNamelistEntry(id, known ? Model.Variables[(uint)id] : null));
             }
         }
 
@@ -4233,9 +4256,7 @@ public sealed class GemEquipment : IAsyncDisposable
 
                 var known = id <= uint.MaxValue && Model.Events.TryGetValue((uint)id, out _);
 
-                entries.Add(CollectionEventNamelistEntry(
-                    (uint)Math.Min(id, uint.MaxValue),
-                    known ? Model.Events[(uint)id] : null));
+                entries.Add(CollectionEventNamelistEntry(id, known ? Model.Events[(uint)id] : null));
             }
         }
 
@@ -4447,9 +4468,7 @@ public sealed class GemEquipment : IAsyncDisposable
                 }
 
                 var known = id <= uint.MaxValue && Model.Constants.TryGetValue((uint)id, out _);
-                entries.Add(ConstantNamelistEntry(
-                    (uint)Math.Min(id, uint.MaxValue),
-                    known ? Model.Constants[(uint)id] : null));
+                entries.Add(ConstantNamelistEntry(id, known ? Model.Constants[(uint)id] : null));
             }
         }
 
@@ -4599,18 +4618,18 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
-    private static SecsItem StatusNamelistEntry(uint id, GemVariable? variable) => SecsItem.L(
-        SecsItem.U4(id).Named("SVID"),
+    private static SecsItem StatusNamelistEntry(ulong id, GemVariable? variable) => SecsItem.L(
+        GemItems.IdItem(id).Named("SVID"),
         SecsItem.A(variable?.Name ?? string.Empty).Named("SVNAME"),
         SecsItem.A(variable?.Units ?? string.Empty).Named("UNITS"));
 
-    private static SecsItem DataVariableNamelistEntry(uint id, GemVariable? variable) => SecsItem.L(
-        SecsItem.U4(id).Named("VID"),
+    private static SecsItem DataVariableNamelistEntry(ulong id, GemVariable? variable) => SecsItem.L(
+        GemItems.IdItem(id).Named("VID"),
         SecsItem.A(variable?.Name ?? string.Empty).Named("DVVALNAME"),
         SecsItem.A(variable?.Units ?? string.Empty).Named("UNITS"));
 
-    private static SecsItem CollectionEventNamelistEntry(uint id, GemCollectionEvent? known) => SecsItem.L(
-        SecsItem.U4(id).Named("CEID"),
+    private static SecsItem CollectionEventNamelistEntry(ulong id, GemCollectionEvent? known) => SecsItem.L(
+        GemItems.IdItem(id).Named("CEID"),
         SecsItem.A(known?.Name ?? string.Empty).Named("CENAME"),
         SecsItem.L([.. (known?.VariableIds ?? []).Select(vid => SecsItem.U4(vid).Named("VID"))]));
 
@@ -4684,8 +4703,8 @@ public sealed class GemEquipment : IAsyncDisposable
             : SecsItem.B().Named("ABS");
     }
 
-    private static SecsItem ConstantNamelistEntry(uint id, GemEquipmentConstant? constant) => SecsItem.L(
-        SecsItem.U4(id).Named("ECID"),
+    private static SecsItem ConstantNamelistEntry(ulong id, GemEquipmentConstant? constant) => SecsItem.L(
+        GemItems.IdItem(id).Named("ECID"),
         SecsItem.A(constant?.Name ?? string.Empty).Named("ECNAME"),
         Bound(constant?.Minimum).Named("ECMIN"),
         Bound(constant?.Maximum).Named("ECMAX"),

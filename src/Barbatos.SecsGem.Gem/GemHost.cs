@@ -139,8 +139,17 @@ public sealed class GemHost : IAsyncDisposable
 
     /// <summary>Raised after an event report arrives, before it is acknowledged.</summary>
     /// <remarks>
+    /// <para>
     /// The handler may set <see cref="GemEventReportEventArgs.Acknowledgement"/>. Everything it
     /// reads out of <see cref="GemEventReportEventArgs.Reports"/> is alive only until it returns.
+    /// </para>
+    /// <para>
+    /// <strong>Raised only for a body this end could read whole</strong> - a <c>DATAID</c> a
+    /// <c>U4</c> holds, a <c>CEID</c>, and every report in the list. Anything less is answered
+    /// <c>ACKC6</c> 1 and logged, and nothing is raised: the arguments hold numbers, nought is a
+    /// real one, and a handler that answered what it was handed would answer for an event the
+    /// machine never named.
+    /// </para>
     /// </remarks>
     public event EventHandler<GemEventReportEventArgs>? EventReportReceived;
 
@@ -199,10 +208,19 @@ public sealed class GemHost : IAsyncDisposable
 
     /// <summary>Raised when the equipment asks permission to send something large - S6F5.</summary>
     /// <remarks>
+    /// <para>
     /// The handler sets <see cref="GemMultiBlockInquiryEventArgs.Grant"/>, and the default is to
     /// grant. A host with nothing attached to this event therefore says yes, which is the right
     /// default for a handshake whose only purpose is to let a host say no: silence that refused
     /// would stop a machine from reporting at all.
+    /// </para>
+    /// <para>
+    /// <strong>Not raised for an inquire this end could not read</strong> - a body of the wrong
+    /// shape, a <c>DATAID</c> no <c>U4</c> holds, or a <c>DATALENGTH</c> that is not a number or
+    /// that no <c>U4</c> holds. Each is answered <see cref="GemMultiBlockGrant.NoSpace"/> and
+    /// logged. It used to be raised with the refusal already set, and with nought where the number
+    /// could not be read - so a handler granting whatever fits granted a length of nought.
+    /// </para>
     /// </remarks>
     public event EventHandler<GemMultiBlockInquiryEventArgs>? MultiBlockInquired;
 
@@ -226,9 +244,16 @@ public sealed class GemHost : IAsyncDisposable
 
     /// <summary>Raised when a group of trace samples arrives - S6F1.</summary>
     /// <remarks>
+    /// <para>
     /// Everything in <see cref="GemTraceDataEventArgs.Samples"/> is alive only until the handler
     /// returns. A trace of one variable every second for an hour is 3,600 samples: read what you
     /// are keeping and keep the value, not the item.
+    /// </para>
+    /// <para>
+    /// Raised only when <c>TRID</c> and <c>SMPLN</c> are numbers a <c>U4</c> holds and the samples
+    /// are a list; anything else is answered <c>ACKC6</c> 1 and logged. A time that will not parse
+    /// does not refuse the group, because <see cref="GemTraceDataEventArgs.SampledAt"/> can say so.
+    /// </para>
     /// </remarks>
     public event EventHandler<GemTraceDataEventArgs>? TraceDataReceived;
 
@@ -1332,6 +1357,9 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="eventId">CEID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The linked report identifiers, empty for an event the equipment does not have.</returns>
+    /// <exception cref="SecsException">
+    /// S6F28 carried an <c>RPTID</c> this end could not read, or one no <c>U4</c> holds.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>The read-back of S2F35</strong>, which this package has been able to write for as
@@ -1362,10 +1390,16 @@ public sealed class GemHost : IAsyncDisposable
         {
             foreach (var entry in body[1].Items)
             {
-                if (GemItems.TryReadId(entry, out var reportId))
+                // A list of n is n, and each entry names a report a host defined: skipped, the
+                // answer was a shorter list than the machine sent, and clamped onto 4294967295 it
+                // named a report nobody linked. Neither is an answer, so neither is returned.
+                if (!GemItems.TryReadU4(entry, out var reportId))
                 {
-                    reports.Add((uint)Math.Min(reportId, uint.MaxValue));
+                    throw new SecsException(
+                        "S6F28 carried an RPTID this host could not read as a U4, so the reply was not an answer.");
                 }
+
+                reports.Add(reportId);
             }
         }
 
@@ -1516,6 +1550,9 @@ public sealed class GemHost : IAsyncDisposable
     /// <summary>Asks which service programs the equipment holds - S2F11.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Every SPID.</returns>
+    /// <exception cref="SecsException">
+    /// S2F12 carried a <c>SPID</c> this end could not read, or one no <c>U4</c> holds.
+    /// </exception>
     /// <remarks>
     /// The one row of this family with no body at all, which it shares with S2F17 and S7F19.
     /// </remarks>
@@ -1532,10 +1569,16 @@ public sealed class GemHost : IAsyncDisposable
         {
             foreach (var entry in body.Items)
             {
-                if (GemItems.TryReadId(entry, out var id))
+                // Thrown rather than skipped or clamped, for S6F28's reason: a directory one entry
+                // short is a machine that holds less than it does, and a clamped SPID names
+                // another program - which S2F5, S2F7 and S2F9 would then fetch, run and read.
+                if (!GemItems.TryReadU4(entry, out var id))
                 {
-                    ids.Add((uint)Math.Min(id, uint.MaxValue));
+                    throw new SecsException(
+                        "S2F12 carried a SPID this host could not read as a U4, so the reply was not an answer.");
                 }
+
+                ids.Add(id);
             }
         }
 
@@ -2038,6 +2081,11 @@ public sealed class GemHost : IAsyncDisposable
             return GemExceptionAbortResult.Accept();
         }
 
+        // Still clamped, and the one site of the Gem package that is: ERRCODE is a REPORTED
+        // number, handed to the caller as a reason and never matched or ordered by this end, so it
+        // is neither of the cases a clamp is judged by. What it cannot do is say "unreadable" -
+        // ErrorCode is a public uint - so putting it right is a change to a public type, which is
+        // the same decision the three reported length columns are waiting on.
         var errorCode = body.Count >= 3 && GemItems.TryReadId(body[2], out var number)
             ? (uint)Math.Min(number, uint.MaxValue)
             : 0u;
@@ -3003,50 +3051,58 @@ public sealed class GemHost : IAsyncDisposable
     private SecsMessage OnBareEventReport(SecsMessage request, byte replyFunction)
     {
         var acknowledgement = GemReportAcknowledgement.Error;
-        var dataId = 0u;
-        var eventId = 0UL;
 
-        if (request.Item is { IsList: true, Count: 2 } body)
+        if (request.Item is { IsList: true, Count: 2 } body
+            && GemItems.TryReadU4(body[0], out var dataId)
+            && GemItems.TryReadId(body[1], out var eventId))
         {
-            acknowledgement = GemReportAcknowledgement.Accepted;
+            // Raised on the same event S6F11 raises, with no reports, because a host watching for
+            // "event N happened" wants to hear it however the machine said so. What tells them
+            // apart is GemEventReportEventArgs.Function, which is why that property exists: an
+            // empty report list cannot, since S6F11 with nothing linked to it is also empty - and
+            // there are four rows to tell apart now, not three.
+            var args = new GemEventReportEventArgs(dataId, eventId, [], (byte)(replyFunction - 1));
 
-            if (GemItems.TryReadId(body[0], out var data))
-            {
-                dataId = (uint)Math.Min(data, uint.MaxValue);
-            }
-
-            GemItems.TryReadId(body[1], out eventId);
+            EventReportReceived?.Invoke(this, args);
+            acknowledgement = args.Acknowledgement;
         }
-
-        // Raised on the same event S6F11 raises, with no reports, because a host watching for
-        // "event N happened" wants to hear it however the machine said so. What tells them apart
-        // is GemEventReportEventArgs.Function, which is why that property exists: an empty report
-        // list cannot, since S6F11 with nothing linked to it is also empty - and there are four
-        // rows to tell apart now, not three.
-        var args = new GemEventReportEventArgs(dataId, eventId, [], (byte)(replyFunction - 1))
+        else
         {
-            Acknowledgement = acknowledgement,
-        };
-
-        EventReportReceived?.Invoke(this, args);
+            WarnUnreadable(replyFunction - 1, "DATAID and CEID");
+        }
 
         return new SecsMessage(6, replyFunction, replyExpected: false)
         {
             Name = replyFunction == 4 ? "DiscreteVariableDataAcknowledge" : "NotificationReportAcknowledge",
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC6"),
+            Item = SecsItem.B((byte)acknowledgement).Named("ACKC6"),
         };
     }
+
+    // Refused and raised to nobody, which is OnUnformattedData's position and is now every stream 6
+    // primary's. The line is what the event arguments can say: an exception post that could not
+    // be read is still raised, because its identifier is a string that can be empty and its time
+    // a value that can be null, but a DATAID, a CEID, a TRID or a length is a number, and nought
+    // is a real one. Raised with the refusal, a handler that set its own answer - "accept what
+    // was stored", "grant what fits" - acted on numbers the machine never sent: a length of nought
+    // fits any room. So the refusal goes back on the wire and the log is where an unreadable body
+    // is told apart from one a handler refused.
+    private void WarnUnreadable(int function, string what) => _logger.LogWarning(
+        "S6F{Function} arrived with a body this host could not read as {What}, so it was refused and nothing was raised.",
+        function,
+        what);
 
     private SecsMessage OnUnformattedData(SecsMessage request)
     {
         var acknowledgement = GemReportAcknowledgement.Error;
 
-        if (request.Item is { IsList: true, Count: 2 } body && GemItems.TryReadId(body[0], out var data))
+        // A DATAID no U4 holds is a body this end cannot read, where it used to be clamped onto
+        // 4294967295 and handed to the handler as another DATAID.
+        if (request.Item is { IsList: true, Count: 2 } body && GemItems.TryReadU4(body[0], out var data))
         {
             // The event args carry the acceptance as their own initialiser, so only a handler's
             // refusal is read back here. Writing both ways round would make that documented
             // default unreachable, which is a thing a control found in this very file once.
-            var args = new GemUnformattedDataEventArgs((uint)Math.Min(data, uint.MaxValue), body[1]);
+            var args = new GemUnformattedDataEventArgs(data, body[1]);
 
             UnformattedDataReceived?.Invoke(this, args);
             acknowledgement = args.Acknowledgement;
@@ -3114,93 +3170,99 @@ public sealed class GemHost : IAsyncDisposable
 
     private SecsMessage OnMultiBlockInquire(SecsMessage request)
     {
-        var dataId = 0u;
-        var length = 0u;
-        var readable = false;
+        // An inquire this end could not read is refused, and NoSpace is the refusal to use: Busy
+        // invites the machine to ask again, and the second attempt would be just as unreadable as
+        // the first.
+        var grant = GemMultiBlockGrant.NoSpace;
 
-        if (request.Item is { IsList: true, Count: 2 } body)
+        if (request.Item is { IsList: true, Count: 2 } body
+            && GemItems.TryReadU4(body[0], out var dataId)
+            && GemItems.TryReadId(body[1], out var length))
         {
-            readable = true;
-
-            if (GemItems.TryReadId(body[0], out var data))
+            if (length > uint.MaxValue)
             {
-                dataId = (uint)Math.Min(data, uint.MaxValue);
+                // Ordered, not matched - a handler compares it with the room it has - and more
+                // than any room it can be told about, so NoSpace without asking. Clamped, it was
+                // 4294967295, which a handler with that much room granted.
+                _logger.LogWarning(
+                    "S6F5 declared a DATALENGTH of {Length}, which no U4 holds, so it was refused and nothing was raised.",
+                    length);
             }
-
-            if (GemItems.TryReadId(body[1], out var declared))
+            else
             {
-                length = (uint)Math.Min(declared, uint.MaxValue);
+                // Only the handler's answer is read back. The grant itself is the property's own
+                // initialiser, so the default a host sees documented on
+                // GemMultiBlockInquiryEventArgs.Grant is the default that runs - this used to set
+                // both, which made the initialiser unreachable and let a control change it to
+                // NoSpace with the whole suite still green.
+                var args = new GemMultiBlockInquiryEventArgs(dataId, (uint)length);
+
+                MultiBlockInquired?.Invoke(this, args);
+                grant = args.Grant;
             }
         }
-
-        var args = new GemMultiBlockInquiryEventArgs(dataId, length);
-
-        if (!readable)
+        else
         {
-            // An inquire this end could not read is refused, and NoSpace is the refusal to use:
-            // Busy invites the machine to ask again, and the second attempt would be just as
-            // unreadable as the first.
-            args.Grant = GemMultiBlockGrant.NoSpace;
+            WarnUnreadable(5, "DATAID and DATALENGTH");
         }
-
-        // Only the refusal is written here. The grant itself is the property's own initialiser, so
-        // the default a host sees documented on GemMultiBlockInquiryEventArgs.Grant is the default
-        // that runs - this used to set both, which made the initialiser unreachable and let a
-        // control change it to NoSpace with the whole suite still green.
-
-        MultiBlockInquired?.Invoke(this, args);
 
         return new SecsMessage(6, 6, replyExpected: false)
         {
             Name = "MultiBlockGrant",
-            Item = SecsItem.B((byte)args.Grant).Named("GRANT6"),
+            Item = SecsItem.B((byte)grant).Named("GRANT6"),
         };
     }
 
     private SecsMessage OnEventReport(SecsMessage request, byte replyFunction)
     {
         var acknowledgement = GemReportAcknowledgement.Error;
-        var dataId = 0u;
-        var eventId = 0UL;
-        List<GemReceivedReport> reports = [];
 
-        if (request.Item is { IsList: true, Count: 3 } body)
+        if (request.Item is { IsList: true, Count: 3 } body
+            && GemItems.TryReadU4(body[0], out var dataId)
+            && GemItems.TryReadId(body[1], out var eventId)
+            && TryReadReports(body[2], out var reports))
         {
-            acknowledgement = GemReportAcknowledgement.Accepted;
+            var args = new GemEventReportEventArgs(dataId, eventId, reports, (byte)(replyFunction - 1));
 
-            if (GemItems.TryReadId(body[0], out var data))
-            {
-                dataId = (uint)Math.Min(data, uint.MaxValue);
-            }
-
-            GemItems.TryReadId(body[1], out eventId);
-
-            if (body[2].IsList)
-            {
-                foreach (var entry in body[2].Items)
-                {
-                    if (entry is { IsList: true, Count: 2 } && GemItems.TryReadId(entry[0], out var reportId))
-                    {
-                        // The values item belongs to the inbound message, which is why the event
-                        // args say so: this is a view, and the handler is the whole of its life.
-                        reports.Add(new GemReceivedReport(reportId, entry[1]));
-                    }
-                }
-            }
+            EventReportReceived?.Invoke(this, args);
+            acknowledgement = args.Acknowledgement;
         }
-
-        var args = new GemEventReportEventArgs(dataId, eventId, reports, (byte)(replyFunction - 1))
+        else
         {
-            Acknowledgement = acknowledgement,
-        };
-
-        EventReportReceived?.Invoke(this, args);
+            WarnUnreadable(replyFunction - 1, "DATAID, CEID and a list of reports");
+        }
 
         return new SecsMessage(6, replyFunction, replyExpected: false)
         {
             Name = replyFunction == 12 ? "EventReportAcknowledge" : "AnnotatedEventReportAcknowledge",
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC6"),
+            Item = SecsItem.B((byte)acknowledgement).Named("ACKC6"),
         };
+    }
+
+    // A list of n reports is n. An entry this end could not read used to be skipped and the rest
+    // handed over as Accepted, so the machine was told a report had landed that nobody saw.
+    private static bool TryReadReports(SecsItem item, out List<GemReceivedReport> reports)
+    {
+        reports = [];
+
+        if (!item.IsList)
+        {
+            return false;
+        }
+
+        foreach (var entry in item.Items)
+        {
+            if (entry is not { IsList: true, Count: 2 } || !GemItems.TryReadId(entry[0], out var reportId))
+            {
+                return false;
+            }
+
+            // The values item belongs to the inbound message, which is why the event args say so:
+            // this is a view, and the handler is the whole of its life.
+            reports.Add(new GemReceivedReport(reportId, entry[1]));
+        }
+
+        return true;
     }
 
     private static string WritePeriod(TimeSpan period) => string.Create(
@@ -3241,49 +3303,39 @@ public sealed class GemHost : IAsyncDisposable
     private SecsMessage OnTraceData(SecsMessage request)
     {
         var acknowledgement = GemReportAcknowledgement.Error;
-        var traceId = 0u;
-        var sampleNumber = 0u;
-        DateTimeOffset? sampledAt = null;
-        SecsItem[] samples = [];
 
-        if (request.Item is { IsList: true, Count: 4 } body)
+        // TRID names the trace and SMPLN the sample, so both are matched and read as themselves:
+        // clamped onto 4294967295 they named a trace this host never started and a sample number
+        // two groups could share. STIME is different - the arguments can say "not read" by being
+        // null, so a time that will not parse leaves the group standing.
+        if (request.Item is { IsList: true, Count: 4 } body
+            && GemItems.TryReadU4(body[0], out var traceId)
+            && GemItems.TryReadU4(body[1], out var sampleNumber)
+            && body[3].IsList)
         {
-            acknowledgement = GemReportAcknowledgement.Accepted;
-
-            if (GemItems.TryReadId(body[0], out var id))
-            {
-                traceId = (uint)Math.Min(id, uint.MaxValue);
-            }
-
-            if (GemItems.TryReadId(body[1], out var number))
-            {
-                sampleNumber = (uint)Math.Min(number, uint.MaxValue);
-            }
+            DateTimeOffset? sampledAt = null;
 
             if (body[2].Format.IsText() && GemItems.TryParseTimestamp(body[2].GetString(), out var taken))
             {
                 sampledAt = new DateTimeOffset(taken, TimeSpan.Zero);
             }
 
-            if (body[3].IsList)
-            {
-                // The sample items belong to the inbound message, which is why the event arguments
-                // say so: this is a view, and the handler is the whole of its life.
-                samples = body[3].Items.ToArray();
-            }
+            // The sample items belong to the inbound message, which is why the event arguments
+            // say so: this is a view, and the handler is the whole of its life.
+            var args = new GemTraceDataEventArgs(traceId, sampleNumber, sampledAt, body[3].Items.ToArray());
+
+            TraceDataReceived?.Invoke(this, args);
+            acknowledgement = args.Acknowledgement;
         }
-
-        var args = new GemTraceDataEventArgs(traceId, sampleNumber, sampledAt, samples)
+        else
         {
-            Acknowledgement = acknowledgement,
-        };
-
-        TraceDataReceived?.Invoke(this, args);
+            WarnUnreadable(1, "TRID, SMPLN, STIME and a list of samples");
+        }
 
         return new SecsMessage(6, 2, replyExpected: false)
         {
             Name = "TraceDataAcknowledge",
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC6"),
+            Item = SecsItem.B((byte)acknowledgement).Named("ACKC6"),
         };
     }
 

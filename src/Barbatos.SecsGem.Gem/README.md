@@ -1147,7 +1147,24 @@ the nearest honest code, `ACKC7` having nothing that means "I could not".
 
 GEM says an SVID is "a number". Equipment that only accepts `U4` works with the host it was tested
 against and fails with the next one, which is the single most common shape of SECS interop bug.
-Every identifier this layer reads goes through one tolerant reader; the ones it writes are `U4`.
+Every identifier this layer reads goes through one tolerant reader; the ones it writes are `U4`,
+and a `U8` where no `U4` holds the value.
+
+**Tolerant of the format, and never of the value.** A clamp keeps order and loses identity, so a
+number this layer *matches* is read as itself or refused - a `SPID` at S2F1, S2F5, S2F7 and S2F9,
+the `DATAID` of S2F39, and at the host's end the `DATAID` of S6F3, S6F5, S6F9, S6F11, S6F13 and
+S6F25 and S6F1's `TRID` and `SMPLN`. Each used to be clamped onto 4294967295, which named a program, a
+message or a trace the far end never sent: S2F5 handed back program 4294967295's text. A number
+that is only *ordered* against a store's room is refused when no store could be told it - an S2F1,
+S7F1 or S7F13 length no `int` holds, an S2F39 `DATALENGTH` no `U4` holds - which is `NoSpace` and
+not the smaller length a clamp made of it. And a name-list (S1F12, S1F22, S1F24, S2F30) echoes the
+identifier it was asked about as itself. **An S2F1 this end cannot read takes back the grant an
+earlier one was given**, because the S2F3 after it answers this inquire and not the last one.
+
+One number is still clamped, and it is said where it is: S5F18's `ERRCODE`, which this end reports
+to its caller and neither matches nor orders. `GemExceptionAbortResult.ErrorCode` is a `uint`, so
+reading a wider one as itself is a change to a public type - the decision three reported length
+columns in other packages are waiting on too.
 
 ## The clock a host may set
 
@@ -1503,6 +1520,23 @@ repeat an exception post.
 **Stream 9 is declared, and that matters.** An entity that has not declared stream 9 answers an
 incoming S9F5 with another S9F5, and the two ends then explain the problem to each other until
 something gives out. The hand-written host this replaced had that bug.
+
+**A stream 6 primary this end cannot read whole is refused and raised to nobody.** A `DATAID` no
+`U4` holds, a `CEID` that is not a number, one report in S6F11's list without a readable `RPTID`, a
+`TRID` or `SMPLN` past any `U4`, an S6F5 `DATALENGTH` that is not a number or that no `U4` holds:
+each is answered with the row's refusal - `ACKC6` 1, `GRANT6` 2 - and logged, and no event fires.
+They used to fire with nought where the number could not be read and the refusal pre-set, and that
+is the defect: a handler that sets its own answer - accept what was stored, grant what fits - acted
+on numbers the machine never sent, and a length of nought fits any room. The line is what the
+arguments can say. `ExceptionReceived` still fires for a post it could not read, because an
+exception's identifier is a string that can be empty and its time a value that can be null; a
+`DATAID` is a number, and nought is a real one. A time S6F1 cannot parse still raises the group,
+with `SampledAt` null, for the same reason.
+
+**And a reply list is n entries or no answer.** `RequestNotificationReportsAsync` (S6F28) and
+`ListServiceProgramsAsync` (S2F12) throw `SecsException` for an identifier they cannot read as a
+`U4`, where they used to skip it or clamp it: a directory one entry short is a machine holding less
+than it does, and a clamped `SPID` is a program S2F5, S2F7 and S2F9 would then fetch, run and read.
 
 One thing to know about the event arguments: the values in a report are a **view into the message
 that arrived**, and it is disposed the moment the handler returns. Read what you need inside the

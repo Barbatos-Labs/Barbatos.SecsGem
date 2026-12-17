@@ -1477,10 +1477,21 @@ cannot read; a field that is there and unreadable refuses, and only one that is 
 documented default. HANDOVER carries the classification and the two packages' worth of sites still
 to do.
 
-**And a reported number is a third case**, which is why three of the sixty-eight were left alone on
+**And a reported number is a third case**, which is why four of the sixty-eight were left alone on
 purpose: a directory's length column, handed to the caller and never acted on, is neither ordered
 nor matched by this end - but a `uint` property cannot say "unreadable", so putting it right is a
-change to a public type and not to a reader.
+change to a public type and not to a reader. The fourth is S5F18's `ERRCODE`, which a plan had
+filed with the matched numbers until the site was read: a reason handed to a caller is reported.
+
+**An event is raised only when its arguments can say what was not read.** Chapter 103 found every
+stream 6 primary a host answers raising its event for a body it could not read, with the refusal
+already set and nought where the number was - so a handler that set its own answer, accepting what
+it stored or granting what fits, acted on a `DATAID` nobody sent, and a length of nought fits any
+room. An exception post is still raised when it cannot be read, because its identifier is a string
+that can be empty and its time a value that can be null; a `DATAID` is a number, and nought is a
+real one. **So when a handler refuses a body, ask whether the event it raises could be told from
+one that arrived whole** - if not, the refusal goes on the wire, the reason goes in the log, and
+nothing is raised.
 
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is

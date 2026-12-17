@@ -4033,7 +4033,7 @@ smoke test passes on all three.
 
 ## 102. A number is read as itself or not at all, because a clamp keeps order and loses identity
 
-fix(transfer) - its hash is added by the next chapter
+`8c5a6e5` - fix(transfer)
 
 Chapter 101 found HANDOVER's claim untrue that chapter 98 had refused the clamp onto a type's
 maximum everywhere but Objects: a grep for Math.Min(..., MaxValue) under src/ finds sixty-eight
@@ -4085,3 +4085,50 @@ ControlPrograms, DataSets, ItemTransfer and Recipes pass on net8.0, net9.0 and n
 suite passes on net10.0, 3727 tests with one skipped as root; the solution builds with no warnings;
 the host sample prints OK in one process and over TCP against the equipment sample; the package
 smoke test passes on all three.
+
+## 103. A matched number is read as itself, and no event is raised for a body it cannot describe
+
+fix(gem) - its hash is added by the next chapter
+
+Chapter 102 classified sixty-eight clamps onto a type's maximum and fixed the transfer packages;
+this chapter is Gem's twenty-three, at both ends. Reading the sites rather than the plan moved one
+of them to another list and found two defects the plan did not name.
+
+The equipment. S2F1, S2F5, S2F7 and S2F9 clamped a SPID onto 4294967295, so S2F5 handed back that
+program's text and S2F7 ran it. Each reads the SPID as itself now and refuses one no U4 holds with
+the code it already had for a body it cannot read. S2F39 refuses a DATAID no U4 holds as
+DuplicateOrInvalid and a DATALENGTH no U4 holds as NoSpace, without asking the delegate - whose
+default grants everything, so a clamp asked it about 4294967295 and it said yes. S2F1, S7F1 and
+S7F13 clamped a declared length onto an int, and a store whose limit is the largest int granted
+it; a length no int holds is NoSpace now without asking the store. The four name-lists, S1F12,
+S1F22, S1F24 and S2F30, echo the identifier they were asked about as itself, a U8 where no U4
+holds it.
+
+Reading S2F1 found the first defect: an inquire this end could not read left the previous one's
+grant standing, so the S2F3 after it was filed under a program the host had not named. Any refused
+inquire takes the grant back now.
+
+The host. S6F28 and S2F12 skipped an entry they could not read and clamped a wide one, so a list of
+n came back shorter, or naming a report or a program nobody sent. Both throw, chapter 101's S2F62
+precedent. Every stream 6 primary the host answers - S6F1, F3, F5, F9, F11, F13 and F25 - reads its
+DATAID, TRID and SMPLN as themselves and refuses a body it cannot read whole. And it raises
+nothing, which is the second finding: each used to raise its event for a body it could not read,
+with the refusal already set and nought where the number was, so a handler that set its own answer
+acted on numbers the machine never sent. S6F5 raised a DATALENGTH that was not a number as nought,
+with the grant left at Ok, and a host granting whatever fits granted it. S6F11 also skipped a
+report it could not read and acknowledged the rest as Accepted - a list reader on the host's
+primaries that chapter 98's sweep never reached. The line is what the arguments can say:
+ExceptionReceived still fires for an unreadable post, because a string can be empty and a time
+null, and S6F1 still raises a group whose time will not parse.
+
+S5F18's ERRCODE was the twenty-third site and keeps its clamp. It is a reason handed to the caller,
+neither matched nor ordered here, and ErrorCode is a public uint: the fourth reported number,
+beside the three length columns, all waiting on one public-type decision.
+
+31 tests in GemNumberTests, one older test restated - S6F5's, which had asserted the raise - and 44
+controls, all caught.
+
+Gem, Objects and Catalog pass on net8.0, net9.0 and net10.0; the whole suite passes on net10.0,
+3758 tests with one skipped as root; the solution builds with no warnings; the host sample prints
+OK in one process and over TCP against the equipment sample; the package smoke test passes on all
+three.

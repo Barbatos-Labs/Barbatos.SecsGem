@@ -411,11 +411,12 @@ public class GemExceptionAndBlockTests
         using var reply = await pair.AskHostAsync(primary);
 
         // NoSpace, not Busy: Busy invites the machine to ask again, and the second attempt would
-        // be exactly as unreadable as the first. The host still raises, so an application can see
-        // that something it could not parse arrived.
+        // be exactly as unreadable as the first. And nothing is raised, which reverses what this
+        // test used to assert: the arguments carried nought for the DATALENGTH it could not read,
+        // so a handler granting whatever fits granted it. The log is where it is seen now.
         Assert.Equal(6, reply.F);
         Assert.Equal((byte)GemMultiBlockGrant.NoSpace, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.Equal(1, asked);
+        Assert.Equal(0, asked);
     }
 
     [Fact(Timeout = 15_000)]
