@@ -76,9 +76,9 @@ internal static class Program
     private static readonly ConcurrentQueue<string> ErrorReports = new();
     private static readonly ConcurrentQueue<string> Reports = new();
 
-    /// <summary>Stream 16's state reports, kept apart from the GEM ones.</summary>
+    /// <summary>Stream 16's alerts, kept apart from the GEM ones.</summary>
     /// <remarks>
-    /// Its own queue because the GEM queue is drained as the conversation goes, and an S16F11 that
+    /// Its own queue because the GEM queue is drained as the conversation goes, and an S16F7 that
     /// arrived while a handler was emptying it would be printed as a collection event. They are
     /// different things from different standards.
     /// </remarks>
@@ -88,9 +88,10 @@ internal static class Program
     /// <param name="Host">The host side of E87, which decides.</param>
     /// <param name="Machine">The carrier state machines, which in this mode are in the same process.</param>
     /// <param name="Substrates">The substrate tracker, which has no host side at all: E90 has no messages.</param>
-    /// <param name="Jobs">The control jobs, which have no host side either: E94's commands are stream 14's.</param>
-    /// <param name="Processes">The process jobs - E40, the one of the four with a stream of its own.</param>
-    /// <param name="ProcessHost">The host side of E40, which is a real class because stream 16 has one.</param>
+    /// <param name="Jobs">The control jobs. One is created as an object, on stream 14.</param>
+    /// <param name="JobHost">The host side of S16F27, the message that commands a control job.</param>
+    /// <param name="Processes">The process jobs - E40, on stream 16.</param>
+    /// <param name="ProcessHost">The host side of E40.</param>
     /// <param name="Bridge">The E87-E90 join, which turned the slot map into these substrates.</param>
     /// <param name="Performance">E116's modules, which account for where this machine's time went.</param>
     /// <param name="Clock">
@@ -105,6 +106,7 @@ internal static class Program
         CarrierManager Machine,
         SubstrateTracker Substrates,
         ControlJobManager Jobs,
+        ControlJobHost JobHost,
         ProcessJobManager Processes,
         ProcessJobHost ProcessHost,
         CarrierSubstrateBridge Bridge,
@@ -439,14 +441,20 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingCarriers!.HandleAsync(transaction, token));
         }
 
-        // And E40, which is the one of the four material standards with a stream of its own:
-        // twelve primaries on stream 16, with a job's attributes going out through the same object
-        // services.
+        // And E40 on stream 16, with a job's attributes going out through the same object services. One
+        // more of that stream commands a control job, and needs nothing but the state machine.
         ProcessJobEquipment? pendingProcesses = null;
 
         foreach (var (stream, function) in ProcessJobEquipment.HandledMessages)
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingProcesses!.HandleAsync(transaction, token));
+        }
+
+        ControlJobEquipment? pendingControlJobs = null;
+
+        foreach (var (stream, function) in ControlJobEquipment.HandledMessages)
+        {
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingControlJobs!.HandleAsync(transaction, token));
         }
 
         // The host's side of the same arrangement. S1F13, S1F1, S5F1, S6F11, S6F13 and stream 9 -
@@ -561,8 +569,7 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingSubsystemHost!.HandleAsync(transaction, token));
         }
 
-        // And two of stream 16, which is the only thing any of E87, E90, E94 or E40 gives a host
-        // to answer: a process job changed state, and here is the whole queue.
+        // And two of stream 16: a job reached a milestone, and something happened to one.
         ProcessJobHost? pendingProcessHost = null;
 
         foreach (var (stream, function) in ProcessJobHost.HandledMessages)
@@ -823,7 +830,7 @@ internal static class Program
         var controlJobs = new ControlJobManager();
 
         // E40's state machine, with room for four jobs. Empty for the same reason E94's is: a
-        // process job arrives as an S16F1.
+        // process job arrives as an S16F11.
         var processJobs = new ProcessJobManager { JobSpace = 4 };
 
         // E116's modules, on the sample's own clock. Two of them: the machine as a whole and the
@@ -919,28 +926,33 @@ internal static class Program
         carrierJobs.Stalled += (_, args) => Console.WriteLine(
             $"   [cj] {args.Result.ControlJobId} will not finish by itself: {args.Result.Reason}");
 
-        // The three lines E40 wants and no library can write for you: a state change becomes an
-        // S16F11, sent off the manager's lock, with the two values copied inside the handler
-        // because the arguments are only alive there.
-        processJobs.JobStateChanged += (_, args) =>
-        {
-            var (job, state) = (args.Job.ProcessJobId, args.Current);
+        // The lines E40 wants and no library can write for you: a state change becomes an S16F7, sent off
+        // the manager's lock and one after another, because a host that heard Processing before Setup
+        // would be told a story that did not happen. The equipment knows which changes are milestones
+        // and says nothing for the others.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var changes = Channel.CreateUnbounded<ProcessJobStateChangedEventArgs>();
 
-            _ = Task.Run(async () =>
+        processJobs.JobStateChanged += (_, args) => changes.Writer.TryWrite(args);
+
+        _ = Task.Run(async () =>
+        {
+            await foreach (var change in changes.Reader.ReadAllAsync(cts.Token).ConfigureAwait(false))
             {
                 try
                 {
-                    await processEquipment.ReportStateAsync(job, state).ConfigureAwait(false);
+                    await processEquipment.AlertAsync(change, cts.Token).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    Console.WriteLine($"   [equipment] S16F11 for {job} did not get through: {exception.Message}");
+                    Console.WriteLine($"   [equipment] S16F7 for {change.Job.ProcessJobId} did not get through: {exception.Message}");
                 }
-            });
-        };
+            }
+        });
 
-        processHost.JobStateReported += (_, args) => ProcessReports.Enqueue(
-            $"S16F11 <- {args.Report.ProcessJobId} is {args.Report.State} at {args.Report.At:HH:mm:ss}");
+        processHost.Alerted += (_, alert) => ProcessReports.Enqueue(
+            $"S16F7  <- {alert.ProcessJobId} reached {alert.Milestone} at {alert.At:HH:mm:ss}"
+            + (alert.IsSuccessful ? string.Empty : $": {string.Join(", ", alert.Errors)}"));
 
         // E116's two events, printed rather than published: a CEID belongs to the equipment that
         // defines it, so this is the few lines an application with a GEM layer writes instead.
@@ -972,6 +984,7 @@ internal static class Program
         pendingEnhanced = new EnhancedServicesEquipment(chamberData);
         pendingCarriers = carrierEquipment;
         pendingProcesses = processEquipment;
+        pendingControlJobs = new ControlJobEquipment(controlJobs);
         pendingProcessHost = processHost;
 
         Subscribe(host);
@@ -982,7 +995,6 @@ internal static class Program
         equipment.ControlStateChanged += (_, state) => Console.WriteLine($"   [equipment control] {state}");
         host.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [host comms]        {state}");
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var running = Task.WhenAll(
             hostLink.RunAsync(cts.Token),
             equipmentLink.RunAsync(cts.Token),
@@ -1021,6 +1033,7 @@ internal static class Program
                     carrierManager,
                     substrateTracker,
                     controlJobs,
+                    new ControlJobHost(hostLink),
                     processJobs,
                     processHost,
                     bridge,
@@ -3654,9 +3667,9 @@ internal static class Program
 
                 ok &= flow.Jobs.Find(JobName)?.State == ControlJobState.Executing;
 
-                // A command the state machine will not have. OBJACK has five codes and none of
-                // them means "not from that state", so a refusal arrives as Error and the reason
-                // stays on the machine - which is what E94 gives up by having no messages.
+                // A command the state machine will not have, asked for twice. OBJACK cannot say "not from
+                // that state", so on stream 14 the reason stays on the machine. S16F27 is the message made
+                // for commanding a control job, and its answer carries what was wrong.
                 var refused = await objects.ActAsync(
                     JobName,
                     "ControlJob",
@@ -3666,34 +3679,48 @@ internal static class Program
                 Console.WriteLine($"   S14F9  -> Start OBJACK={refused}, because it is already running");
                 ok &= refused == ObjectAcknowledgement.Error;
 
+                var late = await flow.JobHost.CommandAsync(
+                    JobName,
+                    ControlJobCommand.Start,
+                    cancellationToken: cancellationToken);
+
+                Console.WriteLine($"   S16F27 -> Start {late.Error}");
+                ok &= !late.IsAccepted && late.Error?.Code == ServiceErrorCodes.CommandNotValidForState;
+
+                var held = await flow.JobHost.CommandAsync(JobName, ControlJobCommand.Pause, cancellationToken: cancellationToken);
+                var freed = await flow.JobHost.CommandAsync(JobName, ControlJobCommand.Resume, cancellationToken: cancellationToken);
+
+                Console.WriteLine($"   S16F27 -> Pause and Resume, and it is {flow.Jobs.Find(JobName)?.State}");
+                ok &= held.IsAccepted && freed.IsAccepted;
+
                 Console.WriteLine();
                 Console.WriteLine("-- and one piece of that lot becomes a process job: E40 --");
                 Console.WriteLine();
 
-                // E40 is the one of these four standards with a stream of its own, so this is a
-                // transaction rather than an object action: identifier, recipe, material.
+                // Everything the job is goes in one message: the recipe, the slot, and that it is to wait
+                // for a host rather than start itself.
                 var queuedJob = await flow.ProcessHost.CreateAsync(
-                    ProcessJobName,
-                    StartedProgram,
-                    [Wafer],
+                    new ProcessJobDefinition
+                    {
+                        ProcessJobId = ProcessJobName,
+                        RecipeId = StartedProgram,
+                        Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier(CarrierName, [3])),
+                        StartsAutomatically = false,
+                    },
                     cancellationToken);
 
-                Console.WriteLine($"   S16F1  -> PJACK={queuedJob}, {ProcessJobName} is queued for {Wafer}");
-                ok &= queuedJob == ProcessJobAcknowledgement.Accepted;
+                Console.WriteLine($"   S16F11 -> accepted={queuedJob.IsAccepted}, {ProcessJobName} is queued for {flow.Processes.Find(ProcessJobName)?.Material}");
+                ok &= queuedJob.IsAccepted;
 
-                // S16F1 carries three items, so everything else about the job is an attribute -
-                // and this one is to wait for a host rather than start itself. That is the whole
-                // of E40's division of labour: stream 16 drives, stream 14 describes.
-                var described = await objects.SetAttributesAsync(
+                // And it is an object as well, so what it was given can be read back.
+                await objects.GetAttributesAsync(
                     ProcessJobName,
                     ProcessJobObjectProvider.ProcessJobType,
-                    [new ObjectAttribute { Name = "PRPROCESSSTART", Value = SecsItem.Boolean(false) }],
+                    ["PRSTATE", "RCPSPEC", "PRPROCESSSTART"],
+                    values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
 
-                Console.WriteLine($"   S14F3  -> PRPROCESSSTART=false OBJACK={described}");
-                ok &= described == ObjectAcknowledgement.Successful;
-
-                // The machine takes the job up and gets it ready. Each of these raises an S16F11
+                // The machine takes the job up and gets it ready. Each of these sends an S16F7
                 // of its own, which is why the queue of reports below has more than one line.
                 ok &= flow.Processes.BeginSetup(ProcessJobName).IsAccepted;
                 ok &= flow.Processes.SetupComplete(ProcessJobName).IsAccepted;
@@ -3702,18 +3729,17 @@ internal static class Program
                 var started = await flow.ProcessHost.CommandAsync(
                     ProcessJobName,
                     ProcessJobCommands.Start,
-                    cancellationToken);
+                    cancellationToken: cancellationToken);
 
-                Console.WriteLine($"   S16F3  -> START CMDA={started}");
-                ok &= started == ProcessJobCommandAcknowledgement.Performed;
+                Console.WriteLine($"   S16F5  -> START accepted={started.IsAccepted}");
+                ok &= started.IsAccepted;
 
-                // A command this machine has never heard of is a different answer from one it
-                // cannot do yet, and CMDA is defined with both - which is the one thing E40 can
-                // tell a host that E94 cannot.
-                var nonsense = await flow.ProcessHost.CommandAsync(ProcessJobName, "TELEPORT", cancellationToken);
+                // A command this machine has never heard of is a different answer from one it cannot do
+                // yet.
+                var nonsense = await flow.ProcessHost.CommandAsync(ProcessJobName, "TELEPORT", cancellationToken: cancellationToken);
 
-                Console.WriteLine($"   S16F3  -> TELEPORT CMDA={nonsense}, as against CannotPerformNow");
-                ok &= nonsense == ProcessJobCommandAcknowledgement.DoesNotExist;
+                Console.WriteLine($"   S16F5  -> TELEPORT {nonsense.Errors[0]}");
+                ok &= nonsense.Errors[0].Code == ServiceErrorCodes.InvalidCommand;
             }
 
             // One wafer through, with the gate E90 exists for shown on the way.
@@ -3767,28 +3793,22 @@ internal static class Program
                 Console.WriteLine();
 
                 // The machine's own ending, as against the three a host can ask for. It is also
-                // the fourth S16F11 this job has produced.
+                // the fourth S16F7 this job has produced.
                 ok &= flow.Processes.MaterialProcessed(ProcessJobName).IsAccepted;
 
-                var finished = await flow.ProcessHost.GetStatusAsync(ProcessJobName, cancellationToken);
+                var finished = await flow.ProcessHost.ListAsync(cancellationToken);
+                var space = await flow.ProcessHost.GetSpaceAsync(cancellationToken);
 
-                Console.WriteLine(
-                    $"   S16F5  -> {finished?.ProcessJobId} is {finished?.State} (JOBSTATE {finished?.StateCode}), recipe {finished?.RecipeId}");
+                Console.WriteLine($"   S16F19 -> {string.Join(", ", finished.Select(job => $"{job.ProcessJobId} is {job.State}"))}");
+                Console.WriteLine($"   S16F21 -> room for {space} more");
+                ok &= finished is [{ State: ProcessJobState.ProcessComplete }] && space == 3;
 
-                // The code is PRSTATE's own number, which is the one value in this package that
-                // came out of the catalogue rather than out of a reading of it.
-                ok &= finished?.State == ProcessJobState.ProcessComplete
-                    && finished.StateCode == (byte)ProcessJobState.ProcessComplete;
+                // Dequeuing is for a job that has not started, and a host is told so. Forgetting one that
+                // is over is the machine's own affair.
+                var overdue = await flow.ProcessHost.DequeueAsync([ProcessJobName], cancellationToken);
 
-                var place = await flow.ProcessHost.GetQueuePositionAsync(ProcessJobName, cancellationToken);
-
-                Console.WriteLine($"   S16F19 -> QPOSN={place?.Position}, because a finished job is not waiting");
-                ok &= place?.Position == 0;
-
-                var dropped = await flow.ProcessHost.DeselectAsync(ProcessJobName, cancellationToken);
-
-                Console.WriteLine($"   S16F9  -> PJACK={dropped}, {flow.Processes.Jobs.Count} process job(s) left");
-                ok &= dropped == ProcessJobAcknowledgement.Accepted && flow.Processes.Jobs.Count == 0;
+                Console.WriteLine($"   S16F17 -> {string.Join(", ", overdue.Errors)}");
+                ok &= !overdue.IsAccepted && flow.Processes.Remove(ProcessJobName).IsAccepted && flow.Processes.Jobs.Count == 0;
 
                 Console.WriteLine();
                 Console.WriteLine("-- and a second job that somebody stops part way --");
@@ -3799,8 +3819,14 @@ internal static class Program
                 const string Stopped = "PJ-2";
                 var pair = new[] { $"{CarrierName}-05", $"{CarrierName}-06" };
 
-                ok &= await flow.ProcessHost.CreateAsync(Stopped, StartedProgram, pair, cancellationToken)
-                    == ProcessJobAcknowledgement.Accepted;
+                ok &= (await flow.ProcessHost.CreateAsync(
+                    new ProcessJobDefinition
+                    {
+                        ProcessJobId = Stopped,
+                        RecipeId = StartedProgram,
+                        Material = ProcessJobMaterial.Substrates(pair),
+                    },
+                    cancellationToken)).IsAccepted;
 
                 ok &= flow.Processes.BeginSetup(Stopped).IsAccepted
                     && flow.Processes.SetupComplete(Stopped).IsAccepted
@@ -3809,10 +3835,10 @@ internal static class Program
 
                 Console.WriteLine($"   [machine] {pair[0]} is {substrates.FindSubstrate(pair[0])?.ProcessingState}, {pair[1]} is {substrates.FindSubstrate(pair[1])?.ProcessingState}");
 
-                var halted = await flow.ProcessHost.CommandAsync(Stopped, ProcessJobCommands.Stop, cancellationToken);
+                var halted = await flow.ProcessHost.CommandAsync(Stopped, ProcessJobCommands.Stop, cancellationToken: cancellationToken);
 
-                Console.WriteLine($"   S16F3  -> STOP CMDA={halted}, and the job is {flow.Processes.Find(Stopped)?.State}");
-                ok &= halted == ProcessJobCommandAcknowledgement.Performed;
+                Console.WriteLine($"   S16F5  -> STOP accepted={halted.IsAccepted}, and the job is {flow.Processes.Find(Stopped)?.State}");
+                ok &= halted.IsAccepted;
 
                 ok &= flow.Processes.StopComplete(Stopped).IsAccepted;
 
@@ -3825,13 +3851,12 @@ internal static class Program
                 ok &= substrates.FindSubstrate(pair[0])?.ProcessingState == SubstrateProcessingState.Stopped
                     && substrates.FindSubstrate(pair[1])?.ProcessingState == SubstrateProcessingState.Skipped;
 
-                ok &= await flow.ProcessHost.DeselectAsync(Stopped, cancellationToken)
-                    == ProcessJobAcknowledgement.Accepted;
+                ok &= flow.Processes.Remove(Stopped).IsAccepted;
 
-                // Four state changes, each a transaction of its own rather than a collection event
-                // somebody had to define: queued to setting up, to waiting, to processing, to
-                // complete. This is what E40 has that E90 and E94 do not.
-                await WaitUntilAsync(() => ProcessReports.Count >= 4, "the machine's four S16F11 reports to arrive");
+                // Seven milestones, each a transaction of its own rather than a collection event somebody
+                // had to define: four for the first job, and setup, processing and complete for the second,
+                // which did not wait to be started. Stopping is not one, and the last says it was stopped.
+                await WaitUntilAsync(() => ProcessReports.Count >= 7, "the machine's seven S16F7 alerts to arrive");
 
                 while (ProcessReports.TryDequeue(out var line))
                 {
@@ -4149,7 +4174,7 @@ internal static class Program
                 ok &= flow.Jobs.Find(NextJob)?.State == ControlJobState.Executing;
 
                 // Which the host does, with the ending that tells the truth. On the machine side
-                // here rather than over an S14F9 - that path is two hundred lines up, and what
+                // here rather than over an S16F27 - that path is two hundred lines up, and what
                 // this section is about is which of these calls nobody had to make.
                 ok &= flow.Jobs.Command(NextJob, ControlJobCommands.Abort).IsAccepted;
 

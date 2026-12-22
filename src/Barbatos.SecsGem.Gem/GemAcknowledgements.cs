@@ -95,11 +95,6 @@ public enum GemEquipmentConstantAcknowledgement : byte
 /// three - see <c>GemEquipment</c> for the mapping, which is stated there rather than left to be
 /// inferred.
 /// </para>
-/// <para>
-/// <c>CMDA</c> is also <c>Barbatos.SecsGem.ProcessJobs</c>' acknowledgement for S16F4 and S16F24,
-/// and one item cannot mean two things in one repository: these four members are that package's
-/// four, name for name, and a test in each asserts both against the reference's table.
-/// </para>
 /// </remarks>
 public enum GemRemoteCommandAcknowledgement : byte
 {
@@ -128,9 +123,7 @@ public enum GemRemoteCommandAcknowledgement : byte
     /// </para>
     /// <para>
     /// It is still not success, which is the rule the whole stack keeps: a code E5 does not define
-    /// never reads as "done". <c>Barbatos.SecsGem.ProcessJobs</c> gained the same member in the
-    /// same chapter, for the same item, and each package's test drives a machine that answers a
-    /// reserved code rather than only comparing the enum with the table.
+    /// never reads as "done".
     /// </para>
     /// </remarks>
     Other = 3,
@@ -289,8 +282,7 @@ public enum GemHostCommandAcknowledgement : byte
 /// starts at 1 and reserves 4 to 63, because S2F42's list carries the parameters that were
 /// <em>wrong</em> and not the ones that were fine - so a success code would describe a different
 /// message. <c>Barbatos.SecsGem.Subsystems</c> reads the same item for S18F2 the same way, member for
-/// member; <c>Barbatos.SecsGem.ProcessJobs</c> reads it with a zero for S16F18, which answers every
-/// parameter named, and says so.
+/// member.
 /// </para>
 /// <para>
 /// <see cref="GemEquipment"/> writes three of these since a command whose list it cannot read is

@@ -4,8 +4,8 @@
     <PackageId>Barbatos.SecsGem.ControlJobs</PackageId>
     <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Barbatos.SecsGem.ControlJobs</RootNamespace>
-    <PackageTags>secs;e94;controljob;job;queue;fab300;e87;stream14</PackageTags>
-    <Description>Control job management (SEMI E94) for .NET: the control job object, the state machine E94 gives it, and the commands that drive it - select, start, pause, resume, stop, abort, cancel - with every transition enforced and a refusal that names the state that refused it. E94 has no message set of its own: a control job is created with S14F5, commanded with S14F9 and read with S14F1, so this package rides on SECS-II stream 14 object services. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM, E87 or E90: a machine can run control jobs over whatever material model it already has.</Description>
+    <PackageTags>secs;e94;controljob;job;queue;fab300;e87;stream14;stream16</PackageTags>
+    <Description>Control job management (SEMI E94) for .NET: the control job object, the state machine E94 gives it, and the commands that drive it - start, pause, resume, cancel, deselect, stop, abort, head of queue - with every transition enforced and a refusal that names the state that refused it. Both ends of S16F27, the message that commands a control job; creating, reading and deleting one is SECS-II stream 14 object services. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM, E87 or E90: a machine can run control jobs over whatever material model it already has.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,9 +16,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Core\Barbatos.SecsGem.Core.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Hsms\Barbatos.SecsGem.Hsms.csproj" />
-    <!-- A control job is created, commanded and read entirely through stream 14, so this is the
-         one dependency that is not optional - the same shape E90 has. -->
+    <!-- A control job is created, read and deleted through stream 14, so this one is not optional. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Objects\Barbatos.SecsGem.Objects.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepositoryDirectory)src\Shared\ServiceReplyItems.cs" Link="Internal\ServiceReplyItems.cs" />
   </ItemGroup>
 
 </Project>

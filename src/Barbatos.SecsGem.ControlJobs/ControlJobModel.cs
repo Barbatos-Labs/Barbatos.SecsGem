@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Objects;
+
 namespace Barbatos.SecsGem.ControlJobs;
 
 /// <summary>
@@ -34,18 +36,10 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// is reachable from it.
 /// </para>
 /// <para>
-/// <strong>On provenance.</strong> The catalogue <em>defines</em> no E94 message, because E94
-/// defines behaviour and its messages are stream 14's. So these transitions are E94 as this
-/// library understands it, checked by tests rather than against reference data, and
-/// <see cref="ControlJobManager"/> is the one file to change when a fab disagrees.
-/// </para>
-/// <para>
-/// The one row that commands a control job is <c>S16F27</c>, whose <c>CTLJOBCMD</c> is a number.
-/// This package's commands are words; see <see cref="ControlJobCommands"/>.
-/// </para>
-/// <para>
-/// Its item dictionary names <c>CTLJOBID</c>, an <c>A</c>, which is what this package writes. What
-/// is unverifiable here is the order the states come in, not the names on them.
+/// <strong>On provenance.</strong> <c>S16F27</c> gives a host eight commands, and no public source
+/// prints which state each is allowed from. So these transitions are E94 as this library understands
+/// it, checked by tests rather than against reference data, and <see cref="ControlJobManager"/> is the
+/// one file to change when a fab disagrees.
 /// </para>
 /// </remarks>
 public enum ControlJobState
@@ -153,27 +147,33 @@ public sealed class ControlJob
 
 /// <summary>The answer to anything that would move a control job.</summary>
 /// <remarks>
-/// E94 has no acknowledgement code of its own. Its commands arrive as object actions on S14F9, so
-/// what goes back on the wire is <c>OBJACK</c> - and the mapping from this to that lives in
-/// <see cref="ControlJobObjectProvider"/>, which is the only place that knows the request came
-/// from a wire at all.
+/// On <c>S16F28</c> the error goes back as it is. On stream 14 what goes back is <c>OBJACK</c>, whose
+/// codes cannot say which state refused; see <see cref="ControlJobObjectProvider"/>.
 /// </remarks>
 public sealed class ControlJobResult
 {
     /// <summary>Whether it was allowed.</summary>
     public required bool IsAccepted { get; init; }
 
-    /// <summary>Why not.</summary>
-    /// <remarks>Every refusal names the state that refused it. Empty when accepted.</remarks>
-    public string Reason { get; init; } = string.Empty;
+    /// <summary>What was wrong, or <see langword="null"/> when accepted.</summary>
+    /// <remarks>
+    /// <see langword="null"/> as well on a refusal a host received whose error said nothing at all.
+    /// </remarks>
+    public ServiceError? Error { get; init; }
+
+    /// <summary>Why not, in words.</summary>
+    /// <remarks>Every refusal of a <see cref="ControlJobManager"/> names the state that refused it. Empty when accepted.</remarks>
+    public string Reason => Error?.Text ?? string.Empty;
 
     /// <summary>An accepted answer.</summary>
     internal static ControlJobResult Ok { get; } = new() { IsAccepted = true };
 
     /// <summary>A refusal.</summary>
+    /// <param name="code">What kind of wrong it was.</param>
     /// <param name="reason">What was wrong, naming the state.</param>
     /// <returns>The result.</returns>
-    internal static ControlJobResult Refused(string reason) => new() { IsAccepted = false, Reason = reason };
+    internal static ControlJobResult Refused(uint code, string reason)
+        => new() { IsAccepted = false, Error = new ServiceError(code, reason) };
 }
 
 /// <summary>A control job changed state - E94.</summary>
@@ -198,23 +198,49 @@ public sealed class ControlJobStateChangedEventArgs : EventArgs
     public ControlJobCompletion? Completion { get; init; }
 }
 
-/// <summary>
-/// The command names E94 defines, as strings, because <c>RCMD</c> is one.
-/// </summary>
+/// <summary>What a host tells a control job to do - <c>CTLJOBCMD</c> on <c>S16F27</c>.</summary>
+/// <remarks>The eight the item prints. There is no reserved range and no nought.</remarks>
+public enum ControlJobCommand : byte
+{
+    /// <summary>Start it, for a job waiting on a host to say so.</summary>
+    Start = 1,
+
+    /// <summary>Hold it.</summary>
+    Pause = 2,
+
+    /// <summary>Let it carry on.</summary>
+    Resume = 3,
+
+    /// <summary>Call it off before it ever runs.</summary>
+    Cancel = 4,
+
+    /// <summary>Put it back in the queue.</summary>
+    Deselect = 5,
+
+    /// <summary>End it tidily: finish what is in progress, then stop.</summary>
+    Stop = 6,
+
+    /// <summary>End it now, without finishing what is in progress.</summary>
+    Abort = 7,
+
+    /// <summary>Put it at the front of the queue, so that it is the next to run.</summary>
+    HeadOfQueue = 8,
+}
+
+/// <summary>The same commands as words, for an object action on stream 14.</summary>
 /// <remarks>
 /// <para>
-/// The catalogue defines <c>CTLJOBCMD</c> as a <c>U1</c> with eight values: start, pause, resume,
-/// cancel, deselect, stop, abort and head of queue. Seven of them have a constant here, spelled as
-/// a word, and a test compares the two lists.
+/// <c>S16F27</c> is the message for this and carries a number, <see cref="ControlJobCommand"/>. An
+/// action on an object is named with text, and no public source says which text: these are the names
+/// <c>CTLJOBCMD</c> prints, in capitals and without spaces.
 /// </para>
 /// <para>
-/// <see cref="Select"/> is this library's own.
+/// <see cref="Select"/> is this library's own and is not one of the eight. A machine selects the next
+/// job by itself, and a host that wants another one first moves it to the head of the queue.
 /// </para>
 /// <para>
-/// A convenience and not a limit, the same as the carrier actions in the E87 package: a host may
-/// send a command this list does not name, and <see cref="ControlJobManager"/> refuses what it
-/// does not know rather than making it impossible to ask. It accepts any casing, because a
-/// spelling that is defined leaves nothing for a case fold to guess at.
+/// <see cref="ControlJobManager.Command(string, string)"/> accepts any casing and refuses a word it
+/// does not know.
 /// </para>
 /// </remarks>
 public static class ControlJobCommands
@@ -242,4 +268,7 @@ public static class ControlJobCommands
 
     /// <summary>Call it off before it ever runs.</summary>
     public const string Cancel = "CANCEL";
+
+    /// <summary>Put it at the front of the queue.</summary>
+    public const string HeadOfQueue = "HEADOFQUEUE";
 }

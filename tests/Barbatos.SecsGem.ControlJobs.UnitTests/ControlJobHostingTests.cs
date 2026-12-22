@@ -62,15 +62,20 @@ public class ControlJobHostingTests
     }
 
     [Fact]
-    public async Task Control_jobs_declare_the_stream_14_primaries_and_nothing_else()
+    public async Task Control_jobs_declare_the_command_and_the_objects_and_nothing_else()
     {
         await using var provider = Build();
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // E94 has no messages of its own, so object services is the only thing it can declare -
-        // and all twelve of them, because a host that could read a job but not create one would be
-        // half of E94.
+        Assert.True(router.TryGetHandler(16, 27, out _));
+
+        // The rest of stream 16 is about process jobs, and another package's.
+        for (byte function = 1; function < 27; function++)
+        {
+            Assert.False(router.TryGetHandler(16, function, out _));
+        }
+
         foreach (var (stream, function) in ObjectServices.HandledMessages)
         {
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler");
@@ -87,23 +92,12 @@ public class ControlJobHostingTests
         Assert.False(router.TryGetHandler(3, 17, out _));
         Assert.IsType<ControlJobObjectProvider>(provider.GetRequiredService<IObjectProvider>());
 
-        // And nothing here claims stream 17, which is the routing fact behind this package driving
-        // E94 over stream 14 instead. The catalogue's stream 17 rows create a control job from a
-        // PJID, where E94 creates one from its material - and three of the names those rows turn
-        // on have no dictionary entry while the two the dictionary *does* define, CTLJOBID and
-        // CTLJOBCMD, are named by no row at all. A codec for them would be this library inventing
-        // a wire and calling it E94.
-        //
-        // Added when stream 17 was re-read. Two of its pairs have every item defined - S17F9 and
-        // S17F13, both tracing rather than control jobs - and both are capabilities
-        // Barbatos.SecsGem.Gem already serves from S2F23, which the reference defines where those
-        // are illustrations. So there is nothing here to route either, and declaring one pair of
-        // seven would answer S9F5 for the four primaries above.
+        // And stream 17, which makes reports and traces, is not about control jobs at all.
         for (byte function = 1; function <= 14; function++)
         {
             Assert.False(
                 router.TryGetHandler(17, function, out _),
-                $"S17F{function} is an extrapolation and must not be routed here.");
+                $"S17F{function} must not be routed here.");
         }
     }
 
@@ -125,6 +119,7 @@ public class ControlJobHostingTests
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
         Assert.True(router.TryGetHandler(14, 9, out _));
+        Assert.True(router.TryGetHandler(16, 27, out _));
         Assert.IsType<ControlJobObjectProvider>(provider.GetRequiredService<ObjectServices>().Provider);
     }
 
@@ -279,6 +274,27 @@ public class ControlJobHostingTests
     }
 
     [Fact]
+    public async Task The_host_side_commands_and_answers_nothing_of_stream_16()
+    {
+        var services = new ServiceCollection();
+
+        services
+            .AddSecsGem(configure: link => link.Mode = HsmsConnectionMode.Active)
+            .UseInMemoryTransport(isActive: true)
+            .AddControlJobHost()
+            .AddControlJobHost();
+
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.Same(provider.GetRequiredService<ControlJobHost>(), provider.GetRequiredService<ControlJobHost>());
+        Assert.False(provider.GetRequiredService<ObjectServices>().CanAnswer);
+        Assert.False(provider.GetRequiredService<ISecsMessageRouter>().TryGetHandler(16, 27, out _));
+    }
+
+    [Fact]
     public void A_null_builder_is_rejected()
-        => Assert.Throws<ArgumentNullException>(() => ControlJobServiceCollectionExtensions.AddControlJobs(null!));
+    {
+        Assert.Throws<ArgumentNullException>(() => ControlJobServiceCollectionExtensions.AddControlJobs(null!));
+        Assert.Throws<ArgumentNullException>(() => ControlJobServiceCollectionExtensions.AddControlJobHost(null!));
+    }
 }

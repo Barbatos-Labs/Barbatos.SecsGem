@@ -26,24 +26,36 @@ public sealed class ProcessJobSnapshot
     /// <summary>The recipe it runs.</summary>
     public string RecipeId { get; init; } = string.Empty;
 
-    /// <summary>How the recipe is specified.</summary>
-    public ProcessJobRecipeMethod RecipeMethod { get; init; } = ProcessJobRecipeMethod.WithoutVariableTuning;
+    /// <summary>Whether the recipe runs with variable tuning.</summary>
+    public ProcessJobRecipeMethod RecipeMethod { get; init; } = ProcessJobRecipeMethod.RecipeOnly;
 
     /// <summary>Whether it starts itself once its material is ready.</summary>
     public bool StartsAutomatically { get; init; } = true;
 
-    /// <summary>The order its material is to be worked through in.</summary>
-    public ProcessJobMaterialOrder MaterialOrder { get; init; } = ProcessJobMaterialOrder.ArrivalSequence;
+    /// <summary>The events that pause it.</summary>
+    public IReadOnlyList<uint> PauseEventIds { get; init; } = [];
 
-    /// <summary>The event that pauses it, when a host named one.</summary>
-    public uint? PauseEventId { get; init; }
+    /// <summary>What its material is counted in.</summary>
+    public ProcessJobMaterialFormat MaterialFormat { get; init; } = ProcessJobMaterialFormat.Substrates;
 
-    /// <summary>The material it is for.</summary>
-    public IReadOnlyList<string> Material { get; init; } = [];
+    /// <summary>The carriers it is for, when that is what its material is counted in.</summary>
+    public IReadOnlyList<ProcessJobCarrier> Carriers { get; init; } = [];
 
-    /// <summary>The recipe parameters a host set.</summary>
-    public IReadOnlyDictionary<string, string> Parameters { get; init; }
-        = new Dictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>The names of its material, when it is counted in anything else.</summary>
+    public IReadOnlyList<string> MaterialIds { get; init; } = [];
+
+    /// <summary>The recipe variables a host set.</summary>
+    public IReadOnlyList<ProcessJobParameterSnapshot> Parameters { get; init; } = [];
+}
+
+/// <summary>One recipe variable of a <see cref="ProcessJobSnapshot"/>.</summary>
+public sealed class ProcessJobParameterSnapshot
+{
+    /// <summary>What it is called.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Its value, as one encoded item: the format is part of the value.</summary>
+    public required ReadOnlyMemory<byte> Value { get; init; }
 }
 
 /// <summary>Everything <see cref="ProcessJobManager"/> holds, as one value.</summary>
@@ -53,8 +65,13 @@ public sealed class ProcessJobManagerSnapshot
     public IReadOnlyList<ProcessJobSnapshot> Jobs { get; init; } = [];
 
     /// <summary>The queue, in order.</summary>
-    /// <remarks>E40 lets a host reorder this, so the order is a host instruction and comes back.</remarks>
     public IReadOnlyList<string> Queue { get; init; } = [];
+
+    /// <summary>The order material is worked through in. A host set it, so it comes back.</summary>
+    public ProcessJobMaterialOrder MaterialOrder { get; init; } = ProcessJobMaterialOrder.ArrivalSequence;
+
+    /// <summary>How many jobs the machine has named itself, so that no name is given twice.</summary>
+    public uint NamedJobs { get; init; }
 }
 
 /// <summary>What came back from a snapshot, and what a restarted machine was not allowed to claim.</summary>

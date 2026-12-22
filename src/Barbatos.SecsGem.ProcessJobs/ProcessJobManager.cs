@@ -4,6 +4,8 @@
 // All Rights Reserved.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.ProcessJobs;
 
@@ -21,9 +23,7 @@ namespace Barbatos.SecsGem.ProcessJobs;
 /// <strong>Several jobs at once, on purpose.</strong> E94's manager refuses to select a second
 /// control job, because a lot is one lot. A process job is one piece of work, and a tool with four
 /// chambers runs four of them - so there is no "current job" here, and nothing stops two jobs
-/// processing together. What is bounded instead is the queue: <see cref="JobSpace"/> is E40's
-/// <c>PRJOBSPACE</c>, and a create past it is refused rather than quietly accepted by a machine
-/// that cannot hold it.
+/// processing together. What is bounded instead is how many it holds: see <see cref="JobSpace"/>.
 /// </para>
 /// <para>
 /// Thread safety: one lock around every transition, with the events raised inside it after the
@@ -34,6 +34,7 @@ public sealed class ProcessJobManager
 {
     private readonly Dictionary<string, ProcessJob> _jobs = new(StringComparer.Ordinal);
     private readonly List<string> _queue = [];
+    private uint _named;
 #if NET9_0_OR_GREATER
     private readonly Lock _gate = new();
 #else
@@ -42,20 +43,60 @@ public sealed class ProcessJobManager
 
     /// <summary>Raised after a process job moves.</summary>
     /// <remarks>
-    /// Raised inside the manager's lock. Queue the work; do not call back in. This is also what
-    /// <see cref="ProcessJobEquipment"/> turns into an S16F11, which is E40's own way of telling a
-    /// host - no collection event, and no <c>CEID</c> for anybody to define.
+    /// Raised inside the manager's lock. Queue the work; do not call back in. Nothing goes to the host by
+    /// itself: see <see cref="ProcessJobStateChangedEventArgs"/>.
     /// </remarks>
     public event EventHandler<ProcessJobStateChangedEventArgs>? JobStateChanged;
 
-    /// <summary>Gets or sets how many jobs this machine can hold - <c>PRJOBSPACE</c>.</summary>
+    /// <summary>Gets or sets how many jobs this machine can hold.</summary>
     /// <remarks>
-    /// <see langword="null"/>, the default, is "no stated limit" rather than zero: a machine that
-    /// has not said how many jobs it can hold has not said it can hold none. The item is
-    /// <c>U2</c> in the catalogue, which is why this is a <see cref="ushort"/> and not an
-    /// <see cref="int"/>.
+    /// <see langword="null"/>, the default, is "no stated limit" rather than zero. The jobs that are
+    /// over count until <see cref="Remove"/> forgets them. What S16F22 answers is what is left:
+    /// <see cref="RemainingSpace"/>.
     /// </remarks>
     public ushort? JobSpace { get; set; }
+
+    /// <summary>Gets how many more jobs can be created - <c>PRJOBSPACE</c>.</summary>
+    /// <remarks>
+    /// The most the item can say, 65535, for a machine that has stated no limit.
+    /// </remarks>
+    public ushort RemainingSpace
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return JobSpace is { } space ? (ushort)Math.Max(space - _jobs.Count, 0) : ushort.MaxValue;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the machine's own objection to a job, or <see langword="null"/> to have none.</summary>
+    /// <remarks>
+    /// <para>
+    /// This manager knows E40's rules and not which recipes a machine has, which variables they take or
+    /// which carriers are on its ports. Without this a job for a recipe nobody has is accepted, and the
+    /// host is told so. Return what is wrong, or <see langword="null"/> when nothing is.
+    /// </para>
+    /// <para>
+    /// Asked about a job that is being created, and about one whose recipe or recipe variables are being
+    /// changed, each time with the whole job as it would become. Called inside the manager's lock: do
+    /// not call back in.
+    /// </para>
+    /// </remarks>
+    public Func<ProcessJobDefinition, ServiceError?>? CheckDefinition { get; set; }
+
+    /// <summary>Gets in what order material is worked through - <c>PRMTRLORDER</c>.</summary>
+    /// <remarks>
+    /// The host sets it with S16F29 and this class only keeps it: which wafer goes next is the
+    /// machine's business.
+    /// </remarks>
+    public ProcessJobMaterialOrder MaterialOrder { get; private set; } = ProcessJobMaterialOrder.ArrivalSequence;
+
+    /// <summary>Gets or sets the orders this machine can work in. All three to begin with.</summary>
+    /// <remarks>Take out what the machine cannot do: <see cref="SetMaterialOrder"/> says no to the rest.</remarks>
+    public IReadOnlyCollection<ProcessJobMaterialOrder> SupportedMaterialOrders { get; set; }
+        = Enum.GetValues<ProcessJobMaterialOrder>();
 
     /// <summary>Gets the jobs this machine knows about.</summary>
     public IReadOnlyCollection<ProcessJob> Jobs
@@ -86,129 +127,117 @@ public sealed class ProcessJobManager
         }
     }
 
-    /// <summary>Creates a process job, queued.</summary>
-    /// <param name="processJobId">What to call it - <c>PRJOBID</c>.</param>
-    /// <param name="recipeId">The recipe it runs - <c>PPID</c>.</param>
-    /// <param name="material">The material it is for - <c>MTRLID</c>.</param>
-    /// <param name="startsAutomatically">Whether the machine starts it once setup is done.</param>
-    /// <param name="recipeMethod">Whether that recipe's variables may be tuned.</param>
-    /// <param name="materialOrder">In what order the material is worked through.</param>
-    /// <param name="pauseEventId">The collection event that pauses it, if any.</param>
-    /// <param name="parameters">Its recipe parameters.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <summary>Creates a process job, queued - S16F3, S16F11 and S16F15.</summary>
+    /// <param name="definition">What it is to be.</param>
+    /// <returns>Whether it was allowed, and the job's name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="definition"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Four ways to be refused, and all four are things a host can put right: no identifier, no
-    /// recipe, a name already taken, or a queue with no room. A job with no recipe is refused
-    /// rather than created and left unrunnable - S16F1 carries a <c>PPID</c>, so a create without
-    /// one is a create that is missing something, not a job to be filled in later.
+    /// <para>
+    /// Refused without a recipe, with a name that is empty or taken, with more jobs than
+    /// <see cref="JobSpace"/>, with recipe variables on a job that runs its recipe as it is, with a
+    /// variable given twice, and for whatever <see cref="CheckDefinition"/> says.
+    /// </para>
+    /// <para>
+    /// A definition with no name gets one from the machine: <c>PRJOB-1</c> and so on, never one that is
+    /// taken, and never one this manager gave before - which is why the count is in the snapshot.
+    /// </para>
     /// </remarks>
-    public ProcessJobResult Create(
-        string processJobId,
-        string recipeId,
-        IReadOnlyList<string>? material = null,
-        bool startsAutomatically = true,
-        ProcessJobRecipeMethod recipeMethod = ProcessJobRecipeMethod.WithoutVariableTuning,
-        ProcessJobMaterialOrder materialOrder = ProcessJobMaterialOrder.ArrivalSequence,
-        uint? pauseEventId = null,
-        IReadOnlyDictionary<string, string>? parameters = null)
+    public ProcessJobResult Create(ProcessJobDefinition definition)
     {
-        ArgumentNullException.ThrowIfNull(processJobId);
-        ArgumentNullException.ThrowIfNull(recipeId);
+        ArgumentNullException.ThrowIfNull(definition);
 
-        if (processJobId.Length == 0)
+        if (definition.ProcessJobId is { Length: 0 })
         {
-            return ProcessJobResult.Refused("a process job needs an identifier.");
-        }
-
-        if (recipeId.Length == 0)
-        {
-            return ProcessJobResult.Refused($"process job '{processJobId}' needs a recipe.");
+            return ProcessJobResult.Refused(
+                string.Empty,
+                ServiceErrorCodes.InsufficientParameters,
+                "a process job needs an identifier.");
         }
 
         lock (_gate)
         {
-            if (_jobs.ContainsKey(processJobId))
+            var processJobId = definition.ProcessJobId ?? string.Empty;
+
+            if (processJobId.Length > 0 && _jobs.ContainsKey(processJobId))
             {
-                return ProcessJobResult.Refused($"process job '{processJobId}' already exists.");
+                return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.ObjectIdentifierInUse,
+                    $"process job '{processJobId}' already exists.");
             }
 
             if (JobSpace is { } space && _jobs.Count >= space)
             {
                 return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.Busy,
                     $"this machine holds {_jobs.Count} of {space} process jobs.");
             }
 
-            Dictionary<string, string> copied = new(StringComparer.Ordinal);
+            var named = _named;
 
-            if (parameters is not null)
+            while (processJobId.Length == 0 || _jobs.ContainsKey(processJobId))
             {
-                foreach (var (name, value) in parameters)
-                {
-                    copied[name] = value;
-                }
+                named++;
+                processJobId = "PRJOB-" + named.ToString(CultureInfo.InvariantCulture);
             }
 
+            // Copied before it is judged, so what is checked is what is kept.
+            var kept = new ProcessJobDefinition
+            {
+                ProcessJobId = processJobId,
+                RecipeId = definition.RecipeId,
+                Material = definition.Material,
+                RecipeMethod = definition.RecipeMethod,
+                Parameters = [.. definition.Parameters],
+                StartsAutomatically = definition.StartsAutomatically,
+                PauseEventIds = [.. definition.PauseEventIds],
+            };
+
+            if (Objection(kept) is { } error)
+            {
+                return ProcessJobResult.Refused(definition.ProcessJobId ?? string.Empty, error);
+            }
+
+            _named = named;
             _jobs[processJobId] = new ProcessJob(processJobId)
             {
-                RecipeId = recipeId,
-                Material = material is null ? [] : [.. material],
-                StartsAutomatically = startsAutomatically,
-                RecipeMethod = recipeMethod,
-                MaterialOrder = materialOrder,
-                PauseEventId = pauseEventId,
-                Parameters = copied,
+                RecipeId = kept.RecipeId,
+                Material = kept.Material,
+                StartsAutomatically = kept.StartsAutomatically,
+                RecipeMethod = kept.RecipeMethod,
+                PauseEventIds = kept.PauseEventIds,
+                Parameters = kept.Parameters,
             };
 
             _queue.Add(processJobId);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(processJobId);
         }
     }
 
-    /// <summary>Takes a job off the machine - S16F9's deselect.</summary>
+    /// <summary>Takes a job out of the queue before the machine has taken it up - S16F17.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para>
-    /// A job that is still queued, or one that is over. Anything in between holds material, and a
-    /// host that wants such a job gone cancels, stops or aborts it first - a decision, with a
-    /// record of itself, rather than a tidy-up.
-    /// </para>
-    /// <para>
-    /// Deselecting a queued job and cancelling one are not the same thing, and the difference is
-    /// the record: a cancelled job stays on the machine as
-    /// <see cref="ProcessJobState.ProcessComplete"/> with
-    /// <see cref="ProcessJobCompletion.Cancelled"/>, where a host can read what became of it,
-    /// while a deselected one is simply no longer there. Which of the two S16F9 means is the
-    /// clearest guess in this package: the catalogue gives the message a name and no body.
-    /// </para>
+    /// Only a job that is still <see cref="ProcessJobState.Queued"/>, and it leaves nothing behind. A
+    /// <see cref="Cancel"/> is the other way to be rid of one, and the difference is the record: a
+    /// cancelled job is still on the machine, and says that it was cancelled.
     /// </remarks>
-    public ProcessJobResult Deselect(string processJobId)
-    {
-        ArgumentNullException.ThrowIfNull(processJobId);
+    public ProcessJobResult Dequeue(string processJobId)
+        => Forget(processJobId, ProcessJobState.Queued, "taken out of the queue");
 
-        lock (_gate)
-        {
-            if (!TryFind(processJobId, out var job, out var refusal))
-            {
-                return refusal;
-            }
-
-            if (job.State is not (ProcessJobState.Queued or ProcessJobState.ProcessComplete))
-            {
-                return ProcessJobResult.Refused(
-                    $"process job '{processJobId}' is {job.State}; only a {ProcessJobState.Queued} or "
-                    + $"{ProcessJobState.ProcessComplete} one can be deselected.");
-            }
-
-            _jobs.Remove(processJobId);
-            _queue.Remove(processJobId);
-
-            return ProcessJobResult.Ok;
-        }
-    }
+    /// <summary>Forgets a job that is over.</summary>
+    /// <param name="processJobId">Which job.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The machine's own housekeeping, and no message asks for it. A job that is over stays readable -
+    /// and takes up room in <see cref="JobSpace"/> - until the machine calls this.
+    /// </remarks>
+    public ProcessJobResult Remove(string processJobId)
+        => Forget(processJobId, ProcessJobState.ProcessComplete, "forgotten");
 
     /// <summary>Finds a job.</summary>
     /// <param name="processJobId">Which one.</param>
@@ -224,14 +253,13 @@ public sealed class ProcessJobManager
         }
     }
 
-    /// <summary>Where a job is in the queue - <c>QPOSN</c>.</summary>
+    /// <summary>Where a job is in the queue.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <returns>Its place, counting from one, or zero for a job that is not waiting.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Counting from one, so zero can mean "not in the queue" - which is the answer for a job the
-    /// machine has already taken up, and for one that is over. S16F20 has to say something, and a
-    /// job that is processing is not at position one.
+    /// machine has already taken up, and for one that is over. No message of stream 16 asks for this.
     /// </remarks>
     public ushort QueuePosition(string processJobId)
     {
@@ -245,14 +273,15 @@ public sealed class ProcessJobManager
         }
     }
 
-    /// <summary>Puts the queue in the order given - S16F21.</summary>
+    /// <summary>Puts the queue in the order given.</summary>
     /// <param name="processJobIds">The queued jobs, in the order they should be taken up.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobIds"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Every queued job exactly once: a reorder that left one out would be a deletion wearing a
     /// reorder's clothes, one that named a job twice has no meaning, and one that named a job the
-    /// machine has already taken up is asking for a wafer to go back in the pool.
+    /// machine has already taken up is asking for a wafer to go back in the pool. No message of stream 16
+    /// asks for this either, so it is the machine's to decide.
     /// </remarks>
     public ProcessJobResult Reorder(IReadOnlyList<string> processJobIds)
     {
@@ -260,14 +289,12 @@ public sealed class ProcessJobManager
 
         lock (_gate)
         {
-            // Each refusal carries the HCACK code that says which part was wrong, because S16F22
-            // can say that and nothing else in E40 can: a list of the wrong length or with a name
-            // twice is a bad parameter, and a job that is not in the queue is no such object.
             if (processJobIds.Count != _queue.Count)
             {
-                return ProcessJobResult.Queue(
-                    $"the queue holds {_queue.Count} job(s) and the new order names {processJobIds.Count}.",
-                    ProcessJobQueueAcknowledgement.ParameterInvalid);
+                return ProcessJobResult.Refused(
+                    string.Empty,
+                    ServiceErrorCodes.ParametersImproperlySpecified,
+                    $"the queue holds {_queue.Count} job(s) and the new order names {processJobIds.Count}.");
             }
 
             HashSet<string> named = new(StringComparer.Ordinal);
@@ -276,39 +303,39 @@ public sealed class ProcessJobManager
             {
                 if (!named.Add(processJobId))
                 {
-                    return ProcessJobResult.Queue(
-                        $"process job '{processJobId}' is named twice.",
-                        ProcessJobQueueAcknowledgement.ParameterInvalid);
+                    return ProcessJobResult.Refused(
+                        processJobId,
+                        ServiceErrorCodes.ParametersImproperlySpecified,
+                        $"process job '{processJobId}' is named twice.");
                 }
 
                 if (!_queue.Contains(processJobId))
                 {
-                    return ProcessJobResult.Queue(
-                        $"process job '{processJobId}' is not in the queue.",
-                        ProcessJobQueueAcknowledgement.NoSuchObject);
+                    return ProcessJobResult.Refused(
+                        processJobId,
+                        ServiceErrorCodes.UnknownObjectInstance,
+                        $"process job '{processJobId}' is not in the queue.");
                 }
             }
 
             _queue.Clear();
             _queue.AddRange(processJobIds);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(string.Empty);
         }
     }
 
     // --------------------------------------------------------- what a host asks
 
-    /// <summary>Performs one of E40's commands - S16F3 and S16F23.</summary>
+    /// <summary>Performs one of a process job's commands - S16F5.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <param name="command">What to do. See <see cref="ProcessJobCommands"/>.</param>
-    /// <returns>Whether it was allowed, with the <c>CMDA</c> code that says which kind of no it is.</returns>
+    /// <returns>Whether it was allowed, and what was wrong when it was not.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Any casing of a spelling this equipment knows; a command it does not know comes back as
-    /// <see cref="ProcessJobCommandAcknowledgement.DoesNotExist"/> rather than as an exception,
-    /// and one it knows but cannot do now as
-    /// <see cref="ProcessJobCommandAcknowledgement.CannotPerformNow"/>. That distinction is
-    /// E40's: <c>CMDA</c> is defined with both meanings, where E94 had one code for every no.
+    /// Any casing of a spelling this equipment knows. One it does not know is refused with
+    /// <see cref="ServiceErrorCodes.InvalidCommand"/>, and one it knows but cannot do now with
+    /// <see cref="ServiceErrorCodes.CommandNotValidForState"/>.
     /// </remarks>
     public ProcessJobResult Command(string processJobId, string command)
     {
@@ -323,7 +350,10 @@ public sealed class ProcessJobManager
             ProcessJobCommands.Stop => Stop(processJobId),
             ProcessJobCommands.Abort => Abort(processJobId),
             ProcessJobCommands.Cancel => Cancel(processJobId),
-            _ => ProcessJobResult.Unknown($"'{command}' is not a command this equipment knows."),
+            _ => ProcessJobResult.Refused(
+                processJobId,
+                ServiceErrorCodes.InvalidCommand,
+                $"'{command}' is not a command this equipment knows."),
         };
     }
 
@@ -429,13 +459,15 @@ public sealed class ProcessJobManager
                 or ProcessJobState.WaitingForStart))
             {
                 return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"process job '{processJobId}' is {job.State} and has processed; stop or abort it "
                     + "rather than cancelling it.");
             }
 
             Finish(job, ProcessJobCompletion.Cancelled);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(processJobId);
         }
     }
 
@@ -464,13 +496,15 @@ public sealed class ProcessJobManager
             if (job.State is not ProcessJobState.Queued)
             {
                 return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"process job '{processJobId}' is {job.State}; only a {ProcessJobState.Queued} one can be set up.");
             }
 
             _queue.Remove(processJobId);
             Move(job, ProcessJobState.SettingUp);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(processJobId);
         }
     }
 
@@ -497,6 +531,8 @@ public sealed class ProcessJobManager
             if (job.State is not ProcessJobState.SettingUp)
             {
                 return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"process job '{processJobId}' is {job.State}; only a {ProcessJobState.SettingUp} one can finish setting up.");
             }
 
@@ -504,7 +540,7 @@ public sealed class ProcessJobManager
                 job,
                 job.StartsAutomatically ? ProcessJobState.Processing : ProcessJobState.WaitingForStart);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(processJobId);
         }
     }
 
@@ -546,266 +582,204 @@ public sealed class ProcessJobManager
     public ProcessJobResult MaterialProcessed(string processJobId)
         => Ending(processJobId, ProcessJobState.Processing, ProcessJobCompletion.Completed, "finished processing");
 
-    // -------------------------------------------------- material and parameters
+    // ------------------------------------------------- what the job is made of
 
-    /// <summary>Binds material to a job - S16F25.</summary>
+    /// <summary>Binds material to a job.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <param name="material">What it is for. Replaces whatever was there.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// Only before the job processes - <see cref="ProcessJobState.Queued"/> or
-    /// <see cref="ProcessJobState.SettingUp"/>. Replacing the material under a job that is running
-    /// is not a binding, it is a different job.
+    /// <see cref="ProcessJobState.SettingUp"/>. For a machine that learns what its material is called
+    /// when it arrives; no message of stream 16 does this.
     /// </remarks>
-    public ProcessJobResult BindMaterial(string processJobId, IReadOnlyList<string> material)
+    public ProcessJobResult BindMaterial(string processJobId, ProcessJobMaterial material)
     {
         ArgumentNullException.ThrowIfNull(processJobId);
         ArgumentNullException.ThrowIfNull(material);
 
-        lock (_gate)
-        {
-            if (!TryFind(processJobId, out var job, out var refusal))
+        return Change(
+            processJobId,
+            [ProcessJobState.Queued, ProcessJobState.SettingUp],
+            "given material",
+            job =>
             {
-                return refusal;
-            }
-
-            if (job.State is not (ProcessJobState.Queued or ProcessJobState.SettingUp))
-            {
-                return ProcessJobResult.Refused(
-                    $"process job '{processJobId}' is {job.State}; material can only be bound to a "
-                    + $"{ProcessJobState.Queued} or {ProcessJobState.SettingUp} one.");
-            }
-
-            job.Material = [.. material];
-
-            return ProcessJobResult.Ok;
-        }
+                job.Material = material;
+                return null;
+            });
     }
 
-    /// <summary>Adds material to a job - S16F15.</summary>
-    /// <param name="processJobId">Which job.</param>
-    /// <param name="material">What to add.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// Up to and including <see cref="ProcessJobState.Processing"/>, because extending a lot that
-    /// is already running is what this message is for; not once the job is ending or over, where
-    /// the material would never be reached. Material the job already has is refused rather than
-    /// added twice - the same wafer named twice is a mistake somewhere upstream, and nothing is
-    /// added at all when one entry is wrong.
-    /// </remarks>
-    public ProcessJobResult AddMaterial(string processJobId, IReadOnlyList<string> material)
-    {
-        ArgumentNullException.ThrowIfNull(processJobId);
-        ArgumentNullException.ThrowIfNull(material);
-
-        lock (_gate)
-        {
-            if (!TryFind(processJobId, out var job, out var refusal))
-            {
-                return refusal;
-            }
-
-            if (job.State is not (ProcessJobState.Queued
-                or ProcessJobState.SettingUp
-                or ProcessJobState.WaitingForStart
-                or ProcessJobState.Processing))
-            {
-                return ProcessJobResult.Refused(
-                    $"process job '{processJobId}' is {job.State}; material cannot be added to it any more.");
-            }
-
-            List<string> all = [.. job.Material];
-            HashSet<string> seen = new(all, StringComparer.Ordinal);
-
-            foreach (var entry in material)
-            {
-                if (!seen.Add(entry))
-                {
-                    return ProcessJobResult.Refused(
-                        $"process job '{processJobId}' already has material '{entry}'.");
-                }
-
-                all.Add(entry);
-            }
-
-            job.Material = all;
-
-            return ProcessJobResult.Ok;
-        }
-    }
-
-    /// <summary>Changes what a queued job is for.</summary>
+    /// <summary>Changes the recipe of a queued job.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <param name="recipeId">The recipe it runs, or <see langword="null"/> to leave it.</param>
-    /// <param name="recipeMethod">Whether that recipe may be tuned, or <see langword="null"/> to leave it.</param>
-    /// <param name="startsAutomatically">Who starts it, or <see langword="null"/> to leave it.</param>
-    /// <param name="materialOrder">In what order its material goes, or <see langword="null"/> to leave it.</param>
+    /// <param name="recipeMethod">Whether that recipe is tuned, or <see langword="null"/> to leave it.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only while the job is <see cref="ProcessJobState.Queued"/>: once the machine has taken it up
-    /// the recipe is going down and the material is coming in, and changing either underneath that
-    /// is how a lot gets run twice. An empty recipe is refused here as it is at create - a job
-    /// cannot be emptied of the thing it exists to run.
+    /// Only while the job is <see cref="ProcessJobState.Queued"/>: once the machine has taken it up the
+    /// recipe is going down. What a create refuses is refused here too, so a job that has recipe
+    /// variables cannot be told to run its recipe as it is.
     /// </remarks>
     public ProcessJobResult Describe(
         string processJobId,
         string? recipeId = null,
-        ProcessJobRecipeMethod? recipeMethod = null,
-        bool? startsAutomatically = null,
-        ProcessJobMaterialOrder? materialOrder = null)
+        ProcessJobRecipeMethod? recipeMethod = null)
     {
         ArgumentNullException.ThrowIfNull(processJobId);
 
-        lock (_gate)
-        {
-            if (!TryFind(processJobId, out var job, out var refusal))
+        return Change(
+            processJobId,
+            [ProcessJobState.Queued],
+            "given another recipe",
+            job =>
             {
-                return refusal;
-            }
+                var changed = DefinitionOf(
+                    job,
+                    recipeId ?? job.RecipeId,
+                    recipeMethod ?? job.RecipeMethod,
+                    job.Parameters);
 
-            if (job.State is not ProcessJobState.Queued)
-            {
-                return ProcessJobResult.Refused(
-                    $"process job '{processJobId}' is {job.State}; only a {ProcessJobState.Queued} one can be changed.");
-            }
+                if (Objection(changed) is { } error)
+                {
+                    return error;
+                }
 
-            if (recipeId is { Length: 0 })
-            {
-                return ProcessJobResult.Refused($"process job '{processJobId}' needs a recipe.");
-            }
-
-            if (recipeId is not null)
-            {
-                job.RecipeId = recipeId;
-            }
-
-            if (recipeMethod is { } method)
-            {
-                job.RecipeMethod = method;
-            }
-
-            if (startsAutomatically is { } automatically)
-            {
-                job.StartsAutomatically = automatically;
-            }
-
-            if (materialOrder is { } order)
-            {
-                job.MaterialOrder = order;
-            }
-
-            return ProcessJobResult.Ok;
-        }
+                job.RecipeId = changed.RecipeId;
+                job.RecipeMethod = changed.RecipeMethod;
+                return null;
+            });
     }
 
-    /// <summary>Nominates the collection event that pauses a job - <c>PRPAUSEEVENTID</c>.</summary>
+    /// <summary>Says who starts a job once it is set up - S16F25.</summary>
     /// <param name="processJobId">Which job.</param>
-    /// <param name="pauseEventId">The event, or <see langword="null"/> for none.</param>
+    /// <param name="startsAutomatically">Whether the machine does. Otherwise it waits for a host.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Any time before the job is over, unlike the rest of its description: a pause event is a
-    /// reaction rather than a plan, and a host that notices something going wrong while a job runs
-    /// is exactly who wants to set one.
+    /// Before setup is done, because that is when the machine asks. A job that is already
+    /// <see cref="ProcessJobState.WaitingForStart"/> needs a <c>START</c> and not a new method.
     /// </remarks>
-    public ProcessJobResult SetPauseEvent(string processJobId, uint? pauseEventId)
+    public ProcessJobResult SetStartMethod(string processJobId, bool startsAutomatically)
     {
         ArgumentNullException.ThrowIfNull(processJobId);
 
-        lock (_gate)
-        {
-            if (!TryFind(processJobId, out var job, out var refusal))
+        return Change(
+            processJobId,
+            [ProcessJobState.Queued, ProcessJobState.SettingUp],
+            "given another start method",
+            job =>
             {
-                return refusal;
-            }
-
-            if (job.IsFinished)
-            {
-                return ProcessJobResult.Refused(
-                    $"process job '{processJobId}' is {job.State}; it will not pause again.");
-            }
-
-            job.PauseEventId = pauseEventId;
-
-            return ProcessJobResult.Ok;
-        }
+                job.StartsAutomatically = startsAutomatically;
+                return null;
+            });
     }
 
-    /// <summary>Changes one of a job's recipe parameters - S16F17.</summary>
+    /// <summary>Nominates the collection events that pause a job - <c>PRPAUSEEVENT</c>.</summary>
     /// <param name="processJobId">Which job.</param>
-    /// <param name="name">Which parameter - <c>CPNAME</c>.</param>
-    /// <param name="value">Its new value - <c>CPVAL</c>.</param>
-    /// <returns>Whether it was allowed, with the <c>CPACK</c> code that says which kind of no it is.</returns>
+    /// <param name="pauseEventIds">The events. None is none.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Any time before the job is over: a host that notices something going wrong while a job runs is
+    /// exactly who wants to set one.
+    /// </remarks>
+    public ProcessJobResult SetPauseEvents(string processJobId, IReadOnlyList<uint> pauseEventIds)
+    {
+        ArgumentNullException.ThrowIfNull(processJobId);
+        ArgumentNullException.ThrowIfNull(pauseEventIds);
+
+        return Change(
+            processJobId,
+            [
+                ProcessJobState.Queued,
+                ProcessJobState.SettingUp,
+                ProcessJobState.WaitingForStart,
+                ProcessJobState.Processing,
+                ProcessJobState.Pausing,
+                ProcessJobState.Paused,
+                ProcessJobState.Stopping,
+                ProcessJobState.Aborting,
+            ],
+            "given pause events",
+            job =>
+            {
+                job.PauseEventIds = [.. pauseEventIds];
+                return null;
+            });
+    }
+
+    /// <summary>Sets recipe variables of a job - S16F23.</summary>
+    /// <param name="processJobId">Which job.</param>
+    /// <param name="parameters">The variables. One the job already sets is replaced, and the others stay.</param>
+    /// <returns>Whether it was allowed. All of them or none.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// A parameter the job does not already have is
-    /// <see cref="ProcessJobParameterAcknowledgement.NameDoesNotExist"/>: a change cannot invent a
-    /// parameter, the same rule the in-memory object provider follows for attributes. The
-    /// parameters a job has are the ones it was created with.
+    /// Until the job starts to end, and only for a job that runs its recipe
+    /// <see cref="ProcessJobRecipeMethod.WithVariableTuning"/>: that is what the item is for.
     /// </para>
     /// <para>
-    /// <strong>And a running job is the interesting case.</strong> A change is allowed while the
-    /// job is queued, setting up, waiting or paused; while it is
-    /// <see cref="ProcessJobState.Processing"/> it is allowed only when the job's
-    /// <see cref="ProcessJob.RecipeMethod"/> is
-    /// <see cref="ProcessJobRecipeMethod.WithVariableTuning"/>. That is not this library's idea of
-    /// a sensible rule - it is what the two code values of <c>PRRECIPEMETHOD</c> are for, and the
-    /// one place in these four standards where a defined code value decides a behaviour.
+    /// A variable the job did not set before is accepted, because which variables a recipe has is
+    /// something only the machine knows. <see cref="CheckDefinition"/> is where it says so.
     /// </para>
     /// </remarks>
-    public ProcessJobResult ChangeParameter(string processJobId, string name, string value)
+    public ProcessJobResult SetRecipeVariables(string processJobId, IReadOnlyList<ProcessJobParameter> parameters)
     {
         ArgumentNullException.ThrowIfNull(processJobId);
-        ArgumentNullException.ThrowIfNull(name);
-        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(parameters);
 
+        return Change(
+            processJobId,
+            [
+                ProcessJobState.Queued,
+                ProcessJobState.SettingUp,
+                ProcessJobState.WaitingForStart,
+                ProcessJobState.Processing,
+                ProcessJobState.Pausing,
+                ProcessJobState.Paused,
+            ],
+            "given recipe variables",
+            job =>
+            {
+                if (job.RecipeMethod is not ProcessJobRecipeMethod.WithVariableTuning)
+                {
+                    return new ServiceError(
+                        ServiceErrorCodes.UnsupportedOption,
+                        $"process job '{processJobId}' runs its recipe as it is and takes no variables.");
+                }
+
+                var names = parameters.Select(static parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
+                var changed = DefinitionOf(
+                    job,
+                    job.RecipeId,
+                    job.RecipeMethod,
+                    [.. job.Parameters.Where(held => !names.Contains(held.Name)), .. parameters]);
+
+                if (Objection(changed) is { } error)
+                {
+                    return error;
+                }
+
+                job.Parameters = changed.Parameters;
+                return null;
+            });
+    }
+
+    /// <summary>Says in what order material is worked through - S16F29.</summary>
+    /// <param name="order">The order.</param>
+    /// <returns>Whether this machine can: see <see cref="SupportedMaterialOrders"/>.</returns>
+    public bool SetMaterialOrder(ProcessJobMaterialOrder order)
+    {
         lock (_gate)
         {
-            if (!TryFind(processJobId, out var job, out var refusal))
+            if (!SupportedMaterialOrders.Contains(order))
             {
-                return refusal;
+                return false;
             }
 
-            if (!job.Parameters.ContainsKey(name))
-            {
-                return ProcessJobResult.Parameter(
-                    $"process job '{processJobId}' has no parameter '{name}'.",
-                    ProcessJobParameterAcknowledgement.NameDoesNotExist);
-            }
-
-            var changeable = job.State switch
-            {
-                ProcessJobState.Queued
-                    or ProcessJobState.SettingUp
-                    or ProcessJobState.WaitingForStart
-                    or ProcessJobState.Paused => true,
-                ProcessJobState.Processing => job.RecipeMethod is ProcessJobRecipeMethod.WithVariableTuning,
-                _ => false,
-            };
-
-            if (!changeable)
-            {
-                return ProcessJobResult.Parameter(
-                    $"process job '{processJobId}' is {job.State} with a recipe {job.RecipeMethod}; "
-                    + $"'{name}' cannot be changed now.",
-                    ProcessJobParameterAcknowledgement.CannotChangeNow);
-            }
-
-            Dictionary<string, string> changed = new(StringComparer.Ordinal);
-
-            foreach (var (existing, held) in job.Parameters)
-            {
-                changed[existing] = held;
-            }
-
-            changed[name] = value;
-            job.Parameters = changed;
-
-            return ProcessJobResult.Ok;
+            MaterialOrder = order;
+            return true;
         }
     }
 
@@ -833,12 +807,19 @@ public sealed class ProcessJobManager
                     RecipeId = job.RecipeId,
                     RecipeMethod = job.RecipeMethod,
                     StartsAutomatically = job.StartsAutomatically,
-                    MaterialOrder = job.MaterialOrder,
-                    PauseEventId = job.PauseEventId,
-                    Material = [.. job.Material],
-                    Parameters = new Dictionary<string, string>(job.Parameters, StringComparer.Ordinal),
+                    PauseEventIds = job.PauseEventIds,
+                    MaterialFormat = job.Material.Format,
+                    Carriers = job.Material.Carriers,
+                    MaterialIds = job.Material.MaterialIds,
+                    Parameters = [.. job.Parameters.Select(static parameter => new ProcessJobParameterSnapshot
+                    {
+                        Name = parameter.Name,
+                        Value = parameter.ToByteArray(),
+                    })],
                 })],
                 Queue = [.. _queue],
+                MaterialOrder = MaterialOrder,
+                NamedJobs = _named,
             };
         }
     }
@@ -850,8 +831,8 @@ public sealed class ProcessJobManager
     /// <remarks>
     /// <para>
     /// The same rule E94's queue follows, because it is the same question: a job's definition is a
-    /// host instruction and comes back whole - recipe, method, material, parameters, order, the
-    /// event that pauses it - and so does the order of the queue, which E40 lets a host set.
+    /// host instruction and comes back whole - recipe, method, material, variables, the events
+    /// that pause it - and so do the order of the queue and the order material is worked through in.
     /// </para>
     /// <para>
     /// <strong>A job in the middle of running does not come back running.</strong>
@@ -887,6 +868,9 @@ public sealed class ProcessJobManager
                     $"this manager already has {_jobs.Count} process job(s); a snapshot is read into an empty one.");
             }
 
+            MaterialOrder = snapshot.MaterialOrder;
+            _named = snapshot.NamedJobs;
+
             List<string> restored = [];
             Dictionary<string, string> adjusted = new(StringComparer.Ordinal);
 
@@ -918,6 +902,14 @@ public sealed class ProcessJobManager
                     continue;
                 }
 
+                if (!TryRebuild(job, out var material, out var parameters))
+                {
+                    adjusted[job.ProcessJobId] =
+                        "its material or one of its recipe variables could not be read back, so it was "
+                        + "skipped: a job that has lost part of its definition is not the job a host asked for.";
+                    continue;
+                }
+
                 var (state, completion) = job.State switch
                 {
                     ProcessJobState.Queued => (ProcessJobState.Queued, (ProcessJobCompletion?)null),
@@ -934,10 +926,9 @@ public sealed class ProcessJobManager
                     RecipeId = job.RecipeId,
                     RecipeMethod = job.RecipeMethod,
                     StartsAutomatically = job.StartsAutomatically,
-                    MaterialOrder = job.MaterialOrder,
-                    PauseEventId = job.PauseEventId,
-                    Material = [.. job.Material],
-                    Parameters = new Dictionary<string, string>(job.Parameters, StringComparer.Ordinal),
+                    PauseEventIds = [.. job.PauseEventIds],
+                    Material = material,
+                    Parameters = parameters,
                 };
 
                 if (state != job.State)
@@ -990,13 +981,15 @@ public sealed class ProcessJobManager
             if (Array.IndexOf(from, job.State) < 0)
             {
                 return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"process job '{processJobId}' is {job.State}; only one that is "
                     + $"{string.Join(" or ", from)} can be {what}.");
             }
 
             Move(job, to);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(processJobId);
         }
     }
 
@@ -1018,13 +1011,145 @@ public sealed class ProcessJobManager
             if (job.State != from)
             {
                 return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"process job '{processJobId}' is {job.State}; only one that is {from} can have {what}.");
             }
 
             Finish(job, completion);
 
-            return ProcessJobResult.Ok;
+            return ProcessJobResult.Accepted(processJobId);
         }
+    }
+
+    /// <summary>Makes a job's material and recipe variables from what a file said.</summary>
+    private static bool TryRebuild(
+        ProcessJobSnapshot job,
+        out ProcessJobMaterial material,
+        out List<ProcessJobParameter> parameters)
+    {
+        material = ProcessJobMaterial.None;
+        parameters = [];
+
+        if (!Enum.IsDefined(job.MaterialFormat))
+        {
+            return false;
+        }
+
+        material = job.MaterialFormat is ProcessJobMaterialFormat.Carriers
+            ? ProcessJobMaterial.InCarriers(job.Carriers)
+            : ProcessJobMaterial.Named(job.MaterialFormat, job.MaterialIds);
+
+        try
+        {
+            foreach (var parameter in job.Parameters)
+            {
+                parameters.Add(ProcessJobParameter.FromBytes(parameter.Name, parameter.Value));
+            }
+        }
+        catch (Exception exception) when (exception is SecsException or ArgumentException)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private ProcessJobResult Forget(string processJobId, ProcessJobState from, string what)
+    {
+        ArgumentNullException.ThrowIfNull(processJobId);
+
+        return Change(
+            processJobId,
+            [from],
+            what,
+            job =>
+            {
+                _jobs.Remove(job.ProcessJobId);
+                _queue.Remove(job.ProcessJobId);
+                return null;
+            });
+    }
+
+    /// <summary>Does something to a job that does not move it, or says why not.</summary>
+    private ProcessJobResult Change(
+        string processJobId,
+        ProcessJobState[] from,
+        string what,
+        Func<ProcessJob, ServiceError?> change)
+    {
+        lock (_gate)
+        {
+            if (!TryFind(processJobId, out var job, out var refusal))
+            {
+                return refusal;
+            }
+
+            if (Array.IndexOf(from, job.State) < 0)
+            {
+                return ProcessJobResult.Refused(
+                    processJobId,
+                    ServiceErrorCodes.CommandNotValidForState,
+                    $"process job '{processJobId}' is {job.State}; only one that is "
+                    + $"{string.Join(" or ", from)} can be {what}.");
+            }
+
+            return change(job) is { } error
+                ? ProcessJobResult.Refused(processJobId, error)
+                : ProcessJobResult.Accepted(processJobId);
+        }
+    }
+
+    private static ProcessJobDefinition DefinitionOf(
+        ProcessJob job,
+        string recipeId,
+        ProcessJobRecipeMethod recipeMethod,
+        IReadOnlyList<ProcessJobParameter> parameters) => new()
+    {
+        ProcessJobId = job.ProcessJobId,
+        RecipeId = recipeId,
+        Material = job.Material,
+        RecipeMethod = recipeMethod,
+        Parameters = parameters,
+        StartsAutomatically = job.StartsAutomatically,
+        PauseEventIds = job.PauseEventIds,
+    };
+
+    /// <summary>What is wrong with a job as it is described, whoever says so.</summary>
+    private ServiceError? Objection(ProcessJobDefinition definition)
+    {
+        if (string.IsNullOrEmpty(definition.RecipeId))
+        {
+            return new ServiceError(
+                ServiceErrorCodes.InsufficientParameters,
+                $"process job '{definition.ProcessJobId}' needs a recipe.");
+        }
+
+        if (definition.Parameters.Count > 0 && definition.RecipeMethod is not ProcessJobRecipeMethod.WithVariableTuning)
+        {
+            return new ServiceError(
+                ServiceErrorCodes.ParametersImproperlySpecified,
+                $"process job '{definition.ProcessJobId}' has recipe variables and runs its recipe as it is.");
+        }
+
+        return Repeated(definition.Parameters) ?? CheckDefinition?.Invoke(definition);
+    }
+
+    private static ServiceError? Repeated(IReadOnlyList<ProcessJobParameter> parameters)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal);
+
+        foreach (var parameter in parameters)
+        {
+            if (!names.Add(parameter.Name))
+            {
+                return new ServiceError(
+                    ServiceErrorCodes.ParametersImproperlySpecified,
+                    $"recipe variable '{parameter.Name}' is given twice.");
+            }
+        }
+
+        return null;
     }
 
     private void Finish(ProcessJob job, ProcessJobCompletion completion)
@@ -1042,12 +1167,15 @@ public sealed class ProcessJobManager
     {
         if (!_jobs.TryGetValue(processJobId, out job))
         {
-            refusal = ProcessJobResult.Refused($"there is no process job '{processJobId}'.");
+            refusal = ProcessJobResult.Refused(
+                processJobId,
+                ServiceErrorCodes.UnknownObjectInstance,
+                $"there is no process job '{processJobId}'.");
 
             return false;
         }
 
-        refusal = ProcessJobResult.Ok;
+        refusal = ProcessJobResult.Accepted(processJobId);
 
         return true;
     }

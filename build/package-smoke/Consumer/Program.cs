@@ -103,8 +103,8 @@ internal static class Program
         await Run("objects: stream 14 declares its primaries only when this end has objects", ObjectServicesResolveAsync).ConfigureAwait(false);
         await Run("carriers: E87 declares both halves, and the state machine refuses", CarriersResolveAsync).ConfigureAwait(false);
         await Run("carriers + substrates: E87 and E90 in one machine, both answering stream 14", CarriersAndSubstratesComposeAsync).ConfigureAwait(false);
-        await Run("controljobs: E94 drives its state machine through stream 14, beside E87 and E90", ControlJobsResolveAsync).ConfigureAwait(false);
-        await Run("processjobs: E40 declares stream 16 and all four standards answer stream 14", ProcessJobsResolveAsync).ConfigureAwait(false);
+        await Run("controljobs: E94 answers S16F27 and stream 14, beside E87 and E90", ControlJobsResolveAsync).ConfigureAwait(false);
+        await Run("processjobs: E40 answers stream 16 and all four standards answer stream 14", ProcessJobsResolveAsync).ConfigureAwait(false);
         await Run("materialflow: a verified slot map turns into substrates by itself", MaterialFlowResolvesAsync).ConfigureAwait(false);
         await Run("materialflow: a stopped process job settles the lot it was running", ProcessJobFlowResolvesAsync).ConfigureAwait(false);
         await Run("performancetracking: E116 accounts for a module's time and refuses to be told its state", PerformanceTrackingResolvesAsync).ConfigureAwait(false);
@@ -2677,6 +2677,12 @@ internal static class Program
         Assert(!tooEarly.IsAccepted, "a queued control job was started");
         Assert(tooEarly.Reason.Contains("Queued", StringComparison.Ordinal), $"the refusal said '{tooEarly.Reason}'");
 
+        Assert(tooEarly.Error?.Code == ServiceErrorCodes.CommandNotValidForState, $"the refusal's code was {tooEarly.Error?.Code}");
+        Assert(
+            provider.GetRequiredService<ISecsMessageRouter>().TryGetHandler(16, 27, out _),
+            "S16F27 has no handler");
+        Assert(manager.Command("CJ-1", ControlJobCommand.HeadOfQueue).IsAccepted, "a queued job would not go to the head");
+
         // Three packages, one stream, five object types. A packaging mistake that left one of them
         // out of the composite would show up here and nowhere in the test suite.
         var objects = provider.GetRequiredService<ObjectServices>().Provider;
@@ -2733,11 +2739,24 @@ internal static class Program
 
         // Stream 16 is E40's own, and a ProjectReference build cannot tell whether the handler
         // registration survived packing.
-        Assert(router.TryGetHandler(16, 1, out _), "S16F1 has no handler");
-        Assert(router.TryGetHandler(16, 23, out _), "S16F23 has no handler");
-        Assert(ProcessJobEquipment.HandledMessages.Count == 12, $"E40 declares {ProcessJobEquipment.HandledMessages.Count} primaries, not twelve");
+        Assert(router.TryGetHandler(16, 11, out _), "S16F11 has no handler");
+        Assert(router.TryGetHandler(16, 29, out _), "S16F29 has no handler");
+        Assert(router.TryGetHandler(16, 27, out _), "S16F27, which is the control jobs', has no handler");
+        Assert(ProcessJobEquipment.HandledMessages.Count == 11, $"E40 answers {ProcessJobEquipment.HandledMessages.Count} primaries, not eleven");
 
-        Assert(manager.Create("PJ-1", "RECIPE-7", ["W01"]).IsAccepted, "the manager refused a new process job");
+        using var pressure = SecsItem.F4(1013.5f);
+
+        var created = manager.Create(new ProcessJobDefinition
+        {
+            ProcessJobId = "PJ-1",
+            RecipeId = "RECIPE-7",
+            Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-001", [1, 2])),
+            RecipeMethod = ProcessJobRecipeMethod.WithVariableTuning,
+            Parameters = [new ProcessJobParameter("PRESSURE", pressure)],
+        });
+
+        Assert(created.IsAccepted, $"the manager refused a new process job: {created.Reason}");
+        Assert(manager.RemainingSpace == 3, $"there is room for {manager.RemainingSpace} more, not three");
 
         var tooEarly = manager.Start("PJ-1");
 
@@ -2867,7 +2886,14 @@ internal static class Program
 
         Assert(substrates.Add("W01", "SLOT-1", slotId: 1).IsAccepted, "W01 could not be tracked");
         Assert(substrates.Add("W02", "SLOT-2", slotId: 2).IsAccepted, "W02 could not be tracked");
-        Assert(jobs.Create("PJ-1", "RECIPE-7", ["W01", "W02"]).IsAccepted, "the job could not be created");
+        Assert(
+            jobs.Create(new ProcessJobDefinition
+            {
+                ProcessJobId = "PJ-1",
+                RecipeId = "RECIPE-7",
+                Material = ProcessJobMaterial.Substrates("W01", "W02"),
+            }).IsAccepted,
+            "the job could not be created");
 
         Assert(jobs.BeginSetup("PJ-1").IsAccepted, "setup could not begin");
         Assert(jobs.SetupComplete("PJ-1").IsAccepted, "setup could not finish");

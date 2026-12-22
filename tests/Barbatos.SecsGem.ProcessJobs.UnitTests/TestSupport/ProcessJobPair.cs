@@ -6,6 +6,7 @@
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
@@ -15,16 +16,9 @@ namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
 /// transport pair, with object services on the equipment half.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Both halves, because E40 needs both: stream 16 drives a job and stream 14 describes it. A
-/// harness with only the twelve stream 16 primaries would be testing a job nobody can configure.
-/// </para>
-/// <para>
-/// The state machine itself is tested with none of this, in <c>ProcessJobManagerTests</c>. What a
-/// link adds is the part a link can break: a body that does not decode, a refusal that has to
-/// survive being turned into a <c>CMDA</c> and read back, and the only timestamp in these four
-/// standards.
-/// </para>
+/// The state machine itself is tested with none of this, in <c>ProcessJobManagerTests</c>. What a link
+/// adds is the part a link can break: a body that does not decode, and a refusal that has to survive
+/// being written and read back.
 /// </remarks>
 internal sealed class ProcessJobPair : IAsyncDisposable
 {
@@ -43,11 +37,13 @@ internal sealed class ProcessJobPair : IAsyncDisposable
         ProcessJobManager manager,
         ObjectServices hostObjects,
         FakeTimeProvider clock,
-        ConcurrentQueue<(byte Stream, byte Function)> asked)
+        ConcurrentQueue<(byte Stream, byte Function)> asked,
+        CatalogueWitness witness)
     {
         _active = active;
         _passive = passive;
         _asked = asked;
+        Witness = witness;
         HostLink = hostLink;
         EquipmentLink = equipmentLink;
         Host = host;
@@ -61,6 +57,9 @@ internal sealed class ProcessJobPair : IAsyncDisposable
             equipmentLink.RunAsync(_cts.Token));
     }
 
+    /// <summary>Gets what crossed the link, held against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
+
     /// <summary>Gets the host end: the one that asks and commands.</summary>
     public ProcessJobHost Host { get; }
 
@@ -73,11 +72,9 @@ internal sealed class ProcessJobPair : IAsyncDisposable
     /// <summary>Gets the host's object services, for describing a job over stream 14.</summary>
     public ObjectServices HostObjects { get; }
 
-    /// <summary>Gets the clock the equipment stamps an S16F11 with.</summary>
+    /// <summary>Gets the clock the equipment stamps its reports with.</summary>
     /// <remarks>
-    /// A fake one, and its own rather than the connections': E40 is the only standard in this group
-    /// with a timestamp on the wire, and a test that asserted sixteen characters against a wall
-    /// clock would be a test that fails at midnight.
+    /// A fake one, and its own rather than the connections'.
     /// </remarks>
     public FakeTimeProvider Clock { get; }
 
@@ -102,10 +99,7 @@ internal sealed class ProcessJobPair : IAsyncDisposable
     /// <param name="answer">Replaces the equipment's stream 16 replies with bodies the test writes itself.</param>
     /// <returns>The pair.</returns>
     /// <remarks>
-    /// <paramref name="answer"/> is how the shapes this library tolerates but does not write get
-    /// tested. With none of stream 16's twenty-eight rows firm, those are most of what there is to
-    /// test: a <c>JOBSTATE</c> in text, a code the catalogue reserves, an acknowledgement in a
-    /// format this end would never have chosen.
+    /// <paramref name="answer"/> is how a body this library would not write gets in front of the host.
     /// </remarks>
     public static ProcessJobPair Start(
         Action<ProcessJobManager>? configure = null,
@@ -131,6 +125,7 @@ internal sealed class ProcessJobPair : IAsyncDisposable
         ProcessJobHost? pendingHost = null;
 
         ConcurrentQueue<(byte Stream, byte Function)> asked = new();
+        CatalogueWitness witness = new();
         var equipmentRoutes = new SecsMessageRouterBuilder();
 
         foreach (var (stream, function) in ProcessJobEquipment.HandledMessages)
@@ -163,7 +158,7 @@ internal sealed class ProcessJobPair : IAsyncDisposable
             });
         }
 
-        // And stream 14, out of the same state machines: this is how a host sets PRRECIPEMETHOD.
+        // And stream 14, out of the same state machines: a host can describe a job there.
         foreach (var (stream, function) in ObjectServices.HandledMessages)
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) =>
@@ -176,16 +171,14 @@ internal sealed class ProcessJobPair : IAsyncDisposable
 
         var hostRoutes = new SecsMessageRouterBuilder();
 
-        // The host declares two, which is what E40 gives it - the first host in this stack to
-        // declare any at all since stream 3.
         foreach (var (stream, function) in ProcessJobHost.HandledMessages)
         {
             hostRoutes.OnPrimary(stream, function, (transaction, token) =>
                 pendingHost!.HandleAsync(transaction, token));
         }
 
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), linkClock);
-        var hostLink = new HsmsConnection(options, active, hostRoutes.Build(), linkClock);
+        var equipmentLink = new HsmsConnection(options, witness.Wrap(passive), equipmentRoutes.Build(), linkClock);
+        var hostLink = new HsmsConnection(options, witness.Wrap(active), hostRoutes.Build(), linkClock);
 
         pendingEquipment = new ProcessJobEquipment(manager, equipmentLink, equipmentClock);
         pendingEquipmentObjects = new ObjectServices(equipmentLink, new ProcessJobObjectProvider(manager));
@@ -201,7 +194,8 @@ internal sealed class ProcessJobPair : IAsyncDisposable
             manager,
             new ObjectServices(hostLink),
             equipmentClock,
-            asked);
+            asked,
+            witness);
     }
 
     /// <summary>Waits for both ends of the link to select.</summary>

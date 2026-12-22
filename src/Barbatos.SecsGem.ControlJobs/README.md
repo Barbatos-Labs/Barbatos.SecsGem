@@ -24,42 +24,19 @@ state machine is how a host and a machine agree on whether it has started, wheth
 paused, and whether it is over. It is the piece that turns E87's carriers and E90's substrates into
 a lot somebody asked for.
 
-## E94 has no messages
+## How a host reaches one
 
-E87 had five transactions of its own and E90 had attributes. E94 has neither: a control job is an
-*object*, and a host
+**One message commands it: S16F27**, with eight commands, and S16F28 says what was wrong. Everything
+else is the job as an *object*: a host **creates** one with S14F5, **reads** it with S14F1,
+**changes** a queued one with S14F3 and **forgets** a finished one with S14F7, through
+[`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md).
 
-- **creates** one with S14F5,
-- **commands** it with S14F9 or S14F27,
-- **reads** it with S14F1 or S14F19,
-- **changes** a queued one with S14F3,
-- and **forgets** a finished one with S14F7.
-
-Which is why this package exists on top of
-[`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md) rather than beside it, and why
-that package had to learn the *actionable* half of stream 14 - create, delete, act - before this
-one could be written. E87 and E90 only ever read.
-
-The provenance caveat is the same as those two: the catalogue that checks every message in this
-stack **defines no E94 message**, so these states and transitions are E94 as this library
-understands it, checked by tests rather than against reference data, and
-[`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab disagrees.
-
-It does have fourteen *rows* in stream 17, eight of them named "Control Job" something, and they
-are not that. They are stream 16's process job set with `PJ` rewritten to `CJ` - same function
-numbers, same directions, same bodies - and `S17F1` creates a control job from a `PJID`, which is
-backwards from E94, where process jobs are made from a control job's material. The catalogue's own
-`CTLJOBID` and `CTLJOBCMD` appear in none of them. The
-[Catalog README](../Barbatos.SecsGem.Catalog/README.md) works through the evidence and the tests
-that pin it; the short version is that stream 17 is the one stream in this catalogue this
-repository will not implement, and stream 14 is how E94 actually travels.
-
-Its *item dictionary* is another matter, and more use than the first reading of it suggested.
-`CTLJOBID` is defined as `A`, which is what this package writes. `CTLJOBCMD` is defined with six
-code values, which is where the command spellings below come from - the first version of this
-package invented PascalCase ones, and no host would have sent them. And the wire underneath is
-defined throughout: every item an S14F5, an S14F9 or an S14F1 carries. What is unverifiable here
-is the *order* the states come in, not the names on them and not what a host is allowed to say.
+> **Check this against your host or machine before you use it.** The body of S16F27 and the eight
+codes > of its command come from the [catalogue](../Barbatos.SecsGem.Catalog/README.md), where one
+public source > prints them and no second one confirms them. Which state each command is allowed
+from, and what the > attributes are called, is E94 as this library understands it, held by tests
+alone; > [`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab
+disagrees.
 
 ## The state machine
 
@@ -119,7 +96,7 @@ The rules this package keeps:
 - A queued job can be **changed**; a selected one cannot. Changing the material under a job whose
   carriers are already arriving is the kind of edit that loses wafers.
 - A **reorder** must name every queued job exactly once - one that left a job out would be a
-  deletion wearing a reorder's clothes.
+  deletion wearing a reorder's clothes. **Head of queue** moves one queued job to the front.
 
 `MaterialReady` is the machine's own transition, not a host command, and the one place
 `StartMethod` decides anything: an automatic job starts there, a host-initiated one waits. What
@@ -139,12 +116,32 @@ services.AddSecsGem(builder.Configuration)
     .RunAsHostedService();
 ```
 
-That registers the manager, the object provider, and the eleven primaries of object services -
-which are the only messages E94 has, because they are stream 14's. `AddControlJobs(configure)`
-takes a callback for a machine that keeps its queue across a restart; usually it is left empty,
-because a control job arrives as an S14F5.
+That registers the manager, S16F27, the object provider and the primaries of object services.
+`AddControlJobs(configure)` takes a callback for a machine that keeps its queue across a restart;
+usually it is left empty, because a control job arrives as an S14F5. `AddControlJobHost()` is the
+other end.
 
-A host then runs a whole job without a single message outside stream 14:
+```csharp
+var result = await host.CommandAsync("CJ-1", ControlJobCommand.Start);
+
+if (!result.IsAccepted)
+{
+    // 17 control job 'CJ-1' is Queued; only one that is WaitingForStart can be started.
+    Console.WriteLine(result.Error);
+}
+```
+
+The code is one of `ServiceErrorCodes` in `Barbatos.SecsGem.Objects`: `UnknownObjectInstance` for a
+job nobody created, `CommandNotValidForState`, `InvalidCommand` for a number with no name,
+`SyntaxError` for a message this end could not read, which performs nothing.
+
+**A command may carry one parameter**, and no public source says which there are. A machine that has
+some takes them in `ControlJobEquipment.AcceptCommandParameter`; with nobody there a command that
+carries one is refused, because performing it would tell the host it was obeyed. The message is
+printed with exactly one parameter and one error, and does not say what stands there when there is
+none. This library sends the pair with both items empty and reads an empty list the same way.
+
+The rest of a job's life, on stream 14:
 
 ```csharp
 // Queue it - S14F5. The machine names it, unless the host asked for a name.
@@ -156,7 +153,7 @@ var created = await objects.CreateAsync("ControlJob",
     new ObjectAttribute { Name = "ProcessingCtrlSpec", Value = SecsItem.A("RECIPE-A") },
 ]);
 
-// Drive it - S14F9.
+// It can be driven there as well - S14F9.
 await objects.ActAsync(created.ObjectId, "ControlJob", ControlJobCommands.Select);
 await objects.ActAsync(created.ObjectId, "ControlJob", ControlJobCommands.Start);
 
@@ -194,24 +191,20 @@ the job of its material. A `StartMethod` that is neither of the two is `Error` a
 `Automatic`, so a host that misspelt `HostInitiated` had a job that started by itself. Leaving the
 attribute out of a create still means `Automatic`, and a zero-length list still means no carriers.
 
-A refusal from the state machine comes back as `OBJACK = Error`, because `OBJACK` has five codes and
-none of them means *not from that state*. The reason stays on the equipment side, in
-`ControlJobResult.Reason`, where a log can have it. That is the one thing E94 gives up by having no
-message set of its own.
+A refusal of an object action comes back as `OBJACK = Error`, which cannot say which state refused.
+The reason stays on the equipment side, in `ControlJobResult.Reason`, where a log can have it.
+S16F28 carries it to the host, which is why S16F27 is the better way to command a job.
 
 ## Commands
 
-`ControlJobCommands` spells them as `const string`, because `RCMD` is an `A` item - and the
-spellings are **not this library's invention**. The catalogue defines `CTLJOBCMD` with six code
-values, `START`, `STOP`, `PAUSE`, `RESUME`, `CANCEL` and `ABORT`, and those are six of the eight
-here; `SELECT` and `DESELECT` are the two E94's state model needs that `CTLJOBCMD` does not name.
-A test asserts each value against a literal, because asserting them against the constants would
-assert nothing.
+`ControlJobCommand` has the eight codes of `CTLJOBCMD`: start, pause, resume, cancel, deselect,
+stop, abort and head of queue.
 
-A convenience and not a limit: a host may send a command this list does not name, and the manager
-refuses what it does not know rather than making it impossible to ask. Casing is forgiven - a
-spelling that is defined leaves nothing for a case fold to guess at - and surrounding space is
-not, because that is a different string and trimming one would start a habit with no end.
+An object action is named with text, and no public source says which text. `ControlJobCommands`
+spells the same eight in capitals, as `CTLJOBCMD` names them, and adds `SELECT`, which is this
+library's own: a machine selects the next job by itself, and a host that wants another one first
+moves it to the head of the queue. Casing is forgiven and surrounding space is not. A word or a
+number the manager does not know is refused.
 
 ## With E87 and E90
 
@@ -294,8 +287,9 @@ lot - and a manager that already has jobs refuses.
 
 ## What is not here yet
 
-- **E40 process jobs**, which are what a control job delegates the actual processing to. Another
-  object model over the same stream 14.
+- **S14F5's relation to process jobs.** A control job names carriers and a specification in the
+  fab's own words; which [process jobs](../Barbatos.SecsGem.ProcessJobs/README.md) it runs is not
+  modelled.
 - **A pause event.** E94 lets a host nominate an event that pauses a job when it happens; here a
   pause is something somebody asks for. The hook is there - handle the collection event and call
   `Pause` - and it is a few lines in an application that has a GEM layer, which is the same shape

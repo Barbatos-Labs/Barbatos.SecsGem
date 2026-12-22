@@ -148,6 +148,7 @@ was reworded.
 - 123. A machine says what it takes in a recipe, and checks one
 - 124. Which program is for which material, and a terminal that shows one block
 - 125. A wafer map that means what it says
+- 126. A job is what stream 16 says it is
 
 ## 0. The repository and its build
 
@@ -4884,7 +4885,7 @@ not have. A test does now, and all 51 are caught.
 
 ## 125. A wafer map that means what it says
 
-feat! - its hash is added by the next chapter
+`28ecf5b` - feat!
 
 Stream 12 was the one stream of the higher ones whose bodies had the right shape, so holding the
 messages against their rows would have passed it. What was wrong is what the fields and codes mean.
@@ -4914,3 +4915,42 @@ sources now print.
 `WaferMapAgainstTheCatalogueTests` drives all nineteen messages through the witness, in both bin
 formats, and holds each enum against its item's table. It could not have found the meanings: those
 were read, item by item.
+
+## 126. A job is what stream 16 says it is
+
+feat! - its hash is added by the next chapter
+
+Stream 16 was built on a page that had most of it wrong. S16F3 creates a job the machine names,
+where this library sent a command with it; S16F5 is the command, where it asked for a job's
+status; S16F7 and S16F9 are the machine's two reports, where the host listed and dequeued jobs
+with them. Nothing sent under those numbers would have been understood by anybody else.
+`ProcessJobs` now serves the eleven transactions a host starts and the two a machine starts, each
+as its row has it.
+
+- A job names its material by carrier and slot, or by name in one of the fourteen formats of `MF`.
+  An empty list of slots is the whole carrier; that reading is ours, and the README says so.
+- A refusal carries `ERRCODE` and a text. `ServiceError` and `ServiceErrorCodes` are in `Objects`,
+  and the pair is read and written in one shared file, since streams 3, 14, 15 and 17 have it too.
+- `ACKA` is read from a `BOOLEAN` and nothing else. In most acknowledgements nought is a yes, so a
+  number there could mean either.
+- A request for several jobs says which it worked for and why not the others. An empty list is
+  refused: taking every job out of a queue is not something to do on a guess.
+- Parameters of a command are given to whoever handles them, or the command is refused. Performing
+  it would tell the host that they were obeyed.
+- Recipe variables and parameters keep their format, and pause events are a list.
+- A name in S16F3 has no place, so the machine gives one, and never the same one twice, not even
+  after a restart.
+
+A control job does have a message: S16F27, with eight commands, among them "head of queue". The
+package used to say that E94 has none. `ControlJobEquipment` and `ControlJobHost` are its two
+ends, and every refusal of the manager has a code.
+
+`MaterialFlow` finds the wafers a job means from its carriers and slots, under the name the
+carrier bridge gives them.
+
+S16F13 and F14, which duplicate a job, are not served: no public source says what is in them. Two
+sources agree on S16F1, F2 and F15 to F20 only. The rest of the stream, S16F27 included, has one.
+
+Of 76 negative controls nine passed unnoticed at first, among them a code past a byte that
+narrowed to a known one, and have tests now. Three more could not fail, because another check
+caught the same thing, and two of those checks are gone while the third now logs what it refuses.

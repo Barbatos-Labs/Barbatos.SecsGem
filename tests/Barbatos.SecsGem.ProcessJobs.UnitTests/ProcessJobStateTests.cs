@@ -3,17 +3,17 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Text.Json;
+
 namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
 
 /// <summary>
-/// A queue that outlives the process, on the same rule E94's follows - plus one of its own, about
-/// a machine that has been reconfigured since.
+/// Jobs that outlive the process.
 /// </summary>
 /// <remarks>
-/// A job's definition is a host instruction and comes back whole: recipe, method, material,
-/// parameters, order, the event that pauses it, and the order of the queue, which E40 lets a host
-/// set. A job that was in flight ends at E40's one terminal state, with the reason saying whether
-/// any material went through. And a snapshot does not raise the job space, because the limit is
+/// A job's definition is a host instruction and comes back whole, and so do the order of the queue and
+/// the order material is worked through in. A job that was in flight ends, with the reason saying
+/// whether any material went through. And a snapshot does not raise the job space, because the limit is
 /// the machine's statement about itself.
 /// </remarks>
 public class ProcessJobStateTests
@@ -49,35 +49,72 @@ public class ProcessJobStateTests
 
         Assert.Equal(ProcessJobState.Queued, job.State);
         Assert.Equal("RECIPE-7", job.RecipeId);
-        Assert.Equal((string[])["W01", "W02"], job.Material);
+        Assert.Equal((string[])["W01", "W02"], job.Material.MaterialIds);
     }
 
-    [Fact]
-    public void The_parameters_a_host_set_come_back_too()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Everything_a_host_said_comes_back_and_through_a_file_too(bool throughJson)
     {
         var manager = new ProcessJobManager();
+        using var pressure = SecsItem.F4(1013.5f);
 
-        Assert.True(manager.Create(
-            First,
-            "RECIPE-7",
-            ["W01"],
-            recipeMethod: ProcessJobRecipeMethod.WithVariableTuning,
-            pauseEventId: 7_001u,
-            parameters: new Dictionary<string, string>(StringComparer.Ordinal) { ["PRESSURE"] = "1000" }).IsAccepted);
+        Assert.True(manager.SetMaterialOrder(ProcessJobMaterialOrder.ListedSequence));
+        Assert.Equal("PRJOB-1", manager.Create(null, "RECIPE-1").ProcessJobId);
+        Assert.True(manager.Dequeue("PRJOB-1").IsAccepted);
+        Assert.True(manager.Create(new ProcessJobDefinition
+        {
+            ProcessJobId = First,
+            RecipeId = "RECIPE-7",
+            Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-1", [1, 2]), new ProcessJobCarrier("CAR-2")),
+            RecipeMethod = ProcessJobRecipeMethod.WithVariableTuning,
+            Parameters = [new("PRESSURE", pressure)],
+            StartsAutomatically = false,
+            PauseEventIds = [7_001, 0],
+        }).IsAccepted);
 
-        Assert.True(manager.ChangeParameter(First, "PRESSURE", "1013").IsAccepted);
+        var snapshot = manager.Capture();
+
+        if (throughJson)
+        {
+            snapshot = JsonSerializer.Deserialize<ProcessJobManagerSnapshot>(JsonSerializer.Serialize(snapshot))!;
+        }
 
         var restarted = new ProcessJobManager();
 
-        Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
+        Assert.True(restarted.Restore(snapshot).IsAccepted);
 
         var job = restarted.Find(First)!;
+        using var value = Assert.Single(job.Parameters).CreateValue();
 
-        // The recipe tuning a host asked for, the value it last set, and the event it chose to
-        // pause on: all three are instructions, and all three survive.
-        Assert.Equal("1013", job.Parameters["PRESSURE"]);
+        Assert.Equal("Carriers CAR-1[1,2], CAR-2", job.Material.ToString());
         Assert.Equal(ProcessJobRecipeMethod.WithVariableTuning, job.RecipeMethod);
-        Assert.Equal(7_001u, job.PauseEventId);
+        Assert.False(job.StartsAutomatically);
+        Assert.Equal([7_001u, 0u], job.PauseEventIds);
+        Assert.Equal(SecsFormat.F4, value.Format);
+        Assert.Equal(1013.5f, value.FirstValueOrDefault<float>());
+        Assert.Equal(ProcessJobMaterialOrder.ListedSequence, restarted.MaterialOrder);
+
+        // The machine has called a job PRJOB-1 before, and a host may still have that in its records.
+        Assert.Equal("PRJOB-2", restarted.Create(null, "RECIPE-1").ProcessJobId);
+    }
+
+    [Fact]
+    public void A_job_that_cannot_be_read_back_whole_is_left_out_and_said()
+    {
+        var report = new ProcessJobManager().Restore(new ProcessJobManagerSnapshot
+        {
+            Jobs =
+            [
+                new() { ProcessJobId = First, RecipeId = "R", MaterialFormat = (ProcessJobMaterialFormat)15 },
+                new() { ProcessJobId = Second, RecipeId = "R", Parameters = [new() { Name = "T", Value = new byte[] { 0x41 } }] },
+                new() { ProcessJobId = Third, RecipeId = "R" },
+            ],
+        });
+
+        Assert.Equal([Third], report.Restored);
+        Assert.Equal([First, Second], report.Adjusted.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -191,9 +228,8 @@ public class ProcessJobStateTests
 
         Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
 
-        // Which matters more here than anywhere else in this chapter: the E40 sample wires
-        // JobStateChanged to an S16F11, so a raised transition would put a report on the wire
-        // telling a host the machine had just aborted a job it never started.
+        // An application wires JobStateChanged to an S16F7, so a raised transition would tell a host
+        // that the machine had just aborted a job it never started.
         Assert.Equal(0, moves);
     }
 

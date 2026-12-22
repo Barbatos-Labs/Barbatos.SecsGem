@@ -195,11 +195,16 @@ result.Unexpected;   // substrate -> what does not fit, and nothing done about i
 A bridge that quietly picked one story would destroy the evidence of the other, and the evidence is
 the only thing anybody can act on.
 
+**A job names its material by carrier and slot, or by name**, and either reaches the same wafers. A
+slot is the substrate that `SubstrateName(carrier, slot)` names, `CAR-001-03` by default, which is
+what the first join calls it too; a fab that changes one changes the other. A carrier named with no
+slots is every wafer tracked in it.
+
 It also checks, when a job starts setting up, that the tracker has the material the job names - E40
-carries material as identifiers and knows nothing about substrates, so a job can name a wafer
-nothing is tracking and the machine would process material it cannot account for. The check cannot
-*refuse* the transition, because it hears about it afterwards; it raises `MaterialMissing`, and a
-host that wants to refuse calls `Check` before it tells the machine to set the job up.
+knows nothing about substrates, so a job can name a wafer nothing is tracking and the machine would
+process material it cannot account for. The check cannot *refuse* the transition, because it hears
+about it afterwards; it raises `MaterialMissing`, and a host that wants to refuse calls `Check`
+before it tells the machine to set the job up.
 
 ## The third join: a lot learning that its boxes turned up
 

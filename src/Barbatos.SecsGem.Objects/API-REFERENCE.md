@@ -21,6 +21,7 @@ provenance note live in [`README.md`](README.md); this page is member-by-member.
   - [`ObjectCreateResult`](#objectcreateresult)
   - [`ObjectDeleteRequest`](#objectdeleterequest)
   - [`ObjectAcknowledgement`](#objectacknowledgement)
+- [`ServiceError`, `ServiceErrorCodes`](#serviceerror-serviceerrorcodes)
 - [S2F49, the enhanced remote command](#s2f49-the-enhanced-remote-command)
   - [`EnhancedServicesHost`](#enhancedserviceshost)
   - [`EnhancedServicesEquipment`](#enhancedservicesequipment)
@@ -241,6 +242,18 @@ attribute and leaves the machine to agree or refuse.
 `InvalidObjectInstance = 3`, `InvalidAttribute = 4`. A code E5 does not define reads as `Error`,
 never as `Successful`.
 
+## `ServiceError`, `ServiceErrorCodes`
+
+What is wrong, as a service of the material standards says it: an `ERRCODE` and an `ERRTEXT`. Here
+because stream 14 uses the pair, and shared by the packages for process jobs and control jobs.
+
+`ServiceError(uint? code, string text)`, `sealed class`: `Code`, `null` when none was given or it
+could not be read, and `Text`.
+
+`ServiceErrorCodes`, `static class` of `const uint`: the item's general codes, 0 to 50,
+`FirstUserDefined` and `LastUserDefined`, and the four about actions, 32768 to 32771. A code and not
+an enum, because a machine may define its own.
+
 ## S2F49, the enhanced remote command
 
 GEM's S2F41 with an `OBJSPEC` in front, host to equipment. Unlike stream 14 this has a direction, so
@@ -305,10 +318,9 @@ An undeclared object gets `NoSuchObject` and an unregistered command `InvalidCom
 | `EnhancedParameterAcknowledgement` | `CEPACK`: `Accepted` 0, `NameDoesNotExist` 1, `IllegalValue` 2, `IllegalFormat` 3, `NotValidAsUsed` 4, `Error` 5 - the first reserved code, so every reserved code and an unreadable one read as it |
 
 `EnhancedCommandAcknowledgement` is spelled like GEM's `GemHostCommandAcknowledgement` on purpose,
-and is a second enum rather than a reference because this package does not depend on GEM - the
-same reason the E40 package declares its own `HCACK`. Its sixth code is the one GEM can never
-produce. Both it and `EnhancedParameterAcknowledgement` are asserted against the reference's tables
-in `EnhancedCodesAgreeWithTheReferenceTests`.
+and is a second enum rather than a reference because this package does not depend on GEM. Its sixth
+code is the one GEM can never produce. Both it and `EnhancedParameterAcknowledgement` are asserted
+against the reference's tables in `EnhancedCodesAgreeWithTheReferenceTests`.
 
 ## Registration
 

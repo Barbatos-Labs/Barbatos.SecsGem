@@ -6,21 +6,18 @@
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 
 /// <summary>
 /// A real <see cref="ControlJobManager"/> on one end of a transport pair and a host on the other,
-/// with nothing between them but stream 14.
+/// with stream 14 and the one message of stream 16 between them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// E94 has no equipment class and no host class in this library, because it needs neither: the
-/// machine is a state machine exposed as objects, and the host is <see cref="ObjectServices"/>.
-/// This harness is that arrangement, and the tests over it are the only ones that prove the claim
-/// the package is built on - that a host can run a control job without a single message outside
-/// stream 14.
+/// A job is created, read and deleted as an object, and commanded with <c>S16F27</c>.
 /// </para>
 /// <para>
 /// The state machine itself is tested with none of this, in <c>ControlJobManagerTests</c>. What a
@@ -43,6 +40,8 @@ internal sealed class ControlJobPair : IAsyncDisposable
         HsmsConnection equipmentLink,
         ObjectServices host,
         ControlJobManager manager,
+        ControlJobEquipment equipment,
+        CatalogueWitness witness,
         ConcurrentQueue<(byte Stream, byte Function)> asked)
     {
         _active = active;
@@ -52,6 +51,9 @@ internal sealed class ControlJobPair : IAsyncDisposable
         EquipmentLink = equipmentLink;
         Host = host;
         Manager = manager;
+        Equipment = equipment;
+        Witness = witness;
+        Commands = new ControlJobHost(hostLink);
 
         Running = Task.WhenAll(
             hostLink.RunAsync(_cts.Token),
@@ -60,6 +62,15 @@ internal sealed class ControlJobPair : IAsyncDisposable
 
     /// <summary>Gets the host end: object services with no objects of its own.</summary>
     public ObjectServices Host { get; }
+
+    /// <summary>Gets the host's half of S16F27.</summary>
+    public ControlJobHost Commands { get; }
+
+    /// <summary>Gets the machine's half of S16F27.</summary>
+    public ControlJobEquipment Equipment { get; }
+
+    /// <summary>Gets what crossed the link, held against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
 
     /// <summary>Gets the state machine behind the equipment.</summary>
     public ControlJobManager Manager { get; }
@@ -81,8 +92,11 @@ internal sealed class ControlJobPair : IAsyncDisposable
 
     /// <summary>Starts a pair.</summary>
     /// <param name="configure">Sets the machine up before anything is asked of it.</param>
+    /// <param name="answer">What S16F27 is answered with, in place of the machine's own answer.</param>
     /// <returns>The pair.</returns>
-    public static ControlJobPair Start(Action<ControlJobManager>? configure = null)
+    public static ControlJobPair Start(
+        Action<ControlJobManager>? configure = null,
+        Func<SecsItem?>? answer = null)
     {
         var options = new SecsGemOptions
         {
@@ -112,10 +126,30 @@ internal sealed class ControlJobPair : IAsyncDisposable
             });
         }
 
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
+        var equipment = new ControlJobEquipment(manager);
+
+        foreach (var (stream, function) in ControlJobEquipment.HandledMessages)
+        {
+            equipmentRoutes.OnPrimary(stream, function, async (transaction, token) =>
+            {
+                asked.Enqueue((transaction.S, transaction.F));
+
+                if (answer is null)
+                {
+                    await equipment.HandleAsync(transaction, token).ConfigureAwait(false);
+                    return;
+                }
+
+                using var reply = new SecsMessage(16, 28, replyExpected: false) { Item = answer() };
+                await transaction.ReplyAsync(reply, token).ConfigureAwait(false);
+            });
+        }
+
+        CatalogueWitness witness = new();
+        var equipmentLink = new HsmsConnection(options, witness.Wrap(passive), equipmentRoutes.Build(), clock);
 
         // The host declares nothing: E94 gives it no primary to answer, the same as E87 and E90.
-        var hostLink = new HsmsConnection(options, active, new SecsMessageRouterBuilder().Build(), clock);
+        var hostLink = new HsmsConnection(options, witness.Wrap(active), new SecsMessageRouterBuilder().Build(), clock);
 
         pendingEquipment = new ObjectServices(equipmentLink, new ControlJobObjectProvider(manager));
 
@@ -126,6 +160,8 @@ internal sealed class ControlJobPair : IAsyncDisposable
             equipmentLink,
             new ObjectServices(hostLink),
             manager,
+            equipment,
+            witness,
             asked);
     }
 

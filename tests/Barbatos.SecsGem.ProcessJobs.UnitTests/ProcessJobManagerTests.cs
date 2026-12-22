@@ -3,17 +3,17 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Objects;
+
 namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
 
 /// <summary>
-/// E40's state machine, with no connection anywhere near it.
+/// The state machine of a process job, with no connection anywhere near it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// E40 has a stream of its own, unlike E90 and E94, and the sequencing still lives in a class that
-/// has never heard of one - so this is where most of the standard is checked. The nine states and
-/// their numbers come from <c>PRSTATE</c>; the order they may come in does not, and these tests
-/// are the only thing that holds it.
+/// Most of the standard is checked here. The nine states and their numbers come from <c>PRSTATE</c>; the
+/// order they may come in does not, and these tests are the only thing that holds it.
 /// </para>
 /// <para>
 /// Every rule is tested from both sides: the transition that is allowed, and the one that is
@@ -27,8 +27,7 @@ public class ProcessJobManagerTests
 
     private static ProcessJobManager Queued(
         string processJobId = "PJ-1",
-        bool startsAutomatically = true,
-        ProcessJobRecipeMethod recipeMethod = ProcessJobRecipeMethod.WithoutVariableTuning)
+        bool startsAutomatically = true)
     {
         var manager = new ProcessJobManager();
 
@@ -37,8 +36,7 @@ public class ProcessJobManagerTests
             Recipe,
             ["W01", "W02"],
             startsAutomatically,
-            recipeMethod,
-            parameters: new Dictionary<string, string>(StringComparer.Ordinal) { ["TEMP"] = "250" }).IsAccepted);
+            ("TEMP", "250")).IsAccepted);
 
         return manager;
     }
@@ -126,58 +124,6 @@ public class ProcessJobManagerTests
         return manager;
     }
 
-    // ------------------------------------------------------------- the vocabulary
-
-    /// <summary>The state numbers are <c>PRSTATE</c>'s, and this test is why they stay that way.</summary>
-    /// <remarks>
-    /// Asserted against literals rather than against the enum, which would assert nothing.
-    /// <c>PRSTATE</c> is defined as <c>U1</c> with ten code values; nine of them are states and
-    /// the tenth, 5, is reserved. These numbers go on the wire in every S16F6, S16F8, S16F11,
-    /// S16F20 and S16F29, so a renumbering would put this library's <c>Pausing</c> on the wire as
-    /// somebody else's state.
-    /// </remarks>
-    [Fact]
-    public void The_state_numbers_are_the_ones_the_catalogue_defines()
-    {
-        Assert.Equal(0, (byte)ProcessJobState.Queued);
-        Assert.Equal(1, (byte)ProcessJobState.SettingUp);
-        Assert.Equal(2, (byte)ProcessJobState.WaitingForStart);
-        Assert.Equal(3, (byte)ProcessJobState.Processing);
-        Assert.Equal(4, (byte)ProcessJobState.ProcessComplete);
-        Assert.Equal(6, (byte)ProcessJobState.Pausing);
-        Assert.Equal(7, (byte)ProcessJobState.Paused);
-        Assert.Equal(8, (byte)ProcessJobState.Stopping);
-        Assert.Equal(9, (byte)ProcessJobState.Aborting);
-
-        // And nothing is 5, because PRSTATE reserves it.
-        Assert.DoesNotContain((byte)5, Enum.GetValues<ProcessJobState>().Select(state => (byte)state));
-    }
-
-    [Fact]
-    public void The_command_names_and_the_code_values_are_the_defined_ones()
-    {
-        Assert.Equal("START", ProcessJobCommands.Start);
-        Assert.Equal("PAUSE", ProcessJobCommands.Pause);
-        Assert.Equal("RESUME", ProcessJobCommands.Resume);
-        Assert.Equal("STOP", ProcessJobCommands.Stop);
-        Assert.Equal("ABORT", ProcessJobCommands.Abort);
-        Assert.Equal("CANCEL", ProcessJobCommands.Cancel);
-
-        // CMDA, CPACK and PRRECIPEMETHOD are all defined with their meanings, so these numbers are
-        // quotations rather than choices - and the two that are this library's own say so: CPACK 0
-        // for success, which the catalogue leaves out, and CPACK 4, the first of its reserved range.
-        Assert.Equal(0, (byte)ProcessJobCommandAcknowledgement.Performed);
-        Assert.Equal(1, (byte)ProcessJobCommandAcknowledgement.DoesNotExist);
-        Assert.Equal(2, (byte)ProcessJobCommandAcknowledgement.CannotPerformNow);
-        Assert.Equal(1, (byte)ProcessJobParameterAcknowledgement.NameDoesNotExist);
-        Assert.Equal(2, (byte)ProcessJobParameterAcknowledgement.IllegalValue);
-        Assert.Equal(3, (byte)ProcessJobParameterAcknowledgement.IllegalFormat);
-        Assert.Equal(1, (byte)ProcessJobRecipeMethod.WithoutVariableTuning);
-        Assert.Equal(2, (byte)ProcessJobRecipeMethod.WithVariableTuning);
-        Assert.Equal(1, (byte)ProcessJobMaterialOrder.ArrivalSequence);
-        Assert.Equal(3, (byte)ProcessJobMaterialOrder.ListedSequence);
-    }
-
     // ------------------------------------------------------------------ creating
 
     [Fact]
@@ -190,8 +136,9 @@ public class ProcessJobManagerTests
         Assert.Equal(ProcessJobState.Queued, job.State);
         Assert.Null(job.Completion);
         Assert.Equal(Recipe, job.RecipeId);
-        Assert.Equal(["W01", "W02"], job.Material);
-        Assert.Equal("250", job.Parameters["TEMP"]);
+        Assert.Equal(ProcessJobMaterialFormat.Substrates, job.Material.Format);
+        Assert.Equal(["W01", "W02"], job.Material.MaterialIds);
+        Assert.Equal(["TEMP=250"], job.Variables());
         Assert.Equal("PJ-1", Assert.Single(manager.Queue));
         Assert.Equal(1, manager.QueuePosition("PJ-1"));
 
@@ -207,18 +154,75 @@ public class ProcessJobManagerTests
 
         var refusal = manager.Create("PJ-1", string.Empty);
 
-        Assert.False(refusal.IsAccepted);
+        Assert.Equal(ServiceErrorCodes.InsufficientParameters, refusal.Code());
         Assert.Contains("needs a recipe", refusal.Reason, StringComparison.Ordinal);
         Assert.Empty(manager.Jobs);
     }
 
     [Fact]
-    public void A_job_with_no_name_is_refused()
+    public void A_job_with_an_empty_name_is_refused_and_one_with_no_name_gets_one()
     {
         var manager = new ProcessJobManager();
 
-        Assert.False(manager.Create(string.Empty, Recipe).IsAccepted);
+        Assert.Equal(ServiceErrorCodes.InsufficientParameters, manager.Create(string.Empty, Recipe).Code());
         Assert.Empty(manager.Jobs);
+
+        // The machine's own names step over one a host has used, and are never given twice.
+        Assert.True(manager.Create("PRJOB-2", Recipe).IsAccepted);
+        Assert.Equal("PRJOB-1", manager.Create(null, Recipe).ProcessJobId);
+        Assert.Equal("PRJOB-3", manager.Create(null, Recipe).ProcessJobId);
+        Assert.True(manager.Dequeue("PRJOB-3").IsAccepted);
+        Assert.Equal("PRJOB-4", manager.Create(null, Recipe).ProcessJobId);
+
+        // And a refused one uses none up.
+        Assert.False(manager.Create(null, string.Empty).IsAccepted);
+        Assert.Equal("PRJOB-5", manager.Create(null, Recipe).ProcessJobId);
+    }
+
+    [Fact]
+    public void A_job_that_runs_its_recipe_as_it_is_takes_no_variables()
+    {
+        var manager = new ProcessJobManager();
+        var definition = new ProcessJobDefinition
+        {
+            ProcessJobId = "PJ-1",
+            RecipeId = Recipe,
+            Parameters = [new("TEMP", "250")],
+        };
+
+        // Half of it says there are variables and the other half says there are none, and a job created
+        // from either half would not be the one that was asked for.
+        Assert.Equal(ServiceErrorCodes.ParametersImproperlySpecified, manager.Create(definition).Code());
+        Assert.Equal(
+            ServiceErrorCodes.ParametersImproperlySpecified,
+            manager.Create("PJ-1", Recipe, null, true, ("TEMP", "250"), ("TEMP", "260")).Code());
+        Assert.Empty(manager.Jobs);
+    }
+
+    [Fact]
+    public void The_machine_can_object_to_a_job_that_the_rules_allow()
+    {
+        List<string?> asked = [];
+        var manager = new ProcessJobManager
+        {
+            CheckDefinition = definition =>
+            {
+                asked.Add(definition.ProcessJobId);
+
+                return definition.RecipeId == Recipe
+                    ? null
+                    : new ServiceError(ServiceErrorCodes.RecipeSpecificationError, "no such recipe.");
+            },
+        };
+
+        Assert.True(manager.Create("PJ-1", Recipe, null, true, ("TEMP", "250")).IsAccepted);
+        Assert.Equal(ServiceErrorCodes.RecipeSpecificationError, manager.Create("PJ-2", "RECIPE-404").Code());
+        Assert.Equal(ServiceErrorCodes.RecipeSpecificationError, manager.Describe("PJ-1", "RECIPE-404").Code());
+        Assert.True(manager.SetRecipeVariables("PJ-1", [new("TEMP", "260")]).IsAccepted);
+
+        Assert.Equal(["PJ-1", "PJ-2", "PJ-1", "PJ-1"], asked);
+        Assert.Equal(Recipe, Job(manager).RecipeId);
+        Assert.Single(manager.Jobs);
     }
 
     [Fact]
@@ -228,7 +232,7 @@ public class ProcessJobManagerTests
 
         var refusal = manager.Create("PJ-1", "RECIPE-OTHER");
 
-        Assert.False(refusal.IsAccepted);
+        Assert.Equal(ServiceErrorCodes.ObjectIdentifierInUse, refusal.Code());
         Assert.Contains("already exists", refusal.Reason, StringComparison.Ordinal);
 
         // The fault worth guarding: a create that overwrote would reset a processing job.
@@ -247,9 +251,9 @@ public class ProcessJobManagerTests
 
         var refusal = manager.Create("PJ-3", Recipe);
 
-        // PRJOBSPACE earning its keep: a machine that took a third job it cannot hold would be
-        // accepting work it has nowhere to put.
-        Assert.False(refusal.IsAccepted);
+        // A machine that took a third job it cannot hold would be accepting work it has nowhere to put.
+        Assert.Equal(ServiceErrorCodes.Busy, refusal.Code());
+        Assert.Equal(0, manager.RemainingSpace);
         Assert.Contains("holds 2 of 2", refusal.Reason, StringComparison.Ordinal);
         Assert.Equal(2, manager.Jobs.Count);
     }
@@ -269,6 +273,7 @@ public class ProcessJobManagerTests
         // Null is "no stated limit", not zero: a machine that has not said how many jobs it can
         // hold has not said it can hold none.
         Assert.Equal(20, manager.Jobs.Count);
+        Assert.Equal(ushort.MaxValue, manager.RemainingSpace);
     }
 
     [Fact]
@@ -285,27 +290,65 @@ public class ProcessJobManagerTests
         Assert.False(manager.Create("PJ-2", Recipe).IsAccepted);
 
         Assert.True(manager.Cancel("PJ-1").IsAccepted);
-        Assert.True(manager.Deselect("PJ-1").IsAccepted);
+        Assert.Equal(0, manager.RemainingSpace);
+        Assert.True(manager.Remove("PJ-1").IsAccepted);
+        Assert.Equal(1, manager.RemainingSpace);
         Assert.True(manager.Create("PJ-2", Recipe).IsAccepted);
     }
 
     [Fact]
-    public void The_material_and_the_parameters_a_job_was_given_are_copied()
+    public void What_a_job_was_given_is_copied()
     {
         var manager = new ProcessJobManager();
-        List<string> material = ["W01"];
-        Dictionary<string, string> parameters = new(StringComparer.Ordinal) { ["TEMP"] = "250" };
+        List<byte> slots = [1];
+        List<ProcessJobCarrier> carriers = [new("CAR-1", slots)];
+        List<uint> pauses = [7];
+        List<ProcessJobParameter> parameters = [new("TEMP", "250")];
 
-        Assert.True(manager.Create("PJ-1", Recipe, material, parameters: parameters).IsAccepted);
+        Assert.True(manager.Create(new ProcessJobDefinition
+        {
+            ProcessJobId = "PJ-1",
+            RecipeId = Recipe,
+            Material = ProcessJobMaterial.InCarriers(carriers),
+            RecipeMethod = ProcessJobRecipeMethod.WithVariableTuning,
+            Parameters = parameters,
+            PauseEventIds = pauses,
+        }).IsAccepted);
 
-        material.Add("W02");
-        parameters["TEMP"] = "900";
-        parameters["PRESSURE"] = "1";
+        slots.Add(2);
+        carriers.Add(new("CAR-2"));
+        pauses.Add(8);
+        parameters.Add(new("PRESSURE", "1"));
 
         // A job whose collections were the caller's would change under the machine whenever the
         // application touched its own.
-        Assert.Equal("W01", Assert.Single(Job(manager).Material));
-        Assert.Equal("250", Assert.Single(Job(manager).Parameters).Value);
+        Assert.Equal("Carriers CAR-1[1]", Job(manager).Material.ToString());
+        Assert.Equal([7u], Job(manager).PauseEventIds);
+        Assert.Equal(["TEMP=250"], Job(manager).Variables());
+    }
+
+    [Fact]
+    public void A_variable_keeps_its_format_and_outlives_the_item_it_came_in()
+    {
+        ProcessJobParameter first;
+        ProcessJobParameter second;
+
+        // Decoded, long, and of a format that rents its buffer: two of them, and the pool stirred
+        // afterwards, because an item that was kept rather than copied reads right until it is.
+        using (var one = SecsItem.Decode(SecsItem.F8([.. Enumerable.Repeat(1.5, 400)]).ToByteArray()))
+        using (var two = SecsItem.Decode(SecsItem.F8([.. Enumerable.Repeat(2.5, 400)]).ToByteArray()))
+        {
+            (first, second) = (new("A", one), new("B", two));
+        }
+
+        using var churn = SecsItem.Decode(SecsItem.F8([.. Enumerable.Repeat(9.0, 400)]).ToByteArray());
+        using var a = first.CreateValue();
+        using var b = second.CreateValue();
+
+        Assert.Equal(SecsFormat.F8, a.Format);
+        Assert.All(a.GetSpan<double>().ToArray(), value => Assert.Equal(1.5, value));
+        Assert.All(b.GetSpan<double>().ToArray(), value => Assert.Equal(2.5, value));
+        Assert.Throws<ArgumentException>(() => new ProcessJobParameter("L", SecsItem.L()));
     }
 
     [Fact]
@@ -313,20 +356,20 @@ public class ProcessJobManagerTests
     {
         var manager = new ProcessJobManager();
 
-        Assert.Throws<ArgumentNullException>(() => manager.Create(null!, Recipe));
-        Assert.Throws<ArgumentNullException>(() => manager.Create("PJ-1", null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Create(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Find(null!));
-        Assert.Throws<ArgumentNullException>(() => manager.Deselect(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Dequeue(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Remove(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Describe(null!));
-        Assert.Throws<ArgumentNullException>(() => manager.SetPauseEvent(null!, 1));
+        Assert.Throws<ArgumentNullException>(() => manager.SetStartMethod(null!, true));
+        Assert.Throws<ArgumentNullException>(() => manager.SetPauseEvents(null!, []));
+        Assert.Throws<ArgumentNullException>(() => manager.SetPauseEvents("PJ-1", null!));
         Assert.Throws<ArgumentNullException>(() => manager.Reorder(null!));
         Assert.Throws<ArgumentNullException>(() => manager.QueuePosition(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Command(null!, ProcessJobCommands.Start));
         Assert.Throws<ArgumentNullException>(() => manager.Command("PJ-1", null!));
         Assert.Throws<ArgumentNullException>(() => manager.BindMaterial("PJ-1", null!));
-        Assert.Throws<ArgumentNullException>(() => manager.AddMaterial("PJ-1", null!));
-        Assert.Throws<ArgumentNullException>(() => manager.ChangeParameter("PJ-1", null!, "1"));
-        Assert.Throws<ArgumentNullException>(() => manager.ChangeParameter("PJ-1", "TEMP", null!));
+        Assert.Throws<ArgumentNullException>(() => manager.SetRecipeVariables("PJ-1", null!));
     }
 
     [Fact]
@@ -351,16 +394,18 @@ public class ProcessJobManagerTests
             manager.AbortComplete("PJ-404"),
             manager.Cancel("PJ-404"),
             manager.MaterialProcessed("PJ-404"),
-            manager.Deselect("PJ-404"),
+            manager.Dequeue("PJ-404"),
+            manager.Remove("PJ-404"),
             manager.Describe("PJ-404", recipeId: Recipe),
-            manager.SetPauseEvent("PJ-404", 7),
-            manager.BindMaterial("PJ-404", ["W01"]),
-            manager.AddMaterial("PJ-404", ["W01"]),
-            manager.ChangeParameter("PJ-404", "TEMP", "1"),
+            manager.SetStartMethod("PJ-404", true),
+            manager.SetPauseEvents("PJ-404", [7]),
+            manager.BindMaterial("PJ-404", ProcessJobMaterial.None),
+            manager.SetRecipeVariables("PJ-404", [new("TEMP", "1")]),
             manager.Command("PJ-404", ProcessJobCommands.Start),
         })
         {
-            Assert.False(result.IsAccepted);
+            Assert.Equal(ServiceErrorCodes.UnknownObjectInstance, result.Code());
+            Assert.Equal("PJ-404", result.ProcessJobId);
             Assert.Contains("no process job", result.Reason, StringComparison.Ordinal);
         }
     }
@@ -660,10 +705,10 @@ public class ProcessJobManagerTests
             manager.Cancel("PJ-1"),
             manager.MaterialProcessed("PJ-1"),
             manager.Describe("PJ-1", recipeId: "RECIPE-OTHER"),
-            manager.SetPauseEvent("PJ-1", 7),
-            manager.BindMaterial("PJ-1", ["W09"]),
-            manager.AddMaterial("PJ-1", ["W09"]),
-            manager.ChangeParameter("PJ-1", "TEMP", "900"),
+            manager.SetPauseEvents("PJ-1", [7]),
+            manager.SetStartMethod("PJ-1", false),
+            manager.BindMaterial("PJ-1", ProcessJobMaterial.None),
+            manager.SetRecipeVariables("PJ-1", [new("TEMP", "900")]),
         })
         {
             Assert.False(result.IsAccepted);
@@ -673,55 +718,42 @@ public class ProcessJobManagerTests
         Assert.Equal(ProcessJobCompletion.Completed, Job(manager).Completion);
     }
 
-    // ------------------------------------------------------------------ deselect
+    // ------------------------------------------------------- dequeued and forgotten
 
-    [Theory]
-    [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.ProcessComplete)]
-    public void A_job_that_is_waiting_or_over_can_be_taken_off_the_machine(ProcessJobState from)
+    [Fact]
+    public void A_waiting_job_can_be_dequeued_and_one_that_is_over_can_be_forgotten()
     {
-        var manager = In(from);
+        foreach (var from in Enum.GetValues<ProcessJobState>())
+        {
+            var dequeued = In(from);
+            var removed = In(from);
 
-        Assert.True(manager.Deselect("PJ-1").IsAccepted);
+            Assert.Equal(from is ProcessJobState.Queued, dequeued.Dequeue("PJ-1").IsAccepted);
+            Assert.Equal(from is ProcessJobState.ProcessComplete, removed.Remove("PJ-1").IsAccepted);
 
-        Assert.Empty(manager.Jobs);
-        Assert.Empty(manager.Queue);
-        Assert.Null(manager.Find("PJ-1"));
+            Assert.Equal(from is ProcessJobState.Queued ? 0 : 1, dequeued.Jobs.Count);
+            Assert.Equal(from is ProcessJobState.ProcessComplete ? 0 : 1, removed.Jobs.Count);
 
-        // And the name comes back, which is what makes a long-running machine possible.
-        Assert.True(manager.Create("PJ-1", Recipe).IsAccepted);
-    }
-
-    [Theory]
-    [InlineData(ProcessJobState.SettingUp)]
-    [InlineData(ProcessJobState.WaitingForStart)]
-    [InlineData(ProcessJobState.Processing)]
-    [InlineData(ProcessJobState.Pausing)]
-    [InlineData(ProcessJobState.Paused)]
-    [InlineData(ProcessJobState.Stopping)]
-    [InlineData(ProcessJobState.Aborting)]
-    public void A_job_that_holds_material_cannot_be_taken_off_the_machine(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        var refusal = manager.Deselect("PJ-1");
-
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains(from.ToString(), refusal.Reason, StringComparison.Ordinal);
-        Assert.Single(manager.Jobs);
+            if (from is ProcessJobState.Queued)
+            {
+                // And the name comes back, which is what makes a long-running machine possible.
+                Assert.Empty(dequeued.Queue);
+                Assert.True(dequeued.Create("PJ-1", Recipe).IsAccepted);
+            }
+        }
     }
 
     [Fact]
-    public void A_cancelled_job_leaves_a_record_and_a_deselected_one_does_not()
+    public void A_cancelled_job_leaves_a_record_until_the_machine_forgets_it()
     {
         var manager = Queued();
 
         Assert.True(manager.Cancel("PJ-1").IsAccepted);
 
-        // The difference between the two, which is the whole reason both exist.
         Assert.Equal(ProcessJobCompletion.Cancelled, Job(manager).Completion);
 
-        Assert.True(manager.Deselect("PJ-1").IsAccepted);
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, manager.Dequeue("PJ-1").Code());
+        Assert.True(manager.Remove("PJ-1").IsAccepted);
         Assert.Null(manager.Find("PJ-1"));
     }
 
@@ -749,7 +781,7 @@ public class ProcessJobManagerTests
     }
 
     [Fact]
-    public void A_host_can_reorder_the_queue()
+    public void The_queue_can_be_reordered()
     {
         var manager = new ProcessJobManager();
 
@@ -777,43 +809,9 @@ public class ProcessJobManagerTests
 
         Assert.False(short_.IsAccepted);
         Assert.Contains("names 1", short_.Reason, StringComparison.Ordinal);
-        Assert.False(twice.IsAccepted);
+        Assert.Equal(ServiceErrorCodes.ParametersImproperlySpecified, twice.Code());
         Assert.Contains("twice", twice.Reason, StringComparison.Ordinal);
         Assert.Equal(["PJ-1", "PJ-2"], manager.Queue);
-    }
-
-    /// <summary>Each reorder refusal carries the <c>HCACK</c> code that says which part was wrong.</summary>
-    /// <remarks>
-    /// Asserted on the result rather than through a reply, because that is where the choice is
-    /// made: the first version of the equipment side picked the code by looking for words in
-    /// <see cref="ProcessJobResult.Reason"/>, which would have changed the wire the next time
-    /// somebody reworded a sentence.
-    /// </remarks>
-    [Fact]
-    public void A_reorder_refusal_names_which_part_was_wrong()
-    {
-        var manager = new ProcessJobManager();
-
-        Assert.True(manager.Create("PJ-1", Recipe).IsAccepted);
-        Assert.True(manager.Create("PJ-2", Recipe).IsAccepted);
-        Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
-
-        Assert.Equal(
-            ProcessJobQueueAcknowledgement.ParameterInvalid,
-            manager.Reorder(["PJ-2", "PJ-2"]).QueueAcknowledgement);
-
-        Assert.Equal(
-            ProcessJobQueueAcknowledgement.ParameterInvalid,
-            manager.Reorder([]).QueueAcknowledgement);
-
-        Assert.Equal(
-            ProcessJobQueueAcknowledgement.NoSuchObject,
-            manager.Reorder(["PJ-1"]).QueueAcknowledgement);
-
-        // And an accepted reorder leaves it at the code that means yes.
-        Assert.Equal(
-            ProcessJobQueueAcknowledgement.Acknowledged,
-            manager.Reorder(["PJ-2"]).QueueAcknowledgement);
     }
 
     [Fact]
@@ -828,236 +826,134 @@ public class ProcessJobManagerTests
         var refusal = manager.Reorder(["PJ-1"]);
 
         // A job being set up is not in the queue, and a reorder is not a way back into it.
-        Assert.False(refusal.IsAccepted);
+        Assert.Equal(ServiceErrorCodes.UnknownObjectInstance, refusal.Code());
         Assert.Contains("not in the queue", refusal.Reason, StringComparison.Ordinal);
         Assert.Equal("PJ-2", Assert.Single(manager.Queue));
     }
 
     // ------------------------------------------------------------ the description
 
+    /// <summary>What may still be changed, and until when. Every state, so that none is assumed.</summary>
     [Fact]
-    public void A_queued_job_can_be_described_and_a_job_in_setup_cannot()
+    public void Each_part_of_a_job_can_be_changed_for_as_long_as_it_matters()
+    {
+        foreach (var from in Enum.GetValues<ProcessJobState>())
+        {
+            Check(from is ProcessJobState.Queued, manager => manager.Describe("PJ-1", "RECIPE-9"));
+
+            Check(
+                from is ProcessJobState.Queued or ProcessJobState.SettingUp,
+                manager => manager.BindMaterial("PJ-1", ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-1"))));
+
+            Check(
+                from is ProcessJobState.Queued or ProcessJobState.SettingUp,
+                manager => manager.SetStartMethod("PJ-1", false));
+
+            Check(from is not ProcessJobState.ProcessComplete, manager => manager.SetPauseEvents("PJ-1", [2_500]));
+
+            Check(
+                from is not (ProcessJobState.Stopping or ProcessJobState.Aborting or ProcessJobState.ProcessComplete),
+                manager => manager.SetRecipeVariables("PJ-1", [new("TEMP", "300")]));
+
+            void Check(bool isAllowed, Func<ProcessJobManager, ProcessJobResult> change)
+            {
+                var manager = In(from);
+                var before = Written(manager);
+                var result = change(manager);
+
+                Assert.Equal(isAllowed, result.IsAccepted);
+                Assert.Equal(isAllowed, before != Written(manager));
+
+                if (!isAllowed)
+                {
+                    Assert.Equal(ServiceErrorCodes.CommandNotValidForState, result.Code());
+                    Assert.Contains($"is {from};", result.Reason, StringComparison.Ordinal);
+                }
+            }
+        }
+
+        static string Written(ProcessJobManager manager)
+        {
+            var job = Job(manager);
+
+            // A job that waits for a host is created that way, so the flag alone would hide a change.
+            return $"{job.RecipeId} {job.Material} {job.StartsAutomatically} "
+                + $"{string.Join(',', job.PauseEventIds)} {string.Join(',', job.Variables())}";
+        }
+    }
+
+    [Fact]
+    public void Describing_changes_only_what_it_names_and_keeps_the_rules_of_a_create()
     {
         var manager = Queued();
 
-        Assert.True(manager.Describe(
-            "PJ-1",
-            recipeId: "RECIPE-9",
-            recipeMethod: ProcessJobRecipeMethod.WithVariableTuning,
-            startsAutomatically: false,
-            materialOrder: ProcessJobMaterialOrder.ListedSequence).IsAccepted);
+        Assert.True(manager.Describe("PJ-1", recipeId: "RECIPE-9").IsAccepted);
+        Assert.Equal(ProcessJobRecipeMethod.WithVariableTuning, Job(manager).RecipeMethod);
 
-        var job = Job(manager);
+        Assert.Equal(ServiceErrorCodes.InsufficientParameters, manager.Describe("PJ-1", string.Empty).Code());
 
-        Assert.Equal("RECIPE-9", job.RecipeId);
-        Assert.Equal(ProcessJobRecipeMethod.WithVariableTuning, job.RecipeMethod);
-        Assert.False(job.StartsAutomatically);
-        Assert.Equal(ProcessJobMaterialOrder.ListedSequence, job.MaterialOrder);
+        // It has a variable, so it cannot be told to run the recipe as it is.
+        Assert.Equal(
+            ServiceErrorCodes.ParametersImproperlySpecified,
+            manager.Describe("PJ-1", recipeMethod: ProcessJobRecipeMethod.RecipeOnly).Code());
 
-        Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
-
-        var refusal = manager.Describe("PJ-1", recipeId: "RECIPE-OTHER");
-
-        // The recipe is going down and the material is coming in: changing either underneath that
-        // is how a lot gets run twice.
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains(nameof(ProcessJobState.SettingUp), refusal.Reason, StringComparison.Ordinal);
         Assert.Equal("RECIPE-9", Job(manager).RecipeId);
+        Assert.Equal(ProcessJobRecipeMethod.WithVariableTuning, Job(manager).RecipeMethod);
     }
 
     [Fact]
-    public void Describing_changes_only_what_it_names_and_cannot_empty_the_recipe()
+    public void Variables_replace_the_ones_they_name_and_all_are_set_or_none()
     {
         var manager = Queued();
 
-        Assert.True(manager.Describe("PJ-1", startsAutomatically: false).IsAccepted);
+        Assert.True(manager.SetRecipeVariables("PJ-1", [new("PRESSURE", "1"), new("FLOW", "2")]).IsAccepted);
+        Assert.True(manager.SetRecipeVariables("PJ-1", [new("TEMP", "300")]).IsAccepted);
+        Assert.Equal(["PRESSURE=1", "FLOW=2", "TEMP=300"], Job(manager).Variables());
 
-        Assert.Equal(Recipe, Job(manager).RecipeId);
-        Assert.Equal(ProcessJobRecipeMethod.WithoutVariableTuning, Job(manager).RecipeMethod);
-
-        var refusal = manager.Describe("PJ-1", recipeId: string.Empty);
-
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("needs a recipe", refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal(Recipe, Job(manager).RecipeId);
-    }
-
-    [Theory]
-    [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.SettingUp)]
-    [InlineData(ProcessJobState.Processing)]
-    [InlineData(ProcessJobState.Paused)]
-    public void A_pause_event_can_be_nominated_at_any_time_before_the_job_is_over(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        Assert.True(manager.SetPauseEvent("PJ-1", 2_500).IsAccepted);
-        Assert.Equal(2_500u, Job(manager).PauseEventId);
-
-        // And cleared, which a host does by sending a zero-length PRPAUSEEVENTID.
-        Assert.True(manager.SetPauseEvent("PJ-1", null).IsAccepted);
-        Assert.Null(Job(manager).PauseEventId);
+        Assert.Equal(
+            ServiceErrorCodes.ParametersImproperlySpecified,
+            manager.SetRecipeVariables("PJ-1", [new("FLOW", "3"), new("X", "1"), new("X", "2")]).Code());
+        Assert.Equal(["PRESSURE=1", "FLOW=2", "TEMP=300"], Job(manager).Variables());
     }
 
     [Fact]
-    public void A_finished_job_will_not_pause_again()
+    public void A_job_that_runs_its_recipe_as_it_is_cannot_be_tuned_later_either()
     {
-        var manager = In(ProcessJobState.ProcessComplete);
+        var manager = new ProcessJobManager();
 
-        var refusal = manager.SetPauseEvent("PJ-1", 7);
-
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("will not pause again", refusal.Reason, StringComparison.Ordinal);
-    }
-
-    // ----------------------------------------------------------------- material
-
-    [Theory]
-    [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.SettingUp)]
-    public void Material_can_be_bound_before_a_job_processes(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        Assert.True(manager.BindMaterial("PJ-1", ["W09", "W10"]).IsAccepted);
-
-        // Replaces rather than appends, which is what binding means.
-        Assert.Equal(["W09", "W10"], Job(manager).Material);
-    }
-
-    [Theory]
-    [InlineData(ProcessJobState.WaitingForStart)]
-    [InlineData(ProcessJobState.Processing)]
-    [InlineData(ProcessJobState.Paused)]
-    [InlineData(ProcessJobState.ProcessComplete)]
-    public void Material_cannot_be_bound_once_a_job_is_ready_to_run(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        var refusal = manager.BindMaterial("PJ-1", ["W09"]);
-
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains(from.ToString(), refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal(["W01", "W02"], Job(manager).Material);
-    }
-
-    [Theory]
-    [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.SettingUp)]
-    [InlineData(ProcessJobState.WaitingForStart)]
-    [InlineData(ProcessJobState.Processing)]
-    public void Material_can_be_added_up_to_and_including_processing(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        Assert.True(manager.AddMaterial("PJ-1", ["W03"]).IsAccepted);
-
-        // Appends, because extending a lot that is already running is what S16F15 is for.
-        Assert.Equal(["W01", "W02", "W03"], Job(manager).Material);
-    }
-
-    [Theory]
-    [InlineData(ProcessJobState.Pausing)]
-    [InlineData(ProcessJobState.Stopping)]
-    [InlineData(ProcessJobState.Aborting)]
-    [InlineData(ProcessJobState.ProcessComplete)]
-    public void Material_cannot_be_added_to_a_job_that_is_ending(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        Assert.False(manager.AddMaterial("PJ-1", ["W03"]).IsAccepted);
-        Assert.Equal(2, Job(manager).Material.Count);
+        Assert.True(manager.Create("PJ-1", Recipe).IsAccepted);
+        Assert.Equal(ProcessJobRecipeMethod.RecipeOnly, Job(manager).RecipeMethod);
+        Assert.Equal(
+            ServiceErrorCodes.UnsupportedOption,
+            manager.SetRecipeVariables("PJ-1", [new("TEMP", "300")]).Code());
+        Assert.Empty(Job(manager).Parameters);
     }
 
     [Fact]
-    public void Material_the_job_already_has_is_refused_and_nothing_is_added()
+    public void The_order_of_material_is_one_the_machine_can_work_in()
     {
-        var manager = Queued();
+        var manager = new ProcessJobManager();
 
-        var refusal = manager.AddMaterial("PJ-1", ["W03", "W01", "W04"]);
+        Assert.Equal(ProcessJobMaterialOrder.ArrivalSequence, manager.MaterialOrder);
+        Assert.True(manager.SetMaterialOrder(ProcessJobMaterialOrder.MaximizeThroughput));
 
-        // The same wafer twice is a mistake somewhere upstream, and a half-applied add would leave
-        // a host with no way of knowing which half took.
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("already has material 'W01'", refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal(["W01", "W02"], Job(manager).Material);
+        manager.SupportedMaterialOrders = [ProcessJobMaterialOrder.ArrivalSequence];
+
+        Assert.False(manager.SetMaterialOrder(ProcessJobMaterialOrder.ListedSequence));
+        Assert.Equal(ProcessJobMaterialOrder.MaximizeThroughput, manager.MaterialOrder);
     }
 
     [Fact]
-    public void Binding_no_material_at_all_is_allowed()
+    public void Material_is_either_in_carriers_or_named()
     {
-        var manager = Queued();
+        Assert.True(ProcessJobMaterial.None.IsEmpty);
+        Assert.Equal("CAR-1", new ProcessJobCarrier("CAR-1").ToString());
+        Assert.Equal("Lots L1, L2", ProcessJobMaterial.Named(ProcessJobMaterialFormat.Lots, ["L1", "L2"]).ToString());
 
-        Assert.True(manager.BindMaterial("PJ-1", []).IsAccepted);
-
-        // A job with no material is a real thing: E40 lets a host bind some later, and S16F15
-        // exists for exactly that.
-        Assert.Empty(Job(manager).Material);
-    }
-
-    // --------------------------------------------------------------- parameters
-
-    [Theory]
-    [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.SettingUp)]
-    [InlineData(ProcessJobState.WaitingForStart)]
-    [InlineData(ProcessJobState.Paused)]
-    public void A_parameter_can_be_changed_while_the_job_is_not_running(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        Assert.True(manager.ChangeParameter("PJ-1", "TEMP", "300").IsAccepted);
-        Assert.Equal("300", Job(manager).Parameters["TEMP"]);
-    }
-
-    [Fact]
-    public void A_running_job_takes_a_parameter_change_only_with_variable_tuning()
-    {
-        var tuned = Queued(recipeMethod: ProcessJobRecipeMethod.WithVariableTuning);
-
-        Assert.True(tuned.BeginSetup("PJ-1").IsAccepted);
-        Assert.True(tuned.SetupComplete("PJ-1").IsAccepted);
-        Assert.True(tuned.ChangeParameter("PJ-1", "TEMP", "300").IsAccepted);
-        Assert.Equal("300", Job(tuned).Parameters["TEMP"]);
-
-        var fixed_ = Processing();
-
-        var refusal = fixed_.ChangeParameter("PJ-1", "TEMP", "300");
-
-        // The one place in these four standards where a defined code value decides a behaviour:
-        // PRRECIPEMETHOD 1 is a recipe without variable tuning, and tuning it anyway is what this
-        // refusal is for.
-        Assert.False(refusal.IsAccepted);
-        Assert.Equal(ProcessJobParameterAcknowledgement.CannotChangeNow, refusal.ParameterAcknowledgement);
-        Assert.Contains(nameof(ProcessJobRecipeMethod.WithoutVariableTuning), refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal("250", Job(fixed_).Parameters["TEMP"]);
-    }
-
-    [Fact]
-    public void A_parameter_the_job_does_not_have_cannot_be_invented()
-    {
-        var manager = Queued();
-
-        var refusal = manager.ChangeParameter("PJ-1", "PRESSURE", "1");
-
-        Assert.False(refusal.IsAccepted);
-        Assert.Equal(ProcessJobParameterAcknowledgement.NameDoesNotExist, refusal.ParameterAcknowledgement);
-        Assert.Equal("TEMP", Assert.Single(Job(manager).Parameters).Key);
-    }
-
-    [Theory]
-    [InlineData(ProcessJobState.Pausing)]
-    [InlineData(ProcessJobState.Stopping)]
-    [InlineData(ProcessJobState.Aborting)]
-    public void A_job_that_is_ending_takes_no_parameter_change(ProcessJobState from)
-    {
-        var manager = In(from);
-
-        var refusal = manager.ChangeParameter("PJ-1", "TEMP", "300");
-
-        Assert.False(refusal.IsAccepted);
-        Assert.Equal(ProcessJobParameterAcknowledgement.CannotChangeNow, refusal.ParameterAcknowledgement);
-        Assert.Equal("250", Job(manager).Parameters["TEMP"]);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ProcessJobMaterial.Named(ProcessJobMaterialFormat.Carriers, ["CAR-1"]));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ProcessJobMaterial.Named((ProcessJobMaterialFormat)15, ["X"]));
     }
 
     // ------------------------------------------------------------------ commands
@@ -1088,29 +984,17 @@ public class ProcessJobManagerTests
     }
 
     [Fact]
-    public void A_command_nobody_defined_says_so_rather_than_saying_not_now()
-    {
-        var manager = Processing();
-
-        var refusal = manager.Command("PJ-1", "TELEPORT");
-
-        // CMDA is defined with both meanings, which is the one thing E40's command path has that
-        // E94's does not: a command this machine has never heard of is not a command it cannot do
-        // yet, and a host told the difference has something to fix.
-        Assert.False(refusal.IsAccepted);
-        Assert.Equal(ProcessJobCommandAcknowledgement.DoesNotExist, refusal.CommandAcknowledgement);
-        Assert.Contains("TELEPORT", refusal.Reason, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_command_this_machine_has_but_cannot_do_now_says_that_instead()
+    public void A_command_nobody_defined_is_not_one_that_cannot_be_done_now()
     {
         var manager = Queued();
 
-        var refusal = manager.Command("PJ-1", ProcessJobCommands.Pause);
+        var unknown = manager.Command("PJ-1", "TELEPORT");
 
-        Assert.False(refusal.IsAccepted);
-        Assert.Equal(ProcessJobCommandAcknowledgement.CannotPerformNow, refusal.CommandAcknowledgement);
+        Assert.Equal(ServiceErrorCodes.InvalidCommand, unknown.Code());
+        Assert.Contains("TELEPORT", unknown.Reason, StringComparison.Ordinal);
+        Assert.Equal(
+            ServiceErrorCodes.CommandNotValidForState,
+            manager.Command("PJ-1", ProcessJobCommands.Pause).Code());
     }
 
     [Fact]
@@ -1214,10 +1098,34 @@ public class ProcessJobManagerTests
             ],
             seen.Select(args => (args.Previous, args.Current)));
 
-        // The completion rides along on the one transition that is an ending, and on no other -
-        // which is what lets the equipment side put an S16F11 on the wire without a second lookup.
+        // The completion rides along on the one transition that is an ending, and on no other.
         Assert.All(seen.Take(6), args => Assert.Null(args.Completion));
         Assert.Equal(ProcessJobCompletion.Aborted, seen[^1].Completion);
+
+        // And the milestones: a pause and an abort in progress are none.
+        Assert.Equal(
+            [
+                ProcessJobMilestone.Setup,
+                ProcessJobMilestone.WaitingForStart,
+                ProcessJobMilestone.Processing,
+                null,
+                null,
+                null,
+                ProcessJobMilestone.Complete,
+            ],
+            seen.Select(args => args.Milestone));
+    }
+
+    [Fact]
+    public void A_job_that_is_resumed_does_not_reach_processing_again()
+    {
+        var manager = In(ProcessJobState.Paused);
+        List<ProcessJobMilestone?> seen = [];
+
+        manager.JobStateChanged += (_, args) => seen.Add(args.Milestone);
+
+        Assert.True(manager.Resume("PJ-1").IsAccepted);
+        Assert.Null(Assert.Single(seen));
     }
 
     [Fact]
@@ -1253,14 +1161,11 @@ public class ProcessJobManagerTests
         Assert.False(manager.Pause("PJ-1").IsAccepted);
         Assert.False(manager.MaterialProcessed("PJ-1").IsAccepted);
         Assert.False(manager.Command("PJ-1", "TELEPORT").IsAccepted);
-        Assert.False(manager.ChangeParameter("PJ-1", "PRESSURE", "1").IsAccepted);
 
         Assert.Equal(0, moves);
 
-        // And a deselect that succeeds announces nothing either: the job is gone rather than
-        // moved, and a state change event for an object that no longer exists would be a handler's
-        // worst morning.
-        Assert.True(manager.Deselect("PJ-1").IsAccepted);
+        // And a dequeue that succeeds announces nothing either: the job is gone rather than moved.
+        Assert.True(manager.Dequeue("PJ-1").IsAccepted);
         Assert.Equal(0, moves);
     }
 
@@ -1273,9 +1178,9 @@ public class ProcessJobManagerTests
         manager.JobStateChanged += (_, _) => moves++;
 
         Assert.True(manager.Describe("PJ-1", recipeId: "RECIPE-9").IsAccepted);
-        Assert.True(manager.SetPauseEvent("PJ-1", 7).IsAccepted);
-        Assert.True(manager.AddMaterial("PJ-1", ["W03"]).IsAccepted);
-        Assert.True(manager.ChangeParameter("PJ-1", "TEMP", "300").IsAccepted);
+        Assert.True(manager.SetPauseEvents("PJ-1", [7]).IsAccepted);
+        Assert.True(manager.BindMaterial("PJ-1", ProcessJobMaterial.None).IsAccepted);
+        Assert.True(manager.SetRecipeVariables("PJ-1", [new("TEMP", "300")]).IsAccepted);
 
         Assert.Equal(0, moves);
     }

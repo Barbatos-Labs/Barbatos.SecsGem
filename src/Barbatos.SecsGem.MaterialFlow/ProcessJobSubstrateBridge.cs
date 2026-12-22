@@ -122,9 +122,10 @@ public sealed class ProcessJobSubstrateBridge
     /// <returns>Every piece of material the tracker does not have, in <see cref="ProcessJobSubstrateResult.Unexpected"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// What a host should call before it tells a machine to set a job up. E40 carries material as
-    /// identifiers and knows nothing about substrates, so a job can perfectly well name a wafer
-    /// nothing is tracking - and the machine would then process material it cannot account for.
+    /// What to call before setting a job up. E40 names material and knows nothing about substrates, so a
+    /// job can perfectly well name a wafer nothing is tracking - and the machine would then process
+    /// material it cannot account for. A carrier named whole, with nothing tracked in any slot, is
+    /// reported under the carrier's own name.
     /// </remarks>
     public ProcessJobSubstrateResult Check(string processJobId)
     {
@@ -137,7 +138,7 @@ public sealed class ProcessJobSubstrateBridge
 
         Dictionary<string, string> missing = new(StringComparer.Ordinal);
 
-        foreach (var material in job.Material)
+        foreach (var material in SubstratesOf(job))
         {
             if (_substrates.FindSubstrate(material) is null)
             {
@@ -188,7 +189,7 @@ public sealed class ProcessJobSubstrateBridge
             List<string> skipped = [];
             Dictionary<string, string> unexpected = new(StringComparer.Ordinal);
 
-            foreach (var material in job.Material)
+            foreach (var material in SubstratesOf(job))
             {
                 Settle(material, completion, ended, skipped, unexpected);
             }
@@ -206,6 +207,37 @@ public sealed class ProcessJobSubstrateBridge
 
             return result;
         }
+    }
+
+    /// <summary>The substrates a job is for, by the names the tracker would have them under.</summary>
+    private IReadOnlyList<string> SubstratesOf(ProcessJob job)
+    {
+        if (job.Material.Format is not ProcessJobMaterialFormat.Carriers)
+        {
+            return job.Material.MaterialIds;
+        }
+
+        List<string> substrates = [];
+
+        foreach (var carrier in job.Material.Carriers)
+        {
+            if (carrier.Slots.Count > 0)
+            {
+                substrates.AddRange(carrier.Slots.Select(slot => Options.SubstrateName(carrier.CarrierId, slot)));
+                continue;
+            }
+
+            // The whole carrier. How many slots it has is E87's to say and this bridge does not ask, so
+            // it is whatever the tracker has under the name of any slot there could be.
+            var tracked = Enumerable.Range(1, byte.MaxValue)
+                .Select(slot => Options.SubstrateName(carrier.CarrierId, (byte)slot))
+                .Where(name => _substrates.FindSubstrate(name) is not null)
+                .ToArray();
+
+            substrates.AddRange(tracked.Length > 0 ? tracked : [carrier.CarrierId]);
+        }
+
+        return substrates;
     }
 
     /// <summary>The E90 word for an E40 ending, where there is one.</summary>

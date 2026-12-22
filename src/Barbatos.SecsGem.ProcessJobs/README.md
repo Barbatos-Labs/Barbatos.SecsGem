@@ -7,14 +7,11 @@ every refusal names the state that refused it.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
-> **Check this against your host or machine before you use it.** The function numbers of stream 16
-> here come from a reference that marks every one of them as an illustration, and another
-> implementation of SECS-II uses the same numbers for other messages: S16F1 is a multi-block
-> inquire there, S16F15 creates jobs and **S16F17 takes jobs off the queue**, where here it
-> changes a job's parameters. Two ends built on this package understand each other; a host or a
-> machine from somebody else very likely will not. The state machine does not depend on the
-> numbers. See [what two other implementations
-> say](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+> **Check this against your host or machine before you use it.** The messages are those of the >
+[catalogue](../Barbatos.SecsGem.Catalog/README.md), which is compiled from public sources and is not
+> SEMI E5. A second source prints the same body for S16F1, F2 and F15 to F20; the other rows of this
+> stream have one witness. Which state each command is allowed from is E40 as this library >
+understands it.
 
 ## Install
 
@@ -49,15 +46,11 @@ Processing, Pausing, Paused, Stopping   ABORT ----> Aborting ---> ProcessComplet
 Queued, SettingUp, WaitingForStart   CANCEL ---------> ProcessComplete
 ```
 
-**These names and numbers are the standard's own.** E87, E90 and E94 left this library inferring a
-state model from the shape of the problem. E40 does not: the catalogue defines `PRSTATE` as `U1`
-with ten code values, and nine of them are the states above - spelled as it spells them, numbered
-as it numbers them. Code 5 is reserved there, so `ProcessJobState` has a gap where 5 would be,
-because those numbers go on the wire in every S16F6, S16F8, S16F11, S16F20 and S16F29.
+The nine states and their numbers are `PRSTATE`'s: `U1`, with code 5 reserved, so `ProcessJobState`
+has a gap where 5 would be. They go on the wire in S16F20.
 
 `ProcessComplete` is the only ending, with how it ended in `ProcessJob.Completion` - `Completed`,
-`Stopped`, `Aborted` or `Cancelled`, which are this library's four names for a thing E40 has no
-item for.
+`Stopped`, `Aborted` or `Cancelled`, which are this library's four names for a thing no item says.
 
 ### The transient states are states, not moments
 
@@ -79,9 +72,15 @@ that hangs is exactly when somebody reaches for the other kind.
 ## What "enforced" means
 
 ```csharp
-var manager = new ProcessJobManager { JobSpace = 4 };   // PRJOBSPACE: how many jobs this tool holds
+var manager = new ProcessJobManager { JobSpace = 4 };   // how many jobs this tool holds
 
-manager.Create("PJ-1", "RECIPE-7", ["W01", "W02"]);
+manager.Create(new ProcessJobDefinition
+{
+    ProcessJobId = "PJ-1",                                               // null has the machine name it
+    RecipeId = "RECIPE-7",
+    Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-001", [1, 2, 3])),
+    StartsAutomatically = true,
+});
 
 var tooEarly = manager.Start("PJ-1");
 
@@ -89,7 +88,7 @@ var tooEarly = manager.Start("PJ-1");
 Console.WriteLine(tooEarly.Reason);
 
 manager.BeginSetup("PJ-1");       // the machine takes it up: recipe down, material in
-manager.SetupComplete("PJ-1");    // and it starts itself, because StartsAutomatically is the default
+manager.SetupComplete("PJ-1");    // and it starts itself
 manager.MaterialProcessed("PJ-1");
 ```
 
@@ -97,48 +96,33 @@ The rules this package keeps:
 
 - A job starts only from `WaitingForStart`, pauses only from `Processing`, resumes only from
   `Paused`, and only the machine finishes a pause, a stop or an abort.
-- A job is **cancelled** only before it has processed and **stopped or aborted** only after - E40
-  keeping the record honest, since a cancelled job touched no material.
+- A job is **cancelled** only before it has processed and **stopped or aborted** only after, since a
+  cancelled job touched no material.
 - A **finished** job cannot be moved at all, and keeps the ending it has.
-- Only a job that is still **queued**, or one that is **over**, can be deselected. Anything in
-  between holds material.
-- A **queued** job can be described; one the machine has taken up cannot, because the recipe is
-  going down and the material is coming in.
-- **Material** is bound before processing and added up to and including it; the same piece twice is
-  refused, and nothing is added when one entry is wrong.
-- A **create** is refused four ways, all of them a host can put right: no identifier, no recipe, a
-  name already taken, or a machine already holding `JobSpace` jobs.
+- Only a **queued** job can be dequeued, and only one that is **over** can be forgotten, with
+  `Remove`. Anything in between holds material.
+- A **create** is refused for an empty name, no recipe, a name already taken, a machine already
+  holding `JobSpace` jobs, and whatever `CheckDefinition` objects to - a recipe the machine does not
+  have, say.
 - A **reorder** must name every queued job exactly once.
 
-`JobSpace` is `null` by default, which is "no stated limit" rather than zero: a machine that has
-not said how many jobs it can hold has not said it can hold none. It counts jobs, not queued jobs -
-a job being set up takes the room it took while it waited.
+What may still be changed, and until when:
 
-**And no "one at a time".** E94's manager refuses to select a second control job. Nothing here
-refuses a second process job, because a four-chamber tool runs four.
+| What | Until |
+| --- | --- |
+| the recipe and the recipe method - `Describe` | the machine takes the job up |
+| the material - `BindMaterial`; who starts it - `SetStartMethod` | setup is complete |
+| recipe variables - `SetRecipeVariables` | the job is being stopped or aborted, or is over |
+| the events it pauses on - `SetPauseEvents` | the job is over |
 
-### The one rule a code value decides
+Recipe variables need a job whose method is `WithVariableTuning`; one that runs its recipe as it is
+takes none, at its creation or later. All of a call's variables are set or none is.
 
-```csharp
-manager.Create("PJ-1", "RECIPE-7", recipeMethod: ProcessJobRecipeMethod.WithVariableTuning);
-// ... while it is Processing:
-manager.ChangeParameter("PJ-1", "TEMP", "300");     // allowed
-```
-
-A parameter change is allowed while a job is queued, setting up, waiting or paused. While it is
-**processing** it is allowed only when the job's `RecipeMethod` is `WithVariableTuning` - which is
-not this library's idea of a sensible rule, it is what the two code values of `PRRECIPEMETHOD`
-are *for*, and the one place in these four standards where a defined code value decides a
-behaviour.
-
-A parameter the job does not already have is `NameDoesNotExist`: a change cannot invent a
-parameter. The parameters a job has are the ones it was created with.
+`JobSpace` is `null` by default, which is "no stated limit" and is told to a host as 65535, the most
+its item holds. **And no "one at a time"**: E94's manager refuses to select a second control job,
+and nothing here refuses a second process job, because a four-chamber tool runs four.
 
 ## Stream 16, both ends
-
-E40 is the first of the four material-flow standards here with a message set of its own - E87
-borrowed S3F17, E90 and E94 had nothing but stream 14 - and the second standard in the whole stack
-where **both ends send primaries**, after stream 3.
 
 ```csharp
 // The machine
@@ -154,115 +138,106 @@ services.AddSecsGem(builder.Configuration)
     .RunAsHostedService();
 ```
 
-Twelve transactions start at the host:
+Eleven transactions start at the host:
 
-| Out | In | What |
-| --- | --- | --- |
-| S16F1 | S16F2 | create a job - identifier, recipe, material |
-| S16F3 | S16F4 | a command: `START`, `PAUSE`, `RESUME`, `STOP`, `ABORT`, `CANCEL` |
-| S16F5 | S16F6 | one job's status |
-| S16F7 | S16F8 | every job the machine has |
-| S16F9 | S16F10 | take a job off the machine |
-| S16F15 | S16F16 | add material to a job |
-| S16F17 | S16F18 | change recipe parameters |
-| S16F19 | S16F20 | where a job is in the queue |
-| S16F21 | S16F22 | reorder the queue |
-| S16F23 | S16F24 | one command, several jobs |
-| S16F25 | S16F26 | bind material to a job |
-| S16F27 | S16F28 | read a job's parameters |
+| Out | In | What | On `ProcessJobHost` |
+| --- | --- | --- | --- |
+| S16F1 | S16F2 | may I send a long message? | `InquireAsync` |
+| S16F3 | S16F4 | create a job the machine names | `CreateUnnamedAsync` |
+| S16F5 | S16F6 | a command, with parameters | `CommandAsync` |
+| S16F11 | S16F12 | create a job, with a name, slots and pause events | `CreateAsync` |
+| S16F15 | S16F16 | create several | `CreateAllAsync` |
+| S16F17 | S16F18 | take jobs out of the queue | `DequeueAsync` |
+| S16F19 | S16F20 | every job and its state | `ListAsync` |
+| S16F21 | S16F22 | how many more jobs there is room for | `GetSpaceAsync` |
+| S16F23 | S16F24 | set recipe variables | `SetRecipeVariablesAsync` |
+| S16F25 | S16F26 | set who starts these jobs | `SetStartMethodAsync` |
+| S16F29 | S16F30 | set the order material is worked through | `SetMaterialOrderAsync` |
 
-And two start at the equipment: **S16F11**, a job changed state, and **S16F29**, the whole queue.
-S16F11 is the one thing E40 has that E90 and E94 do not - a state change as a transaction of its
-own, rather than a collection event somebody had to define and number.
+And two start at the equipment, each confirmed with a header only: **S16F7**, a job reached a
+milestone, and **S16F9**, something happened to one.
 
 ```csharp
-var acknowledgement = await host.CommandAsync("PJ-1", ProcessJobCommands.Pause);
+using var pressure = SecsItem.F4(1013.5f);
 
-if (acknowledgement is ProcessJobCommandAcknowledgement.DoesNotExist)
+var created = await host.CreateAsync(new ProcessJobDefinition
 {
-    // Not the same thing as CannotPerformNow, and that distinction is E40's.
+    ProcessJobId = "PJ-1",
+    RecipeId = "RECIPE-7",
+    Material = ProcessJobMaterial.InCarriers(
+        new ProcessJobCarrier("CAR-001", [1, 2, 3]),
+        new ProcessJobCarrier("CAR-002")),               // no slots: the whole carrier
+    RecipeMethod = ProcessJobRecipeMethod.WithVariableTuning,
+    Parameters = [new("PRESSURE", pressure), new("MODE", "SLOW")],
+    StartsAutomatically = false,
+    PauseEventIds = [2500],
+});
+
+if (!created.IsAccepted)
+{
+    Console.WriteLine(string.Join(", ", created.Errors));     // 11 process job 'PJ-1' already exists.
 }
+
+await host.CommandAsync("PJ-1", ProcessJobCommands.Start);
 ```
 
-### Every refusal says as much as its message can carry
+### A refusal says what was wrong
 
-| Message | Code | What it can say |
-| --- | --- | --- |
-| S16F2, F10, F16, F26, F12, F30 | `PJACK` | accepted, rejected. That is all. |
-| S16F4, S16F24 | `CMDA` | performed, **no such command**, cannot perform now, and `Other` for the range 3 to 63 that E5 reserves |
-| S16F18 | `CPACK` | accepted, no such parameter, illegal value, illegal format, cannot change now, and `Other` for anything above |
-| S16F22 | `HCACK` | done, bad parameter, **no such object**, four more E5 defines, and `Other` for the range 7 to 63 that E5 reserves |
+Every answer but three carries `ACKA`, a yes or no, and a list of errors, each with an `ERRCODE` and
+a text. The code comes from the manager and is one of `ServiceErrorCodes` in
+`Barbatos.SecsGem.Objects`: `UnknownObjectInstance` for a job nobody created,
+`CommandNotValidForState` for one that is not there yet, `InvalidCommand` for a word that is no
+command, `Busy` for no room. The text names the state.
 
-`CMDA`, `CPACK` and `HCACK` are all defined in the catalogue *with their meanings*, which makes
-E40's refusals the most informative in these four standards: E94's every no arrives as one
-`OBJACK` code. `PJACK` is the exception - it has no dictionary entry at all, so this package gives
-it `PREACK`'s two values and leaves the reason on the equipment side, in
-`ProcessJobResult.Reason`, where a log can have it.
+S16F2 answers with a grant, S16F22 with a number, and S16F30 with `ACKA` alone, so why an order was
+refused is in the machine's log.
 
-Partial success is normal and not an error. S16F18 carries one `CPACK` per name and S16F24 one
-`CMDA` per job, so a change naming four parameters where one is misspelt leaves the other three
-changed and says which failed. Nothing is rolled back: a job that started is started.
+**A request for several jobs can work for some of them.** S16F16, F18 and F26 list the jobs it
+worked for, `ACKA` is true only when that is all of them, and there is an error for each of the
+others. Nothing is rolled back.
 
-**And one code per entry the host sent, readable or not.** An S16F17 entry with no value, a list
-where the value belongs or a name that is not text used to be dropped, so the reply was shorter
-than the request and every code after it answered the wrong name. Each is answered where it stood
-now - `IllegalFormat` for the value, `NameDoesNotExist` for the name - and is not applied.
+**Parameters of a command are taken by somebody or refused.** No public source says what a command's
+parameters are, so `ProcessJobEquipment.AcceptCommandParameters` is where a machine that has some
+takes them. With nobody there a command that carries any is refused: performing it would tell the
+host they were obeyed.
 
-**A list of n material or job identifiers is n.** An element this end cannot read - a number where
-a `MID` or `PRJOBID` belongs, a blank, a nested list - used to be dropped, and the shorter list
-then did something the host never asked for: S16F25 with one unreadable element unbound **every**
-piece of material, S16F27 read **every** parameter, S16F1 created a job over less material than it
-named. The rows that change something refuse the message - `PJACK` 1 at S16F2, S16F16 and S16F26,
-`HCACK` 3 at S16F22, an empty S16F24 - and S16F27 answers with no parameters at all. A blank job
-identifier in S16F23 is kept and answered as a job the machine does not have, because that reply
-is positional and a blank names nothing it could have done.
+### What a message is read as
 
-**And the host reads an answer whole, or says it could not.** Its readers dropped what they could
-not read too: a job missing from S16F8, a command result missing from S16F24, a parameter from
-S16F28. Each is a `SecsException` now, and S16F29 is answered `PJACK` 1 with nothing raised. In the
-two answers that are a code per entry the entry stays and its code reads as `Other`. And nought was
-the reading of everything unreadable, where nought is `Accepted`, `Performed`, `Queued` and "not
-waiting": a machine that answered S16F2 with a word was reported to have created the job. A code
-that is not one is a reply with no code; a state that is not one is a `null` `State`; a `QPOSN`
-that is not one is an exception.
+An equipment takes a request whole or refuses it, with `SyntaxError` and nothing changed. A slot
+that cannot be read, a material format the item reserves, a start method sent as a number: a job
+created around any of those would be another job than the one asked for. In S16F15 one job that
+cannot be read refuses the message, because nobody can say which of the others it was. An empty list
+where jobs belong is refused as well, rather than read as every job.
 
-## Stream 14 describes what stream 16 drives
+A host reads an answer whole or throws a `SecsException`. `ACKA` is read from a `BOOLEAN` only: in
+most acknowledgements of this protocol nought is a yes, so a number there could mean either. A
+report it cannot read is confirmed, logged, and raised to nobody; a timestamp, milestone, event or
+variable identifier it cannot read is `null` beside the job the report is about.
 
-S16F1 carries three items - identifier, recipe, material - so everything else a job has is an
-attribute, and that is E40's own division of labour:
+Two readings are this library's, because the rows do not say:
+
+- A carrier with an **empty list of slots** is the whole carrier.
+- The number in S16F22 is how many **more** jobs can be created now.
+
+## The job as an object
+
+A job is also an object on stream 14, so what it was given can be read back and changed there:
 
 ```csharp
 await objects.SetAttributesAsync("PJ-1", "ProcessJob",
 [
-    new ObjectAttribute { Name = "PRRECIPEMETHOD", Value = SecsItem.U1(2) },      // tuning allowed
-    new ObjectAttribute { Name = "PRPROCESSSTART", Value = SecsItem.Boolean(false) },  // wait for START
-    new ObjectAttribute { Name = "PRPAUSEEVENTID", Value = SecsItem.U4(2500u) },
+    new ObjectAttribute { Name = "RCPSPEC", Value = SecsItem.A("RECIPE-8") },
+    new ObjectAttribute { Name = "PRPAUSEEVENT", Value = SecsItem.L(SecsItem.U4(2500u)) },
 ]);
 ```
 
-Attributes: `PRJOBID`, `PRSTATE`, `PPID`, `PRRECIPEMETHOD`, `PRPROCESSSTART`, `PRMTRLORDER`,
-`PRPAUSEEVENTID`. **Every one of those names is a data item the catalogue defines**, five of them
-with their code values - which is the first time that has been true of a provider in this stack. A
-host still discovers them with S14F17 rather than assuming them.
+Attributes: `PRJOBID`, `PRSTATE`, `RCPSPEC`, `PRRECIPEMETHOD`, `PRPROCESSSTART`, `PRPAUSEEVENT`,
+each named after the item it holds and written in that item's format. The last four can be set, for
+as long as the table above says. A set is taken whole or not at all: a value that cannot be read
+refuses it before anything is written, and the attribute with the least time left is written first,
+so a job that is past the recipe does not keep the pause event sent beside it.
 
-Settable: the recipe and the three that say how it is to be run, while the job is still `Queued`;
-and `PRPAUSEEVENTID` any time before the job is over, because a pause event is a reaction rather
-than a plan. `PRJOBID` and `PRSTATE` are the machine's.
-
-**A set is taken whole or not at all, and a value nobody can read refuses it.** Each of these used
-to read as something a host may ask for - no tuning, starts itself, arrival sequence, pause event 0 -
-and to be answered `Successful`: a `PRPROCESSSTART` of `NO` made the job start itself. The codes are
-the catalogue's own, so one it does not define is `Error` rather than the mildest member. And the
-four that only a queued job takes go in one call, before the pause event, so a job that refuses the
-recipe does not keep the pause event sent beside it.
-
-**No create and no delete over stream 14.** S14F5 and S14F7 are refused for a process job - the
-one place in this stack a provider turns down the actionable half on purpose, because E40 has
-S16F1 and S16F9 and a create over stream 14 would have to invent the recipe S16F1 insists on. An
-action does work, for a host that has stream 14 and not stream 16, and it says less.
-
-A job with no pause event reads as a **zero-length** `PRPAUSEEVENTID`, not as event zero, which is
-a `CEID` somebody could have defined.
+An action works, and says less than S16F5 does. Create and delete are refused: stream 16 does both.
 
 ## With E87, E90 and E94
 
@@ -279,72 +254,48 @@ services.AddSecsGem(builder.Configuration)
 ```
 
 Carriers, load ports, substrates, substrate locations, control jobs and process jobs - four
-providers, one stream, one connection. `ProcessJob.Material` is a list of plain strings rather than
-E90 substrates, deliberately: correlating the two is the application's business.
+providers, one stream, one connection. `ProcessJob.Material` names carriers, slots, substrates or
+whatever else `MF` counts, and holds no E87 or E90 object: correlating the two is the application's
+business.
 
 Where that correlation is the usual one, it is written down in
 [`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md), which turns a
-verified slot map into substrates whose identifiers are exactly what a process job's material list
-wants - and carries this package's endings back the other way, so a stopped job stops the work in
-progress and skips the wafers nobody got to rather than leaving a lot half tracked. Nothing here
-depends on it.
+verified slot map into substrates, finds the ones a job's carriers and slots mean - and carries this
+package's endings back the other way, so a stopped job stops the work in progress and skips the
+wafers nobody got to rather than leaving a lot half tracked. Nothing here depends on it.
 
 ## Telling a host what happened
 
 ```csharp
-manager.JobStateChanged += (_, args) =>
+var changes = Channel.CreateUnbounded<ProcessJobStateChangedEventArgs>();
+
+manager.JobStateChanged += (_, change) => changes.Writer.TryWrite(change);
+
+// Somewhere that outlives the event, and one at a time.
+await foreach (var change in changes.Reader.ReadAllAsync(stopping))
 {
-    // Copied inside the handler, because the arguments are only valid here - and sent off the
-    // manager's lock, because the event is raised inside it.
-    var (job, state) = (args.Job.ProcessJobId, args.Current);
-
-    _ = Task.Run(() => equipment.ReportStateAsync(job, state).AsTask());
-};
+    await equipment.AlertAsync(change, stopping);
+}
 ```
 
-Three lines, and they are the application's rather than the package's: the manager raises its event
-inside its own lock, so starting a transaction from there would hold that lock across the first
-stretch of it. `ReportStateAsync` takes the identifier and the state rather than the job, because a
-report is what was true at a moment and the job keeps moving.
+These lines are the application's and not the package's. The manager raises its event inside its own
+lock, so a send started there would hold the lock across the start of a transaction; and one task
+per change would let `Processing` overtake `Setup` on its way to the host.
 
-S16F11 carries a `TIME`, which makes this the only one of these four standards with a timestamp on
-the wire. It comes from a `TimeProvider`, so a test can assert the sixteen characters without
-waiting for midnight.
+`AlertAsync(change)` sends an S16F7 for a change that is one of the five milestones - setup, waiting
+for start, processing, processing complete, job complete - and nothing for one that is not. A job
+that was stopped, aborted or cancelled is complete with `ACKA` false and the error that says which.
+*Processing complete* is not a state here, so a machine that wants to say it calls `AlertAsync(id,
+milestone)`.
 
-## On provenance
-
-The states, their numbers, and most of a job's attributes are in the catalogue's data item
-dictionary - `PRSTATE`, `PRJOBID`, `PRRECIPEMETHOD`, `PRPROCESSSTART`, `PRMTRLORDER`,
-`PRPAUSEEVENTID`, `PRJOBSPACE`, and `PPID`, `RCMD`, `CMDA`, `CPNAME`, `CPVAL`, `CPACK`, `HCACK`,
-`TIME` besides. That is far more than E87, E90 or E94 had.
-
-The message bodies are another matter. **Not one of stream 16's twenty-eight rows is a definition**
-rather than part of a representative subset - the same as stream 3, and against stream 12's
-seventeen of nineteen - and five of the thirteen item names those rows use have no dictionary entry
-at all. Each of those five was inferred from a defined item doing the same job:
-
-```
-PJID      written A, as PRJOBID is - the dictionary's own name for a process job identifier
-MTRLID    written A, as MID is - the dictionary's own name for a material identifier
-PJACK     written B[1] with PREACK's two values: 0 accepted, 1 rejected
-JOBSTATE  written U1 with PRSTATE's ten code values, which are E40's state model outright
-QPOSN     written U2, as PRJOBSPACE is - the one item E40 defines for counting process jobs
-```
-
-Everything is read far more loosely than it is written: a state or a code in any numeric format, a
-state as its name in text, a repeating body as a list of entries or a flat run of fields, a reply
-carrying only its acknowledgement code, a timestamp in any of three lengths. It is only what this
-library *writes* that the inferences decide, and
-[`Internal/ProcessJobCodec.cs`](Internal/ProcessJobCodec.cs) is the only file to change when a
-machine disagrees. The *order* of the transitions is held by tests alone, and
-[`ProcessJobManager.cs`](ProcessJobManager.cs) is the one file to change when a fab disagrees about
-that.
+`NotifyAsync` sends S16F9, that a job waits for material or has changed state, with whatever
+variables the application puts beside it. Nothing sends one by itself.
 
 ## Outliving the process
 
 The same rule E94's queue follows, because it is the same question. A job's definition comes back
-whole - recipe, method, material, parameters, order, the event it pauses on - and so does the queue
-order, which E40 lets a host set with S16F21.
+whole - recipe, method, variables, material, start method, the events it pauses on - and so do the
+queue's order and the order material is worked through.
 
 | It was | It comes back | Because |
 | --- | --- | --- |
@@ -366,14 +317,16 @@ machine's limit back to whatever it was two upgrades ago.
 
 ### Nothing is raised while restoring
 
-Which matters more here than anywhere else in this stack: this package's own sample wires
-`JobStateChanged` to an **S16F11**, so a raised transition would put a report on the wire telling a
-host the machine had just aborted a job it never started.
+An application sends an **S16F7** for `JobStateChanged`, so a raised transition would tell a host
+the machine had just aborted a job it never started.
 
 ## What is not here yet
 
-- **S16F13 and S16F14**, which are absent from the catalogue's table altogether, so there is
-  nothing to implement them from.
+- **S16F13 and S16F14**, which duplicate a job. No public source says what their bodies are.
+- **S16F27 and S16F28**, which command a *control* job, are in
+  [`Barbatos.SecsGem.ControlJobs`](../Barbatos.SecsGem.ControlJobs/README.md).
+- **A pause event.** The events a job pauses on are carried and reported, and not watched for:
+  handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`
   and `STOP` over S2F41; mapping those onto this manager is a few lines in an application that has
   both.

@@ -4,33 +4,24 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Barbatos.SecsGem.ProcessJobs;
 
 /// <summary>
-/// The host side of E40: twelve questions and commands out, two reports in.
+/// The host side of stream 16: what it asks and commands, and the two reports it confirms.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A host has no process jobs of its own, so this class holds no state - it is the twelve primaries
-/// a host sends, each returning the acknowledgement code its reply actually carries rather than a
-/// boolean, and the two the equipment sends as events with a settable code. A host that subscribes
-/// to neither still answers correctly.
-/// </para>
-/// <para>
-/// Why the returns differ: a create answers with <c>PJACK</c>, which can only accept or reject; a
-/// command answers with <c>CMDA</c>, which can also say the command does not exist; a parameter
-/// change answers with one <c>CPACK</c> per parameter; a reorder answers with <c>HCACK</c>, which
-/// says which part was wrong. Collapsing all four into one type would throw away the only thing
-/// E40 has that E94 does not.
-/// </para>
+/// A host has no process jobs of its own, so this class holds no state. A refusal is a result with errors
+/// in it and not an exception; a reply this end cannot read is one.
 /// </remarks>
 public sealed class ProcessJobHost
 {
     private readonly HsmsConnection _connection;
     private readonly ILogger _logger;
+    private uint _dataId;
 
     /// <summary>Initialises the host side over a connection.</summary>
     /// <param name="connection">The link. This object does not run it; it only uses it.</param>
@@ -42,23 +33,23 @@ public sealed class ProcessJobHost
         _logger = logger ?? NullLogger<ProcessJobHost>.Instance;
     }
 
-    /// <summary>Every primary this end answers: the two the equipment sends unprompted.</summary>
+    /// <summary>Gets every primary this end answers.</summary>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
     [
-        (16, 11),   // Process Job Event Report Send
-        (16, 29),   // Process Job Queue Status Report Send
+        (16, 7),    // Process Job Alert Notify
+        (16, 9),    // Process Job Event Notify
     ];
 
-    /// <summary>Raised when a job changes state - S16F11.</summary>
+    /// <summary>Raised when a job reaches a milestone - S16F7.</summary>
     /// <remarks>
-    /// E40's own state-change report, which is the one thing it has that E90 and E94 do not: no
-    /// collection event, no <c>CEID</c>, and nothing for an application to define. The report is
-    /// valid for the life of the handler.
+    /// Raised only for a report this end could read. S16F8 is a header and nothing else, so a handler
+    /// cannot refuse one: it is told, and that is all.
     /// </remarks>
-    public event EventHandler<ProcessJobStateReportEventArgs>? JobStateReported;
+    public event EventHandler<ProcessJobAlertEventArgs>? Alerted;
 
-    /// <summary>Raised when the equipment reports its whole queue - S16F29.</summary>
-    public event EventHandler<ProcessJobQueueReportEventArgs>? QueueReported;
+    /// <summary>Raised when something else happens to a job - S16F9.</summary>
+    /// <remarks>Raised only for a report this end could read. The confirmation cannot refuse it either.</remarks>
+    public event EventHandler<ProcessJobEventEventArgs>? EventNotified;
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
     /// <param name="transaction">The transaction.</param>
@@ -69,235 +60,213 @@ public sealed class ProcessJobHost
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        var reply = transaction.S == 16 ? Build(transaction) : null;
-
-        if (reply is null)
+        switch (transaction.S, transaction.F)
         {
-            _logger.LogWarning(
-                "S{Stream}F{Function} reached the process job host, which does not answer it.",
-                transaction.S,
-                transaction.F);
+            case (16, 7) when ProcessJobCodec.TryReadAlert(transaction.Message.Item) is { } alert:
+                Alerted?.Invoke(this, alert);
+                break;
 
-            return;
+            case (16, 9) when ProcessJobCodec.TryReadEvent(transaction.Message.Item) is { } happened:
+                EventNotified?.Invoke(this, happened);
+                break;
+
+            case (16, 7 or 9):
+                _logger.LogWarning(
+                    "S16F{Function} arrived with a body this end could not read; confirming it and raising nothing.",
+                    transaction.F);
+                break;
+
+            default:
+                _logger.LogWarning(
+                    "S{Stream}F{Function} reached the process job host, which does not answer it.",
+                    transaction.S,
+                    transaction.F);
+                return;
         }
 
-        using (reply)
+        if (transaction.ReplyExpected)
         {
-            if (transaction.ReplyExpected)
+            using var reply = new SecsMessage(16, (byte)(transaction.F + 1), replyExpected: false)
             {
-                await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
-            }
+                Name = transaction.F == 7 ? "ProcessJobAlertConfirm" : "ProcessJobEventConfirm",
+            };
+
+            await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    /// <summary>Asks for a process job - S16F1, answered by S16F2.</summary>
-    /// <param name="processJobId">What to call it.</param>
-    /// <param name="recipeId">The recipe it runs.</param>
-    /// <param name="material">The material it is for.</param>
+    /// <summary>Asks whether a long message may be sent - S16F1, answered by S16F2.</summary>
+    /// <param name="dataId">The <c>DATAID</c> the message will have.</param>
+    /// <param name="length">How long it is - <c>DATALENGTH</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether the machine took it - <c>PJACK</c>.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
+    /// <returns>The answer.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
     /// <remarks>
-    /// Three fields, because S16F1 carries three. Everything else a job has is an attribute: set
-    /// those over stream 14 - <c>PRRECIPEMETHOD</c>, <c>PRPROCESSSTART</c>, <c>PRMTRLORDER</c>,
-    /// <c>PRPAUSEEVENTID</c> - while the job is still queued, which is what
-    /// <see cref="ProcessJobObjectProvider"/> is for.
+    /// For SECS-I, where a message of more than one block needs leave. HSMS has no blocks, and nothing
+    /// here asks by itself.
     /// </remarks>
-    public async ValueTask<ProcessJobAcknowledgement> CreateAsync(
-        string processJobId,
-        string recipeId,
-        IReadOnlyList<string>? material = null,
+    public async ValueTask<ProcessJobGrant> InquireAsync(
+        uint dataId,
+        uint length,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(processJobId);
-        ArgumentNullException.ThrowIfNull(recipeId);
-
         using var reply = await RequestAsync(
-            new SecsMessage(16, 1, replyExpected: true)
-            {
-                Name = "ProcessJobCreateRequest",
-                Item = ProcessJobCodec.CreateBody(processJobId, recipeId, material ?? []),
-            },
+            1,
+            "ProcessJobDataInquire",
+            ProcessJobCodec.InquireBody(dataId, length),
             cancellationToken).ConfigureAwait(false);
 
-        return ProcessJobCodec.TryReadAcknowledge(reply.Item)
-            ?? throw new SecsException("S16F2 carried no PJACK.");
+        return reply.Item is { } item && ServiceReplyItems.TryReadUnsigned(item, byte.MaxValue, out var code)
+            ? (ProcessJobGrant)Math.Min((byte)code, (byte)ProcessJobGrant.Other)
+            : throw Unreadable(2);
     }
 
-    /// <summary>Tells a job to do something - S16F3, answered by S16F4.</summary>
+    /// <summary>Creates a process job and names it - S16F11, answered by S16F12.</summary>
+    /// <param name="definition">What it is to be.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine took it, and what was wrong when it did not.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="definition"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="definition"/> has no name. <see cref="CreateUnnamedAsync"/> is for that.
+    /// </exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ProcessJobResult> CreateAsync(
+        ProcessJobDefinition definition,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfUnnamed(definition, nameof(definition));
+
+        return JobAsync(11, "ProcessJobCreateEnh", ProcessJobCodec.CreateEnhancedBody(NextDataId(), definition), cancellationToken);
+    }
+
+    /// <summary>Creates a process job and lets the machine name it - S16F3, answered by S16F4.</summary>
+    /// <param name="definition">What it is to be.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine took it, with the name it gave the job.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="definition"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="definition"/> has something this message cannot carry: a name, slots of a carrier
+    /// or events that pause the job.
+    /// </exception>
+    /// <exception cref="SecsException">The reply could not be read, or it accepted the job and named none.</exception>
+    public async ValueTask<ProcessJobResult> CreateUnnamedAsync(
+        ProcessJobDefinition definition,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+
+        if (definition.ProcessJobId is not null
+            || definition.PauseEventIds.Count > 0
+            || definition.Material.Carriers.Any(static carrier => carrier.Slots.Count > 0))
+        {
+            throw new ArgumentException(
+                "S16F3 carries no job name, no slots and no pause events. CreateAsync sends the message that does.",
+                nameof(definition));
+        }
+
+        var result = await JobAsync(
+            3,
+            "ProcessJobCreateRequest",
+            ProcessJobCodec.CreateBody(NextDataId(), definition),
+            cancellationToken).ConfigureAwait(false);
+
+        return result is { IsAccepted: true, ProcessJobId.Length: 0 }
+            ? throw new SecsException("S16F4 accepted a process job and did not say what it is called.")
+            : result;
+    }
+
+    /// <summary>Creates several process jobs - S16F15, answered by S16F16.</summary>
+    /// <param name="definitions">What they are to be.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The jobs that were created, and what was wrong with the others.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="definitions"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">One of them has no name.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ProcessJobsResult> CreateAllAsync(
+        IReadOnlyList<ProcessJobDefinition> definitions,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+
+        foreach (var definition in definitions)
+        {
+            ThrowIfUnnamed(definition, nameof(definitions));
+        }
+
+        return JobsAsync(15, "ProcessJobMultiCreate", ProcessJobCodec.CreateAllBody(NextDataId(), definitions), cancellationToken);
+    }
+
+    /// <summary>Commands a process job - S16F5, answered by S16F6.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <param name="command">What to do. See <see cref="ProcessJobCommands"/>.</param>
+    /// <param name="parameters">What to say with it - <c>CPNAME</c> and <c>CPVAL</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>What happened - <c>CMDA</c>.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public async ValueTask<ProcessJobCommandAcknowledgement> CommandAsync(
+    /// <returns>Whether the machine did it, and what was wrong when it did not.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> or <paramref name="command"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ProcessJobResult> CommandAsync(
         string processJobId,
         string command,
+        IReadOnlyList<ProcessJobParameter>? parameters = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(processJobId);
         ArgumentNullException.ThrowIfNull(command);
 
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 3, replyExpected: true)
-            {
-                Name = "ProcessJobCommandSend",
-                Item = ProcessJobCodec.CommandBody(processJobId, command),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return ProcessJobCodec.TryReadCommandResult(reply.Item)
-            ?? throw new SecsException("S16F4 carried no CMDA.");
+        return JobAsync(
+            5,
+            "ProcessJobCommandRequest",
+            ProcessJobCodec.CommandBody(NextDataId(), processJobId, command, parameters ?? []),
+            cancellationToken);
     }
 
-    /// <summary>Tells several jobs to do the same thing - S16F23, answered by S16F24.</summary>
+    /// <summary>Takes jobs out of the queue - S16F17, answered by S16F18.</summary>
     /// <param name="processJobIds">Which jobs.</param>
-    /// <param name="command">What to do.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>One result per job, in the order the machine answered.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <returns>The jobs that were taken out, and what was wrong with the others.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="processJobIds"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">The reply could not be read.</exception>
-    /// <remarks>
-    /// Partial success is the normal outcome and not an error: stopping four jobs where one has
-    /// already finished gives three <c>Performed</c> and one <c>CannotPerformNow</c>, and nothing
-    /// is rolled back. A job the machine left out has no entry, so look each one up by its name:
-    /// that every entry says <c>Performed</c> is not that every job was.
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<ProcessJobCommandResult>> CommandAsync(
+    public ValueTask<ProcessJobsResult> DequeueAsync(
         IReadOnlyList<string> processJobIds,
-        string command,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(processJobIds);
-        ArgumentNullException.ThrowIfNull(command);
 
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 23, replyExpected: true)
-            {
-                Name = "ProcessJobMultiCommandSend",
-                Item = ProcessJobCodec.MultiCommandBody(processJobIds, command),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return ProcessJobCodec.TryReadMultiCommandResult(reply.Item, out var results)
-            ? results
-            : throw new SecsException("S16F24 could not be read.");
+        return JobsAsync(17, "ProcessJobDequeue", ProcessJobCodec.JobIds(processJobIds), cancellationToken);
     }
 
-    /// <summary>Asks after one job - S16F5, answered by S16F6.</summary>
-    /// <param name="processJobId">Which job.</param>
+    /// <summary>Lists every process job the machine has - S16F19, answered by S16F20.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Its status, or <see langword="null"/> when the machine has no such job.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was neither a job's status nor the empty list.</exception>
-    /// <remarks>
-    /// <see langword="null"/> rather than an exception for the empty list: S16F6 has no
-    /// acknowledgement code, so an empty body is how the reply says there is no such job, and that
-    /// is an answer rather than a failure. A body that is not empty and cannot be read is the
-    /// failure, and it used to come back as the same <see langword="null"/> - a job the machine was
-    /// describing, reported as one it does not have.
-    /// </remarks>
-    public async ValueTask<ProcessJobStatus?> GetStatusAsync(
-        string processJobId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(processJobId);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 5, replyExpected: true)
-            {
-                Name = "ProcessJobStatusRequest",
-                Item = ProcessJobCodec.JobIdBody(processJobId),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return IsNoSuchJob(reply)
-            ? null
-            : ProcessJobCodec.TryReadStatus(reply.Item)
-                ?? throw new SecsException("S16F6 did not carry a process job's status.");
-    }
-
-    /// <summary>Asks for every job the machine has - S16F7, answered by S16F8.</summary>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>One status per job. Empty for a machine with none.</returns>
+    /// <returns>Each job and its state.</returns>
     /// <exception cref="SecsException">The reply could not be read.</exception>
-    public async ValueTask<IReadOnlyList<ProcessJobStatus>> ListAsync(
-        CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<ProcessJobStatus>> ListAsync(CancellationToken cancellationToken = default)
     {
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 7, replyExpected: true) { Name = "ProcessJobListRequest" },
-            cancellationToken).ConfigureAwait(false);
+        using var reply = await RequestAsync(19, "ProcessJobGetAllJobs", null, cancellationToken).ConfigureAwait(false);
 
-        return ProcessJobCodec.TryReadList(reply.Item, out var jobs)
-            ? jobs
-            : throw new SecsException("S16F8 could not be read.");
+        return ProcessJobCodec.TryReadJobList(reply.Item) ?? throw Unreadable(20);
     }
 
-    /// <summary>Asks for a job to be taken off the machine - S16F9, answered by S16F10.</summary>
-    /// <param name="processJobId">Which job.</param>
+    /// <summary>Asks how many more jobs can be created - S16F21, answered by S16F22.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether it is gone - <c>PJACK</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public async ValueTask<ProcessJobAcknowledgement> DeselectAsync(
-        string processJobId,
-        CancellationToken cancellationToken = default)
+    /// <returns><c>PRJOBSPACE</c>.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ushort> GetSpaceAsync(CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(processJobId);
+        using var reply = await RequestAsync(21, "ProcessJobGetSpace", null, cancellationToken).ConfigureAwait(false);
 
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 9, replyExpected: true)
-            {
-                Name = "ProcessJobDeselectRequest",
-                Item = ProcessJobCodec.JobIdBody(processJobId),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return ProcessJobCodec.TryReadAcknowledge(reply.Item)
-            ?? throw new SecsException("S16F10 carried no PJACK.");
+        return reply.Item is { } item && ServiceReplyItems.TryReadUnsigned(item, ushort.MaxValue, out var space)
+            ? (ushort)space
+            : throw Unreadable(22);
     }
 
-    /// <summary>Adds material to a job - S16F15, answered by S16F16.</summary>
+    /// <summary>Sets recipe variables of a job - S16F23, answered by S16F24.</summary>
     /// <param name="processJobId">Which job.</param>
-    /// <param name="material">What to add.</param>
+    /// <param name="parameters">The variables.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether it was added - <c>PJACK</c>.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public ValueTask<ProcessJobAcknowledgement> AddMaterialAsync(
-        string processJobId,
-        IReadOnlyList<string> material,
-        CancellationToken cancellationToken = default)
-        => MaterialAsync(15, 16, "ProcessJobAdditionalMaterialSend", processJobId, material, cancellationToken);
-
-    /// <summary>Binds material to a job - S16F25, answered by S16F26.</summary>
-    /// <param name="processJobId">Which job.</param>
-    /// <param name="material">What it is for. Replaces whatever was there.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether it was bound - <c>PJACK</c>.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public ValueTask<ProcessJobAcknowledgement> BindMaterialAsync(
-        string processJobId,
-        IReadOnlyList<string> material,
-        CancellationToken cancellationToken = default)
-        => MaterialAsync(25, 26, "ProcessJobMaterialBindingRequest", processJobId, material, cancellationToken);
-
-    /// <summary>Changes a job's recipe parameters - S16F17, answered by S16F18.</summary>
-    /// <param name="processJobId">Which job.</param>
-    /// <param name="parameters">What to change.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>One <c>CPACK</c> per parameter.</returns>
+    /// <returns>Whether the machine took them, and what was wrong when it did not.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">The reply could not be read.</exception>
-    /// <remarks>
-    /// Partial success again, and here it is the message's own doing: S16F18 carries one code per
-    /// name, so a change naming four parameters where one is misspelt tells a host which one and
-    /// leaves the other three changed.
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<ProcessJobParameterResult>> ChangeParametersAsync(
+    public async ValueTask<ProcessJobResult> SetRecipeVariablesAsync(
         string processJobId,
         IReadOnlyList<ProcessJobParameter> parameters,
         CancellationToken cancellationToken = default)
@@ -306,192 +275,102 @@ public sealed class ProcessJobHost
         ArgumentNullException.ThrowIfNull(parameters);
 
         using var reply = await RequestAsync(
-            new SecsMessage(16, 17, replyExpected: true)
-            {
-                Name = "ProcessJobParameterChangeSend",
-                Item = ProcessJobCodec.ParameterChangeBody(processJobId, parameters),
-            },
+            23,
+            "ProcessJobSetRecipeVariable",
+            ProcessJobCodec.VariablesBody(processJobId, parameters),
             cancellationToken).ConfigureAwait(false);
 
-        return ProcessJobCodec.TryReadParameterResult(reply.Item, out var results)
-            ? results
-            : throw new SecsException("S16F18 could not be read.");
+        return ServiceReplyItems.TryReadResult(reply.Item, out var isAccepted, out var errors)
+            ? new ProcessJobResult { ProcessJobId = processJobId, IsAccepted = isAccepted, Errors = errors }
+            : throw Unreadable(24);
     }
 
-    /// <summary>Reads a job's recipe parameters - S16F27, answered by S16F28.</summary>
-    /// <param name="processJobId">Which job.</param>
-    /// <param name="names">Which parameters. Empty asks for all of them.</param>
+    /// <summary>Says who starts jobs once they are set up - S16F25, answered by S16F26.</summary>
+    /// <param name="processJobIds">Which jobs.</param>
+    /// <param name="startsAutomatically">Whether the machine does - <c>PRPROCESSSTART</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The parameters the job has. A name it does not have is absent from the answer.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply could not be read.</exception>
-    public async ValueTask<IReadOnlyList<ProcessJobParameter>> GetParametersAsync(
-        string processJobId,
-        IReadOnlyList<string>? names = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(processJobId);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 27, replyExpected: true)
-            {
-                Name = "ProcessJobParameterReportRequest",
-                Item = ProcessJobCodec.ParameterRequestBody(processJobId, names ?? []),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return ProcessJobCodec.TryReadParameterReport(reply.Item, out _, out var parameters)
-            ? parameters
-            : throw new SecsException("S16F28 could not be read.");
-    }
-
-    /// <summary>Asks where a job is in the queue - S16F19, answered by S16F20.</summary>
-    /// <param name="processJobId">Which job.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Its place, or <see langword="null"/> when the machine has no such job.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was neither a queue position nor the empty list.</exception>
-    /// <remarks>
-    /// <see langword="null"/> only for the empty list, as at <see cref="GetStatusAsync"/>. A
-    /// <c>QPOSN</c> this end cannot read, or that no <c>U2</c> holds, is an exception: nought is a
-    /// job that is not waiting and 65535 is a place in a queue, and neither is what was sent.
-    /// </remarks>
-    public async ValueTask<ProcessJobQueuePosition?> GetQueuePositionAsync(
-        string processJobId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(processJobId);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(16, 19, replyExpected: true)
-            {
-                Name = "ProcessJobQueuePositionRequest",
-                Item = ProcessJobCodec.JobIdBody(processJobId),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return IsNoSuchJob(reply)
-            ? null
-            : ProcessJobCodec.TryReadQueuePosition(reply.Item)
-                ?? throw new SecsException("S16F20 did not carry a queue position.");
-    }
-
-    /// <summary>Puts the queue in a different order - S16F21, answered by S16F22.</summary>
-    /// <param name="processJobIds">The queued jobs, in the order they should be taken up.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>What the machine said - <c>HCACK</c>.</returns>
+    /// <returns>The jobs that now start that way, and what was wrong with the others.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobIds"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public async ValueTask<ProcessJobQueueAcknowledgement> ReorderAsync(
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ProcessJobsResult> SetStartMethodAsync(
         IReadOnlyList<string> processJobIds,
+        bool startsAutomatically,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(processJobIds);
 
+        return JobsAsync(
+            25,
+            "ProcessJobSetStartMethod",
+            ProcessJobCodec.StartMethodBody(processJobIds, startsAutomatically),
+            cancellationToken);
+    }
+
+    /// <summary>Says in what order material is worked through - S16F29, answered by S16F30.</summary>
+    /// <param name="order">The order.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine took it. The reply has no room to say why not.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<bool> SetMaterialOrderAsync(
+        ProcessJobMaterialOrder order,
+        CancellationToken cancellationToken = default)
+    {
         using var reply = await RequestAsync(
-            new SecsMessage(16, 21, replyExpected: true)
-            {
-                Name = "ProcessJobQueueReorderSend",
-                Item = ProcessJobCodec.ReorderBody(processJobIds),
-            },
+            29,
+            "ProcessJobSetMaterialOrder",
+            SecsItem.U1((byte)order).Named("PRMTRLORDER"),
             cancellationToken).ConfigureAwait(false);
 
-        var code = ProcessJobCodec.TryReadHostCommandAcknowledge(reply.Item)
-            ?? throw new SecsException("S16F22 carried no HCACK.");
-
-        if (code <= (byte)ProcessJobQueueAcknowledgement.NoSuchObject)
-        {
-            return (ProcessJobQueueAcknowledgement)code;
-        }
-
-        _logger.LogInformation(
-            "S16F22 answered HCACK {Code}, which E5 reserves and does not name; reading it as Other.",
-            code);
-
-        return ProcessJobQueueAcknowledgement.Other;
+        return reply.Item is { } item && ServiceReplyItems.TryReadFlag(item, out var isAccepted)
+            ? isAccepted
+            : throw Unreadable(30);
     }
 
-    // --------------------------------------------------------------- the replies
-
-    private SecsMessage? Build(SecsTransaction transaction) => transaction.F switch
+    private static void ThrowIfUnnamed(ProcessJobDefinition definition, string parameterName)
     {
-        11 => StateReported(transaction.Message.Item),
-        29 => QueueReportArrived(transaction.Message.Item),
-        _ => null,
-    };
+        ArgumentNullException.ThrowIfNull(definition, parameterName);
 
-    private SecsMessage StateReported(SecsItem? body)
-    {
-        var report = ProcessJobCodec.TryReadEventReport(body);
-
-        if (report is null)
+        if (string.IsNullOrEmpty(definition.ProcessJobId))
         {
-            _logger.LogWarning("S16F11 arrived with a body this end could not read; answering PJACK 1.");
-
-            return Reply(12, ProcessJobAcknowledgement.Rejected);
+            throw new ArgumentException("the process job has no name.", parameterName);
         }
-
-        var arguments = new ProcessJobStateReportEventArgs { Report = report };
-
-        JobStateReported?.Invoke(this, arguments);
-
-        return Reply(12, arguments.Acknowledgement);
     }
 
-    private SecsMessage QueueReportArrived(SecsItem? body)
-    {
-        if (!ProcessJobCodec.TryReadQueueReport(body, out var jobs))
-        {
-            _logger.LogWarning("S16F29 arrived with a body this end could not read; answering PJACK 1.");
+    private uint NextDataId() => Interlocked.Increment(ref _dataId);
 
-            return Reply(30, ProcessJobAcknowledgement.Rejected);
-        }
-
-        var arguments = new ProcessJobQueueReportEventArgs { Jobs = jobs };
-
-        QueueReported?.Invoke(this, arguments);
-
-        return Reply(30, arguments.Acknowledgement);
-    }
-
-    private async ValueTask<ProcessJobAcknowledgement> MaterialAsync(
+    private async ValueTask<ProcessJobResult> JobAsync(
         byte function,
-        byte replyFunction,
         string name,
-        string processJobId,
-        IReadOnlyList<string> material,
+        SecsItem body,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(processJobId);
-        ArgumentNullException.ThrowIfNull(material);
+        using var reply = await RequestAsync(function, name, body, cancellationToken).ConfigureAwait(false);
 
-        using var reply = await RequestAsync(
-            new SecsMessage(16, function, replyExpected: true)
-            {
-                Name = name,
-                Item = ProcessJobCodec.MaterialBody(processJobId, material),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return ProcessJobCodec.TryReadAcknowledge(reply.Item)
-            ?? throw new SecsException($"S16F{replyFunction} carried no PJACK.");
+        return ProcessJobCodec.TryReadJobResult(reply.Item) ?? throw Unreadable(function + 1);
     }
 
-    /// <summary>Whether a reply with no code in it is saying there is no such job.</summary>
-    private static bool IsNoSuchJob(SecsMessage reply) => reply.Item is null or { IsList: true, Count: 0 };
-
-    private async ValueTask<SecsMessage> RequestAsync(SecsMessage primary, CancellationToken cancellationToken)
+    private async ValueTask<ProcessJobsResult> JobsAsync(
+        byte function,
+        string name,
+        SecsItem body,
+        CancellationToken cancellationToken)
     {
-        using (primary)
-        {
-            return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
-        }
+        using var reply = await RequestAsync(function, name, body, cancellationToken).ConfigureAwait(false);
+
+        return ProcessJobCodec.TryReadJobsResult(reply.Item) ?? throw Unreadable(function + 1);
     }
 
-    private static SecsMessage Reply(byte function, ProcessJobAcknowledgement acknowledgement)
-        => new(16, function, replyExpected: false)
-        {
-            Name = $"ProcessJobAcknowledge{function}",
-            Item = ProcessJobCodec.AcknowledgeOnlyBody(acknowledgement),
-        };
+    private async ValueTask<SecsMessage> RequestAsync(
+        byte function,
+        string name,
+        SecsItem? body,
+        CancellationToken cancellationToken)
+    {
+        using var primary = new SecsMessage(16, function, replyExpected: true) { Name = name, Item = body };
+
+        return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static SecsException Unreadable(int function)
+        => new($"S16F{function} arrived with a body this end could not read.");
 }

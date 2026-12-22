@@ -200,7 +200,12 @@ public class MaterialFlowHostingTests
         var jobs = provider.GetRequiredService<ProcessJobManager>();
 
         Assert.True(substrates.Add("W01", "SLOT-1", slotId: 1).IsAccepted);
-        Assert.True(jobs.Create("PJ-1", "RECIPE-7", ["W01"]).IsAccepted);
+        Assert.True(jobs.Create(new ProcessJobDefinition
+        {
+            ProcessJobId = "PJ-1",
+            RecipeId = "RECIPE-7",
+            Material = ProcessJobMaterial.Substrates("W01"),
+        }).IsAccepted);
         Assert.True(jobs.BeginSetup("PJ-1").IsAccepted);
         Assert.True(jobs.SetupComplete("PJ-1").IsAccepted);
         Assert.True(substrates.MoveTo("W01", "CHUCK").IsAccepted);

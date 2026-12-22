@@ -9,8 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- S16F11 carries a TIME, so this package has a clock in it - and a test that asserted
-         sixteen characters against a wall clock would be a test that fails at midnight. -->
+    <!-- Both reports carry a TIMESTAMP, so this package has a clock in it. -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <!-- The hosting test resolves the whole graph, which is the only way to prove that a router
          whose handlers depend on the connection it belongs to actually resolves. -->
@@ -26,9 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ProcessJobs\Barbatos.SecsGem.ProcessJobs.csproj" />
-    <!-- The catalogue, for the one test that checks this package's vocabulary against the
-         reference's own table. The fourth provenance measure found that the reference defines
-         that table and names it from no message, so nothing but a test can make the two agree. -->
+    <!-- The catalogue, which everything both ends send is held against. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Catalog\Barbatos.SecsGem.Catalog.csproj" />
     <!-- E40, E94, E90 and E87 are four standards in four packages, and a 300 mm tool implements
          all four. One test here registers every one of them and asserts that stream 14 answers
@@ -37,6 +34,10 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Carriers\Barbatos.SecsGem.Carriers.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Substrates\Barbatos.SecsGem.Substrates.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ControlJobs\Barbatos.SecsGem.ControlJobs.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
   </ItemGroup>
 
 </Project>

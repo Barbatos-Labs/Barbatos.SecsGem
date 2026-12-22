@@ -13,14 +13,14 @@ namespace Barbatos.SecsGem.Subsystems.UnitTests;
 /// <remarks>
 /// <para>
 /// Stream 18 borrows most of its vocabulary, so three of its tables are items other packages here
-/// also serve: <c>HCACK</c> with <c>Barbatos.SecsGem.Gem</c> and
-/// <c>Barbatos.SecsGem.ProcessJobs</c>, <c>CPACK</c> with both of those, and <c>ALCD</c> with GEM.
+/// also serve: <c>HCACK</c>, <c>CPACK</c> and <c>ALCD</c>, all three with
+/// <c>Barbatos.SecsGem.Gem</c>.
 /// The working agreement is that one item cannot mean two things in one repository - and until this
 /// file the rule was asserted for <c>GRANT</c> and nothing else.
 /// </para>
 /// <para>
 /// Each package asserting against the <em>reference's</em> table rather than against the others'
-/// enums is what makes the agreement transitive: three packages that each match one table match
+/// enums is what makes the agreement transitive: packages that each match one table match
 /// each other, and no pairwise list has to be kept in step.
 /// </para>
 /// </remarks>
@@ -86,31 +86,6 @@ public class SubsystemCodesAgreeWithTheReferenceTests
         Assert.DoesNotContain(
             (byte)0,
             Enum.GetValues<SubsystemParameterAcknowledgement>().Select(value => (byte)value));
-    }
-
-    [Fact]
-    public void Barbatos_SecsGem_ProcessJobs_reads_the_same_item_with_a_zero_and_that_is_deliberate()
-    {
-        // The one place in this repository where two packages read one item differently, and it is
-        // a decision rather than a contradiction - so it is asserted here, where somebody noticing
-        // the difference will look. Barbatos.SecsGem.Gem reads it as this package does, for S2F42,
-        // with an enum of the same four names.
-        //
-        // S18F2 and S2F42 carry the parameters that were WRONG: a list of failures needs no code
-        // for success, which is why CPACK has no zero and why this enum has no member at zero.
-        // S16F18, the process job parameter change, is read by that package as one code per
-        // parameter NAMED - successes included - so it needs one, and it says so on the member.
-        //
-        // Both readings are of one item and neither can be had from the reference alone, because
-        // the catalogue records which items a row carries and not how the row is shaped. What
-        // would be wrong is either package reading it both ways, or neither saying the other
-        // exists.
-        var cpack = Item("CPACK");
-
-        Assert.Equal(4, cpack.Codes.Count);
-        Assert.Equal<byte[]>(
-            [1, 2, 3, 4],
-            [.. Enum.GetValues<SubsystemParameterAcknowledgement>().Select(value => (byte)value)]);
     }
 
     [Fact]

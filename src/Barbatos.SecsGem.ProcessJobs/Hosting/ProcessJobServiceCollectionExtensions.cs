@@ -12,13 +12,12 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Adds process jobs - SEMI E40 - to a connection built by <c>AddSecsGem</c>.</summary>
 /// <remarks>
-/// Two methods, because E40 has two sides: twelve of its fourteen transactions start at the host,
-/// and two start at the equipment. That makes it the second standard in this stack where both ends
-/// send primaries, after stream 3's material status.
+/// Two methods, because both ends send primaries: the host creates and commands, and the equipment
+/// reports.
 /// </remarks>
 public static class ProcessJobServiceCollectionExtensions
 {
-    /// <summary>Adds the equipment side: the manager, the twelve primaries, and the job as an object.</summary>
+    /// <summary>Adds the equipment side: the manager, the primaries it answers, and the job as an object.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <param name="configure">Sets the machine up first - <see cref="ProcessJobManager.JobSpace"/>, and any job it starts life with.</param>
     /// <returns>The builder, for chaining.</returns>
@@ -26,14 +25,12 @@ public static class ProcessJobServiceCollectionExtensions
     /// <para>
     /// Registers <see cref="ProcessJobManager"/>, <see cref="ProcessJobEquipment"/>,
     /// <see cref="ProcessJobObjectProvider"/> as an
-    /// <see cref="Barbatos.SecsGem.Objects.IObjectProvider"/>, and handlers for stream 16's twelve
-    /// host primaries <strong>and</strong> the eleven of object services - because E40 needs both:
-    /// stream 16 drives a job and stream 14 describes it.
+    /// <see cref="Barbatos.SecsGem.Objects.IObjectProvider"/>, handlers for
+    /// <see cref="ProcessJobEquipment.HandledMessages"/> and those of object services.
     /// </para>
     /// <para>
-    /// <paramref name="configure"/> usually only sets <c>PRJOBSPACE</c>. A process job is a host's
-    /// instruction and arrives as an S16F1; pre-creating one is for a machine that keeps its queue
-    /// across a restart.
+    /// <paramref name="configure"/> is where <see cref="ProcessJobManager.CheckDefinition"/> goes. Without
+    /// one the machine accepts a job for any recipe a host can spell.
     /// </para>
     /// <para>
     /// This composes with <c>AddCarrierEquipment</c>, <c>AddSubstrateTracking</c> and
@@ -72,11 +69,11 @@ public static class ProcessJobServiceCollectionExtensions
         return builder.AddObjectProvider<ProcessJobObjectProvider>();
     }
 
-    /// <summary>Adds the host side: the twelve primaries it sends, and the two it answers.</summary>
+    /// <summary>Adds the host side: what it asks, and the two reports it confirms.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// Registers <see cref="ProcessJobHost"/> and handlers for S16F11 and S16F29, the two the
+    /// Registers <see cref="ProcessJobHost"/> and handlers for S16F7 and S16F9, the two the
     /// equipment sends unprompted, plus <c>AddObjectServices</c> so a host can read a job's
     /// attributes over stream 14. No provider: a host has no process jobs of its own, and an end
     /// with no objects should answer S9F5 rather than answer every <c>GetAttr</c> with an empty

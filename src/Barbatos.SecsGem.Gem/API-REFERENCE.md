@@ -1601,12 +1601,11 @@ the rest were found at once by the catalogue's fourth provenance measure and are
 
 **The fourteenth was missed anyway**, which is the part worth recording. `CMDA` arrived with S2F21
 in the coverage sweep, written with the item's three named codes and no member at 3 - the same hole,
-in the chapter after the one that closed the twelve. Comparing the enum with the table did not
-catch it, because the table was never consulted for a brand-new enum; what caught it was the
-repository's rule that an item served from two packages must mean one thing, since
-`Barbatos.SecsGem.ProcessJobs` reads `CMDA` too. That package had the hole as well, and both are
-closed. The lesson is that an enum and its reader written in the same sitting get no second pair of
-eyes, and the item's table is the only second pair there is.
+in the chapter after the one that closed the twelve. Comparing the enum with the table did not catch
+it, because the table was never consulted for a brand-new enum; what caught it was the repository's
+rule that an item served from two packages must mean one thing. The lesson is that an enum and its
+reader written in the same sitting get no second pair of eyes, and the item's table is the only
+second pair there is.
 
 `GRANT6` is the other shared one - `Barbatos.SecsGem.DataSets` reads it for S13F2 - and it is not
 `GRANT`, which names four codes and reserves from 4. One code's difference, so a catch-all copied
@@ -1879,8 +1878,8 @@ truthiness rather than for zero has it exactly backwards.
 | `GemLinkReportAcknowledgement` | S2F36 LRACK | `Accepted` 0, `InsufficientSpace` 1, `InvalidFormat` 2, `LinkAlreadyDefined` 3, `UnknownEvent` 4, `UnknownReport` 5 |
 | `GemEnableEventAcknowledgement` | S2F38 ERACK | `Accepted` 0, `UnknownEvent` 1 |
 | `GemHostCommandAcknowledgement` | S2F42 HCACK | `Accepted` 0, `InvalidCommand` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `AlreadyInDesiredCondition` 5, `NoSuchObject` 6, `Other` 7 - E5's reserved range 7 to 63, added once `Barbatos.SecsGem.Subsystems` served the same item for S18F2 |
-| `GemCommandParameterAcknowledgement` | S2F42 CPACK | `UnknownName` 1, `IllegalValue` 2, `IllegalFormat` 3, `Other` 4 - **no member at zero**, because the table has none: the list carries the parameters that were wrong. `Barbatos.SecsGem.Subsystems`' S18F2 enum, name for name; `Barbatos.SecsGem.ProcessJobs` reads the same item with a zero for S16F18, on purpose. The equipment writes 1 for a name that is not text, 2 for a name given twice, 3 for a pair with no value or more than one |
-| `GemRemoteCommandAcknowledgement` | S2F22 and S2F28 CMDA | `Performed` 0, `DoesNotExist` 1, `CannotPerformNow` 2, `Other` 3 - and the three are what a handler's seven `HCACK` codes narrow onto. Also `Barbatos.SecsGem.ProcessJobs`' item for S16F4 and S16F24, member for member |
+| `GemCommandParameterAcknowledgement` | S2F42 CPACK | `UnknownName` 1, `IllegalValue` 2, `IllegalFormat` 3, `Other` 4 - **no member at zero**, because the table has none: the list carries the parameters that were wrong. `Barbatos.SecsGem.Subsystems`' S18F2 enum, name for name. The equipment writes 1 for a name that is not text, 2 for a name given twice, 3 for a pair with no value or more than one |
+| `GemRemoteCommandAcknowledgement` | S2F22 and S2F28 CMDA | `Performed` 0, `DoesNotExist` 1, `CannotPerformNow` 2, `Other` 3 - and the three are what a handler's seven `HCACK` codes narrow onto |
 | `GemMultiBlockGrant` | S6F6 GRANT6 | `Ok` 0, `Busy` 1, `NoSpace` 2, `Other` 3 - the same four names `Barbatos.SecsGem.DataSets` gives the same item. Not `GRANT`, which has five |
 | `GemAlarmAcknowledgement` | ACKC5 | `Accepted` 0, `Error` 1 |
 | `GemReportAcknowledgement` | ACKC6 | `Accepted` 0, `Error` 1 |

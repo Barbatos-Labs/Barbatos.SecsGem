@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 125. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 126. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -33,9 +33,13 @@ public API included. In order:
 2. **`WaferMap`** is done, in chapter 125, and `WaferMapAgainstTheCatalogueTests` holds it there.
    Its nesting was right all along, so the witness alone would have passed it: the wrong part was
    what the fields and codes mean. Read each item's text and code table as well as the body.
-3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and `Material`** (stream 3
-   from F9), then **`Objects`** (stream 14).
-4. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.
+3. **`ProcessJobs` and `ControlJobs`** (stream 16) are done, in chapter 126. S16F13 and F14 are not
+   served: no source prints their bodies. `ServiceError` in `Objects` and
+   `src/Shared/ServiceReplyItems.cs` are the `ACKA`, `ERRCODE` and `ERRTEXT` that streams 3, 14, 15
+   and 17 use as well.
+4. **`Carriers` and `Material`** (stream 3 from F9, and stream 4's job items), then **`Objects`**
+   (stream 14), where `ObjectAttributeError` becomes `ServiceError`.
+5. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.
    The durable record directory and most of each store can stay. Decide then what to do about
    streams 17, 19 and 20, which nothing serves properly.
 

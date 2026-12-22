@@ -89,8 +89,7 @@ public class ProcessJobHostingTests
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // Twelve of stream 16 and eleven of object services. A machine that declared only the
-        // twelve would drive a job it could never be asked to describe.
+        // Stream 16 and object services: without the second a job could never be asked to describe itself.
         foreach (var (stream, function) in ProcessJobEquipment.HandledMessages)
         {
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler");
@@ -101,13 +100,16 @@ public class ProcessJobHostingTests
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler");
         }
 
-        Assert.Equal(12, ProcessJobEquipment.HandledMessages.Count);
+        Assert.Equal(11, ProcessJobEquipment.HandledMessages.Count);
         Assert.Equal(14, ObjectServices.HandledMessages.Count);
 
         // And not the two the equipment sends: an end that answered its own primaries would be
         // talking to itself.
-        Assert.False(router.TryGetHandler(16, 11, out _));
-        Assert.False(router.TryGetHandler(16, 29, out _));
+        Assert.False(router.TryGetHandler(16, 7, out _));
+        Assert.False(router.TryGetHandler(16, 9, out _));
+
+        // Nor the duplicate create, whose body nobody has published.
+        Assert.False(router.TryGetHandler(16, 13, out _));
 
         Assert.IsType<ProcessJobObjectProvider>(provider.GetRequiredService<IObjectProvider>());
     }
@@ -121,10 +123,10 @@ public class ProcessJobHostingTests
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
         Assert.NotNull(host);
-        Assert.True(router.TryGetHandler(16, 11, out _));
-        Assert.True(router.TryGetHandler(16, 29, out _));
+        Assert.True(router.TryGetHandler(16, 7, out _));
+        Assert.True(router.TryGetHandler(16, 9, out _));
 
-        // None of the twelve, because those are the equipment's.
+        // None of the others, because those are the equipment's.
         foreach (var (stream, function) in ProcessJobEquipment.HandledMessages)
         {
             Assert.False(router.TryGetHandler(stream, function, out _), $"a host should not answer S{stream}F{function}");

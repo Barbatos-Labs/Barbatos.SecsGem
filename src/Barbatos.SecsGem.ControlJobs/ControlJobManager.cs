@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Diagnostics.CodeAnalysis;
+using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.ControlJobs;
 
@@ -12,9 +13,10 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// No connection and no messages, the same shape E87's manager and E90's tracker have: E94's
-/// commands arrive as object actions on stream 14, so the state machine never sees a wire and can
-/// be tested exhaustively without one.
+/// No connection and no messages. A command arrives on <c>S16F27</c>, through
+/// <see cref="ControlJobEquipment"/>, or as an object action on stream 14, and either is translated
+/// before it gets here; so the state machine never sees a wire and can be tested exhaustively without
+/// one.
 /// </para>
 /// <para>
 /// <strong>What is enforced.</strong> A job can only be started from
@@ -109,14 +111,18 @@ public sealed class ControlJobManager
 
         if (controlJobId.Length == 0)
         {
-            return ControlJobResult.Refused("a control job needs an identifier.");
+            return ControlJobResult.Refused(
+                ServiceErrorCodes.InsufficientParameters,
+                "a control job needs an identifier.");
         }
 
         lock (_gate)
         {
             if (_jobs.ContainsKey(controlJobId))
             {
-                return ControlJobResult.Refused($"control job '{controlJobId}' already exists.");
+                return ControlJobResult.Refused(
+                    ServiceErrorCodes.ObjectIdentifierInUse,
+                    $"control job '{controlJobId}' already exists.");
             }
 
             _jobs[controlJobId] = new ControlJob(controlJobId)
@@ -156,6 +162,7 @@ public sealed class ControlJobManager
             if (!job.IsFinished)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only a finished one can be deleted.");
             }
 
@@ -198,6 +205,7 @@ public sealed class ControlJobManager
             if (controlJobIds.Count != _queue.Count)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.ParametersImproperlySpecified,
                     $"the queue holds {_queue.Count} job(s) and the new order names {controlJobIds.Count}.");
             }
 
@@ -207,12 +215,16 @@ public sealed class ControlJobManager
             {
                 if (!named.Add(controlJobId))
                 {
-                    return ControlJobResult.Refused($"control job '{controlJobId}' is named twice.");
+                    return ControlJobResult.Refused(
+                        ServiceErrorCodes.ParametersImproperlySpecified,
+                        $"control job '{controlJobId}' is named twice.");
                 }
 
                 if (!_queue.Contains(controlJobId))
                 {
-                    return ControlJobResult.Refused($"control job '{controlJobId}' is not in the queue.");
+                    return ControlJobResult.Refused(
+                        ServiceErrorCodes.UnknownObjectInstance,
+                        $"control job '{controlJobId}' is not in the queue.");
                 }
             }
 
@@ -256,6 +268,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.Queued)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be changed.");
             }
 
@@ -285,14 +298,14 @@ public sealed class ControlJobManager
 
     // ------------------------------------------------------------- the commands
 
-    /// <summary>Performs one of E94's commands.</summary>
+    /// <summary>Performs a command named in words, as an object action names it.</summary>
     /// <param name="controlJobId">Which job.</param>
     /// <param name="command">What to do. See <see cref="ControlJobCommands"/>.</param>
     /// <returns>Whether it was allowed, with the refusing state named when it was not.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// A command this method does not know is refused rather than thrown, because <c>RCMD</c> is
-    /// free text and a host is entitled to ask for something this library has never heard of.
+    /// A command this method does not know is refused rather than thrown, because it is free text and a
+    /// host is entitled to ask for something this library has never heard of.
     /// </remarks>
     public ControlJobResult Command(string controlJobId, string command)
     {
@@ -313,8 +326,67 @@ public sealed class ControlJobManager
             ControlJobCommands.Abort => Finish(controlJobId, ControlJobCompletion.Aborted),
             ControlJobCommands.Stop => Finish(controlJobId, ControlJobCompletion.Stopped),
             ControlJobCommands.Cancel => Finish(controlJobId, ControlJobCompletion.Cancelled),
-            _ => ControlJobResult.Refused($"'{command}' is not a command this equipment knows."),
+            ControlJobCommands.HeadOfQueue => MoveToHead(controlJobId),
+            _ => ControlJobResult.Refused(
+                ServiceErrorCodes.InvalidCommand,
+                $"'{command}' is not a command this equipment knows."),
         };
+    }
+
+    /// <summary>Performs one of the eight commands of <c>CTLJOBCMD</c>.</summary>
+    /// <param name="controlJobId">Which job.</param>
+    /// <param name="command">What to do.</param>
+    /// <returns>Whether it was allowed, with the refusing state named when it was not.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
+    public ControlJobResult Command(string controlJobId, ControlJobCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(controlJobId);
+
+        return command switch
+        {
+            ControlJobCommand.Start => Start(controlJobId),
+            ControlJobCommand.Pause => Pause(controlJobId),
+            ControlJobCommand.Resume => Resume(controlJobId),
+            ControlJobCommand.Cancel => Finish(controlJobId, ControlJobCompletion.Cancelled),
+            ControlJobCommand.Deselect => Deselect(controlJobId),
+            ControlJobCommand.Stop => Finish(controlJobId, ControlJobCompletion.Stopped),
+            ControlJobCommand.Abort => Finish(controlJobId, ControlJobCompletion.Aborted),
+            ControlJobCommand.HeadOfQueue => MoveToHead(controlJobId),
+            _ => ControlJobResult.Refused(
+                ServiceErrorCodes.InvalidCommand,
+                $"{(byte)command} is not a command this equipment knows."),
+        };
+    }
+
+    /// <summary>Puts a queued job at the front of the queue.</summary>
+    /// <param name="controlJobId">Which job.</param>
+    /// <returns>Whether it was allowed. It is for the job that is already there.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>Raises nothing: the job is still queued.</remarks>
+    public ControlJobResult MoveToHead(string controlJobId)
+    {
+        ArgumentNullException.ThrowIfNull(controlJobId);
+
+        lock (_gate)
+        {
+            if (!TryFind(controlJobId, out var job, out var refusal))
+            {
+                return refusal;
+            }
+
+            if (job.State is not ControlJobState.Queued)
+            {
+                return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
+                    $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be moved "
+                    + "to the head of the queue.");
+            }
+
+            _queue.Remove(controlJobId);
+            _queue.Insert(0, controlJobId);
+
+            return ControlJobResult.Ok;
+        }
     }
 
     /// <summary>Chooses a job to run next.</summary>
@@ -335,6 +407,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.Queued)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be selected.");
             }
 
@@ -343,6 +416,7 @@ public sealed class ControlJobManager
             if (FindCurrent() is { } current)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.Busy,
                     $"control job '{current.ControlJobId}' is already {current.State}.");
             }
 
@@ -377,6 +451,7 @@ public sealed class ControlJobManager
             if (job.State is not (ControlJobState.Selected or ControlJobState.WaitingForStart))
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Selected} or "
                     + $"{ControlJobState.WaitingForStart} one can be deselected.");
             }
@@ -411,6 +486,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.Selected)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; material can only become ready for a "
                     + $"{ControlJobState.Selected} one.");
             }
@@ -443,6 +519,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.WaitingForStart)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only one that is "
                     + $"{ControlJobState.WaitingForStart} can be started.");
             }
@@ -471,6 +548,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.Executing)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only an {ControlJobState.Executing} one can be paused.");
             }
 
@@ -498,6 +576,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.Paused)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Paused} one can be resumed.");
             }
 
@@ -530,6 +609,7 @@ public sealed class ControlJobManager
             if (job.State is not ControlJobState.Executing)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State}; only an {ControlJobState.Executing} one can finish.");
             }
 
@@ -695,6 +775,7 @@ public sealed class ControlJobManager
             if (job.IsFinished)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is already {job.State} ({job.Completion}).");
             }
 
@@ -705,12 +786,14 @@ public sealed class ControlJobManager
             if (completion is ControlJobCompletion.Cancelled && hasRun)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State} and has run; abort or stop it rather than cancelling it.");
             }
 
             if (completion is not ControlJobCompletion.Cancelled && !hasRun)
             {
                 return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
                     $"control job '{controlJobId}' is {job.State} and has not run; cancel it rather than "
                     + $"{(completion is ControlJobCompletion.Aborted ? "aborting" : "stopping")} it.");
             }
@@ -752,7 +835,9 @@ public sealed class ControlJobManager
     {
         if (!_jobs.TryGetValue(controlJobId, out job))
         {
-            refusal = ControlJobResult.Refused($"there is no control job '{controlJobId}'.");
+            refusal = ControlJobResult.Refused(
+                ServiceErrorCodes.UnknownObjectInstance,
+                $"there is no control job '{controlJobId}'.");
 
             return false;
         }

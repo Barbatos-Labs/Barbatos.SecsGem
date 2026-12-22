@@ -75,7 +75,7 @@ public class ProcessJobSubstrateBridgeTests
             Assert.True(substrates.Add(wafer, $"{Slot}-{index:00}", (byte)index).IsAccepted);
         }
 
-        Assert.True(jobs.Create("PJ-1", Recipe, material).IsAccepted);
+        Assert.True(Create(jobs, "PJ-1", ProcessJobMaterial.Substrates(material)).IsAccepted);
 
         return new Machine(jobs, substrates, bridge);
     }
@@ -90,6 +90,9 @@ public class ProcessJobSubstrateBridgeTests
         Assert.True(machine.Substrates.MoveTo(wafer, Chuck).IsAccepted);
         Assert.True(machine.Substrates.BeginProcessing(wafer).IsAccepted);
     }
+
+    private static ProcessJobResult Create(ProcessJobManager jobs, string processJobId, ProcessJobMaterial material)
+        => jobs.Create(new ProcessJobDefinition { ProcessJobId = processJobId, RecipeId = Recipe, Material = material });
 
     private static SubstrateProcessingState? StateOf(Machine machine, string wafer)
         => machine.Substrates.FindSubstrate(wafer)?.ProcessingState;
@@ -236,7 +239,7 @@ public class ProcessJobSubstrateBridgeTests
         // The job is Processing, so it cannot be cancelled - which is E40's own rule. Reaching
         // this state at all takes a machine that processed a wafer under a job it then cancelled
         // from the queue, and the bridge is what notices.
-        Assert.True(machine.Jobs.Create("PJ-2", Recipe, ["W01"]).IsAccepted);
+        Assert.True(Create(machine.Jobs, "PJ-2", ProcessJobMaterial.Substrates(["W01"])).IsAccepted);
         Assert.True(machine.Jobs.Command("PJ-2", ProcessJobCommands.Cancel).IsAccepted);
 
         var result = machine.Bridge.Settle("PJ-2");
@@ -310,7 +313,7 @@ public class ProcessJobSubstrateBridgeTests
     {
         var machine = Build(wafers: 2);
 
-        Assert.True(machine.Jobs.Create("PJ-2", Recipe, ["W01", "W09"]).IsAccepted);
+        Assert.True(Create(machine.Jobs, "PJ-2", ProcessJobMaterial.Substrates(["W01", "W09"])).IsAccepted);
 
         var known = machine.Bridge.Check("PJ-1");
 
@@ -325,6 +328,54 @@ public class ProcessJobSubstrateBridgeTests
         Assert.True(unknown.IsAccepted);
         Assert.Equal("W09", Assert.Single(unknown.Unexpected).Key);
     }
+
+    [Fact]
+    public void A_job_that_names_slots_or_a_whole_carrier_reaches_the_same_wafers()
+    {
+        var machine = Build();
+
+        foreach (var name in new[] { "CAR-1-01", "CAR-1-03", "CAR-2-02", "CAR-2-25" })
+        {
+            machine.Substrates.AddLocation(name);
+            Assert.True(machine.Substrates.Add(name, name).IsAccepted);
+        }
+
+        Assert.True(Create(machine.Jobs, "PJ-2", ProcessJobMaterial.InCarriers(
+            new ProcessJobCarrier("CAR-1", [1, 2, 1]),
+            new ProcessJobCarrier("CAR-2"),
+            new ProcessJobCarrier("CAR-9"))).IsAccepted);
+
+        // Slot 2 of the first carrier has nothing in it that anybody is tracking. A whole carrier is what
+        // is tracked in it, and one with nothing tracked in it is reported by its own name.
+        Assert.Equal(["CAR-1-02", "CAR-9"], machine.Bridge.Check("PJ-2").Unexpected.Keys);
+
+        Assert.True(machine.Jobs.Command("PJ-2", ProcessJobCommands.Cancel).IsAccepted);
+
+        var result = machine.Bridge.Settle("PJ-2");
+
+        Assert.Equal(["CAR-1-01", "CAR-2-02", "CAR-2-25"], result.Skipped);
+        Assert.Equal(["CAR-1-02", "CAR-9"], result.Unexpected.Keys);
+        Assert.Equal(SubstrateProcessingState.NeedsProcessing, StateOf(machine, "CAR-1-03"));
+    }
+
+    [Fact]
+    public void What_a_slot_is_called_is_the_fabs_to_say()
+    {
+        var machine = Build(options => options.SubstrateName = (carrier, slot) => $"W{slot:00}");
+
+        Assert.True(Create(machine.Jobs, "PJ-2", ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-1", [2]))).IsAccepted);
+        Assert.True(Create(machine.Jobs, "PJ-3", ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-1"))).IsAccepted);
+        Assert.True(machine.Jobs.Command("PJ-2", ProcessJobCommands.Cancel).IsAccepted);
+        Assert.True(machine.Jobs.Command("PJ-3", ProcessJobCommands.Cancel).IsAccepted);
+        Assert.Equal(["W02"], machine.Bridge.Settle("PJ-2").Skipped);
+        Assert.Equal(["W01", "W03"], machine.Bridge.Settle("PJ-3").Skipped);
+    }
+
+    [Fact]
+    public void A_slot_is_called_what_the_carrier_bridge_calls_it()
+        => Assert.Equal(
+            new CarrierSubstrateOptions().SubstrateName("CAR-001", 3),
+            new ProcessJobSubstrateOptions().SubstrateName("CAR-001", 3));
 
     [Fact]
     public void A_check_changes_nothing()

@@ -8,12 +8,11 @@ using Barbatos.SecsGem.Objects;
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 
 /// <summary>
-/// A host running a control job over a link, with nothing but stream 14 between the two ends.
+/// A host running a control job over a link, as an object on stream 14.
 /// </summary>
 /// <remarks>
-/// The claim this package is built on, tested rather than asserted: E94 needs no message set of
-/// its own, because S14F5, S14F9, S14F1 and S14F7 are enough to queue a job, drive it, watch it
-/// and forget it. These tests go through a real connection, a real codec and a real router.
+/// S14F5, S14F9, S14F1 and S14F7 are enough to queue a job, drive it, watch it and forget it. The
+/// message made for driving one is in <c>ControlJobCommandTests</c>.
 /// </remarks>
 public class ControlJobWireTests
 {

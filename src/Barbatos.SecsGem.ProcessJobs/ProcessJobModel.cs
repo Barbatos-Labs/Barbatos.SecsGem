@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Objects;
+
 namespace Barbatos.SecsGem.ProcessJobs;
 
 /// <summary>
@@ -16,12 +18,8 @@ namespace Barbatos.SecsGem.ProcessJobs;
 /// the reason it was asked for.
 /// </para>
 /// <para>
-/// <strong>These names and numbers are the standard's own.</strong> E87, E90 and E94 left this
-/// library inferring a state model from the shape of the problem; E40 does not. The catalogue
-/// defines <c>PRSTATE</c> as <c>U1</c> with ten code values, and the nine below are nine of them -
-/// spelled as it spells them, numbered as it numbers them. Code 5 is reserved there, so it is
-/// missing here: a gap in an enum is worth more than a renumbering that would put this library's
-/// <c>Pausing</c> on the wire as somebody else's state.
+/// The names and numbers are <c>PRSTATE</c>'s, whose table two public sources print. Code 5 is reserved
+/// there, so it is missing here.
 /// </para>
 /// <code>
 /// Queued ---------- the machine takes it up ------------&gt; SettingUp
@@ -51,16 +49,12 @@ namespace Barbatos.SecsGem.ProcessJobs;
 /// <see cref="ProcessComplete"/> is the only ending, with how it ended in
 /// <see cref="ProcessJob.Completion"/> - the same arrangement E94's package uses, and for the same
 /// reason: a host acts on the difference between a job that finished its material and one that
-/// somebody aborted. Nothing is reachable from it, and the job leaves the machine when a host
-/// deselects it.
+/// somebody aborted. Nothing is reachable from it, and the job stays readable until the machine
+/// forgets it with <see cref="ProcessJobManager.Remove"/>.
 /// </para>
 /// <para>
-/// <strong>On provenance.</strong> The states, their numbers and most of a job's attributes are in
-/// the catalogue. The <em>order</em> of the transitions is not, nor is the shape of any stream 16
-/// body: not one of that stream's twenty-eight rows is a definition rather than part of a
-/// representative subset. So what is checked here is the vocabulary, and what is checked by tests
-/// alone is the sequence - <see cref="ProcessJobManager"/> is the one file to change when a fab
-/// disagrees about that.
+/// The <em>order</em> of the transitions is in no public source, so it is this library's reading, held
+/// by its tests. <see cref="ProcessJobManager"/> is the one file to change when a fab disagrees.
 /// </para>
 /// </remarks>
 public enum ProcessJobState : byte
@@ -118,23 +112,24 @@ public enum ProcessJobCompletion
     Cancelled = 3,
 }
 
-/// <summary>Whether a recipe's variables may be tuned - <c>PRRECIPEMETHOD</c>.</summary>
+/// <summary>Whether a job runs its recipe with variable tuning - <c>PRRECIPEMETHOD</c>.</summary>
 /// <remarks>
-/// The catalogue defines this as <c>U1</c> with two code values and no zero, so this enum starts at
-/// one. It is not a label: <see cref="WithVariableTuning"/> is what decides whether a host may
-/// change a parameter on a job that is already processing.
+/// The item has two codes and no zero. It is not a label: a job that is <see cref="RecipeOnly"/> takes
+/// no recipe variables, at its creation or afterwards.
 /// </remarks>
 public enum ProcessJobRecipeMethod : byte
 {
-    /// <summary>The recipe runs as it is. Its parameters cannot be changed once processing starts.</summary>
-    WithoutVariableTuning = 1,
+    /// <summary>The recipe runs as it is.</summary>
+    RecipeOnly = 1,
 
-    /// <summary>The recipe's variables may be tuned, including while the job processes.</summary>
+    /// <summary>The recipe runs with the variables the job sets.</summary>
     WithVariableTuning = 2,
 }
 
-/// <summary>In what order a job's material is to be worked through - <c>PRMTRLORDER</c>.</summary>
-/// <remarks>The three code values the catalogue defines, and nothing else: this package carries the choice rather than acting on it, because which wafer goes next is the machine's business.</remarks>
+/// <summary>In what order the material of the process jobs is worked through - <c>PRMTRLORDER</c>.</summary>
+/// <remarks>
+/// A setting of the machine and not of a job: S16F29 carries this and nothing else.
+/// </remarks>
 public enum ProcessJobMaterialOrder : byte
 {
     /// <summary>In the order the material arrives.</summary>
@@ -147,155 +142,18 @@ public enum ProcessJobMaterialOrder : byte
     ListedSequence = 3,
 }
 
-/// <summary>The answer to a process job request - <c>PJACK</c>.</summary>
-/// <remarks>
-/// <c>PJACK</c> has no dictionary entry, so these two values are taken from <c>PREACK</c>, which
-/// does and which plays the same part: zero accepted, one rejected. Two values is thin for a
-/// create that can fail four ways, and this package does not invent codes a host has no way to
-/// read - the reason stays on the equipment side in <see cref="ProcessJobResult.Reason"/>, where a
-/// log can have it. A <em>command</em> says more, because <c>CMDA</c> is defined: see
-/// <see cref="ProcessJobCommandAcknowledgement"/>.
-/// </remarks>
-public enum ProcessJobAcknowledgement : byte
-{
-    /// <summary>It worked.</summary>
-    Accepted = 0,
-
-    /// <summary>It did not.</summary>
-    Rejected = 1,
-}
-
-/// <summary>The answer to a process job command - <c>CMDA</c>.</summary>
-/// <remarks>
-/// <para>
-/// Defined, with its three meanings, which makes E40's command path the only one in the last four
-/// standards that can tell a host <em>why</em>: a command the machine has never heard of is not a
-/// command it cannot do yet. E94's refusals all arrive as one <c>OBJACK</c> code, because stream
-/// 14 has nothing better.
-/// </para>
-/// <para>
-/// <strong>Three meanings and a reserved range</strong>, and <see cref="Other"/> is the range. It
-/// was added when <c>Barbatos.SecsGem.Gem</c> came to read the same item for S2F22 and the two
-/// readings had to be made to agree: this enum had the three named codes and folded everything
-/// above them onto <see cref="CannotPerformNow"/>, which is a refusal the machine had not made.
-/// The comparison that found it was the item's own table, not the other package's enum.
-/// </para>
-/// </remarks>
-public enum ProcessJobCommandAcknowledgement : byte
-{
-    /// <summary>Performed, or completed.</summary>
-    Performed = 0,
-
-    /// <summary>There is no such command.</summary>
-    DoesNotExist = 1,
-
-    /// <summary>A command this machine has, refused from the state the job is in.</summary>
-    CannotPerformNow = 2,
-
-    /// <summary>A code from 3 up, which E5 reserves and does not name.</summary>
-    /// <remarks>
-    /// Still not success - the rule the whole stack keeps is that a code E5 does not define never
-    /// reads as "done". What it is not is a refusal either, which is the distinction this member
-    /// exists to keep: an equipment-specific code may as easily qualify an acceptance as deny
-    /// one, and all that is known is that the machine answered in a vocabulary this library
-    /// cannot read.
-    /// </remarks>
-    Other = 3,
-}
-
-/// <summary>The answer to a queue reorder - <c>HCACK</c>.</summary>
-/// <remarks>
-/// <para>
-/// S16F22 answers with <c>HCACK</c>, which is E5's general host-command acknowledgement and is
-/// defined with seven meanings. Four of them are reachable from a reorder: it was done, at least
-/// one parameter is invalid - a count that does not match, or a job named twice - no such object
-/// exists, for a job that is not in the queue, and cannot perform now. The other three are in this
-/// enum because the item defines them, not because this package sends them.
-/// </para>
-/// <para>
-/// A queue reorder is the only message in E40 that answers this way, and it is the richest
-/// refusal in the whole standard: <c>PJACK</c> can only say no.
-/// </para>
-/// </remarks>
-public enum ProcessJobQueueAcknowledgement : byte
-{
-    /// <summary>Done.</summary>
-    Acknowledged = 0,
-
-    /// <summary>There is no such command.</summary>
-    CommandDoesNotExist = 1,
-
-    /// <summary>Not now.</summary>
-    CannotPerformNow = 2,
-
-    /// <summary>At least one parameter is invalid.</summary>
-    ParameterInvalid = 3,
-
-    /// <summary>Accepted, and it will be done later.</summary>
-    WillBePerformed = 4,
-
-    /// <summary>Rejected: it is already so.</summary>
-    AlreadyInDesiredCondition = 5,
-
-    /// <summary>No such object exists.</summary>
-    NoSuchObject = 6,
-
-    /// <summary>Something else: E5 reserves 7 to 63 and names none of them.</summary>
-    /// <remarks>
-    /// Every code from 7 upwards reads as this one, and the arriving code is logged. It used to read
-    /// as <see cref="CannotPerformNow"/>, which is an answer the machine had not given - the
-    /// argument <see cref="ProcessJobCommandAcknowledgement.Other"/> had already won for
-    /// <c>CMDA</c>, and every other package that reads <c>HCACK</c> for this one.
-    /// </remarks>
-    Other = 7,
-}
-
-/// <summary>The answer to one parameter of a change - <c>CPACK</c>.</summary>
-/// <remarks>
-/// Codes one, two and three are the catalogue's. Zero is not in its list - <c>CPACK</c> names only
-/// the ways a parameter can be wrong - but every other acknowledgement in E5 uses zero for success
-/// and so does this one. <see cref="CannotChangeNow"/> is four, the first of the range the
-/// catalogue leaves to the equipment, and it is this package's: a parameter refused because of the
-/// job's state is not a parameter with an illegal value.
-/// </remarks>
-public enum ProcessJobParameterAcknowledgement : byte
-{
-    /// <summary>Changed.</summary>
-    Accepted = 0,
-
-    /// <summary>No parameter of that name.</summary>
-    NameDoesNotExist = 1,
-
-    /// <summary>That value is not allowed.</summary>
-    IllegalValue = 2,
-
-    /// <summary>That value is not in a form this parameter takes.</summary>
-    IllegalFormat = 3,
-
-    /// <summary>Equipment specific: not from the state the job is in.</summary>
-    CannotChangeNow = 4,
-
-    /// <summary>Something else: a code above 4, or an entry with no code this end could read.</summary>
-    /// <remarks>
-    /// A refusal, and one that says no more than that. It keeps the parameter's place in S16F18,
-    /// which is answered in the order the parameters were sent.
-    /// </remarks>
-    Other = 5,
-}
-
 /// <summary>
 /// A process job, as E40 models one.
 /// </summary>
 /// <remarks>
-/// Public getters and internal setters, the rule E87's carrier, E90's substrate and E94's control
-/// job all follow: the only thing that can move a process job is
+/// Public getters and internal setters: the only thing that can move a process job is
 /// <see cref="ProcessJobManager"/>, where the transitions live.
 /// </remarks>
 public sealed class ProcessJob
 {
     internal ProcessJob(string processJobId) => ProcessJobId = processJobId;
 
-    /// <summary>What the job is called - <c>PRJOBID</c>, which the catalogue defines as <c>A</c>.</summary>
+    /// <summary>What the job is called - <c>PRJOBID</c>.</summary>
     public string ProcessJobId { get; }
 
     /// <summary>Where it is in its life - <c>PRSTATE</c>.</summary>
@@ -304,163 +162,102 @@ public sealed class ProcessJob
     /// <summary>How it ended, or <see langword="null"/> while it has not.</summary>
     public ProcessJobCompletion? Completion { get; internal set; }
 
-    /// <summary>The recipe it runs - <c>PPID</c>.</summary>
+    /// <summary>The recipe it runs - <c>RCPSPEC</c>.</summary>
     public string RecipeId { get; internal set; } = string.Empty;
 
-    /// <summary>Whether that recipe's variables may be tuned - <c>PRRECIPEMETHOD</c>.</summary>
-    public ProcessJobRecipeMethod RecipeMethod { get; internal set; } = ProcessJobRecipeMethod.WithoutVariableTuning;
+    /// <summary>Whether that recipe runs with variable tuning - <c>PRRECIPEMETHOD</c>.</summary>
+    public ProcessJobRecipeMethod RecipeMethod { get; internal set; } = ProcessJobRecipeMethod.RecipeOnly;
 
     /// <summary>Whether the machine starts it once setup is done - <c>PRPROCESSSTART</c>.</summary>
     /// <remarks>
-    /// The catalogue gives this item as <c>BOOLEAN</c> and no code values, so which way round it
-    /// reads is this package's choice: true means the machine starts the job itself, false means it
-    /// waits in <see cref="ProcessJobState.WaitingForStart"/> for a host's <c>START</c>. It is the
-    /// one thing that decides which of the two states setup ends in.
+    /// <see langword="false"/> is a manual start: the job waits in
+    /// <see cref="ProcessJobState.WaitingForStart"/> for a host's <c>START</c>.
     /// </remarks>
     public bool StartsAutomatically { get; internal set; } = true;
 
-    /// <summary>In what order its material is to be worked through - <c>PRMTRLORDER</c>.</summary>
-    public ProcessJobMaterialOrder MaterialOrder { get; internal set; } = ProcessJobMaterialOrder.ArrivalSequence;
-
-    /// <summary>The collection event that pauses this job, or <see langword="null"/> - <c>PRPAUSEEVENTID</c>.</summary>
+    /// <summary>The collection events that pause this job - <c>PRPAUSEEVENT</c>. Empty for none.</summary>
     /// <remarks>
-    /// E40 lets a host nominate an event that pauses a job when it happens, and the catalogue
-    /// defines the item as <c>U4</c> - a <c>CEID</c>, in other words. This package carries the
-    /// number and does not watch for it: a <c>CEID</c> belongs to the equipment that defines it, so
-    /// an application with a GEM layer handles that event and calls
-    /// <see cref="ProcessJobManager.Command"/> with <see cref="ProcessJobCommands.Pause"/>.
+    /// This package carries the numbers and does not watch for them: a <c>CEID</c> belongs to the
+    /// equipment that defines it. An application with a GEM layer handles those events and calls
+    /// <see cref="ProcessJobManager.Pause"/>.
     /// </remarks>
-    public uint? PauseEventId { get; internal set; }
+    public IReadOnlyList<uint> PauseEventIds { get; internal set; } = [];
 
-    /// <summary>The material it is for - <c>MTRLID</c>.</summary>
-    /// <remarks>
-    /// Identifiers as strings, deliberately not E90 substrates or E87 carriers: a machine can run
-    /// process jobs over whatever material model it has, and correlating the two is the
-    /// application's business.
-    /// </remarks>
-    public IReadOnlyList<string> Material { get; internal set; } = [];
+    /// <summary>The material it is for - <c>MF</c> and what is listed under it.</summary>
+    public ProcessJobMaterial Material { get; internal set; } = ProcessJobMaterial.None;
 
-    /// <summary>Its recipe parameters - <c>CPNAME</c> and <c>CPVAL</c>.</summary>
-    /// <remarks>Both are <c>A</c> items in the catalogue, so a parameter is a pair of strings.</remarks>
-    public IReadOnlyDictionary<string, string> Parameters { get; internal set; }
-        = new Dictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>The recipe variables it sets - <c>RCPPARNM</c> and <c>RCPPARVAL</c>.</summary>
+    public IReadOnlyList<ProcessJobParameter> Parameters { get; internal set; } = [];
 
     /// <summary>Gets a value indicating whether the job is over.</summary>
     public bool IsFinished => State is ProcessJobState.ProcessComplete;
 
     /// <summary>Gets a value indicating whether the job holds material it has not let go of.</summary>
     /// <remarks>
-    /// Everything from the moment the machine takes the job up to the moment it is over. The
-    /// condition an application reaches for when deciding whether that material may be touched by
-    /// anything else, and one worth having in one place: a paused job and a job being aborted both
-    /// still own their wafers.
+    /// Everything from the moment the machine takes the job up to the moment it is over: a paused job
+    /// and a job being aborted both still own their wafers.
     /// </remarks>
     public bool IsActive => State is not (ProcessJobState.Queued or ProcessJobState.ProcessComplete);
 }
 
-/// <summary>The answer to anything that would move a process job.</summary>
+/// <summary>What a request about one process job came to.</summary>
 /// <remarks>
-/// Carries the acknowledgement code the message in question actually has, which is why there are
-/// three of them rather than one: a create answers with <c>PJACK</c>, a command with <c>CMDA</c>,
-/// a parameter change with <c>CPACK</c>. The reason is always here, whatever the wire can carry.
+/// A yes or no and the errors beside it, which is what stream 16 answers with. The manager returns one
+/// and so does the host, so what a host reads is what the machine said.
 /// </remarks>
 public sealed class ProcessJobResult
 {
-    /// <summary>Whether it was allowed.</summary>
+    /// <summary>Which job - <c>PRJOBID</c>. Empty where the machine named none.</summary>
+    public string ProcessJobId { get; init; } = string.Empty;
+
+    /// <summary>Whether it was accepted - <c>ACKA</c>.</summary>
     public required bool IsAccepted { get; init; }
 
-    /// <summary>Why not.</summary>
-    /// <remarks>Every refusal names the state that refused it. Empty when accepted.</remarks>
-    public string Reason { get; init; } = string.Empty;
+    /// <summary>What was wrong - <c>ERRCODE</c> and <c>ERRTEXT</c>.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
 
-    /// <summary>What a <c>CMDA</c> should say about it.</summary>
-    /// <remarks>
-    /// <see cref="ProcessJobCommandAcknowledgement.DoesNotExist"/> only for a command this
-    /// equipment has no such thing as; a command refused from a state is
-    /// <see cref="ProcessJobCommandAcknowledgement.CannotPerformNow"/>, which is the distinction
-    /// E40 can make and E94 cannot.
-    /// </remarks>
-    public ProcessJobCommandAcknowledgement CommandAcknowledgement { get; init; }
+    /// <summary>Gets the texts of the errors, joined. Empty when there are none.</summary>
+    /// <remarks>A refusal from a state names the state that refused it.</remarks>
+    public string Reason => string.Join(' ', Errors.Select(static error => error.Text));
 
-    /// <summary>What a <c>CPACK</c> should say about it.</summary>
-    /// <remarks>Only a parameter change reads this; everything else leaves it <see cref="ProcessJobParameterAcknowledgement.Accepted"/>.</remarks>
-    public ProcessJobParameterAcknowledgement ParameterAcknowledgement { get; init; }
+    internal static ProcessJobResult Accepted(string processJobId)
+        => new() { ProcessJobId = processJobId, IsAccepted = true };
 
-    /// <summary>What an <c>HCACK</c> should say about it.</summary>
-    /// <remarks>
-    /// Only a queue reorder reads this, and it is here rather than worked out from
-    /// <see cref="Reason"/> by whoever sends the reply: a code picked by looking for words in a
-    /// sentence is a code that changes when somebody rewords the sentence.
-    /// </remarks>
-    public ProcessJobQueueAcknowledgement QueueAcknowledgement { get; init; }
+    internal static ProcessJobResult Refused(string processJobId, uint code, string text)
+        => Refused(processJobId, new ServiceError(code, text));
 
-    /// <summary>What a <c>PJACK</c> should say about it.</summary>
-    public ProcessJobAcknowledgement Acknowledgement
-        => IsAccepted ? ProcessJobAcknowledgement.Accepted : ProcessJobAcknowledgement.Rejected;
-
-    /// <summary>An accepted answer.</summary>
-    internal static ProcessJobResult Ok { get; } = new() { IsAccepted = true };
-
-    /// <summary>A refusal from a state.</summary>
-    /// <param name="reason">What was wrong, naming the state.</param>
-    /// <returns>The result.</returns>
-    internal static ProcessJobResult Refused(string reason) => new()
-    {
-        IsAccepted = false,
-        Reason = reason,
-        CommandAcknowledgement = ProcessJobCommandAcknowledgement.CannotPerformNow,
-        ParameterAcknowledgement = ProcessJobParameterAcknowledgement.CannotChangeNow,
-        QueueAcknowledgement = ProcessJobQueueAcknowledgement.CannotPerformNow,
-    };
-
-    /// <summary>A refusal about a queue reorder.</summary>
-    /// <param name="reason">What was wrong.</param>
-    /// <param name="acknowledgement">Which of <c>HCACK</c>'s codes says so.</param>
-    /// <returns>The result.</returns>
-    internal static ProcessJobResult Queue(
-        string reason,
-        ProcessJobQueueAcknowledgement acknowledgement) => new()
-    {
-        IsAccepted = false,
-        Reason = reason,
-        CommandAcknowledgement = ProcessJobCommandAcknowledgement.CannotPerformNow,
-        ParameterAcknowledgement = ProcessJobParameterAcknowledgement.CannotChangeNow,
-        QueueAcknowledgement = acknowledgement,
-    };
-
-    /// <summary>A refusal because there is no such command.</summary>
-    /// <param name="reason">What was wrong.</param>
-    /// <returns>The result.</returns>
-    internal static ProcessJobResult Unknown(string reason) => new()
-    {
-        IsAccepted = false,
-        Reason = reason,
-        CommandAcknowledgement = ProcessJobCommandAcknowledgement.DoesNotExist,
-        ParameterAcknowledgement = ProcessJobParameterAcknowledgement.NameDoesNotExist,
-    };
-
-    /// <summary>A refusal about one parameter.</summary>
-    /// <param name="reason">What was wrong.</param>
-    /// <param name="acknowledgement">Which of <c>CPACK</c>'s codes says so.</param>
-    /// <returns>The result.</returns>
-    internal static ProcessJobResult Parameter(
-        string reason,
-        ProcessJobParameterAcknowledgement acknowledgement) => new()
-    {
-        IsAccepted = false,
-        Reason = reason,
-        CommandAcknowledgement = ProcessJobCommandAcknowledgement.CannotPerformNow,
-        ParameterAcknowledgement = acknowledgement,
-    };
+    internal static ProcessJobResult Refused(string processJobId, ServiceError error)
+        => new() { ProcessJobId = processJobId, IsAccepted = false, Errors = [error] };
 }
 
-/// <summary>A process job changed state - E40.</summary>
+/// <summary>What a request about several process jobs came to.</summary>
 /// <remarks>
-/// E40 reports these to a host itself, on S16F11, which is the one thing it has that E90 and E94
-/// do not: a state change is a transaction rather than a collection event somebody had to define.
-/// The equipment side sends it from this event; the event is raised after the state has moved and
-/// inside the manager's lock, so a handler reading the job sees the state the event announces and
-/// must not call back in.
+/// <para>
+/// S16F16, S16F18 and S16F26 list the jobs the request <em>worked</em> for, and one error for each that
+/// it did not. So a request can half succeed, and the list says which half.
+/// </para>
+/// <para>
+/// This library's equipment accepts only a request that worked for every job. Read
+/// <see cref="ProcessJobIds"/> whatever <see cref="IsAccepted"/> says.
+/// </para>
+/// </remarks>
+public sealed class ProcessJobsResult
+{
+    /// <summary>The jobs it worked for.</summary>
+    public IReadOnlyList<string> ProcessJobIds { get; init; } = [];
+
+    /// <summary>Whether it was accepted - <c>ACKA</c>.</summary>
+    public required bool IsAccepted { get; init; }
+
+    /// <summary>What was wrong - <c>ERRCODE</c> and <c>ERRTEXT</c>.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
+}
+
+/// <summary>A process job changed state.</summary>
+/// <remarks>
+/// Raised after the state has moved and inside the manager's lock, so a handler reading the job sees the
+/// state the event announces and must not call back in. To tell a host, queue the arguments and give
+/// them to <see cref="ProcessJobEquipment.AlertAsync(ProcessJobStateChangedEventArgs, CancellationToken)"/>.
 /// </remarks>
 public sealed class ProcessJobStateChangedEventArgs : EventArgs
 {
@@ -475,18 +272,25 @@ public sealed class ProcessJobStateChangedEventArgs : EventArgs
 
     /// <summary>How it ended, when this transition is the ending.</summary>
     public ProcessJobCompletion? Completion { get; init; }
+
+    /// <summary>Gets the milestone this transition reaches, or <see langword="null"/> when it is not one.</summary>
+    /// <remarks>
+    /// A job that is resumed has already told the host it is processing, and pausing, stopping and
+    /// aborting are no milestones. <see cref="ProcessJobMilestone.ProcessingComplete"/> never comes from
+    /// here: this state machine goes from processing to complete in one step, so a machine that has
+    /// something to do between the two says so itself.
+    /// </remarks>
+    public ProcessJobMilestone? Milestone => Current switch
+    {
+        ProcessJobState.SettingUp => ProcessJobMilestone.Setup,
+        ProcessJobState.WaitingForStart => ProcessJobMilestone.WaitingForStart,
+        ProcessJobState.Processing when Previous is not ProcessJobState.Paused => ProcessJobMilestone.Processing,
+        ProcessJobState.ProcessComplete => ProcessJobMilestone.Complete,
+        _ => null,
+    };
 }
 
-/// <summary>
-/// The command names a host sends in <c>RCMD</c>.
-/// </summary>
-/// <remarks>
-/// E40's own command item, <c>PRCMDNAME</c>, is defined as <c>A</c> with no code values, and so is
-/// the <c>RCMD</c> that S16F3 carries - so unlike E94's these six spellings are not quoted from
-/// the catalogue. They are taken from <c>CTLJOBCMD</c>, the one place in it that spells job
-/// commands at all, which at least means a fab doing both standards sends one word per verb rather
-/// than two.
-/// </remarks>
+/// <summary>The commands of a process job - <c>PRCMDNAME</c>, whose six values these are.</summary>
 public static class ProcessJobCommands
 {
     /// <summary>Start it, for a job waiting on a host to say so.</summary>

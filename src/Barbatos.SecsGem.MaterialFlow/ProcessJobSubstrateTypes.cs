@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
+
 namespace Barbatos.SecsGem.MaterialFlow;
 
 /// <summary>
@@ -25,6 +27,15 @@ namespace Barbatos.SecsGem.MaterialFlow;
 /// </remarks>
 public sealed class ProcessJobSubstrateOptions
 {
+    /// <summary>What the substrate in a slot of a carrier is called.</summary>
+    /// <remarks>
+    /// Only for a job that lists its material by carrier and slot. Default: <c>CAR-001-03</c>, which is
+    /// what <see cref="CarrierSubstrateOptions.SubstrateName"/> calls it too - a fab that changes one
+    /// changes the other.
+    /// </remarks>
+    public Func<string, byte, string> SubstrateName { get; set; }
+        = (carrierId, slot) => $"{carrierId}-{slot.ToString("00", CultureInfo.InvariantCulture)}";
+
     /// <summary>Whether a job's ending ends the work on wafers that were being processed.</summary>
     /// <remarks>
     /// Default <see langword="true"/>. A stopped job ends its wafers
@@ -50,8 +61,8 @@ public sealed class ProcessJobSubstrateOptions
 
     /// <summary>Whether a job being set up has its material checked against the tracker.</summary>
     /// <remarks>
-    /// Default <see langword="true"/>. A process job's material is a list of identifiers, by
-    /// design - E40 does not know what a substrate is - so a job can name wafers nothing is
+    /// Default <see langword="true"/>. A process job names its material, or the slots it is in, and does
+    /// not know what a substrate is - so a job can name wafers nothing is
     /// tracking, and the machine would process material it cannot account for. The check cannot
     /// <em>refuse</em> the transition, because it hears about it afterwards; it reports, and an
     /// application that wants a refusal calls <c>Check</c> before it begins setting up.

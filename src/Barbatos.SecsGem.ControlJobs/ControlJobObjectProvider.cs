@@ -13,11 +13,8 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the whole of E94's wire presence, and it is the first provider in this stack that uses
-/// all of stream 14 rather than its reading half. E87 had five transactions of its own and E90 had
-/// attributes; E94 has a host creating an object with S14F5, driving it with S14F9, reading it with
-/// S14F1 and removing it with S14F7 - which is why the actionable half of the Objects package had
-/// to exist before this package could.
+/// Creating, reading, changing and deleting a control job all happen here; commanding one happens here
+/// and on <c>S16F27</c>, which is the message made for it. See <see cref="ControlJobEquipment"/>.
 /// </para>
 /// <para>
 /// <strong>What a host can and cannot do.</strong> It creates a job, changes what a queued job is
@@ -30,12 +27,8 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </para>
 /// <para>
 /// <strong>On provenance.</strong> The attribute names are E94 as this library reads it and are not
-/// checked against anything: the catalogue has no E94 message rows, and attribute names are
-/// <c>ATTRID</c> values rather than data items, so its dictionary does not settle them either. A
-/// host discovers them with S14F17 rather than assuming them, which is the one honest answer to
-/// that. What <em>is</em> checked is every item they travel in, all of which are stream 14's and
-/// all of which the catalogue defines - and the identifier itself, which <c>CTLJOBID</c> defines
-/// as <c>A</c>.
+/// checked against anything: they are <c>ATTRID</c> values rather than data items, so no public source
+/// of messages settles them. A host discovers them with S14F17 rather than assuming them.
 /// </para>
 /// <para>
 /// An object this provider does not have is left out of its answers rather than refused, so a
@@ -198,7 +191,7 @@ public sealed class ControlJobObjectProvider : IObjectProvider
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Where E94's commands arrive. <c>RCMD</c> goes to <see cref="ControlJobManager.Command"/>
+    /// Where E94's commands arrive. <c>RCMD</c> goes to <see cref="ControlJobManager.Command(string, string)"/>
     /// unchanged, so a command this library has never heard of is refused by the state machine
     /// rather than rejected here, and a fab with a command of its own can subclass nothing and
     /// still be understood by its own code.

@@ -6,26 +6,27 @@
 using Barbatos.SecsGem.ControlJobs;
 using Barbatos.SecsGem.Hsms;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Adds control jobs - SEMI E94 - to a connection built by <c>AddSecsGem</c>.</summary>
 /// <remarks>
-/// One method, as with E90, and for the same reason: E94 defines no messages of its own. A host
-/// creates, reads, commands and deletes control jobs over stream 14, so the equipment end is a
-/// state machine exposed as objects and the host end is <c>AddObjectServices</c>.
+/// Two methods, one for each end. The equipment answers <c>S16F27</c>, which commands a job, and stream
+/// 14, which creates, reads and deletes one.
 /// </remarks>
 public static class ControlJobServiceCollectionExtensions
 {
-    /// <summary>Adds the control job manager and exposes it on stream 14.</summary>
+    /// <summary>Adds the equipment side: the manager, the command it answers, and the job as an object.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <param name="configure">Queues the jobs a machine starts life with, and anything else to set up first.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
     /// <para>
-    /// Registers <see cref="ControlJobManager"/>, <see cref="ControlJobObjectProvider"/> as an
-    /// <see cref="Barbatos.SecsGem.Objects.IObjectProvider"/>, and the eleven primaries of object
-    /// services - which are the only messages E94 has, because they are stream 14's.
+    /// Registers <see cref="ControlJobManager"/>, <see cref="ControlJobEquipment"/>,
+    /// <see cref="ControlJobObjectProvider"/> as an
+    /// <see cref="Barbatos.SecsGem.Objects.IObjectProvider"/>, a handler for
+    /// <see cref="ControlJobEquipment.HandledMessages"/> and those of object services.
     /// </para>
     /// <para>
     /// Unlike E87's ports and E90's locations, <paramref name="configure"/> usually leaves the
@@ -53,6 +54,26 @@ public static class ControlJobServiceCollectionExtensions
             return manager;
         });
 
+        builder.Services.TryAddSingleton(services => new ControlJobEquipment(
+            services.GetRequiredService<ControlJobManager>(),
+            services.GetService<ILogger<ControlJobEquipment>>()));
+
+        builder.DeclareOnce(ControlJobEquipment.HandledMessages, static provider =>
+            (transaction, token) => provider.GetRequiredService<ControlJobEquipment>().HandleAsync(transaction, token));
+
         return builder.AddObjectProvider<ControlJobObjectProvider>();
+    }
+
+    /// <summary>Adds the host side: <see cref="ControlJobHost"/>, and object services with no objects.</summary>
+    /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    public static ISecsGemBuilder AddControlJobHost(this ISecsGemBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(services => new ControlJobHost(services.GetRequiredService<HsmsConnection>()));
+
+        return builder.AddObjectServices();
     }
 }

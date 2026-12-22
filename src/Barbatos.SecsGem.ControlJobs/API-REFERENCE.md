@@ -7,7 +7,8 @@ live in [`README.md`](README.md); this page is member-by-member.
 - [`ControlJob`](#controljob)
 - [The states](#the-states)
 - [`ControlJobResult`](#controljobresult)
-- [`ControlJobCommands`](#controljobcommands)
+- [The commands](#the-commands)
+- [`ControlJobEquipment`, `ControlJobHost`](#controljobequipment-controljobhost)
 - [`ControlJobObjectProvider`](#controljobobjectprovider)
 - [Events](#events)
 - [Registration](#registration)
@@ -15,8 +16,7 @@ live in [`README.md`](README.md); this page is member-by-member.
 ## `ControlJobManager`
 
 `sealed class`. The control jobs a machine has, and E94's rules about what may happen to them. No
-connection and no messages, because E94 has none: this is the package, and nearly all of its tests
-never open a link.
+connection and no messages: nearly all of its tests never open a link.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
@@ -29,7 +29,9 @@ never open a link.
 | `Find` | `ControlJob? Find(string controlJobId)` | |
 | `Reorder` | `ControlJobResult Reorder(IReadOnlyList<string> controlJobIds)` | Every queued job exactly once; naming one twice, leaving one out, or naming one that is not in the queue is refused. |
 | `Describe` | `ControlJobResult Describe(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod? startMethod = null, string? processOrder = null, string? processingSpecification = null)` | Only while `Queued`. A `null` argument means "leave it", not "clear it". |
-| `Command` | `ControlJobResult Command(string controlJobId, string command)` | Dispatches one of [`ControlJobCommands`](#controljobcommands). Any casing of a defined spelling; space around it is not trimmed. A command this library does not know is refused, not thrown. |
+| `Command` | `ControlJobResult Command(string controlJobId, string command)` | Dispatches one of [`ControlJobCommands`](#the-commands). Any casing of a defined spelling; space around it is not trimmed. A command this library does not know is refused, not thrown. |
+| `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command)` | The same by number. |
+| `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises nothing. |
 | `Select` | `ControlJobResult Select(string controlJobId)` | Only from `Queued`, and only when nothing else is selected, waiting or running. |
 | `Deselect` | `ControlJobResult Deselect(string controlJobId)` | Only from `Selected` or `WaitingForStart`. Goes back to the **front** of the queue. |
 | `MaterialReady` | `ControlJobResult MaterialReady(string controlJobId)` | The machine's own transition, only from `Selected`. Goes to `Executing` or `WaitingForStart` by `StartMethod`. |
@@ -75,24 +77,37 @@ One terminal state, with the reason beside it in `ControlJob.Completion`.
 
 ## `ControlJobResult`
 
-`sealed class`. `IsAccepted` (`required bool`) and `Reason` (`string`).
+`sealed class`. `IsAccepted` (`required bool`), `Error` (`ServiceError?`, from
+`Barbatos.SecsGem.Objects`) and `Reason`, its text. `Error` is `null` when accepted, and on a host
+when a refusal said nothing at all. On stream 14 the provider maps a refusal to `OBJACK = Error`.
 
-No acknowledgement code, because E94 has no messages to carry one. The provider maps a refusal to
-`OBJACK = Error`; an application answering some other message maps it to whatever code that message
-has.
+## The commands
 
-## `ControlJobCommands`
+`ControlJobCommand : byte`: `Start = 1`, `Pause = 2`, `Resume = 3`, `Cancel = 4`, `Deselect = 5`,
+`Stop = 6`, `Abort = 7`, `HeadOfQueue = 8` - the codes of `CTLJOBCMD`.
 
-`static class`, eight `const string`. The values are `SELECT`, `DESELECT`, `START`, `PAUSE`,
-`RESUME`, `ABORT`, `STOP`, `CANCEL` - six of them the code values the catalogue defines for
-`CTLJOBCMD`, and `SELECT` and `DESELECT` the two it does not name. Strings because `RCMD` is an
-`A` item: a convenience and not a limit, and `ControlJobManager.Command` accepts any casing of a
-defined spelling while refusing one with space around it.
+`ControlJobCommands`, `static class`: the same eight as `const string` for an object action -
+`START` … `ABORT`, `HEADOFQUEUE` - and `SELECT`, this library's own.
+
+`ControlJobCommandParameter(string name, SecsItem value)`: `Name`, and `CreateValue()`, a new item
+that is the caller's to dispose. The value is copied; an empty name and a list are refused.
+
+## `ControlJobEquipment`, `ControlJobHost`
+
+`sealed class`es, the two ends of S16F27.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| constructor | `ControlJobEquipment(ControlJobManager manager, ILogger<ControlJobEquipment>? logger = null)` | |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | S16F27. |
+| `AcceptCommandParameter` | `Func<string, ControlJobCommand, ControlJobCommandParameter, ServiceError?>? { get; set; }` | Asked before a command that has a parameter is performed. An error refuses it; so does having nobody here. |
+| `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | |
+| constructor | `ControlJobHost(HsmsConnection connection)` | |
+| `CommandAsync` | `ValueTask<ControlJobResult> CommandAsync(string controlJobId, ControlJobCommand command, ControlJobCommandParameter? parameter = null, CancellationToken = default)` | A reply that cannot be read is a `SecsException`. |
 
 ## `ControlJobObjectProvider`
 
-`sealed class : IObjectProvider` (from `Barbatos.SecsGem.Objects`). E94's entire wire presence, and
-the first provider in this stack to use all of stream 14 rather than its reading half.
+`sealed class : IObjectProvider` (from `Barbatos.SecsGem.Objects`). The job as an object.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
@@ -124,13 +139,14 @@ lock, so a handler reading the job sees the state the event announces.
 
 ## Registration
 
-Namespace `Microsoft.Extensions.DependencyInjection`. Extension on `ISecsGemBuilder`.
+Namespace `Microsoft.Extensions.DependencyInjection`. Extensions on `ISecsGemBuilder`.
 
 | Method | What it adds |
 | --- | --- |
-| `AddControlJobs(Action<ControlJobManager>? configure = null)` | `ControlJobManager` (jobs queued in `configure`), `ControlJobObjectProvider` as an `IObjectProvider`, and the eleven primaries of object services. |
+| `AddControlJobs(Action<ControlJobManager>? configure = null)` | `ControlJobManager` (jobs queued in `configure`), `ControlJobEquipment`, `ControlJobObjectProvider` as an `IObjectProvider`, and handlers for S16F27 and for object services. |
+| `AddControlJobHost()` | `ControlJobHost`, and object services with no objects. |
 
-One method, because E94 has one side. It composes with `AddCarrierEquipment` and
+`AddControlJobs` composes with `AddCarrierEquipment` and
 `AddSubstrateTracking`: all three providers answer, through `CompositeObjectProvider`.
 
 ## Outliving the process

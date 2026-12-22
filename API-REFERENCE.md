@@ -50,7 +50,7 @@ One page per package, generated per release:
 | `Barbatos.SecsGem.Objects` | Objects | SEMI E39, both its streams: stream 14's GetAttr, SetAttr, namelists, create, delete and act - either direction - and S2F49, a remote command that carries an OBJSPEC |
 | `Barbatos.SecsGem.Carriers` | Carriers | SEMI E87: the carrier and load port objects, their seven state machines, the actions |
 | `Barbatos.SecsGem.Substrates` | Substrates | SEMI E90: the substrate and location objects and their state machines; no messages of its own |
-| `Barbatos.SecsGem.ControlJobs` | ControlJobs | SEMI E94: the control job object, its state machine and the commands that drive it; no messages of its own |
+| `Barbatos.SecsGem.ControlJobs` | ControlJobs | SEMI E94: the control job object, its state machine, and S16F27, which commands it, at both ends |
 | `Barbatos.SecsGem.ProcessJobs` | ProcessJobs | SEMI E40: the process job, its nine-state machine, and stream 16 at both ends |
 | `Barbatos.SecsGem.MaterialFlow` | MaterialFlow | The joins between E87, E90, E40 and E94: a slot map becomes substrates, a job's ending reaches them, and a lot waits for its boxes |
 | `Barbatos.SecsGem.PerformanceTracking` | PerformanceTracking | SEMI E116: a machine's modules, their three EPT states, the task a block keeps, and where the time went; no messages of its own |

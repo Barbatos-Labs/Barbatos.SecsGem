@@ -12,8 +12,7 @@ namespace Barbatos.SecsGem.Objects;
 /// <para>
 /// The same seven codes as GEM's own S2F42, spelled the same way on purpose, because a host that
 /// moves between S2F41 and S2F49 is reading one item. A second enum rather than a reference to
-/// <c>Barbatos.SecsGem.Gem</c>'s: this package does not depend on GEM and must not start, which is
-/// the same reason the E40 package declares its own <c>HCACK</c> for S16F5.
+/// <c>Barbatos.SecsGem.Gem</c>'s: this package does not depend on GEM and must not start.
 /// </para>
 /// <para>
 /// <strong><see cref="NoSuchObject"/> is the code that only this stream can produce.</strong> It

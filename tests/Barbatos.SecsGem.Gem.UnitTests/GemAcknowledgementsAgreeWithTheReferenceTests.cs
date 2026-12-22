@@ -31,10 +31,8 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// wrote <c>GemRemoteCommandAcknowledgement</c> with <c>CMDA</c>'s three named codes and no member
 /// at 3, which is the hole this file was built to stop - the author of the file and the author of
 /// the enum being the same, two chapters apart. It was caught by the shared-item rule rather than
-/// by this test, because the item had to be compared with
-/// <c>Barbatos.SecsGem.ProcessJobs</c>' reading of it, and that package turned out to have the
-/// same hole. Both have a member at 3 now, and <c>CMDA</c> is in the table below so a third
-/// chapter cannot repeat it. What the episode says about the method is that an enum written in the
+/// by this test, because another package read the item as well at the time. It has a member at 3
+/// now, and <c>CMDA</c> is in the table below so a third chapter cannot repeat it. What the episode says about the method is that an enum written in the
 /// same chapter as its reader gets no second pair of eyes, and the table is the only second pair
 /// there is.
 /// </para>
@@ -125,10 +123,9 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         // CPACK is the one acknowledgement in the reference with no code zero - S2F42's list
         // carries the parameters that were wrong - so it cannot sit in the Guarded table, whose
         // arithmetic assumes the names run from zero. This package reads it since GemHost started
-        // handing S2F42's list back, and it is the third package to: Barbatos.SecsGem.Subsystems
-        // reads it for S18F2 the same way, member for member and name for name, and
-        // Barbatos.SecsGem.ProcessJobs reads it with a zero for S16F18, on purpose. Each asserts
-        // the reference's own table, which is what keeps the three transitive.
+        // handing S2F42's list back, and Barbatos.SecsGem.Subsystems reads it for S18F2 the same way,
+        // member for member and name for name. Each asserts the reference's own table, which is
+        // what keeps the two in step.
         Assert.True(SecsCatalog.TryGetDataItem("CPACK", out var cpack));
         Assert.Equal(4, cpack!.Codes.Count);
         Assert.Equal("1", cpack.Codes[0].Value);

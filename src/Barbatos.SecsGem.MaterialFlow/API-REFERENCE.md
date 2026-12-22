@@ -107,7 +107,7 @@ connection and no message, as with the other one.
 | `IsAttached` | `bool { get; }` | |
 | `Attach` | `void Attach()` | Listens for jobs that end, and for jobs being set up. Attaching twice listens once. |
 | `Detach` | `void Detach()` | What it already settled stays settled: a wafer whose work ended does not un-end. |
-| `Check` | `ProcessJobSubstrateResult Check(string processJobId)` | Every piece of the job's material the tracker does not have, in `Unexpected`. Changes nothing. |
+| `Check` | `ProcessJobSubstrateResult Check(string processJobId)` | Every piece of the job's material the tracker does not have, in `Unexpected`; a whole carrier with nothing tracked in it is under its own name. Changes nothing. |
 | `Settle` | `ProcessJobSubstrateResult Settle(string processJobId)` | Carries the job's ending to its material. Only a job that has one. |
 | `Settled` | `event EventHandler<ProcessJobSubstrateEventArgs>?` | After a job's substrates are settled. |
 | `MaterialMissing` | `event EventHandler<ProcessJobSubstrateEventArgs>?` | When a job being set up names material the tracker lacks - only when there is something to say. |
@@ -137,6 +137,7 @@ always last.
 
 | Member | Type | Default | What it decides |
 | --- | --- | --- | --- |
+| `SubstrateName` | `Func<string, byte, string>` | `CAR-001-03` | What the substrate in a slot of a carrier is called, for a job that lists its material that way |
 | `EndsWorkInProgress` | `bool` | `true` | Whether a job's ending ends work on the wafers being processed |
 | `SkipsUntouched` | `bool` | `true` | Whether wafers nobody got to are skipped when a job ends early |
 | `SettlesWhenTheJobEnds` | `bool` | `true` | Whether an attached bridge settles by itself |
