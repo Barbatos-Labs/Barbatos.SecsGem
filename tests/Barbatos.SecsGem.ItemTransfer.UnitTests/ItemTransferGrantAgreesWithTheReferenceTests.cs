@@ -39,7 +39,7 @@ public class ItemTransferGrantAgreesWithTheReferenceTests
     {
         var table = Granted;
 
-        Assert.Equal("OK, will accept", table.Codes[0].Meaning);
+        Assert.Equal("Permission granted", table.Codes[0].Meaning);
         Assert.Equal((byte)0, (byte)ItemTransferGrant.Accepted);
         Assert.Equal((byte)1, (byte)ItemTransferGrant.Busy);
         Assert.Equal((byte)2, (byte)ItemTransferGrant.NoSpace);

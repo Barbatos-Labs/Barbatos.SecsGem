@@ -40,18 +40,12 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <see cref="ControlJobManager"/> is the one file to change when a fab disagrees.
 /// </para>
 /// <para>
-/// It does carry fourteen rows in stream 17, eight named "Control Job" something, and this
-/// library implements none of them: they are stream 16's process job set with <c>PJ</c> rewritten
-/// to <c>CJ</c>, and <c>S17F1</c> creates a control job from a <c>PJID</c>, which is backwards
-/// from E94. <c>Barbatos.SecsGem.Catalog</c>'s README has the evidence and the tests that pin it.
+/// The one row that commands a control job is <c>S16F27</c>, whose <c>CTLJOBCMD</c> is a number.
+/// This package's commands are words; see <see cref="ControlJobCommands"/>.
 /// </para>
 /// <para>
-/// Its item dictionary is another matter, and more use than the first reading of it suggested.
-/// <c>CTLJOBID</c> is defined as <c>A</c>, which is what this package writes, and
-/// <c>CTLJOBCMD</c> is defined with six code values, which is where
-/// <see cref="ControlJobCommands"/> gets its spellings. So is the wire underneath: every item
-/// S14F5, S14F9 and S14F1 carry is defined. What is unverifiable here is the order the states
-/// come in - not the names on them, and not what a host is allowed to say.
+/// Its item dictionary names <c>CTLJOBID</c>, an <c>A</c>, which is what this package writes. What
+/// is unverifiable here is the order the states come in, not the names on them.
 /// </para>
 /// </remarks>
 public enum ControlJobState
@@ -209,16 +203,12 @@ public sealed class ControlJobStateChangedEventArgs : EventArgs
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>These spellings are not this library's invention.</strong> The catalogue defines
-/// <c>CTLJOBCMD</c> as an <c>A</c> item with six code values - <c>START</c>, <c>STOP</c>,
-/// <c>PAUSE</c>, <c>RESUME</c>, <c>CANCEL</c> and <c>ABORT</c> - and those are what six of the
-/// eight below are. It is the only part of E94 in this repository that can be checked against
-/// anything, and a test asserts each value rather than trusting the next edit.
+/// The catalogue defines <c>CTLJOBCMD</c> as a <c>U1</c> with eight values: start, pause, resume,
+/// cancel, deselect, stop, abort and head of queue. Seven of them have a constant here, spelled as
+/// a word, and a test compares the two lists.
 /// </para>
 /// <para>
-/// <see cref="Select"/> and <see cref="Deselect"/> are the two that <c>CTLJOBCMD</c> does not
-/// name. E94's state model needs them, so they are spelled the way the other six are and that
-/// much is this library's choice.
+/// <see cref="Select"/> is this library's own.
 /// </para>
 /// <para>
 /// A convenience and not a limit, the same as the carrier actions in the E87 package: a host may
@@ -229,10 +219,10 @@ public sealed class ControlJobStateChangedEventArgs : EventArgs
 /// </remarks>
 public static class ControlJobCommands
 {
-    /// <summary>Choose this job to run next. Not one of <c>CTLJOBCMD</c>'s six.</summary>
+    /// <summary>Choose this job to run next. This package's own, and not one of <c>CTLJOBCMD</c>'s eight.</summary>
     public const string Select = "SELECT";
 
-    /// <summary>Put it back in the queue. Not one of <c>CTLJOBCMD</c>'s six.</summary>
+    /// <summary>Put it back in the queue.</summary>
     public const string Deselect = "DESELECT";
 
     /// <summary>Start it, for a job waiting on a host to say so.</summary>

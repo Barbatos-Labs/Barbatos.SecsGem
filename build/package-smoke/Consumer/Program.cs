@@ -284,7 +284,7 @@ internal static class Program
         return Task.CompletedTask;
     }
 
-    /// <summary>The 40 KB reference table is an embedded resource, so it travels inside the assembly.</summary>
+    /// <summary>The reference table is an embedded resource, so it travels inside the assembly.</summary>
     private static Task CatalogAsync()
     {
         Assert(
@@ -300,75 +300,31 @@ internal static class Program
             described.StartsWith("S6F11 W ", StringComparison.Ordinal),
             $"Describe() returned '{described}'");
 
-        // Provenance comes out of the packed resource too, and it is computed at load time from
-        // both halves of that file - the message table and the item dictionary - so a resource
-        // that packed only part of itself would show up here rather than as a wrong answer later.
-        Assert(SecsCatalog.TryGetStream(16, out var sixteen), "stream 16 is not in the catalogue");
-        // The dictionary's half of the same question, also computed at load time from the packed
-        // resource: 213 of the 375 definitions are named by no message, and a stocker standard
-        // came apart on two of them.
-        Assert(
-            SecsCatalog.Provenance.UnusedDefinitions.Count == 213
-                && SecsCatalog.Provenance.UndefinedDataItems.Count == 74,
-            $"the catalogue provenance came out as '{SecsCatalog.Provenance}'");
+        // The structures and the item dictionary are two sections of the packed resource, and this
+        // needs both: the nesting comes from one and the format RPTID may take from the other.
+        Assert(message.Catalogued()!.FindMismatch(message) is not null, "an S6F11 with no body fits its structure");
+
+        using var flat = new SecsMessage(6, 11, replyExpected: true)
+        {
+            Item = SecsItem.L(SecsItem.U4(1), SecsItem.U4(100), SecsItem.L(SecsItem.U4(7))),
+        };
+
+        var mismatch = flat.Catalogued()!.FindMismatch(flat);
 
         Assert(
-            SecsCatalog.TryGetDataItem("LOCID", out var locationId) && locationId!.IsNamedByNoMessage,
-            "LOCID is either missing from the packed dictionary or reported as named by a message");
-
-        // The fourth measure, which needs both halves of the resource at once: it pairs names the
-        // messages use against names the dictionary defines, so a resource that packed one half
-        // would report no rivals at all rather than failing to load.
-        Assert(
-            SecsCatalog.Provenance.RivalSpellings.Count == 8,
-            $"the catalogue found {SecsCatalog.Provenance.RivalSpellings.Count} rival spelling(s), not eight");
+            mismatch == "item 3.1 is a U4 where the list {RPTID,{*V}} belongs",
+            $"a flat S6F11 reported '{mismatch}'");
 
         Assert(
-            SecsCatalog.Provenance.DetailedUnusedDefinitions.Count == 44,
-            $"the catalogue found {SecsCatalog.Provenance.DetailedUnusedDefinitions.Count} unused definitions with code tables, not forty-four");
-
-        // And the per-stream view, which is what a chapter consults: all eight belong to the
-        // recipe streams and stream 21 - the chapter before them - has none.
-        Assert(
-            SecsCatalog.TryGetStream(15, out var fifteen) && fifteen!.RivalSpellings.Count == 7,
-            "stream 15 does not report its seven rival spellings");
-
-        Assert(
-            SecsCatalog.TryGetStream(21, out var twentyOne) && twentyOne!.RivalSpellings.Count == 0,
-            "stream 21 reports a rival spelling, which no stream outside the recipe region has");
-
-        Assert(
-            sixteen!.Provenance.IsEntirelyRepresentative,
-            $"S16 reports {sixteen.Provenance.DefinedCount} defined message(s), not none");
-        Assert(
-            sixteen.Provenance.UndefinedDataItems.Contains("PJID", StringComparer.Ordinal),
-            "S16's undefined item names do not include PJID, so the item dictionary did not load");
-
-        // The third measure, also computed at load time and from both halves at once: a name's
-        // bucket depends on whether the dictionary defines it AND whether another stream names it,
-        // so a resource that packed one half would put every name in the wrong place.
-        Assert(
-            sixteen.Anchoring.HasNoOwnVocabulary && sixteen.Anchoring.DataItemCount == 13,
-            $"S16 anchoring came out as '{sixteen.Anchoring}'");
+            SecsCatalog.TryGetStream(6, out var six) && six!.ConfirmedCount > 0,
+            "stream 6 reports no confirmed message");
 
         Assert(
             SecsCatalog.TryGetDataItem("GRANT", out var grant)
-                && grant!.Streams.Count == 5
-                && grant.Streams.Contains((byte)8),
-            "GRANT's stream list did not survive the packed resource");
-
-        // And the one line that closed the recipe question, which only exists if both the stream
-        // table and its names came through.
-        Assert(
-            SecsCatalog.Provenance.StreamNameClashes.Count == 1
-                && SecsCatalog.Provenance.StreamNameClashes[0].Name == "Recipe Management",
-            "the stream name clash is missing, so the stream table packed without its names");
-
-        Assert(SecsCatalog.TryGetStream(9, out var nine), "stream 9 is not in the catalogue");
-        Assert(
-            nine!.Provenance.DefinedCount == nine.Provenance.MessageCount,
-            $"S9 reports {nine.Provenance.DefinedCount} of {nine.Provenance.MessageCount} defined");
-        Assert(nine.Provenance.UndefinedDataItems.Count == 0, "S9 names an item the dictionary lacks");
+                && grant!.AreCodesConfirmed
+                && grant.Streams.Contains((byte)3)
+                && grant.Formats.Contains(SecsFormat.Binary),
+            "GRANT did not survive the packed resource");
 
         return Task.CompletedTask;
     }

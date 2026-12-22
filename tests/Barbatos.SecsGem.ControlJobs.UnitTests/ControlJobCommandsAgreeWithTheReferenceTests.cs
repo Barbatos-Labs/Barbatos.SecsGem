@@ -7,135 +7,63 @@ using Barbatos.SecsGem.Catalog;
 
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 
-/// <summary>
-/// <see cref="ControlJobCommands"/> against <c>CTLJOBCMD</c>, the reference's own table for them.
-/// </summary>
+/// <summary><see cref="ControlJobCommands"/> against <c>CTLJOBCMD</c>, the item S16F27 carries.</summary>
 /// <remarks>
-/// <para>
-/// <see cref="ControlJobCommands"/> already says of two of its members that they are "not one of
-/// <c>CTLJOBCMD</c>'s six" - so this package has known about the reference's table all along and
-/// nothing asserted the relationship. That is the exact shape of a mistake this repository has
-/// already made once: a stale figure survived a chapter because one side of it was prose.
-/// </para>
-/// <para>
-/// The fourth provenance measure is what made the omission visible, by counting the definitions
-/// the reference specifies and names from no message. <c>CTLJOBCMD</c> is one of the forty-four
-/// such definitions that carry a full table of values, so nothing can put it on a wire and nothing
-/// but a test can make the two sides meet.
-/// </para>
+/// The item is a number and this package's commands are words, because the messages this package
+/// listens to were built from a source that had S16F27 as free text. The two are compared by
+/// meaning here; carrying the number is the business of the chapter that rewrites stream 16.
 /// </remarks>
 public class ControlJobCommandsAgreeWithTheReferenceTests
 {
-    private static SecsDataItemInfo ControlJobCommand
-    {
-        get
-        {
-            Assert.True(SecsCatalog.TryGetDataItem("CTLJOBCMD", out var item));
-            return item!;
-        }
-    }
-
     [Fact]
-    public void The_reference_defines_the_commands_and_names_them_from_no_message()
+    public void Seven_of_the_eight_commands_are_named_the_way_the_item_names_them()
     {
-        // The premise. E94's commands arrive over S16F27's RCMD as free text, not as CTLJOBCMD -
-        // which the reference defines and then wires to nothing - so the agreement below is a
-        // vocabulary this package chose to honour rather than one a message carries.
-        Assert.True(ControlJobCommand.IsNamedByNoMessage);
-        Assert.Equal(SecsFormat.ASCII, ControlJobCommand.Format);
-        Assert.Contains("CTLJOBCMD", SecsCatalog.Provenance.DetailedUnusedDefinitions);
-    }
+        Assert.True(SecsCatalog.TryGetDataItem("CTLJOBCMD", out var item));
+        Assert.Equal([SecsFormat.U1], item!.Formats);
+        Assert.Equal<byte[]>([16], [.. item.Streams]);
 
-    [Fact]
-    public void Every_command_the_reference_names_is_one_this_package_accepts()
-    {
-        var accepted = new[]
-        {
-            ControlJobCommands.Select,
-            ControlJobCommands.Deselect,
-            ControlJobCommands.Start,
-            ControlJobCommands.Pause,
-            ControlJobCommands.Resume,
-            ControlJobCommands.Abort,
-            ControlJobCommands.Stop,
-            ControlJobCommands.Cancel,
-        };
+        // Read by this library and confirmed by no second source, so the numbers are to be checked.
+        Assert.False(item.AreCodesConfirmed);
 
-        // Six for six. A command in the table that this package did not know would be refused at
-        // runtime with "not a command this equipment knows", which is a correct answer to a host
-        // and a wrong one about the standard.
         Assert.Equal<string[]>(
-            ["START", "STOP", "PAUSE", "RESUME", "CANCEL", "ABORT"],
-            [.. ControlJobCommand.Codes.Select(code => code.Value)]);
+            [
+                ControlJobCommands.Start,
+                ControlJobCommands.Pause,
+                ControlJobCommands.Resume,
+                ControlJobCommands.Cancel,
+                ControlJobCommands.Deselect,
+                ControlJobCommands.Stop,
+                ControlJobCommands.Abort,
+                "HEAD OF QUEUE",
+            ],
+            [.. item.Codes.Select(code => code.Meaning.ToUpperInvariant())]);
 
-        Assert.All(
-            ControlJobCommand.Codes,
-            code => Assert.Contains(code.Value, accepted));
+        // SELECT is this package's own: a machine selects the next job by itself in E94, and a
+        // host that wants another one first moves it to the head of the queue.
+        Assert.DoesNotContain(
+            item.Codes,
+            code => string.Equals(code.Meaning, ControlJobCommands.Select, StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void The_two_extra_commands_are_exactly_the_two_the_doc_comments_claim()
+    [Theory]
+    [InlineData(ControlJobCommands.Start)]
+    [InlineData(ControlJobCommands.Pause)]
+    [InlineData(ControlJobCommands.Resume)]
+    [InlineData(ControlJobCommands.Cancel)]
+    [InlineData(ControlJobCommands.Deselect)]
+    [InlineData(ControlJobCommands.Stop)]
+    [InlineData(ControlJobCommands.Abort)]
+    [InlineData(ControlJobCommands.Select)]
+    public void Each_command_reaches_the_state_machine_rather_than_the_refusal(string command)
     {
-        var reference = ControlJobCommand.Codes.Select(code => code.Value).ToHashSet(StringComparer.Ordinal);
+        // Whether the machine then agrees is E94's business; what must not happen is this package
+        // having a constant it does not know.
+        var manager = new ControlJobManager();
+        Assert.True(manager.Create("CJ-1", ["LOT-1"]).IsAccepted);
 
-        var extra = new[]
-        {
-            ControlJobCommands.Select,
-            ControlJobCommands.Deselect,
-            ControlJobCommands.Start,
-            ControlJobCommands.Pause,
-            ControlJobCommands.Resume,
-            ControlJobCommands.Abort,
-            ControlJobCommands.Stop,
-            ControlJobCommands.Cancel,
-        }
-            .Where(command => !reference.Contains(command))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        // The claim in two <summary> tags, now checkable: SELECT and DESELECT are this package's
-        // and not the table's. They are E94 transitions a host drives through S16F27 all the same,
-        // so having them is right - what would be wrong is having them silently.
-        Assert.Equal<string[]>(["DESELECT", "SELECT"], extra);
-    }
-
-    [Fact]
-    public void The_commands_are_spelled_the_way_the_reference_spells_them()
-    {
-        // Upper case, because that is the table's own spelling and the manager compares against it
-        // after one case fold. A constant that drifted in case would still work and would stop
-        // matching the reference, which is the kind of difference only a test notices.
-        Assert.All(
-            ControlJobCommand.Codes,
-            code => Assert.Equal(code.Value, code.Value.ToUpperInvariant()));
-
-        Assert.Equal("START", ControlJobCommands.Start);
-        Assert.Equal("STOP", ControlJobCommands.Stop);
-        Assert.Equal("PAUSE", ControlJobCommands.Pause);
-        Assert.Equal("RESUME", ControlJobCommands.Resume);
-        Assert.Equal("CANCEL", ControlJobCommands.Cancel);
-        Assert.Equal("ABORT", ControlJobCommands.Abort);
-    }
-
-    [Fact]
-    public void Each_of_the_references_six_reaches_a_command_rather_than_the_refusal()
-    {
-        // The agreement driven rather than compared: every spelling in the table goes through
-        // Command and comes back as something other than "not a command this equipment knows".
-        // A job in the wrong state may refuse, which is a different refusal and the point - this
-        // asserts the vocabulary is understood, not that every command is allowed right now.
-        foreach (var code in ControlJobCommand.Codes)
-        {
-            var manager = new ControlJobManager();
-
-            Assert.True(manager.Create("CJ-1", ["LOT-1"]).IsAccepted);
-
-            var result = manager.Command("CJ-1", code.Value);
-
-            Assert.DoesNotContain(
-                "is not a command this equipment knows",
-                result.Reason,
-                StringComparison.Ordinal);
-        }
+        Assert.DoesNotContain(
+            "is not a command this equipment knows",
+            manager.Command("CJ-1", command).Reason,
+            StringComparison.Ordinal);
     }
 }

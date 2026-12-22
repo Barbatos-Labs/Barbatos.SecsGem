@@ -12,21 +12,25 @@ Microsoft.CodeAnalysis.*           MIT   https://github.com/dotnet/roslyn
 Reference data
 --------------
 Barbatos.SecsGem.Catalog embeds one data file, src/Barbatos.SecsGem.Catalog/
-Data/secs2-catalog.txt, describing the SECS-II message set: 524 stream/function
-pairs with their standard names, direction, reply function and body data item
-names, and 375 data items with their formats and standard code values.
+Data/secs2-catalog.txt, describing the SECS-II message set: 512 stream/function
+pairs with their standard names, direction, reply function and body structure,
+and 373 data items with their permitted formats and standard code values.
 
-It was compiled from the publicly available SECS-II Message Reference Tool at
-https://secs.gathertech.com.tw (Gather System). What was taken is interface
-fact - stream and function numbers, the standard message and data item names
-E5 itself defines, direction, and which items a body names. The site's own
-descriptive and usage prose was deliberately NOT taken; every word of
-explanation in this repository is its own.
+It was compiled from publicly available material:
 
-Two deliberate departures from that source are recorded in the data and covered
-by tests: the S6F11 and S6F12 pair is corrected (the source has it reversed),
-and the source's own marker for entries it describes as a representative subset
-is carried through as SecsMessageInfo.IsRepresentative rather than dropped.
+  - the SECS/GEM reference SECSGEM.NET publishes at
+    https://secsgem.net/secs_gem_specification.php;
+  - the secsgem package for Python, 0.3.0 (LGPL-2.1),
+    https://github.com/bparzella/secsgem;
+  - the default SDL file in the documentation of Ignition's SECS/GEM module,
+    https://www.docs.inductiveautomation.com.
+
+What was taken is interface fact - stream and function numbers, the standard
+message and data item names E5 itself defines, direction, the order and nesting
+of the items in a body, and the numeric values of codes. No code and no
+descriptive prose was taken from any of them; every word of explanation in this
+repository is its own. Rows and code tables that more than one source gives the
+same way are marked in the data and in the API.
 
 SEMI E5, E30 and E37 are standards published by SEMI (https://www.semi.org) and
 are not redistributed here in any form. Neither this file nor the catalogue is

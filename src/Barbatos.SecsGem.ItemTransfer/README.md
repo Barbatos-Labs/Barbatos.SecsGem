@@ -6,6 +6,12 @@ attributes, the transfer request and grant, the data send, the transfer abort an
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Do not build on this package yet: it is being rewritten.** Its messages were read from a
+> reference that turned out to be wrong about stream 21, and most of these function numbers mean
+> something else in SECS-II: S21F1 asks to load an item, S21F3 sends it and S21F5 requests it. Two
+> ends built on this package understand each other and nothing else will. See [what the catalogue
+> replaced](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+
 ## Install
 
 ```

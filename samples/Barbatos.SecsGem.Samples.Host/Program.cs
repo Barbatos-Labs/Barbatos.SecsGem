@@ -4360,74 +4360,27 @@ internal static class Program
             Console.WriteLine($"   {report}");
         }
 
-        // The footnote above is one stream's provenance. This is the whole table's, which is the
-        // question to ask before quoting the reference at anybody - and the half of it no stream
-        // can show, because an item no message names is invisible from every stream at once.
-        Console.WriteLine($"   catalogue: {SecsCatalog.Provenance}");
-
-        // What that number costs somebody. LOCID is defined, with a format, and no message in the
-        // reference names it - so there is nothing to read it in: no neighbours, no direction, no
-        // reply. It is why a stocker standard of its own is not a package here, and the Catalog
-        // README has the rest of the argument.
-        if (SecsCatalog.TryGetDataItem("LOCID", out var locationId))
-        {
-            Console.WriteLine(
-                $"   and {locationId} is defined and named by no message"
-                + $" - one of {SecsCatalog.Provenance.UnusedDefinitions.Count}");
-
-            ok &= locationId!.IsNamedByNoMessage;
-        }
-
-        // And the third measure, which is the one that decides whether a stream can be implemented
-        // at all. Stream 12 brought its own vocabulary; stream 19 brought none, and borrowed five
-        // names from streams that spell the same things differently.
-        foreach (var number in new byte[] { 12, 19 })
+        // Which streams more than one source prints, which is the question to ask before writing a
+        // codec from the catalogue.
+        foreach (var number in new byte[] { 6, 16, 19 })
         {
             if (SecsCatalog.TryGetStream(number, out var stream))
             {
-                Console.WriteLine($"   {stream!.Anchoring}");
+                Console.WriteLine(
+                    $"   {stream}: {stream!.ConfirmedCount} of {stream.Messages.Count} message(s) confirmed by a second source");
             }
         }
 
-        // The one line that closed the recipe question. A shared name is not a fault by itself -
-        // what sits underneath is that the two streams claim all twenty of the same function
-        // numbers, and S19F11 is a recipe delete where S15F11 is a recipe verify.
-        foreach (var clash in SecsCatalog.Provenance.StreamNameClashes)
+        // And the check. Item names never travel, so a layer left out is read into the wrong
+        // variable at the far end - and two ends of one library agree about it either way.
+        using var flat = new SecsMessage(6, 11, replyExpected: true)
         {
-            Console.WriteLine(
-                $"   {clash} - and S19F11 is \"{SecsCatalog.NameOf(19, 11)}\""
-                + $" where S15F11 is \"{SecsCatalog.NameOf(15, 11)}\"");
-        }
+            Item = SecsItem.L(SecsItem.U4(1), SecsItem.U4(100), SecsItem.L(SecsItem.U4(7))),
+        };
 
-        ok &= SecsCatalog.Provenance.StreamNameClashes.Count == 1
-            && SecsCatalog.NameOf(19, 11) != SecsCatalog.NameOf(15, 11);
-
-        // And the fourth measure, which did not close that question - it reopened half of it. The
-        // shared figure these streams have is provenance, and provenance is not a verdict: what
-        // decides is whether a gap is a field the source never wrote down or one it wrote down
-        // twice. Eight in twenty streams, every one a recipe name, and they are the reason
-        // Barbatos.SecsGem.Recipes serves nine of stream 15's twenty-seven pairs and not eleven.
-        Console.WriteLine();
-
-        foreach (var rival in SecsCatalog.Provenance.RivalSpellings.Take(3))
-        {
-            Console.WriteLine($"   {rival}");
-        }
-
-        Console.WriteLine(
-            $"   ... {SecsCatalog.Provenance.RivalSpellings.Count} in all, and every one of them a recipe name");
-
-        ok &= SecsCatalog.Provenance.RivalSpellings.Count == 8
-            && SecsCatalog.Provenance.RivalSpellings.All(rival =>
-                rival.Streams.All(stream => stream is 15 or 19 or 20));
-
-        // The companion figure, and the one that is easiest to misread the other way round: a
-        // capability being specified in the reference does not mean a message can carry it.
-        Console.WriteLine(
-            $"   and {SecsCatalog.Provenance.DetailedUnusedDefinitions.Count} definitions carry a full code table"
-            + " that no message names - ACKC15 among them, which names why a recipe was refused");
-
-        ok &= SecsCatalog.Provenance.DetailedUnusedDefinitions.Contains("ACKC15");
+        var misbuilt = flat.Catalogued()!.FindMismatch(flat);
+        Console.WriteLine($"   {flat.Describe()}: {misbuilt}");
+        ok &= misbuilt is not null;
 
         return ok;
     }
@@ -4496,15 +4449,11 @@ internal static class Program
                 var header = MessageHeader.Parse(e.OffendingHeader.Span);
                 offending = SecsCatalog.Describe(header.Stream, header.Function);
 
-                // And how much of that stream the catalogue actually knows, which is the honest
-                // footnote to naming a message it has never seen implemented. S18 is one of the
-                // nine streams the source behind this table documented none of - so the name is
-                // an index into E5 and not something to write a codec from.
-                if (SecsCatalog.TryGetStream(header.Stream, out var stream)
-                    && stream!.Provenance.IsEntirelyRepresentative)
+                // And whether anything but one source prints that stream, which is the honest
+                // footnote to naming a message nobody here has seen implemented.
+                if (SecsCatalog.TryGetStream(header.Stream, out var stream) && stream!.ConfirmedCount == 0)
                 {
-                    firmness = $" - and S{header.Stream} is {stream.Provenance.MessageCount} row(s) "
-                        + "the reference documented none of";
+                    firmness = $" - and only one source describes S{header.Stream}";
                 }
             }
             else if (e.Description.Length > 0)

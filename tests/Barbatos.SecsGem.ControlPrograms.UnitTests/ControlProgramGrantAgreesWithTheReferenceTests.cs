@@ -39,7 +39,7 @@ public class ControlProgramGrantAgreesWithTheReferenceTests
     {
         var table = Granted;
 
-        Assert.Equal("OK, will accept", table.Codes[0].Meaning);
+        Assert.Equal("Permission granted", table.Codes[0].Meaning);
         Assert.Equal((byte)0, (byte)ControlProgramGrant.Accepted);
         Assert.Equal((byte)1, (byte)ControlProgramGrant.Busy);
         Assert.Equal((byte)2, (byte)ControlProgramGrant.NoSpace);

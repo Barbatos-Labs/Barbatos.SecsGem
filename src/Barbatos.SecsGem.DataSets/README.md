@@ -7,6 +7,12 @@ rather than bytes.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Do not build on this package yet: it is being rewritten.** Its messages were read from a
+> reference that turned out to be wrong about stream 13, and most of these function numbers mean
+> something else in SECS-II: S13F3 opens a data set, S13F5 reads it by checkpoint and S13F7 closes
+> it. Two ends built on this package understand each other and nothing else will. See [what the
+> catalogue replaced](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+
 ## Install
 
 ```

@@ -39,7 +39,7 @@ public class MaterialGrantAgreesWithTheReferenceTests
     {
         var table = Granted;
 
-        Assert.Equal("OK, will accept", table.Codes[0].Meaning);
+        Assert.Equal("Permission granted", table.Codes[0].Meaning);
         Assert.Equal((byte)0, (byte)MaterialGrant.Accepted);
         Assert.Equal((byte)1, (byte)MaterialGrant.Busy);
         Assert.Equal((byte)2, (byte)MaterialGrant.NoSpace);

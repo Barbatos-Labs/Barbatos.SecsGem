@@ -19,7 +19,7 @@ S1F3 has nowhere to put the question "which one".
 > and a list of errors beside `OBJACK`, and a second uses S14F9 to create an object where here it
 > tells one to act. Two ends built on this package understand each other; a host or a machine from
 > somebody else may not. See [what two other implementations
-> say](../Barbatos.SecsGem.Catalog/README.md#a-second-opinion).
+> say](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
 
 ## Install
 

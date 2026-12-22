@@ -7,6 +7,12 @@ alarms it raises, and the 2D code condition read.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Do not build on this package yet: it is being rewritten.** Its messages were read from a
+> reference that turned out to be wrong about stream 18, and most of these function numbers mean
+> something else in SECS-II: S18F1 reads attributes, S18F5 reads data and S18F9 reads a carrier or
+> substrate identifier. Two ends built on this package understand each other and nothing else
+> will. See [what the catalogue replaced](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+
 ## Install
 
 ```

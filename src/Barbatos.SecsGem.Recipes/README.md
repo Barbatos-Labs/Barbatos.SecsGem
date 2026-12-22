@@ -10,6 +10,13 @@ set, the select, the current recipe, the space a namespace has left and the oper
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Do not build on this package yet: it is being rewritten.** Its messages were read from a
+> reference that turned out to be wrong about stream 15, stream 19 and stream 20, and most of
+> these function numbers mean something else in SECS-II: S15F1 is a multi-block inquire, S15F13
+> creates a recipe and S15F21 performs an action on one, and stream 20 is the recipe management of
+> SEMI E170. Two ends built on this package understand each other and nothing else will. See [what
+> the catalogue replaced](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+
 ## Install
 
 ```

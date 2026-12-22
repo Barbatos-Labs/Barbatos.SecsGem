@@ -3,7 +3,6 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using Barbatos.SecsGem.Catalog;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
@@ -362,17 +361,6 @@ public sealed class GemListingTests
                 (null, GemVariableLimitAcknowledgement.Accepted),
             ],
             [.. Assert.Single(reply.Variables).Limits]);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public void Every_code_LIMITACK_names_is_a_member_and_Other_is_the_first_it_does_not()
-    {
-        Assert.True(SecsCatalog.TryGetDataItem("LIMITACK", out var item));
-
-        var named = item!.Codes.Select(code => code.Value).ToArray();
-
-        Assert.Equal((int)GemVariableLimitAcknowledgement.Other, named.Length);
-        Assert.Equal(named.Length + 1, Enum.GetValues<GemVariableLimitAcknowledgement>().Length);
     }
 
     [Fact(Timeout = 15_000)]

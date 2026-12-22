@@ -14,7 +14,7 @@ every refusal names the state that refused it.
 > changes a job's parameters. Two ends built on this package understand each other; a host or a
 > machine from somebody else very likely will not. The state machine does not depend on the
 > numbers. See [what two other implementations
-> say](../Barbatos.SecsGem.Catalog/README.md#a-second-opinion).
+> say](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
 
 ## Install
 

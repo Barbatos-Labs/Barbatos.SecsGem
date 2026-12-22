@@ -5,10 +5,11 @@ groups these by what they delivered; this file is the account of each.
 
 **Read a chapter as what was true when it landed.** Its figures are that chapter's figures - the
 count of declared primaries, of tests, of refusals - and several of the reasons it states were
-overturned by a later one, which is most of what the later chapters are about. The current reasons
-live in [`CLAUDE.md`](CLAUDE.md), in each package's own `README.md`, and in
-`SecsCatalogRefusalPartitionTests`, which is the one place every refused row is filed. A chapter
-here is never edited to agree with a later one: a correction is the later chapter's to make.
+overturned by a later one, which is most of what the later chapters are about. **Chapters 48 to 114
+reason from a catalogue that chapter 117 replaced**, so what they say about which rows exist, are
+defined or are refused no longer holds. The current rules live in [`CLAUDE.md`](CLAUDE.md) and in
+each package's own `README.md`. A chapter here is never edited to agree with a later one: a
+correction is the later chapter's to make.
 
 **The two halves read differently, and that is deliberate.** Chapters 0 to 47 were rows of the
 roadmap table in the root README and are kept word for word. The table stopped there while the
@@ -109,6 +110,36 @@ was reworded.
 - 85. The chapter log out of the roadmap, and the prose's figures read back by a test
 - 86. Stream 20's versioned download, because a tie-break needs a firmer row
 - 87. Stream 2's reset, because the dictionary defines both halves under names no row uses
+- 88. Stream 20's lock rows, because a lock state is a flag
+- 89. Stream 15's validate, because its reason refused rows already served
+- 90. Stream 20's versioned upload, because its reason refused a grant already served
+- 91. Stream 20's rename that moves, because its reason refused a rename and a copy already served
+- 92. Stream 19's timed directory, because its time per recipe is an addition no served row reports
+- 93. Stream 15's namespace space, because a quantity takes the unit of what it is compared with
+- 94. Stream 8's blocked request, because a block number is an item and not a stream's
+- 95. Stream 8's blocked send, because a declared length is an end given in advance
+- 96. Stream 13's blocked send, because a block is a piece of the stream's own whole send
+- 97. S19F9's checksum stays, because a checksum is one function implemented at two ends
+- 98. A list of n identifiers is n, because only the host's own empty list means every
+- 99. A list of n parameters is n, because a command runs with what the host sent or not at all
+- 100. A reply's list of n faults is n, because a refusal nobody can read is a refusal nobody learns of
+- 101. S2F49 runs with what the host sent and S2F50 is read whole, because the last parameter reader and its reply had both defects
+- 102. A number is read as itself or not at all, because a clamp keeps order and loses identity
+- 103. A matched number is read as itself, and no event is raised for a body it cannot describe
+- 104. Streams 3, 4 and 18 read a number as itself, and the event rule reaches streams 5 and 10
+- 105. Streams 12, 16 and 3 read a number as itself, and nought stops meaning unreadable
+- 106. A reported number says when it was not read
+- 107. A listing of n is n, or no answer
+- 108. GEM's listings are n, or no answer
+- 109. A null that means "no such thing" is the machine's to say
+- 110. A value nobody could read is not the mildest value
+- 111. An empty name is a real name
+- 112. A name in a reply is read or the reply is not
+- 113. An answer about something else is not an answer
+- 114. Values with no names are as many as were asked for
+- 115. A trace group is one list, and the host knows how to divide it
+- 116. Eighteen rows are another message to everybody else
+- 117. The catalogue rebuilt on three sources, and a check for the nesting
 
 ## 0. The repository and its build
 
@@ -4544,6 +4575,40 @@ so a host that read the old nesting has to be updated with it.
 
 ## 116. Eighteen rows are another message to everybody else
 
-docs - its hash is added by the next chapter
+`eccb556` - docs
 
 
+
+## 117. The catalogue rebuilt on three sources, and a check for the nesting
+
+feat! - its hash is added by the next chapter
+
+Chapter 116 found that 18 of the 45 rows it could check were another message to everybody else. The
+catalogue had one source, a web page, and secsgem.net now shows how far off it was: of the 383 rows
+that page only illustrated, 289 are another message, another reply or another body. The owner
+agreed to replace the data and then rewrite what was built on it, public API included. This is the
+data.
+
+It comes from three public sources now, secsgem.net for the whole and the secsgem Python package
+and Ignition's default SDL file as second opinions. None is SEMI E5, so each of the 512 messages
+says whether a second source prints it: 150 do, and in streams 4, 8, 13, 15 and 17 to 21 none does.
+102 of the 373 items have a code table, and 49 of those are confirmed the same way.
+
+Every message now has its nesting and not only the names it carries. That is what let S6F1 travel
+with a level of list nobody else has until chapter 115, with both ends of this library agreeing
+about it. SecsMessageInfo.FindMismatch holds a real message against its row and says what is wrong
+and where: "item 3.1 is a U4 where the list {RPTID,{*V}} belongs". The packages will be held to it
+as they are rewritten.
+
+The four provenance measures are gone, with the partition of refused rows and the tests that
+counted them. They measured one page against itself, very carefully, for most of this repository's
+life. Provenance, Anchoring, RivalSpellings, Format, FormatToken and Length leave the public API;
+Body, IsConfirmed, Formats, AreCodesConfirmed and ConfirmedCount are new.
+
+Nothing on the wire changes here. Recipes, ControlPrograms, DataSets, ItemTransfer and Subsystems
+say at the top of their READMEs not to build on them yet, and the root README has a table of which
+packages are right. Three tables in Gem are wrong against the new data and a test says so.
+CLAUDE.md, which had grown to 1655 lines of reasons for single rows, is 189 lines of rules.
+
+Two of the seventeen controls were missed at first: nothing sent a list with an element too many,
+or a repeated list whose second element was the wrong one. Both are tested now.

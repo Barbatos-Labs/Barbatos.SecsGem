@@ -8,6 +8,13 @@ revision.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Do not build on this package yet: it is being rewritten.** Its messages were read from a
+> reference that turned out to be wrong about stream 8, and most of these function numbers mean
+> something else in SECS-II: S8F1 to S8F4 are a boot program request and an executive program
+> request, and there is no S8F5. Two ends built on this package understand each other and nothing
+> else will. See [what the catalogue
+> replaced](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+
 ## Install
 
 ```

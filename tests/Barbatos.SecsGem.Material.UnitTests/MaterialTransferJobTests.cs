@@ -46,50 +46,6 @@ public class MaterialTransferJobTests
     // ----------------------------------------------------------------- the measurement
 
     [Fact]
-    public void Every_item_in_all_four_pairs_is_defined_which_is_why_the_refusal_fell()
-    {
-        // The whole case for this capability in one assertion. Twenty names, no gaps - which makes
-        // these four the only pairs served here whose rows were clean from the start rather than
-        // needing a reading for something undefined.
-        string[] names =
-        [
-            "DATAID", "TRJOBNAME", "TRLINK", "TROBJNAME", "TROBJTYPE", "TRPORT", "TRROLE",
-            "TRPTNR", "TRPTPORT", "TRLOCATION", "TRJOBID", "TRACK", "ERRCODE", "ERRTEXT",
-            "TRCMDNAME", "CPNAME", "CPVAL", "TRJOBMS", "DATALENGTH", "GRANT",
-        ];
-
-        Assert.Equal(20, names.Length);
-        Assert.All(names, name => Assert.True(SecsCatalog.TryGetDataItem(name, out _), name));
-
-        // And TRACK, the item the last refusal named, is among them: an A with no code table.
-        // Untabled is not undefined, which is the distinction that refusal missed.
-        Assert.True(SecsCatalog.TryGetDataItem("TRACK", out var track));
-        Assert.Equal("A", track!.FormatToken);
-        Assert.Empty(track.Codes);
-    }
-
-    [Fact]
-    public void The_job_state_enum_is_quoted_from_the_table_rather_than_invented()
-    {
-        // The first refusal said a transfer job has no state model anywhere in the reference.
-        // TRJOBMS is a U1 with six named codes, so this enum is a quotation.
-        Assert.True(SecsCatalog.TryGetDataItem("TRJOBMS", out var states));
-        Assert.Equal("U1", states!.FormatToken);
-
-        Assert.Equal<string[]>(
-            ["Queued", "Selected", "Executing", "Paused", "Completed", "Cancelled"],
-            [.. states.Codes.Select(code => code.Meaning)]);
-
-        Assert.Equal<string[]>(
-            ["Queued", "Selected", "Executing", "Paused", "Completed", "Cancelled"],
-            Enum.GetNames<MaterialTransferJobState>());
-
-        // No reserved range, so no catch-all member - the COMMACK position. A machine answering
-        // six is reporting a state the reference does not name.
-        Assert.DoesNotContain(states.Codes, code => code.Value.Contains('-', StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void The_two_ends_declare_different_messages_which_the_handoff_half_does_not()
     {
         // The reason this is a type of its own. MaterialHandoff's seventeen travel either way and
@@ -161,32 +117,6 @@ public class MaterialTransferJobTests
         Assert.Empty(jobId);
         Assert.Equal(1u, result.ErrorCode);
         Assert.Contains("schedules no transfer jobs", result.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Neither_acknowledgement_item_in_this_half_is_tabled_so_neither_is_interpreted()
-    {
-        // The decision this capability turns on, pinned - and the first draft of the library got
-        // it the other way round. TRACK is an A with no values and ERRCODE is a U4 with none, so
-        // the row has no tabled item at all.
-        foreach (var name in new[] { "TRACK", "ERRCODE" })
-        {
-            Assert.True(SecsCatalog.TryGetDataItem(name, out var item), name);
-            Assert.Empty(item!.Codes);
-        }
-
-        // Where a row does have a tabled item this stack reads that and uses ERRCODE as the reason
-        // beside it - S5F18's ACKA is a BOOLEAN that arrives with one. This row has nothing to
-        // play that part.
-        Assert.True(SecsCatalog.TryGetDataItem("ACKA", out var acka));
-        Assert.Equal(2, acka!.Codes.Count);
-
-        // So there is no verdict on the type: three fields, as they arrived. Which is the same
-        // thing this package already says about ERRCODE at the S4F33 it serves, and getting those
-        // two to agree is why the draft was changed rather than the remark.
-        Assert.DoesNotContain(
-            "IsAccepted",
-            typeof(MaterialTransferJobResult).GetProperties().Select(property => property.Name));
     }
 
     [Fact]
@@ -317,11 +247,6 @@ public class MaterialTransferJobTests
         Assert.Equal("TJ-1", seen.Job);
         Assert.Equal("PAUSE", seen.Command);
         Assert.Equal(("REASON", "operator"), Assert.Single(seen.Parameters!));
-
-        // The command names are the application's: TRCMDNAME is an A with no table, the same
-        // position HOCMDNAME is in at S4F29, so this package carries the string and takes no view.
-        Assert.True(SecsCatalog.TryGetDataItem("TRCMDNAME", out var command));
-        Assert.Empty(command!.Codes);
     }
 
     [Fact]

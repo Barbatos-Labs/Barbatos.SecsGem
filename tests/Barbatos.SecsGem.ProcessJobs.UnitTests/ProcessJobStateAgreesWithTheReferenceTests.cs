@@ -11,23 +11,9 @@ namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
 /// <see cref="ProcessJobState"/> against <c>PRSTATE</c>, the reference's own table for it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// This package's state machine comes from SEMI E40, not from the E5 item dictionary - and the
-/// fourth provenance measure turned up the fact that makes this test worth writing: the dictionary
-/// <strong>also</strong> defines the states, as <c>PRSTATE</c> with ten rows, and
-/// <strong>no message in the reference names it</strong>. Two independent statements of one thing,
-/// with nothing connecting them.
-/// </para>
-/// <para>
-/// That is the shape of mistake this repository has made before. A stale <c>GRANT</c> figure
-/// survived a chapter because one side was a hand count; the way it was caught was a measure that
-/// made the two sides meet. So they meet here.
-/// </para>
-/// <para>
-/// This is the first test in this repository that checks a shipping package against the catalogue.
-/// It is why the test project references <c>Barbatos.SecsGem.Catalog</c> while the package itself
-/// does not and must not: the dependency is the test's, not the library's.
-/// </para>
+/// This package's state machine comes from SEMI E40 and the table from the E5 item dictionary, so
+/// they are two statements of one thing and the test is where they meet. It is why the test project
+/// references <c>Barbatos.SecsGem.Catalog</c> while the package itself does not and must not.
 /// </remarks>
 public class ProcessJobStateAgreesWithTheReferenceTests
 {
@@ -41,13 +27,9 @@ public class ProcessJobStateAgreesWithTheReferenceTests
     }
 
     [Fact]
-    public void The_reference_defines_the_states_and_names_them_from_no_message()
+    public void The_reference_defines_the_states()
     {
-        // The premise, asserted so the rest of the file cannot be read as a claim about the wire.
-        // Nothing can carry PRSTATE, so this package reaches E40's states by another route and the
-        // agreement below is a coincidence worth keeping rather than a protocol requirement.
-        Assert.True(ProcessState.IsNamedByNoMessage);
-        Assert.Equal(SecsFormat.U1, ProcessState.Format);
+        Assert.Equal([SecsFormat.U1], ProcessState.Formats);
         Assert.Equal(10, ProcessState.Codes.Count);
     }
 
@@ -61,11 +43,11 @@ public class ProcessJobStateAgreesWithTheReferenceTests
 
         // Numbers first, because a state machine that agreed on the names and not the numbers
         // would still put the wrong byte on a wire that carried it.
-        Assert.Equal("Queued (pooled, awaiting selection)", reference["0"]);
+        Assert.Equal("Queued or pooled", reference["0"]);
         Assert.Equal("Setting up", reference["1"]);
         Assert.Equal("Waiting for start", reference["2"]);
         Assert.Equal("Processing", reference["3"]);
-        Assert.Equal("Processing complete", reference["4"]);
+        Assert.Equal("Process complete", reference["4"]);
         Assert.Equal("Pausing", reference["6"]);
         Assert.Equal("Paused", reference["7"]);
         Assert.Equal("Stopping", reference["8"]);
@@ -94,24 +76,19 @@ public class ProcessJobStateAgreesWithTheReferenceTests
     }
 
     [Fact]
-    public void The_other_three_E40_tables_the_reference_defines_and_uses_nowhere_also_agree()
+    public void The_other_three_E40_tables_the_reference_defines_also_agree()
     {
-        // The sweep that followed the measure found four E40 items specified with full tables and
-        // named by no message. PRSTATE is above; these are the rest, and all three agree - which
-        // is the outcome a measure should be able to reach, not only disagreement.
         Assert.True(SecsCatalog.TryGetDataItem("PRRECIPEMETHOD", out var method));
-        Assert.True(method!.IsNamedByNoMessage);
-        Assert.Equal("1", method.Codes[0].Value);
+        Assert.Equal("1", method!.Codes[0].Value);
         Assert.Equal((byte)1, (byte)ProcessJobRecipeMethod.WithoutVariableTuning);
         Assert.Equal((byte)2, (byte)ProcessJobRecipeMethod.WithVariableTuning);
         Assert.Equal(method.Codes.Count, Enum.GetValues<ProcessJobRecipeMethod>().Length);
 
         Assert.True(SecsCatalog.TryGetDataItem("PRMTRLORDER", out var order));
-        Assert.True(order!.IsNamedByNoMessage);
         Assert.Equal((byte)1, (byte)ProcessJobMaterialOrder.ArrivalSequence);
         Assert.Equal((byte)2, (byte)ProcessJobMaterialOrder.MaximizeThroughput);
         Assert.Equal((byte)3, (byte)ProcessJobMaterialOrder.ListedSequence);
-        Assert.Equal(order.Codes.Count, Enum.GetValues<ProcessJobMaterialOrder>().Length);
+        Assert.Equal(order!.Codes.Count, Enum.GetValues<ProcessJobMaterialOrder>().Length);
 
         // Both of these number from 1, not 0 - which is the detail worth pinning, because every
         // other code table in this repository starts at zero and an enum written to that habit
@@ -120,7 +97,6 @@ public class ProcessJobStateAgreesWithTheReferenceTests
         Assert.DoesNotContain("0", order.Codes.Select(code => code.Value));
 
         Assert.True(SecsCatalog.TryGetDataItem("PREACK", out var acknowledgement));
-        Assert.True(acknowledgement!.IsNamedByNoMessage);
         Assert.Equal((byte)0, (byte)ProcessJobAcknowledgement.Accepted);
         Assert.Equal((byte)1, (byte)ProcessJobAcknowledgement.Rejected);
     }
@@ -135,7 +111,7 @@ public class ProcessJobStateAgreesWithTheReferenceTests
 
         Assert.Equal(4, cmda!.Codes.Count);
         Assert.Equal("3-63", cmda.Codes[^1].Value);
-        Assert.Equal("Command performed / completed", cmda.Codes[0].Meaning);
+        Assert.Equal("Completed or done", cmda.Codes[0].Meaning);
         Assert.Equal("Command does not exist", cmda.Codes[1].Meaning);
 
         Assert.Equal((byte)0, (byte)ProcessJobCommandAcknowledgement.Performed);
@@ -230,18 +206,6 @@ public class ProcessJobStateAgreesWithTheReferenceTests
         Assert.Equal("4-63", cpack.Codes[^1].Value);
         Assert.Equal((byte)4, (byte)ProcessJobParameterAcknowledgement.CannotChangeNow);
         Assert.Equal((byte)5, (byte)ProcessJobParameterAcknowledgement.Other);
-    }
-
-    [Fact]
-    public void The_one_E40_table_nothing_here_models_is_recorded_rather_than_forgotten()
-    {
-        // PRCPREEXECHK enables or disables a pre-execution check on a process job. It is defined,
-        // it carries two codes, no message names it, and this package does not model it. That is
-        // a gap rather than a fault - nothing can carry the item - but a sweep that found it and
-        // said nothing would leave the next reader to find it again.
-        Assert.True(SecsCatalog.TryGetDataItem("PRCPREEXECHK", out var check));
-        Assert.True(check!.IsNamedByNoMessage);
-        Assert.Equal(2, check.Codes.Count);
     }
 
     [Fact]
