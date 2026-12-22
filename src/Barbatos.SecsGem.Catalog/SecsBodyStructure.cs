@@ -173,7 +173,7 @@ public sealed class SecsBodyStructure
         {
             var start = position;
 
-            while (position < text.Length && char.IsAsciiLetterOrDigit(text[position]))
+            while (position < text.Length && (char.IsAsciiLetterOrDigit(text[position]) || text[position] == '_'))
             {
                 position++;
             }

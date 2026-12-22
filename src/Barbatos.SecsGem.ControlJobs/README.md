@@ -32,11 +32,10 @@ else is the job as an *object*: a host **creates** one with S14F5, **reads** it 
 [`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md).
 
 > **Check this against your host or machine before you use it.** The body of S16F27 and the eight
-codes > of its command come from the [catalogue](../Barbatos.SecsGem.Catalog/README.md), where one
-public source > prints them and no second one confirms them. Which state each command is allowed
-from, and what the > attributes are called, is E94 as this library understands it, held by tests
-alone; > [`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab
-disagrees.
+> codes of its command come from the [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two
+> public sources print both; neither is SEMI E5. Which state each command is allowed from, and what
+> the attributes are called, is E94 as this library understands it, held by tests alone;
+> [`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab disagrees.
 
 ## The state machine
 

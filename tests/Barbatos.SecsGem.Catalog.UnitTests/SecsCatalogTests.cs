@@ -23,10 +23,10 @@ public class SecsCatalogTests
     public void The_catalogue_loads_everything_the_data_file_holds()
     {
         Assert.Equal(20, SecsCatalog.Streams.Count);
-        Assert.Equal(512, SecsCatalog.Messages.Count);
-        Assert.Equal(373, SecsCatalog.DataItems.Count);
-        Assert.Equal(102, SecsCatalog.DataItems.Count(item => item.IsCoded));
-        Assert.Equal(49, SecsCatalog.DataItems.Count(item => item.AreCodesConfirmed));
+        Assert.Equal(514, SecsCatalog.Messages.Count);
+        Assert.Equal(388, SecsCatalog.DataItems.Count);
+        Assert.Equal(109, SecsCatalog.DataItems.Count(item => item.IsCoded));
+        Assert.Equal(85, SecsCatalog.DataItems.Count(item => item.AreCodesConfirmed));
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public class SecsCatalogTests
         }
 
         Assert.Empty(wrong);
-        Assert.Equal(244, pairs);
+        Assert.Equal(245, pairs);
     }
 
     [Fact]
@@ -223,22 +223,17 @@ public class SecsCatalogTests
     }
 
     [Fact]
-    public void Twelve_names_appear_in_bodies_without_a_dictionary_entry()
+    public void Every_name_a_body_uses_has_a_dictionary_entry()
     {
-        // The source's own gaps. A body carrying one of them is still checked for its nesting; what
-        // cannot be checked is the format of that one position.
+        // A name without an entry has a position that is checked and a format that is not. Twelve
+        // were like that until a source was found that defines them.
         var undefined = SecsCatalog.Messages
             .SelectMany(message => message.DataItems)
             .Distinct(StringComparer.Ordinal)
             .Where(name => !SecsCatalog.TryGetDataItem(name, out _))
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(
-            [
-                "ASSGNID", "COPYID", "EQID", "GRXLACK", "PECEACK", "PECRSLT",
-                "QRXLEACK", "RCPBODYA", "RECID", "REVID", "TYPEID", "VERID",
-            ],
-            undefined);
+        Assert.Empty(undefined);
     }
 
     [Fact]
@@ -254,8 +249,8 @@ public class SecsCatalogTests
         Assert.Equal(expected, dataId!.Streams);
         Assert.Contains((byte)6, dataId.Streams);
 
-        // And sixteen are defined and carried by nothing, which is not an error in either half.
-        Assert.Equal(16, SecsCatalog.DataItems.Count(item => item.Streams.Count == 0));
+        // And seventeen are defined and carried by nothing, which is not an error in either half.
+        Assert.Equal(17, SecsCatalog.DataItems.Count(item => item.Streams.Count == 0));
     }
 
     // ----------------------------------------------------------------- agreement with the implementation

@@ -39,8 +39,9 @@ public sealed class SecsStreamInfo
 
     /// <summary>Gets how many of the stream's messages a second source prints the same way.</summary>
     /// <remarks>
-    /// Ask this before implementing against a stream. Nought does not mean the entries are wrong;
-    /// it means one source is all there is, and that a person with the standard should look first.
+    /// Ask this before implementing against a stream. Where it is short of the number of messages,
+    /// <see cref="SecsMessageInfo.IsConfirmed"/> says which ones the sources do not agree on, and a
+    /// person with the standard should look at those first.
     /// </remarks>
     public int ConfirmedCount => Messages.Count(message => message.IsConfirmed);
 
@@ -107,9 +108,10 @@ public sealed class SecsMessageInfo
 
     /// <summary>Gets a value indicating whether a second, independent source prints this body the same way.</summary>
     /// <remarks>
-    /// The catalogue is compiled from one public source. Two others that were written separately
-    /// cover part of the message set, and where either has a message it was compared. See the
-    /// package README for which sources and what the comparison found.
+    /// The catalogue is compiled from one public source and compared with three that were written
+    /// separately: one has nearly every message, and two have the ones GEM needs.
+    /// <see langword="true"/> means the same items in the same layers. The package README names the
+    /// sources and gives the reason for every row that is not confirmed.
     /// </remarks>
     public bool IsConfirmed { get; }
 

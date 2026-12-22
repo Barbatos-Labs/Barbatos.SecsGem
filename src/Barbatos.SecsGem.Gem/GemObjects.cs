@@ -316,8 +316,8 @@ public delegate ValueTask<GemResetAcknowledgement> GemResetHandler(byte code, Ca
 /// <para>
 /// <strong>The code is mostly the machine's own vocabulary</strong>, the way a status form's
 /// <c>SFCD</c> is. The item is <c>RIC</c>, and its table has 0 as "not used", 1 as a power up reset
-/// and 2 to 63 reserved. One source prints that table and nobody confirms it, so the builder takes
-/// any code and a host learns from the machine's documentation what each one does.
+/// and 2 to 63 reserved. Of the two sources that print the item one has only the 1, so the builder
+/// takes any code and a host learns from the machine's documentation what each one does.
 /// </para>
 /// </remarks>
 public sealed class GemReset

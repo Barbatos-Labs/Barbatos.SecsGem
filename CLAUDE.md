@@ -52,8 +52,8 @@ Core  <-  Hsms  <-  Gem                                     E30
 ## Where a message's shape comes from
 
 **The catalogue, and the catalogue says how firm each row is.** `Barbatos.SecsGem.Catalog` has every
-message with its nesting, compiled from three public sources; `IsConfirmed` is true where a second
-one prints the same row. It is not SEMI E5.
+message with its nesting, compiled from four public sources; `IsConfirmed` is true where a second
+one prints the same layers, which is all but fourteen. It is not SEMI E5.
 
 - **Before writing a message, read its row**: `SecsCatalog.TryGetMessage(s, f, out var row)`, then
   `row.Body` and `row.IsConfirmed`. If nobody confirms it, the package's README says so.

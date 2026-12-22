@@ -18,8 +18,7 @@ public class ControlJobCommandsAgreeWithTheReferenceTests
         Assert.Equal([SecsFormat.U1], item!.Formats);
         Assert.Equal<byte[]>([16], [.. item.Streams]);
 
-        // Read by this library and confirmed by no second source, so the numbers are to be checked.
-        Assert.False(item.AreCodesConfirmed);
+        Assert.True(item.AreCodesConfirmed);
 
         Assert.Equal(
             item.Codes.Select(code => (code.Value, code.Meaning.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant())),

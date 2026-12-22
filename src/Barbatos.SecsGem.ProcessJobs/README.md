@@ -7,11 +7,10 @@ every refusal names the state that refused it.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
-> **Check this against your host or machine before you use it.** The messages are those of the >
-[catalogue](../Barbatos.SecsGem.Catalog/README.md), which is compiled from public sources and is not
-> SEMI E5. A second source prints the same body for S16F1, F2 and F15 to F20; the other rows of this
-> stream have one witness. Which state each command is allowed from is E40 as this library >
-understands it.
+> **Check this against your host or machine before you use it.** The messages are those of the
+> [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
+> package sends; neither is SEMI E5. Which state each command is allowed from is E40 as this library
+> understands it.
 
 ## Install
 

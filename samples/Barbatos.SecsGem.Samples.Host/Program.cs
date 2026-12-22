@@ -4442,11 +4442,11 @@ internal static class Program
                 var header = MessageHeader.Parse(e.OffendingHeader.Span);
                 offending = SecsCatalog.Describe(header.Stream, header.Function);
 
-                // And whether anything but one source prints that stream, which is the honest
-                // footnote to naming a message nobody here has seen implemented.
-                if (SecsCatalog.TryGetStream(header.Stream, out var stream) && stream!.ConfirmedCount == 0)
+                // And whether the sources agree on that row, which is the honest footnote to naming
+                // a message nobody here has seen implemented.
+                if (SecsCatalog.TryGetMessage(header.Stream, header.Function, out var row) && !row!.IsConfirmed)
                 {
-                    firmness = $" - and only one source describes S{header.Stream}";
+                    firmness = " - and the public sources do not agree on its body";
                 }
             }
             else if (e.Description.Length > 0)

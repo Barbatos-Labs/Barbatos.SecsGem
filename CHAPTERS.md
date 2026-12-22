@@ -149,6 +149,7 @@ was reworded.
 - 124. Which program is for which material, and a terminal that shows one block
 - 125. A wafer map that means what it says
 - 126. A job is what stream 16 says it is
+- 127. A fourth source reads every row
 
 ## 0. The repository and its build
 
@@ -4918,7 +4919,7 @@ were read, item by item.
 
 ## 126. A job is what stream 16 says it is
 
-feat! - its hash is added by the next chapter
+`9c64a07` - feat!
 
 Stream 16 was built on a page that had most of it wrong. S16F3 creates a job the machine names,
 where this library sent a command with it; S16F5 is the command, where it asked for a job's
@@ -4954,3 +4955,33 @@ sources agree on S16F1, F2 and F15 to F20 only. The rest of the stream, S16F27 i
 Of 76 negative controls nine passed unnoticed at first, among them a code past a byte that
 narrowed to a known one, and have tests now. Three more could not fail, because another check
 caught the same thing, and two of those checks are gone while the third now logs what it refuses.
+
+## 127. A fourth source reads every row
+
+feat - its hash is added by the next chapter
+
+Hume Integration Software publishes the SECS-II messages and data items as tables generated from
+their own database. They have 512 of what are now 514 rows, with every layer, where the two sources
+that were compared so far had 150 between them. All of them were read, layer by layer.
+
+- 500 of the 514 bodies are now printed the same way by two sources, streams 4, 8, 13, 15 and 17 to
+  21 included, which had one. 85 of 109 code tables are, where 49 of 102 were.
+- Seven bodies were wrong and are corrected. In four of them the first source's own index of which
+  message carries which item already said so: S3F9 equates a MID with an EMID, S13F2 answers with
+  ACKC13, S21F3 carries the parts of an item and S21F12 an ITEMACK for each. S13F1 and S13F7 name
+  one thing, not any number of them, and S4F27 has eleven entries of which both sources name ten.
+- Lists that had a name of their own - STATUSLIST, CONDITIONLIST, MAXNUMBERLIST and the pause events
+  of a job - are written as the lists they are, so what is in them is checked as well.
+- The refusal codes behind "nought, or an error" are there for RMACK, RPMACK, SVCACK, ITEMACK,
+  ACKC15 and nine more. One source has them, so these tables are not marked confirmed.
+- PTN may be a U1. That is how E87 writes it according to two sources, and the first had only B.
+- S21F19 and F20 are new, and twelve items that appeared in bodies without a format have one.
+
+The README names the fourteen rows the sources do not agree on and why, and a test holds that table
+against the data. Two sources that agree are still not SEMI E5: the slip in S4F27 is in both.
+
+The sentences elsewhere that a row had one witness are corrected where two have been found. HANDOVER
+names a manufacturer's manual that describes the services of streams 3, 14 and 16 one by one, which
+is what the next chapter needs.
+
+All 26 negative controls were caught.

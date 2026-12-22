@@ -30,7 +30,7 @@ Two things set it apart from what came before:
 | `Barbatos.SecsGem.Serialization.Json` | `.json` reader/writer on `Utf8JsonReader`. |
 | `Barbatos.SecsGem.Serialization.Xml` | `.xml` reader/writer. |
 | `Barbatos.SecsGem.Serialization.Ini` | `.ini` reader/writer, path-addressed keys. |
-| `Barbatos.SecsGem.Catalog` | Reference data: 512 messages with the nesting of every body, 373 data items with their formats and code values, and a check that holds a real message against its structure. Says which rows and tables a second source confirms. Optional. |
+| `Barbatos.SecsGem.Catalog` | Reference data: 514 messages with the nesting of every body, 388 data items with their formats and code values, and a check that holds a real message against its structure. Says which rows and tables a second source confirms. Optional. |
 | `Barbatos.SecsGem.Mapper` | `SecsSerializer`: C# objects <-> `SecsItem`, convention over configuration. |
 | `Barbatos.SecsGem.SourceGenerators` | Roslyn generator and analyzer BSG001 behind the mapper's exact property order. Optional. |
 | `Barbatos.SecsGem.Gem` | GEM (E30), both ends: the equipment's state models, host-configured reporting, alarms, remote commands, process programs, spooling - every one of its five stores with a file-backed implementation - process programs in three shapes, service programs and the spool - so a recipe a host validated survives the controller being upgraded, while the results of a service program run deliberately do not - and `GemHost`, which drives all of it from the other side. |
@@ -155,9 +155,10 @@ dotnet run -c Release --project benchmarks/Barbatos.SecsGem.Benchmarks -- --filt
 ## Coverage, and what is not here
 
 The message set is checked against
-[`Barbatos.SecsGem.Catalog`](src/Barbatos.SecsGem.Catalog/README.md), which was rebuilt on three
-public sources in chapter 117 because the single source before it was wrong about most of the higher
-streams. It is still not SEMI E5: have a copy of the standard before certifying anything or
+[`Barbatos.SecsGem.Catalog`](src/Barbatos.SecsGem.Catalog/README.md), which was rebuilt on public
+sources in chapter 117 because the single source before it was wrong about most of the higher
+streams. Two of its four sources now print 500 of the 514 bodies the same way. It is still not SEMI
+E5: have a copy of the standard before certifying anything or
 delivering to a fab.
 
 Building the new catalogue showed which packages send the messages everybody else means by those
@@ -238,6 +239,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 124 | **Which program is for which material.** S7F7 to F16 and S7F35 are the matrix of programs and lots, kept in memory or in a file. S10F7 says that a terminal cannot show several blocks, and not that it cannot be reached. Every message `Gem` sends now fits its row. | Done |
 | 125 | **A wafer map that means what it says.** Stream 12 had the right nesting and the wrong words: eight code tables, the notch in degrees, a row that starts at x, y and runs one way or the other, bins as numbers or characters. S12F19 is always an error. | Done |
 | 126 | **A job is what stream 16 says it is.** Create, command, dequeue, list, tune and the two reports are the rows' messages now, material is named by carrier and slot, and a refusal carries the code and the reason. A control job is commanded with S16F27, which this library had left out. | Done |
+| 127 | **A fourth source reads every row.** Somebody else's message tables have 512 of the 514 bodies; 500 are now the same in two sources, layer for layer, where 150 were, and 85 of the 109 code tables, where 49 of 102 were. Seven bodies were wrong and are corrected, twelve items that had no format have one, and the fourteen rows the sources do not agree on are named, each with the reason. | Done |
 | next | **The packages, against the new catalogue**: `Carriers`, `Material` and `Objects`, then the five whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

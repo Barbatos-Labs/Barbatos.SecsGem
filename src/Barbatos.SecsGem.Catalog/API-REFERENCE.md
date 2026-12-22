@@ -45,7 +45,7 @@ Static. Loaded from one embedded resource on first use.
 | `byte? ReplyFunction` | The function that answers it, or that it answers. `null` when nothing does. |
 | `SecsBodyStructure Body` | How the body is nested. |
 | `IReadOnlyList<string> DataItems` | The item names in the body, each once, in order of appearance. |
-| `bool IsConfirmed` | A second, independent source prints the same body. |
+| `bool IsConfirmed` | A second, independent source prints the same items in the same layers. |
 | `string? FindMismatch(SecsMessage message)` | What is wrong with a message's body, or `null`. Throws `ArgumentException` for another stream or function. |
 
 ## `SecsBodyStructure`

@@ -731,8 +731,8 @@ START whichever of them the host sends.
 ## Resets
 
 S2F19 carries `RIC` and S2F20 answers with `RAC`. `RIC` names 1 as a power up reset, calls 0 "not
-used" and reserves the rest; one source prints that and nobody confirms it, so the codes are the
-machine's to declare, the way S1F5's `SFCD` is.
+used" and reserves the rest; of the two sources that print the item one has only the 1, so the codes
+are the machine's to declare, the way S1F5's `SFCD` is.
 
 ### `GemResetHandler`
 

@@ -10,7 +10,7 @@ namespace Barbatos.SecsGem.Catalog;
 
 /// <summary>
 /// The SECS-II message set as reference data: 512 stream/function pairs with their body structures,
-/// and 373 data items.
+/// and 388 data items.
 /// </summary>
 /// <remarks>
 /// <para>

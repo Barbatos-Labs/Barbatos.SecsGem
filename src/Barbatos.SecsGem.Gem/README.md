@@ -336,8 +336,7 @@ cannot read keeps its place as a zero-length list.
 **`ReadTracesAsync` also teaches the host the traces it reads**, so S6F1 groups from a trace this
 host did not start, or one that was given other variables since, are divided rightly from then on.
 
-S2F59 is answered only by a machine with a spool, and S2F61 and S2F63 only by one with traces. One
-source prints these fourteen rows and no second one confirms them.
+S2F59 is answered only by a machine with a spool, and S2F61 and S2F63 only by one with traces.
 
 ## Data the machine groups itself
 
@@ -714,8 +713,6 @@ Run = (id, program) =>
 },
 ```
 
-One source prints these six rows and nobody confirms them.
-
 ### Service programs that outlive the process, and results that do not
 
 ```csharp
@@ -818,8 +815,8 @@ var answer = await host.ResetAsync(1);
 ```
 
 **What a code does is for the machine to document.** `RIC` names 1 as a power up reset, calls 0 "not
-used" and reserves the rest. One source prints that table and nobody confirms it, so any code can be
-declared.
+used" and reserves the rest. Of the two sources that print the item, one has only the 1, so any code
+can be declared.
 
 **Decide in `Handler`; reset in `AfterReply`.** The handler's answer goes back as S2F20, and
 `AfterReply` runs only on `Ok` and only once that reply has been flushed - the order S6F23 keeps

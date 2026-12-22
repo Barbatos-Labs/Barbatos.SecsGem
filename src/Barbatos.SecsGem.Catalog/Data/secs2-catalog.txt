@@ -24,12 +24,12 @@
 1|2|On Line Data|B|S|1|1|{MDLN,SOFTREV}
 1|3|Selected Equipment Status Request|H|P|4|1|{*SVID}
 1|4|Selected Equipment Status Data|E|S|3|1|{*SV}
-1|5|Formatted Status Request|H|P|6|0|SFCD
+1|5|Formatted Status Request|H|P|6|1|SFCD
 1|6|Formatted Status Data|E|S|5|0|?
-1|7|Fixed Form Request|H|P|8|0|SFCD
+1|7|Fixed Form Request|H|P|8|1|SFCD
 1|8|Fixed Form Data|E|S|7|0|?
-1|9|Material Transfer Status Request|H|P|10|0|
-1|10|Material Transfer Status Data|E|S|9|0|{TSIP,TSOP}
+1|9|Material Transfer Status Request|H|P|10|1|
+1|10|Material Transfer Status Data|E|S|9|1|{TSIP,TSOP}
 1|11|Status Variable Namelist Request|H|P|12|1|{*SVID}
 1|12|Status Variable Namelist Reply|E|S|11|1|{*{SVID,SVNAME,UNITS}}
 1|13|Establish Communications Request|B|P|14|1|{MDLN,SOFTREV}
@@ -38,40 +38,40 @@
 1|16|OFF-LINE Acknowledge|E|S|15|1|OFLACK
 1|17|Request ON-LINE|H|P|18|1|
 1|18|ON-LINE Acknowledge|E|S|17|1|ONLACK
-1|19|Get Attribute|B|P|20|0|{OBJTYPE,{*OBJID},{*ATTRID}}
-1|20|Attribute Data|B|S|19|0|{{*{*ATTRDATA}},{*{ERRCODE,ERRTEXT}}}
+1|19|Get Attribute|B|P|20|1|{OBJTYPE,{*OBJID},{*ATTRID}}
+1|20|Attribute Data|B|S|19|1|{{*{*ATTRDATA}},{*{ERRCODE,ERRTEXT}}}
 1|21|Data Variable Namelist Request|H|P|22|1|{*VID}
 1|22|Data Variable Namelist|E|S|21|1|{*{VID,DVVALNAME,UNITS}}
 1|23|Collection Event Namelist Request|H|P|24|1|{*CEID}
 1|24|Collection Event Namelist|E|S|23|1|{*{CEID,CENAME,{*VID}}}
-2|1|Service Program Load Inquire|B|P|2|0|{SPID,LENGTH}
-2|2|Service Program Load Grant|B|S|1|0|GRANT
-2|3|Service Program Send|B|P|4|0|SPD
-2|4|Service Program Send Acknowledge|B|S|3|0|SPAACK
-2|5|Service Program Load Request|B|P|6|0|SPID
-2|6|Service Program Load Data|B|S|5|0|SPD
-2|7|Service Program Run Send|H|P|8|0|SPID
-2|8|Service Program Run Acknowledge|E|S|7|0|CSAACK
-2|9|Service Program Results Request|H|P|10|0|SPID
-2|10|Service Program Results Data|E|S|9|0|SPR
-2|11|Service Program Directory Request|B|P|12|0|
-2|12|Service Program Directory Data|B|S|11|0|{*SPID}
+2|1|Service Program Load Inquire|B|P|2|1|{SPID,LENGTH}
+2|2|Service Program Load Grant|B|S|1|1|GRANT
+2|3|Service Program Send|B|P|4|1|SPD
+2|4|Service Program Send Acknowledge|B|S|3|1|SPAACK
+2|5|Service Program Load Request|B|P|6|1|SPID
+2|6|Service Program Load Data|B|S|5|1|SPD
+2|7|Service Program Run Send|H|P|8|1|SPID
+2|8|Service Program Run Acknowledge|E|S|7|1|CSAACK
+2|9|Service Program Results Request|H|P|10|1|SPID
+2|10|Service Program Results Data|E|S|9|1|SPR
+2|11|Service Program Directory Request|B|P|12|1|
+2|12|Service Program Directory Data|B|S|11|1|{*SPID}
 2|13|Equipment Constant Request|H|P|14|1|{*ECID}
 2|14|Equipment Constant Data|E|S|13|1|{*ECV}
 2|15|New Equipment Constant Send|H|P|16|1|{*{ECID,ECV}}
 2|16|New Equipment Constant Acknowledge|E|S|15|1|EAC
 2|17|Date and Time Request|B|P|18|1|
 2|18|Date and Time Data|B|S|17|1|TIME
-2|19|Reset/Initialize Send|H|P|20|0|RIC
-2|20|Reset Acknowledge|E|S|19|0|RAC
+2|19|Reset/Initialize Send|H|P|20|1|RIC
+2|20|Reset Acknowledge|E|S|19|1|RAC
 2|21|Remote Command Send|H|P|22|1|RCMD
 2|22|Remote Command Acknowledge|E|S|21|1|CMDA
 2|23|Trace Initialize Send|H|P|24|1|{TRID,DSPER,TOTSMP,REPGSZ,{*SVID}}
 2|24|Trace Initialize Acknowledge|E|S|23|1|TIAACK
 2|25|Loopback Diagnostic Request|B|P|26|1|ABS
 2|26|Loopback Diagnostic Data|B|S|25|1|ABS
-2|27|Initiate Processing Request|H|P|28|0|{LOC,PPID,{*MID}}
-2|28|Initiate Processing Acknowledge|E|S|27|0|CMDA
+2|27|Initiate Processing Request|H|P|28|1|{LOC,PPID,{*MID}}
+2|28|Initiate Processing Acknowledge|E|S|27|1|CMDA
 2|29|Equipment Constant Namelist Request|H|P|30|1|{*ECID}
 2|30|Equipment Constant Namelist|E|S|29|1|{*{ECID,ECNAME,ECMIN,ECMAX,ECDEF,UNITS}}
 2|31|Date and Time Set Request|H|P|32|1|TIME
@@ -94,83 +94,83 @@
 2|48|Variable Limit Attributes Send|E|S|47|1|{*{VID,{UNITS,LIMITMIN,LIMITMAX,{*{LIMITID,UPPERDB,LOWERDB}}}}}
 2|49|Enhanced Remote Command|H|P|50|1|{DATAID,OBJSPEC,RCMD,{*{CPNAME,CEPVAL}}}
 2|50|Enhanced Remote Command Acknowledge|E|S|49|1|{HCACK,{*{CPNAME,CEPACK}}}
-2|51|Request List of Report Identifiers|H|P|52|0|
-2|52|Return List of Report Identifiers|E|S|51|0|{*RPTID}
-2|53|Request List of Report Definitions|H|P|54|0|{*RPTID}
-2|54|Return List of Report Definitions|E|S|53|0|{*{RPTID,{*VID}}}
-2|55|Request Event Report Links|H|P|56|0|{*CEID}
-2|56|Return Event Report Links|E|S|55|0|{*{CEID,CENAME,{*RPTID}}}
-2|57|Request List of Enabled Events|H|P|58|0|
-2|58|Return List of Enabled Events|E|S|57|0|{*CEID}
-2|59|Request Selected Spooling Stream and Functions|H|P|60|0|
-2|60|Return Selected Spooling Stream and Functions|E|S|59|0|{*{STRID,{*FCNID}}}
-2|61|Request List of Trace Identifiers|H|P|62|0|
-2|62|Return List of Trace Identifiers|E|S|61|0|{*TRID}
-2|63|Request Trace Definitions|H|P|64|0|{*TRID}
-2|64|Return Trace Definitions|E|S|63|0|{*{TRID,DSPER,TOTSMP,REPGSZ,{*SVID}}}
-3|1|Material Status Request|H|P|2|0|
-3|2|Material Status Data|E|S|1|0|{MF,{*{LOC,QUA,MID}}}
-3|3|Time to Completion Request|H|P|4|0|
-3|4|Time to Completion Data|E|S|3|0|{MF,{*{TTC,QUA,MID}}}
-3|5|Material Found Send|E|P|6|0|{MF,QUA}
-3|6|Material Found Acknowledge|H|S|5|0|ACKC3
-3|7|Material Lost Send|E|P|8|0|{MF,QUA,MID}
-3|8|Material Lost Acknowledge|H|S|7|0|ACKC3
-3|9|Material ID Equate Send|E|P|10|0|{MF,EMID}
-3|10|Material ID Equate Acknowledge|H|S|9|0|ACKC3
-3|11|Material ID Request|E|P|12|0|PTN
-3|12|Material ID Request Acknowledge|H|S|11|0|{PTN,MIDRA,MID}
-3|13|Material ID Send|H|P|14|0|{PTN,MID}
-3|14|Material ID Acknowledge|E|S|13|0|MIDAC
+2|51|Request List of Report Identifiers|H|P|52|1|
+2|52|Return List of Report Identifiers|E|S|51|1|{*RPTID}
+2|53|Request List of Report Definitions|H|P|54|1|{*RPTID}
+2|54|Return List of Report Definitions|E|S|53|1|{*{RPTID,{*VID}}}
+2|55|Request Event Report Links|H|P|56|1|{*CEID}
+2|56|Return Event Report Links|E|S|55|1|{*{CEID,CENAME,{*RPTID}}}
+2|57|Request List of Enabled Events|H|P|58|1|
+2|58|Return List of Enabled Events|E|S|57|1|{*CEID}
+2|59|Request Selected Spooling Stream and Functions|H|P|60|1|
+2|60|Return Selected Spooling Stream and Functions|E|S|59|1|{*{STRID,{*FCNID}}}
+2|61|Request List of Trace Identifiers|H|P|62|1|
+2|62|Return List of Trace Identifiers|E|S|61|1|{*TRID}
+2|63|Request Trace Definitions|H|P|64|1|{*TRID}
+2|64|Return Trace Definitions|E|S|63|1|{*{TRID,DSPER,TOTSMP,REPGSZ,{*SVID}}}
+3|1|Material Status Request|H|P|2|1|
+3|2|Material Status Data|E|S|1|1|{MF,{*{LOC,QUA,MID}}}
+3|3|Time to Completion Request|H|P|4|1|
+3|4|Time to Completion Data|E|S|3|1|{MF,{*{TTC,QUA,MID}}}
+3|5|Material Found Send|E|P|6|1|{MF,QUA}
+3|6|Material Found Acknowledge|H|S|5|1|ACKC3
+3|7|Material Lost Send|E|P|8|1|{MF,QUA,MID}
+3|8|Material Lost Acknowledge|H|S|7|1|ACKC3
+3|9|Material ID Equate Send|E|P|10|1|{MID,EMID}
+3|10|Material ID Equate Acknowledge|H|S|9|1|ACKC3
+3|11|Material ID Request|E|P|12|1|PTN
+3|12|Material ID Request Acknowledge|H|S|11|1|{PTN,MIDRA,MID}
+3|13|Material ID Send|H|P|14|1|{PTN,MID}
+3|14|Material ID Acknowledge|E|S|13|1|MIDAC
 3|15|Material Multi-block Inquire|H|P|16|1|{DATAID,DATALENGTH}
 3|16|Material Multi-block Grant|E|S|15|1|GRANT
 3|17|Carrier Action Request|H|P|18|1|{DATAID,CARRIERACTION,CARRIERID,PTN,{*{CATTRID,CATTRDATA}}}
 3|18|Carrier Action Acknowledge|E|S|17|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
-3|19|Cancel All Carrier Out Request|H|P|20|0|
-3|20|Cancel All Carrier Out Acknowledge|E|S|19|0|{CAACK,{*{ERRCODE,ERRTEXT}}}
-3|21|Port Group Definition|H|P|22|0|{PORTGRPNAME,ACCESSMODE,{*PTN}}
-3|22|Port Group Definition Acknowledge|E|S|21|0|{CAACK,{*{ERRCODE,ERRTEXT}}}
-3|23|Port Group Action Request|H|P|24|0|{PGRPACTION,PORTGRPNAME,{*{PARAMNAME,PARAMVAL}}}
-3|24|Port Group Action Acknowledge|E|S|23|0|{CAACK,{*{ERRCODE,ERRTEXT}}}
+3|19|Cancel All Carrier Out Request|H|P|20|1|
+3|20|Cancel All Carrier Out Acknowledge|E|S|19|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
+3|21|Port Group Definition|H|P|22|1|{PORTGRPNAME,ACCESSMODE,{*PTN}}
+3|22|Port Group Definition Acknowledge|E|S|21|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
+3|23|Port Group Action Request|H|P|24|1|{PGRPACTION,PORTGRPNAME,{*{PARAMNAME,PARAMVAL}}}
+3|24|Port Group Action Acknowledge|E|S|23|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
 3|25|Port Action Request|H|P|26|1|{PORTACTION,PTN,{*{PARAMNAME,PARAMVAL}}}
 3|26|Port Action Acknowledge|E|S|25|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
 3|27|Change Access|H|P|28|1|{ACCESSMODE,{*PTN}}
 3|28|Change Access Acknowledge|E|S|27|1|{CAACK,{*{PTN,ERRCODE,ERRTEXT}}}
-3|29|Carrier Tag Read Request|H|P|30|0|{LOCID,CARRIERSPEC,DATASEG,DATALENGTH}
-3|30|Carrier Tag Read Data|E|S|29|0|{DATA,{CAACK,{*{ERRCODE,ERRTEXT}}}}
-3|31|Carrier Tag Write Data Request|H|P|32|0|{LOCID,CARRIERSPEC,DATASEG,DATALENGTH,DATA}
-3|32|Carrier Tag Write Data Acknowledge|E|S|31|0|{CAACK,{*{ERRCODE,ERRTEXT}}}
-3|33|Cancel All Pod Out Request|B|P|34|0|
-3|34|Cancel All Pod Out Acknowledge|B|S|33|0|{CAACK,{*{ERRCODE,ERRTEXT}}}
-3|35|Reticle Transfer Job Request|B|P|36|0|{JOBACTION,PODID,INPTN,OUTPTN,{*{ATTRID,ATTRDATA}},{*{RETICLEID,RETREMOVEINSTR,{*{ATTRID,ATTRDATA}}}},{*{RETICLEID,RETPLACEINSTR}}}
-3|36|Reticle Transfer Job Request Acknowledgement|B|S|35|0|{RPMACK,{*{ERRCODE,ERRTEXT}}}
-4|1|Ready to Send Materials|B|P|2|0|{PTN,MID}
-4|2|Ready to Send Acknowledge|B|S|1|0|RSACK
-4|3|Send Material|B|P|0|0|{PTN,MID}
-4|5|Handshake Complete|B|P|0|0|{PTN,MID}
-4|7|Not Ready to Send|B|P|0|0|{PTN,MID}
-4|9|Stuck in Sender|E|P|0|0|{PTN,MID}
-4|11|Stuck in Receiver|E|P|0|0|{PTN,MID}
-4|13|Send Incomplete Timeout|E|P|0|0|{PTN,MID}
-4|15|Material Received|E|P|0|0|{PTN,MID}
-4|17|Request to Receive|B|P|18|0|{PTN,MID}
-4|18|Request to Receive Acknowledge|B|S|17|0|RRACK
-4|19|Transfer Job Create|H|P|20|0|{DATAID,{TRJOBNAME,{*{TRLINK,TRPORT,TROBJNAME,TROBJTYPE,TRROLE,TRRCP,TRPTNR,TRPTPORT,TRDIR,TRTYPE,TRLOCATION,TRAUTOSTART}}}}
-4|20|Transfer Job Acknowledge|E|S|19|0|{TRJOBID,{*TRATOMICID},{TRACK,{*{ERRCODE,ERRTEXT}}}}
-4|21|Transfer Job Command|H|P|22|0|{TRJOBID,TRCMDNAME,{*{CPNAME,CPVAL}}}
-4|22|Transfer Command Acknowledge|E|S|21|0|{TRACK,{*{ERRCODE,ERRTEXT}}}
-4|23|Transfer Job Alert|E|P|24|0|{TRJOBID,TRJOBNAME,TRJOBMS,{TRACK,{*{ERRCODE,ERRTEXT}}}}
-4|24|Transfer Alert Acknowledge|H|S|23|0|
-4|25|Multi-block Inquire|H|P|26|0|{DATAID,DATALENGTH}
-4|26|Multi-block Grant|E|S|25|0|GRANT
-4|27|Handoff Ready|B|P|0|0|{EQNAME,{TRLINK,TRPORT,TROBJNAME,TROBJTYPE,TRROLE,TRPTNR,TRPTPORT,TRDIR,TRTYPE,TRLOCATION}}
-4|29|Handoff Command|B|P|0|0|{TRLINK,MCINDEX,HOCMDNAME,{*{CPNAME,CPVAL}}}
-4|31|Handoff Command Complete|B|P|0|0|{TRLINK,MCINDEX,{HOACK,{*{ERRCODE,ERRTEXT}}}}
+3|29|Carrier Tag Read Request|H|P|30|1|{LOCID,CARRIERSPEC,DATASEG,DATALENGTH}
+3|30|Carrier Tag Read Data|E|S|29|1|{DATA,{CAACK,{*{ERRCODE,ERRTEXT}}}}
+3|31|Carrier Tag Write Data Request|H|P|32|1|{LOCID,CARRIERSPEC,DATASEG,DATALENGTH,DATA}
+3|32|Carrier Tag Write Data Acknowledge|E|S|31|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
+3|33|Cancel All Pod Out Request|B|P|34|1|
+3|34|Cancel All Pod Out Acknowledge|B|S|33|1|{CAACK,{*{ERRCODE,ERRTEXT}}}
+3|35|Reticle Transfer Job Request|B|P|36|1|{JOBACTION,PODID,INPTN,OUTPTN,{*{ATTRID,ATTRDATA}},{*{RETICLEID,RETREMOVEINSTR,{*{ATTRID,ATTRDATA}}}},{*{RETICLEID,RETPLACEINSTR}}}
+3|36|Reticle Transfer Job Request Acknowledgement|B|S|35|1|{RPMACK,{*{ERRCODE,ERRTEXT}}}
+4|1|Ready to Send Materials|B|P|2|1|{PTN,MID}
+4|2|Ready to Send Acknowledge|B|S|1|1|RSACK
+4|3|Send Material|B|P|0|1|{PTN,MID}
+4|5|Handshake Complete|B|P|0|1|{PTN,MID}
+4|7|Not Ready to Send|B|P|0|1|{PTN,MID}
+4|9|Stuck in Sender|E|P|0|1|{PTN,MID}
+4|11|Stuck in Receiver|E|P|0|1|{PTN,MID}
+4|13|Send Incomplete Timeout|E|P|0|1|{PTN,MID}
+4|15|Material Received|E|P|0|1|{PTN,MID}
+4|17|Request to Receive|B|P|18|1|{PTN,MID}
+4|18|Request to Receive Acknowledge|B|S|17|1|RRACK
+4|19|Transfer Job Create|H|P|20|1|{DATAID,{TRJOBNAME,{*{TRLINK,TRPORT,TROBJNAME,TROBJTYPE,TRROLE,TRRCP,TRPTNR,TRPTPORT,TRDIR,TRTYPE,TRLOCATION,TRAUTOSTART}}}}
+4|20|Transfer Job Acknowledge|E|S|19|1|{TRJOBID,{*TRATOMICID},{TRACK,{*{ERRCODE,ERRTEXT}}}}
+4|21|Transfer Job Command|H|P|22|1|{TRJOBID,TRCMDNAME,{*{CPNAME,CPVAL}}}
+4|22|Transfer Command Acknowledge|E|S|21|1|{TRACK,{*{ERRCODE,ERRTEXT}}}
+4|23|Transfer Job Alert|E|P|24|1|{TRJOBID,TRJOBNAME,TRJOBMS,{TRACK,{*{ERRCODE,ERRTEXT}}}}
+4|24|Transfer Alert Acknowledge|H|S|23|1|
+4|25|Multi-block Inquire|H|P|26|1|{DATAID,DATALENGTH}
+4|26|Multi-block Grant|E|S|25|1|GRANT
+4|27|Handoff Ready|B|P|0|0|{EQNAME,{TRLINK,TRPORT,TROBJNAME,TROBJTYPE,TRROLE,TRPTNR,TRPTPORT,TRDIR,TRTYPE,TRLOCATION,[?]}}
+4|29|Handoff Command|B|P|0|1|{TRLINK,MCINDEX,HOCMDNAME,{*{CPNAME,CPVAL}}}
+4|31|Handoff Command Complete|B|P|0|1|{TRLINK,MCINDEX,{HOACK,{*{ERRCODE,ERRTEXT}}}}
 4|33|Handoff Verified|B|P|0|0|{TRLINK,{HOACK,{*{ERRCODE,ERRTEXT}}}}
-4|35|Handoff Cancel Ready|B|P|0|0|TRLINK
-4|37|Handoff Cancel Ready Acknowledge|B|P|0|0|{TRLINK,HOCANCELACK}
-4|39|Handoff Halt|B|P|0|0|TRLINK
-4|41|Handoff Halt Acknowledge|B|P|0|0|{TRLINK,HOHALTACK}
+4|35|Handoff Cancel Ready|B|P|0|1|TRLINK
+4|37|Handoff Cancel Ready Acknowledge|B|P|0|1|{TRLINK,HOCANCELACK}
+4|39|Handoff Halt|B|P|0|1|TRLINK
+4|41|Handoff Halt Acknowledge|B|P|0|1|{TRLINK,HOHALTACK}
 5|1|Alarm Report Send|E|P|2|1|{ALCD,ALID,ALTX}
 5|2|Alarm Report Acknowledge|H|S|1|1|ACKC5
 5|3|Enable/Disable Alarm Send|H|P|4|1|{ALED,ALID}
@@ -191,82 +191,82 @@
 5|18|Exception Recovery Abort Acknowledge|E|S|17|1|{EXID,{ACKA,{ERRCODE,ERRTEXT}}}
 6|1|Trace Data Send|E|P|2|1|{TRID,SMPLN,STIME,{*SV}}
 6|2|Trace Data Acknowledge|H|S|1|1|ACKC6
-6|3|Discrete Variable Data Send|E|P|4|0|{DATAID,CEID,{*{DSID,{*{DVNAME,DVVAL}}}}}
-6|4|Discrete Variable Data Acknowledge|H|S|3|0|ACKC6
+6|3|Discrete Variable Data Send|E|P|4|1|{DATAID,CEID,{*{DSID,{*{DVNAME,DVVAL}}}}}
+6|4|Discrete Variable Data Acknowledge|H|S|3|1|ACKC6
 6|5|Multi-block Data Send Inquire|E|P|6|1|{DATAID,DATALENGTH}
 6|6|Multi-block Grant|H|S|5|1|GRANT6
 6|7|Data Transfer Request|H|P|8|1|DATAID
 6|8|Data Transfer Data|E|S|7|1|{DATAID,CEID,{*{DSID,{*{DVNAME,DVVAL}}}}}
-6|9|Formatted Variable Send|E|P|10|0|{PFCD,DATAID,CEID,{*{DSID,{*DVVAL}}}}
-6|10|Formatted Variable Acknowledge|H|S|9|0|ACKC6
+6|9|Formatted Variable Send|E|P|10|1|{PFCD,DATAID,CEID,{*{DSID,{*DVVAL}}}}
+6|10|Formatted Variable Acknowledge|H|S|9|1|ACKC6
 6|11|Event Report Send|E|P|12|1|{DATAID,CEID,{*{RPTID,{*V}}}}
 6|12|Event Report Acknowledge|H|S|11|1|ACKC6
-6|13|Annotated Event Report Send|E|P|14|0|{DATAID,CEID,{*{RPTID,{*{VID,V}}}}}
-6|14|Annotated Event Report Acknowledge|H|S|13|0|ACKC6
+6|13|Annotated Event Report Send|E|P|14|1|{DATAID,CEID,{*{RPTID,{*{VID,V}}}}}
+6|14|Annotated Event Report Acknowledge|H|S|13|1|ACKC6
 6|15|Event Report Request|H|P|16|1|CEID
 6|16|Event Report Data|E|S|15|1|{DATAID,CEID,{*{RPTID,{*V}}}}
-6|17|Annotated Event Report Request|H|P|18|0|CEID
-6|18|Annotated Event Report Data|E|S|17|0|{DATAID,CEID,{*{RPTID,{*{VID,V}}}}}
+6|17|Annotated Event Report Request|H|P|18|1|CEID
+6|18|Annotated Event Report Data|E|S|17|1|{DATAID,CEID,{*{RPTID,{*{VID,V}}}}}
 6|19|Individual Report Request|H|P|20|1|RPTID
 6|20|Individual Report Data|E|S|19|1|{*V}
 6|21|Annotated Individual Report Request|H|P|22|1|RPTID
 6|22|Annotated Individual Report Data|E|S|21|1|{*{VID,V}}
 6|23|Request Spooled Data|H|P|24|1|RSDC
 6|24|Request Spooled Data Acknowledgement Send|E|S|23|1|RSDA
-6|25|Notification Report Send|B|P|26|0|{DATAID,OPID,LINKID,RCPSPEC,RMCHGSTAT,{*{RCPATTRID,RCPATTRDATA}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
-6|26|Notification Report Acknowledge|B|S|25|0|ACKC6
-6|27|Trace Report Send|E|P|28|0|{DATAID,TRID,{*{*{RPTID,{*V}}}}}
-6|28|Trace Report Acknowledge|H|S|27|0|TRID
-6|29|Trace Report Request|H|P|30|0|TRID
-6|30|Trace Report Data|E|S|29|0|{TRID,{*{RPTID,{*V}}},ERRCODE}
+6|25|Notification Report Send|B|P|26|1|{DATAID,OPID,LINKID,RCPSPEC,RMCHGSTAT,{*{RCPATTRID,RCPATTRDATA}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
+6|26|Notification Report Acknowledge|B|S|25|1|ACKC6
+6|27|Trace Report Send|E|P|28|1|{DATAID,TRID,{*{*{RPTID,{*V}}}}}
+6|28|Trace Report Acknowledge|H|S|27|1|TRID
+6|29|Trace Report Request|H|P|30|1|TRID
+6|30|Trace Report Data|E|S|29|1|{TRID,{*{RPTID,{*V}}},ERRCODE}
 7|1|Process Program Load Inquire|B|P|2|1|{PPID,LENGTH}
 7|2|Process Program Load Grant|B|S|1|1|PPGNT
 7|3|Process Program Send|B|P|4|1|{PPID,PPBODY}
 7|4|Process Program Acknowledge|B|S|3|1|ACKC7
 7|5|Process Program Request|B|P|6|1|PPID
 7|6|Process Program Data|B|S|5|1|{PPID,PPBODY}
-7|7|Process Program ID Request|B|P|8|0|MID
-7|8|Process Program ID Data|B|S|7|0|{PPID,MID}
-7|9|Matrix Request|B|P|10|0|
-7|10|Matrix Data|B|S|9|0|{*{PPID,{*MID}}}
-7|11|Matrix Update Send|H|P|12|0|{*{PPID,{*MID}}}
-7|12|Matrix Update Acknowledge|E|S|11|0|ACKC7
-7|13|Delete Matrix Entry Send|H|P|14|0|{*{PPID,{*MID}}}
-7|14|Delete Matrix Entry Acknowledge|E|S|13|0|ACKC7
-7|15|Matrix Mode Select Send|H|P|16|0|MMODE
-7|16|Matrix Mode Select Acknowledge|E|S|15|0|ACKC7
+7|7|Process Program ID Request|B|P|8|1|MID
+7|8|Process Program ID Data|B|S|7|1|{PPID,MID}
+7|9|Matrix Request|B|P|10|1|
+7|10|Matrix Data|B|S|9|1|{*{PPID,{*MID}}}
+7|11|Matrix Update Send|H|P|12|1|{*{PPID,{*MID}}}
+7|12|Matrix Update Acknowledge|E|S|11|1|ACKC7
+7|13|Delete Matrix Entry Send|H|P|14|1|{*{PPID,{*MID}}}
+7|14|Delete Matrix Entry Acknowledge|E|S|13|1|ACKC7
+7|15|Matrix Mode Select Send|H|P|16|1|MMODE
+7|16|Matrix Mode Select Acknowledge|E|S|15|1|ACKC7
 7|17|Delete Process Program Send|H|P|18|1|{*PPID}
 7|18|Delete Process Program Acknowledge|E|S|17|1|ACKC7
 7|19|Current EPPD Request|H|P|20|1|
 7|20|Current EPPD Data|E|S|19|1|{*PPID}
-7|21|Equipment Process Capabilities Request|H|P|22|0|
+7|21|Equipment Process Capabilities Request|H|P|22|1|
 7|22|Equipment Process Capabilities Data|E|S|21|0|{MDLN,SOFTREV,CMDMAX,BYTMAX,{*{CCODE,CNAME,RQCMD,BLKDEF,BCDS,IBCDS,NBCDS,ACDS,IACDS,NACDS,{*?}}}}
 7|23|Formatted Process Program Send|B|P|24|1|{PPID,MDLN,SOFTREV,{*{CCODE,{*PPARM}}}}
 7|24|Formatted Process Program Acknowledge|B|S|23|1|ACKC7
 7|25|Formatted Process Program Request|B|P|26|1|PPID
 7|26|Formatted Process Program Data|B|S|25|1|{PPID,MDLN,SOFTREV,{*{CCODE,{*PPARM}}}}
-7|27|Process Program Verification Send|E|P|28|0|{PPID,{*{ACKC7A,SEQNUM,ERRW7}}}
-7|28|Process Program Verification Acknowledge|H|S|27|0|
-7|29|Process Program Verification Inquire|E|P|30|0|LENGTH
-7|30|Process Program Verification Grant|H|S|29|0|PPGNT
-7|31|Verification Request Send|H|P|32|0|{PPID,MDLN,SOFTREV,{*{CCODE,{*PPARM}}}}
-7|32|Verification Request Acknowledge|E|S|31|0|ACKC7
-7|33|Process Program Available Request|B|P|34|0|PPID
-7|34|Process Program Availability Data|B|S|33|0|{PPID,UNFLEN,FRMLEN}
-7|35|Process Program for MID Request|B|P|36|0|MID
-7|36|Process Program for MID Data|B|S|35|0|{MID,PPID,PPBODY}
-7|37|Large Process Program Send|B|P|38|0|DSNAME
-7|38|Large Process Program Acknowledge|B|S|37|0|ACKC7
-7|39|Large Formatted Process Program Send|B|P|40|0|DSNAME
-7|40|Large Formatted Process Program Acknowledge|B|S|39|0|ACKC7
-7|41|Large Process Program Request|B|P|42|0|DSNAME
-7|42|Large Process Program Request Acknowledge|B|S|41|0|ACKC7
-7|43|Large Formatted Process Program Request|B|P|44|0|DSNAME
-7|44|Large Formatted Process Program Request Acknowledge|B|S|43|0|ACKC7
-8|1|Boot Program Request|B|P|2|0|
-8|2|Boot Program Data|B|S|1|0|BPD
-8|3|Executive Program Request|B|P|4|0|
-8|4|Executive Program Data|B|S|3|0|EPD
+7|27|Process Program Verification Send|E|P|28|1|{PPID,{*{ACKC7A,SEQNUM,ERRW7}}}
+7|28|Process Program Verification Acknowledge|H|S|27|1|
+7|29|Process Program Verification Inquire|E|P|30|1|LENGTH
+7|30|Process Program Verification Grant|H|S|29|1|PPGNT
+7|31|Verification Request Send|H|P|32|1|{PPID,MDLN,SOFTREV,{*{CCODE,{*PPARM}}}}
+7|32|Verification Request Acknowledge|E|S|31|1|ACKC7
+7|33|Process Program Available Request|B|P|34|1|PPID
+7|34|Process Program Availability Data|B|S|33|1|{PPID,UNFLEN,FRMLEN}
+7|35|Process Program for MID Request|B|P|36|1|MID
+7|36|Process Program for MID Data|B|S|35|1|{MID,PPID,PPBODY}
+7|37|Large Process Program Send|B|P|38|1|DSNAME
+7|38|Large Process Program Acknowledge|B|S|37|1|ACKC7
+7|39|Large Formatted Process Program Send|B|P|40|1|DSNAME
+7|40|Large Formatted Process Program Acknowledge|B|S|39|1|ACKC7
+7|41|Large Process Program Request|B|P|42|1|DSNAME
+7|42|Large Process Program Request Acknowledge|B|S|41|1|ACKC7
+7|43|Large Formatted Process Program Request|B|P|44|1|DSNAME
+7|44|Large Formatted Process Program Request Acknowledge|B|S|43|1|ACKC7
+8|1|Boot Program Request|B|P|2|1|
+8|2|Boot Program Data|B|S|1|1|BPD
+8|3|Executive Program Request|B|P|4|1|
+8|4|Executive Program Data|B|S|3|1|EPD
 9|1|S9Fl Unrecognized Device ID|E|P|0|1|MHEAD
 9|3|Unrecognized Stream Type|E|P|0|1|MHEAD
 9|5|Unrecognized Function Type|E|P|0|1|MHEAD
@@ -278,11 +278,11 @@
 10|2|Terminal Request Acknowledge|H|S|1|1|ACKC10
 10|3|Terminal Display Single|H|P|4|1|{TID,TEXT}
 10|4|Terminal Display Single Acknowledge|E|S|3|1|ACKC10
-10|5|Terminal Display Multi-block|H|P|6|0|{TID,{*TEXT}}
-10|6|Terminal Display Multi-block Acknowledge|E|S|5|0|ACKC10
-10|7|Multi-block Not Allowed|E|P|0|0|TID
-10|9|Broadcast|H|P|10|0|TEXT
-10|10|Broadcast Acknowledge|E|S|9|0|ACKC10
+10|5|Terminal Display Multi-block|H|P|6|1|{TID,{*TEXT}}
+10|6|Terminal Display Multi-block Acknowledge|E|S|5|1|ACKC10
+10|7|Multi-block Not Allowed|E|P|0|1|TID
+10|9|Broadcast|H|P|10|1|TEXT
+10|10|Broadcast Acknowledge|E|S|9|1|ACKC10
 12|1|Map Setup Data Send|E|P|2|1|{MID,IDTYP,FNLOC,FFROT,ORLOC,RPSEL,{*REFP},DUTMS,XDIES,YDIES,ROWCT,COLCT,NULBC,PRDCT,PRAXI}
 12|2|Map Setup Data Acknowledge|H|S|1|1|SDACK
 12|3|Map Setup Data Request|E|P|4|1|{MID,IDTYP,MAPFT,FNLOC,FFROT,ORLOC,PRAXI,BCEQU,NULBC}
@@ -302,254 +302,257 @@
 12|17|Map Data Request Type 3|E|P|18|1|{MID,IDTYP,SDBIN}
 12|18|Map Data Type 3|H|S|17|1|{MID,IDTYP,{*{XYPOS,BINLT}}}
 12|19|Map Error Report Send|B|P|0|1|{MAPER,DATLC}
-13|1|Send Data Set Send|B|P|2|0|{*DSNAME}
-13|2|Send Data Set Acknowledge|B|S|1|0|{DSNAME,ACKC3}
-13|3|Open Data Set Request|B|P|4|0|{HANDLE,DSNAME,CKPNT}
-13|4|Open Data Set Data|B|S|3|0|{HANDLE,DSNAME,ACKC13,RTYPE,RECLEN}
-13|5|Read Data Set Request|B|P|6|0|{HANDLE,READLN}
-13|6|Read Data Set Data|B|S|5|0|{HANDLE,ACKC13,CKPNT,{*FILDAT}}
-13|7|Close Data Set Send|B|P|8|0|{*HANDLE}
-13|8|Close Data Set Acknowledge|B|S|7|0|{HANDLE,ACKC13}
-13|9|Reset Data Set Send|B|P|10|0|
-13|10|Reset Data Set Acknowledge|B|S|9|0|
-13|11|Data Set Object Multi-block Inquire|B|P|12|0|{DATAID,OBJSPEC,DATALENGTH}
-13|12|Data Set Object Multi-block Grant|B|S|11|0|GRANT
-13|13|Table Data Send|B|P|14|0|{DATAID,OBJSPEC,TBLTYP,TBLID,TBLCMD,{*{ATTRID,ATTRDATA}},{*COLHDR},{*{*TBLELT}}}
-13|14|Table Data Acknowledge|B|S|13|0|{TBLACK,{*{ERRCODE,ERRTEXT}}}
-13|15|Table Data Request|B|P|16|0|{DATAID,OBJSPEC,TBLTYP,TBLID,TBLCMD,{*COLHDR},{*TBLELT}}
-13|16|Table Data|B|S|15|0|{TBLTYP,TBLID,{*{ATTRID,ATTRDATA}},{*COLHDR},{*{*TBLELT}},{TBLACK,{*{ERRCODE,ERRTEXT}}}}
+13|1|Send Data Set Send|B|P|2|1|{DSNAME}
+13|2|Send Data Set Acknowledge|B|S|1|1|{DSNAME,ACKC13}
+13|3|Open Data Set Request|B|P|4|1|{HANDLE,DSNAME,CKPNT}
+13|4|Open Data Set Data|B|S|3|1|{HANDLE,DSNAME,ACKC13,RTYPE,RECLEN}
+13|5|Read Data Set Request|B|P|6|1|{HANDLE,READLN}
+13|6|Read Data Set Data|B|S|5|1|{HANDLE,ACKC13,CKPNT,{*FILDAT}}
+13|7|Close Data Set Send|B|P|8|1|{HANDLE}
+13|8|Close Data Set Acknowledge|B|S|7|1|{HANDLE,ACKC13}
+13|9|Reset Data Set Send|B|P|10|1|
+13|10|Reset Data Set Acknowledge|B|S|9|1|
+13|11|Data Set Object Multi-block Inquire|B|P|12|1|{DATAID,OBJSPEC,DATALENGTH}
+13|12|Data Set Object Multi-block Grant|B|S|11|1|GRANT
+13|13|Table Data Send|B|P|14|1|{DATAID,OBJSPEC,TBLTYP,TBLID,TBLCMD,{*{ATTRID,ATTRDATA}},{*COLHDR},{*{*TBLELT}}}
+13|14|Table Data Acknowledge|B|S|13|1|{TBLACK,{*{ERRCODE,ERRTEXT}}}
+13|15|Table Data Request|B|P|16|1|{DATAID,OBJSPEC,TBLTYP,TBLID,TBLCMD,{*COLHDR},{*TBLELT}}
+13|16|Table Data|B|S|15|1|{TBLTYP,TBLID,{*{ATTRID,ATTRDATA}},{*COLHDR},{*{*TBLELT}},{TBLACK,{*{ERRCODE,ERRTEXT}}}}
 14|1|GetAttr Request|B|P|2|1|{OBJSPEC,OBJTYPE,{*OBJID},{*{ATTRID,ATTRDATA,ATTRRELN}},{*ATTRID}}
 14|2|GetAttr Data|B|S|1|1|{{*{OBJID,{*{ATTRID,ATTRDATA}}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
 14|3|SetAttr Request|B|P|4|1|{OBJSPEC,OBJTYPE,{*OBJID},{*{ATTRID,ATTRDATA}}}
 14|4|SetAttr Data|B|S|3|1|{{*{OBJID,{*{ATTRID,ATTRDATA}}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|5|GetType Request|B|P|6|0|OBJSPEC
-14|6|GetType Data|B|S|5|0|{{*OBJTYPE},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|7|GetAttrName Request|B|P|8|0|{OBJSPEC,{*OBJTYPE}}
-14|8|GetAttrName Data|B|S|7|0|{{*{OBJTYPE,{*ATTRID}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|5|GetType Request|B|P|6|1|OBJSPEC
+14|6|GetType Data|B|S|5|1|{{*OBJTYPE},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|7|GetAttrName Request|B|P|8|1|{OBJSPEC,{*OBJTYPE}}
+14|8|GetAttrName Data|B|S|7|1|{{*{OBJTYPE,{*ATTRID}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
 14|9|Create Object Request|B|P|10|1|{OBJSPEC,OBJTYPE,{*{ATTRID,ATTRDATA}}}
 14|10|Create Object Acknowledge|B|S|9|1|{OBJSPEC,{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|11|Delete Object Request|B|P|12|0|{OBJSPEC,{*{ATTRID,ATTRDATA}}}
-14|12|Delete Object Acknowledge|B|S|11|0|{{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|13|Object Attach Request|B|P|14|0|{OBJSPEC,{*{ATTRID,ATTRDATA}}}
-14|14|Object Attach Acknowledge|B|S|13|0|{OBJTOKEN,{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|15|Attached Object Action Request|B|P|16|0|{OBJSPEC,OBJCMD,OBJTOKEN,{*{ATTRID,ATTRDATA}}}
-14|16|Attached Object Action Acknowledge|B|S|15|0|{{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|17|Supervised Object Action Request|B|P|18|0|{OBJSPEC,OBJCMD,TARGETSPEC,{*{ATTRID,ATTRDATA}}}
-14|18|Supervised Object Action Acknowledge|B|S|17|0|{{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|19|Generic Service Request|B|P|20|0|{DATAID,OPID,OBJSPEC,SVCNAME,{*{SPNAME,SPVAL}}}
-14|20|Generic Service Acknowledge|B|S|19|0|{SVCACK,LINKID,{*{SPNAME,SPVAL}},{SVCACK,{*{ERRCODE,ERRTEXT}}}}
-14|21|Generic Service Completion Information|B|P|22|0|{DATAID,OPID,LINKID,{*{SPNAME,SPVAL}},{SVCACK,{*{ERRCODE,ERRTEXT}}}}
-14|22|Generic Service Completion Acknowledge|B|S|21|0|DATAACK
-14|23|Multi-block Generic Service Data Inquire|B|P|24|0|{DATAID,DATALENGTH}
-14|24|Multi-block Generic Service Data Grant|B|S|23|0|GRANT
-14|25|Get Service Name Request|B|P|26|0|{OBJSPEC,{*OBJTYPE}}
-14|26|Get Service Name Data|B|S|25|0|{{*{OBJTYPE,{*SVCNAME}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-14|27|Get Service Parameter Name Request|B|P|28|0|{OBJSPEC,OBJTYPE,{*SVCNAME}}
-14|28|Get Service Parameter Name Data|B|S|27|0|{{*{SVCNAME,{*SPNAME}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
-15|1|Recipe Management Multi-block Inquire|B|P|2|0|{DATAID,RCPSPEC,RMDATASIZE}
-15|2|Recipe Management Multi-block Grant|B|S|1|0|RMGRNT
-15|3|Recipe Namespace Action Request|B|P|4|0|{RMNSSPEC,RMNSCMD}
-15|4|Recipe Namespace Action Acknowledge|B|S|3|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|5|Recipe Namespace Rename Request|B|P|6|0|{RMNSSPEC,RMNEWNS}
-15|6|Recipe Namespace Rename Acknowledge|B|S|5|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|7|Recipe Space Request|B|P|8|0|OBJSPEC
-15|8|Recipe Space Data|B|S|7|0|{RMSPACE,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|9|Recipe Status Request|B|P|10|0|RCPSPEC
-15|10|Recipe Status Data|B|S|9|0|{RCPSTAT,RCPVERS,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|11|Recipe Version Request|B|P|12|0|{RMNSSPEC,RCPCLASS,RCPNAME,AGENT}
-15|12|Recipe Version Data|B|S|11|0|{AGENT,RCPVERS,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|13|Recipe Create Request|B|P|14|0|{DATAID,RCPUPDT,RCPSPEC,{*{RCPATTRID,RCPATTRDATA}},RCPBODY}
-15|14|Recipe Create Acknowledge|B|S|13|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|15|Recipe Store Request|B|P|16|0|{DATAID,RCPSPEC,RCPSECCODE,{{RCPSECNM,{*{RCPATTRID,RCPATTRDATA}}},[RCPBODY],[{*{RCPSECNM,{*{RCPATTRID,RCPATTRDATA}}}}]}}
-15|16|Recipe Store Acknowledge|B|S|15|0|{RCPSECCODE,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|17|Recipe Retrieve Request|B|P|18|0|{RCPSPEC,RCPSECCODE}
+14|11|Delete Object Request|B|P|12|1|{OBJSPEC,{*{ATTRID,ATTRDATA}}}
+14|12|Delete Object Acknowledge|B|S|11|1|{{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|13|Object Attach Request|B|P|14|1|{OBJSPEC,{*{ATTRID,ATTRDATA}}}
+14|14|Object Attach Acknowledge|B|S|13|1|{OBJTOKEN,{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|15|Attached Object Action Request|B|P|16|1|{OBJSPEC,OBJCMD,OBJTOKEN,{*{ATTRID,ATTRDATA}}}
+14|16|Attached Object Action Acknowledge|B|S|15|1|{{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|17|Supervised Object Action Request|B|P|18|1|{OBJSPEC,OBJCMD,TARGETSPEC,{*{ATTRID,ATTRDATA}}}
+14|18|Supervised Object Action Acknowledge|B|S|17|1|{{*{ATTRID,ATTRDATA}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|19|Generic Service Request|B|P|20|1|{DATAID,OPID,OBJSPEC,SVCNAME,{*{SPNAME,SPVAL}}}
+14|20|Generic Service Acknowledge|B|S|19|1|{SVCACK,LINKID,{*{SPNAME,SPVAL}},{SVCACK,{*{ERRCODE,ERRTEXT}}}}
+14|21|Generic Service Completion Information|B|P|22|1|{DATAID,OPID,LINKID,{*{SPNAME,SPVAL}},{SVCACK,{*{ERRCODE,ERRTEXT}}}}
+14|22|Generic Service Completion Acknowledge|B|S|21|1|DATAACK
+14|23|Multi-block Generic Service Data Inquire|B|P|24|1|{DATAID,DATALENGTH}
+14|24|Multi-block Generic Service Data Grant|B|S|23|1|GRANT
+14|25|Get Service Name Request|B|P|26|1|{OBJSPEC,{*OBJTYPE}}
+14|26|Get Service Name Data|B|S|25|1|{{*{OBJTYPE,{*SVCNAME}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+14|27|Get Service Parameter Name Request|B|P|28|1|{OBJSPEC,OBJTYPE,{*SVCNAME}}
+14|28|Get Service Parameter Name Data|B|S|27|1|{{*{SVCNAME,{*SPNAME}}},{OBJACK,{*{ERRCODE,ERRTEXT}}}}
+15|1|Recipe Management Multi-block Inquire|B|P|2|1|{DATAID,RCPSPEC,RMDATASIZE}
+15|2|Recipe Management Multi-block Grant|B|S|1|1|RMGRNT
+15|3|Recipe Namespace Action Request|B|P|4|1|{RMNSSPEC,RMNSCMD}
+15|4|Recipe Namespace Action Acknowledge|B|S|3|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|5|Recipe Namespace Rename Request|B|P|6|1|{RMNSSPEC,RMNEWNS}
+15|6|Recipe Namespace Rename Acknowledge|B|S|5|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|7|Recipe Space Request|B|P|8|1|OBJSPEC
+15|8|Recipe Space Data|B|S|7|1|{RMSPACE,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|9|Recipe Status Request|B|P|10|1|RCPSPEC
+15|10|Recipe Status Data|B|S|9|1|{RCPSTAT,RCPVERS,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|11|Recipe Version Request|B|P|12|1|{RMNSSPEC,RCPCLASS,RCPNAME,AGENT}
+15|12|Recipe Version Data|B|S|11|1|{AGENT,RCPVERS,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|13|Recipe Create Request|B|P|14|1|{DATAID,RCPUPDT,RCPSPEC,{*{RCPATTRID,RCPATTRDATA}},RCPBODY}
+15|14|Recipe Create Acknowledge|B|S|13|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|15|Recipe Store Request|B|P|16|1|{DATAID,RCPSPEC,RCPSECCODE,{{RCPSECNM,{*{RCPATTRID,RCPATTRDATA}}},[RCPBODY],[{*{RCPSECNM,{*{RCPATTRID,RCPATTRDATA}}}}]}}
+15|16|Recipe Store Acknowledge|B|S|15|1|{RCPSECCODE,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|17|Recipe Retrieve Request|B|P|18|1|{RCPSPEC,RCPSECCODE}
 15|18|Recipe Retrieve Data|B|S|17|0|{{{RCPSECNM,{*{RCPATTRID,RCPATTRDATA}}},[RCPBODY],[{*{RCPSECNM,{*{RCPATTRID,RCPATTRDATA}}}}]},{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|19|Recipe Rename Request|B|P|20|0|{RCPSPEC,RCPRENAME,RCPNEWID}
-15|20|Recipe Rename Acknowledge|B|S|19|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|21|Recipe Action Request|B|P|22|0|{DATAID,RCPCMD,RMNSSPEC,OPID,AGENT,{*RCPID}}
-15|22|Recipe Action Acknowledge|B|S|21|0|{AGENT,LINKID,RCPCMD,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|23|Recipe Descriptor Request|B|P|24|0|{DATAID,OBJSPEC,{*RCPID}}
-15|24|Recipe Descriptor Data|B|S|23|0|{{*{*{RCPDESCNM,RCPDESCTIME,RCPDESCLTH}}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|25|Recipe Parameter Update Request|B|P|26|0|{DATAID,RMNSSPEC,AGENT,{*{RCPPARNM,RCPPARVAL,RCPPARRULE}}}
-15|26|Recipe Parameter Update Acknowledge|B|S|25|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|27|Recipe Download Request|H|P|28|0|{DATAID,RCPOWCODE,RCPSPEC,{*{RCPATTRID,RCPATTRDATA}},RCPBODY}
-15|28|Recipe Download Acknowledge|E|S|27|0|{RCPID,{*{RCPATTRID,RCPATTRDATA}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|29|Recipe Verify Request|H|P|30|0|{DATAID,OPID,RESPEC,{*RCPID}}
-15|30|Recipe Verify Acknowledge|E|S|29|0|{OPID,LINKID,RCPID,{*{RCPATTRID,RCPATTRDATA}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|31|Recipe Upload Request|H|P|32|0|RCPSPEC
-15|32|Recipe Upload Data|E|S|31|0|{RCPSPEC,{*{RCPATTRID,RCPATTRDATA}},RCPBODY,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|33|Recipe Select Request|H|P|34|0|{DATAID,RESPEC,{*{RCPID,{*{RCPPARNM,RCPPARVAL}}}}}
-15|34|Recipe Select Acknowledge|E|S|33|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|35|Recipe Delete Request|H|P|36|0|{DATAID,RESPEC,RCPDEL,{*RCPID}}
-15|36|Recipe Delete Acknowledge|E|S|35|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|37|DRNS Segment Approve Action Request|B|P|38|0|{RMSEGSPEC,OBJTOKEN,RMGRNT,OPID,RCPID,RMCHGTYPE}
-15|38|DRNS Segment Approve Action Acknowledge|B|S|37|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|39|DRNS Recorder Segment Request|B|P|40|0|{DATAID,RMNSCMD,RMRECSPEC,RMSEGSPEC,OBJTOKEN}
-15|40|DRNS Recorder Segment Acknowledge|B|S|39|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|41|DRNS Recorder Modify Request|B|P|42|0|{DATAID,RMRECSPEC,OBJTOKEN,RMNSCMD,{RCPID,[RCPNEWID],[RMSEGSPEC],[RMCHGTYPE],[OPID],[TIMESTAMP],[RMREQUESTOR]}}
-15|42|DRNS Recorder Modify Acknowledge|B|S|41|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|43|DRNS Get Change Request|B|P|44|0|{DATAID,OBJSPEC,TARGETSPEC}
-15|44|DRNS Get Change Request Data|B|S|43|0|{{*{RCPID,RCPNEWID,RMSEGSPEC,RMCHGTYPE,OPID,TIMESTAMP,RMREQUESTOR}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|45|DRNS Manager Segment Change Approval Request|B|P|46|0|{DATAID,RCPSPEC,RCPNEWID,RMCHGTYPE}
-15|46|DRNS Manager Segment Approval Acknowledge|B|S|45|0|{RMCHGTYPE,RMGRNT,OPID}
-15|47|DRNS Manager Rebuild Request|B|P|48|0|{DATAID,OBJSPEC,RMNSSPEC,RMRECSPEC,{*RMSEGSPEC}}
-15|48|DRNS Manager Rebuild Acknowledge|B|S|47|0|{RMACK,{*{ERRCODE,ERRTEXT}}}
-15|49|Large Recipe Download Request|H|P|50|0|{DSNAME,RCPOWCODE}
-15|50|Large Recipe Download Acknowledge|E|S|49|0|ACKC15
-15|51|Large Recipe Upload Request|H|P|52|0|DSNAME
-15|52|Large Recipe Upload Acknowledge|E|S|51|0|ACKC15
-15|53|Recipe Verification Send|E|P|54|0|{RCPSPEC,RCPID,{RMACK,{*{ERRCODE,ERRTEXT}}}}
-15|54|Recipe Verification Acknowledge|H|S|53|0|
+15|19|Recipe Rename Request|B|P|20|1|{RCPSPEC,RCPRENAME,RCPNEWID}
+15|20|Recipe Rename Acknowledge|B|S|19|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|21|Recipe Action Request|B|P|22|1|{DATAID,RCPCMD,RMNSSPEC,OPID,AGENT,{*RCPID}}
+15|22|Recipe Action Acknowledge|B|S|21|1|{AGENT,LINKID,RCPCMD,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|23|Recipe Descriptor Request|B|P|24|1|{DATAID,OBJSPEC,{*RCPID}}
+15|24|Recipe Descriptor Data|B|S|23|1|{{*{*{RCPDESCNM,RCPDESCTIME,RCPDESCLTH}}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|25|Recipe Parameter Update Request|B|P|26|1|{DATAID,RMNSSPEC,AGENT,{*{RCPPARNM,RCPPARVAL,RCPPARRULE}}}
+15|26|Recipe Parameter Update Acknowledge|B|S|25|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|27|Recipe Download Request|H|P|28|1|{DATAID,RCPOWCODE,RCPSPEC,{*{RCPATTRID,RCPATTRDATA}},RCPBODY}
+15|28|Recipe Download Acknowledge|E|S|27|1|{RCPID,{*{RCPATTRID,RCPATTRDATA}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|29|Recipe Verify Request|H|P|30|1|{DATAID,OPID,RESPEC,{*RCPID}}
+15|30|Recipe Verify Acknowledge|E|S|29|1|{OPID,LINKID,RCPID,{*{RCPATTRID,RCPATTRDATA}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|31|Recipe Upload Request|H|P|32|1|RCPSPEC
+15|32|Recipe Upload Data|E|S|31|1|{RCPSPEC,{*{RCPATTRID,RCPATTRDATA}},RCPBODY,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|33|Recipe Select Request|H|P|34|1|{DATAID,RESPEC,{*{RCPID,{*{RCPPARNM,RCPPARVAL}}}}}
+15|34|Recipe Select Acknowledge|E|S|33|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|35|Recipe Delete Request|H|P|36|1|{DATAID,RESPEC,RCPDEL,{*RCPID}}
+15|36|Recipe Delete Acknowledge|E|S|35|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|37|DRNS Segment Approve Action Request|B|P|38|1|{RMSEGSPEC,OBJTOKEN,RMGRNT,OPID,RCPID,RMCHGTYPE}
+15|38|DRNS Segment Approve Action Acknowledge|B|S|37|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|39|DRNS Recorder Segment Request|B|P|40|1|{DATAID,RMNSCMD,RMRECSPEC,RMSEGSPEC,OBJTOKEN}
+15|40|DRNS Recorder Segment Acknowledge|B|S|39|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|41|DRNS Recorder Modify Request|B|P|42|1|{DATAID,RMRECSPEC,OBJTOKEN,RMNSCMD,{RCPID,[RCPNEWID],[RMSEGSPEC],[RMCHGTYPE],[OPID],[TIMESTAMP],[RMREQUESTOR]}}
+15|42|DRNS Recorder Modify Acknowledge|B|S|41|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|43|DRNS Get Change Request|B|P|44|1|{DATAID,OBJSPEC,TARGETSPEC}
+15|44|DRNS Get Change Request Data|B|S|43|1|{{*{RCPID,RCPNEWID,RMSEGSPEC,RMCHGTYPE,OPID,TIMESTAMP,RMREQUESTOR}},{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|45|DRNS Manager Segment Change Approval Request|B|P|46|1|{DATAID,RCPSPEC,RCPNEWID,RMCHGTYPE}
+15|46|DRNS Manager Segment Approval Acknowledge|B|S|45|1|{RMCHGTYPE,RMGRNT,OPID}
+15|47|DRNS Manager Rebuild Request|B|P|48|1|{DATAID,OBJSPEC,RMNSSPEC,RMRECSPEC,{*RMSEGSPEC}}
+15|48|DRNS Manager Rebuild Acknowledge|B|S|47|1|{RMACK,{*{ERRCODE,ERRTEXT}}}
+15|49|Large Recipe Download Request|H|P|50|1|{DSNAME,RCPOWCODE}
+15|50|Large Recipe Download Acknowledge|E|S|49|1|ACKC15
+15|51|Large Recipe Upload Request|H|P|52|1|DSNAME
+15|52|Large Recipe Upload Acknowledge|E|S|51|1|ACKC15
+15|53|Recipe Verification Send|E|P|54|1|{RCPSPEC,RCPID,{RMACK,{*{ERRCODE,ERRTEXT}}}}
+15|54|Recipe Verification Acknowledge|H|S|53|1|
 16|1|Multi-block Process Job Data Inquire|H|P|2|1|{DATAID,DATALENGTH}
 16|2|Multi-block Process Job Data Grant|E|S|1|1|GRANT
-16|3|Process Job Create Request|H|P|4|0|{DATAID,MF,{*MID},{PRRECIPEMETHOD,RCPSPEC,{*{RCPPARNM,RCPPARVAL}}},PRPROCESSSTART}
-16|4|Process Job Create Acknowledge|E|S|3|0|{PRJOBID,{ACKA,{*{ERRCODE,ERRTEXT}}}}
-16|5|Process Job Command Request|H|P|6|0|{DATAID,PRJOBID,PRCMDNAME,{*{CPNAME,CPVAL}}}
-16|6|Process Job Command Acknowledge|E|S|5|0|{PRJOBID,{ACKA,{*{ERRCODE,ERRTEXT}}}}
-16|7|Process Job Alert Notify|E|P|8|0|{TIMESTAMP,PRJOBID,PRJOBMILESTONE,{ACKA,{*{ERRCODE,ERRTEXT}}}}
-16|8|Process Job Alert Confirm|H|S|7|0|
-16|9|Process Job Event Notify|E|P|10|0|{PREVENTID,TIMESTAMP,PRJOBID,{*{VID,V}}}
-16|10|Process Job Event Confirm|H|S|9|0|
-16|11|PRJobCreateEnh|H|P|12|0|{DATAID,PRJOBID,MF,{*{CARRIERID,{*SLOTID}}}/{*MID},{PRRECIPEMETHOD,RCPSPEC,{*{RCPPARNM,RCPPARVAL}}},PRPROCESSSTART,PRPAUSEEVENT}
-16|12|PRJobCreateEnh Acknowledge|E|S|11|0|{PRJOBID,{ACKA,{*{ERRCODE,ERRTEXT}}}}
+16|3|Process Job Create Request|H|P|4|1|{DATAID,MF,{*MID},{PRRECIPEMETHOD,RCPSPEC,{*{RCPPARNM,RCPPARVAL}}},PRPROCESSSTART}
+16|4|Process Job Create Acknowledge|E|S|3|1|{PRJOBID,{ACKA,{*{ERRCODE,ERRTEXT}}}}
+16|5|Process Job Command Request|H|P|6|1|{DATAID,PRJOBID,PRCMDNAME,{*{CPNAME,CPVAL}}}
+16|6|Process Job Command Acknowledge|E|S|5|1|{PRJOBID,{ACKA,{*{ERRCODE,ERRTEXT}}}}
+16|7|Process Job Alert Notify|E|P|8|1|{TIMESTAMP,PRJOBID,PRJOBMILESTONE,{ACKA,{*{ERRCODE,ERRTEXT}}}}
+16|8|Process Job Alert Confirm|H|S|7|1|
+16|9|Process Job Event Notify|E|P|10|1|{PREVENTID,TIMESTAMP,PRJOBID,{*{VID,V}}}
+16|10|Process Job Event Confirm|H|S|9|1|
+16|11|PRJobCreateEnh|H|P|12|1|{DATAID,PRJOBID,MF,{*{CARRIERID,{*SLOTID}}}/{*MID},{PRRECIPEMETHOD,RCPSPEC,{*{RCPPARNM,RCPPARVAL}}},PRPROCESSSTART,{*PRPAUSEEVENTID}}
+16|12|PRJobCreateEnh Acknowledge|E|S|11|1|{PRJOBID,{ACKA,{*{ERRCODE,ERRTEXT}}}}
 16|13|PRJobDuplicateCreate|H|P|14|0|?
 16|14|PRJobDuplicateCreate Acknowledge|E|S|13|0|?
-16|15|PRJobMultiCreate|H|P|16|1|{DATAID,{*{PRJOBID,MF,{*{CARRIERID,{*SLOTID}}}/{*MID},{PRRECIPEMETHOD,RCPSPEC,{*{RCPPARNM,RCPPARVAL}}},PRPROCESSSTART,PRPAUSEEVENT}}}
+16|15|PRJobMultiCreate|H|P|16|1|{DATAID,{*{PRJOBID,MF,{*{CARRIERID,{*SLOTID}}}/{*MID},{PRRECIPEMETHOD,RCPSPEC,{*{RCPPARNM,RCPPARVAL}}},PRPROCESSSTART,{*PRPAUSEEVENTID}}}}
 16|16|PRJobMultiCreate Acknowledge|E|S|15|1|{{*PRJOBID},{ACKA,{*{ERRCODE,ERRTEXT}}}}
 16|17|PRJobDequeue|H|P|18|1|{*PRJOBID}
 16|18|PRJobDequeue Acknowledge|E|S|17|1|{{*PRJOBID},{ACKA,{*{ERRCODE,ERRTEXT}}}}
 16|19|PRGetAllJobs|H|P|20|1|
 16|20|PRGetAllJobs Send|E|S|19|1|{*{PRJOBID,PRSTATE}}
-16|21|PRGetSpace|H|P|22|0|
-16|22|PRGetSpace Send|E|S|21|0|PRJOBSPACE
-16|23|PRJobSetRecipeVariable|H|P|24|0|{PRJOBID,{*{RCPPARNM,RCPPARVAL}}}
-16|24|PRJobSetRecipeVariable Acknowledge|E|S|23|0|{ACKA,{*{ERRCODE,ERRTEXT}}}
-16|25|PRJobSetStartMethod|H|P|26|0|{{*PRJOBID},PRPROCESSSTART}
-16|26|PRJobSetStartMethod Acknowledge|E|S|25|0|{{*PRJOBID},{ACKA,{*{ERRCODE,ERRTEXT}}}}
-16|27|Control Job Command Request|H|P|28|0|{CTLJOBID,CTLJOBCMD,{CPNAME,CPVAL}}
-16|28|Control Job Command Acknowledge|E|S|27|0|{ACKA,{ERRCODE,ERRTEXT}}
-16|29|PRSetMtrlOrder|H|P|30|0|PRMTRLORDER
-16|30|PRSetMtrlOrder Acknowledge|E|S|29|0|ACKA
-17|1|Data Report Create Request|H|P|2|0|{DATAID,RPTID,DATASRC,{*VID}}
-17|2|Data Report Create Acknowledge|E|S|1|0|{RPTID,ERRCODE}
-17|3|Data Report Delete Request|H|P|4|0|{*RPTID}
-17|4|Data Report Delete Acknowledge|E|S|3|0|{ACKA,{*{RPTID,ERRCODE,ERRTEXT}}}
-17|5|Trace Create Request|H|P|6|0|{DATAID,TRID,CEED,{*RPTID},TRSPER,{TOTSMP,REPGSZ,EVNTSRC,CEID,EVNTSRC,CEID,TRAUTOD,RPTOC}}
-17|6|Trace Create Acknowledge|E|S|5|0|{TRID,ERRCODE}
-17|7|Trace Delete Request|H|P|8|0|{*TRID}
-17|8|Trace Delete Acknowledge|E|S|7|0|{ACKA,{*{TRID,ERRCODE,ERRTEXT}}}
-17|9|Collection Event Link Request|H|P|10|0|{DATAID,EVNTSRC,CEID,{*RPTID}}
-17|10|Collection Event Link Acknowledge|E|S|9|0|{EVNTSRC,CEID,ERRCODE}
-17|11|Collection Event Unlink Request|H|P|12|0|{EVNTSRC,CEID,RPTID}
-17|12|Collection Event Unlink Acknowledge|E|S|11|0|{EVNTSRC,CEID,RPTID,ERRCODE}
-17|13|Trace Reset Request|H|P|14|0|{*TRID}
-17|14|Trace Report Reset Acknowledge|E|S|13|0|{ACKA,{*{TRID,ERRCODE,ERRTEXT}}}
-18|1|Read Attribute Request|H|P|2|0|{TARGETID,{*ATTRID}}
+16|21|PRGetSpace|H|P|22|1|
+16|22|PRGetSpace Send|E|S|21|1|PRJOBSPACE
+16|23|PRJobSetRecipeVariable|H|P|24|1|{PRJOBID,{*{RCPPARNM,RCPPARVAL}}}
+16|24|PRJobSetRecipeVariable Acknowledge|E|S|23|1|{ACKA,{*{ERRCODE,ERRTEXT}}}
+16|25|PRJobSetStartMethod|H|P|26|1|{{*PRJOBID},PRPROCESSSTART}
+16|26|PRJobSetStartMethod Acknowledge|E|S|25|1|{{*PRJOBID},{ACKA,{*{ERRCODE,ERRTEXT}}}}
+16|27|Control Job Command Request|H|P|28|1|{CTLJOBID,CTLJOBCMD,{CPNAME,CPVAL}}
+16|28|Control Job Command Acknowledge|E|S|27|1|{ACKA,{ERRCODE,ERRTEXT}}
+16|29|PRSetMtrlOrder|H|P|30|1|PRMTRLORDER
+16|30|PRSetMtrlOrder Acknowledge|E|S|29|1|ACKA
+17|1|Data Report Create Request|H|P|2|1|{DATAID,RPTID,DATASRC,{*VID}}
+17|2|Data Report Create Acknowledge|E|S|1|1|{RPTID,ERRCODE}
+17|3|Data Report Delete Request|H|P|4|1|{*RPTID}
+17|4|Data Report Delete Acknowledge|E|S|3|1|{ACKA,{*{RPTID,ERRCODE,ERRTEXT}}}
+17|5|Trace Create Request|H|P|6|1|{DATAID,TRID,CEED,{*RPTID},TRSPER,{TOTSMP,REPGSZ,EVNTSRC,CEID,EVNTSRC,CEID,TRAUTOD,RPTOC}}
+17|6|Trace Create Acknowledge|E|S|5|1|{TRID,ERRCODE}
+17|7|Trace Delete Request|H|P|8|1|{*TRID}
+17|8|Trace Delete Acknowledge|E|S|7|1|{ACKA,{*{TRID,ERRCODE,ERRTEXT}}}
+17|9|Collection Event Link Request|H|P|10|1|{DATAID,EVNTSRC,CEID,{*RPTID}}
+17|10|Collection Event Link Acknowledge|E|S|9|1|{EVNTSRC,CEID,ERRCODE}
+17|11|Collection Event Unlink Request|H|P|12|1|{EVNTSRC,CEID,RPTID}
+17|12|Collection Event Unlink Acknowledge|E|S|11|1|{EVNTSRC,CEID,RPTID,ERRCODE}
+17|13|Trace Reset Request|H|P|14|1|{*TRID}
+17|14|Trace Report Reset Acknowledge|E|S|13|1|{ACKA,{*{TRID,ERRCODE,ERRTEXT}}}
+18|1|Read Attribute Request|H|P|2|1|{TARGETID,{*ATTRID}}
 18|2|Read Attribute Data|E|S|1|0|{TARGETID,SSACK,{*ATTRDATA}}
-18|3|Write Attribute Request|H|P|4|0|{TARGETID,{*{ATTRID,ATTRDATA}}}
-18|4|Write Attribute Acknowledge|E|S|3|0|{TARGETID,SSACK,STATUSLIST}
-18|5|Read Request|H|P|6|0|{TARGETID,DATASEG,DATALENGTH}
-18|6|Read Data|E|S|5|0|{TARGETID,SSACK,DATA,STATUSLIST}
-18|7|Write Data Request|H|P|8|0|{TARGETID,DATASEG,DATALENGTH,DATA}
-18|8|Write Data Acknowledge|E|S|7|0|{TARGETID,SSACK,STATUSLIST}
-18|9|Read ID Request|H|P|10|0|TARGETID
-18|10|Read ID Data|E|S|9|0|{TARGETID,SSACK,MID,STATUSLIST}
-18|11|Write ID Request|H|P|12|0|{TARGETID,MID}
-18|12|Write ID Acknowledge|E|S|11|0|{TARGETID,SSACK,STATUSLIST}
-18|13|Subsystem Command Request|H|P|14|0|{TARGETID,SSCMD,{*CPVAL}}
-18|14|Subsystem Command Acknowledge|E|S|13|0|{TARGETID,SSACK,STATUSLIST}
-18|15|Read 2D Code Condition Request|H|P|16|0|TARGETID
-18|16|Read 2D Code Condition Data|E|S|15|0|{TARGETID,SSACK,MID,STATUSLIST,CONDITIONLIST}
-19|1|Get PDE Directory|B|P|2|0|{{*{PDEATTRIBUTENAME,COMPARISONOPERATOR,PDEATTRIBUTEVALUE}},{*PDEATTRIBUTE}}
-19|2|PDE Directory Data|B|S|1|0|{DIRRSPSTAT,STATUSTXT,{*{UID,{*{PDEATTRIBUTE,PDEATTRIBUTEVALUE}}}}}
-19|3|Delete PDE|H|P|4|0|{*UID}
-19|4|Delete PDE Acknowledge|E|S|3|0|{*{UID,DELRSPSTAT,STATUSTXT}}
-19|5|Get PDE Header|B|P|6|0|{*UID}
-19|6|PDE Header Data|B|S|5|0|{TCID,{*{UID,GETRSPSTAT,STATUSTXT}}}
-19|7|Get PDE|B|P|8|0|{*UID}
-19|8|PDE Data|B|S|7|0|{TCID,{*{UID,GETRSPSTAT,STATUSTXT}}}
-19|9|Request To Send PDE|B|P|10|0|{TCID,TRANSFERSIZE}
-19|10|Send PDE Grant|B|S|9|0|{TCID,RTSRSPSTAT,STATUSTXT}
-19|11|Send PDE|B|P|12|0|TCID
-19|12|Send PDE Acknowledge|B|S|11|0|
+18|3|Write Attribute Request|H|P|4|1|{TARGETID,{*{ATTRID,ATTRDATA}}}
+18|4|Write Attribute Acknowledge|E|S|3|1|{TARGETID,SSACK,{*STATUS}}
+18|5|Read Request|H|P|6|1|{TARGETID,DATASEG,DATALENGTH}
+18|6|Read Data|E|S|5|1|{TARGETID,SSACK,DATA,{*STATUS}}
+18|7|Write Data Request|H|P|8|1|{TARGETID,DATASEG,DATALENGTH,DATA}
+18|8|Write Data Acknowledge|E|S|7|1|{TARGETID,SSACK,{*STATUS}}
+18|9|Read ID Request|H|P|10|1|TARGETID
+18|10|Read ID Data|E|S|9|1|{TARGETID,SSACK,MID,{*STATUS}}
+18|11|Write ID Request|H|P|12|1|{TARGETID,MID}
+18|12|Write ID Acknowledge|E|S|11|1|{TARGETID,SSACK,{*STATUS}}
+18|13|Subsystem Command Request|H|P|14|1|{TARGETID,SSCMD,{*CPVAL}}
+18|14|Subsystem Command Acknowledge|E|S|13|1|{TARGETID,SSACK,{*STATUS}}
+18|15|Read 2D Code Condition Request|H|P|16|1|TARGETID
+18|16|Read 2D Code Condition Data|E|S|15|1|{TARGETID,SSACK,MID,{*STATUS},{*CONDITION}}
+19|1|Get PDE Directory|B|P|2|1|{{*{PDEATTRIBUTENAME,COMPARISONOPERATOR,PDEATTRIBUTEVALUE}},{*PDEATTRIBUTE}}
+19|2|PDE Directory Data|B|S|1|1|{DIRRSPSTAT,STATUSTXT,{*{UID,{*{PDEATTRIBUTE,PDEATTRIBUTEVALUE}}}}}
+19|3|Delete PDE|H|P|4|1|{*UID}
+19|4|Delete PDE Acknowledge|E|S|3|1|{*{UID,DELRSPSTAT,STATUSTXT}}
+19|5|Get PDE Header|B|P|6|1|{*UID}
+19|6|PDE Header Data|B|S|5|1|{TCID,{*{UID,GETRSPSTAT,STATUSTXT}}}
+19|7|Get PDE|B|P|8|1|{*UID}
+19|8|PDE Data|B|S|7|1|{TCID,{*{UID,GETRSPSTAT,STATUSTXT}}}
+19|9|Request To Send PDE|B|P|10|1|{TCID,TRANSFERSIZE}
+19|10|Send PDE Grant|B|S|9|1|{TCID,RTSRSPSTAT,STATUSTXT}
+19|11|Send PDE|B|P|12|1|TCID
+19|12|Send PDE Acknowledge|B|S|11|1|
 19|13|Transfer Container Report|B|P|14|0|{TCID,SENDRESULT,{*{UID,SENDRSPSTAT,VERIFYRSPSTAT,STATUSTXT}}}
-19|14|PDE Transfer Container Report Acknowledge|B|S|13|0|
-19|15|Resolve PDE Request|H|P|16|0|{TARGETPDE,{*{PDEREF,RESOLUTION}}}
-19|16|Resolve PDE Data|E|S|15|0|{{*{PDEREF,RESOLUTION}},{*{UID,RESPDESTAT,STATUSTXT}}}
-19|17|Verify PDE|H|P|18|0|{TARGETPDE,{*{PDEREF,RESOLUTION}},VERIFYTYPE,VERIFYDEPTH}
-19|18|Verify PDE Data|E|S|17|0|{VERIFYSUCCESS,{*{UID,VERIFYRSPSTAT,STATUSTXT}}}
-19|19|RaP Multi-block Inquire|B|P|20|0|DATALENGTH
-19|20|RaP Multi-block Grant|B|S|19|0|GRANT
-20|1|SetSROAttributes Request|H|P|2|0|{OBJID,OBJTYPE,AUTOPOST,AUTOCLEAR,RETAINRECIPE,AUTOCLOSE}
-20|2|SetSROAttributes Acknowledge|E|S|1|0|SSAACK
-20|3|GetOperationIDList Request|H|P|4|0|{OBJID,OBJTYPE,OPETYPE}
-20|4|GetOperationIDList Acknowledge|E|S|3|0|{{*OPEID},GOILACK}
-20|5|OpenConnectionEvent Send|E|P|6|0|{OBJID,OBJTYPE,OPETYPE,RMSUSERID,RMSPWD,EQUSERID,OPEID}
-20|6|OpenConnectionEvent Acknowledge|H|S|5|0|{OPEID,OCEACK}
-20|7|CloseConnectionEvent Send|E|P|8|0|{OBJID,OBJTYPE,OPETYPE,OPEID}
-20|8|CloseConnectionEvent Acknowledge|H|S|7|0|{OPEID,CCEACK}
-20|9|ClearOperation Request|H|P|10|0|{OBJID,OBJTYPE,OPETYPE,OPEID}
-20|10|ClearOperation Acknowledge|E|S|9|0|COACK
-20|11|GetRecipeXIDList Request|H|P|12|0|{OBJID,OBJTYPE,OPETYPE,OPEID}
-20|12|GetRecipeXIDList Acknowledge|E|S|11|0|{{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}},GRXLACK}
+19|14|PDE Transfer Container Report Acknowledge|B|S|13|1|
+19|15|Resolve PDE Request|H|P|16|1|{TARGETPDE,{*{PDEREF,RESOLUTION}}}
+19|16|Resolve PDE Data|E|S|15|1|{{*{PDEREF,RESOLUTION}},{*{UID,RESPDESTAT,STATUSTXT}}}
+19|17|Verify PDE|H|P|18|1|{TARGETPDE,{*{PDEREF,RESOLUTION}},VERIFYTYPE,VERIFYDEPTH}
+19|18|Verify PDE Data|E|S|17|1|{VERIFYSUCCESS,{*{UID,VERIFYRSPSTAT,STATUSTXT}}}
+19|19|RaP Multi-block Inquire|B|P|20|1|DATALENGTH
+19|20|RaP Multi-block Grant|B|S|19|1|GRANT
+20|1|SetSROAttributes Request|H|P|2|1|{OBJID,OBJTYPE,AUTOPOST,AUTOCLEAR,RETAINRECIPE,AUTOCLOSE}
+20|2|SetSROAttributes Acknowledge|E|S|1|1|SSAACK
+20|3|GetOperationIDList Request|H|P|4|1|{OBJID,OBJTYPE,OPETYPE}
+20|4|GetOperationIDList Acknowledge|E|S|3|1|{{*OPEID},GOILACK}
+20|5|OpenConnectionEvent Send|E|P|6|1|{OBJID,OBJTYPE,OPETYPE,RMSUSERID,RMSPWD,EQUSERID,OPEID}
+20|6|OpenConnectionEvent Acknowledge|H|S|5|1|{OPEID,OCEACK}
+20|7|CloseConnectionEvent Send|E|P|8|1|{OBJID,OBJTYPE,OPETYPE,OPEID}
+20|8|CloseConnectionEvent Acknowledge|H|S|7|1|{OPEID,CCEACK}
+20|9|ClearOperation Request|H|P|10|1|{OBJID,OBJTYPE,OPETYPE,OPEID}
+20|10|ClearOperation Acknowledge|E|S|9|1|COACK
+20|11|GetRecipeXIDList Request|H|P|12|1|{OBJID,OBJTYPE,OPETYPE,OPEID}
+20|12|GetRecipeXIDList Acknowledge|E|S|11|1|{{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}},GRXLACK}
 20|13|DeleteRecipe Request|H|P|14|0|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
-20|14|DeleteRecipe Acknowledge|E|S|13|0|DRRACK
-20|15|WriteRecipe Request|H|P|16|0|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}}}
-20|16|WriteRecipe Acknowledge|E|S|15|0|WRACK
-20|17|ReadRecipe Request|H|P|18|0|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
-20|18|ReadRecipe Acknowledge|E|S|17|0|{{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}},RRACK}
-20|19|QueryRecipeXIDList Event Send|E|P|20|0|{OBJID,OBJTYPE,OPETYPE,OPEID}
-20|20|QueryRecipeXIDList Event Acknowledge|H|S|19|0|{OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}},QRXLEACK}
-20|21|QueryRecipe Event Send|E|P|22|0|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
-20|22|QueryRecipe Event Acknowledge|H|S|21|0|QREACK
-20|23|PostRecipe Event Send|E|P|24|0|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}}}
-20|24|PostRecipe Event Acknowledge|H|S|23|0|PREACK
-20|25|SetPRCAttributes Request|H|P|26|0|{OBJID,OBJTYPE,MAXNUMBERLIST,MAXTIME,PRCPREEXECHK}
-20|26|SetPRCAttributes Acknowledge|E|S|25|0|SPAACK
-20|27|PreSpecifyRecipe Request|H|P|28|0|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
-20|28|PreSpecifyRecipe Acknowledge|E|S|27|0|PSRACK
-20|29|QueryPJRecipeXIDList Event Send|E|P|30|0|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID}
+20|14|DeleteRecipe Acknowledge|E|S|13|1|DRRACK
+20|15|WriteRecipe Request|H|P|16|1|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}}}
+20|16|WriteRecipe Acknowledge|E|S|15|1|WRACK
+20|17|ReadRecipe Request|H|P|18|1|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
+20|18|ReadRecipe Acknowledge|E|S|17|1|{{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}},RRACK_S20}
+20|19|QueryRecipeXIDList Event Send|E|P|20|1|{OBJID,OBJTYPE,OPETYPE,OPEID}
+20|20|QueryRecipeXIDList Event Acknowledge|H|S|19|1|{OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}},QRXLEACK}
+20|21|QueryRecipe Event Send|E|P|22|1|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
+20|22|QueryRecipe Event Acknowledge|H|S|21|1|QREACK
+20|23|PostRecipe Event Send|E|P|24|1|{OBJID,OBJTYPE,OPETYPE,OPEID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}}}
+20|24|PostRecipe Event Acknowledge|H|S|23|1|PREACK
+20|25|SetPRCAttributes Request|H|P|26|1|{OBJID,OBJTYPE,{*MAXNUMBER},MAXTIME,PRCPREEXECHK}
+20|26|SetPRCAttributes Acknowledge|E|S|25|1|SPAACK
+20|27|PreSpecifyRecipe Request|H|P|28|1|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}}}
+20|28|PreSpecifyRecipe Acknowledge|E|S|27|1|PSRACK
+20|29|QueryPJRecipeXIDList Event Send|E|P|30|1|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID}
 20|30|QueryPJRecipeXIDList Event Acknowledge|H|S|29|0|{{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID}},QRXLEACK}
-20|31|Pre-Exe Check Event Send|E|P|32|0|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID,CHKINFO}
-20|32|Pre-Exe Check Event Acknowledge|H|S|31|0|{PECRSLT,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}},PECEACK}
-20|33|PreSpecifyRecipe Event Send|E|P|34|0|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID}
-20|34|PreSpecifyRecipe Event Acknowledge|H|S|33|0|PSREACK
-21|1|Item Load Inquire|B|P|2|0|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION}
-21|2|Item Load Grant|B|S|1|0|{ITEMACK,ITEMERROR}
-21|3|Item Send|B|P|4|0|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,{*TIMESTAMP}}
-21|4|Item Send Acknowledge|B|S|3|0|{ITEMACK,ITEMERROR}
-21|5|Item Request|B|P|6|0|{ITEMTYPE,ITEMID}
-21|6|Item Data|B|S|5|0|{ITEMACK,ITEMERROR,ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,{*ITEMPART}}
-21|7|Item Type List Request|B|P|8|0|ITEMTYPE
-21|8|Item Type List Results|B|S|7|0|{ITEMACK,ITEMERROR,ITEMTYPE,{*{ITEMID,ITEMLENGTH,ITEMVERSION}}}
-21|9|Supported Item Type List Request|B|P|10|0|
-21|10|Supported Item Type List Results|B|S|9|0|{ITEMACK,ITEMERROR,{*ITEMTYPE}}
-21|11|Item Delete|H|P|12|0|{ITEMTYPE,{*ITEMID}}
-21|12|Item Delete Acknowledge|E|S|11|0|{ITEMACK,ITEMTYPE,{*{ITEMID,ITEMLENGTH,ITEMERROR}}}
-21|13|Request Permission To Send Item Using S21F17 Messages|B|P|14|0|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,ITEMPARTCOUNT}
-21|14|Grant Permission To Send Item Using S21F17 Messages|B|S|13|0|{ITEMACK,ITEMERROR}
-21|15|Item Request Using S21F17 Messages|B|P|16|0|{ITEMTYPE,ITEMID}
-21|16|Item Request Grant Using S21F17|B|S|15|0|{ITEMACK,ITEMERROR,ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,ITEMPARTCOUNT}
-21|17|Send Item Part|B|P|18|0|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,ITEMINDEX,ITEMPARTCOUNT,ITEMPARTLENGTH,ITEMPART}
-21|18|Send Item Part Acknowledge|B|S|17|0|{ITEMACK,ITEMERROR}
+20|31|Pre-Exe Check Event Send|E|P|32|1|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID,CHKINFO}
+20|32|Pre-Exe Check Event Acknowledge|H|S|31|1|{PECRSLT,{*{TIMESTAMP,OPEID,ASSGNID,COPYID,REVID,RECID,VERID,TYPEID,EQID,RCPBODYA}},PECEACK}
+20|33|PreSpecifyRecipe Event Send|E|P|34|1|{OBJID,OBJTYPE,OPETYPE,OPEID,PRJOBID}
+20|34|PreSpecifyRecipe Event Acknowledge|H|S|33|1|PSREACK
+21|1|Item Load Inquire|B|P|2|1|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION}
+21|2|Item Load Grant|B|S|1|1|{ITEMACK,ITEMERROR}
+21|3|Item Send|B|P|4|1|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,{*ITEMPART}}
+21|4|Item Send Acknowledge|B|S|3|1|{ITEMACK,ITEMERROR}
+21|5|Item Request|B|P|6|1|{ITEMTYPE,ITEMID}
+21|6|Item Data|B|S|5|1|{ITEMACK,ITEMERROR,ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,{*ITEMPART}}
+21|7|Item Type List Request|B|P|8|1|ITEMTYPE
+21|8|Item Type List Results|B|S|7|1|{ITEMACK,ITEMERROR,ITEMTYPE,{*{ITEMID,ITEMLENGTH,ITEMVERSION}}}
+21|9|Supported Item Type List Request|B|P|10|1|
+21|10|Supported Item Type List Results|B|S|9|1|{ITEMACK,ITEMERROR,{*ITEMTYPE}}
+21|11|Item Delete|H|P|12|1|{ITEMTYPE,{*ITEMID}}
+21|12|Item Delete Acknowledge|E|S|11|1|{ITEMACK,ITEMTYPE,{*{ITEMID,ITEMACK,ITEMERROR}}}
+21|13|Request Permission To Send Item Using S21F17 Messages|B|P|14|1|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,ITEMPARTCOUNT}
+21|14|Grant Permission To Send Item Using S21F17 Messages|B|S|13|1|{ITEMACK,ITEMERROR}
+21|15|Item Request Using S21F17 Messages|B|P|16|1|{ITEMTYPE,ITEMID}
+21|16|Item Request Grant Using S21F17|B|S|15|1|{ITEMACK,ITEMERROR,ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,ITEMPARTCOUNT}
+21|17|Send Item Part|B|P|18|1|{ITEMTYPE,ITEMID,ITEMLENGTH,ITEMVERSION,ITEMINDEX,ITEMPARTCOUNT,ITEMPARTLENGTH,ITEMPART}
+21|18|Send Item Part Acknowledge|B|S|17|1|{ITEMACK,ITEMERROR}
+21|19|Item Type Feature Support|B|P|20|0|{*ITEMTYPE}
+21|20|Item Type Feature Support Results|B|S|19|0|{*{ITEMACK,ITEMERROR,ITEMTYPE,ITEMTYPESUPPORT}}
 #items
 ABS|B|-
 ACCESSMODE|B,U1|c|0	Manual|1	Auto
 ACDS|I2,U2|-
 ACKA|BOOLEAN|c|TRUE	Accepted|FALSE	Not accepted
 ACKC10|B|c|0	Accepted for display|1	Message will not be displayed|2	Terminal not available|3-63	Reserved
-ACKC13|B|u|0	Accepted|1	Try later|2	Unknown data set name|3	Illegal checkpoint value|4	Too many open data sets|5	Data set open too many times|6	No open data set|7	Cannot continue|8	End of data|9	Handle in use|10	Pending transaction|11-63	Reserved
-ACKC15|B|u|0	Accepted|1-63	Error, not accepted
-ACKC3|B|u|0	Accepted|1-63	Error, not accepted
+ACKC13|B|c|0	Accepted|1	Try later|2	Unknown data set name|3	Illegal checkpoint value|4	Too many open data sets|5	Data set open too many times|6	No open data set|7	Cannot continue|8	End of data|9	Handle in use|10	Pending transaction|11-63	Reserved
+ACKC15|B|u|0	Accepted|1	Will be performed, completion signalled later|2	Data set name not found|3	Permission not granted|4	Error not specified
+ACKC3|B|c|0	Accepted|1-63	Error, not accepted
 ACKC5|B|c|0	Accepted|1-63	Error, not accepted
 ACKC6|B|c|0	Accepted|1-63	Error, not accepted
 ACKC7|B|c|0	Accepted|1	Permission not granted|2	Length error|3	Matrix overflow|4	PPID not found|5	Mode unsupported|6	Will be performed, completion signalled later|7-63	Reserved
-ACKC7A|I1,U1|u|0	Accepted|1	MDLN is inconsistent|2	SOFTREV is inconsistent|3	Invalid CCODE|4	Invalid PPARM value|5	Other error, described by ERRW7|6-63	Reserved
+ACKC7A|I1,U1|c|0	Accepted|1	MDLN is inconsistent|2	SOFTREV is inconsistent|3	Invalid CCODE|4	Invalid PPARM value|5	Other error, described by ERRW7|6-63	Reserved
 AGENT|A|-
 ALCD|B|c|bit 8 = 1	Alarm set|bit 8 = 0	Alarm cleared|bits 7-1 = 1	Personal safety|bits 7-1 = 2	Equipment safety|bits 7-1 = 3	Parameter control warning|bits 7-1 = 4	Parameter control error|bits 7-1 = 5	Irrecoverable error|bits 7-1 = 6	Equipment status warning|bits 7-1 = 7	Attention flags|bits 7-1 = 8	Data integrity|bits 7-1 = 9-127	Other categories
 ALED|B|c|0-127	Disable alarm|128-255	Enable alarm
 ALID|I1,I2,I4,I8,U1,U2,U4,U8|-
 ALTX|A|-
+ASSGNID|U1|-
 ATTRDATA|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 ATTRID|A,U1,U2,U4,U8|-
 ATTRRELN|U1|c|0	Equal to|1	Not equal to|2	Less than|3	Less than or equal to|4	Greater than|5	Greater than or equal to|6	Present in the set|7	Not present in the set|8-63	Reserved
@@ -568,33 +571,34 @@ CARRIERID|A|-
 CARRIERSPEC|A|-
 CATTRDATA|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 CATTRID|A|-
-CCEACK|B,U1|u|0	Accepted|1-63	Error, not accepted
-CCODE|I2,U2|-
+CCEACK|B,U1|c|0	Accepted|1-63	Error, not accepted
+CCODE|A,I2,U2|-
 CEED|BOOLEAN|c|TRUE	Enable|FALSE	Disable
 CEID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 CENAME|A,I1,I2,I4,I8,U1,U2,U4,U8|-
-CEPACK|L,U1|c|0	No error|1	Parameter name does not exist|2	Illegal value for CEPVAL|3	Illegal format for CEPVAL|4	Parameter name not valid as used|5-63	Reserved
+CEPACK|L,B,U1|c|0	No error|1	Parameter name does not exist|2	Illegal value for CEPVAL|3	Illegal format for CEPVAL|4	Parameter name not valid as used|5-63	Reserved
 CEPVAL|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 CHKINFO|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 CKPNT|U4|-
-CMDA|I1,U1|c|0	Completed or done|1	Command does not exist|2	Cannot perform now|3-63	Reserved
+CMDA|B,I1,U1|c|0	Completed or done|1	Command does not exist|2	Cannot perform now|3-63	Reserved
 CMDMAX|I1,I2,I4,I8,U1,U2,U4,U8|-
 CNAME|A|-
-COACK|B,U1|u|0	Accepted|1-63	Error, not accepted
+COACK|B,U1|c|0	Accepted|1-63	Error, not accepted
 COLCT|U1,U2,U4,U8|-
 COLHDR|A|-
 COMMACK|B|c|0	Accepted|1	Denied, try again|2-63	Reserved
-COMPARISONOPERATOR|U1|u|0	Equal to|1	Not equal to|2	Less than|3	Less than or equal to|4	Greater than|5	Greater than or equal to
+COMPARISONOPERATOR|U1|u|0	Equal to|1	Not equal to|2	Less than|3	Less than or equal to|4	Greater than|5	Greater than or equal to|6	Contains the text|7	Does not contain the text
 CONDITION|A|-
 CONDITIONLIST|L|-
+COPYID|U1|-
 CPACK|B|c|1	Parameter name does not exist|2	Illegal value for CPVAL|3	Illegal format for CPVAL|4-63	Reserved
 CPNAME|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 CPVAL|B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8|-
-CSAACK|B|u|0	Everything correct|1	Busy|2	SPID does not exist|3	Invalid data|4-63	Reserved
-CTLJOBCMD|U1|u|1	Start|2	Pause|3	Resume|4	Cancel|5	Deselect|6	Stop|7	Abort|8	Head of queue
+CSAACK|B,U1|c|0	Everything correct|1	Busy|2	SPID does not exist|3	Invalid data|4-63	Reserved
+CTLJOBCMD|U1|c|1	Start|2	Pause|3	Resume|4	Cancel|5	Deselect|6	Stop|7	Abort|8	Head of queue
 CTLJOBID|A|-
 DATA|A|-
-DATAACK|B|u|0	Accepted|1-63	Error, not accepted
+DATAACK|B|u|0	Accepted|1	Unknown DATAID|2	At least one parameter is invalid
 DATAID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 DATALENGTH|I1,I2,I4,I8,U1,U2,U4,U8|-
 DATASEG|A|-
@@ -603,7 +607,7 @@ DATLC|U1|-
 DELRSPSTAT|U1|-
 DIRRSPSTAT|U1|-
 DRACK|B|c|0	Accepted|1	Denied, insufficient space|2	Denied, invalid format|3	Denied, at least one RPTID already defined|4	Denied, at least one VID does not exist|5-63	Reserved
-DRRACK|B,U1|u|0	Accepted|1-63	Error, not accepted
+DRRACK|B,U1|c|0	Accepted|1-63	Error, not accepted
 DSID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 DSNAME|A|-
 DSPER|A|-
@@ -622,6 +626,7 @@ ECV|B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 EDID|B,A,I1,I2,I4,I8,U1,U2,U4,U8|-
 EMID|B,A|-
 EPD|B|-
+EQID|A|-
 EQNAME|A|-
 EQUSERID|A|-
 ERACK|B|c|0	Accepted|1	Denied, at least one CEID does not exist|2-63	Reserved
@@ -639,21 +644,22 @@ FILDAT|B,A|-
 FNLOC|U2|-
 FRMLEN|I1,I2,I4,I8,U1,U2,U4,U8|-
 GETRSPSTAT|U1|-
-GOILACK|U1|u|0	Accepted|1-63	Error, not accepted
+GOILACK|U1|c|0	Accepted|1-63	Error, not accepted
 GRANT|B|c|0	Permission granted|1	Busy, try again|2	No space available|3	Duplicate DATAID|4-63	Reserved
 GRANT6|B|c|0	Permission granted|1	Busy, try again|2	Not interested|3-63	Reserved
 GRNT1|B|c|0	Permission granted|1	Busy, try again|2	No space|3	Map too large|4	Duplicate ID|5	Material ID not found|6	Unknown map format|7-63	Reserved
+GRXLACK|U1|u|0	Performed|1	Error
 HANDLE|I1,I2,I4,I8,U1,U2,U4,U8|-
 HCACK|B|c|0	Performed|1	Command does not exist|2	Cannot perform now|3	At least one parameter is invalid|4	Will be performed, completion signalled later|5	Rejected, already in desired condition|6	No such object exists|7-63	Reserved
-HOACK|BOOLEAN|u|TRUE	Successful|FALSE	Unsuccessful
-HOCANCELACK|U1|u|0	Accepted|1-63	Error, not accepted
+HOACK|BOOLEAN|c|TRUE	Successful|FALSE	Unsuccessful
+HOCANCELACK|U1|u|0	Accepted|1	Unknown TRLINK|2	Rejected, the handoff has started
 HOCMDNAME|A|-
-HOHALTACK|U1|u|0	Accepted|1-63	Error, not accepted
+HOHALTACK|U1|u|0	Accepted|1	Unknown TRLINK
 IACDS|I2,U2|-
 IBCDS|I2,U2|-
 IDTYP|B|c|0	Wafer ID|1	Wafer cassette ID|2	Film frame ID|3-63	Reserved
 INPTN|B,U1|-
-ITEMACK|B,U1|u|0	Accepted|1-63	Error, not accepted
+ITEMACK|B,U1|u|0	Accepted|1	Invalid item type|2	Invalid ITEMID|3	At least one invalid item part|4	Too large|5	Busy, try later|6	Already here|7	Permission denied|8	Unknown item|9	Invalid content|10	Invalid version|11	No space|12	Too many items|13	Error not specified|32	Try again
 ITEMERROR|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 ITEMID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 ITEMINDEX|U4|-
@@ -662,6 +668,7 @@ ITEMPART|B,A|-
 ITEMPARTCOUNT|U4|-
 ITEMPARTLENGTH|U4|-
 ITEMTYPE|A|-
+ITEMTYPESUPPORT|U4|u|bit 1 = 1	S21F1 is accepted|bit 2 = 1	S21F3 is accepted|bit 3 = 1	S21F5 is accepted|bit 4 = 1	S21F7 is accepted|bit 5 = 1	S21F9 is accepted|bit 6 = 1	S21F11 is accepted|bit 7 = 1	S21F13 is accepted|bit 8 = 1	S21F15 is accepted|bit 9 = 1	S21F17 is accepted
 ITEMVERSION|A|-
 JOBACTION|A|-
 LENGTH|I1,I2,I4,I8,U1,U2,U4,U8|-
@@ -688,8 +695,8 @@ MEXP|A|-
 MF|B,A|c|1	Wafers|2	Cassettes|3	Die or chips|4	Boats|5	Ingots|6	Leadframes|7	Lots|8	Magazines|9	Packages|10	Plates|11	Tubes|12	Waterframes|13	Carriers|14	Substrates|15-63	Reserved
 MHEAD|B|-
 MID|B,A|-
-MIDAC|B|u|0	Accepted|1-63	Error, not accepted
-MIDRA|B|u|0	Accepted, MID follows|1	Rejected, no MID|2	Wait, MID will be sent in S3F13|3-63	Reserved
+MIDAC|B|u|0	Accepted|1	Invalid port|2	Material not present
+MIDRA|B|c|0	Accepted, MID follows|1	Rejected, no MID|2	Wait, MID will be sent in S3F13|3-63	Reserved
 MLCL|U1,U2,U4,U8|-
 MMODE|B|-
 NACDS|I2,U2|-
@@ -701,7 +708,7 @@ OBJID|A,U1,U2,U4,U8|-
 OBJSPEC|A|-
 OBJTOKEN|U4|-
 OBJTYPE|A,U1,U2,U4,U8|-
-OCEACK|B,U1|u|0	Accepted|1-63	Error, not accepted
+OCEACK|B,U1|u|0	Performed|1	OK|2	Not good|3	Error
 OFLACK|B|c|0	Accepted|1-63	Reserved
 ONLACK|B|c|0	Accepted|1	Not allowed|2	Already on-line|3-63	Reserved
 OPEID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
@@ -716,8 +723,10 @@ PDEATTRIBUTENAME|U1|-
 PDEATTRIBUTEVALUE|L,J,I1,U4|-
 PDEREF|A|-
 PDFLT|BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
+PECEACK|U1|u|0	Performed|1	Error
+PECRSLT|U1|u|0	Pass|1	Fail
 PFCD|B|-
-PGRPACTION|B|-
+PGRPACTION|B,A|-
 PMAX|I1,I2,I4,I8,U1,U2,U4,U8|-
 PNAME|A|-
 PODID|A,U1,U2,U4,U8|-
@@ -728,50 +737,54 @@ PPBODY|B,A,I1,I2,I4,I8,U1,U2,U4,U8|-
 PPGNT|B|c|0	OK|1	Already have|2	No space|3	Invalid PPID|4	Busy, try later|5	Will not accept|6-63	Reserved
 PPID|B,A|-
 PRAXI|B|c|0	Rows, top, increasing|1	Rows, top, decreasing|2	Rows, bottom, increasing|3	Rows, bottom, decreasing|4	Columns, left, increasing|5	Columns, left, decreasing|6	Columns, right, increasing|7	Columns, right, decreasing|8-63	Reserved
-PRCMDNAME|A|u|ABORT	Abort the job|STOP	Stop the job|CANCEL	Cancel a job not yet started|PAUSE	Pause the job|RESUME	Resume a paused job|START	Start a job waiting for one
+PRCMDNAME|A|c|ABORT	Abort the job|STOP	Stop the job|CANCEL	Cancel a job not yet started|PAUSE	Pause the job|RESUME	Resume a paused job|START	Start a job waiting for one
 PRCPREEXECHK|B,U1|-
 PRDCT|U1,U2,U4,U8|-
-PREACK|B,U1|u|0	Accepted|1-63	Error, not accepted
-PREVENTID|U1,U2,U4,U8|u|1	Waiting for material|2	Job state change
+PREACK|B,U1|c|0	Accepted|1-63	Error, not accepted
+PREVENTID|U1,U2,U4,U8|c|1	Waiting for material|2	Job state change
 PRJOBID|A|-
-PRJOBMILESTONE|U1,U2,U4,U8|u|1	Job setup|2	Job processing|3	Job processing complete|4	Job complete|5	Job waiting for start
+PRJOBMILESTONE|U1,U2,U4,U8|c|1	Job setup|2	Job processing|3	Job processing complete|4	Job complete|5	Job waiting for start
 PRJOBSPACE|U2|-
-PRMTRLORDER|U1|u|1	Arrival order|2	Optimize throughput|3	Order given
+PRMTRLORDER|U1|c|1	Arrival order|2	Optimize throughput|3	Order given
 PRPAUSEEVENT|L|-
+PRPAUSEEVENTID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 PRPROCESSSTART|BOOLEAN|c|TRUE	Automatic start|FALSE	Manual start
 PRRECIPEMETHOD|U1,U2,U4,U8|c|1	Recipe only|2	Recipe with variable tuning
-PRSTATE|U1|u|0	Queued or pooled|1	Setting up|2	Waiting for start|3	Processing|4	Process complete|5	Reserved|6	Pausing|7	Paused|8	Stopping|9	Aborting
-PSRACK|B,U1|u|0	Accepted|1-63	Error, not accepted
-PSREACK|B,U1|u|0	Accepted|1-63	Error, not accepted
-PTN|B|-
-QREACK|B,U1|u|0	Accepted|1-63	Error, not accepted
+PRSTATE|U1|c|0	Queued or pooled|1	Setting up|2	Waiting for start|3	Processing|4	Process complete|5	Reserved|6	Pausing|7	Paused|8	Stopping|9	Aborting
+PSRACK|B,U1|c|0	Accepted|1-63	Error, not accepted
+PSREACK|B,U1|c|0	Accepted|1-63	Error, not accepted
+PTN|B,U1|-
+QREACK|B,U1|c|0	Accepted|1-63	Error, not accepted
+QRXLEACK|U1|u|0	Performed|1	Error
 QUA|B|-
-RAC|I1,U1|u|0	Reset to be done|1	Reset denied|2-63	Reserved
+RAC|I1,U1|c|0	Reset to be done|1	Reset denied|2-63	Reserved
 RCMD|A,I1,U1|-
 RCPATTRDATA|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 RCPATTRID|A|-
 RCPBODY|B,A,I1,I2,I4,I8,U1,U2,U4,U8|-
+RCPBODYA|L,A|-
 RCPCLASS|A|-
-RCPCMD|U1|u|5	Delete|8	Unprotect|9	Protect|10	Verify|11	Link|12	Unlink|13	Certify|14	De-certify|15	Download|16	Upload
-RCPDEL|U1|u|0	Delete|1	Deselect
+RCPCMD|U1|c|5	Delete|8	Unprotect|9	Protect|10	Verify|11	Link|12	Unlink|13	Certify|14	De-certify|15	Download|16	Upload
+RCPDEL|U1|c|0	Delete|1	Deselect
 RCPDESCLTH|U1,U2,U4,U8|-
 RCPDESCNM|A|-
 RCPDESCTIME|A|-
 RCPID|A|-
 RCPNAME|A|-
 RCPNEWID|A|-
-RCPOWCODE|BOOLEAN|u|TRUE	Overwrite|FALSE	Do not overwrite
+RCPOWCODE|BOOLEAN|c|TRUE	Overwrite|FALSE	Do not overwrite
 RCPPARNM|A|-
 RCPPARRULE|A|-
 RCPPARVAL|B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
-RCPRENAME|BOOLEAN|u|TRUE	Rename|FALSE	Copy
+RCPRENAME|BOOLEAN|c|TRUE	Rename|FALSE	Copy
 RCPSECCODE|B|-
 RCPSECNM|A|-
 RCPSPEC|A|-
 RCPSTAT|U1|-
-RCPUPDT|BOOLEAN|u|TRUE	Update an existing recipe|FALSE	Create a new recipe
+RCPUPDT|BOOLEAN|c|TRUE	Update an existing recipe|FALSE	Create a new recipe
 RCPVERS|A|-
 READLN|I1,I2,I4,I8,U1,U2,U4,U8|-
+RECID|A|-
 RECLEN|I1,I2,I4,I8,U1,U2,U4,U8|-
 REFP|I1,I2,I4,I8|-
 REPGSZ|A,I1,I2,I4,I8,U1,U2,U4,U8|-
@@ -784,12 +797,13 @@ RETAINRECIPE|U1|-
 RETICLEID|A|-
 RETPLACEINSTR|U1|-
 RETREMOVEINSTR|U1|-
+REVID|A|-
 RIC|I1,U1|u|0	Not used|1	Power up reset|2-63	Reserved
-RMACK|U1|u|0	Successful
+RMACK|U1|u|0	Successful|1	Cannot perform the action|2	Performed with errors|3	Will be performed, completion signalled later|4	No request exists for the action
 RMCHGSTAT|U1,U2,U4,U8|-
 RMCHGTYPE|U1,U2,U4,U8|-
 RMDATASIZE|U1,U2,U4,U8|-
-RMGRNT|B|u|0	Permission granted|1-63	Not granted
+RMGRNT|B|u|0	Permission granted|1	Not now|2	No space|3	Request on hold
 RMNEWNS|A|-
 RMNSCMD|U1|-
 RMNSSPEC|A|-
@@ -800,7 +814,7 @@ RMSPACE|U1,U2,U4,U8|-
 RMSPWD|A|-
 RMSUSERID|A|-
 ROWCT|U1,U2,U4,U8|-
-RPMACK|U1|u|0	Successful
+RPMACK|U1|u|0	Successful|1	Service does not exist|2	Cannot perform now|3	At least one parameter does not exist|4	Will be performed, completion signalled later|5	Service not completed or prohibited|6	No such object exists
 RPMDESTLOC|A|-
 RPMSOURTLOC|A|-
 RPSEL|U1|-
@@ -809,6 +823,7 @@ RPTOC|BOOLEAN|-
 RQCMD|BOOLEAN|-
 RQPAR|BOOLEAN|-
 RRACK|B|u|0	Accepted|1	Invalid port|2	Port not occupied|3	Busy|4-63	Reserved
+RRACK_S20|U1|u|0	Performed|1	Error
 RSACK|B|u|0	Accepted|1	Invalid port|2	Port already occupied|3	Busy|4-63	Reserved
 RSDA|B|c|0	Accepted|1	Denied, busy try later|2	Denied, spooled data does not exist|3-63	Reserved
 RSDC|U1|c|0	Transmit spooled messages|1	Purge spooled messages|2-63	Reserved
@@ -826,14 +841,14 @@ SHEAD|B|-
 SLOTID|U1|-
 SMPLN|I1,I2,I4,I8,U1,U2,U4,U8|-
 SOFTREV|A|-
-SPAACK|B|u|0	Everything correct|1-63	Error
+SPAACK|B,U1|c|0	Everything correct|1-63	Error
 SPD|B|-
 SPID|A|-
 SPNAME|A|-
 SPR|B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 SPVAL|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
-SSAACK|B,U1|u|0	Accepted|1-63	Error, not accepted
-SSACK|A|u|NO	Normal, the operation completed|EE	Execution error|CE	Communication error|HE	Hardware error|TE	Tag error
+SSAACK|B,U1|c|0	Accepted|1-63	Error, not accepted
+SSACK|A|c|NO	Normal, the operation completed|EE	Execution error|CE	Communication error|HE	Hardware error|TE	Tag error
 SSCMD|A|-
 STATUS|A|-
 STATUSLIST|L|-
@@ -844,14 +859,14 @@ STRACK|B|c|1	Spooling not allowed for the stream|2	Stream unknown|3	Unknown func
 STRID|U1|-
 STRP|I1,I2,I4,I8|-
 SV|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
-SVCACK|B|u|0	Successful
+SVCACK|B|u|0	Successful|1	Service does not exist|2	Cannot perform now|3	At least one parameter is invalid|4	Will be performed, completion signalled later|5	Service not completed or prohibited|6	No such object exists
 SVCNAME|A|-
 SVID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 SVNAME|A|-
 TARGETID|A|-
 TARGETPDE|A|-
 TARGETSPEC|A|-
-TBLACK|U1|u|0	Successful
+TBLACK|U1|u|0	Successful|1	Failure
 TBLCMD|U1|-
 TBLELT|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 TBLID|A|-
@@ -865,16 +880,16 @@ TIME|A|-
 TIMEFORMAT|U1,U2,U4,U8|-
 TIMESTAMP|A|-
 TOTSMP|A,I1,I2,I4,I8,U1,U2,U4,U8|-
-TRACK|BOOLEAN|u|TRUE	Successful|FALSE	Unsuccessful
+TRACK|BOOLEAN|c|TRUE	Successful|FALSE	Unsuccessful
 TRANSFERSIZE|U8|-
 TRATOMICID|U1,U2,U4,U8|-
 TRAUTOD|BOOLEAN|-
 TRAUTOSTART|BOOLEAN|-
-TRCMDNAME|A|u|CANCEL	Cancel the job|PAUSE	Pause the job|RESUME	Resume the job|ABORT	Abort the job|STOP	Stop the job|STARTHANDOFF	Start the handoff
-TRDIR|U1|u|1	Send|2	Receive
+TRCMDNAME|A|c|CANCEL	Cancel the job|PAUSE	Pause the job|RESUME	Resume the job|ABORT	Abort the job|STOP	Stop the job|STARTHANDOFF	Start the handoff
+TRDIR|U1|c|1	Send|2	Receive
 TRID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 TRJOBID|B|-
-TRJOBMS|U1|u|1	Transfer job started|2	Transfer job complete
+TRJOBMS|U1|c|1	Transfer job started|2	Transfer job complete
 TRJOBNAME|A|-
 TRLINK|U1,U2,U4,U8|-
 TRLOCATION|U1,U2,U4,U8|-
@@ -884,25 +899,27 @@ TRPORT|U1,U2,U4,U8|-
 TRPTNR|A|-
 TRPTPORT|U1,U2,U4,U8|-
 TRRCP|A|-
-TRROLE|U1|u|1	Primary|2	Secondary
+TRROLE|U1|c|1	Primary|2	Secondary
 TRSPER|F4,F8|-
-TRTYPE|U1|u|1	Active|2	Passive
+TRTYPE|U1|c|1	Active|2	Passive
 TSIP|B|-
 TSOP|B|-
 TTC|I1,I2,I4,I8,U1,U2,U4,U8|-
+TYPEID|U1|u|0	Not used|1	Process link|2	Process main|3	Process unit|4	Activity|5	Recipe job
 UID|A|-
 ULIM|I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 UNFLEN|I1,I2,I4,I8,U1,U2,U4,U8|-
 UNITS|A|-
 UPPERDB|BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 V|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
+VERID|A|-
 VERIFYDEPTH|U1|-
 VERIFYRSPSTAT|U1|-
-VERIFYSUCCESS|BOOLEAN|u|TRUE	Verified|FALSE	Not verified
+VERIFYSUCCESS|BOOLEAN|c|TRUE	Verified|FALSE	Not verified
 VERIFYTYPE|U1|-
 VID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 VLAACK|B|c|0	Will be performed|1	Limit attribute definition error|2	Cannot perform now|3-63	Reserved
-WRACK|B,U1|u|0	Accepted|1-63	Error, not accepted
+WRACK|B,U1|u|0	Accepted|1	Full|2	Error
 XDIES|U1,U2,U4,U8,F4,F8|-
 XYPOS|I1,I2,I4,I8|-
 YDIES|U1,U2,U4,U8,F4,F8|-

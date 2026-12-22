@@ -1,7 +1,7 @@
 # Barbatos.SecsGem.Catalog
 
-The SECS-II message set as reference data for **.NET 8, 9 and 10**: 512 messages across 20 streams
-with the nesting of every body, and 373 data items with the formats they may be carried in and
+The SECS-II message set as reference data for **.NET 8, 9 and 10**: 514 messages across 20 streams
+with the nesting of every body, and 388 data items with the formats they may be carried in and
 their standard code values.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
@@ -84,44 +84,66 @@ deliver to a fab. This is compiled from public material, and it says how firm ea
 | Source | What it was used for |
 | --- | --- |
 | [SECSGEM.NET's SECS/GEM reference](https://secsgem.net/secs_gem_specification.php) | every message, its direction and nesting, and the formats of the items |
-| [`secsgem`](https://github.com/bparzella/secsgem) for Python, 0.3.0 | a second opinion on bodies, and most of the code tables |
-| [Ignition's SECS/GEM module](https://www.docs.inductiveautomation.com), its default SDL file | a second opinion on bodies and code tables |
+| [Hume Integration Software's message types](http://www.hume.com/secs/msgs.html) and [data items](http://www.hume.com/secs/items.html) | a second opinion on every body but two, layer by layer, and on most code tables |
+| [`secsgem`](https://github.com/bparzella/secsgem) for Python, 0.3.0 | another opinion on bodies, and most of the code tables |
+| [Ignition's SECS/GEM module](https://www.docs.inductiveautomation.com), its default SDL file | another opinion on bodies and code tables |
 
-**150 of the messages are confirmed**: a second source prints the same items for the same
-number. `SecsMessageInfo.IsConfirmed` says which, and `SecsStreamInfo.ConfirmedCount` adds them up.
+**500 of the messages are confirmed**: a second source prints the same body for the same number,
+layer for layer. `SecsMessageInfo.IsConfirmed` says which, and `SecsStreamInfo.ConfirmedCount` adds
+them up.
 
 | Stream | Messages | Confirmed |
 | --- | --- | --- |
-| S1 Equipment Status | 24 | 16 |
-| S2 Equipment Control and Diagnostics | 64 | 34 |
-| S3 Material Status | 36 | 8 |
-| S4 Material Control | 27 | 0 |
+| S1 Equipment Status | 24 | 22 |
+| S2 Equipment Control and Diagnostics | 64 | 64 |
+| S3 Material Status | 36 | 36 |
+| S4 Material Control | 27 | 25 |
 | S5 Exception Handling | 18 | 18 |
-| S6 Data Collection | 30 | 16 |
-| S7 Process Program Management | 44 | 14 |
-| S8 Control Program Transfer | 4 | 0 |
+| S6 Data Collection | 30 | 30 |
+| S7 Process Program Management | 44 | 43 |
+| S8 Control Program Transfer | 4 | 4 |
 | S9 System Errors | 7 | 7 |
-| S10 Terminal Services | 9 | 4 |
+| S10 Terminal Services | 9 | 9 |
 | S12 Wafer Mapping | 19 | 19 |
-| S13 Data Set Transfers | 16 | 0 |
-| S14 Object Services | 28 | 6 |
-| S15 Recipe Management | 54 | 0 |
-| S16 Processing Management | 30 | 8 |
-| S17 Equipment Control and Diagnostics | 14 | 0 |
-| S18 Subsystem Control and Data | 16 | 0 |
-| S19 Recipe and Parameter Management | 20 | 0 |
-| S20 Secured Foundation of Recipe Management System | 34 | 0 |
-| S21 Item Transfer | 18 | 0 |
+| S13 Data Set Transfers | 16 | 16 |
+| S14 Object Services | 28 | 28 |
+| S15 Recipe Management | 54 | 53 |
+| S16 Processing Management | 30 | 28 |
+| S17 Equipment Control and Diagnostics | 14 | 14 |
+| S18 Subsystem Control and Data | 16 | 15 |
+| S19 Recipe and Parameter Management | 20 | 19 |
+| S20 Secured Foundation of Recipe Management System | 34 | 32 |
+| S21 Item Transfer | 20 | 18 |
 
-Nought means one source is all there is, not that the rows are wrong. Everything GEM requires is in
-the streams with numbers beside them.
+Two that agree are still not the standard. The first two were typed from it by different hands -
+one keeps scanning errors the other does not have - but both print `S4F27` as a list of eleven and
+name ten entries, so a slip in the document they read would be in both. Here the eleventh is `?`.
 
-**102 of the items have a table of values, and 49 of those tables are confirmed**
-(`SecsDataItemInfo.AreCodesConfirmed`). The other tables are this library's reading: usable, and to
-be checked with the standard first.
+**The fourteen rows nobody confirms**, and what to know before using one:
 
-Twelve names appear in bodies and are defined nowhere in the source - `RECID`, `VERID` and `EQID`
-among them. Their position is checked and their format is not.
+| Row | Why |
+| --- | --- |
+| `S1F6`, `S1F8` | the first source leaves the layout to the form asked for; the second fills in a likely one |
+| `S4F27` | the eleventh entry above |
+| `S4F33`, `S15F18` | the second has a layer less, or more, where its other rows have none |
+| `S7F22` | they differ inside the parameter list, which is `?` here |
+| `S16F13`, `S16F14` | the second does not have them |
+| `S18F2` | three entries, or four with a status list at the end |
+| `S19F13` | the container and the result in front of the list, or the list alone |
+| `S20F13` | any number of recipes, or one |
+| `S20F30` | the same layout with another acknowledgement code at its end |
+| `S21F19`, `S21F20` | only the second has them |
+
+Seven bodies were wrong here until the second source was read. `S3F9`, `S13F2`, `S21F3` and `S21F12`
+each had one wrong item, against the first source's own index of which message carries which;
+`S13F1` and `S13F7` were lists of any number and are lists of one; and `S4F27` was an entry short.
+
+**109 of the items have a table of values, and 85 of those tables are confirmed**
+(`SecsDataItemInfo.AreCodesConfirmed`). Check the others with the standard first. The commonest
+reason for a table to be among them is that the first source gives nought and "an error", and only
+the second says which error: `RMACK`, `RPMACK`, `SVCACK`, `ITEMACK` and `ACKC15` are the ones that
+matter. Where the second names a code the first calls reserved - `ACKC7` 7, `PPGNT` 6, `RSACK` and
+`RRACK` 4 - it stays reserved here.
 
 ### What it replaced
 
@@ -134,7 +156,7 @@ access mode*. The code tables of `EAC`, `OBJACK`, `STRACK`, `LVACK`, `LIMITACK` 
 wrong as well.
 
 Every measure this repository made of that data asked how the site agreed with itself, and it did.
-One source agreeing with itself is not evidence, which is why the sources are now three and the
+One source agreeing with itself is not evidence, which is why the sources are now four and the
 count is part of the API.
 
 **Some packages here still send messages built from the old data.** Their READMEs say so at the top

@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 126. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 127. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -19,7 +19,8 @@ replaced, and are in the history if one is ever wanted.
 
 Chapter 117 replaced the catalogue. The old source was one web page, and it was wrong about most of
 the streams above 12 and parts of 2, 3, 6 and 7. The owner agreed to rewrite what was built on it,
-public API included. In order:
+public API included. Chapter 127 found a source that prints nearly every body and the refusal codes
+of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In order:
 
 1. **`Gem`** is done, in chapters 118 to 124. `GemAgainstTheCatalogueTests` drives everything both
    ends send, reads it off the wire through `tests/Shared/CatalogueWitness.cs`, and nothing differs
@@ -55,13 +56,18 @@ with the rewrite; do not repair it separately.
 **An equipment maker's GEM manual is a second opinion for what a message means**, which the
 catalogue does not say: GPD Global's "FLOware GEM Interface",
 https://gpd-global.com/pdf/doc/FLOwareGEMInterface_1.2.0.pdf. It prints bodies and rules for most of
-S1, S2F13 to F50, S5F1 to F8, S6F1 to F24, S7F1 to F6 and F17 to F20, S9 and S10. Read its section
-before writing a handler. Facts only; none of its prose belongs here.
+S1, S2F13 to F50, S5F1 to F8, S6F1 to F24, S7F1 to F6 and F17 to F20, S9 and S10. **For the 300 mm
+standards read Mitsubishi Electric's "SECS/GEM Communication Software Reference Manual (For GEM300
+Standards)"**, https://dl.mitsubishielectric.com/dl/fa/document/manual/plc/sh082616eng/sh082616engc.pdf:
+its appendix 4 has every S3F17 to F28, S14 and S16 service with the parameters it needs, the states
+it is allowed from and the error codes it answers with. Read the section before writing a handler.
+Facts only; none of either's prose belongs here.
 
 ## Open questions
 
-- **Nobody has read these messages against SEMI E5 itself.** Streams 4, 8, 13, 15 and 17 to 21 have
-  one source. The owner knows, and a copy of the standard is needed before certifying or delivering.
+- **Nobody has read these messages against SEMI E5 itself.** Two public sources agree on 500 of the
+  514 bodies, and the catalogue's README names the fourteen and why. The owner knows, and a copy of
+  the standard is needed before certifying or delivering.
 - **One failure nobody could reproduce.** During chapter 100's control sweep,
   `GemMessageTests.A_remote_command_runs_and_sees_its_parameters` failed once in 22 ms beside a
   control that changes nothing it calls. If it shows up again, capture the message before rerunning.

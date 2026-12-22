@@ -188,7 +188,8 @@ public class GemResetTests
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        // One source prints RIC's table and nobody confirms it, so the builder does not enforce it.
+        // One source prints RIC's 0 and its reserved range, and the other only its 1, so the builder
+        // does not enforce them.
         // And a reset with no performing half is still a reset.
         Assert.Equal(
             GemResetAcknowledgement.Ok,

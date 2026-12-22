@@ -164,7 +164,8 @@ public sealed class GemProcessCommandSpecification
 /// <see cref="GemCapabilityVerifier"/> makes the same check on the machine.
 /// </para>
 /// <para>
-/// S7F22 has one source, so its nesting is that source's.
+/// The sources for S7F22 agree on everything but the inside of a parameter entry, so that part is
+/// one source's.
 /// </para>
 /// </remarks>
 public sealed class GemProcessCapabilities

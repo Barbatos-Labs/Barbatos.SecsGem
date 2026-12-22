@@ -226,7 +226,6 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
             ],
             Meanings("EAC"));
 
-        // No second source gives RAC's numbers, so this pair is the library's reading of both.
         Assert.Equal<string[]>(["Ok", "Denied", "Other"], Enum.GetNames<GemResetAcknowledgement>());
         Assert.Equal<string[]>(["Reset to be done", "Reset denied", "Reserved"], Meanings("RAC"));
 
