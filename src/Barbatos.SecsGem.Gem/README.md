@@ -431,6 +431,29 @@ _pressure = 300; // sample 3
 // one S6F1 carrying 100, 200, 300
 ```
 
+**A group is one list of values, and the message does not say where a sample ends.** S6F1 carries
+`TRID`, `SMPLN`, `STIME` and a list of `SV`: every variable of the first sample, then every variable
+of the next. Two samples of two variables are four values in one list. `GemHost` divides it, because
+it remembers how many variables the trace it started has:
+
+```csharp
+host.TraceDataReceived += (_, e) =>
+{
+    // [[pressure, flow], [pressure, flow], ...], valid only inside the handler
+    foreach (var sample in e.Samples ?? [])
+    {
+        Store(sample[0].FirstValueOrDefault<double>(), sample[1].FirstValueOrDefault<double>());
+    }
+};
+```
+
+A list that is not whole samples has a value missing somewhere and every later one under the wrong
+variable, so it is refused with `ACKC6` 1, logged, and raised to nobody. For a trace this host did
+not start - its previous run did, and the groups were spooled - `Samples` is null and `Values` holds
+everything in the order it arrived, for a handler that knows the trace. The same goes for a group
+that arrives while a `TRID` is being given another number of variables. Until chapter 115 both ends
+of this library wrote and read a list for each sample, which only this library understood.
+
 **SMPLN and STIME describe the last sample in the group**, which is what lets a host put a group
 that arrived late back in order. A trace group goes out through the same path as an event report,
 so one that cannot be delivered is spooled rather than lost.

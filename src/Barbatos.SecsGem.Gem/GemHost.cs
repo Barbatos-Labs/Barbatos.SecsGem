@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using Barbatos.SecsGem.Hsms;
 using Microsoft.Extensions.Logging;
@@ -58,6 +59,11 @@ public sealed class GemHost : IAsyncDisposable
     private readonly HsmsConnection _connection;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
+
+    // How many variables each trace this host started has: S6F1 carries the values of several samples
+    // in one list and never says. Kept when a trace ends, because a group that was spooled can arrive
+    // after the last one; one number for each TRID this host has used.
+    private readonly ConcurrentDictionary<uint, int> _traceVariables = new();
 
     private int _dataId;
     private bool _communicating;
@@ -262,7 +268,8 @@ public sealed class GemHost : IAsyncDisposable
     /// </para>
     /// <para>
     /// Raised only when <c>TRID</c> and <c>SMPLN</c> are numbers a <c>U4</c> holds and the samples
-    /// are a list; anything else is answered <c>ACKC6</c> 1 and logged. A time that will not parse
+    /// are a list, and - for a trace this host started - that list is whole samples of the variables
+    /// it asked for; anything else is answered <c>ACKC6</c> 1 and logged. A time that will not parse
     /// does not refuse the group, because <see cref="GemTraceDataEventArgs.SampledAt"/> can say so.
     /// </para>
     /// </remarks>
@@ -924,7 +931,9 @@ public sealed class GemHost : IAsyncDisposable
     /// period the host could have checked is a round trip spent on arithmetic.
     /// </para>
     /// <para>
-    /// The samples arrive afterwards as <see cref="TraceDataReceived"/>, in groups of REPGSZ.
+    /// The samples arrive afterwards as <see cref="TraceDataReceived"/>, in groups of REPGSZ. This
+    /// host remembers how many variables the trace has, because S6F1 does not say where one sample
+    /// ends and the next begins; see <see cref="GemTraceDataEventArgs.Samples"/>.
     /// </para>
     /// </remarks>
     public async ValueTask<GemTraceAcknowledgement> StartTraceAsync(
@@ -935,13 +944,37 @@ public sealed class GemHost : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(trace.Period, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(trace.Period.TotalHours, 99d);
 
-        return await InitializeTraceAsync(
+        var variables = trace.VariableIds.Count;
+
+        // A TRID used before with another number of variables may still have groups on the way, so
+        // while the answer is awaited its groups are divided by neither number. Otherwise the number
+        // goes in before the request does: the first group may be handled before this is resumed.
+        var reused = _traceVariables.TryGetValue(trace.Id, out var before) && before != variables;
+
+        if (reused)
+        {
+            _traceVariables.TryRemove(trace.Id, out _);
+        }
+        else
+        {
+            _traceVariables[trace.Id] = variables;
+        }
+
+        var acknowledgement = await InitializeTraceAsync(
             trace.Id,
             WritePeriod(trace.Period),
             trace.TotalSamples,
             trace.GroupSize,
             trace.VariableIds,
             cancellationToken).ConfigureAwait(false);
+
+        // A refusal leaves whatever was running under this TRID as it was.
+        if (reused)
+        {
+            _traceVariables[trace.Id] = acknowledgement == GemTraceAcknowledgement.Accepted ? variables : before;
+        }
+
+        return acknowledgement;
     }
 
     /// <summary>Stops a trace - S2F23 asking for no samples.</summary>
@@ -3544,6 +3577,17 @@ public sealed class GemHost : IAsyncDisposable
             && GemItems.TryReadU4(body[1], out var sampleNumber)
             && body[3].IsList)
         {
+            // One list of SV, however many samples it holds, so what divides it is the trace this
+            // host started. A list that is not whole samples puts every value after the gap under
+            // the wrong variable, and nothing says where the gap is.
+            var known = _traceVariables.TryGetValue(traceId, out var variables) && variables > 0;
+
+            if (known && body[3].Count % variables != 0)
+            {
+                WarnUnreadable(1, $"whole samples of the {variables} variable(s) trace {traceId} asked for");
+                return TraceDataAcknowledge(acknowledgement);
+            }
+
             DateTimeOffset? sampledAt = null;
 
             if (body[2].Format.IsText() && GemItems.TryParseTimestamp(body[2].GetString(), out var taken))
@@ -3553,7 +3597,12 @@ public sealed class GemHost : IAsyncDisposable
 
             // The sample items belong to the inbound message, which is why the event arguments
             // say so: this is a view, and the handler is the whole of its life.
-            var args = new GemTraceDataEventArgs(traceId, sampleNumber, sampledAt, body[3].Items.ToArray());
+            var args = new GemTraceDataEventArgs(
+                traceId,
+                sampleNumber,
+                sampledAt,
+                body[3].Items.ToArray(),
+                known ? variables : null);
 
             TraceDataReceived?.Invoke(this, args);
             acknowledgement = args.Acknowledgement;
@@ -3563,12 +3612,15 @@ public sealed class GemHost : IAsyncDisposable
             WarnUnreadable(1, "TRID, SMPLN, STIME and a list of samples");
         }
 
-        return new SecsMessage(6, 2, replyExpected: false)
+        return TraceDataAcknowledge(acknowledgement);
+    }
+
+    private static SecsMessage TraceDataAcknowledge(GemReportAcknowledgement acknowledgement)
+        => new(6, 2, replyExpected: false)
         {
             Name = "TraceDataAcknowledge",
             Item = SecsItem.B((byte)acknowledgement).Named("ACKC6"),
         };
-    }
 
     private SecsMessage OnTerminalRequest(SecsMessage request)
     {

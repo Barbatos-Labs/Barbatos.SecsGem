@@ -44,9 +44,9 @@ public class GemTraceTests
 
         host.TraceDataReceived += (_, e) =>
         {
-            var values = new double[e.Samples.Count];
+            var values = new double[e.Samples!.Count];
 
-            for (var i = 0; i < e.Samples.Count; i++)
+            for (var i = 0; i < e.Samples!.Count; i++)
             {
                 // Inside the handler: each sample is a view into the message that arrived.
                 values[i] = e.Samples[i][0].FirstValueOrDefault<double>();

@@ -1528,6 +1528,16 @@ themselves is the other case - S14F20, S14F22 and S16F24 - and there one left ou
 caller who looks by name, so the documentation says to: every entry being a success is not every
 object having been done.
 
+**Two ends of one library agree with each other whatever they write.** Chapter 115 went to count an
+S6F1's samples and found there was no list for each sample to count: the row carries one list of
+`SV`, as S1F4 does, and this repository's equipment had nested one per sample since the row went in,
+with its own host reading the same nesting and every trace test green. The catalogue records names
+and not nestings, so nothing here could object; two independent implementations that publish the
+body settled it. **So where a nesting was inferred, find somebody else who wrote it down** - and
+test the message, not the round trip. The count then came from the end that knows: the host that
+sent S2F23 remembers the width, keeps it after the trace ends because a spooled group arrives late,
+and says it does not know where it does not.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

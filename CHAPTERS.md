@@ -4496,7 +4496,7 @@ machine that did not say. A DATAID that differs is still only logged.
 
 ## 114. Values with no names are as many as were asked for
 
-fix - its hash is added by the next chapter
+`ef9ded0` - fix
 
 Chapter 113 asked how a caller learns that an answer belongs to something else. Five replies have no
 name to compare: S1F4 and S2F14, and the enhanced S2F56, S2F58 and S2F60, carry values and nothing
@@ -4513,3 +4513,31 @@ answer one item per identifier, so nothing that worked between them changes.
 HANDOVER's lead was the other kind of list, S14F20's, and it stays as it was: its entries name
 themselves, as S14F22's and S16F24's do, so one left out is there to be noticed. What was missing is
 the documentation saying so, because "every result is a success" is not "every object was written".
+
+## 115. A trace group is one list, and the host knows how to divide it
+
+fix - its hash is added by the next chapter
+
+HANDOVER's lead was that nobody counts an S6F1's samples: a group with a value missing was raised
+with every later value under the wrong variable. Going to count them found the larger fault. This
+library's equipment wrote a list for each sample, and the row has none: S6F1 carries TRID, SMPLN,
+STIME and one list of SV, the item S1F4 carries the same way. Both ends of this library wrote and
+read the same nesting, so every trace test passed, while a group of two or more samples reached any
+other host as variables that hold lists, and any other machine's group was read here as lists that
+were not there.
+
+The catalogue could not object, because it records the names a row carries and not how they nest.
+Two public implementations write the body out, the secsgem Python package and the SDL file in
+Ignition's documentation, and both have one list of SV. Neither is E5, and neither shows a group of
+several samples; what decides is that no source has a second level of list and this library had.
+
+The equipment now writes the samples end to end. The message does not say where one ends, so the
+host divides it by the number of variables its own StartTraceAsync named. A list that is not whole
+samples is refused with ACKC6 1 and raised to nobody. The number is kept when the trace ends or is
+stopped, because a spooled group arrives late. Where the host does not know - a trace its previous
+run started, or a TRID being given another number of variables at that moment - Samples is null and
+the new Values holds the group as it arrived.
+
+This changes a public type: GemTraceDataEventArgs.Samples was a list of items, each a list, and is
+now a list of lists that can be null. It also changes what a machine built on this library sends,
+so a host that read the old nesting has to be updated with it.

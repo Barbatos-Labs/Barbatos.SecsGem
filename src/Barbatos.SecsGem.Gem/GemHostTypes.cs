@@ -823,7 +823,14 @@ public sealed class GemMultiBlockInquiryEventArgs : EventArgs
 /// <para>
 /// <strong><see cref="Samples"/> is alive only while the handler runs</strong>, like an event
 /// report's values: each entry is a view into the message that arrived, and that message is
-/// disposed as soon as the event returns.
+/// disposed as soon as the event returns. So is <see cref="Values"/>.
+/// </para>
+/// <para>
+/// <strong>S6F1 does not say where one sample ends.</strong> It carries one list of values, every
+/// variable of the first sample and then every variable of the next, so dividing it takes the
+/// number of variables S2F23 named. A <see cref="GemHost"/> knows that for a trace it started
+/// itself. For any other - one an earlier run of the host started, whose groups were spooled -
+/// <see cref="Samples"/> is <see langword="null"/> and <see cref="Values"/> has all of it.
 /// </para>
 /// <para>
 /// <see cref="SampleNumber"/> and <see cref="SampledAt"/> describe the <em>last</em> sample in the
@@ -836,12 +843,25 @@ public sealed class GemTraceDataEventArgs : EventArgs
         uint traceId,
         uint sampleNumber,
         DateTimeOffset? sampledAt,
-        IReadOnlyList<SecsItem> samples)
+        SecsItem[] values,
+        int? variables)
     {
         TraceId = traceId;
         SampleNumber = sampleNumber;
         SampledAt = sampledAt;
-        Samples = samples;
+        Values = values;
+
+        if (variables is { } width)
+        {
+            var samples = new IReadOnlyList<SecsItem>[values.Length / width];
+
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = new ArraySegment<SecsItem>(values, i * width, width);
+            }
+
+            Samples = samples;
+        }
     }
 
     /// <summary>Gets TRID, the trace this group belongs to.</summary>
@@ -853,15 +873,25 @@ public sealed class GemTraceDataEventArgs : EventArgs
     /// <summary>Gets STIME, when the last sample was taken, or <see langword="null"/> when it was not a time.</summary>
     public DateTimeOffset? SampledAt { get; }
 
-    /// <summary>Gets the samples, each a list of values in the order the trace asked for them. Valid only inside the handler.</summary>
-    public IReadOnlyList<SecsItem> Samples { get; }
+    /// <summary>Gets every value in the group as it arrived, sample after sample. Valid only inside the handler.</summary>
+    public IReadOnlyList<SecsItem> Values { get; }
+
+    /// <summary>
+    /// Gets the samples, each the values in the order the trace asked for them, or
+    /// <see langword="null"/> when this host does not know how many variables the trace has. Valid
+    /// only inside the handler.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<SecsItem>>? Samples { get; }
 
     /// <summary>Gets or sets the ACKC6 to answer with.</summary>
     public GemReportAcknowledgement Acknowledgement { get; set; } = GemReportAcknowledgement.Accepted;
 
-    /// <summary>Returns the trace, the sample number and how many samples arrived.</summary>
+    /// <summary>Returns the trace, the sample number and how many samples, or values, arrived.</summary>
     /// <returns>For example <c>trace 1 up to sample 20: 10 sample(s)</c>.</returns>
-    public override string ToString() => $"trace {TraceId} up to sample {SampleNumber}: {Samples.Count} sample(s)";
+    public override string ToString()
+        => Samples is { } samples
+            ? $"trace {TraceId} up to sample {SampleNumber}: {samples.Count} sample(s)"
+            : $"trace {TraceId} up to sample {SampleNumber}: {Values.Count} value(s)";
 }
 
 /// <summary>Something an operator at the machine sent the host - S10F1.</summary>

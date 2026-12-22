@@ -3975,11 +3975,12 @@ public sealed class GemEquipment : IAsyncDisposable
                     : SecsItem.L();
             }
 
-            run.Group.Add(SecsItem.L(values));
+            run.Values.AddRange(values);
+            run.Grouped++;
             run.Taken++;
             run.LastSampleAt = _timeProvider.GetUtcNow();
 
-            if (run.Group.Count >= run.Request.GroupSize)
+            if (run.Grouped >= run.Request.GroupSize)
             {
                 await SendTraceGroupAsync(run, cancellationToken).ConfigureAwait(false);
             }
@@ -3992,7 +3993,7 @@ public sealed class GemEquipment : IAsyncDisposable
             // The last group goes even when it is short of REPGSZ. The host asked for TOTSMP
             // samples and these are the end of them, so holding them back for a group that will
             // never fill would lose them.
-            if (run.Group.Count > 0)
+            if (run.Grouped > 0)
             {
                 await SendTraceGroupAsync(run, cancellationToken).ConfigureAwait(false);
             }
@@ -4003,11 +4004,15 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private async ValueTask SendTraceGroupAsync(TraceRun run, CancellationToken cancellationToken)
     {
-        // The list takes the samples, and the message takes the list: everything in the group is
+        // One list of SV, the samples end to end: S6F1 names one item there, as S1F4 does, and a list
+        // for each sample would reach any other host as variables that hold lists.
+        //
+        // The list takes the values, and the message takes the list: everything in the group is
         // disposed with the message, which is why the group is cleared rather than emptied.
-        var samples = SecsItem.L(run.Group);
+        var samples = SecsItem.L(run.Values);
 
-        run.Group.Clear();
+        run.Values.Clear();
+        run.Grouped = 0;
 
         using var message = new SecsMessage(6, 1, replyExpected: _options.EventReportsExpectReply)
         {
@@ -5676,7 +5681,7 @@ public sealed class GemEquipment : IAsyncDisposable
 
     /// <summary>One running trace: its definition, its timer, and the group it is filling.</summary>
     /// <remarks>
-    /// The samples in <see cref="Group"/> are live items read from the model, so a trace holds
+    /// The samples in <see cref="Values"/> are live items read from the model, so a trace holds
     /// pooled memory between reports - <see cref="GemTraceRequest.GroupSize"/> samples of it at
     /// most, which is why the group size is validated rather than trusted. Disposing the run
     /// returns them.
@@ -5687,7 +5692,9 @@ public sealed class GemEquipment : IAsyncDisposable
 
         internal GemTraceRequest Request { get; } = request;
 
-        internal List<SecsItem> Group { get; } = [];
+        internal List<SecsItem> Values { get; } = [];
+
+        internal int Grouped { get; set; }
 
         internal ITimer? Timer { get; set; }
 
@@ -5700,12 +5707,13 @@ public sealed class GemEquipment : IAsyncDisposable
             Timer?.Dispose();
             Timer = null;
 
-            foreach (var sample in Group)
+            foreach (var value in Values)
             {
-                sample.Dispose();
+                value.Dispose();
             }
 
-            Group.Clear();
+            Values.Clear();
+            Grouped = 0;
         }
     }
 }

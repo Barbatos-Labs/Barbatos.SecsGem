@@ -1872,7 +1872,7 @@ internal static class Program
             {
                 // Read inside the handler: the samples are a view into the message that arrived.
                 Interlocked.Increment(ref groups);
-                Interlocked.Add(ref samples, e.Samples.Count);
+                Interlocked.Add(ref samples, e.Samples!.Count);
 
                 Console.WriteLine($"   S6F1  -> {e}, last value {e.Samples[^1][0].FirstValueOrDefault<double>():F2}");
             }
