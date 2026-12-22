@@ -1509,7 +1509,7 @@ the recorded set has to cover `HandledMessages`, `ProcessProgramMessages`,
 | --- | --- |
 | An acknowledgement code | The enum - `GemDefineReportAcknowledgement`, `GemHostCommandAcknowledgement`, `ACKC7`, and the rest |
 | A shape E5 pins down | Decoded: `GemEquipmentIdentity`, `GemVariableDescription`, `GemConstantDescription`, `GemAlarmReport`, `GemFormattedProcessProgram`, a `DateTimeOffset`, a list of PPIDs |
-| Equipment data - S1F4, S2F14, S6F16, S6F20 | The `SecsMessage`, which **the caller disposes**. A typed wrapper over "whatever this machine calls a value" would be a guess with an API attached |
+| Equipment data - S1F4, S2F14, S6F16, S6F20 | The `SecsMessage`, which **the caller disposes**. A typed wrapper over "whatever this machine calls a value" would be a guess with an API attached. S1F4 and S2F14 are positional, so one with another number of values than was asked for throws, except an empty one |
 
 What the machine says unprompted arrives as an event: `EventReportReceived` (S6F11, S6F13 and
 S6F3 and S6F25), `AlarmReceived` (S5F1), `ExceptionReceived` (S5F9), `TraceDataReceived` (S6F1),

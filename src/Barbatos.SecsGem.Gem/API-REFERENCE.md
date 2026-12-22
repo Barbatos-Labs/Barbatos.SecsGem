@@ -1565,7 +1565,7 @@ table claiming it.
 | --- | --- | --- |
 | `AreYouThereAsync` | S1F1 | `GemEquipmentIdentity?` - `null` for the zero-length list off-line equipment answers with. **Throws `SecsException`** for anything else that is not two items |
 | `EstablishCommunicationsAsync` | S1F13 | `GemCommunicationAcknowledgement`; sets `IsCommunicating` when accepted |
-| `ReadStatusAsync(svids)` | S1F3 | `SecsMessage` - **the caller disposes it**. Empty list asks for every status variable |
+| `ReadStatusAsync(svids)` | S1F3 | `SecsMessage` - **the caller disposes it**. Empty list asks for every status variable. Throws `SecsException` when another number of values came back than was asked for, except none at all: they carry no identifiers, so none could be told apart |
 | `ReadFormattedStatusAsync(formCode)` | S1F5 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such form. Which form a code selects is the machine's to document; `SFCD` has no table |
 | `ReadFixedFormAsync(formCode)` | S1F7 | `SecsMessage` - **the caller disposes it**. S1F5's twin with an `SVNAME` beside every value, for a host meeting a machine for the first time |
 | `RequestMaterialTransferStatusAsync()` | S1F9 | `GemMaterialTransferStatus` - what the machine calls the state of its input port and of its output port, carried untouched. A reply with nothing in it reads as both strings empty. **Throws `SecsException`** for one that carries something else, a status that is not text included |
@@ -1574,7 +1574,7 @@ table claiming it.
 | `ReadCollectionEventNamelistAsync(ceids)` | S1F23 | `IReadOnlyList<GemEventDescription>` - the name and the variables each event is about. The machine's own account, not the reports the host has linked. Read whole or not at all, each event's variables included |
 | `RequestOfflineAsync` | S1F15 | `GemOfflineAcknowledgement` |
 | `RequestOnlineAsync` | S1F17 | `GemOnlineAcknowledgement` |
-| `ReadConstantsAsync(ecids)` | S2F13 | `SecsMessage` - **the caller disposes it** |
+| `ReadConstantsAsync(ecids)` | S2F13 | `SecsMessage` - **the caller disposes it**. Throws as `ReadStatusAsync` does |
 | `WriteConstantsAsync(values)` | S2F15 | `GemEquipmentConstantAcknowledgement`. The value items are placed in the request and disposed with it |
 | `ReadClockAsync` | S2F17 | `DateTimeOffset?` in UTC; `null` when TIME was none of E5's three formats |
 | `ResetAsync(code)` | S2F19 | `GemResetAcknowledgement`. **Accepted, not done**: the machine answers before it resets, so `Ok` can be followed by the link going away. Sends `RIC`'s `B[1]` and reads a `U1` or a `B` alike; a code outside `RAC`'s two comes back as itself, never as `Ok`. Throws `SecsException` when S2F20 carried no code |

@@ -143,20 +143,6 @@ public class EnhancedWireTests
     }
 
     [Fact]
-    public async Task A_short_value_reply_is_handed_over_rather_than_hidden()
-    {
-        await using var pair = EnhancedPair.Start(answer: _ => Reply(58, SecsItem.L(SecsItem.U4(250))));
-        await pair.OpenAsync();
-
-        var count = await pair.Host.GetStatusVariablesAsync(Chamber, [1234, 1235], _ => { }, EnhancedPair.Token);
-
-        // One value for two identifiers. This end cannot repair it - it does not know which
-        // identifier the value belongs to - so it reports the count and lets the caller decide,
-        // having said so in the log.
-        Assert.Equal(1, count);
-    }
-
-    [Fact]
     public async Task An_alarm_reply_that_is_not_a_list_of_lists_is_a_link_failure()
     {
         await using var pair = EnhancedPair.Start(answer: _ => Reply(62, SecsItem.L(SecsItem.A("9000"))));

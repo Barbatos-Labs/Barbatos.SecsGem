@@ -4474,7 +4474,7 @@ where what is returned does not carry the name.
 
 ## 113. An answer about something else is not an answer
 
-fix - its hash is added by the next chapter
+`d5f75e1` - fix
 
 Eleven host rows compared the name in a reply with the one they had asked about, logged a difference
 and returned the answer, citing the choice Objects makes about S2F64. That choice is about a DATAID,
@@ -4493,3 +4493,23 @@ S15F28 and S15F52 did the same with an attribute's value.
 What still counts as the same name: padding at either end, a CPID this library cut to its field
 before sending it, a number written as text or text as a number, and an empty name, which is a
 machine that did not say. A DATAID that differs is still only logged.
+
+## 114. Values with no names are as many as were asked for
+
+fix - its hash is added by the next chapter
+
+Chapter 113 asked how a caller learns that an answer belongs to something else. Five replies have no
+name to compare: S1F4 and S2F14, and the enhanced S2F56, S2F58 and S2F60, carry values and nothing
+else, and the n-th answers the n-th identifier. One value missing puts every later one under the
+wrong variable, and nothing in the reply says where the gap is.
+
+EnhancedServicesHost knew that. It logged that the reply "cannot be lined up" and handed it to the
+callback, with a test that called this letting the caller decide. GemHost's documentation said the
+positions can be trusted and checked nothing. Both throw now when another number of values comes
+back than was asked for. An empty list is still an answer, a machine with nothing to say, and so is
+whatever comes back when the request asked for everything. This library's own equipment ends always
+answer one item per identifier, so nothing that worked between them changes.
+
+HANDOVER's lead was the other kind of list, S14F20's, and it stays as it was: its entries name
+themselves, as S14F22's and S16F24's do, so one left out is there to be noticed. What was missing is
+the documentation saying so, because "every result is a success" is not "every object was written".

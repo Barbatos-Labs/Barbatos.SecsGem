@@ -122,7 +122,7 @@ public sealed class EnhancedServicesHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>How many values came back.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S2F56 did not carry a list of values.</exception>
+    /// <exception cref="SecsException">S2F56 did not carry a list of values, or carried another number of them than was asked for.</exception>
     public ValueTask<int> GetEquipmentConstantsAsync(
         string objectSpecification,
         IReadOnlyList<uint> ids,
@@ -137,11 +137,12 @@ public sealed class EnhancedServicesHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>How many values came back.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S2F58 did not carry a list of values.</exception>
+    /// <exception cref="SecsException">S2F58 did not carry a list of values, or carried another number of them than was asked for.</exception>
     /// <remarks>
     /// The n-th value answers the n-th identifier, and a variable the machine does not have is a
-    /// zero-length item in its place rather than a gap - which is why the count coming back is
-    /// worth comparing against the count asked for.
+    /// zero-length item in its place rather than a gap - which is why another number of values is
+    /// no answer: every one after the gap would be read as some other variable's. An empty list is
+    /// a machine with nothing to say, and comes back as nought.
     /// </remarks>
     public ValueTask<int> GetStatusVariablesAsync(
         string objectSpecification,
@@ -157,7 +158,7 @@ public sealed class EnhancedServicesHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>How many values came back.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S2F60 did not carry a list of values.</exception>
+    /// <exception cref="SecsException">S2F60 did not carry a list of values, or carried another number of them than was asked for.</exception>
     public ValueTask<int> GetDataVariablesAsync(
         string objectSpecification,
         IReadOnlyList<uint> ids,
@@ -321,14 +322,19 @@ public sealed class EnhancedServicesHost
         if (ids.Count > 0 && values.Count != ids.Count)
         {
             // The reply is positional and has no identifiers in it, so a count that does not match
-            // means every value after the first gap is against the wrong variable. This end
-            // cannot repair that - it does not know where the gap is - so it says so and hands
-            // over what arrived.
+            // means every value after the first gap is against the wrong variable - and nothing says
+            // where the gap is. An empty list is the machine having nothing to say, which lines up
+            // with nothing and misleads nobody.
+            if (values.Count > 0)
+            {
+                throw new SecsException(
+                    $"S2F{function + 1} carried {values.Count} value(s) for {ids.Count} identifier(s), so none of them can be told apart.");
+            }
+
             _logger.LogWarning(
-                "S2F{Function} asked for {Asked} value(s) and {Got} came back, so the reply cannot be lined up.",
+                "S2F{Function} asked for {Asked} value(s) and an empty list came back.",
                 function,
-                ids.Count,
-                values.Count);
+                ids.Count);
         }
 
         read(values);

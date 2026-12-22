@@ -475,7 +475,10 @@ public sealed class ObjectServices
     /// <param name="attributes">Which attributes, or an empty list for all of them.</param>
     /// <param name="read">Called with each object's attributes while the reply is alive.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>How many objects came back. An object left out is one the other end does not have.</returns>
+    /// <returns>
+    /// How many objects came back. An object left out is one the other end does not have, and each
+    /// entry carries the name the other end wrote, so read them by name and not by place.
+    /// </returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">The reply was not attribute data.</exception>
     public async ValueTask<int> GetAttributesAsync(
@@ -561,7 +564,9 @@ public sealed class ObjectServices
     /// <exception cref="SecsException">The reply was not a list of acknowledgements.</exception>
     /// <remarks>
     /// One set of attribute values across every object named, which is what the message is for: the
-    /// same recipe identifier onto four carriers in one transaction rather than four.
+    /// same recipe identifier onto four carriers in one transaction rather than four. An object the
+    /// other end left out has no result, so look each one up by its name: that every result is a
+    /// success is not that every object was written.
     /// </remarks>
     public async ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
         IReadOnlyList<string> objectSpecifications,

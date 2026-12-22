@@ -150,7 +150,7 @@ throwing - a handler that threw would leave the host waiting out T3.
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | S16F11, S16F29 |
 | `CreateAsync` | `ValueTask<ProcessJobAcknowledgement> CreateAsync(string processJobId, string recipeId, IReadOnlyList<string>? material = null, CancellationToken = default)` | S16F1 |
 | `CommandAsync` | `ValueTask<ProcessJobCommandAcknowledgement> CommandAsync(string processJobId, string command, CancellationToken = default)` | S16F3 |
-| `CommandAsync` | `ValueTask<IReadOnlyList<ProcessJobCommandResult>> CommandAsync(IReadOnlyList<string> processJobIds, string command, CancellationToken = default)` | S16F23. Partial success is normal. |
+| `CommandAsync` | `ValueTask<IReadOnlyList<ProcessJobCommandResult>> CommandAsync(IReadOnlyList<string> processJobIds, string command, CancellationToken = default)` | S16F23. Partial success is normal. A job the machine left out has no entry, so look each up by name. |
 | `GetStatusAsync` | `ValueTask<ProcessJobStatus?> GetStatusAsync(string processJobId, CancellationToken = default)` | S16F5. `null` means no such job, and only the empty list says so; a body that cannot be read is a `SecsException`. |
 | `ListAsync` | `ValueTask<IReadOnlyList<ProcessJobStatus>> ListAsync(CancellationToken = default)` | S16F7. Every job in the answer, or a `SecsException`. |
 | `DeselectAsync` | `ValueTask<ProcessJobAcknowledgement> DeselectAsync(string processJobId, CancellationToken = default)` | S16F9 |

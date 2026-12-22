@@ -162,7 +162,8 @@ public sealed class ProcessJobHost
     /// <remarks>
     /// Partial success is the normal outcome and not an error: stopping four jobs where one has
     /// already finished gives three <c>Performed</c> and one <c>CannotPerformNow</c>, and nothing
-    /// is rolled back.
+    /// is rolled back. A job the machine left out has no entry, so look each one up by its name:
+    /// that every entry says <c>Performed</c> is not that every job was.
     /// </remarks>
     public async ValueTask<IReadOnlyList<ProcessJobCommandResult>> CommandAsync(
         IReadOnlyList<string> processJobIds,

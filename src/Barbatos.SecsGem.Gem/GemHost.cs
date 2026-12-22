@@ -411,11 +411,15 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="svids">The identifiers. An empty list asks for every status variable.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>S1F4. <strong>The caller owns it</strong> and must dispose it.</returns>
+    /// <exception cref="SecsException">
+    /// S1F4 carried another number of values than was asked for. They have no identifiers beside
+    /// them, so nothing says which variable each belongs to.
+    /// </exception>
     /// <remarks>
     /// The body is a list with one item per identifier requested, in the order requested. E5
     /// answers an unknown identifier with a zero-length item in its place rather than by leaving it
     /// out, so the reply stays aligned with the request - which is the only reason the positions
-    /// can be trusted.
+    /// can be trusted. An empty list is a machine with nothing to say, and is handed over.
     /// </remarks>
     public ValueTask<SecsMessage> ReadStatusAsync(
         IReadOnlyList<ulong> svids,
@@ -423,12 +427,13 @@ public sealed class GemHost : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(svids);
 
-        return RequestAsync(
+        return RequestValuesAsync(
             new SecsMessage(1, 3, replyExpected: true)
             {
                 Name = "SelectedEquipmentStatusRequest",
                 Item = GemItems.IdList(svids),
             },
+            svids.Count,
             cancellationToken);
     }
 
@@ -755,18 +760,22 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="ecids">The identifiers. An empty list asks for every constant.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>S2F14. <strong>The caller owns it</strong> and must dispose it.</returns>
+    /// <exception cref="SecsException">
+    /// S2F14 carried another number of values than was asked for, as for <see cref="ReadStatusAsync"/>.
+    /// </exception>
     public ValueTask<SecsMessage> ReadConstantsAsync(
         IReadOnlyList<ulong> ecids,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ecids);
 
-        return RequestAsync(
+        return RequestValuesAsync(
             new SecsMessage(2, 13, replyExpected: true)
             {
                 Name = "EquipmentConstantRequest",
                 Item = GemItems.IdList(ecids),
             },
+            ecids.Count,
             cancellationToken);
     }
 
@@ -2908,6 +2917,26 @@ public sealed class GemHost : IAsyncDisposable
         => IsNothing(reply)
             ? null
             : reply.Item!.Format.IsText() ? reply.Item.GetString() : throw Unlisted(reply, expected);
+
+    /// <summary>Asks for values that come back by position, and refuses a list that cannot be lined up.</summary>
+    private async ValueTask<SecsMessage> RequestValuesAsync(
+        SecsMessage primary,
+        int asked,
+        CancellationToken cancellationToken)
+    {
+        var reply = await RequestAsync(primary, cancellationToken).ConfigureAwait(false);
+
+        if (asked == 0 || reply.Item is not { IsList: true, Count: > 0 and var carried } || carried == asked)
+        {
+            return reply;
+        }
+
+        var refusal = new SecsException(
+            $"S{reply.S}F{reply.F} carried {carried} value(s) for {asked} identifier(s), so none of them can be told apart.");
+
+        reply.Dispose();
+        throw refusal;
+    }
 
     private static SecsException Unlisted(SecsMessage reply, string expected)
         => new($"S{reply.S}F{reply.F} did not carry {expected} where this host looked for one, so it was not an answer.");

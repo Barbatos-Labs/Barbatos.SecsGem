@@ -319,8 +319,10 @@ carry values and no identifiers, so the n-th value answers the n-th identifier a
 machine does not have is a **zero-length item in its place** rather than a gap - the rule GEM
 follows for S1F4 and S2F14, where dropping it instead would silently shift every later value by
 one. This library pads a short answer from a provider and trims a long one, so a malformed
-provider cannot put a host's readings out of step, and it says so in the log when a *peer* sends a
-count that does not match. The alarm reply is not positional: its entries carry their own `ALID`,
+provider cannot put a host's readings out of step. When a *peer* sends another number of values than
+was asked for, the read throws `SecsException` and the callback is not called: nothing says where
+the gap is, so any of them could be another variable's. An empty list is a peer with nothing to say,
+and comes back as nought. The alarm reply is not positional: its entries carry their own `ALID`,
 so an alarm the machine does not have is simply absent.
 
 An empty identifier list asks for everything, which is also GEM's rule for S1F3 and S2F13 - and

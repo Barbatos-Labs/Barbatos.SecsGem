@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 113. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 114. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4398 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4407 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,11 +568,13 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead, smaller than the last few: **S14F2 and S14F20 are compared with
-nothing**. `ObjectAttributeValues` carries the `OBJSPEC` the machine wrote, so a caller can see
-another object's attributes for what they are, which is why chapter 113 left them - but for S14F20
-the question is a set: a reply with an object nobody asked for, or without one somebody did, is a
-listing that is not n.
+Off the partition there is one lead: **an S6F1's samples are positional and nobody counts them**.
+Each sample is a list of values in the order S2F23 named its variables, and `GemHost` keeps no
+record of the traces it started, so a group with a value missing is raised with every later value
+under the wrong variable. Chapter 114 did the five replies of that kind by comparing with the
+request; here the request is another transaction, and a trace may outlive the host that started it,
+so the question is where the count would come from - the `StartTraceAsync` this host made, or the
+handler, which knows.
 
 The questions that have actually moved rows, in the order they have worked:
 
