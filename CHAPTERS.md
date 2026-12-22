@@ -141,6 +141,7 @@ was reworded.
 - 116. Eighteen rows are another message to everybody else
 - 117. The catalogue rebuilt on three sources, and a check for the nesting
 - 118. A witness on the wire, and the exceptions of stream 5
+- 119. Limits and spooling, the right way round
 
 ## 0. The repository and its build
 
@@ -4616,7 +4617,7 @@ or a repeated list whose second element was the wrong one. Both are tested now.
 
 ## 118. A witness on the wire, and the exceptions of stream 5
 
-feat! - its hash is added by the next chapter
+`4a1a730` - feat!
 
 Everything the two ends of GEM send each other is now read off the wire by a third party and held
 against the catalogue. CatalogueWitness wraps a transport, decodes each frame an end writes and
@@ -4649,3 +4650,39 @@ gone rather than obsolete, because the messages they sent were wrong.
 
 One of thirty controls was missed: a negative number inside a vector wrapped round to a large one.
 S1F11 echoes the identifier it was asked about, and a test asks it now.
+
+## 119. Limits and spooling, the right way round
+
+feat! - its hash is added by the next chapter
+
+S2F43 chooses what is held for a host that is away. This library read it as the list of what not to
+hold, both ends of it, so nothing here noticed: a host that asked for its event reports to be kept
+lost those and got everything else. ResetSpoolingAsync is SelectSpoolingAsync now, the message is
+the whole selection, an empty one turns spooling off, and one stream in error refuses all of it
+with the reason per stream. SpooledMessages is what is in force, and SelectSpooledMessages sets it
+from the machine's side.
+
+A limit is one threshold and its two numbers are the deadband. It was a window: leaving it was a
+crossing and so was coming back a hair inside, which is the wobble a deadband is there to stop. A
+value is above once it reaches the upper number and below once it reaches the lower one, and in
+between it is where it was. LimitsCrossed says which limits and which way, once per look.
+
+S2F45 changes the limits it names and leaves the others, where it used to replace a variable's whole
+set, and one fault refuses the message. S2F46 lists only what was wrong. LIMITACK, LVACK, VLAACK,
+STRACK, RSPACK and RSDA have a member for every reason in their tables; the old enums had one or
+two, and two of them were another item's. A status variable can document LIMITMIN and LIMITMAX, and
+S2F48 has a form for a variable that cannot be watched.
+
+The catalogue has the bodies and says nothing about meaning. An equipment maker's published GEM
+manual, which the catalogue was not built from, prints the same bodies and the rules above. The
+handover names it for the chapters to come.
+
+S6F25 has been held for an absent host since it was added and was missing from the list of what can
+be held, so a host choosing stream 6 whole did not choose it. A test now holds everything that can
+be sent without a trace and names what came back.
+
+This breaks the public API, and the old names are gone rather than obsolete: what they asked for was
+the opposite, or something else.
+
+One of thirty-nine controls was missed: the test of that list compared it with itself, because what
+is not in it is not held. It names the messages now.

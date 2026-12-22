@@ -172,7 +172,7 @@ public class GemReservedAcknowledgementTests
         // field RSDA.
         await DriveAsync(6, 23, 24, "RSDA",
             host => host.RequestSpooledDataAsync(GemSpooledDataRequest.Transmit, GemPair.Token),
-            (byte)GemSpooledDataAcknowledgement.Denied);
+            (byte)GemSpooledDataAcknowledgement.Other);
 
         // GRANT, which the stream 2 chapter brought into this package as its fourth reader in the
         // repository - and at two sites in one chapter, which is the shape the per-site rule warns
@@ -190,15 +190,15 @@ public class GemReservedAcknowledgementTests
         // - until S6F29, where the host sends the primary and the equipment answers. The reader
         // was written with a boundary of 2 and corrected to 1 before this line existed: the table
         // names zero and reserves 1 to 63, so Error is both the only refusal and the whole
-        // reserved range, exactly as Denied is for the spool reply above.
+        // reserved range.
         await DriveAsync(6, 29, 30, "ACKC6",
             host => host.EnableNotificationReportAsync(false, 1, GemPair.Token),
             (byte)GemReportAcknowledgement.Error);
 
         // RSPACK's drive is not here and that is deliberate: S2F44 carries a list, not a bare
-        // code, so DriveAsync cannot write the reply - and ResetSpoolingAsync hands back a record
+        // code, so DriveAsync cannot write the reply - and SelectSpoolingAsync hands back a record
         // rather than an enum, so it does not fit the signature either. It is driven in
-        // GemStream2Tests.A_reserved_spooling_code_folds_onto_the_boundary, and this note is here
+        // GemSpoolSelectionTests, as S2F46's three codes are in GemListingTests, and this note is here
         // so a sweep counting sites against this file does not conclude there are none.
         //
         // CPACK's is not here for the same two reasons: it sits inside S2F42's list, one per

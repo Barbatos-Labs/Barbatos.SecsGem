@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Threading.Channels;
 using Barbatos.SecsGem.Hsms;
@@ -69,10 +70,11 @@ public sealed class GemEquipment : IAsyncDisposable
     // rather than a nullable uint so Interlocked can consume it: -1 means nothing is granted.
     private long _grantedServiceProgram = -1;
 
-    // Which (stream, function) pairs a host has told this machine to stop spooling - S2F43. A set
-    // rather than a list because SpoolAsync consults it on every held message, and empty is the
-    // overwhelmingly common case.
-    private readonly ConcurrentDictionary<(byte Stream, byte Function), bool> _spoolSuppressed = new();
+    // Which messages are held for a host that is away. S2F43 replaces the whole set, so it is
+    // swapped rather than edited: a report being held while a host changes its mind sees one
+    // selection or the other.
+    private volatile FrozenSet<(byte Stream, byte Function)> _spooled = SpoolableMessages.ToFrozenSet();
+
     private readonly Channel<LinkEvent> _events =
         Channel.CreateUnbounded<LinkEvent>(new UnboundedChannelOptions { SingleReader = true });
 
@@ -84,10 +86,11 @@ public sealed class GemEquipment : IAsyncDisposable
     private readonly ConcurrentDictionary<uint, TraceRun> _traces = new();
     private readonly ConcurrentQueue<uint> _traceDue = new();
 
-    // Which side of each band each variable was on, last time anybody looked. A crossing is a
-    // change in this, which is why it is remembered rather than recomputed: the value alone cannot
-    // say whether it has just arrived.
-    private readonly ConcurrentDictionary<(uint Variable, uint Limit), bool> _zones = new();
+    // Which side of each limit each variable was on, last time anybody looked. A crossing is a
+    // change in this, and inside a deadband it is the only thing that knows the side. The limit it
+    // was measured against is kept with it: a host that moves a limit has not made the variable
+    // cross one, so a side measured against another limit is no side at all.
+    private readonly ConcurrentDictionary<(uint Variable, byte Limit), (GemVariableLimit Limit, bool Above)> _sides = new();
 
     // Which alarms are in alarm right now, as opposed to which are allowed to report. S5F6 has to
     // answer the first question and S5F3 configures the second, so they cannot be the same set.
@@ -382,7 +385,7 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <para>
     /// The other half of <see cref="SpoolMessages"/>: those are the messages a host sends
     /// <em>about</em> spooling, and these are the ones that get spooled. The list exists because
-    /// S2F43 lets a host name a whole stream, and "every function of stream 5" has to mean
+    /// S2F43 lets a host choose a whole stream, and "every function of stream 5" has to mean
     /// something concrete - it means these.
     /// </para>
     /// <para>
@@ -402,15 +405,51 @@ public sealed class GemEquipment : IAsyncDisposable
         (6, 3),    // Discrete Variable Data Send
         (6, 9),    // Unformatted Data Send
         (6, 11),   // Event Report Send
+        (6, 25),   // Notification Report Send
     ];
 
-    /// <summary>Gets the messages a host has told this equipment to stop spooling - S2F43.</summary>
+    /// <summary>Gets the messages held for a host that is away: every spoolable one, until something chooses.</summary>
     /// <remarks>
-    /// Empty until a host sends S2F43, which is the state almost every machine stays in. A pair in
-    /// here is dropped rather than held when it cannot be delivered, and the drop is logged -
-    /// because from the outside a suppressed report and a report nobody sent look identical.
+    /// <para>
+    /// A host chooses with S2F43 and the machine with <see cref="SelectSpooledMessages"/>. Either
+    /// replaces the whole selection. <strong>A message that is not in it is dropped when it cannot
+    /// be delivered</strong>, and the drop is logged - because from the outside a report nobody held
+    /// and a report nobody sent look identical.
+    /// </para>
+    /// <para>
+    /// The selection survives a link that goes away and comes back, which is the one time it is
+    /// needed. It does not survive the process: a machine that restarts reads this before it stops
+    /// and passes it back afterwards.
+    /// </para>
     /// </remarks>
-    public IReadOnlyCollection<(byte Stream, byte Function)> SpoolSuppressedMessages => [.. _spoolSuppressed.Keys];
+    public IReadOnlyCollection<(byte Stream, byte Function)> SpooledMessages => _spooled;
+
+    /// <summary>Chooses which messages are held for a host that is away.</summary>
+    /// <param name="messages">The selection, which replaces the one before it. Empty holds nothing.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="messages"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">One of them is not in <see cref="SpoolableMessages"/>.</exception>
+    /// <remarks>
+    /// For the machine's own starting point, and for putting back what a host chose before a
+    /// restart. A host's S2F43 replaces it.
+    /// </remarks>
+    public void SelectSpooledMessages(IEnumerable<(byte Stream, byte Function)> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+
+        var selected = messages.ToFrozenSet();
+
+        foreach (var message in selected)
+        {
+            if (!SpoolableMessages.Contains(message))
+            {
+                throw new ArgumentException(
+                    $"S{message.Stream}F{message.Function} is not a message this equipment can spool.",
+                    nameof(messages));
+            }
+        }
+
+        _spooled = selected;
+    }
 
     /// <summary>The terminal services messages, answered only when a terminal is configured.</summary>
     /// <remarks>
@@ -466,16 +505,14 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <summary>The limits monitoring messages, answered only when limits are enabled.</summary>
     /// <remarks>
     /// <para>
-    /// E30's other way of not polling: the host says which band it cares about, and the equipment
-    /// reports a collection event when a variable leaves it or comes back. Opt-in like the rest,
+    /// E30's other way of not polling: the host says where its thresholds are, and the equipment
+    /// reports a collection event when a variable goes through one. Opt-in like the rest,
     /// and needing nothing from the application beyond the event the model names - see
     /// <see cref="GemVariable.LimitEventId"/>.
     /// </para>
     /// <para>
-    /// Three of the four messages in this capability are representative entries in this
-    /// repository's catalogue rather than definitions, which is the one thing worth knowing before
-    /// integrating against a particular host. <see cref="GemVariableLimit"/> carries the whole of
-    /// that caveat, and the bodies live in one place for the same reason.
+    /// The two bodies are printed by three public sources, which agree: the two behind this
+    /// repository's catalogue, and an equipment maker's own GEM manual.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> LimitMessages { get; } =
@@ -486,6 +523,14 @@ public sealed class GemEquipment : IAsyncDisposable
 
     /// <summary>Raised after the communication state changes.</summary>
     public event EventHandler<GemCommunicationStateChangedEventArgs>? CommunicationStateChanged;
+
+    /// <summary>Raised when a variable has gone through one or more of its limits, before the host is told.</summary>
+    /// <remarks>
+    /// Before, so that the machine can set the data variables its limit event reports: which
+    /// variable, which limits and which way, which E30 calls <c>LimitVariable</c>, <c>EventLimit</c>
+    /// and <c>TransitionType</c>. Raised whether or not there is a host to tell.
+    /// </remarks>
+    public event EventHandler<GemLimitsCrossedEventArgs>? LimitsCrossed;
 
     /// <summary>Raised after the control state changes.</summary>
     public event EventHandler<GemControlStateChangedEventArgs>? ControlStateChanged;
@@ -865,8 +910,8 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <para>
     /// Gated and spooled as <see cref="SendDiscreteVariableDataAsync"/> is, with one gate more: the
     /// event has to be one this machine declares, the host must not have disabled it with S2F37,
-    /// and the notification form must not be disabled for it with S6F29. S2F43 suppresses it by row
-    /// like any other report.
+    /// and the notification form must not be disabled for it with S6F29. S2F43 chooses whether it
+    /// is held, like any other report.
     /// </para>
     /// <para>
     /// <strong>Those three conditions are two tests here</strong>, which is worth a line because
@@ -1433,10 +1478,10 @@ public sealed class GemEquipment : IAsyncDisposable
         return GemMultiBlockGrant.Other;
     }
 
-    /// <summary>Checks a variable against the limits the host asked for, and reports a crossing.</summary>
+    /// <summary>Looks at a variable and reports the limits it has gone through since the last look.</summary>
     /// <param name="variableId">The SVID.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when a crossing was found and a report went out.</returns>
+    /// <returns><see langword="true"/> when a crossing was reported to the host.</returns>
     /// <remarks>
     /// <para>
     /// <strong>Called by the application, after a value changes.</strong> Nothing in this layer
@@ -1445,16 +1490,16 @@ public sealed class GemEquipment : IAsyncDisposable
     /// A machine that already raises events when it does things has the right moment to hand.
     /// </para>
     /// <para>
-    /// A crossing is a <em>change</em> of side: the first check on a band records which side the
-    /// value is on and reports nothing, because there is nothing to have crossed from. A value
-    /// that wobbles inside the band is silent, which is what makes the band a deadband.
+    /// A crossing is a <em>change</em> of side: up through <see cref="GemVariableLimit.Upper"/>, or
+    /// down through <see cref="GemVariableLimit.Lower"/>. The first look at a limit records which
+    /// side the value is on and reports nothing, because there is nothing to have crossed from, and
+    /// inside the deadband the value keeps the side it had. One look is one event, however many
+    /// limits the value went through; <see cref="LimitsCrossed"/> says which.
     /// </para>
     /// <para>
     /// <see langword="false"/> covers everything that is not a reported crossing: no limits
-    /// defined, nothing crossed, a value that is not a number, no
-    /// <see cref="GemVariable.LimitEventId"/> documented for the variable, or nobody to tell. The
-    /// crossing is still recorded in every one of those cases, so the next one is measured from
-    /// here.
+    /// defined, none crossed, a value that is not a number, or nobody to tell. The crossing is still
+    /// recorded in the last case, so the next one is measured from here.
     /// </para>
     /// </remarks>
     public async ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)
@@ -1463,7 +1508,9 @@ public sealed class GemEquipment : IAsyncDisposable
 
         var limits = Model.LimitsFor(variableId);
 
-        if (limits.Count == 0 || !Model.Variables.TryGetValue(variableId, out var variable))
+        if (limits.Count == 0
+            || !Model.Variables.TryGetValue(variableId, out var variable)
+            || variable.LimitEventId is not { } eventId)
         {
             return false;
         }
@@ -1477,31 +1524,42 @@ public sealed class GemEquipment : IAsyncDisposable
 
         if (double.IsNaN(value))
         {
-            // A band cannot contain a string. A host that put a limit on a text variable gets no
-            // events rather than a wrong one.
+            // Text that is no number is on neither side of one. A host that put a limit there gets
+            // no events rather than a wrong one.
             return false;
         }
 
-        var crossed = false;
+        List<byte> crossed = [];
+        var transition = GemLimitTransition.LowerToUpper;
 
         foreach (var limit in limits)
         {
-            var inside = limit.Contains(value);
             var key = (variableId, limit.Id);
-            var known = _zones.TryGetValue(key, out var was);
+            bool? was = _sides.TryGetValue(key, out var known) && ReferenceEquals(known.Limit, limit)
+                ? known.Above
+                : null;
 
-            _zones[key] = inside;
-
-            if (known && was != inside)
+            if (limit.SideOf(value, was) is not { } above)
             {
-                crossed = true;
+                // In the deadband, and nobody has seen it on either side.
+                continue;
+            }
+
+            _sides[key] = (limit, above);
+
+            if (was is { } before && before != above)
+            {
+                crossed.Add(limit.Id);
+                transition = above ? GemLimitTransition.LowerToUpper : GemLimitTransition.UpperToLower;
             }
         }
 
-        if (!crossed || variable.LimitEventId is not { } eventId)
+        if (crossed.Count == 0)
         {
             return false;
         }
+
+        LimitsCrossed?.Invoke(this, new GemLimitsCrossedEventArgs(variable, value, transition, crossed));
 
         return await TriggerEventAsync(eventId, cancellationToken).ConfigureAwait(false);
     }
@@ -1663,7 +1721,7 @@ public sealed class GemEquipment : IAsyncDisposable
             (6, 29) => OnEnableNotificationReport(transaction.Message),
             (2, 27) => OnInitiateProcessing(transaction.Message),
             (2, 39) => OnMultiBlockInquireRequest(transaction.Message),
-            (2, 43) => OnSpoolReset(transaction.Message),
+            (2, 43) => OnSpoolSelection(transaction.Message),
             _ => null,
         };
 
@@ -1835,10 +1893,9 @@ public sealed class GemEquipment : IAsyncDisposable
             // host would have no TRID to cancel it with.
             CancelAllTraces("the host re-established communications");
 
-            // Model.Reset has already dropped the limit definitions; this drops the zones that
-            // went with them, so the first look after a reconnect establishes a zone rather than
-            // reporting a crossing out of a band nobody is watching any more.
-            _zones.Clear();
+            // Model.Reset has already dropped the limits, and a side is only good for the limit it
+            // was measured against. This is so that they do not pile up.
+            _sides.Clear();
         }
 
         SetCommunication(GemCommunicationState.Communicating, reason);
@@ -2631,98 +2688,127 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
-    private SecsMessage? OnSpoolReset(SecsMessage request)
+    /// <summary>Answers S2F43, which says what to spool, all of it at once.</summary>
+    /// <remarks>
+    /// <para>
+    /// The message is the whole selection: a stream it does not name is not spooled, so an empty one
+    /// turns spooling off. A stream named without functions is spooled whole. An equipment maker's
+    /// GEM manual prints those rules, and the item's own table bears them out - the first thing
+    /// <c>STRACK</c> can say is that spooling is not <em>allowed</em> for a stream.
+    /// </para>
+    /// <para>
+    /// One stream in error refuses the message, and the selection before it stands. That is the
+    /// reading of <c>RSPACK</c> 1, "rejected", and it leaves a host knowing what is in force.
+    /// </para>
+    /// </remarks>
+    private SecsMessage? OnSpoolSelection(SecsMessage request)
     {
         if (_spool is null)
         {
             return null;
         }
 
-        var acknowledgement = GemSpoolResetAcknowledgement.Accepted;
-        List<SecsItem> results = [];
+        HashSet<(byte Stream, byte Function)> selected = [];
+        List<SecsItem> errors = [];
+        var readable = request.Item is { IsList: true };
 
-        if (request.Item is { IsList: true } body)
+        foreach (var entry in readable ? request.Item!.Items : [])
         {
-            foreach (var entry in body.Items)
+            var named = entry.IsList ? entry.Count > 0 ? entry[0] : null : entry;
+
+            if (!GemItems.TryReadCode(named, out var stream))
             {
-                if (entry is not { IsList: true, Count: 2 }
-                    || !GemItems.TryReadCode(entry[0], out var stream)
-                    || !entry[1].IsList)
-                {
-                    // One unreadable entry refuses the message rather than being skipped: a host
-                    // that gets RSPACK 0 with a stream missing from the reply would have no way to
-                    // tell which of its instructions took.
-                    acknowledgement = GemSpoolResetAcknowledgement.Error;
-                    continue;
-                }
-
-                List<byte> functions = [];
-                var readable = true;
-
-                foreach (var named in entry[1].Items)
-                {
-                    if (!GemItems.TryReadCode(named, out var function))
-                    {
-                        readable = false;
-                        break;
-                    }
-
-                    functions.Add(function);
-                }
-
-                // An unreadable function refuses the entry the way an unreadable entry does. It
-                // used to be skipped, and a list of one unreadable function then read as the empty
-                // list - which names the whole stream, so the machine stopped spooling every
-                // message of a stream the host had asked about one function of.
-                if (!readable)
-                {
-                    acknowledgement = GemSpoolResetAcknowledgement.Error;
-                    continue;
-                }
-
-                // An empty function list names the whole stream. The reading is this library's,
-                // because the reference gives the row two items and no words - but an entry that
-                // named a stream and no functions would otherwise mean nothing at all, and that is
-                // the worse of the two readings.
-                if (functions.Count == 0)
-                {
-                    foreach (var pair in SpoolableMessages)
-                    {
-                        if (pair.Stream == stream)
-                        {
-                            _spoolSuppressed[pair] = true;
-                        }
-                    }
-                }
-                else
-                {
-                    foreach (var function in functions)
-                    {
-                        _spoolSuppressed[(stream, function)] = true;
-                    }
-                }
-
-                results.Add(SecsItem.L(
-                    SecsItem.U1(stream).Named("STRID"),
-                    SecsItem.B(0).Named("STRACK"),
-                    SecsItem.L([.. functions.Select(f => SecsItem.U1(f).Named("FCNID"))])));
+                // There is no stream to say anything about, and S2F44 has no place for that. RSPACK
+                // 1 is still the whole of the answer that matters: nothing was changed.
+                readable = false;
+                continue;
             }
+
+            if (!SpoolableMessages.Any(message => message.Stream == stream))
+            {
+                // The streams this class speaks and never spools, apart from the ones it does not
+                // speak. A stream another package answers on this link is of the second kind here.
+                errors.Add(StreamError(
+                    stream,
+                    stream is 1 or 2 or 7 or 9 or 10
+                        ? GemSpoolStreamAcknowledgement.NotAllowed
+                        : GemSpoolStreamAcknowledgement.UnknownStream,
+                    []));
+
+                continue;
+            }
+
+            if (entry is not { IsList: true, Count: 2 } || !entry[1].IsList)
+            {
+                errors.Add(StreamError(stream, GemSpoolStreamAcknowledgement.UnknownFunction, []));
+                continue;
+            }
+
+            if (entry[1].Count == 0)
+            {
+                selected.UnionWith(SpoolableMessages.Where(message => message.Stream == stream));
+                continue;
+            }
+
+            List<byte?> wrong = [];
+            var reason = GemSpoolStreamAcknowledgement.SecondaryFunction;
+
+            foreach (var item in entry[1].Items)
+            {
+                if (GemItems.TryReadCode(item, out var function) && SpoolableMessages.Contains((stream, function)))
+                {
+                    selected.Add((stream, function));
+                    continue;
+                }
+
+                // One STRACK for the stream and possibly two kinds of fault under it: a reply is
+                // named as such only when every function in error is one.
+                byte? read = GemItems.TryReadCode(item, out function) ? function : null;
+
+                if (read is not { } code || code == 0 || code % 2 != 0)
+                {
+                    reason = GemSpoolStreamAcknowledgement.UnknownFunction;
+                }
+
+                wrong.Add(read);
+            }
+
+            if (wrong.Count > 0)
+            {
+                errors.Add(StreamError(stream, reason, wrong));
+            }
+        }
+
+        var accepted = readable && errors.Count == 0;
+
+        if (accepted)
+        {
+            _spooled = selected.ToFrozenSet();
+            _logger.LogInformation("A host selected {Count} message(s) for spooling.", selected.Count);
         }
         else
         {
-            // Not a list at all. An empty list is a different thing and is accepted below: it
-            // names no stream, so it is no instruction - and reading "all of them" into it would
-            // be inventing a meaning the row does not carry.
-            acknowledgement = GemSpoolResetAcknowledgement.Error;
+            _logger.LogWarning(
+                "S2F43 was refused with {Count} stream(s) in error, and the messages selected for spooling are unchanged.",
+                errors.Count);
         }
 
         return new SecsMessage(2, 44, replyExpected: false)
         {
             Name = "ResetSpoolingAcknowledge",
             Item = SecsItem.L(
-                SecsItem.B((byte)acknowledgement).Named("RSPACK"),
-                SecsItem.L(results)),
+                SecsItem.B((byte)(accepted
+                    ? GemSpoolSelectionAcknowledgement.Accepted
+                    : GemSpoolSelectionAcknowledgement.Rejected)).Named("RSPACK"),
+                SecsItem.L(errors)),
         };
+
+        static SecsItem StreamError(byte stream, GemSpoolStreamAcknowledgement reason, List<byte?> functions)
+            => SecsItem.L(
+                SecsItem.U1(stream).Named("STRID"),
+                SecsItem.B((byte)reason).Named("STRACK"),
+                SecsItem.L([.. functions.Select(static function =>
+                    (function is { } code ? SecsItem.U1(code) : SecsItem.U1()).Named("FCNID"))]));
     }
 
     private async ValueTask<SecsMessage?> OnProgramInquireAsync(SecsMessage request, CancellationToken cancellationToken)
@@ -3644,83 +3730,16 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnDefineLimits(SecsMessage request)
     {
-        if (!GemLimitCodec.TryReadDefinitions(request.Item, out var entries))
-        {
-            // VLAACK 1 with no detail, because there was no readable variable to report detail
-            // against. E5's two codes for it are match and mismatch, and this is a mismatch.
-            return new SecsMessage(2, 46, replyExpected: false)
-            {
-                Name = "VariableLimitAttributeAcknowledge",
-                Item = GemLimitCodec.WriteResults(accepted: false, []),
-            };
-        }
-
-        if (entries.Count == 0)
-        {
-            // An empty variable list removes every limit on every variable, the way an empty
-            // S2F33 removes every report definition.
-            Model.DefineVariableLimits([]);
-            _zones.Clear();
-
-            return new SecsMessage(2, 46, replyExpected: false)
-            {
-                Name = "VariableLimitAttributeAcknowledge",
-                Item = GemLimitCodec.WriteResults(accepted: true, []),
-            };
-        }
-
-        List<GemVariableLimitResult> results = [];
-        var accepted = true;
-
-        foreach (var entry in entries)
-        {
-            // All or nothing per variable. A half-configured variable is the worse failure for a
-            // monitoring feature - the host would believe it is watching a band that is not there
-            // - so a variable with one unusable band keeps none of them, and every band in it
-            // carries a reason: 4 for the one that was not a band, 1 for the rest, because the
-            // definition they belong to is the thing in error.
-            if (entry.Limits.Exists(limit => limit.Band is null))
-            {
-                var answers = new List<(uint?, GemVariableLimitAcknowledgement)>(entry.Limits.Count);
-
-                foreach (var (id, band) in entry.Limits)
-                {
-                    answers.Add((id, band is null
-                        ? GemVariableLimitAcknowledgement.ValueError
-                        : GemVariableLimitAcknowledgement.DefinitionError));
-                }
-
-                results.Add(new GemVariableLimitResult(entry.VariableId, accepted: false, answers));
-                accepted = false;
-
-                continue;
-            }
-
-            var bands = new GemVariableLimit[entry.Limits.Count];
-
-            for (var i = 0; i < bands.Length; i++)
-            {
-                bands[i] = entry.Limits[i].Band!;
-            }
-
-            // One variable at a time, because each is independent and the merge back into request
-            // order is then nothing at all.
-            var (ok, one) = Model.DefineVariableLimits(
-                [new GemVariableLimitDefinition(entry.VariableId, bands)]);
-
-            accepted &= ok;
-            results.AddRange(one);
-
-            // The zones go with the definition that made them. Whether the value used to be inside
-            // the old band says nothing about the new one, and reporting a crossing for the
-            // difference would be reporting the host's own edit back at it.
-            ForgetLimitZones(entry.VariableId);
-        }
+        // A body that is not a DATAID and a list has no variable to report a fault against, so it is
+        // refused with an empty list. Everything narrower than that is named in its place.
+        var reply = GemLimitCodec.TryReadDefinitions(request.Item, out var requests)
+            ? Model.DefineVariableLimits(requests)
+            : new GemVariableLimitReply(GemLimitDefinitionAcknowledgement.DefinitionError, []);
 
         return new SecsMessage(2, 46, replyExpected: false)
         {
             Name = "VariableLimitAttributeAcknowledge",
-            Item = GemLimitCodec.WriteResults(accepted, results),
+            Item = GemLimitCodec.WriteReply(reply),
         };
     }
 
@@ -3729,37 +3748,26 @@ public sealed class GemEquipment : IAsyncDisposable
         var requested = ReadIdList(request.Item);
         var entries = new List<SecsItem>();
 
-        // An empty list asks about every variable that has limits, which is the only answer that
-        // is short enough to be useful on a machine with hundreds of variables. Otherwise one entry
-        // per element the host sent: one that is not a VID, or is a number no U4 holds, is a
-        // zero-length item in its place. Both used to be dropped, which shifted every later entry
-        // onto the wrong variable - and a list of one unreadable VID became "every variable".
+        // An empty list asks about every variable that can have limits, whether or not it has any.
+        // Otherwise one entry per element the host sent, in its order: one that is not a VID, or
+        // names nothing here, or cannot be watched, is a VID and an empty list, which is the row's
+        // own form for "limits are not supported for it".
         IEnumerable<ulong?> variables = requested.Count == 0
-            ? Model.DefinedLimits.Order().Select(id => (ulong?)id)
+            ? Model.Variables.Values.Where(static variable => variable.SupportsLimits)
+                .Select(static variable => (ulong?)variable.Id).Order()
             : requested;
 
-        foreach (var candidate in variables)
+        foreach (var variableId in variables)
         {
-            if (candidate is not { } wide || wide > uint.MaxValue)
-            {
-                entries.Add(SecsItem.L());
-                continue;
-            }
-
-            var variableId = (uint)wide;
-            Model.Variables.TryGetValue(variableId, out var variable);
+            var variable = variableId is { } id && id <= uint.MaxValue
+                && Model.Variables.TryGetValue((uint)id, out var known) && known.SupportsLimits
+                    ? known
+                    : null;
 
             entries.Add(GemLimitCodec.WriteAttributes(
                 variableId,
-                variable?.Units ?? string.Empty,
-
-                // E5 has the equipment report the variable's own documented range here. This layer
-                // does not carry one for a status variable, so it reports a zero-length item -
-                // which is what E5 uses for "no documented bound" and what the equipment constant
-                // namelist already does for ECMIN and ECMAX.
-                minimum: null,
-                maximum: null,
-                Model.LimitsFor(variableId)));
+                variable,
+                variable is null ? [] : Model.LimitsFor(variable.Id)));
         }
 
         return new SecsMessage(2, 48, replyExpected: false)
@@ -3946,17 +3954,6 @@ public sealed class GemEquipment : IAsyncDisposable
         // Accepted either way. Cancelling a trace that is not running is not a failure - the host
         // wanted it stopped, and it is stopped.
         return GemTraceAcknowledgement.Accepted;
-    }
-
-    private void ForgetLimitZones(uint variableId)
-    {
-        foreach (var key in _zones.Keys)
-        {
-            if (key.Variable == variableId)
-            {
-                _zones.TryRemove(key, out _);
-            }
-        }
     }
 
     private void CancelAllTraces(string reason)
@@ -4801,31 +4798,34 @@ public sealed class GemEquipment : IAsyncDisposable
             return;
         }
 
-        var acknowledgement = GemSpooledDataAcknowledgement.Denied;
+        // For an RSDC that is not one. The table has no code for that: this is the refusal that says
+        // nothing about what is in the spool, which stays held.
+        var acknowledgement = GemSpooledDataAcknowledgement.Busy;
         var transmit = false;
 
-        // RSDC is read tolerantly, like every other numeric field here. It matters more than usual
-        // for this one: the reference table in Barbatos.SecsGem.Catalog flags S6F23 as a
-        // representative subset and gives its body as DATAID, which is not what E30 says, so a
-        // host built from one reading or the other should still be understood.
         if (transaction.Message.Item is { } item && TryReadId(item, out var command))
         {
             switch (command)
             {
+                case (ulong)GemSpooledDataRequest.Transmit or (ulong)GemSpooledDataRequest.Purge
+                    when SpoolCountActual == 0:
+                    acknowledgement = GemSpooledDataAcknowledgement.NothingSpooled;
+                    break;
+
                 case (ulong)GemSpooledDataRequest.Purge:
                     await _spool.PurgeAsync(cancellationToken).ConfigureAwait(false);
                     OnSpoolEmptied("the host purged the spool");
                     acknowledgement = GemSpooledDataAcknowledgement.Accepted;
                     break;
 
-                case (ulong)GemSpooledDataRequest.Transmit when SpoolCountActual > 0:
+                case (ulong)GemSpooledDataRequest.Transmit:
                     // Acknowledged now, transmitted later, and "later" is after the reply below.
                     transmit = true;
                     acknowledgement = GemSpooledDataAcknowledgement.Accepted;
                     break;
 
                 default:
-                    // Transmit with nothing spooled, or a command E30 does not define. RSDA 1.
+                    _logger.LogWarning("S6F23 carried RSDC {Code}, which is neither transmit nor purge.", command);
                     break;
             }
         }
@@ -4952,13 +4952,13 @@ public sealed class GemEquipment : IAsyncDisposable
             return false;
         }
 
-        if (_spoolSuppressed.ContainsKey((message.S, message.F)))
+        if (!_spooled.Contains((message.S, message.F)))
         {
-            // The host asked for this one not to be held - S2F43. Logged because the alternative
-            // is invisible: a suppressed report and a report nobody sent leave the same trace,
-            // which is none.
+            // Not among the messages chosen to be held - S2F43. Logged because the alternative is
+            // invisible: a report nobody held and a report nobody sent leave the same trace, which
+            // is none.
             _logger.LogInformation(
-                "S{S}F{F} was not spooled, because a host reset spooling for it.",
+                "S{S}F{F} was dropped and not spooled, because it is not one of the messages selected for spooling.",
                 message.S,
                 message.F);
 

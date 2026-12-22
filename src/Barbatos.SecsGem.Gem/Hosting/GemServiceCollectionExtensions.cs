@@ -592,16 +592,11 @@ public static class GemServiceCollectionExtensions
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
     /// <para>
-    /// The host sets the bands it cares about and the equipment reports a collection event when a
-    /// variable leaves one or comes back - which is one message per crossing rather than one per
-    /// second for ever. Needs nothing registered with it, like traces; what it does need is a
+    /// The host sets the limits it cares about and the equipment reports a collection event when a
+    /// variable goes through one - which is one message per crossing rather than one per second for
+    /// ever. Needs nothing registered with it, like traces; what it does need is a
     /// <see cref="GemVariable.LimitEventId"/> on the variables worth watching, and
     /// <c>GemEquipment.CheckLimitsAsync</c> called when a value changes.
-    /// </para>
-    /// <para>
-    /// Three of this capability's four messages are representative entries in this repository's
-    /// catalogue rather than definitions. <see cref="GemVariableLimit"/> carries that caveat in
-    /// full; it is worth reading before integrating against a particular host.
     /// </para>
     /// </remarks>
     public static ISecsGemBuilder AddGemLimits(this ISecsGemBuilder builder)

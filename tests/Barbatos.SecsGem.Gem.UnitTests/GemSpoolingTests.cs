@@ -272,7 +272,7 @@ public class GemSpoolingTests
             Item = SecsItem.U1((byte)GemSpooledDataRequest.Transmit),
         });
 
-        Assert.Equal((byte)GemSpooledDataAcknowledgement.Denied, rsda.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal((byte)GemSpooledDataAcknowledgement.NothingSpooled, rsda.Item!.FirstValueOrDefault<byte>());
     }
 
     [Theory(Timeout = 15_000)]

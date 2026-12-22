@@ -41,8 +41,9 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
 - [Limits monitoring](#limits-monitoring)
   - [`GemVariableLimit`](#gemvariablelimit)
   - [`GemVariableLimitDefinition`](#gemvariablelimitdefinition)
-  - [`GemVariableLimitAcknowledgement`](#gemvariablelimitacknowledgement)
+  - [`GemVariableLimitReply`](#gemvariablelimitreply)
   - [`GemVariableLimitAttributes`](#gemvariablelimitattributes)
+  - [`GemLimitsCrossedEventArgs`](#gemlimitscrossedeventargs)
   - [`AddGemLimits`](#addgemlimits)
 - [Trace data collection](#trace-data-collection)
   - [`GemTraceRequest`](#gemtracerequest)
@@ -110,10 +111,10 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23, S7F25, S7F27, S7F33 and S7F35, registered only when a formatted store is configured. Independent of `ProcessProgramMessages`, and disjoint from it: a stream and function may be declared only once. |
 | `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F31** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
 | `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23 and S2F43, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
-| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The eight messages that *get* spooled, where `SpoolMessages` is the two a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
+| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The nine messages that *get* spooled, where `SpoolMessages` is the two a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
 | `ServiceProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F1 to S2F11, registered only when a service program store is configured. **S9F5 and not S9F3**, which is how this differs from stream 7: stream 2 is understood by every piece of GEM equipment, so the refusal names the function rather than the stream. |
 | `TerminalMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S10F3, S10F5 and S10F9, registered only when a terminal is configured. Not S10F1, which the equipment sends; not S10F7, which the catalogue flags as representative and which ACKC10 2 already says. |
-| `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | E30 limits monitoring: checks a variable against the bands a host set, and reports a crossing. Called by the application when a value changes - see [Limits monitoring](#limits-monitoring). |
+| `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | E30 limits monitoring: checks a variable against the limits a host set, and reports a crossing. Called by the application when a value changes - see [Limits monitoring](#limits-monitoring). |
 | `SendTerminalRequestAsync` | `ValueTask<GemTerminalAcknowledgement?> SendTerminalRequestAsync(string text, byte terminalId = 0, CancellationToken cancellationToken = default)` | S10F1: something an operator typed. `null` when there was nobody to tell - **not spooled**, because a prompt for a person at the host is worthless an hour later. Needs no `IGemTerminal`. |
 | `RunAsync` | `Task RunAsync(CancellationToken cancellationToken = default)` | Drives the state models. Run it **alongside** `HsmsConnection.RunAsync`, not instead of it. Throws `InvalidOperationException` on a second call. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Handles one inbound primary. Wired to every pair in `HandledMessages`. |
@@ -136,7 +137,9 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `AnswerMultiBlockInquiry` | `Func<uint, uint, GemGrant> { get; set; }` | What S2F40 says, given `DATAID` and `DATALENGTH`. **Grants by default**, the opposite way round and deliberately: a handshake whose only purpose is to let this end refuse should not refuse by silence. **Not asked** about a `DATAID` no `U4` holds (`DuplicateOrInvalid`) or a `DATALENGTH` no `U4` holds (`NoSpace`): neither is clamped onto 4294967295 any more. |
 | `AnswerMaterialTransferStatus` | `Func<GemMaterialTransferStatus> { get; set; }` | What S1F10 reports. **Both strings empty by default**, which is a machine saying it has nothing to report rather than refusing - the row carries no acknowledgement code, so that is the only answer available. A delegate rather than a model entry because `TSIP` and `TSOP` are not variables: no `SVID` names them, S1F11 does not list them and S2F33 cannot report them. |
 | `AnswerProgramCommandCancel` | `Func<string, string, GemRemoteCommandAcknowledgement> { get; set; }` | What S7F44 says, given the `PPID` and the `RCMD` the command was sent with. **Refuses with `CannotPerformNow`** by default - a machine tracking nothing in flight will not stop a command, which is a different answer from the command never having existed. Does not check the command against the model, unlike S7F37's path: a command withdrawn since it started still has to be cancellable. |
-| `SpoolSuppressedMessages` | `IReadOnlyCollection<(byte Stream, byte Function)> { get; }` | What a host has turned off with S2F43, as a snapshot. Empty until one does, which is where almost every machine stays. |
+| `SpooledMessages` | `IReadOnlyCollection<(byte Stream, byte Function)> { get; }` | What is held for a host that is away: every spoolable message until a host sends S2F43 or the machine chooses. A message that is not in it is dropped, and the drop is logged. |
+| `SelectSpooledMessages` | `void SelectSpooledMessages(IEnumerable<(byte Stream, byte Function)> messages)` | The machine's own selection, for a starting point or for putting back what a host chose before a restart. Replaces the whole of it. Throws `ArgumentException` for one that is not in `SpoolableMessages`. |
+| `LimitsCrossed` | `event EventHandler<GemLimitsCrossedEventArgs>` | Raised before the crossing is reported, whether or not a host is there. For setting the data values a report on the event carries. |
 | `ReportTerminalNotAccessibleAsync` | `ValueTask<bool> ReportTerminalNotAccessibleAsync(byte terminalId = 0, CancellationToken cancellationToken = default)` | S10F7, which has no reply at all. **Not `ACKC10` 2 by another route**: that code answers a display request, where this is volunteered before anybody asks. Needs no `IGemTerminal`, and is **not spooled** - which terminals were unreachable an hour ago is not news anybody can act on. |
 | `SendDiscreteVariableDataAsync` | `ValueTask<bool> SendDiscreteVariableDataAsync(uint eventId, CancellationToken cancellationToken = default)` | S6F3: DATAID and CEID, which is all this reference's row names - **no values**, since the items that would carry them, `DVNAME` and `DVVAL`, are named by none of its 524 rows. Gated on the same two conditions as `TriggerEventAsync`, because S2F37 disables a CEID and this message names one. |
 | `SendNotificationReportAsync` | `ValueTask<bool> SendNotificationReportAsync(uint eventId, CancellationToken cancellationToken = default)` | S6F25: the same two items `SendDiscreteVariableDataAsync` sends, under the same two gates, spooled the same way. **Served on a shape measurement rather than an item one** - the reference records this row exactly as it records S6F16, which is served here carrying a whole event report, and what settles it is that S6F16's excess is explained by its primary being the Event Report *Request*. Nothing asks an S6F25 for anything, and `RPTID` is named by S6F28's row in this very family but not by this one. The row is its own because E5 gives the notification report its own request and its own enable; which form a machine announces with is the application's, since S6F29 is the one message of the family this library cannot carry. |
@@ -336,7 +339,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `AddStatusVariable` | `GemEquipmentModelBuilder AddStatusVariable(uint id, string name, Func<SecsItem> read, string units = "")` | Readable with S1F3. |
+| `AddStatusVariable` | `GemEquipmentModelBuilder AddStatusVariable(uint id, string name, Func<SecsItem> read, string units = "", uint? limitEventId = null, double? limitMinimum = null, double? limitMaximum = null)` | Readable with S1F3. With a `limitEventId` a host can set limits on it, inside `limitMinimum` and `limitMaximum` when they are given. |
 | `AddDataVariable` | `GemEquipmentModelBuilder AddDataVariable(uint id, string name, Func<SecsItem> read, string units = "")` | Meaningful only inside its event's report. |
 | `AddVariable` | `GemEquipmentModelBuilder AddVariable(GemVariable variable)` | |
 | `AddConstant` | `GemEquipmentModelBuilder AddConstant(GemEquipmentConstant constant)` | |
@@ -540,56 +543,47 @@ argument.
 
 ---
 
-### `GemSpoolResetAcknowledgement`
+### `GemSpoolSelection`
 
-`enum : byte` - **`RSPACK` and `STRACK`**, both at S2F44. `Accepted = 0`, `Error = 1`.
+`public readonly record struct GemSpoolSelection(byte Stream, IReadOnlyList<byte> Functions)` - one
+stream of S2F43, and `IsWholeStream` (`bool`).
 
-**One enum for two items**, allowed here because the two mean the same thing: the reference defines
-both, gives both a `B[1]`, and gives both the identical table. Two enums with identical members
-would differ only in their names. What differs is where they sit, and position carries that -
-`RSPACK` is `GemSpoolResetReply.Acknowledgement` and `STRACK` is
-`GemSpoolStreamResult.Accepted`. The arrangement is `Barbatos.SecsGem.Objects`' for `RPACK` and
-`URACK`, with the contrast worth keeping in view: those two are *undefined*, so one enum avoided
-inventing two vocabularies, where these are defined and one enum reports a table printed twice.
+**An empty `Functions` means every spoolable function of the stream**, and a request with no stream
+in it means nothing is spooled.
 
 ---
 
-### `GemSpoolStreamReset`
+### `GemSpoolSelectionReply`
 
-`public readonly record struct` - `Stream` (`byte`, `STRID`), `Functions`
-(`IReadOnlyList<byte>`, `FCNID`) and `IsWholeStream` (`bool`).
+`public readonly record struct` - `Acknowledgement` (`GemSpoolSelectionAcknowledgement`, `RSPACK`),
+`Errors` (`IReadOnlyList<GemSpoolStreamError>`) and `IsAccepted` (`bool`).
 
-**An empty `Functions` means the whole stream.** That reading is this library's, because the
-reference gives S2F43 two items and no words - but an entry naming a stream and no functions would
-otherwise mean nothing at all, and that is the worse of the two readings. An empty *request* is the
-opposite call: it names nothing, so it is no instruction.
+The machine takes the whole message or none of it, and `Errors` lists only what was wrong. An
+accepted selection has no errors to list.
+
+`GemSpoolSelectionAcknowledgement` is `Accepted` 0, `Rejected` 1 and `Other` 2, for 2 to 63.
 
 ---
 
-### `GemSpoolStreamResult`
+### `GemSpoolStreamError`
 
-`public readonly record struct` - `Stream` (`byte?`), `Accepted` (`bool`, from `STRACK`) and
-`Functions` (`IReadOnlyList<byte?>`).
+`public readonly record struct` - `Stream` (`byte?`, `STRID`), `Acknowledgement`
+(`GemSpoolStreamAcknowledgement`, `STRACK`) and `Functions` (`IReadOnlyList<byte?>`, the ones in
+error).
 
 Every entry S2F44 carried is here, in order. A `STRID` or an `FCNID` this end could not read is
-`null` in its place: an empty function list names the whole stream, so dropping one would widen the
-entry.
+`null` in its place.
 
-`STRACK` as a flag, which is the reading `LVACK` gets at S2F46: the item is defined and its table
-is nought-accepted with the whole non-zero range an error the reference will not explain, so there
-is one bit of information in it and the position says which stream it is about.
+| `GemSpoolStreamAcknowledgement` | Value |
+| --- | --- |
+| `NotAllowed` | 1 |
+| `UnknownStream` | 2 |
+| `UnknownFunction` | 3 |
+| `SecondaryFunction` | 4 |
+| `Other` | 5 |
 
----
-
-### `GemSpoolResetReply`
-
-`public readonly record struct` - `Acknowledgement` (`GemSpoolResetAcknowledgement`), `Streams`
-(`IReadOnlyList<GemSpoolStreamResult>`) and `IsAccepted` (`bool`).
-
-Shaped after `GemVariableLimitReply`, this package's other row with an acknowledgement for the
-message and one per thing named. A message can be accepted with a stream inside it refused, which
-is exactly what the two levels are for - and a host that named four streams needs to know which
-three took.
+The table starts at 1: a stream with nothing wrong is not in the list. `Other` is also what a 0 or
+an entry with no code reads as.
 
 ---
 
@@ -787,7 +781,10 @@ the `IGemSpool` and a custom one need not have a number to compare against.
 
 ### `GemSpooledDataRequest` / `GemSpooledDataAcknowledgement`
 
-S6F23 RSDC: `Transmit` 0, `Purge` 1. S6F24 RSDA: `Accepted` 0, `Denied` 1.
+S6F23 RSDC: `Transmit` 0, `Purge` 1. S6F24 RSDA: `Accepted` 0, `Busy` 1, `NothingSpooled` 2 and
+`Other` 3, for 3 to 63. This equipment answers `NothingSpooled` for either request with an empty
+spool, and `Busy` for an RSDC that is not one: the table has no code for "that made no sense", and
+nothing was done either way.
 
 **Order on the wire: the S6F24 first, then the spooled messages.** A `Transmit` is acknowledged and
 then transmitted, and the transmit is queued to the equipment's own loop only after the S6F24 has
@@ -796,12 +793,8 @@ the connection's write lock. A request with W clear gets no S6F24 and is transmi
 When the S6F24 cannot be sent (the link went away under it) nothing is queued and everything stays
 held for the host's next S6F23.
 
-RSDC is read in any numeric format. `Barbatos.SecsGem.Catalog` flags S6F23 as a representative
-subset and gives its body as `DATAID` with RSDC as `U2`, while E30 says `U1`. An audit of the whole
-reference found that the `U2` is not a rival reading of this field: the note on that entry says RSDC
-was *inferred* as a wafer-map row-data count in stream 12, and no row of the reference names it. The
-width stays loose anyway, because a host may have been built from that entry. RSDA is written as
-`B`, like every other acknowledgement code in this layer.
+RSDC is written as `U1` and read in any numeric format. RSDA is written as `B`, like every other
+acknowledgement code in this layer.
 
 ### `GemSpooledMessage`
 
@@ -945,15 +938,8 @@ to use it.
 
 ## Limits monitoring
 
-E30's other way of not polling: the host sets the bands, the equipment reports a collection event
-when a variable leaves one or comes back. Opt-in through `AddGemLimits`.
-
-**Three of this capability's four messages - S2F45, S2F46 and S2F48 - are representative entries in
-this repository's catalogue rather than definitions; only the S2F47 request is firm.** The shapes
-below follow SEMI E5 and the catalogue's item lists corroborate them item for item and in order,
-including the per-variable LVACK beside the per-limit LIMITACK. The tests prove both ends of this
-library agree; only a copy of E5 can say whether they agree with another host. They live in one
-place, `GemLimitCodec`.
+E30's other way of not polling: the host sets the limits, the equipment reports a collection event
+when a variable crosses one. Opt-in through `AddGemLimits`.
 
 ### `GemVariableLimit`
 
@@ -961,59 +947,61 @@ place, `GemLimitCodec`.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| ctor | `GemVariableLimit(uint id, double lower, double upper)` | Throws `ArgumentOutOfRangeException` for an upper below its lower, or a bound that is NaN. |
-| `Id` | `uint { get; }` | LIMITID. |
+| ctor | `GemVariableLimit(byte id, double lower, double upper)` | Throws `ArgumentOutOfRangeException` for an upper below its lower, or a bound that is NaN. |
+| `Id` | `byte { get; }` | LIMITID, one `B`. |
 | `Lower` / `Upper` | `double { get; }` | LOWERDB and UPPERDB. |
-| `Contains` | `bool Contains(double value)` | **Inclusive at both ends**, which makes a band of `[x, x]` mean "exactly x". |
+| `SideOf` | `bool? SideOf(double value, bool? wasAbove)` | `true` above the limit, `false` below it, and `wasAbove` handed back for a value strictly between the two numbers. |
 
-The band is the deadband. A value inside it is in the zone and stays there until it is outside, so a
-wobble inside the band is silent - which is the whole reason E5 names the bounds after a deadband
-rather than a threshold.
+**One limit is one threshold, and the two numbers are its deadband.** A value is above once it
+reaches `Upper` and below once it reaches `Lower`. Between the two it is where it was, so a value
+that wobbles on the threshold is reported once. To hear a pressure leave a window, set two limits.
 
 ### `GemVariableLimitDefinition`
 
-`public sealed class GemVariableLimitDefinition` - `VariableId` and `Limits`, copied. A definition
-with no limits removes every limit on that variable.
+`public sealed class GemVariableLimitDefinition`
 
-### `GemVariableLimitAcknowledgement`
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `GemVariableLimitDefinition(uint variableId, IReadOnlyList<GemVariableLimit> limits, IReadOnlyList<byte>? removed = null)` | Both lists are copied. |
+| `Limits` | `IReadOnlyList<GemVariableLimit> { get; }` | Set, or moved when the variable already has a limit of that id. **The others stay.** |
+| `Removed` | `IReadOnlyList<byte> { get; }` | Limits to undefine. |
+| `RemovesAll` | `bool { get; }` | Both lists are empty, which undefines every limit of the variable. |
 
-`public enum GemVariableLimitAcknowledgement : byte` - LIMITACK.
+### `GemVariableLimitReply`
 
-| Member | Value |
-| --- | --- |
-| `Accepted` | 0 |
-| `DefinitionError` | 1 |
-| `CannotPerformNow` | 2 |
-| `NoSuchVariable` | 3 |
-| `ValueError` | 4 |
-| `Other` | 5 |
+`public sealed class GemVariableLimitReply` - `Acknowledgement`
+(`GemLimitDefinitionAcknowledgement`, `VLAACK`), `Errors` (`IReadOnlyList<GemVariableLimitError>`)
+and `IsAccepted`.
 
-The table ends at 4 and reserves nothing, so `Other` is every code past it, and an entry with no
-code this end could read.
+`GemVariableLimitError` is `VariableId` (`ulong?`), `Acknowledgement`
+(`GemLimitVariableAcknowledgement`, `LVACK`), `LimitId` (`byte?`) and `LimitAcknowledgement`
+(`GemVariableLimitAcknowledgement?`, `LIMITACK`; `null` when the entry named no limit).
 
-### `GemVariableLimitReply` / `GemVariableLimitResult`
+**One fault refuses the whole message**, and `Errors` lists only the faults. A variable with two bad
+limits is two entries, because the row has room for one limit in each. `VariableId` or `LimitId` is
+`null` when this end could not read it; the entry keeps its place.
 
-`Accepted` is VLAACK - whether the whole definition was taken. `Variables` carries one
-`GemVariableLimitResult` each: its own `Accepted` (LVACK) and a `Limits` list of
-`(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)` in the order they were sent.
-
-This is a fault list, so every entry keeps its place: VLAACK stands whatever is in it. A `VID` or a
-`LIMITID` the host could not read, or one no `U4` holds, is `null`, and an LVACK it could not read
-is not an acceptance.
-
-Per variable it is all or nothing: one unusable band and none of that variable's bands are in
-force, because a half-configured variable would have the host believe it is watching a band that is
-not there. The per-band answers still say which one - `4` for the band that was not a band, `1` for
-the others, `3` against every band on a variable the machine does not have.
+| `VLAACK` | `LVACK` | `LIMITACK` |
+| --- | --- | --- |
+| 0 `Accepted` | 0 `Accepted` | 0 `Accepted` |
+| 1 `DefinitionError` | 1 `NoSuchVariable` | 1 `NoSuchLimit` |
+| 2 `CannotPerformNow` | 2 `NoLimitsCapability` | 2 `UpperAboveMaximum` |
+| 3 `Other` | 3 `RepeatedVariable` | 3 `LowerBelowMinimum` |
+| | 4 `LimitValueError` | 4 `UpperBelowLower` |
+| | 5 `Other` | 5 `IllegalFormat` |
+| | | 6 `UntranslatableText` |
+| | | 7 `DuplicateLimit` |
+| | | 8 `Other` |
 
 ### `GemVariableLimitAttributes`
 
-`public sealed class GemVariableLimitAttributes` - one S2F48 entry: `VariableId`, `Units`,
-`Minimum` and `Maximum` as `double?`, and `Limits`.
+`public sealed class GemVariableLimitAttributes` - one S2F48 entry: `VariableId` (`ulong`),
+`SupportsLimits`, `Units`, `Minimum` and `Maximum` as `double?`, and `Limits`.
 
-`Minimum` and `Maximum` are the **variable's** documented range rather than a band, and are `null`
-when the equipment documents none. This library's own equipment carries no range for a status
-variable and reports a zero-length item for them, which is what E5 uses for "no documented bound".
+`SupportsLimits` is `false` when the entry had no facts in it, which is how the row says the
+variable cannot be watched. `Minimum` and `Maximum` are the **variable's** documented range, which a
+limit has to stay inside, and are `null` when the equipment documents none. This library's
+equipment takes them from `AddStatusVariable`.
 
 ### On `GemEquipment`
 
@@ -1022,8 +1010,17 @@ variable and reports a zero-length item for them, which is what E5 uses for "no 
 | `LimitMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F45 and S2F47. |
 | `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | Called **by the application** when a value changes; nothing here knows when one does. `true` only when a crossing was found and a report went out - the crossing is recorded either way, so the next one is measured from here. |
 
-Redefining a band forgets which side the value was on: that is the host's own edit, and reporting a
-crossing for the difference would be reporting it back at them.
+The first look at a limit records the side and reports nothing. Moving a limit forgets its side and
+no other limit's: that is the host's own edit, and it is not a crossing.
+
+### `GemLimitsCrossedEventArgs`
+
+`public sealed class GemLimitsCrossedEventArgs : EventArgs` - `Variable`, `Value`, `Transition`
+(`GemLimitTransition`: `LowerToUpper` 0, `UpperToLower` 1) and `LimitIds`, every limit the value
+crossed in one look, in ascending order.
+
+These are what E30 calls EventLimit and TransitionType. A machine that wants them in its reports
+declares two data values and sets them from here.
 
 ### `AddGemLimits`
 
@@ -1437,7 +1434,7 @@ is answered `LengthError` rather than stored as an empty program.
 
 ## Every acknowledgement's reserved range
 
-**Sixteen of the acknowledgement items this package reads give E5 a reserved range**, and each of
+**The acknowledgement items this package reads give E5 a reserved range**, and each of
 those enums now has a member at the first reserved code - named `Other` except where a single
 non-zero member already covered the whole range:
 
@@ -1452,7 +1449,7 @@ non-zero member already covered the whole range:
 | `ERACK` | 0-1 | 2-63 | `GemEnableEventAcknowledgement.Other` |
 | `ACKC5` | 0 | 1-63 | `GemAlarmAcknowledgement.Error` |
 | `ACKC6` | 0 | 1-63 | `GemReportAcknowledgement.Error` |
-| `SPACK` | *(no table)* | - | `GemSpooledDataAcknowledgement.Denied` |
+| `RSDA` | 0-2 | 3-63 | `GemSpooledDataAcknowledgement.Other` |
 | `ACKC10` | 0-2 | 3-63 | `GemTerminalAcknowledgement.Other` |
 | `PPGNT` | 0-5 | 6-63 | `GemProcessProgramGrant.Other` |
 | `ACKC7` | 0-6 | 7-63 | `GemProcessProgramAcknowledgement.Other` |
@@ -1461,8 +1458,11 @@ non-zero member already covered the whole range:
 | `CMDA` | 0-2 | 3-63 | `GemRemoteCommandAcknowledgement.Other` |
 | `GRANT6` | 0-2 | 3-63 | `GemMultiBlockGrant.Other` |
 | `GRANT` | 0-3 | 4-63 | `GemGrant.Other` |
-| `RSPACK` | 0 | 1-63 | `GemSpoolResetAcknowledgement.Error` |
-| `STRACK` | 0 | 1-63 | `GemSpoolResetAcknowledgement.Error` |
+| `RSPACK` | 0-1 | 2-63 | `GemSpoolSelectionAcknowledgement.Other` |
+| `STRACK` | 1-4 | 5-63, and 0 | `GemSpoolStreamAcknowledgement.Other` |
+| `VLAACK` | 0-2 | 3-63 | `GemLimitDefinitionAcknowledgement.Other` |
+| `LVACK` | 0-4 | 5-63 | `GemLimitVariableAcknowledgement.Other` |
+| `LIMITACK` | 0-7 | 8-63 | `GemVariableLimitAcknowledgement.Other` |
 | `ACKC6` | 0 | 1-63 | `GemReportAcknowledgement.Error` |
 
 `ACKC7` is read at **seven** sites now, `PPGNT` at **four**, `CMDA` at **four**, `GRANT` at
@@ -1593,7 +1593,7 @@ table claiming it.
 | `ListServiceProgramsAsync` | S2F11 | `IReadOnlyList<uint>`. One of three rows in this package with no request body at all. **Throws `SecsException`** for an entry it cannot read as a `U4`, which it used to skip or clamp |
 | `InitiateProcessingAsync(ppid)` | S2F27 | `GemInitiateProcessingAcknowledgement`. **Refused by default** at the other end - starting processing is the machine doing something |
 | `InquireMultiBlockAsync(dataId, length)` | S2F39 | `GemGrant`. **S6F5 the other way round**: a host asking the machine, where S6F5 is the machine asking a host. **Granted by default** |
-| `ResetSpoolingAsync(streams)` | S2F43 | `GemSpoolResetReply` - `RSPACK` plus a `STRACK` per stream, so a message can be accepted with one stream refused. A stream with no functions means the whole stream; an empty request changes nothing. Throws `SecsException` when S2F44 was not an acknowledgement and a list |
+| `SelectSpoolingAsync(streams)` | S2F43 | `GemSpoolSelectionReply`. **Says what is spooled, not what is not**: the message is the whole selection, a stream with no functions means all of it, and an empty request turns spooling off. One stream in error and nothing changes. Throws `SecsException` when S2F44 was not an acknowledgement and a list |
 | `LoopbackAsync(body)` | S2F25 | `bool` - whether the machine echoed exactly what it was sent. A loopback whose answer you have to compare yourself is a loopback half done |
 | `LoopbackDataAsync(body)` | S2F25 | `ReadOnlyMemory<byte>` - the echoed bytes, for a caller that wants to look at them |
 | `EnableAlarmAsync(enable, alarmId)` | S5F3 | `GemAlarmAcknowledgement`. Zero as the identifier means all of them. ALED is sent as E5 defines it: a `B[1]` whose top bit is the choice |
@@ -1607,7 +1607,7 @@ table claiming it.
 | `ReadAnnotatedReport(reply)` | - | `IReadOnlyList<GemAnnotatedValue>`. **Static**, so a stored S6F18 can be read later without a link. Each `Value` is a view into `reply`, which the caller owns. **Throws `SecsException`** for an entry that is not three items, rather than guess at it or leave it out |
 | `RequestDataTransferAsync(dataid)` | S6F7 | `SecsMessage` - **the caller disposes it**. The data the machine filed under one identifier; a zero-length body means it has none. `DATAID` is carried untouched and what it selects is between the two ends |
 | `RequestNotificationReportsAsync(ceid)` | S6F27 | `IReadOnlyList<uint>` - **the read-back of S2F35**, which nothing else here can do: a host that restarts has no record of what was linked, and sending S2F35 again changes the table rather than reporting it. An event the machine does not have and an event with nothing linked both come back empty, because S6F28 carries no acknowledgement. **Throws `SecsException`** for an `RPTID` it cannot read as a `U4`, which it used to skip or clamp |
-| `RequestSpooledDataAsync(request)` | S6F23 | `GemSpooledDataAcknowledgement`. Accepted means the equipment agreed, not that the messages have arrived. **The reply's item is `SPACK`**, which the reference does not define - this package writes and reads it as `RSDA`, E30's name for the field, and the enum's two codes are grounded on `ACKC6` rather than on a table of its own |
+| `RequestSpooledDataAsync(request)` | S6F23 | `GemSpooledDataAcknowledgement`. Accepted means the equipment agreed, not that the messages have arrived |
 | `InquireProcessProgramAsync(id, length)` | S7F1 | `GemProcessProgramGrant` |
 | `SendProcessProgramAsync(id, body)` | S7F3 | `GemProcessProgramAcknowledgement` |
 | `RequestProcessProgramAsync(id)` | S7F5 | `ReadOnlyMemory<byte>?` - `null` is the zero-length refusal S7F6 uses, because it has no code for one. **Throws `SecsException`** for a `PPBODY` that is there and is not a `B`: the machine has the program. **And for one under another `PPID`**, because the bytes come back alone; an empty `PPID` is a machine that did not say |
@@ -1626,9 +1626,9 @@ table claiming it.
 | `SendProcessProgramMatrixAsync(id, body)` | S7F11 | `GemProcessProgramAcknowledgement` |
 | `VerifyProcessProgramMatrixAsync(id, body)` | S7F15 | `GemProcessProgramAcknowledgement`. **The matrix family's read-back, and the row that got the family served.** There is no matrix request anywhere in the reference, so what goes up comes back only as an answer to "do you hold these" - which is a read, and is what the refusal missed by searching the family for a name containing Request or Directory. Only `Accepted` means yes; `ACKC7` has no code for a mismatch, so one of equal length comes back `PermissionNotGranted` |
 | `RequestFormattedProcessProgramDirectoryAsync()` | S7F35 | `IReadOnlyList<GemFormattedProcessProgram>` - the formatted half's own directory, **with the programs in it**. Not `ListProcessProgramsAsync` plus the bodies: S7F19 is not per-format and answers for both halves at once, so this is the only way a host can tell which of a machine's programs are structured. The reference records this reply with `PPID` *and* `PPBODY` where it records the other two directories with `PPID` alone, which is why each entry is a whole program. **This end writes one reading and reads two**: a single unwrapped program is understood as well, and cannot be confused with a directory of four because a program's first item is text where a directory's is a list. **Throws `SecsException`** for an entry that reads as neither, a program in a flavour this end does not represent included - `ListProcessProgramsAsync` asks for the names alone |
-| `DefineVariableLimitsAsync(definitions)` | S2F45 | `GemVariableLimitReply`: VLAACK, and the answer per variable and per band. Throws `SecsException` when S2F46 was not the shape E5 defines |
+| `DefineVariableLimitsAsync(definitions)` | S2F45 | `GemVariableLimitReply`: VLAACK, and what was wrong. All or nothing. An empty list deletes every limit on the machine. Throws `SecsException` when S2F46 was not an acknowledgement and a list |
 | `DeleteAllVariableLimitsAsync` | S2F45, empty | `GemVariableLimitReply` |
-| `ReadVariableLimitsAsync(variableIds)` | S2F47 | `IReadOnlyList<GemVariableLimitAttributes>`. Empty list asks about every variable that has limits. Read whole or not at all: a band left out is a band the machine is not watching. A limit with no bounds is one that is not in force, and is left out |
+| `ReadVariableLimitsAsync(variableIds)` | S2F47 | `IReadOnlyList<GemVariableLimitAttributes>`. Empty list asks about every variable that can have limits, whether or not it has any. Read whole or not at all: a limit left out is one the host thinks is not being watched |
 | `StartTraceAsync(trace)` | S2F23 | `GemTraceAcknowledgement`. Throws `ArgumentOutOfRangeException` for a period the `hhmmsscc` field cannot carry, rather than spending a round trip on arithmetic the host could have done |
 | `StopTraceAsync(traceId)` | S2F23 asking for no samples | `GemTraceAcknowledgement`. Accepted for a trace that was not running |
 | `DisplayTerminalMessageAsync(text, terminalId)` | S10F3 | `GemTerminalAcknowledgement` |

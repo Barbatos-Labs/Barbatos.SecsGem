@@ -62,17 +62,17 @@ public sealed class GemListingTests
         "S1F12" or "S1F22" => SecsItem.L(id, SecsItem.A("Pressure"), SecsItem.A("mbar")),
         "S1F24" => SecsItem.L(id, SecsItem.A("ProcessEnd"), SecsItem.L(SecsItem.U4(7))),
         "S2F30" => SecsItem.L(id, SecsItem.A("Limit"), SecsItem.U4(0), SecsItem.U4(9), SecsItem.U4(5), SecsItem.A("mm")),
-        "S2F48" => Limits(id, SecsItem.L(Band(SecsItem.U4(1), 1_100d, 900d))),
+        "S2F48" => Limits(id, SecsItem.L(Limit(SecsItem.B(1), 1_100d, 900d))),
         "S5F6" or "S5F8" => SecsItem.L(SecsItem.B(0x81), id, SecsItem.A("Chamber pressure")),
         _ => id,
     };
 
-    private static SecsItem Limits(SecsItem id, SecsItem bands) => SecsItem.L(
+    private static SecsItem Limits(SecsItem id, SecsItem limits) => SecsItem.L(
         id,
-        SecsItem.L(SecsItem.L(SecsItem.A("mbar"), SecsItem.L(), SecsItem.L()), bands));
+        SecsItem.L(SecsItem.A("mbar"), SecsItem.F8(), SecsItem.F8(), limits));
 
-    private static SecsItem Band(SecsItem id, double upper, double lower)
-        => SecsItem.L(id, SecsItem.L(SecsItem.F8(upper), SecsItem.F8(lower)));
+    private static SecsItem Limit(SecsItem id, double upper, double lower)
+        => SecsItem.L(id, SecsItem.F8(upper), SecsItem.F8(lower));
 
     private static SecsItem Good(string row) => row is "S7F8" or "S7F20" ? SecsItem.A("RECIPE") : SecsItem.U4(1);
 
@@ -239,154 +239,127 @@ public sealed class GemListingTests
 
     // ------------------------------------------------------------------ the limits
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_variable_past_any_U4_is_not_the_one_its_low_bits_name()
-    {
-        _ = TestContext.Current.CancellationToken;
-
-        // Cast, 4294967297 came back as variable 1, and a limit the same way.
-        await Assert.ThrowsAsync<SecsException>(() => CountAsync(
-            "S2F48",
-            () => SecsItem.L(Limits(SecsItem.U8(PastAnyU4 + 1), SecsItem.L()))));
-
-        await Assert.ThrowsAsync<SecsException>(() => CountAsync(
-            "S2F48",
-            () => SecsItem.L(Limits(SecsItem.U4(1), SecsItem.L(Band(SecsItem.U8(PastAnyU4 + 1), 2d, 1d))))));
-    }
-
     [Theory(Timeout = 15_000)]
-    [InlineData("a band upside down")]
+    [InlineData("upside down")]
     [InlineData("an upper bound that is not a number")]
-    [InlineData("a lower bound that is not a number")]
+    [InlineData("a lower bound with nothing in it")]
     [InlineData("one bound")]
     [InlineData("a limit with no name")]
-    [InlineData("a limit that is not a pair")]
-    public async Task A_band_that_cannot_be_read_is_not_a_band_that_is_not_there(string shape)
+    [InlineData("a limit past one byte")]
+    [InlineData("a limit that is not a list")]
+    [InlineData("the shape this library used to write")]
+    [InlineData("three of the four facts")]
+    [InlineData("a range that is not a number")]
+    public async Task A_limit_that_cannot_be_read_is_not_a_limit_that_is_not_there(string shape)
     {
         _ = TestContext.Current.CancellationToken;
 
-        await Assert.ThrowsAsync<SecsException>(() => CountAsync("S2F48", () => SecsItem.L(Limits(
-            SecsItem.U4(1),
-            SecsItem.L(
-                Band(SecsItem.U4(1), 1_100d, 900d),
-                shape switch
-                {
-                    "a band upside down" => Band(SecsItem.U4(2), 900d, 1_100d),
-                    "an upper bound that is not a number" =>
-                        SecsItem.L(SecsItem.U4(2), SecsItem.L(SecsItem.A("high"), SecsItem.F8(1d))),
-                    "a lower bound that is not a number" =>
-                        SecsItem.L(SecsItem.U4(2), SecsItem.L(SecsItem.F8(1d), SecsItem.A("low"))),
-                    "one bound" => SecsItem.L(SecsItem.U4(2), SecsItem.L(SecsItem.F8(1d))),
-                    "a limit with no name" => Band(SecsItem.A("two"), 2d, 1d),
-                    _ => SecsItem.U4(2),
-                })))));
+        SecsItem Second() => shape switch
+        {
+            "upside down" => Limit(SecsItem.B(2), 900d, 1_100d),
+            "an upper bound that is not a number" => SecsItem.L(SecsItem.B(2), SecsItem.A("high"), SecsItem.F8(1d)),
+            "a lower bound with nothing in it" => SecsItem.L(SecsItem.B(2), SecsItem.F8(1d), SecsItem.F8()),
+            "one bound" => SecsItem.L(SecsItem.B(2), SecsItem.F8(1d)),
+            "a limit with no name" => Limit(SecsItem.A("two"), 2d, 1d),
+            "a limit past one byte" => Limit(SecsItem.U2(258), 2d, 1d),
+            "a limit that is not a list" => SecsItem.B(2),
+            _ => SecsItem.L(SecsItem.B(2), SecsItem.L(SecsItem.F8(2d), SecsItem.F8(1d))),
+        };
+
+        await Assert.ThrowsAsync<SecsException>(() => CountAsync("S2F48", () => SecsItem.L(shape switch
+        {
+            "three of the four facts" => SecsItem.L(
+                SecsItem.U4(1), SecsItem.L(SecsItem.A("mbar"), SecsItem.F8(), SecsItem.F8())),
+            "a range that is not a number" => SecsItem.L(
+                SecsItem.U4(1), SecsItem.L(SecsItem.A("mbar"), SecsItem.A("low"), SecsItem.F8(), SecsItem.L())),
+            _ => Limits(SecsItem.U4(1), SecsItem.L(Limit(SecsItem.B(1), 1_100d, 900d), Second())),
+        })));
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_limit_with_nothing_in_it_is_one_that_is_not_in_force()
+    public async Task A_variable_past_any_U4_is_itself_and_one_with_no_facts_cannot_be_watched()
     {
         var token = TestContext.Current.CancellationToken;
 
-        var attributes = Assert.Single(await AskAsync(
+        var read = await AskAsync(
             2,
             47,
-            () => SecsItem.L(Limits(
-                SecsItem.U4(1),
-                SecsItem.L(SecsItem.L(SecsItem.U4(1), SecsItem.L()), Band(SecsItem.U4(2), 1_100d, 900d)))),
-            host => host.ReadVariableLimitsAsync([], token)));
+            () => SecsItem.L(
+                Limits(SecsItem.U8(PastAnyU4 + 1), SecsItem.L()),
+                SecsItem.L(SecsItem.U4(2), SecsItem.L())),
+            host => host.ReadVariableLimitsAsync([], token));
 
-        Assert.Equal(2u, Assert.Single(attributes.Limits).Id);
+        // Cast, 4294967297 came back as variable 1.
+        Assert.Equal<(ulong, bool)[]>(
+            [(PastAnyU4 + 1, true), (2, false)],
+            [.. read.Select(entry => (entry.VariableId, entry.SupportsLimits))]);
     }
 
-    // --------------------------------------------------------------- the fault lists
+    // --------------------------------------------------------------- the fault list
 
-    private static Task<GemVariableLimitReply> DefineAsync(Func<SecsItem> variables)
+    private static Task<GemVariableLimitReply> DefineAsync(Func<SecsItem> body)
         => AskAsync(
             2,
             45,
-            () => SecsItem.L(SecsItem.B(1), variables()),
+            body,
             host => host.DefineVariableLimitsAsync([], TestContext.Current.CancellationToken));
 
     [Fact(Timeout = 15_000)]
-    public async Task Every_variable_the_machine_answered_for_keeps_its_place()
+    public async Task Every_fault_the_machine_named_keeps_its_place()
     {
         _ = TestContext.Current.CancellationToken;
 
-        static SecsItem Answer(SecsItem id, SecsItem code) => SecsItem.L(id, SecsItem.L(code, SecsItem.L()));
+        static SecsItem Fault(SecsItem id, SecsItem code, params SecsItem[] limit)
+            => SecsItem.L(id, code, SecsItem.L(limit));
 
-        var reply = await DefineAsync(() => SecsItem.L(
-            Answer(SecsItem.U4(1), SecsItem.B(0)),
-            Answer(SecsItem.U8(PastAnyU4 + 1), SecsItem.B(1)),
-            Answer(SecsItem.A("three"), SecsItem.B(0)),
-            Answer(SecsItem.U4(4), SecsItem.A("no")),
+        var reply = await DefineAsync(() => SecsItem.L(SecsItem.B(1), SecsItem.L(
+            Fault(SecsItem.U4(1), SecsItem.B(1)),
+            Fault(SecsItem.U8(PastAnyU4 + 1), SecsItem.B(2)),
+            Fault(SecsItem.A("three"), SecsItem.B(3)),
+            Fault(SecsItem.U4(4), SecsItem.A("no")),
             SecsItem.U4(5),
-            SecsItem.L(SecsItem.U4(6)),
-            SecsItem.L(SecsItem.U4(7), SecsItem.B(0)),
-            SecsItem.L()));
+            Fault(SecsItem.U4(6), SecsItem.B(4), SecsItem.B(1), SecsItem.B(7)),
+            Fault(SecsItem.U4(7), SecsItem.B(4), SecsItem.B(2), SecsItem.B(8)),
+            Fault(SecsItem.U4(8), SecsItem.B(40), SecsItem.A("x"), SecsItem.B(4)),
+            Fault(SecsItem.U4(9), SecsItem.B(4), SecsItem.B(3)),
+            SecsItem.L(SecsItem.U4(10), SecsItem.B(4), SecsItem.B(3)),
+            SecsItem.L())));
 
-        Assert.False(reply.Accepted);
-        Assert.Equal<uint?[]>([1, null, null, 4, 5, 6, 7, null], [.. reply.Variables.Select(variable => variable.VariableId)]);
+        const GemLimitVariableAcknowledgement Value = GemLimitVariableAcknowledgement.LimitValueError;
+        const GemLimitVariableAcknowledgement Other = GemLimitVariableAcknowledgement.Other;
 
-        // An LVACK nobody could read is not an acceptance.
-        Assert.Equal<bool[]>(
-            [true, false, true, false, false, false, true, false],
-            [.. reply.Variables.Select(variable => variable.Accepted)]);
+        Assert.Equal<GemVariableLimitError[]>(
+            [
+                new(1, GemLimitVariableAcknowledgement.NoSuchVariable),
+                new(PastAnyU4 + 1, GemLimitVariableAcknowledgement.NoLimitsCapability),
+                new(null, GemLimitVariableAcknowledgement.RepeatedVariable),
+                new(4, Other),
+                new(5, Other),
+                new(6, Value, 1, GemVariableLimitAcknowledgement.DuplicateLimit),
+                new(7, Value, 2, GemVariableLimitAcknowledgement.Other),
+                new(8, Other, null, GemVariableLimitAcknowledgement.UpperBelowLower),
+                new(9, Value, 3, GemVariableLimitAcknowledgement.Other),
+                new(10, Value, null, GemVariableLimitAcknowledgement.Other),
+                new(null, Other),
+            ],
+            [.. reply.Errors]);
 
-        Assert.Equal("variable 1: accepted", reply.Variables[0].ToString());
-        Assert.Equal("variable ?: rejected", reply.Variables[1].ToString());
+        Assert.Equal("variable ?: Other", reply.Errors[^1].ToString());
+        Assert.Equal("variable 8, limit ?: UpperBelowLower", reply.Errors[7].ToString());
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task Every_limit_the_machine_answered_for_keeps_its_place_and_a_code_the_table_does_not_name_is_Other()
+    [Theory(Timeout = 15_000)]
+    [InlineData(0, GemLimitDefinitionAcknowledgement.Accepted)]
+    [InlineData(2, GemLimitDefinitionAcknowledgement.CannotPerformNow)]
+    [InlineData(3, GemLimitDefinitionAcknowledgement.Other)]
+    [InlineData(63, GemLimitDefinitionAcknowledgement.Other)]
+    public async Task A_reserved_VLAACK_is_not_an_acceptance(byte code, GemLimitDefinitionAcknowledgement expected)
     {
         _ = TestContext.Current.CancellationToken;
 
-        var reply = await DefineAsync(() => SecsItem.L(SecsItem.L(SecsItem.U4(1), SecsItem.L(SecsItem.B(1), SecsItem.L(
-            SecsItem.L(SecsItem.U4(1), SecsItem.B(4)),
-            SecsItem.L(SecsItem.U4(2), SecsItem.B(6)),
-            SecsItem.L(SecsItem.U4(3), SecsItem.B(77)),
-            SecsItem.L(SecsItem.U4(4), SecsItem.A("no")),
-            SecsItem.L(SecsItem.A("five"), SecsItem.B(3)),
-            SecsItem.U4(6),
-            SecsItem.L(SecsItem.U8(PastAnyU4 + 1), SecsItem.B(0)))))));
+        var reply = await DefineAsync(() => SecsItem.L(SecsItem.B(code), SecsItem.L()));
 
-        Assert.Equal<(uint?, GemVariableLimitAcknowledgement)[]>(
-            [
-                (1, GemVariableLimitAcknowledgement.ValueError),
-                (2, GemVariableLimitAcknowledgement.Other),
-                (3, GemVariableLimitAcknowledgement.Other),
-                (4, GemVariableLimitAcknowledgement.Other),
-                (null, GemVariableLimitAcknowledgement.NoSuchVariable),
-                (6, GemVariableLimitAcknowledgement.Other),
-                (null, GemVariableLimitAcknowledgement.Accepted),
-            ],
-            [.. Assert.Single(reply.Variables).Limits]);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task Every_stream_the_machine_answered_for_keeps_its_place()
-    {
-        var token = TestContext.Current.CancellationToken;
-
-        var reply = await AskAsync(
-            2,
-            43,
-            () => SecsItem.L(SecsItem.B(1), SecsItem.L(
-                SecsItem.L(SecsItem.U1(6), SecsItem.B(1), SecsItem.L(SecsItem.A("x"))),
-                SecsItem.L(SecsItem.U2(300), SecsItem.B(0), SecsItem.L()),
-                SecsItem.U1(5),
-                SecsItem.L(SecsItem.U1(7), SecsItem.B(0)),
-                SecsItem.L(SecsItem.U1(8), SecsItem.A("no"), SecsItem.U1(3)),
-                SecsItem.L())),
-            host => host.ResetSpoolingAsync([new GemSpoolStreamReset(6, [11])], token));
-
-        Assert.Equal<byte?[]>([6, null, 5, 7, 8, null], [.. reply.Streams.Select(stream => stream.Stream)]);
-        Assert.Equal<bool[]>([false, true, false, true, false, false], [.. reply.Streams.Select(stream => stream.Accepted)]);
-
-        // An empty list names the whole stream, so a function dropped out of a list of one made the
-        // entry about every function of stream 6.
-        Assert.Equal<byte?[]>([null], [.. reply.Streams[0].Functions]);
-        Assert.Equal<byte?[]>([3], [.. reply.Streams[4].Functions]);
-        Assert.Empty(reply.Streams[1].Functions);
+        Assert.Equal((expected, code == 0), (reply.Acknowledgement, reply.IsAccepted));
+        await Assert.ThrowsAsync<SecsException>(() => DefineAsync(() => SecsItem.B(code)));
     }
 }

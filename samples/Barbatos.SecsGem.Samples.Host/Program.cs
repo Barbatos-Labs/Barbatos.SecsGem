@@ -1057,7 +1057,7 @@ internal static class Program
             .AddStatusVariable(ControlStateVariable, "ControlState", () => SecsItem.U1(5))
 
             // The limit event is the machine's to name, because S2F45 carries no CEID: a host sets
-            // the band it cares about and the equipment says what it calls leaving it.
+            // the limit it cares about and the equipment says what it calls crossing it.
             .AddStatusVariable(
                 PressureVariable,
                 "Pressure",
@@ -1519,16 +1519,26 @@ internal static class Program
             Console.WriteLine($"   S2F39 -> GRANT={block}");
             ok &= block == GemGrant.Accepted;
 
-            // S2F43, with two levels of acknowledgement: one for the message and one per stream.
-            var reset = await host.ResetSpoolingAsync(
-                [new GemSpoolStreamReset(6, [11]), new GemSpoolStreamReset(5, [])],
+            // S2F43 says what is held for this host while it is away: the event report, all of
+            // stream 5, and nothing else.
+            var selection = await host.SelectSpoolingAsync(
+                [new GemSpoolSelection(6, [11]), new GemSpoolSelection(5, [])],
                 cancellationToken);
 
             Console.WriteLine(
-                $"   S2F43 -> RSPACK={reset.Acknowledgement}, {reset.Streams.Count} stream(s) answered");
+                $"   S2F43 -> RSPACK={selection.Acknowledgement}, {equipment.SpooledMessages.Count} message(s) held");
 
-            ok &= reset.IsAccepted && reset.Streams.Count == 2;
-            ok &= equipment.SpoolSuppressedMessages.Contains(((byte)6, (byte)11));
+            ok &= selection.IsAccepted && equipment.SpooledMessages.Count == 5;
+
+            // One stream in error refuses all of it, and the selection above stands.
+            selection = await host.SelectSpoolingAsync(
+                [new GemSpoolSelection(6, []), new GemSpoolSelection(1, [])],
+                cancellationToken);
+
+            Console.WriteLine(
+                $"   S2F43 -> RSPACK={selection.Acknowledgement}, S{selection.Errors[0].Stream} {selection.Errors[0].Acknowledgement}");
+
+            ok &= !selection.IsAccepted && equipment.SpooledMessages.Count == 5;
 
             // S6F17: the same report S6F19 reads, with every value identified and its units
             // attached - so this needs no namelist to make sense of, where S6F20 does.
@@ -1811,16 +1821,19 @@ internal static class Program
         if (equipment is not null)
         {
             Console.WriteLine();
-            Console.WriteLine("-- and asks to be told when the pressure leaves a band --");
+            Console.WriteLine("-- and asks to be told when the pressure crosses a limit --");
             Console.WriteLine();
 
-            // The band is the host's; the event is the machine's, because S2F45 carries no CEID.
+            // The pressure is below both numbers, so it has a side to cross from. One that started
+            // between them would have none until it left.
+            //
+            // The limit is the host's; the event is the machine's, because S2F45 carries no CEID.
             var limits = await host.DefineVariableLimitsAsync(
-                [new GemVariableLimitDefinition(PressureVariable, [new GemVariableLimit(1, 900d, 1_100d)])],
+                [new GemVariableLimitDefinition(PressureVariable, [new GemVariableLimit(1, 1_050d, 1_100d)])],
                 cancellationToken);
 
             Console.WriteLine($"   S2F45 -> {limits}");
-            ok &= limits.Accepted;
+            ok &= limits.IsAccepted;
 
             var attributes = await host.ReadVariableLimitsAsync([], cancellationToken);
             Console.WriteLine($"   S2F47 -> {string.Join("; ", attributes.Select(a => $"{a}, {a.Limits[0]}"))}");
@@ -1833,7 +1846,7 @@ internal static class Program
                 if (e.EventId == PressureLimitEvent)
                 {
                     Interlocked.Increment(ref crossings);
-                    Console.WriteLine($"   S6F11 -> CEID {e.EventId}: the pressure left the band");
+                    Console.WriteLine($"   S6F11 -> CEID {e.EventId}: the pressure crossed the limit");
                 }
             }
 
@@ -1856,9 +1869,9 @@ internal static class Program
 
                 await WaitUntilAsync(() => Volatile.Read(ref crossings) == 1, "the crossing to reach the host");
 
-                // And wandering further out is not another crossing, which is what makes the band
-                // a deadband rather than a threshold.
-                Volatile.Write(ref _pressure, 5_000d);
+                // And coming back between the two numbers is not another crossing: they are the
+                // limit's deadband, and the value has to reach the lower one.
+                Volatile.Write(ref _pressure, 1_075d);
                 await equipment.CheckLimitsAsync(PressureVariable, cancellationToken);
 
                 ok &= Volatile.Read(ref crossings) == 1;

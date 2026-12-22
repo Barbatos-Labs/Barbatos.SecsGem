@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using Barbatos.SecsGem.Catalog;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
@@ -36,12 +37,6 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// chapter cannot repeat it. What the episode says about the method is that an enum written in the
 /// same chapter as its reader gets no second pair of eyes, and the table is the only second pair
 /// there is.
-/// </para>
-/// <para>
-/// <strong>And three are still wrong, against a table that is not.</strong> The catalogue behind this
-/// file was rebuilt on better sources, and <c>LIMITACK</c>, <c>STRACK</c> and <c>RSDA</c> turned out
-/// to name reasons this package has no member for. They are asserted as they stand at the end of
-/// this file, so the chapter that corrects them has to come here.
 /// </para>
 /// </remarks>
 public class GemAcknowledgementsAgreeWithTheReferenceTests
@@ -113,11 +108,11 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         Assert.Equal((byte)3, (byte)GemRemoteCommandAcknowledgement.Other);
         Assert.Equal((byte)3, (byte)GemMultiBlockGrant.Other);
         Assert.Equal((byte)4, (byte)GemGrant.Other);
+        Assert.Equal((byte)3, (byte)GemSpooledDataAcknowledgement.Other);
+        Assert.Equal((byte)2, (byte)GemSpoolSelectionAcknowledgement.Other);
 
         Assert.Equal((byte)1, (byte)GemAlarmAcknowledgement.Error);
         Assert.Equal((byte)1, (byte)GemReportAcknowledgement.Error);
-        Assert.Equal((byte)1, (byte)GemSpooledDataAcknowledgement.Denied);
-        Assert.Equal((byte)1, (byte)GemSpoolResetAcknowledgement.Error);
     }
 
     [Fact(Timeout = 15_000)]
@@ -161,7 +156,8 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         AssertHighest<GemLinkReportAcknowledgement>(6);
         AssertHighest<GemEnableEventAcknowledgement>(2);
         AssertHighest<GemAlarmAcknowledgement>(1);
-        AssertHighest<GemSpooledDataAcknowledgement>(1);
+        AssertHighest<GemSpooledDataAcknowledgement>(3);
+        AssertHighest<GemSpoolSelectionAcknowledgement>(2);
         AssertHighest<GemTerminalAcknowledgement>(3);
         AssertHighest<GemProcessProgramGrant>(6);
         AssertHighest<GemProcessProgramAcknowledgement>(7);
@@ -232,23 +228,50 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
     }
 
     [Fact(Timeout = 15_000)]
-    public void Three_tables_name_reasons_this_package_has_no_member_for()
+    public void Every_reason_of_limits_and_spooling_has_a_member_with_its_meaning()
     {
         _ = TestContext.Current.CancellationToken;
 
-        // LIMITACK names eight codes and this enum has five of its own, with other meanings.
-        Assert.True(SecsCatalog.TryGetDataItem("LIMITACK", out var limit));
-        Assert.Equal("8-63", limit!.Codes[^1].Value);
-        Assert.Equal((byte)5, (byte)GemVariableLimitAcknowledgement.Other);
+        Compare<GemVariableLimitAcknowledgement>(
+            "LIMITACK",
+            "Accepted", "LIMITID does not exist", "UPPERDB above LIMITMAX", "LOWERDB below LIMITMIN",
+            "UPPERDB below LOWERDB", "Illegal format for a boundary",
+            "ASCII value cannot be translated to a number", "Duplicate limit definition", "Reserved");
 
-        // STRACK names four reasons and no acceptance; the reply reads it as a flag.
-        Assert.True(SecsCatalog.TryGetDataItem("STRACK", out var stream));
-        Assert.Equal<string[]>(["1", "2", "3", "4", "5-63"], [.. stream!.Codes.Select(code => code.Value)]);
-        Assert.Equal(typeof(bool), typeof(GemSpoolStreamResult).GetProperty("Accepted")!.PropertyType);
+        Compare<GemLimitVariableAcknowledgement>(
+            "LVACK",
+            "Accepted", "Variable does not exist", "Variable has no limits capability",
+            "Variable repeated in the message", "Limit value error, see LIMITACK", "Reserved");
 
-        // RSDA tells busy from empty, and this package answers one code for both.
-        Assert.Equal(4, Meanings("RSDA").Length);
-        Assert.Equal<string[]>(["Accepted", "Denied"], Enum.GetNames<GemSpooledDataAcknowledgement>());
+        Compare<GemLimitDefinitionAcknowledgement>(
+            "VLAACK",
+            "Will be performed", "Limit attribute definition error", "Cannot perform now", "Reserved");
+
+        Compare<GemSpoolSelectionAcknowledgement>("RSPACK", "Accepted", "Rejected", "Reserved");
+
+        // The one that starts at 1.
+        Compare<GemSpoolStreamAcknowledgement>(
+            "STRACK",
+            "Spooling not allowed for the stream", "Stream unknown", "Unknown function for the stream",
+            "Secondary function specified", "Reserved");
+
+        Compare<GemSpooledDataAcknowledgement>(
+            "RSDA",
+            "Accepted", "Denied, busy try later", "Denied, spooled data does not exist", "Reserved");
+
+        // The meanings are spelled out so that a table that changes is noticed, and the numbers are
+        // compared so that a member that moves is.
+        static void Compare<T>(string item, params string[] meanings)
+            where T : struct, Enum
+        {
+            Assert.Equal(meanings, Meanings(item));
+            Assert.True(SecsCatalog.TryGetDataItem(item, out var defined));
+            Assert.True(defined!.AreCodesConfirmed, item);
+            Assert.Equal(
+                [.. defined.Codes.Select(code => byte.Parse(code.Value.Split('-')[0], CultureInfo.InvariantCulture))],
+                Enum.GetValues<T>().Select(value => Convert.ToByte(value, CultureInfo.InvariantCulture)));
+            Assert.Equal("Other", Enum.GetNames<T>()[^1]);
+        }
     }
 
     private static string[] Meanings(string item)

@@ -154,8 +154,8 @@ internal static class Program
                         .AddEvent(AlarmSetEvent, "PressureAlarmSet", [PressureVariable])
                         .AddEvent(AlarmClearedEvent, "PressureAlarmCleared", [PressureVariable])
 
-                        // What a crossing of a host-set pressure band is called. E30 leaves the
-                        // event to the equipment because S2F45 carries no CEID: the band is the
+                        // What a crossing of a host-set pressure limit is called. E30 leaves the
+                        // event to the equipment because S2F45 carries no CEID: the limit is the
                         // host's and the name is the machine's.
                         .AddEvent(PressureLimitEvent, "PressureLimitCrossed", [PressureVariable])
 

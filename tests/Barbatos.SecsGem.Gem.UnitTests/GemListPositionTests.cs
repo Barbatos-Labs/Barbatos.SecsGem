@@ -161,10 +161,12 @@ public class GemListPositionTests
         });
 
         // Three positions. Both unreadable ones used to be dropped, which put variable 2's entry
-        // first - and a request of only the first would have been "every variable with limits".
+        // first - and a request of only the first would have been "every variable with limits". The
+        // row's own form for a variable that cannot be watched is its VID and an empty list.
         Assert.Equal(3, reply.Item!.Count);
-        Assert.True(reply.Item[0] is { IsList: true, Count: 0 });
-        Assert.True(reply.Item[1] is { IsList: true, Count: 0 });
+        Assert.All(reply.Item.Items.ToArray(), entry => Assert.True(entry[1] is { IsList: true, Count: 0 }));
+        Assert.Equal(0, reply.Item[0][0].Count);
+        Assert.Equal(1UL << 32, reply.Item[1][0].FirstValueOrDefault<ulong>());
         Assert.Equal(2u, reply.Item[2][0].FirstValueOrDefault<uint>());
     }
 
@@ -273,24 +275,6 @@ public class GemListPositionTests
 
         Assert.Equal((byte)GemLinkReportAcknowledgement.InvalidFormat, reply.Item!.FirstValueOrDefault<byte>());
         Assert.Equal<uint[]>([5_000], [.. link.Equipment.Model.ReportsForEvent(1_000)]);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task One_unreadable_function_does_not_suppress_the_whole_stream()
-    {
-        await using var link = GemLink.Start(spool: new GemInMemorySpool());
-        await link.OpenAsync();
-
-        using var reply = await link.RequestAsync(new SecsMessage(2, 43, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.L(SecsItem.U1(6), SecsItem.L(SecsItem.U1()))),
-        });
-
-        // RSPACK 1 and no STRACK for the entry, the way an unreadable entry is answered. The empty
-        // function list names the whole stream, so this used to stop spooling every report.
-        Assert.Equal(SecsItem.B(1), reply.Item![0]);
-        Assert.Equal(0, reply.Item[1].Count);
-        Assert.Empty(link.Equipment.SpoolSuppressedMessages);
     }
 
     // ----------------------------------------------------------------- S7F17

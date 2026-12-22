@@ -38,20 +38,31 @@ public sealed class GemVariable
     /// <remarks>Must return a new item each call. The caller disposes it.</remarks>
     public required Func<SecsItem> Read { get; init; }
 
-    /// <summary>Gets the collection event raised when this variable crosses one of its limits.</summary>
+    /// <summary>Gets the collection event raised when this variable goes through one of its limits.</summary>
     /// <remarks>
     /// <para>
-    /// E30 makes the limit bands host-configurable through S2F45 and leaves the collection event
-    /// to the equipment, because S2F45 carries no CEID: the host says which band it cares about,
-    /// and the machine documents what it calls the crossing. So the band comes from the host and
-    /// this comes from the model.
+    /// E30 makes the limits host-configurable through S2F45 and leaves the collection event to the
+    /// equipment, because S2F45 carries no CEID: the host says where the threshold is, and the
+    /// machine documents what it calls the crossing. So the limit comes from the host and this comes
+    /// from the model.
     /// </para>
     /// <para>
-    /// <see langword="null"/> means a crossing on this variable is tracked and not reported, which
-    /// is what equipment that has not documented an event for it should do.
+    /// <see langword="null"/> means the variable has no limits capability, and S2F45 is answered
+    /// <see cref="GemLimitVariableAcknowledgement.NoLimitsCapability"/> for it. Taking the limit and
+    /// never reporting a crossing would leave a host believing something is being watched.
     /// </para>
     /// </remarks>
     public uint? LimitEventId { get; init; }
+
+    /// <summary>Gets LIMITMIN, the least a limit's boundary may be, or <see langword="null"/> to document none.</summary>
+    /// <remarks>Usually the least the variable itself can be. S2F48 reports it and S2F45 is held to it.</remarks>
+    public double? LimitMinimum { get; init; }
+
+    /// <summary>Gets LIMITMAX, the most a limit's boundary may be, or <see langword="null"/> to document none.</summary>
+    public double? LimitMaximum { get; init; }
+
+    /// <summary>Gets whether a host can put limits on this variable: a status variable with an event to report them by.</summary>
+    public bool SupportsLimits => Kind == GemVariableKind.Status && LimitEventId is not null;
 }
 
 /// <summary>

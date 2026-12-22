@@ -175,7 +175,7 @@ public class GemHostTests
         await host.ListServiceProgramsAsync(token);
         await host.InitiateProcessingAsync("RECIPE-1", token);
         await host.InquireMultiBlockAsync(41, 70_000, token);
-        await host.ResetSpoolingAsync([new GemSpoolStreamReset(6, [11])], token);
+        await host.SelectSpoolingAsync([new GemSpoolSelection(6, [11])], token);
 
         // And the last row of stream 1, in five chapters after the gapless sweep left it out: this
         // test is what caught its absence from the host the moment the equipment declared it. It

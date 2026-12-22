@@ -59,81 +59,73 @@ public enum GemSpooledDataRequest
     Purge = 1,
 }
 
-/// <summary><c>RSPACK</c> and <c>STRACK</c> - the answer to resetting spooling, S2F44.</summary>
-/// <remarks>
-/// <para>
-/// <strong>One enum for two items</strong>, which is allowed here because the two mean the same
-/// thing: the reference defines both, gives both a <c>B[1]</c>, and gives both the identical table
-/// - nought accepted, 1 to 63 an error whose reason is equipment specific. Two enums with
-/// identical members would differ only in their names. What differs between the items is where
-/// they sit, and position carries that: <c>RSPACK</c> answers the whole message and
-/// <c>STRACK</c> answers one stream, so one is <see cref="GemSpoolResetReply.Acknowledgement"/>
-/// and the other is <see cref="GemSpoolStreamResult.Accepted"/>.
-/// </para>
-/// <para>
-/// The arrangement is <c>Barbatos.SecsGem.Objects</c>' for <c>RPACK</c> and <c>URACK</c>, and the
-/// contrast is worth keeping in view: those two are <em>undefined</em>, so one enum avoided
-/// inventing two vocabularies. These two are defined, so one enum reports a table that was
-/// printed twice.
-/// </para>
-/// </remarks>
-public enum GemSpoolResetAcknowledgement : byte
+/// <summary><c>RSPACK</c> - what the equipment said to a whole S2F43.</summary>
+public enum GemSpoolSelectionAcknowledgement : byte
 {
-    /// <summary>Accepted.</summary>
+    /// <summary>The selection is in force.</summary>
     Accepted = 0,
 
-    /// <summary>An error whose reason the reference does not carry.</summary>
-    Error = 1,
+    /// <summary>The selection was refused, and the one before it still stands.</summary>
+    Rejected = 1,
+
+    /// <summary>A code the table reserves, which is not an acceptance.</summary>
+    Other = 2,
 }
 
-/// <summary>One stream, and which of its functions a host is naming - S2F43.</summary>
-/// <remarks>
-/// <strong>An empty <see cref="Functions"/> means the whole stream.</strong> That reading is this
-/// library's, because the reference gives the row two items and no words: what it can be read off
-/// is S2F43's own shape, where a list of functions nested under a stream has nowhere else to put
-/// "all of them". A host that means one function says so.
-/// </remarks>
+/// <summary><c>STRACK</c> - what is wrong with one stream of an S2F43.</summary>
+/// <remarks>The table starts at 1: only a stream in error is listed, so there is no code for one that is not.</remarks>
+public enum GemSpoolStreamAcknowledgement : byte
+{
+    /// <summary>Nothing of this stream can be spooled. Always the answer for stream 1.</summary>
+    NotAllowed = 1,
+
+    /// <summary>The machine does not know the stream.</summary>
+    UnknownStream = 2,
+
+    /// <summary>The machine sends no such function in this stream.</summary>
+    UnknownFunction = 3,
+
+    /// <summary>A reply was named, and only primaries are spooled.</summary>
+    SecondaryFunction = 4,
+
+    /// <summary>A code the table does not name, or no code this end could read.</summary>
+    Other = 5,
+}
+
+/// <summary>One stream a host wants spooled, and which of its functions - S2F43.</summary>
 /// <param name="Stream">STRID.</param>
-/// <param name="Functions">FCNID, or empty for every function of the stream.</param>
-public readonly record struct GemSpoolStreamReset(byte Stream, IReadOnlyList<byte> Functions)
+/// <param name="Functions">FCNID. <strong>Empty selects every function of the stream.</strong></param>
+public readonly record struct GemSpoolSelection(byte Stream, IReadOnlyList<byte> Functions)
 {
     /// <summary>Gets whether this names the whole stream rather than particular functions.</summary>
     public bool IsWholeStream => Functions.Count == 0;
 }
 
-/// <summary>What happened to one stream in a reset - S2F44.</summary>
+/// <summary>One stream the equipment found fault with - one entry of S2F44.</summary>
 /// <remarks>
-/// An entry the host could not read keeps its place, because <c>RSPACK</c> stands without it and a
-/// result left out is a stream the machine said nothing about.
+/// An entry the host could not read keeps its place: a machine that found fault with two streams is
+/// not one that found fault with one.
 /// </remarks>
 /// <param name="Stream">STRID, or <see langword="null"/> when the entry named none this end could read.</param>
-/// <param name="Accepted">STRACK, as a flag: nought accepted. One that could not be read is not.</param>
+/// <param name="Acknowledgement">STRACK.</param>
 /// <param name="Functions">
-/// The FCNID list the machine echoed back for this stream, with <see langword="null"/> in the place
-/// of one that could not be read: an empty list names the whole stream, so dropping it would widen
-/// the entry.
+/// The functions in error, with <see langword="null"/> in the place of one that could not be read.
+/// Empty when the fault is the stream's own.
 /// </param>
-public readonly record struct GemSpoolStreamResult(
+public readonly record struct GemSpoolStreamError(
     byte? Stream,
-    bool Accepted,
+    GemSpoolStreamAcknowledgement Acknowledgement,
     IReadOnlyList<byte?> Functions);
 
 /// <summary>The whole answer to S2F43.</summary>
-/// <remarks>
-/// Shaped after <c>GemVariableLimitReply</c>, which is this package's other row with an
-/// acknowledgement for the message and one per thing named. <see cref="Acknowledgement"/> is
-/// <c>RSPACK</c> and each <see cref="GemSpoolStreamResult.Accepted"/> is that stream's
-/// <c>STRACK</c>: a message can be accepted with a stream inside it refused, which is exactly
-/// what the two levels are for.
-/// </remarks>
 /// <param name="Acknowledgement">RSPACK.</param>
-/// <param name="Streams">One result per stream the host named.</param>
-public readonly record struct GemSpoolResetReply(
-    GemSpoolResetAcknowledgement Acknowledgement,
-    IReadOnlyList<GemSpoolStreamResult> Streams)
+/// <param name="Errors">One entry per stream in error, and nothing for a stream that is not.</param>
+public readonly record struct GemSpoolSelectionReply(
+    GemSpoolSelectionAcknowledgement Acknowledgement,
+    IReadOnlyList<GemSpoolStreamError> Errors)
 {
-    /// <summary>Gets whether the message itself was accepted.</summary>
-    public bool IsAccepted => Acknowledgement == GemSpoolResetAcknowledgement.Accepted;
+    /// <summary>Gets whether the selection is in force.</summary>
+    public bool IsAccepted => Acknowledgement == GemSpoolSelectionAcknowledgement.Accepted;
 }
 
 /// <summary>S6F24 RSDA - the answer to S6F23.</summary>
@@ -142,8 +134,14 @@ public enum GemSpooledDataAcknowledgement : byte
     /// <summary>Accepted.</summary>
     Accepted = 0,
 
-    /// <summary>Denied - busy, or there is nothing spooled to act on.</summary>
-    Denied = 1,
+    /// <summary>Not now; try again later.</summary>
+    Busy = 1,
+
+    /// <summary>There is nothing spooled to send or to throw away.</summary>
+    NothingSpooled = 2,
+
+    /// <summary>A code the table reserves, which is not an acceptance.</summary>
+    Other = 3,
 }
 
 /// <summary>

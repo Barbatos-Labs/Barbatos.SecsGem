@@ -112,16 +112,17 @@ public class GemAgainstTheCatalogueTests
         await host.ListServiceProgramsAsync(token);
         await host.InitiateProcessingAsync("RECIPE-1", token);
         await host.InquireMultiBlockAsync(41, 70_000, token);
-        await host.ResetSpoolingAsync([new GemSpoolStreamReset(6, [11]), new GemSpoolStreamReset(77, [1])], token);
+        await host.SelectSpoolingAsync([new GemSpoolSelection(6, [11, 12]), new GemSpoolSelection(77, [1])], token);
         await host.RequestMaterialTransferStatusAsync(token);
         await host.ResetAsync(1, token);
         await host.DefineVariableLimitsAsync(
             [
-                new GemVariableLimitDefinition(7_100, [new GemVariableLimit(1, 10, 30)]),
+                new GemVariableLimitDefinition(7_100, [new GemVariableLimit(1, 10, 30), new GemVariableLimit(1, 10, 30)], [2]),
                 new GemVariableLimitDefinition(9_999, [new GemVariableLimit(1, 10, 30)]),
             ],
             token);
-        await host.ReadVariableLimitsAsync([7_100], token);
+        await host.DefineVariableLimitsAsync([new GemVariableLimitDefinition(7_100, [new GemVariableLimit(1, 10, 30)])], token);
+        await host.ReadVariableLimitsAsync([7_100, 9_999], token);
         await host.DeleteAllVariableLimitsAsync(token);
         await host.StartTraceAsync(new GemTraceRequest(1, TimeSpan.FromSeconds(1), 2, 2, [2]), token);
 
@@ -159,7 +160,6 @@ public class GemAgainstTheCatalogueTests
         string[] wrong =
         [
             "S2F1", "S2F3", "S2F5", "S2F6", "S2F7", "S2F9", "S2F12", "S2F19", "S2F22", "S2F27", "S2F28",
-            "S2F45", "S2F46", "S2F48",
             "S6F3", "S6F9", "S6F18", "S6F25", "S6F27", "S6F28", "S6F29", "S6F30",
             "S7F7", "S7F8", "S7F9", "S7F10", "S7F11", "S7F13", "S7F15", "S7F27", "S7F28", "S7F29", "S7F31",
             "S7F33", "S7F34", "S7F35", "S7F36", "S7F41", "S7F43",

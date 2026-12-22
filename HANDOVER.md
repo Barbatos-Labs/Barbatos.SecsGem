@@ -23,9 +23,7 @@ public API included. In order:
 
 1. **`Gem`.** `GemAgainstTheCatalogueTests` drives everything both ends send, reads it off the wire
    through `tests/Shared/CatalogueWitness.cs`, and holds the list of functions that still do not
-   fit. Chapter 118 did stream 5. Left, a chapter each:
-   - Limits and spooling: S2F43 to F48 and the tables `LIMITACK`, `STRACK` and `RSDA`, pinned as
-     they stand in `GemAcknowledgementsAgreeWithTheReferenceTests`; check `LVACK` and `VLAACK`.
+   fit. Chapter 118 did stream 5 and 119 limits and spooling. Left, a chapter each:
    - The rest of stream 2: service programs (`SPID` is text, `SPD` bytes), `RIC`, `RAC` and `CMDA`
      as numbers, S2F27, and S2F51 to F64, which are requests for definitions.
    - Stream 6: S6F3, F8, F9, F13, F17, F18, F21 and F25 to F30.
@@ -44,6 +42,12 @@ transports, drive everything, and compare `Mismatches` with the list of what is 
 Prose in a package that has not been rewritten still argues from the old catalogue, and some of it
 names tests that are gone (`SecsCatalogStream*Tests`, `SecsCatalogRefusalPartitionTests`). It goes
 with the rewrite; do not repair it separately.
+
+**An equipment maker's GEM manual is a second opinion for what a message means**, which the
+catalogue does not say: GPD Global's "FLOware GEM Interface",
+https://gpd-global.com/pdf/doc/FLOwareGEMInterface_1.2.0.pdf. It prints bodies and rules for most of
+S1, S2F13 to F50, S5F1 to F8, S6F1 to F24, S7F1 to F6 and F17 to F20, S9 and S10. Read its section
+before writing a handler. Facts only; none of its prose belongs here.
 
 ## Open questions
 

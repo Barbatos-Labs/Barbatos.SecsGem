@@ -366,6 +366,9 @@ internal static class Program
 
         var equipment = provider.GetRequiredService<GemEquipment>();
 
+        equipment.SelectSpooledMessages([(6, 11)]);
+        Assert(equipment.SpooledMessages.Count == 1, "the machine's own spooling selection did not replace the default");
+
         Assert(GemEquipment.HandledMessages.Count > 0, "the equipment declares no handled messages");
         Assert(equipment.Model.Variables.Count > 0, "the model has no variables");
 
@@ -462,8 +465,8 @@ internal static class Program
             $"the equipment declares {GemEquipment.SpoolMessages.Count} spool message(s), not two");
 
         Assert(
-            GemEquipment.SpoolableMessages.Count == 8,
-            $"the equipment says {GemEquipment.SpoolableMessages.Count} message(s) can be spooled, not eight");
+            GemEquipment.SpoolableMessages.Count == 9,
+            $"the equipment says {GemEquipment.SpoolableMessages.Count} message(s) can be spooled, not nine");
 
         // S5F13 is the host's to send, so it is answered and never held.
         Assert(
@@ -531,17 +534,17 @@ internal static class Program
             router.TryGetHandler(2, 45, out _) && router.TryGetHandler(2, 47, out _),
             "the router is missing limits monitoring, so AddGemLimits did not declare its messages");
 
-        // The deepest body this stack builds, through the packaged assembly: a band that cannot be
-        // a band is refused where it is written.
-        var band = new GemVariableLimit(1, 900d, 1_100d);
+        // A limit is a threshold with a deadband, and one that cannot be a limit is refused where
+        // it is written.
+        var limit = new GemVariableLimit(1, 900d, 1_100d);
 
-        Assert(band.Contains(1_100d), "a bound is inclusive, so the band should contain its upper");
-        Assert(!band.Contains(1_100.5d), "the band should not contain a value above its upper");
+        Assert(limit.SideOf(1_100d, false) == true, "reaching the upper number should be above the limit");
+        Assert(limit.SideOf(1_000d, true) == true, "a value in the deadband should stay on the side it was on");
 
         try
         {
             _ = new GemVariableLimit(2, 1_100d, 900d);
-            Assert(false, "an upper below its lower was accepted as a band");
+            Assert(false, "an upper below its lower was accepted as a limit");
         }
         catch (ArgumentOutOfRangeException)
         {

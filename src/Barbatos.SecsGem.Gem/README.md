@@ -11,7 +11,7 @@ driving it.
 **Not every row here is right yet.** The messages GEM requires are; some of the rest were written
 from a reference that turned out to be wrong. `GemAgainstTheCatalogueTests` lists the ones that
 still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): the service programs,
-S2F19 to F28 and the variable limits in stream 2, and parts of streams 6 and 7. Ask for those only
+S2F19 to F28 in stream 2, and parts of streams 6 and 7. Ask for those only
 from this library's own other end.
 
 ## Install
@@ -135,17 +135,17 @@ should. A batch that fails validation **changes nothing at all**, because a host
 entitled to assume its definition was rejected in full. Deleting a report also unlinks it, because
 a link to a report that no longer exists is not a link.
 
-**Only the host's own empty list means "all of them".** In GEM the list of none is the biggest
-thing a host can ask for - every status variable at S1F3, every event at S2F37, the deletion of a
-report at S2F33 and of every link at S2F35, every program at S7F17, a whole stream at S2F43 - so an
-element this end cannot read (a zero-length `U4`, text that is not digits, a number no `U4` holds)
-is never dropped to make the list shorter. A row that changes something refuses the message:
-DRACK and LRACK 2, ERACK 1, ACKC7 `LengthError`, RSPACK 1. A row that answers keeps the element's
-place with the zero-length item an unknown identifier gets, so a positional reply stays positional.
-A row that takes one identifier - S6F7, S6F15, S6F17, S6F19, S6F27 - answers an unreadable one as
-an identifier it does not have, never as identifier zero, which a machine may well declare. Each of
-those used to do the most a host can ask for; none of them was tested, because no test had ever
-sent one.
+**Only the host's own empty list means "all of them".** In GEM the list of none is the biggest thing
+a host can ask for - every status variable at S1F3, every event at S2F37, the deletion of a report
+at S2F33 and of every link at S2F35, every program at S7F17, a whole stream at S2F43 - so an element
+this end cannot read (a zero-length `U4`, text that is not digits, a number no `U4` holds) is never
+dropped to make the list shorter. A row that changes something refuses the message: DRACK and LRACK
+2, ERACK 1, ACKC7 `LengthError`, RSPACK 1, VLAACK 1. A row that answers keeps the element's place
+with the zero-length item an unknown identifier gets, so a positional reply stays positional. A row
+that takes one identifier - S6F7, S6F15, S6F17, S6F19, S6F27 - answers an unreadable one as an
+identifier it does not have, never as identifier zero, which a machine may well declare. Each of
+those used to do the most a host can ask for; none of them was tested, because no test had ever sent
+one.
 
 **And a command runs with the parameters the host sent, or not at all.** S2F41's list is pairs of
 `CPNAME` and `CPVAL`, and a pair this end cannot read - a name with no value, a name that is not
@@ -364,9 +364,9 @@ notification form off for a CEID with `EnableNotificationReportAsync`, and
 `SendNotificationReportAsync` answers `false` for it while `SendDiscreteVariableDataAsync` keeps
 going. Three gates now rather than two - the event must be one the machine declares, the host must
 not have disabled it with S2F37, and the notification form must not be disabled for it with S6F29 -
-and both forms are held for a host that is away, and suppressed by row like any other report when a
-host sends S2F43. Every declared event starts notifying, because the reference gives no default and
-starting empty would switch off a form this library already sent.
+and both forms are held for a host that is away, unless it chose with S2F43 not to have them. Every
+declared event starts notifying, because the reference gives no default and starting empty would
+switch off a form this library already sent.
 
 ## Data that is not an event
 
@@ -494,29 +494,38 @@ A re-initialised TRID needs no new slot, which is how a host changes a running t
 a trace does not survive a re-established link: it is host configuration, like a report definition,
 and a host that has forgotten about one has no TRID left to cancel it with.
 
-## A band, and a message when the value leaves it
+## A limit, and a message when the value crosses it
 
-The other way of not polling. The host says which band it cares about; the equipment reports a
-collection event when a variable leaves it or comes back:
+The other way of not polling. The host says which level it cares about; the equipment reports a
+collection event when a variable crosses it, either way:
 
 ```csharp
 services.AddSecsGem(builder.Configuration)
     .UseTcp()
     .AddGemEquipment(model => model
-        .AddStatusVariable(2, "Pressure", () => SecsItem.F8(chamber.Pressure), "mbar", limitEventId: 2_500)
+        .AddStatusVariable(2, "Pressure", () => SecsItem.F8(chamber.Pressure), "mbar",
+            limitEventId: 2_500, limitMinimum: 0, limitMaximum: 2_000)
         .AddEvent(2_500, "PressureLimitCrossed"))
     .AddGemLimits()                              // S2F45 and S2F47
     .RunAsHostedService();
 ```
 
 ```csharp
-// From the host: tell me when the pressure leaves 900-1100.
-await host.DefineVariableLimitsAsync([new(2, [new GemVariableLimit(1, 900, 1100)])]);
+// From the host: tell me when the pressure goes over 1100, and when it is back under 1050.
+var reply = await host.DefineVariableLimitsAsync([new(2, [new GemVariableLimit(1, 1_050, 1_100)])]);
 ```
 
-**The band is the host's and the event is the machine's.** S2F45 carries no CEID, so E30 leaves the
-collection event to the equipment - which is why `limitEventId` is on the variable and the bounds
-arrive over the wire.
+**One limit is one threshold, and its two numbers are the deadband.** The value is above the limit
+once it reaches the upper number and below it once it reaches the lower one. In between it is on the
+side it was on before, so a value that wobbles there is reported once and not at every wobble. To
+hear a pressure leave a window, set a limit at each end of it.
+
+**The first look reports nothing**, because there is nothing to have crossed from. A value first
+seen inside the deadband is on neither side until it leaves.
+
+**The limit is the host's and the event is the machine's.** S2F45 carries no CEID, so E30 leaves the
+collection event to the equipment - which is why `limitEventId` is on the variable. A variable
+without one cannot have limits, and `LVACK` 2 says so.
 
 **`CheckLimitsAsync` is called by the application, when a value changes.** Nothing in this layer
 knows when a chamber's pressure moves - a variable is a delegate it reads on demand - so the
@@ -528,28 +537,16 @@ chamber.Drift();
 await equipment.CheckLimitsAsync(PressureVariable);
 ```
 
-**A crossing is a change of side, not a value outside.** The first check records which side the
-value is on and reports nothing, because there is nothing to have crossed from. After that, only
-leaving and returning are reported - a value that wobbles inside the band is silent, and so is one
-that wanders further out. That is what E5 means by calling the bounds UPPERDB and LOWERDB: the band
-*is* the deadband, and without it a value sitting on a threshold reports every wobble.
+One look is one event, however many limits the value went through. `LimitsCrossed` is raised first
+with the limits and the direction, for a machine that puts them in its reports.
 
-Both bounds are inclusive, which is the choice that makes a band of `[x, x]` mean "exactly x"
-rather than nothing at all.
+**A definition changes what it names.** Limits the message does not mention stay; `Removed`
+undefines some, a definition with nothing in it undefines all of a variable's, and a request with
+nothing in it undefines every limit on the machine.
 
-**Per variable, all or nothing; per band, a reason.** A variable with one unusable band keeps none
-of them - a half-configured variable is the worse failure for a monitoring feature, since the host
-would believe it is watching a band that is not there. S2F46 still answers per band, so a host that
-sent twenty learns which one it got wrong: `4` for the band that was not a band, `1` for the others,
-and `3` against every band on a variable the machine does not have.
-
-**What is uncertain here, said once.** Of this capability's four messages, the catalogue flags
-S2F45, S2F46 and S2F48 as representative entries rather than definitions - only the S2F47 request
-is firm. The body shapes follow SEMI E5 and the catalogue's item lists corroborate them item for
-item and in order, including the per-variable `LVACK` that sits beside the per-limit `LIMITACK`.
-What the tests prove is that both ends of this library agree; what only a copy of E5 can tell you is
-whether they agree with somebody else's host. The shapes are in one file, `GemLimitCodec`, so there
-is one place to check.
+**One fault and nothing changes.** The reply lists each thing that was wrong - the variable, the
+limit and why - and the limits in force are the ones from before. A half-applied definition would
+leave the host guessing which half it got.
 
 ## Holding reports for a host that is not there
 
@@ -616,7 +613,7 @@ than the history.
 recovers, which is how equipment knocks over the host that was waiting for it.
 
 Equipment that calls neither `AddGemSpooling` nor `AddGemFileSpooling` does not spool, and answers
-S9F5 for S6F23 - "I do not do that", which is a different answer from RSDA 1 and a more useful one
+S9F5 for S6F23 - "I do not do that", which is a different answer from RSDA 2 and a more useful one
 for a host deciding whether to wait.
 
 ### A spool that outlives the process
@@ -783,10 +780,10 @@ equipment.AnswerMultiBlockInquiry = (dataId, length) => length > Capacity
     ? GemGrant.NoSpace
     : GemGrant.Accepted;
 
-// S2F43 - stop holding these for me.
-var reply = await host.ResetSpoolingAsync([
-    new GemSpoolStreamReset(6, [11]),   // just the event report
-    new GemSpoolStreamReset(5, []),     // every message of stream 5
+// S2F43 - hold these for me while I am away, and nothing else.
+var reply = await host.SelectSpoolingAsync([
+    new GemSpoolSelection(6, [11]),   // just the event report
+    new GemSpoolSelection(5, []),     // every message of stream 5
 ]);
 ```
 
@@ -795,13 +792,15 @@ duplicate-identifier refusal that `GRANT6` has not, because a stream 6 inquire n
 could be duplicated. This package reads both now, so `GemGrant` and `GemMultiBlockGrant` are two
 types on purpose.
 
-**S2F43 has two levels of acknowledgement** and that is what makes it worth serving whole: the
-message can be accepted with one stream inside it refused, and a host that named four needs to know
-which three took. A stream with **no functions means the whole stream** - an entry naming a stream
-and no functions would otherwise mean nothing - where an **empty request names nothing and changes
-nothing**, because reading "everything" into it would be inventing a meaning the row does not carry.
-Only `GemEquipment.SpoolableMessages` can be suppressed, since those are the only ones ever held,
-and a suppressed report is **dropped and logged** rather than held.
+**S2F43 says what to spool, and it is the whole of the answer.** A stream it does not name is not
+spooled. A stream with **no functions means all of it**, and an **empty request turns spooling
+off**. Until a host sends one, everything in `GemEquipment.SpoolableMessages` is held.
+
+**One stream in error and nothing changes.** `RSPACK` 1 comes back with the streams that were wrong
+and why: spooling is not allowed for stream 1, this machine has no stream 77, S6F12 is a reply.
+
+A report that is not selected is **dropped and logged**. `SpooledMessages` is what is in force;
+`SelectSpooledMessages` sets it from the machine's side, for a starting point or after a restart.
 
 ## Reset and initialize, the last row of stream 2
 
@@ -1607,7 +1606,6 @@ not a wall in front of it.
 | --- | --- |
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
 | One pair of stream 7 | Twenty-one of its twenty-two primaries are here now, and **stream 7 is where the item list stopped discriminating**: nine of its rows carry `PPID, PPBODY` and every one of the nine is served, and seven of its primaries carry `PPID` alone with six of those served. So "every item in this row is defined" was true of all six of its refusals and said nothing about any of them - what decides is whether the row's *name* names an action on its fields. **The matrix family**, S7F11 to S7F16, was refused as write-only and is served now: a verify *is* a read, and the family has one. It is the third capability of stream 7, with its own store - which is what stops a matrix coming back from S7F5 as a plain program, the other half of that refusal. **S7F21/F22** is `PPID` answered by an `ACKC7`, which is the shape of six served rows - so the shape says nothing and what is left is the word "Reference". Its name has a verb; what it has no second instance of is its *object*: two of the reference's 524 row names say Reference and they are this row and its own acknowledgement, and the dictionary's own name for the idea - `PDEREF` - is carried by no message at all. **A row answered by nothing but an acknowledgement has to name what it does**, because the acknowledgement is the whole of what a host gets back: serving this one would answer "done" to an instruction nobody defined, where S9F5 says "I do not do that function" and is true. **S7F35/F36** was served the chapter before the matrix family: it was refused as a body whose two readings put different bytes on the wire, and what settles it is which item each row names - S7F8 and S7F20 name `PPID` alone where S7F36 names `PPBODY` too, and no row in this stream names `PPBODY` and carries nothing. The figures are pinned in [`SecsCatalogStream7Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7Tests.cs) and [`SecsCatalogStream7RefusalTests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7RefusalTests.cs) |
-| A documented range per status variable | E5 has S2F48 report the variable's own LIMITMIN and LIMITMAX beside the bands in force, and a `GemVariable` carries no range - so this equipment reports a zero-length item, which is E5's way of saying there is no documented bound. The host side reads one when another machine sends it |
 | One pair of stream 6 | The rest of the stream is here. **S6F21/F22** is refused on the field the row turns on: `CELLNAME` is what makes a data cell report a *cell* report rather than the event report it is otherwise identical to, it is undefined, and it is named by one row. The sharp part is that its slot is **not** empty - S6F21 is S6F11 item for item, so the slot holds `RPTID`, a `U4`, and a `U4` is not what a thing called `CELLNAME` can be. A slot that contradicts the item's own name has told you nothing, which is the one place in this repository where the slot question answers against the row. **S6F29/F30 was the second and is served now**, on that same question answered the other way: S6F29 is S2F37 item for item, so `NRED` stands where the defined `BOOLEAN CEED` stands. **S6F25/F26 was the third and is served too**, on a *shape* rather than a field - S6F16's body exceeds its record because S6F15 is the Event Report *Request*, which is a thing no primary's record has to explain. [`SecsCatalogStream6Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream6Tests.cs) pins the refusal and the two measurements that overturned the others |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |

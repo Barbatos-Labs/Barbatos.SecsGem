@@ -410,88 +410,132 @@ public sealed class GemEquipmentModel
 
     /// <summary>Applies an S2F45 limit definition.</summary>
     /// <param name="definitions">
-    /// The limits to put in force. A variable with no limits has its limits removed; an empty list
-    /// removes every limit on every variable.
+    /// What to change. A definition changes the limits it names and leaves the variable's others
+    /// alone; one that names none removes every limit on its variable, and an empty list removes
+    /// every limit on every variable.
     /// </param>
-    /// <returns>Whether the whole definition was taken, and what happened to each variable.</returns>
+    /// <returns>VLAACK, and everything that was wrong.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="definitions"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para>
-    /// All or nothing per variable, and reported per limit. A variable the equipment does not have
-    /// is LVACK 1 with LIMITACK 3 against each of its limits; a band whose upper is below its lower
-    /// is LIMITACK 4 - and in both cases the variables around it are still applied, because a host
-    /// that sent twenty bands needs to know which one it got wrong.
-    /// </para>
-    /// <para>
-    /// VLAACK is false when any variable was rejected. E5's two codes for it are "match confirmed"
-    /// and "mismatch detected", which is the question a host asks first and the reason the detail
-    /// is per variable underneath.
-    /// </para>
+    /// <strong>All or nothing.</strong> One thing wrong anywhere and no limit moves, the way one
+    /// unknown VID refuses a whole S2F33 - and every fault is reported, not only the first, so a
+    /// host that sent twenty limits can put them all right at once.
     /// </remarks>
-    public (bool Accepted, IReadOnlyList<GemVariableLimitResult> Results) DefineVariableLimits(
-        IReadOnlyList<GemVariableLimitDefinition> definitions)
+    public GemVariableLimitReply DefineVariableLimits(IReadOnlyList<GemVariableLimitDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
 
+        return DefineVariableLimits([.. definitions.Select(static definition => new GemLimitCodec.Request(
+            definition.VariableId,
+            [
+                .. definition.Limits.Select(static limit =>
+                    new GemLimitCodec.Change(limit.Id, GemVariableLimitAcknowledgement.Accepted, limit)),
+                .. definition.Removed.Select(static id =>
+                    new GemLimitCodec.Change(id, GemVariableLimitAcknowledgement.Accepted, null)),
+            ]))]);
+    }
+
+    /// <summary>Applies an S2F45 as it arrived, faults and all.</summary>
+    internal GemVariableLimitReply DefineVariableLimits(IReadOnlyList<GemLimitCodec.Request> requests)
+    {
         lock (_gate)
         {
             var state = Current;
 
-            if (definitions.Count == 0)
+            if (requests.Count == 0)
             {
                 Publish(state with { Limits = FrozenDictionary<uint, GemVariableLimit[]>.Empty });
-                return (true, []);
+                return new GemVariableLimitReply(GemLimitDefinitionAcknowledgement.Accepted, []);
             }
 
             var limits = state.Limits.ToDictionary(pair => pair.Key, pair => pair.Value);
-            List<GemVariableLimitResult> results = [];
-            var accepted = true;
+            List<GemVariableLimitError> errors = [];
+            HashSet<uint> named = [];
 
-            foreach (var definition in definitions)
+            foreach (var (variableId, changes) in requests)
             {
-                var known = Variables.TryGetValue(definition.VariableId, out var variable)
-                    && variable.Kind == GemVariableKind.Status;
-
-                List<(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)> answers = [];
-                var variableAccepted = known;
-
-                foreach (var limit in definition.Limits)
+                if (variableId is not { } wide || wide > uint.MaxValue
+                    || !Variables.TryGetValue((uint)wide, out var variable))
                 {
-                    var answer = !known
-                        ? GemVariableLimitAcknowledgement.NoSuchVariable
-                        : limit.Upper < limit.Lower
-                            ? GemVariableLimitAcknowledgement.ValueError
-                            : GemVariableLimitAcknowledgement.Accepted;
-
-                    if (answer != GemVariableLimitAcknowledgement.Accepted)
-                    {
-                        variableAccepted = false;
-                    }
-
-                    answers.Add((limit.Id, answer));
+                    errors.Add(new GemVariableLimitError(variableId, GemLimitVariableAcknowledgement.NoSuchVariable));
+                    continue;
                 }
 
-                if (variableAccepted)
+                if (!variable.SupportsLimits)
                 {
-                    if (definition.Limits.Count == 0)
+                    errors.Add(new GemVariableLimitError(variableId, GemLimitVariableAcknowledgement.NoLimitsCapability));
+                    continue;
+                }
+
+                if (!named.Add(variable.Id))
+                {
+                    errors.Add(new GemVariableLimitError(variableId, GemLimitVariableAcknowledgement.RepeatedVariable));
+                    continue;
+                }
+
+                if (changes is null)
+                {
+                    errors.Add(new GemVariableLimitError(variableId, GemLimitVariableAcknowledgement.LimitValueError));
+                    continue;
+                }
+
+                // Naming no limit removes them all; naming some leaves the rest where they were.
+                var after = changes.Count == 0
+                    ? []
+                    : LimitsFor(variable.Id).ToDictionary(limit => limit.Id);
+
+                HashSet<byte> seen = [];
+
+                foreach (var change in changes)
+                {
+                    var fault = change.LimitId is { } id && !seen.Add(id)
+                        ? GemVariableLimitAcknowledgement.DuplicateLimit
+                        : change.Fault != GemVariableLimitAcknowledgement.Accepted
+                            ? change.Fault
+                            : change.Limit?.Upper > variable.LimitMaximum
+                                ? GemVariableLimitAcknowledgement.UpperAboveMaximum
+                                : change.Limit?.Lower < variable.LimitMinimum
+                                    ? GemVariableLimitAcknowledgement.LowerBelowMinimum
+                                    : GemVariableLimitAcknowledgement.Accepted;
+
+                    if (fault != GemVariableLimitAcknowledgement.Accepted)
                     {
-                        limits.Remove(definition.VariableId);
+                        errors.Add(new GemVariableLimitError(
+                            variableId,
+                            GemLimitVariableAcknowledgement.LimitValueError,
+                            change.LimitId,
+                            fault));
+                    }
+                    else if (change.Limit is { } limit)
+                    {
+                        after[limit.Id] = limit;
                     }
                     else
                     {
-                        limits[definition.VariableId] = [.. definition.Limits];
+                        // Removing a limit that is not defined is not a fault: every one of the 256
+                        // is there to be defined, and afterwards it is undefined either way.
+                        after.Remove(change.LimitId!.Value);
                     }
+                }
+
+                if (after.Count == 0)
+                {
+                    limits.Remove(variable.Id);
                 }
                 else
                 {
-                    accepted = false;
+                    limits[variable.Id] = [.. after.Values.OrderBy(limit => limit.Id)];
                 }
+            }
 
-                results.Add(new GemVariableLimitResult(definition.VariableId, variableAccepted, answers));
+            if (errors.Count > 0)
+            {
+                return new GemVariableLimitReply(GemLimitDefinitionAcknowledgement.DefinitionError, errors);
             }
 
             Publish(state with { Limits = limits.ToFrozenDictionary() });
 
-            return (accepted, results);
+            return new GemVariableLimitReply(GemLimitDefinitionAcknowledgement.Accepted, []);
         }
     }
 
@@ -500,7 +544,7 @@ public sealed class GemEquipmentModel
 
     /// <summary>Gets the limits in force on a variable.</summary>
     /// <param name="variableId">The VID.</param>
-    /// <returns>The bands, or an empty list when the host has defined none.</returns>
+    /// <returns>The limits in order of their identifiers, or an empty list when the host has defined none.</returns>
     public IReadOnlyList<GemVariableLimit> LimitsFor(uint variableId)
         => Current.Limits.TryGetValue(variableId, out var limits) ? limits : [];
 
@@ -558,17 +602,21 @@ public sealed class GemEquipmentModelBuilder
     /// <param name="units">The units, in E5 notation.</param>
     /// <param name="limitEventId">
     /// The collection event raised when this variable crosses one of the limits a host set with
-    /// S2F45. <see langword="null"/> means a crossing is tracked and not reported - see
+    /// S2F45. <see langword="null"/> means the variable has no limits capability - see
     /// <see cref="GemVariable.LimitEventId"/> for why the event is the machine's to name and the
-    /// band is the host's.
+    /// limit is the host's.
     /// </param>
+    /// <param name="limitMinimum">LIMITMIN, the least a limit's boundary may be. <see langword="null"/> documents none.</param>
+    /// <param name="limitMaximum">LIMITMAX, the most a limit's boundary may be. <see langword="null"/> documents none.</param>
     /// <returns>This builder, for chaining.</returns>
     public GemEquipmentModelBuilder AddStatusVariable(
         uint id,
         string name,
         Func<SecsItem> read,
         string units = "",
-        uint? limitEventId = null)
+        uint? limitEventId = null,
+        double? limitMinimum = null,
+        double? limitMaximum = null)
         => AddVariable(new GemVariable
         {
             Id = id,
@@ -577,6 +625,8 @@ public sealed class GemEquipmentModelBuilder
             Units = units,
             Kind = GemVariableKind.Status,
             LimitEventId = limitEventId,
+            LimitMinimum = limitMinimum,
+            LimitMaximum = limitMaximum,
         });
 
     /// <summary>Adds a data variable, which is meaningful only inside the report of its event.</summary>

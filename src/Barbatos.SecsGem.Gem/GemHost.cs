@@ -829,24 +829,24 @@ public sealed class GemHost : IAsyncDisposable
         return (GemEquipmentConstantAcknowledgement)ReadNamedCode(reply, 4, "EAC");
     }
 
-    /// <summary>Sets the limit bands on some variables - S2F45.</summary>
+    /// <summary>Defines, moves and removes limits on some variables - S2F45.</summary>
     /// <param name="definitions">
-    /// The bands. A variable with no limits has its limits removed; an empty list removes every
-    /// limit on every variable.
+    /// What to change. Each changes the limits it names; one that names none removes every limit on
+    /// its variable, and an empty list removes every limit on every variable.
     /// </param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>VLAACK, and what happened to each variable and each band.</returns>
+    /// <returns>VLAACK, and everything the equipment found wrong.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="definitions"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S2F46 was not the shape E5 defines.</exception>
+    /// <exception cref="SecsException">S2F46 did not carry a VLAACK and a list.</exception>
     /// <remarks>
     /// <para>
-    /// Accepted means the bands are in force, not that anything has crossed one. The crossings
+    /// Accepted means the limits are in force, not that anything has crossed one. The crossings
     /// arrive afterwards as the collection event the equipment documents for the variable, which
-    /// is why S2F45 carries no CEID: the band is the host's and the event is the machine's.
+    /// is why S2F45 carries no CEID: the limit is the host's and the event is the machine's.
     /// </para>
     /// <para>
-    /// The detail is per variable and per band, because a host that sent twenty needs to know
-    /// which one it got wrong rather than that something was.
+    /// <strong>All or nothing.</strong> A definition with one fault in it changes nothing, and
+    /// <see cref="GemVariableLimitReply.Errors"/> has every fault the machine found.
     /// </para>
     /// </remarks>
     public async ValueTask<GemVariableLimitReply> DefineVariableLimitsAsync(
@@ -863,29 +863,29 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        return GemLimitCodec.TryReadResults(reply.Item)
-            ?? throw new SecsException("S2F46 was not the shape E5 defines for it.");
+        return GemLimitCodec.TryReadReply(reply.Item)
+            ?? throw new SecsException("S2F46 did not carry a VLAACK and a list of what was wrong.");
     }
 
     /// <summary>Removes every limit on every variable - S2F45 with an empty list.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>VLAACK, and nothing else: there is no variable left to report on.</returns>
+    /// <returns>VLAACK.</returns>
     public ValueTask<GemVariableLimitReply> DeleteAllVariableLimitsAsync(CancellationToken cancellationToken = default)
         => DefineVariableLimitsAsync([], cancellationToken);
 
     /// <summary>Asks what limits are in force - S2F47.</summary>
-    /// <param name="variableIds">The variables. An empty list asks about every one that has limits.</param>
+    /// <param name="variableIds">The variables. An empty list asks about every one that can have limits.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One entry per variable the equipment reported.</returns>
     /// <exception cref="SecsException">
-    /// S2F48 was not a listing, or an entry in it could not be read whole. A band left out is a band the
-    /// machine is not watching.
+    /// S2F48 was not a listing, or an entry in it could not be read whole. A limit left out is a limit
+    /// the machine is not watching.
     /// </exception>
     /// <remarks>
-    /// The entries carry the variable's own documented range as well as the bands in force, which
-    /// is what tells a host whether the band it is about to ask for is one the value could ever be
-    /// outside. Equipment that documents no range reports a zero-length item for it, and
-    /// <see cref="GemVariableLimitAttributes.Minimum"/> is <see langword="null"/> for that.
+    /// The entries carry the range a boundary has to stay in as well as the limits in force, which
+    /// is what a host needs before it asks for one. A variable that cannot be watched, or that the
+    /// machine does not have, comes back with
+    /// <see cref="GemVariableLimitAttributes.SupportsLimits"/> <see langword="false"/>.
     /// </remarks>
     public async ValueTask<IReadOnlyList<GemVariableLimitAttributes>> ReadVariableLimitsAsync(
         IReadOnlyList<ulong> variableIds,
@@ -905,7 +905,8 @@ public sealed class GemHost : IAsyncDisposable
 
         foreach (var entry in Listing(reply))
         {
-            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            // Not this row's own form for a variable the machine does not have, and a machine that
+            // answers with nothing at all in its place has still said so.
             if (IsNoSuch(entry, variableIds.Count > 0))
             {
                 continue;
@@ -1834,95 +1835,72 @@ public sealed class GemHost : IAsyncDisposable
         return (GemGrant)ReadNamedCode(reply, 4, "GRANT");
     }
 
-    /// <summary>Tells the equipment to stop spooling particular messages - S2F43.</summary>
-    /// <param name="streams">The streams, each with the functions it names.</param>
+    /// <summary>Chooses which messages the equipment holds while this host is away - S2F43.</summary>
+    /// <param name="streams">
+    /// The whole selection: a stream that is not in it is not spooled, a stream with no functions is
+    /// spooled whole, and <strong>an empty list turns spooling off</strong>.
+    /// </param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>RSPACK, and one result per stream.</returns>
+    /// <returns>RSPACK, and one entry for each stream the equipment found fault with.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="streams"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">S2F44 did not carry an RSPACK and a list.</exception>
     /// <remarks>
     /// <para>
-    /// <strong>Two levels of acknowledgement</strong>, which is what makes the row worth serving
-    /// whole: the message can be accepted with one stream inside it refused, and a host that sent
-    /// four needs to know which three took. The same shape S2F45 has, and this package reads it
-    /// the same way.
+    /// It replaces the selection before it rather than adding to it. The message's name says
+    /// <em>reset</em>, and what it resets is the choice.
     /// </para>
     /// <para>
-    /// <strong>A stream with no functions means the whole stream.</strong> An entry naming a
-    /// stream and no functions would otherwise mean nothing at all. An empty
-    /// <paramref name="streams"/> names nothing and is accepted without changing anything - this
-    /// library will not read "everything" into it, because nothing in the row says so.
-    /// </para>
-    /// <para>
-    /// Only the messages in <c>GemEquipment.SpoolableMessages</c> can be suppressed, because those
-    /// are the only ones that are ever held.
+    /// Refused is refused whole: with one stream in error the machine keeps the selection it had.
+    /// Stream 1 is always in error, because nothing in it can be spooled.
     /// </para>
     /// </remarks>
-    public async ValueTask<GemSpoolResetReply> ResetSpoolingAsync(
-        IReadOnlyList<GemSpoolStreamReset> streams,
+    public async ValueTask<GemSpoolSelectionReply> SelectSpoolingAsync(
+        IReadOnlyList<GemSpoolSelection> streams,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(streams);
-
-        var entries = new SecsItem[streams.Count];
-
-        for (var i = 0; i < streams.Count; i++)
-        {
-            var functions = new SecsItem[streams[i].Functions.Count];
-
-            for (var j = 0; j < functions.Length; j++)
-            {
-                functions[j] = SecsItem.U1(streams[i].Functions[j]).Named("FCNID");
-            }
-
-            entries[i] = SecsItem.L(
-                SecsItem.U1(streams[i].Stream).Named("STRID"),
-                SecsItem.L(functions));
-        }
 
         using var reply = await RequestAsync(
             new SecsMessage(2, 43, replyExpected: true)
             {
                 Name = "ResetSpoolingStreamsAndFunctions",
-                Item = SecsItem.L(entries),
+                Item = SecsItem.L([.. streams.Select(static selection => SecsItem.L(
+                    SecsItem.U1(selection.Stream).Named("STRID"),
+                    SecsItem.L([.. selection.Functions.Select(static function =>
+                        SecsItem.U1(function).Named("FCNID"))])))]),
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (reply.Item is not { IsList: true, Count: 2 } body)
+        if (reply.Item is not { IsList: true, Count: 2 } body || !body[1].IsList)
         {
             throw new SecsException(
                 $"S{reply.S}F{reply.F} did not carry an RSPACK and a list of streams.");
         }
 
-        var acknowledgement = (GemSpoolResetAcknowledgement)ReadNamedCode(reply, 1, "RSPACK", 0);
-        List<GemSpoolStreamResult> results = [];
+        var acknowledgement = (GemSpoolSelectionAcknowledgement)ReadNamedCode(reply, 2, "RSPACK", 0);
+        List<GemSpoolStreamError> errors = [];
 
-        if (body[1].IsList)
+        foreach (var entry in body[1].Items)
         {
-            foreach (var entry in body[1].Items)
+            // Every entry keeps its place, whatever of it can be read.
+            var fields = entry.IsList ? entry.Items : [entry];
+            List<byte?> functions = [];
+
+            foreach (var named in fields.Length > 2 ? Identifiers(fields[2]) : [])
             {
-                // Every entry keeps its place: RSPACK stands whatever is in the list, and a stream
-                // left out of it is one the machine said nothing about.
-                var fields = entry.IsList ? entry.Items : [entry];
-                List<byte?> functions = [];
-
-                foreach (var named in fields.Length > 2 ? Identifiers(fields[2]) : [])
-                {
-                    // An empty list names the whole stream, so a function dropped from a list of
-                    // one would widen the entry to every function there is.
-                    functions.Add(GemItems.TryReadCode(named, out var function) ? function : null);
-                }
-
-                // STRACK as a flag, which is the reading LVACK gets at S2F46: the item is defined
-                // and its table is nought-accepted with the whole non-zero range an unexplained
-                // error, so there is one bit of information in it and the position says which
-                // stream it is about.
-                results.Add(new GemSpoolStreamResult(
-                    fields.Length > 0 && GemItems.TryReadCode(fields[0], out var stream) ? stream : null,
-                    fields.Length > 1 && GemItems.TryReadCode(fields[1], out var strack) && strack == 0,
-                    functions));
+                functions.Add(GemItems.TryReadCode(named, out var function) ? function : null);
             }
+
+            errors.Add(new GemSpoolStreamError(
+                fields.Length > 0 && GemItems.TryReadCode(fields[0], out var stream) ? stream : null,
+                fields.Length > 1 && GemItems.TryReadCode(fields[1], out var strack)
+                    && strack is > 0 and < (byte)GemSpoolStreamAcknowledgement.Other
+                        ? (GemSpoolStreamAcknowledgement)strack
+                        : GemSpoolStreamAcknowledgement.Other,
+                functions));
         }
 
-        return new GemSpoolResetReply(acknowledgement, results);
+        return new GemSpoolSelectionReply(acknowledgement, errors);
     }
 
     /// <summary>Asks for the spooled data, or tells the equipment to throw it away - S6F23.</summary>
@@ -1937,8 +1915,9 @@ public sealed class GemHost : IAsyncDisposable
     /// returns.
     /// </para>
     /// <para>
-    /// Denied means there was nothing spooled, or the equipment was busy. Equipment that does not
-    /// spool at all answers S9F5 instead, which arrives as <see cref="ErrorReported"/> and throws
+    /// <see cref="GemSpooledDataAcknowledgement.NothingSpooled"/> and
+    /// <see cref="GemSpooledDataAcknowledgement.Busy"/> are apart because only the second is worth
+    /// asking again. Equipment that does not spool at all answers S9F5 instead, which arrives as <see cref="ErrorReported"/> and throws
     /// here: "I do not do that" and "no, not now" are different answers, and a host deciding
     /// whether to wait needs them apart.
     /// </para>
@@ -1955,12 +1934,7 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        // RSDA, which is what the equipment half of this package puts on the wire and what E30
-        // calls this field - not RSPACK, which the item dictionary gives to S2F44, a row nothing
-        // here serves. The two ends of one transaction naming one byte differently is the whole
-        // of what that mistake was, and GemAcknowledgementsAgreeWithTheReferenceTests now records
-        // where this enum's table actually comes from.
-        return (GemSpooledDataAcknowledgement)ReadNamedCode(reply, 1, "RSDA");
+        return (GemSpooledDataAcknowledgement)ReadNamedCode(reply, 3, "RSDA");
     }
 
     // ----------------------------------------------------------------- stream 10
