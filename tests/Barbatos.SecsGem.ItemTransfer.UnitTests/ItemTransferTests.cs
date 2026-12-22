@@ -464,6 +464,9 @@ public sealed class ItemTransferTests
             new Item { Id = "LOG-1", Type = "log", Length = 3 }.ToString());
 
         // A type the other end did not give is left out rather than printed as nothing.
-        Assert.Equal("LOG-1 (length 0)", new Item { Id = "LOG-1" }.ToString());
+        Assert.Equal("LOG-1 (length 0)", new Item { Id = "LOG-1", Length = 0 }.ToString());
+
+        // And a length nobody gave is not a length of nought.
+        Assert.Equal("LOG-1 (no length given)", new Item { Id = "LOG-1" }.ToString());
     }
 }

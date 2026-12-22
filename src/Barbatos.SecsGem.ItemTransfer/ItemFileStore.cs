@@ -629,7 +629,7 @@ public sealed class ItemFileStore : IItemStore
         [
             DurableRecordDirectory.Bytes(item.Id),
             DurableRecordDirectory.Bytes(item.Type),
-            DurableRecordDirectory.Bytes(item.Length),
+            item.Length is { } measured ? DurableRecordDirectory.Bytes(measured) : ReadOnlyMemory<byte>.Empty,
         ];
 
         foreach (var (name, value) in attributes)
@@ -655,8 +655,16 @@ public sealed class ItemFileStore : IItemStore
     {
         if (_records.TryReadRecord(path) is not { } record
             || record.Fields.Count < 3
-            || record.Fields.Count % 2 == 0
-            || DurableRecordDirectory.Number(record.Fields[2]) is not { } length)
+            || record.Fields.Count % 2 == 0)
+        {
+            return null;
+        }
+
+        // An empty field is an item listed without a length; a field that is there and is not a
+        // number is a record this version cannot read, as it always was.
+        var length = DurableRecordDirectory.Number(record.Fields[2]);
+
+        if (length is null && record.Fields[2].Length > 0)
         {
             return null;
         }

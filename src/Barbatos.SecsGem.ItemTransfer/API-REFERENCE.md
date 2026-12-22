@@ -130,7 +130,7 @@ implementation.
 | --- | --- |
 | `required string Id { get; init; }` | `ITEMID`, an `A` - stream 21's own vocabulary. |
 | `string Type { get; init; }` | `ITEMTYPE`. Empty means unfiled; the reference gives no values. |
-| `uint Length { get; init; }` | `LENGTH`. What it counts is the store's statement, not E5's. |
+| `uint? Length { get; init; }` | `LENGTH`. What it counts is the store's statement, not E5's. `null` when no length was given or none could be read, and sent as a zero-length item. |
 
 ### `ItemPayload`
 

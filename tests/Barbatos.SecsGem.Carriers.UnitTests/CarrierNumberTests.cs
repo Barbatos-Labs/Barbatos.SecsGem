@@ -278,4 +278,83 @@ public sealed class CarrierNumberTests
         "a carrier that is a list" => SecsItem.L(),
         _ => SecsItem.A("CAR-001"),
     };
+
+    // ------------------------------------------------------------ the code that is reported
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null)]
+    [InlineData("a word", null)]
+    [InlineData("nothing in it", null)]
+    [InlineData("the largest", uint.MaxValue)]
+    [InlineData("nought", 0u)]
+    public async Task The_code_of_a_refused_action_is_itself_or_not_given_nested_or_flat(string shape, uint? expected)
+    {
+        SecsItem Number() => shape switch
+        {
+            "one past the largest" => SecsItem.U8((ulong)uint.MaxValue + 1),
+            "a word" => SecsItem.A("four"),
+            "nothing in it" => SecsItem.U4(),
+            "the largest" => SecsItem.U8(uint.MaxValue),
+            _ => SecsItem.U1(0),
+        };
+
+        var nested = false;
+
+        await using var pair = CarrierPair.Start(answer: _ => new SecsMessage(3, 18, replyExpected: false)
+        {
+            Item = nested
+                ? SecsItem.L(SecsItem.U1(2), SecsItem.L(SecsItem.L(Number(), SecsItem.A("why"))))
+                : SecsItem.L(SecsItem.U1(2), Number(), SecsItem.A("why")),
+        });
+
+        await pair.OpenAsync();
+
+        foreach (var shaped in (bool[])[false, true])
+        {
+            nested = shaped;
+
+            var result = await pair.Host.ProceedWithCarrierAsync("CAR-001", TestContext.Current.CancellationToken);
+
+            // Zero is documented as an acceptance, and it is what a code this end could not read
+            // used to be - beside a CAACK that refused.
+            Assert.False(result.IsAccepted);
+            Assert.Equal(expected, result.ErrorCode);
+        }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_error_list_gives_its_first_code_that_is_not_nought()
+    {
+        await using var pair = CarrierPair.Start(answer: _ => new SecsMessage(3, 18, replyExpected: false)
+        {
+            Item = SecsItem.L(
+                SecsItem.U1(2),
+                SecsItem.L(
+                    SecsItem.L(SecsItem.A("?"), SecsItem.A("unreadable")),
+                    SecsItem.L(SecsItem.U4(0u), SecsItem.A("none")),
+                    SecsItem.L(SecsItem.U4(9u), SecsItem.A("nine")),
+                    SecsItem.L(SecsItem.U4(10u), SecsItem.A("ten")))),
+        });
+
+        await pair.OpenAsync();
+
+        Assert.Equal(9u, (await pair.Host.ProceedWithCarrierAsync("CAR-001", TestContext.Current.CancellationToken)).ErrorCode);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_acceptance_carries_nought()
+    {
+        await using var pair = CarrierPair.Start();
+        await pair.OpenAsync();
+
+        using var primary = new SecsMessage(3, 17, replyExpected: true)
+        {
+            Item = SecsItem.L(SecsItem.A(CarrierActions.CarrierNotification), SecsItem.A("CAR-001"), SecsItem.U1()),
+        };
+
+        using var reply = await pair.HostLink.SendAsync(primary, TestContext.Current.CancellationToken);
+
+        Assert.Equal((byte)CarrierAcknowledgement.Accepted, reply.Item![0].FirstValueOrDefault<byte>());
+        Assert.Equal(SecsItem.U4(0u), reply.Item[1]);
+    }
 }

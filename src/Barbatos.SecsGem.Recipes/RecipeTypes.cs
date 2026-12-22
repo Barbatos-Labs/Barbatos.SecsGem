@@ -544,9 +544,15 @@ public sealed class RecipeDirectoryEntry
     /// <remarks>
     /// Bytes, and that needs no inference: <c>PPBODY</c> is a defined <c>B</c>, so a recipe has a
     /// byte count - which is the same quantity S15F5 declares and this is why that row could check
-    /// it. <c>SPACEAVAIL</c> at S15F39 is the one that has no unit and stays refused.
+    /// it. <c>SPACEAVAIL</c> at S15F39 has no unit written down either, and is read in this one
+    /// because it is compared with it.
+    /// <para>
+    /// <see langword="null"/> when nobody said: a store that keeps no lengths sends a zero-length
+    /// item, the way one with no version does in the slot before, and a length this end cannot read
+    /// is not a recipe of nought bytes.
+    /// </para>
     /// </remarks>
-    public uint Length { get; init; }
+    public uint? Length { get; init; }
 
     /// <summary>
     /// Gets whether the recipe is locked, or <see langword="null"/> when the store does not say -
@@ -602,9 +608,13 @@ public sealed class RecipeDirectoryEntry
     /// <summary>Gets a short description, for logs.</summary>
     /// <returns>The identifier, the size, how many attributes it has, and whether it is locked when that is known.</returns>
     public override string ToString()
-        => IsLocked is true
-            ? $"{Id} ({Length} bytes, {Attributes.Count} attribute(s), locked)"
-            : $"{Id} ({Length} bytes, {Attributes.Count} attribute(s))";
+    {
+        var size = Length is { } length ? $"{length} bytes" : "no length given";
+
+        return IsLocked is true
+            ? $"{Id} ({size}, {Attributes.Count} attribute(s), locked)"
+            : $"{Id} ({size}, {Attributes.Count} attribute(s))";
+    }
 }
 
 /// <summary>

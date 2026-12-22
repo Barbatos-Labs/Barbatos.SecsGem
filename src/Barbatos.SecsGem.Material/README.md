@@ -239,7 +239,7 @@ pretending otherwise would mean inventing a field.
 ## Time to completion is a number, not a duration
 
 `TTC` is a `U4` and the catalogue gives it no unit. Implementations in the field generally mean
-seconds, but `MaterialCompletion.TimeToCompletion` is a `uint` rather than a `TimeSpan`, because a
+seconds, but `MaterialCompletion.TimeToCompletion` is a `uint?` rather than a `TimeSpan`, because a
 property typed as a duration would be this library asserting the unit - and a machine that counts
 in minutes would be read wrong by a factor of sixty with nothing on screen to show it.
 
@@ -389,9 +389,12 @@ and clamped it was a smaller length that a handler granting whatever fits grante
 
 And three are **reported** - `QUA` at S3F2, `TTC` at S3F4 and the `ERRCODE` stream 4 carries at
 S4F20, S4F22, S4F23 and S4F33 - which this end hands to the caller and neither matches nor orders.
-Those are still clamped, deliberately: their properties are a plain `byte` and `uint` that cannot
-say "unreadable", so putting them right is a change to public types, and one decision for every
-reported number in the repository rather than a line in this package.
+An unreadable one costs that number and nothing beside it: the piece is still listed, the job's
+answer still comes back and the event is still raised, with `null` where the number was. They were a
+plain `byte` and `uint` until then, clamped where the number was too wide and nought where it was
+not a number at all - and a `TTC` of nought is a lot that is finished, an `ERRCODE` of nought is no
+error. `null` is also how an `IMaterialSource` that does not know says so, and it goes out as a
+zero-length item. **No code is still not a verdict**: `null` says the field held nothing to read.
 
 ## What is not here yet
 

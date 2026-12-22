@@ -366,12 +366,15 @@ public sealed class MaterialHandoffLinkEventArgs : EventArgs
     /// <summary>Gets the acknowledgement, for the four rows that carry one. <c>Accepted</c> elsewhere.</summary>
     public MaterialHandoffAcknowledgement Acknowledgement { get; init; }
 
-    /// <summary>Gets <c>ERRCODE</c>, for a verification. Zero elsewhere, and zero means no error.</summary>
+    /// <summary>
+    /// Gets <c>ERRCODE</c>, for a verification. Zero means no error; <see langword="null"/> means
+    /// none was given, or none that could be read, and is what the other steps have.
+    /// </summary>
     /// <remarks>
     /// Untabled in the reference, so nothing here interprets it: a number this end passes through.
     /// The same treatment <c>QUA</c> gets in this package, and for the same reason.
     /// </remarks>
-    public uint ErrorCode { get; init; }
+    public uint? ErrorCode { get; init; }
 
     /// <summary>Gets <c>ERRTEXT</c>, for a verification. Empty elsewhere.</summary>
     public string ErrorText { get; init; } = string.Empty;

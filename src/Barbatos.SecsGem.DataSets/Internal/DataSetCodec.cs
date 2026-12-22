@@ -96,16 +96,21 @@ internal static class DataSetCodec
     /// send the host already said how long the data set is, and on a read only the equipment
     /// knows.
     /// </remarks>
-    internal static SecsItem OpeningBody(byte grant, uint length)
+    internal static SecsItem OpeningBody(byte grant, uint? length)
         => SecsItem.L(
             SecsItem.B(grant).Named("GRANT6"),
-            SecsItem.U4(length).Named("LENGTH"));
+            (length is { } known ? SecsItem.U4(known) : SecsItem.U4()).Named("LENGTH"));
 
     /// <summary>Reads S13F2 or S13F6: a grant, with a length beside it or without one.</summary>
-    internal static bool TryReadOpening(SecsItem? body, out byte grant, out uint length)
+    /// <remarks>
+    /// The grant decides whether there is an answer; the length is reported beside it, and one that
+    /// is not there or cannot be read is <see langword="null"/> rather than a reason to throw the
+    /// grant away.
+    /// </remarks>
+    internal static bool TryReadOpening(SecsItem? body, out byte grant, out uint? length)
     {
         grant = 0;
-        length = 0;
+        length = null;
 
         if (body is null)
         {
@@ -131,9 +136,9 @@ internal static class DataSetCodec
 
         grant = code;
 
-        if (body.Count > 1 && TryReadUnsigned(body.Items[1], out var declared))
+        if (body.Count > 1 && TryReadU4(body.Items[1], out var declared))
         {
-            length = (uint)Math.Min(declared, uint.MaxValue);
+            length = declared;
         }
 
         return true;
@@ -701,9 +706,9 @@ internal static class DataSetCodec
     /// for a body it cannot read - which leaves the sender's number in the trace, where the bug is.
     /// </para>
     /// <para>
-    /// The one place a clamp is left is the length beside a grant at S13F2 and S13F6, which this
-    /// end reports and does not act on; what an unreadable figure there should come back as is a
-    /// question about <see cref="DataSetOpening.Length"/>'s type, not about this reader.
+    /// The length beside a grant at S13F6 is reported rather than matched, so there one that is not
+    /// read costs the figure and not the reply: <see cref="DataSetOpening.Length"/> is
+    /// <see langword="null"/>.
     /// </para>
     /// </remarks>
     private static bool TryReadU4(SecsItem item, out uint value)

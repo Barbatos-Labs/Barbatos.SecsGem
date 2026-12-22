@@ -129,7 +129,12 @@ those two are attribute writes on stream 14.
 
 ### `CarrierActionResult`
 
-`sealed class`. `Acknowledgement`, `ErrorCode` (`uint`), `ErrorText` (`string`), `IsAccepted`.
+`sealed class`. `Acknowledgement`, `ErrorCode` (`uint?`), `ErrorText` (`string`), `IsAccepted`.
+
+`ErrorCode` is the first `ERRCODE` in the reply that is not nought, nought when every one it could
+read is, and `null` when it could read none - a code past any `U4`, a word, or no error list at all.
+The refusal is `CAACK`'s either way. A manager that gives `null` sends a zero-length item; `Accepted`
+carries nought.
 
 ### `CarrierAcknowledgement`
 

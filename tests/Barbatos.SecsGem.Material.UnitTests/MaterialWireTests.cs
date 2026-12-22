@@ -101,7 +101,7 @@ public class MaterialWireTests
         var only = Assert.Single(material);
         Assert.Equal("LOT-A", only.MaterialId);
         Assert.Equal(3u, only.Location);
-        Assert.Equal(25, only.Quantity);
+        Assert.Equal((byte)25, only.Quantity);
     }
 
     [Fact]

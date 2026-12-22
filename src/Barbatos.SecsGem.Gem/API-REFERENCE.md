@@ -590,8 +590,10 @@ three took.
 
 `public sealed class GemExceptionAbortResult`
 
-What S5F18 answers: `Accepted` (`bool`, from `ACKA`), `ErrorCode` (`uint`) and `ErrorText`
-(`string`), built with `Accept()` or `Refuse(errorCode, errorText)`.
+What S5F18 answers: `Accepted` (`bool`, from `ACKA`), `ErrorCode` (`uint?`) and `ErrorText`
+(`string`), built with `Accept()` or `Refuse(errorCode, errorText)`. `ErrorCode` is `null` when no
+code was given or none could be read, and `Refuse(null, ...)` sends a zero-length item; an
+acceptance carries nought.
 
 `ACKA` is a `BOOLEAN` that arrives **with** a table - TRUE accepted, FALSE not - which is unusual
 twice over: most of this stack's acknowledgements are a `B[1]`, and most boolean items in the

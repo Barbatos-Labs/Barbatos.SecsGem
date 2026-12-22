@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
+
 namespace Barbatos.SecsGem.Material;
 
 /// <summary>
@@ -74,17 +76,20 @@ public enum MaterialTransferJobState : byte
 /// </para>
 /// </remarks>
 /// <param name="Acknowledgement">TRACK, exactly as it arrived. Untabled, so uninterpreted.</param>
-/// <param name="ErrorCode">ERRCODE, exactly as it arrived. Untabled, so uninterpreted.</param>
+/// <param name="ErrorCode">
+/// ERRCODE, exactly as it arrived. Untabled, so uninterpreted - and <see langword="null"/> when there
+/// was none this end could read, which nought is not: nothing says what nought means here.
+/// </param>
 /// <param name="ErrorText">ERRTEXT, for a person to read. May be empty.</param>
 public readonly record struct MaterialTransferJobResult(
     string Acknowledgement,
-    uint ErrorCode,
+    uint? ErrorCode,
     string ErrorText)
 {
     /// <summary>Returns all three fields, because none of them is a verdict on its own.</summary>
     /// <returns>For example <c>TRACK=OK ERRCODE=0</c>, or <c>TRACK= ERRCODE=9: no such port</c>.</returns>
     public override string ToString()
-        => $"TRACK={Acknowledgement} ERRCODE={ErrorCode}{(ErrorText.Length == 0 ? string.Empty : $": {ErrorText}")}";
+        => $"TRACK={Acknowledgement} ERRCODE={ErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}{(ErrorText.Length == 0 ? string.Empty : $": {ErrorText}")}";
 }
 
 /// <summary>What S4F19 asks for: a transfer job over one handoff link.</summary>
@@ -137,8 +142,11 @@ public sealed class MaterialTransferJobAlertEventArgs : EventArgs
     /// <summary>Gets TRJOBMS.</summary>
     public required MaterialTransferJobState State { get; init; }
 
-    /// <summary>Gets ERRCODE. Nought is no error, which a plain state change has.</summary>
-    public uint ErrorCode { get; init; }
+    /// <summary>
+    /// Gets ERRCODE. Nought is no error, which a plain state change has, and
+    /// <see langword="null"/> is one that could not be read.
+    /// </summary>
+    public uint? ErrorCode { get; init; }
 
     /// <summary>Gets ERRTEXT, or empty.</summary>
     public string ErrorText { get; init; } = string.Empty;

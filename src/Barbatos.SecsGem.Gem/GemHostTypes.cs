@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using Microsoft.Extensions.Options;
 
 namespace Barbatos.SecsGem.Gem;
@@ -582,7 +583,7 @@ public enum GemExceptionStage
 /// </remarks>
 public sealed class GemExceptionAbortResult
 {
-    private GemExceptionAbortResult(bool accepted, uint errorCode, string errorText)
+    private GemExceptionAbortResult(bool accepted, uint? errorCode, string errorText)
     {
         Accepted = accepted;
         ErrorCode = errorCode;
@@ -592,8 +593,16 @@ public sealed class GemExceptionAbortResult
     /// <summary>Gets <c>ACKA</c>: whether the abort was accepted.</summary>
     public bool Accepted { get; }
 
-    /// <summary>Gets <c>ERRCODE</c>. Zero for none, and zero is what an acceptance carries.</summary>
-    public uint ErrorCode { get; }
+    /// <summary>
+    /// Gets <c>ERRCODE</c>. Zero is what an acceptance carries; <see langword="null"/> is a refusal
+    /// whose code was not there or could not be read.
+    /// </summary>
+    /// <remarks>
+    /// A reason and never the verdict, so one that cannot be read does not cost the caller the
+    /// refusal it came with. It used to come back as nought, which many a numbering gives to no
+    /// error at all, or as 4294967295 for a number no <c>U4</c> holds.
+    /// </remarks>
+    public uint? ErrorCode { get; }
 
     /// <summary>Gets <c>ERRTEXT</c>. Empty for none.</summary>
     public string ErrorText { get; }
@@ -603,11 +612,14 @@ public sealed class GemExceptionAbortResult
     public static GemExceptionAbortResult Accept() => new(true, 0, string.Empty);
 
     /// <summary>The abort was refused, with a reason.</summary>
-    /// <param name="errorCode">ERRCODE, in whatever numbering this machine and its host have agreed.</param>
+    /// <param name="errorCode">
+    /// ERRCODE, in whatever numbering this machine and its host have agreed, or
+    /// <see langword="null"/> to send none - a zero-length item.
+    /// </param>
     /// <param name="errorText">ERRTEXT, for a person to read.</param>
     /// <returns>A refusal.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="errorText"/> is <see langword="null"/>.</exception>
-    public static GemExceptionAbortResult Refuse(uint errorCode = 0, string errorText = "")
+    public static GemExceptionAbortResult Refuse(uint? errorCode = 0, string errorText = "")
     {
         ArgumentNullException.ThrowIfNull(errorText);
 
@@ -618,7 +630,7 @@ public sealed class GemExceptionAbortResult
     /// <returns>For example <c>refused: 42 recovery already finished</c>.</returns>
     public override string ToString() => Accepted
         ? "accepted"
-        : ErrorText.Length == 0 ? $"refused: {ErrorCode}" : $"refused: {ErrorCode} {ErrorText}";
+        : $"refused: {ErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "no code"} {ErrorText}".TrimEnd();
 }
 
 /// <summary>What was wrong with one parameter of a host command - S2F42's <c>CPNAME</c> and <c>CPACK</c>.</summary>

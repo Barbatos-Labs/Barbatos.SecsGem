@@ -308,10 +308,13 @@ sender's bug was about; the clamp named another instead. A clamp keeps order and
 each of these numbers is matched rather than ordered, so one that wide is an unreadable body now and
 is refused as above. So is a `LENGTH` or a `DATAID` that is there and is not a number, where it used
 to read as nought: only a body that leaves one off reads as zero. A directory entry that wide is left
-out like one that is not a number, and `ListAsync` logs how many it left out. The length beside a
-grant at S13F2 and S13F6 is the one clamp left, because this end reports it and does nothing by it -
-what an unreadable figure there should come back as is a question about `DataSetOpening.Length`'s
-type.
+out like one that is not a number, and `ListAsync` logs how many it left out.
+
+**The length beside a grant is reported, so it is nullable.** This end hands S13F6's `LENGTH` to the
+caller and neither matches nor orders by it, so an unreadable one costs the figure and not the open:
+`DataSetOpening.Length` is `null` where the field is empty, is not a number or is past any `U4`, and
+on every S13F2, which has no such field. It used to be a `uint` that read as nought there - a data
+set with nothing in it, which is a figure S13F6 may really carry.
 
 ## `DATAID`, and the one inference
 

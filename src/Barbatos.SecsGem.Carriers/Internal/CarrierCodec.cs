@@ -98,7 +98,7 @@ internal static class CarrierCodec
     internal static SecsItem ActionResultBody(CarrierActionResult result)
         => SecsItem.L(
             SecsItem.U1((byte)result.Acknowledgement).Named("CAACK"),
-            SecsItem.U4(result.ErrorCode).Named("ERRCODE"),
+            (result.ErrorCode is { } errorCode ? SecsItem.U4(errorCode) : SecsItem.U4()).Named("ERRCODE"),
             SecsItem.A(result.ErrorText).Named("ERRTEXT"));
 
     /// <summary>Reads S3F18.</summary>
@@ -590,32 +590,31 @@ internal static class CarrierCodec
     /// inside a nested list, where the first item is the error code - which is exactly what a
     /// machine that writes S3F18 as a code and a list of error pairs sends.
     /// </param>
-    /// <returns>The code, or zero.</returns>
-    private static uint FindErrorCode(SecsItem body, int start)
+    /// <returns>
+    /// The first code that is not nought, nought when that is the only one there is, or
+    /// <see langword="null"/> when nothing there is a code - text, or a number no <c>U4</c> holds.
+    /// </returns>
+    private static uint? FindErrorCode(SecsItem body, int start)
     {
+        uint? found = null;
+
         for (var i = start; i < body.Count; i++)
         {
             var item = body.Items[i];
 
-            if (item.IsList)
+            var code = item.IsList
+                ? FindErrorCode(item, start: 0)
+                : item.Format.IsText() ? null : UInt32(item);
+
+            if (code is > 0)
             {
-                var nested = FindErrorCode(item, start: 0);
-
-                if (nested != 0)
-                {
-                    return nested;
-                }
-
-                continue;
+                return code;
             }
 
-            if (!item.Format.IsText() && UInt32(item) is { } value && value != 0)
-            {
-                return value;
-            }
+            found ??= code;
         }
 
-        return 0;
+        return found;
     }
 
     /// <summary>Finds <c>ERRTEXT</c> after the acknowledgement, however deep it was nested.</summary>

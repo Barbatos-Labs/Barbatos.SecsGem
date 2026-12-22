@@ -328,7 +328,7 @@ public sealed class RecipeDirectoryTests
         Assert.Equal(2, directory.Count);
 
         Assert.Null(directory[0].Version);
-        Assert.Equal(0u, directory[0].Length);
+        Assert.Null(directory[0].Length);
         Assert.Empty(directory[0].Attributes);
 
         Assert.NotNull(directory[1].Version);

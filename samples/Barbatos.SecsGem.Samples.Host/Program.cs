@@ -2034,14 +2034,17 @@ internal static class Program
             // Stream 3, where both ends send. These three are the host asking.
             foreach (var piece in await materialHost.RequestStatusAsync(cancellationToken))
             {
-                Console.WriteLine($"   S3F1  -> {piece.MaterialId} at location {piece.Location}, quantity {piece.Quantity}");
+                // Null is a quantity nobody gave, or one this end could not read. Nought is none left.
+                Console.WriteLine(
+                    $"   S3F1  -> {piece.MaterialId} at location {piece.Location}, quantity {piece.Quantity?.ToString(CultureInfo.InvariantCulture) ?? "not given"}");
             }
 
             foreach (var piece in await materialHost.RequestTimeToCompletionAsync(cancellationToken))
             {
                 // A number, in whatever unit the machine counts in: TTC has no unit in the
                 // catalogue, so nothing here turns it into a duration.
-                Console.WriteLine($"   S3F3  -> {piece.MaterialId} has {piece.TimeToCompletion} left");
+                Console.WriteLine(
+                    $"   S3F3  -> {piece.MaterialId} has {piece.TimeToCompletion?.ToString(CultureInfo.InvariantCulture) ?? "an unknown time"} left");
             }
 
             var where = await materialHost.FindMaterialAsync(StartedLot, cancellationToken);

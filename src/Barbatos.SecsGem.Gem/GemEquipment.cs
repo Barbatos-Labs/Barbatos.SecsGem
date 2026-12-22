@@ -4377,7 +4377,7 @@ public sealed class GemEquipment : IAsyncDisposable
             Item = SecsItem.L(
                 SecsItem.A(id).Named("EXID"),
                 SecsItem.Boolean(result.Accepted).Named("ACKA"),
-                SecsItem.U4(result.ErrorCode).Named("ERRCODE"),
+                (result.ErrorCode is { } errorCode ? SecsItem.U4(errorCode) : SecsItem.U4()).Named("ERRCODE"),
                 SecsItem.A(result.ErrorText).Named("ERRTEXT")),
         };
 

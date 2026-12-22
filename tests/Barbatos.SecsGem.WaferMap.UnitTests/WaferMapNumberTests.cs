@@ -594,4 +594,50 @@ public sealed class WaferMapNumberTests
             return ValueTask.FromResult<WaferMapPointData?>(null);
         }
     }
+
+    // --------------------------------------------------------- the numbers nobody gave
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_setup_with_no_rotation_no_axis_and_no_count_sends_none(bool known)
+    {
+        var setup = new WaferMapSetup
+        {
+            MaterialId = "W01",
+            FlatRotation = known ? (ushort)0 : null,
+            ProcessAxis = known ? (byte)0 : null,
+            MapLocationCount = known ? 0u : null,
+        };
+
+        // S12F1 has the first two and S12F4 the third. A nought is a notch at the bottom, an axis
+        // and a map with nothing in it - and the two readers have told them from "not given" since
+        // chapter 105, while both writers still sent it for either.
+        SecsItem? sent = null;
+
+        await using var pair = WaferMapPair.Start(answer: transaction =>
+        {
+            sent = SecsItem.Decode(transaction.Message.Item!.ToByteArray());
+
+            return new SecsMessage(12, 2, replyExpected: false) { Item = SecsItem.B(0) };
+        });
+
+        await pair.OpenAsync();
+        await pair.Equipment.SendSetupAsync(setup, TestContext.Current.CancellationToken);
+
+        Assert.Equal(known ? SecsItem.U2(0) : SecsItem.U2(), sent![3]);
+        Assert.Equal(known ? SecsItem.U1(0) : SecsItem.U1(), sent[14]);
+
+        var store = new WaferMapInMemoryStore();
+        await store.SaveSetupAsync(setup, TestContext.Current.CancellationToken);
+
+        await using var hosted = WaferMapPair.Start(store);
+        await hosted.OpenAsync();
+
+        var asked = await hosted.Equipment.RequestSetupAsync(
+            new WaferMapSetupRequest { MaterialId = "W01" },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(known ? 0u : null, asked!.MapLocationCount);
+    }
 }

@@ -418,7 +418,7 @@ public sealed class DataSetSendBlockTests
             var read = await store.OpenAsync(new DataSetOpenRequest { DataSetId = 41, Mode = DataSetOpenMode.Request }, Token);
 
             Assert.Equal(DataSetGrant.NoSpace, read.Grant);
-            Assert.Equal(0u, read.Length);
+            Assert.Null(read.Length);
 
             // And mid-run: the refusal changes nothing, so the run it did not drop still completes.
             Assert.Equal(DataSetAcknowledgement.Accepted, await BlockAsync(store, 41, 9, 1, SecsItem.U4(1, 2)));

@@ -1474,15 +1474,27 @@ about", was copied from package to package and defeats itself there: **the clamp
 data set, it names a different one**, and a refusal is what leaves the sender's number in the trace.
 So a matched number is read as itself or the row refuses with the code it already has for a body it
 cannot read; a field that is there and unreadable refuses, and only one that is absent keeps its
-documented default. HANDOVER carries the classification, and the fourteen clamps still there.
+documented default. HANDOVER carries the classification, and the nine clamps still there.
 
-**And a reported number is a third case**, which is why some of the sixty-eight are left alone on
-purpose: a directory's length column, handed to the caller and never acted on, is neither ordered
-nor matched by this end - but a `uint` property cannot say "unreadable", so putting it right is a
-change to a public type and not to a reader. The fourth is S5F18's `ERRCODE`, which a plan had
-filed with the matched numbers until the site was read: a reason handed to a caller is reported.
-Chapter 104 found three more in `Material` - `QUA`, `TTC` and stream 4's `ERRCODE` - and reads them
-through two helpers named `Reported`, so the chapter that changes their types finds them in a grep.
+**And a reported number is a third case**: a directory's length column, a `QUA`, a `TTC` or an
+`ERRCODE`, handed to the caller and neither ordered nor matched by this end. Refusing the body for
+one would throw away an answer over a column nobody acts on, and a `uint` property cannot say
+"unreadable" - so chapter 106 made the properties nullable. **`null` is a number nobody gave or
+nobody could read, and it costs that number alone**: the entry is still listed, the refusal still
+stands, the event is still raised. It goes back out as a zero-length item, so a store or a delegate
+that does not know can say so too. Give a new reported number a nullable type from the start.
+
+**And look past the clamp for the code that decides whether there is an error at all.** The same
+chapter grepped for `ERRCODE` instead of for `Math.Min` and found `Barbatos.SecsGem.Objects`, which
+had no clamp to find: S1F20 and S14F26 read a code in a format they did not know as nought, and
+nought there is *nothing wrong* - and S2F52 and S2F54 cast a `U2` of 256 to a byte, which is an
+acceptance. Two more came from asking who could ever *send* one: `ObjectAttributeError`'s
+constructor was internal, so no provider outside the library could report an error, and
+`CompositeObjectProvider` inherited two of the interface's defaults, so with two standards
+registered neither an error nor a provider's own comparison got through. **So a type an interface
+returns needs a public way to make one, and a composite needs an override for every default its
+interface has** - neither fails to compile, and a test that uses the library's own provider sees
+nothing. A test compares the composite with the interface member by member now.
 
 **An event is raised only when its arguments can say what was not read.** Chapter 103 found every
 stream 6 primary a host answers raising its event for a body it could not read, with the refusal

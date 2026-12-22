@@ -1285,13 +1285,13 @@ internal static class RecipeCodec
                 ? SecsItem.L(
                     SecsItem.A(entry.Id).Named("RCPID"),
                     (entry.Version?.Decode() ?? SecsItem.L()).Named("RCPVER"),
-                    SecsItem.U4(entry.Length).Named("LENGTH"),
+                    LengthOrNone(entry.Length),
                     (entry.IsLocked is { } locked ? SecsItem.Boolean(locked) : SecsItem.L()).Named("RCPLOCK"),
                     SecsItem.L(attributes))
                 : SecsItem.L(
                     SecsItem.A(entry.Id).Named("RCPID"),
                     (entry.Version?.Decode() ?? SecsItem.L()).Named("RCPVER"),
-                    SecsItem.U4(entry.Length).Named("LENGTH"),
+                    LengthOrNone(entry.Length),
                     SecsItem.L(attributes)));
         }
 
@@ -1349,7 +1349,7 @@ internal static class RecipeCodec
                 version = RecipeVersion.From(carried);
             }
 
-            var length = row.Count > 2 ? UInt32(row.Items[2]) : 0u;
+            uint? length = row.Count > 2 && TryReadLength(row.Items[2], out var measured) ? measured : null;
 
             // Only a BOOLEAN with a value in it says anything: a zero-length item is a store that
             // did not say, and another format would be a meaning this end chose for it.
@@ -1633,14 +1633,9 @@ internal static class RecipeCodec
                 : string.Empty;
     }
 
-    /// <summary>Reads a length that is only reported, clamping one no <c>U4</c> holds.</summary>
-    /// <remarks>
-    /// The directory's length column, which this end hands to its caller and never acts on. What an
-    /// unreadable one should come back as is a question about
-    /// <see cref="RecipeDirectoryEntry.Length"/>'s type, and nought is what it has always been.
-    /// </remarks>
-    private static uint UInt32(SecsItem item)
-        => TryReadUnsigned(item, out var value) ? (uint)Math.Min(value, uint.MaxValue) : 0;
+    /// <summary>Writes a recipe's length, or a zero-length item when its store keeps none.</summary>
+    private static SecsItem LengthOrNone(uint? length)
+        => (length is { } known ? SecsItem.U4(known) : SecsItem.U4()).Named("LENGTH");
 
     /// <summary>Reads a declared length - S15F5's and S20F9's <c>LENGTH</c>.</summary>
     /// <param name="item">The item.</param>
@@ -1668,7 +1663,7 @@ internal static class RecipeCodec
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
-    /// Narrowed by <see cref="TryReadLength"/>, <see cref="UInt32"/>, <see cref="ReadSpaceReply"/>
+    /// Narrowed by <see cref="TryReadLength"/>, <see cref="ReadSpaceReply"/>
     /// and <see cref="ReadCode"/>, which each say what a value too wide for its field means.
     /// </remarks>
     private static bool TryReadUnsigned(SecsItem item, out ulong value)

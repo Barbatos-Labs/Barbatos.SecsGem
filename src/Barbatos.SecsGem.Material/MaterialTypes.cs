@@ -72,9 +72,10 @@ public sealed class MaterialStatus
     /// <remarks>
     /// One byte, which is what the catalogue gives it, and no code values with it. E5 uses
     /// <c>QUA</c> for the quantity at the location; what a quantity counts - wafers in a cassette,
-    /// cassettes on a shelf - belongs to the machine.
+    /// cassettes on a shelf - belongs to the machine. <see langword="null"/> when it gave none, or
+    /// none that a byte holds: nought is a location with nothing at it.
     /// </remarks>
-    public byte Quantity { get; init; }
+    public byte? Quantity { get; init; }
 }
 
 /// <summary>Material, where it is, and how long it has left - <c>MID</c>, <c>LOC</c> and <c>TTC</c>.</summary>
@@ -92,8 +93,10 @@ public sealed class MaterialCompletion
     /// catalogue gives it no unit; implementations in the field generally mean seconds, but a
     /// property typed as a duration would be this library asserting that, and a machine that
     /// counts in minutes would be read wrong by a factor of sixty with nothing to show it.
+    /// <see langword="null"/> when the machine gave none this end could read, where nought is
+    /// material that is done.
     /// </remarks>
-    public uint TimeToCompletion { get; init; }
+    public uint? TimeToCompletion { get; init; }
 }
 
 /// <summary>Where material should go - <c>MID</c> and <c>DESTLOC</c>.</summary>

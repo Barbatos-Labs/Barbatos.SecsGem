@@ -279,4 +279,53 @@ public sealed class ItemTransferNumberTests
         public ValueTask<ItemAcknowledgement> DeleteAsync(string itemId, CancellationToken cancellationToken)
             => Inner.DeleteAsync(itemId, cancellationToken);
     }
+
+    // ------------------------------------------------------------ the length that is reported
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null)]
+    [InlineData("a word", null)]
+    [InlineData("nothing in it", null)]
+    [InlineData("the largest", uint.MaxValue)]
+    [InlineData("nought", 0u)]
+    public async Task A_listed_length_is_itself_or_not_given_and_the_item_is_listed_either_way(string shape, uint? expected)
+    {
+        SecsItem Number() => shape switch
+        {
+            "one past the largest" => SecsItem.U8((ulong)uint.MaxValue + 1),
+            "a word" => SecsItem.A("four"),
+            "nothing in it" => SecsItem.U4(),
+            "the largest" => SecsItem.U8(uint.MaxValue),
+            _ => SecsItem.U1(0),
+        };
+
+        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 2, replyExpected: false)
+        {
+            Item = SecsItem.L(SecsItem.L(SecsItem.A("RECIPE-A"), SecsItem.A("log"), Number())),
+        });
+
+        await pair.OpenAsync();
+
+        var listed = Assert.Single(await pair.Left.ListAsync(string.Empty, TestContext.Current.CancellationToken));
+
+        Assert.Equal(("RECIPE-A", "log"), (listed.Id, listed.Type));
+        Assert.Equal(expected, listed.Length);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_item_listed_without_a_length_is_sent_without_one(bool known)
+    {
+        var store = new ItemInMemoryStore();
+        store.Add(new Item { Id = "RECIPE-A", Length = known ? 0u : null });
+
+        await using var pair = ItemPair.Start(right: store);
+        await pair.OpenAsync();
+
+        using var primary = new SecsMessage(21, 1, replyExpected: true) { Item = SecsItem.A(string.Empty) };
+        using var reply = await pair.LeftLink.SendAsync(primary, TestContext.Current.CancellationToken);
+
+        Assert.Equal(known ? SecsItem.U4(0u) : SecsItem.U4(), reply.Item![0][2]);
+    }
 }

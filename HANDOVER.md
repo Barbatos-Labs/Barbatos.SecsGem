@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 105. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 106. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4006 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4083 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -451,7 +451,7 @@ filed and written as itself (a `U8`), where two of them replaced each other unde
 entry whose `ALID` or `ALCD` cannot be read fails the reply instead of reading as alarm nought or a
 cleared alarm. 36 tests in two new files and 33 controls.
 
-### 17. The clamp onto a type's maximum - done in chapters 102 to 105, all but the reported numbers
+### 17. The clamp onto a type's maximum - done in chapters 102 to 105, and the reported numbers in 106
 
 **A clamp keeps order and loses identity**, and that one sentence sorts all sixty-eight sites a grep
 for `Math.Min(..., MaxValue)` finds under `src/`. A number this end only *orders* - a namespace's
@@ -483,18 +483,17 @@ it rather than from the grep:
   define it), and the numbers this end computed rather than received - Carriers' two, MaterialFlow's
   slot - which lose nothing because nobody sent them.
 
-- **Deferred, because only reported.** Three host-side length columns this end hands its caller and
-  never acts on: S13F2/F6's (`DataSetOpening.Length`), S21F2's (`Item.Length`) and S15F4/S20F4's
-  (`RecipeDirectoryEntry.Length`). A `uint` cannot say "unreadable", so the fix is a type change on
-  a public member, which is a decision worth its own chapter rather than a line in this one.
-  **Chapter 103 added a fourth**: S5F18's `ERRCODE`, `GemExceptionAbortResult.ErrorCode`, a reason
-  handed to the caller and neither matched nor ordered here - the plan below had listed it with the
-  matched ones, and reading the site put it in this bullet. It is the only clamp left in `Gem`.
-  **Chapter 104 added three more**, all in `Material`: S3F2's `QUA` (`MaterialStatus.Quantity`, a
-  `byte`), S3F4's `TTC` (`MaterialCompletion.TimeToCompletion`) and the `ERRCODE` stream 4 carries
-  at S4F20, S4F22, S4F23 and S4F33 (`MaterialTransferJobResult.ErrorCode` and the handoff link's).
-  They are read through two helpers named `Reported` so the next chapter finds them in one grep, and
-  a test pins the clamp so that chapter's change shows up as a deliberate failure.
+- **Fixed in chapter 106: the reported numbers, nine of them in seven packages.** S13F6's `LENGTH`
+  (`DataSetOpening.Length`), S21F2's (`Item.Length`), S15F4's and S20F4's
+  (`RecipeDirectoryEntry.Length`), S5F18's `ERRCODE` (`GemExceptionAbortResult`), S3F2's `QUA`,
+  S3F4's `TTC`, stream 4's `ERRCODE` on its three types, and - which this list had never held,
+  because it was made by grepping for a clamp - S3F18's (`CarrierActionResult`) and the `ERRCODE` of
+  S1F20 and S14F26 (`ObjectAttributeError.Code`). Each property is nullable now: `null` is a number
+  nobody gave or nobody could read, it costs that number and nothing beside it, and it is sent as a
+  zero-length item. It is a source break for a caller that assigned one to a `uint`, taken before
+  any version has been released. WaferMap's `FFROT`, `PRAXI` and `MLCL` were nullable already and
+  written as nought; they go out empty. Four defects were found in `Objects` on the way, and
+  CLAUDE.md's paragraph after the reported numbers has them.
 
 - **Fixed in chapter 103: Gem, both ends, twenty-two of the twenty-three sites.** The equipment:
   S2F1, S2F5, S2F7 and S2F9 read their `SPID` as itself and refuse one no `U4` holds with the code
@@ -540,11 +539,10 @@ it rather than from the grep:
   gained the `Other` that CMDA's had.
   154 tests in three new files, one older one restated, 130 controls.
 
-- **What is left: fourteen sites, found by grepping `Math.Min(.*MaxValue)` under `src/`.** Six only
-  order - `ATTRRELN` twice in Objects, S15F40's space twice in Recipes, `MLCL` in WaferMap, and
-  ItemTransfer's `BLKSIZE`, whose helper S21F2's length column shares. Three are numbers this end
-  computed, two in Carriers and one in MaterialFlow. Five only report, in Gem, DataSets, Recipes and
-  Material's two - which with that shared column are the deferred numbers above.
+- **What is left: nine sites, found by grepping `Math.Min(.*MaxValue)` under `src/`**, and none is
+  owed anything. Six only order - `ATTRRELN` twice in Objects, S15F40's space twice in Recipes,
+  `MLCL` in WaferMap, ItemTransfer's `BLKSIZE` - and three are numbers this end computed, two in
+  Carriers and one in MaterialFlow.
 
 ### 18. What the next chapter would be
 
@@ -565,16 +563,15 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the reported numbers**: three length columns, S5F18's and
-stream 4's `ERRCODE`, `QUA` and `TTC`, each handed to a caller as a `uint` or a `byte` that cannot
-say it was not read. Section 17 lists them with the member each fills. It is a public-type decision -
-a nullable property is a breaking change, a second property beside the first is not, and the
-repository's rule is that a renamed member stays as `[Obsolete]` - so it is one chapter's decision,
-best taken together. If a partition chapter is wanted instead, the measure
-with the least reading behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has
-had question 3 in effect - its object is written down, as `PDEREF`, one of the 213 definitions
-nothing names, and that is the refusal - but S14F23 has not: does the dictionary write an attribute
-change report down somewhere no row uses?
+So the lead for the next chapter is the measure with the least reading behind it, **"a name with no
+second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its object is written down,
+as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
+does the dictionary write an attribute change report down somewhere no row uses?
+
+Off the partition there is one lead. **The directory readers of ItemTransfer and Recipes skip an
+entry they cannot read** - S21F2 and S15F4 one entry short, where stream 3, stream 13, S2F12 and
+S6F28 throw or count what they left out. Recipes documents its leniency as deliberate, ItemTransfer
+says only that an item with no identifier is not one, and the two should be decided together.
 
 The questions that have actually moved rows, in the order they have worked:
 

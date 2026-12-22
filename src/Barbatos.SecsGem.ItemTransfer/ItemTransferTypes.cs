@@ -194,8 +194,13 @@ public sealed class Item
     /// reference says nothing about what it counts, so nothing here interprets it:
     /// <see cref="ItemInMemoryStore"/> reports the value count of the item it was sent and says so,
     /// and another store may mean bytes.
+    /// <para>
+    /// <see langword="null"/> when nobody said: the far end sent no length, or one this end could not
+    /// read, or a store lists an item without measuring it - which goes out as a zero-length item.
+    /// Nought is an item with nothing in it.
+    /// </para>
     /// </remarks>
-    public uint Length { get; init; }
+    public uint? Length { get; init; }
 
     /// <summary>Gets a short description, for logs.</summary>
     /// <returns>The identifier, the type and the length.</returns>
@@ -205,7 +210,11 @@ public sealed class Item
     /// know.
     /// </remarks>
     public override string ToString()
-        => Type.Length == 0 ? $"{Id} (length {Length})" : $"{Id} [{Type}] (length {Length})";
+    {
+        var size = Length is { } length ? $"length {length}" : "no length given";
+
+        return Type.Length == 0 ? $"{Id} ({size})" : $"{Id} [{Type}] ({size})";
+    }
 }
 
 /// <summary>One of an item's attributes - <c>ATTRID</c> and <c>ATTRDATA</c>.</summary>

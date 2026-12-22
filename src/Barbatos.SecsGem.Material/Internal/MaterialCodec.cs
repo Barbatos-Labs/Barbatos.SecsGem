@@ -56,7 +56,7 @@ internal static class MaterialCodec
             entries[i] = SecsItem.L(
                 SecsItem.A(material[i].MaterialId).Named("MID"),
                 SecsItem.U4(material[i].Location).Named("LOC"),
-                SecsItem.B(material[i].Quantity).Named("QUA"));
+                (material[i].Quantity is { } quantity ? SecsItem.B(quantity) : SecsItem.B()).Named("QUA"));
         }
 
         return SecsItem.L(entries);
@@ -68,7 +68,7 @@ internal static class MaterialCodec
     /// run with fields left over, or a <c>LOC</c> that is not a number a <c>U4</c> holds fails the
     /// whole reply, where each used to be dropped or read as location nought or 4294967295 - a
     /// machine reported as holding less material than it listed, or holding it somewhere else.
-    /// <c>QUA</c> is a reported number and is still clamped; see <see cref="ReportedByte"/>.
+    /// <c>QUA</c> is a reported number and costs the entry nothing; see <see cref="ReportedByte"/>.
     /// </remarks>
     internal static bool TryReadStatus(SecsItem? body, out List<MaterialStatus> material)
     {
@@ -108,7 +108,7 @@ internal static class MaterialCodec
             entries[i] = SecsItem.L(
                 SecsItem.A(material[i].MaterialId).Named("MID"),
                 SecsItem.U4(material[i].Location).Named("LOC"),
-                SecsItem.U4(material[i].TimeToCompletion).Named("TTC"));
+                U4OrNone(material[i].TimeToCompletion).Named("TTC"));
         }
 
         return SecsItem.L(entries);
@@ -117,7 +117,7 @@ internal static class MaterialCodec
     /// <summary>Reads S3F4.</summary>
     /// <remarks>
     /// The same rule as <see cref="TryReadStatus"/>: every entry, or no answer. <c>TTC</c> is a
-    /// reported number and is still clamped; see <see cref="ReportedU4"/>.
+    /// reported number and costs the entry nothing; see <see cref="ReportedU4"/>.
     /// </remarks>
     internal static bool TryReadCompletion(SecsItem? body, out List<MaterialCompletion> material)
     {
@@ -495,21 +495,23 @@ internal static class MaterialCodec
         return true;
     }
 
-    /// <summary>Reads a <em>reported</em> byte - <c>QUA</c> - clamped, and nought when unreadable.</summary>
+    /// <summary>Reads a <em>reported</em> byte - <c>QUA</c> - or <see langword="null"/> when it is not one.</summary>
     /// <remarks>
-    /// <strong>Kept deliberately, and not for the reason it was written.</strong> A reported number
-    /// is handed to the caller and neither matched nor ordered by this end, and its property is a
-    /// plain <c>byte</c> that cannot say "unreadable" - so putting it right is a change to a public
-    /// type, which is one decision for every reported number in the repository rather than a line
-    /// here. The handover lists them together.
+    /// <strong>Reported, so it neither refuses the body nor pretends.</strong> A number handed to
+    /// the caller and neither matched nor ordered by this end says nothing about which material the
+    /// entry is for, so one that is missing or cannot be read costs the caller that number and not
+    /// the reply. It used to be nought, or 255 for a quantity of three hundred, because the property
+    /// was a plain <c>byte</c> that could not say anything else.
     /// </remarks>
-    private static byte ReportedByte(SecsItem item)
-        => TryReadUnsigned(item, out var value) ? (byte)Math.Min(value, byte.MaxValue) : (byte)0;
+    private static byte? ReportedByte(SecsItem item)
+        => TryReadUnsigned(item, out var value) && value <= byte.MaxValue ? (byte)value : null;
 
-    /// <summary>Reads a <em>reported</em> <c>U4</c> - <c>TTC</c>, <c>ERRCODE</c> - clamped, and nought when unreadable.</summary>
-    /// <remarks>See <see cref="ReportedByte"/> for why these two are the only clamps left here.</remarks>
-    private static uint ReportedU4(SecsItem item)
-        => TryReadUnsigned(item, out var value) ? (uint)Math.Min(value, uint.MaxValue) : 0;
+    /// <summary>Reads a <em>reported</em> <c>U4</c> - <c>TTC</c>, <c>ERRCODE</c> - or <see langword="null"/>.</summary>
+    /// <remarks>See <see cref="ReportedByte"/>.</remarks>
+    private static uint? ReportedU4(SecsItem item) => TryReadU4(item, out var value) ? value : null;
+
+    /// <summary>Writes a reported <c>U4</c>, or a zero-length one when there is nothing to report.</summary>
+    private static SecsItem U4OrNone(uint? value) => value is { } known ? SecsItem.U4(known) : SecsItem.U4();
 
     /// <summary>Reads an unsigned field in whatever numeric format arrived.</summary>
     /// <remarks>
@@ -660,13 +662,13 @@ internal static class MaterialCodec
     internal static SecsItem TransferJobResultBody(string jobId, MaterialTransferJobResult result) => SecsItem.L(
         SecsItem.A(jobId).Named("TRJOBID"),
         SecsItem.A(result.Acknowledgement).Named("TRACK"),
-        SecsItem.U4(result.ErrorCode).Named("ERRCODE"),
+        U4OrNone(result.ErrorCode).Named("ERRCODE"),
         SecsItem.A(result.ErrorText).Named("ERRTEXT"));
 
     /// <summary>Writes S4F22's body: the verdict, with no identifier because the command named one.</summary>
     internal static SecsItem TransferJobCommandResultBody(MaterialTransferJobResult result) => SecsItem.L(
         SecsItem.A(result.Acknowledgement).Named("TRACK"),
-        SecsItem.U4(result.ErrorCode).Named("ERRCODE"),
+        U4OrNone(result.ErrorCode).Named("ERRCODE"),
         SecsItem.A(result.ErrorText).Named("ERRTEXT"));
 
     /// <summary>Reads the three items S4F20 and S4F22 share.</summary>
@@ -676,7 +678,7 @@ internal static class MaterialCodec
     /// <remarks>
     /// <c>TRACK</c> comes back as the text it is, and so does <c>ERRCODE</c> - see
     /// <see cref="MaterialTransferJobResult"/> for why neither is a verdict. <c>ERRCODE</c> is a
-    /// reported number and still clamped; see <see cref="ReportedU4"/>.
+    /// reported number; see <see cref="ReportedU4"/>.
     /// </remarks>
     internal static MaterialTransferJobResult ReadTransferJobResult(SecsItem body, int offset) => new(
         Text(body[offset]),
@@ -971,7 +973,7 @@ internal static class MaterialCodec
     /// 4294967295, a parameter that was not a pair was dropped, and an acknowledgement that was
     /// missing or unreadable read as nought - <em>accepted</em>, on the four rows whose whole point
     /// is the acknowledgement. Each would have been raised as a step the other end never reported.
-    /// <c>ERRCODE</c> is a reported number and still clamped; see <see cref="ReportedU4"/>.
+    /// <c>ERRCODE</c> is a reported number, so it is the exception; see <see cref="ReportedU4"/>.
     /// </para>
     /// </remarks>
     internal static bool TryReadHandoffNotice(
@@ -982,7 +984,7 @@ internal static class MaterialCodec
         out string command,
         out List<(string Name, string Value)> parameters,
         out byte code,
-        out uint errorCode,
+        out uint? errorCode,
         out string errorText)
     {
         link = string.Empty;
@@ -990,7 +992,7 @@ internal static class MaterialCodec
         command = string.Empty;
         parameters = [];
         code = 0;
-        errorCode = 0;
+        errorCode = null;
         errorText = string.Empty;
 
         if (body is null)
@@ -1043,7 +1045,7 @@ internal static class MaterialCodec
                 }
 
                 code = verified;
-                errorCode = items.Count >= 3 ? ReportedU4(items[2]) : 0;
+                errorCode = items.Count >= 3 ? ReportedU4(items[2]) : null;
                 errorText = items.Count >= 4 ? Text(items[3]) : string.Empty;
                 break;
 

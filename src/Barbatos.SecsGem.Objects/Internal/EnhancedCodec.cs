@@ -246,8 +246,14 @@ internal static class EnhancedCodec
     }
 
     /// <summary>Reads an acknowledgement byte, or <see langword="null"/> for an item that carries none.</summary>
+    /// <remarks>
+    /// Stream 14's reader for the number itself, because a code is a code in either half of this
+    /// standard, and not for the shape: a list or a word is no code here. This one had its own,
+    /// which took the first byte of whatever arrived - so a <c>U2</c> of 256 was nought, and nought
+    /// is a command that was performed.
+    /// </remarks>
     private static byte? ReadCode(SecsItem item)
-        => item.IsList || item.Count == 0 || item.Format.IsText() ? null : item.FirstValueOrDefault<byte>();
+        => item.IsList || item.Format.IsText() ? null : ObjectCodec.ReadCode(item);
 
     /// <summary>S2F51 and S2F53 - a report and the object it is about.</summary>
     internal static SecsItem BindingBody(EnhancedReportBinding binding)
@@ -298,7 +304,9 @@ internal static class EnhancedCodec
             return body.Count == 1 ? TryReadBindResult(body.Items[0]) : null;
         }
 
-        return body.Count == 0 ? null : new EnhancedReportBindResult { Code = Code(body) };
+        // Nought is the one code of these two that is an acceptance, and it is what a wide number,
+        // a boolean or a word used to be read as. What is not a code is no answer.
+        return ReadCode(body) is { } code ? new EnhancedReportBindResult { Code = code } : null;
     }
 
     /// <summary>S2F55, S2F57, S2F59 and S2F61 - an object and a list of identifiers.</summary>
@@ -536,6 +544,26 @@ internal static class EnhancedCodec
         return true;
     }
 
+    /// <summary>Reads the <c>ERRCODE</c> and <c>ERRTEXT</c> pair S1F20 and S14F26 both carry.</summary>
+    /// <param name="code">The code.</param>
+    /// <param name="text">The text, or <see langword="null"/> when the body ends before it.</param>
+    /// <returns>The error, or <see langword="null"/> for none.</returns>
+    /// <remarks>
+    /// Nought or nothing at all, with no text, is "no error" - what an answer that worked carries. A
+    /// code of nought <em>with</em> text is still reported, because a machine that bothered to write
+    /// a reason meant something by it. <strong>And a code that is there and is not one is an
+    /// error</strong>, with no code to give: a <c>U8</c>, a signed number and a word all used to read
+    /// as nought, so a machine that reported a fault that way was reported as having none.
+    /// </remarks>
+    internal static ObjectAttributeError? ReadError(SecsItem code, SecsItem? text)
+    {
+        var reason = text is null ? string.Empty : ObjectCodec.TryReadText(text) ?? string.Empty;
+        uint? number = Identifier(code) is { } value && value <= uint.MaxValue ? (uint)value : null;
+        var nothingGiven = number is 0 || (number is null && code.Count == 0);
+
+        return nothingGiven && reason.Length == 0 ? null : new ObjectAttributeError(number, reason);
+    }
+
     /// <summary>
     /// Makes a provider's answer line up with what was asked for.
     /// </summary>
@@ -567,10 +595,6 @@ internal static class EnhancedCodec
 
         return aligned;
     }
-
-    /// <summary>Reads an acknowledgement byte out of whatever width carried it.</summary>
-    private static byte Code(SecsItem item)
-        => item.IsList || item.Count == 0 ? (byte)0 : item.FirstValueOrDefault<byte>();
 
     /// <summary>
     /// Reads an identifier of any unsigned width.

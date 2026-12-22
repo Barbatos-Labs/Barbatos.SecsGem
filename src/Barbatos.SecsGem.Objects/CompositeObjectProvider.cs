@@ -187,6 +187,56 @@ public sealed class CompositeObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Each provider's own answer, concatenated. The interface's default would have filtered every
+    /// provider's instances here, by this library's comparison - so one that overrides the member
+    /// because it means something else by an ordering was never asked.
+    /// </remarks>
+    public async ValueTask<IReadOnlyList<string>> FindAsync(
+        ObjectRelationRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        List<string> matched = [];
+
+        foreach (var provider in _providers)
+        {
+            matched.AddRange(await provider.FindAsync(request, cancellationToken).ConfigureAwait(false));
+        }
+
+        return matched;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Asked of the providers that hold the object, and the first with something to say is the
+    /// answer. The interface's default reports no error, and this type used to inherit it - so a
+    /// fault one of its providers knew about was reported to a host as nothing wrong.
+    /// </remarks>
+    public async ValueTask<ObjectAttributeError?> GetErrorAsync(
+        string objectSpecification,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(objectSpecification);
+
+        foreach (var provider in _providers)
+        {
+            var held = await provider
+                .GetAttributesAsync(new ObjectAttributeRequest { Objects = [objectSpecification] }, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (held.Count > 0
+                && await provider.GetErrorAsync(objectSpecification, cancellationToken).ConfigureAwait(false) is { } error)
+            {
+                return error;
+            }
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<ObjectCreateResult> CreateAsync(
         ObjectCreateRequest request,
         CancellationToken cancellationToken)

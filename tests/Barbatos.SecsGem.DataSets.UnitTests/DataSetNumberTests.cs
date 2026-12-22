@@ -392,4 +392,79 @@ public sealed class DataSetNumberTests
             return Inner.StatusAsync(dataSetId, cancellationToken);
         }
     }
+
+    // ------------------------------------------------------------ the length that is reported
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null)]
+    [InlineData("a word", null)]
+    [InlineData("nothing in it", null)]
+    [InlineData("not there", null)]
+    [InlineData("the largest", uint.MaxValue)]
+    [InlineData("nought", 0u)]
+    public async Task The_length_an_open_reports_is_itself_or_not_given_and_the_grant_stands(string shape, uint? expected)
+    {
+        var grant = SecsItem.B(0);
+
+        await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 6, replyExpected: false)
+        {
+            Item = shape switch
+            {
+                "one past the largest" => SecsItem.L(grant, SecsItem.U8(PastAnyU4)),
+                "a word" => SecsItem.L(grant, SecsItem.A("ten")),
+                "nothing in it" => SecsItem.L(grant, SecsItem.U4()),
+                "not there" => SecsItem.L(grant),
+                "the largest" => SecsItem.L(grant, SecsItem.U8(uint.MaxValue)),
+                _ => SecsItem.L(grant, SecsItem.U1(0)),
+            },
+        });
+
+        await pair.OpenAsync();
+
+        var opening = await pair.Host.OpenAsync(41, DataSetOpenMode.Request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // The grant is the answer and the length is reported beside it. It used to be 4294967295 or
+        // nought, and nought is a data set there would have been no reason to fetch.
+        Assert.True(opening.IsGranted);
+        Assert.Equal(expected, opening.Length);
+        Assert.Equal(expected is { } length ? $"Ok, {length} long" : "Ok, no length given", opening.ToString());
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_store_that_does_not_know_a_length_sends_none(bool known)
+    {
+        await using var pair = DataSetPair.Start(new UnmeasuredStore(known ? 9u : null));
+        await pair.OpenAsync();
+
+        using var primary = new SecsMessage(13, 5, replyExpected: true) { Item = SecsItem.U4(41) };
+        using var reply = await pair.HostLink.SendAsync(primary, TestContext.Current.CancellationToken);
+
+        Assert.Equal(known ? SecsItem.U4(9) : SecsItem.U4(), reply.Item![1]);
+    }
+
+    /// <summary>A store that grants every open with one length, or with none.</summary>
+    private sealed class UnmeasuredStore(uint? length) : IDataSetStore
+    {
+        private readonly DataSetInMemoryStore _inner = new();
+
+        public ValueTask<DataSetOpening> OpenAsync(DataSetOpenRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult(new DataSetOpening { Grant = DataSetGrant.Ok, Length = length });
+
+        public ValueTask<DataSetAcknowledgement> SaveAsync(DataSetContent content, CancellationToken cancellationToken)
+            => _inner.SaveAsync(content, cancellationToken);
+
+        public ValueTask<DataSetPayload?> LoadAsync(DataSetRequest request, CancellationToken cancellationToken)
+            => _inner.LoadAsync(request, cancellationToken);
+
+        public ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken)
+            => _inner.ListAsync(cancellationToken);
+
+        public ValueTask<DataSetAcknowledgement> CloseAsync(uint dataSetId, CancellationToken cancellationToken)
+            => _inner.CloseAsync(dataSetId, cancellationToken);
+
+        public ValueTask<DataSetStatus> StatusAsync(uint dataSetId, CancellationToken cancellationToken)
+            => _inner.StatusAsync(dataSetId, cancellationToken);
+    }
 }

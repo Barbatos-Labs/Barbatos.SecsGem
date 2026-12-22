@@ -258,8 +258,11 @@ public sealed class CarrierActionResult
     /// <summary>The answer - <c>CAACK</c>.</summary>
     public required CarrierAcknowledgement Acknowledgement { get; init; }
 
-    /// <summary>Why not, as a number - <c>ERRCODE</c>. Zero when accepted.</summary>
-    public uint ErrorCode { get; init; }
+    /// <summary>
+    /// Why not, as a number - <c>ERRCODE</c>. Zero when accepted, and <see langword="null"/> when the
+    /// machine gave none, or none this end could read.
+    /// </summary>
+    public uint? ErrorCode { get; init; }
 
     /// <summary>Why not, in words - <c>ERRTEXT</c>.</summary>
     /// <remarks>
@@ -272,7 +275,7 @@ public sealed class CarrierActionResult
     public bool IsAccepted => Acknowledgement is CarrierAcknowledgement.Accepted;
 
     /// <summary>An accepted answer.</summary>
-    internal static CarrierActionResult Ok { get; } = new() { Acknowledgement = CarrierAcknowledgement.Accepted };
+    internal static CarrierActionResult Ok { get; } = new() { Acknowledgement = CarrierAcknowledgement.Accepted, ErrorCode = 0 };
 
     /// <summary>A refusal that says which state refused it.</summary>
     /// <param name="acknowledgement">Which kind of refusal.</param>

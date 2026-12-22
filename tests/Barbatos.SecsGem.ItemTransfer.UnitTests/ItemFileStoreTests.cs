@@ -434,6 +434,48 @@ public class ItemFileStoreTests
         Assert.Equal("LOT-1", decoded.Items[0].GetString());
     }
 
+    [Theory(Timeout = 15_000)]
+    [InlineData(null)]
+    [InlineData(0u)]
+    [InlineData(uint.MaxValue)]
+    public async Task A_listed_items_length_survives_a_restart_and_so_does_not_having_one(uint? length)
+    {
+        using var temporary = new TempDirectory();
+
+        await new ItemFileStore(temporary.Path).AddAsync(
+            new Item { Id = "LOG-1", Type = "log", Length = length },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var adopted = await new ItemFileStore(temporary.Path).ListAsync(string.Empty, TestContext.Current.CancellationToken);
+
+        Assert.Equal(length, Assert.Single(adopted).Length);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_record_whose_length_is_there_and_is_not_a_number_is_not_adopted_as_one_without()
+    {
+        using var temporary = new TempDirectory();
+
+        await new ItemFileStore(temporary.Path).AddAsync(
+            new Item { Id = "LOG-1", Type = "log", Length = 0x0A0B0C0D },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Two bytes where the four of a number were, with their own count put right: a record that
+        // reads as a record and does not hold what this version writes.
+        var path = Assert.Single(Records(temporary.Path));
+        var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        var at = bytes.AsSpan().IndexOf((ReadOnlySpan<byte>)[0, 0, 0, 4, 0x0A, 0x0B, 0x0C, 0x0D]);
+
+        Assert.True(at > 0);
+
+        await File.WriteAllBytesAsync(
+            path,
+            [.. bytes[..at], 0, 0, 0, 2, 0x0A, 0x0B, .. bytes[(at + 8)..]],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, new ItemFileStore(temporary.Path).Count);
+    }
+
     private sealed class TempDirectory : IDisposable
     {
         public TempDirectory()

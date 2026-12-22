@@ -1161,10 +1161,12 @@ not the smaller length a clamp made of it. And a name-list (S1F12, S1F22, S1F24,
 identifier it was asked about as itself. **An S2F1 this end cannot read takes back the grant an
 earlier one was given**, because the S2F3 after it answers this inquire and not the last one.
 
-One number is still clamped, and it is said where it is: S5F18's `ERRCODE`, which this end reports
-to its caller and neither matches nor orders. `GemExceptionAbortResult.ErrorCode` is a `uint`, so
-reading a wider one as itself is a change to a public type - the decision three reported length
-columns in other packages are waiting on too.
+And one number is only **reported**: S5F18's `ERRCODE`, which this end hands to its caller and
+neither matches nor orders. So an unreadable one costs the code and not the refusal it came with -
+`GemExceptionAbortResult.ErrorCode` is a `uint?`, and `null` is a code that was not given, was not a
+number or was past any `U4`. It used to be clamped, or nought, which is the code an acceptance
+carries. A machine with a reason and no number for it answers `Refuse(null, "why")`, and the field
+goes out zero-length.
 
 ## The clock a host may set
 

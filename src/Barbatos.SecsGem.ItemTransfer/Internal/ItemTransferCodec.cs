@@ -96,7 +96,7 @@ internal static class ItemTransferCodec
             entries[i] = SecsItem.L(
                 SecsItem.A(items[i].Id).Named("ITEMID"),
                 SecsItem.A(items[i].Type).Named("ITEMTYPE"),
-                SecsItem.U4(items[i].Length).Named("LENGTH"));
+                (items[i].Length is { } length ? SecsItem.U4(length) : SecsItem.U4()).Named("LENGTH"));
         }
 
         return SecsItem.L(entries);
@@ -127,7 +127,7 @@ internal static class ItemTransferCodec
             {
                 Id = id,
                 Type = Word(entry[1]),
-                Length = UInt32(entry[2]),
+                Length = TryReadU4(entry[2], out var length) ? length : null,
             });
         }
 
@@ -725,15 +725,14 @@ internal static class ItemTransferCodec
                 : string.Empty;
     }
 
-    /// <summary>Reads a number that is only ordered or only reported, clamping one no <c>U4</c> holds.</summary>
+    /// <summary>Reads a number that is only ordered, clamping one no <c>U4</c> holds.</summary>
     /// <remarks>
     /// <para>
-    /// <strong>A clamp keeps order and loses identity</strong>, so this is for the numbers whose
+    /// <strong>A clamp keeps order and loses identity</strong>, so this is for the number whose
     /// identity nothing here depends on: a block size, which a receiver grants or reduces and a
-    /// sender compares with what it offered - both comparisons a clamp keeps - and the length
-    /// beside an item in S21F2's directory, which this end reports. What an unreadable length there
-    /// should come back as is a question about <see cref="Item.Length"/>'s type, and nought is what
-    /// it has always been.
+    /// sender compares with what it offered - both comparisons a clamp keeps. The length beside an
+    /// item in S21F2's directory shared this helper while it could not say it had not been read,
+    /// and is <see langword="null"/> now where it was clamped or nought.
     /// </para>
     /// <para>
     /// Every other number in the twelve rows - a correlation number, a declared length, a block

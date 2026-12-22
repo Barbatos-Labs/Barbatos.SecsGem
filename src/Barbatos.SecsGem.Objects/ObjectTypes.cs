@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
+
 namespace Barbatos.SecsGem.Objects;
 
 /// <summary>The answer to anything in stream 14 that is acknowledged - <c>OBJACK</c>.</summary>
@@ -222,21 +224,38 @@ public sealed class ObjectAttributeValues
 /// </remarks>
 public sealed class ObjectAttributeError
 {
-    internal ObjectAttributeError(uint code, string text)
+    /// <summary>Says what is wrong with an object.</summary>
+    /// <param name="code">
+    /// ERRCODE, in whatever numbering the two ends have agreed, or <see langword="null"/> to give
+    /// none - which goes out as a zero-length item.
+    /// </param>
+    /// <param name="text">ERRTEXT, for a person to read. May be empty.</param>
+    /// <remarks>
+    /// Public because <see cref="IObjectProvider.GetErrorAsync"/> is an application's to implement
+    /// and this is what it returns. It was internal, so a provider could only ever answer S14F25
+    /// with "nothing wrong".
+    /// </remarks>
+    public ObjectAttributeError(uint? code, string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
+
         Code = code;
         Text = text;
     }
 
-    /// <summary>Gets ERRCODE, in whatever numbering the two ends have agreed.</summary>
-    public uint Code { get; }
+    /// <summary>
+    /// Gets ERRCODE, in whatever numbering the two ends have agreed, or <see langword="null"/> when
+    /// none was given or this end could not read the one that was.
+    /// </summary>
+    public uint? Code { get; }
 
     /// <summary>Gets ERRTEXT, for a person to read. May be empty.</summary>
     public string Text { get; }
 
     /// <summary>Returns the code and the text.</summary>
-    /// <returns>For example <c>1 no such object</c>.</returns>
-    public override string ToString() => Text.Length == 0 ? $"{Code}" : $"{Code} {Text}";
+    /// <returns>For example <c>1 no such object</c>, or <c>no code</c> where the code could not be read.</returns>
+    public override string ToString()
+        => $"{Code?.ToString(CultureInfo.InvariantCulture) ?? "no code"} {Text}".TrimEnd();
 }
 
 /// <summary>What happened to one object in a set - S14F22.</summary>

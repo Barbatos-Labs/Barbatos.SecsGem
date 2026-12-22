@@ -4193,7 +4193,7 @@ all three.
 
 ## 105. Streams 12, 16 and 3 read a number as itself, and nought stops meaning unreadable
 
-fix(wafermap) - its hash is added by the next chapter
+`074bb7e` - fix(wafermap)
 
 The clamp's last three packages, WaferMap, ProcessJobs and Carriers, at both ends. WaferMap is where
 the clamp was first argued for, and the argument did not hold: its README said a ROWCT of four
@@ -4240,3 +4240,43 @@ WaferMap, ProcessJobs, Carriers, MaterialFlow and Catalog pass on net8.0, net9.0
 whole suite passes on net10.0, 4006 tests with one skipped as root; the solution builds with no
 warnings; the host sample prints OK in one process and over TCP against the equipment sample; the
 package smoke test passes on all three.
+
+## 106. A reported number says when it was not read
+
+fix - its hash is added by the next chapter
+
+A number this end hands its caller, and neither matches nor orders, is the third case chapter 102
+left open. Refusing the body for one throws away an answer over a column nobody acts on, and a plain
+uint cannot say "unreadable" - so one past any U4 was clamped, and a word, a list or an empty field
+was nought. Nought is an empty recipe, a lot that is finished and, for an ERRCODE, no error.
+
+Nine of them are nullable now, in seven packages: LENGTH at S13F6 (DataSetOpening.Length), S21F2
+(Item.Length) and S15F4 and S20F4 (RecipeDirectoryEntry.Length); ERRCODE at S5F18
+(GemExceptionAbortResult), S3F18 (CarrierActionResult), S4F20, F22, F23 and F33 (three types in
+Material) and S1F20 and S14F26 (ObjectAttributeError.Code); QUA at S3F2 and TTC at S3F4. null is a
+number nobody gave or nobody could read. It costs that number and nothing beside it: the entry is
+still listed, the refusal stands and the event is raised. A store or a delegate that does not know
+leaves it null and it goes out as a zero-length item, and ItemFileStore keeps the difference across
+a restart. It is a source break for code that read one into a uint, taken before a version has been
+released.
+
+WaferMap's FFROT, PRAXI and MLCL were nullable already and written as nought, a notch at the bottom
+and a map with nothing in it. They go out empty.
+
+Objects was not on the list, because the list was made by grepping for a clamp and it has none. Four
+defects. S1F20 and S14F26 read a code in a U8, a signed format or text as nought, and nought with no
+text is "nothing wrong" - so a fault was reported as none. S2F52 and S2F54, and S2F50's HCACK, cast
+whatever arrived to a byte, so a U2 of 256 was accepted; it is no answer now and the host throws.
+ObjectAttributeError's constructor was internal, so no provider outside this library could report an
+error at all. And CompositeObjectProvider inherited the interface's defaults for GetErrorAsync and
+FindAsync, so with two standards registered an error one provider knew about came back as nothing
+wrong, and a provider's own comparison was replaced by the default one. It asks each now, and a test
+compares it with the interface member by member.
+
+77 more tests in nine files, six older ones restated - each had asserted a clamp or a nought nobody
+sent - and 48 controls, every one caught. The READMEs and API references of eight packages say what
+each row does, the host sample prints "not given" for a quantity it has none of, and the smoke
+consumer holds one of each type with nothing in it. CLAUDE.md records what a reported number does
+and the two things the compiler does not say about an interface default. The whole suite passes on
+net10.0, 4083 tests with one skipped as root; the touched projects pass on net8.0 and net9.0; the
+solution builds with no warnings; both samples run and the package smoke test is green on all three.

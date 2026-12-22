@@ -584,6 +584,63 @@ public class RecipeTimedDirectoryTests
         Assert.Equal(RecipeAcknowledgement.Accepted, await store.SaveAsync(space, id, Body, Token));
     }
 
+    // ------------------------------------------------------------ the length that is reported
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null)]
+    [InlineData("a word", null)]
+    [InlineData("nothing in it", null)]
+    [InlineData("the largest", uint.MaxValue)]
+    [InlineData("nought", 0u)]
+    public async Task A_listed_length_is_itself_or_not_given_in_either_directory(string shape, uint? expected)
+    {
+        SecsItem Number() => shape switch
+        {
+            "one past the largest" => SecsItem.U8((ulong)uint.MaxValue + 1),
+            "a word" => SecsItem.A("four"),
+            "nothing in it" => SecsItem.U4(),
+            "the largest" => SecsItem.U8(uint.MaxValue),
+            _ => SecsItem.U1(0),
+        };
+
+        await using var pair = RecipePair.Start(answerEquipment: transaction => new SecsMessage(transaction.S, 4, replyExpected: false)
+        {
+            Item = SecsItem.L(transaction.S == 15
+                ? SecsItem.L(SecsItem.A("ETCH-7"), SecsItem.A("rev-3"), Number(), SecsItem.L())
+                : SecsItem.L(SecsItem.A("ETCH-7"), SecsItem.A("rev-3"), Number(), SecsItem.Boolean(true), SecsItem.L())),
+        });
+
+        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+
+        // The recipe is listed either way: which one it is does not depend on how long it is.
+        var plain = Assert.Single(await pair.Host.RequestDirectoryAsync("DEV", token));
+        var locks = Assert.Single(await pair.Host.RequestDirectoryWithLocksAsync("DEV", token));
+
+        Assert.Equal(("ETCH-7", expected), (plain.Id, plain.Length));
+        Assert.Equal(("ETCH-7", expected), (locks.Id, locks.Length));
+        Assert.Contains(expected is { } length ? $"({length} bytes," : "(no length given,", plain.ToString(), StringComparison.Ordinal);
+        Assert.Contains(expected is { } same ? $"({same} bytes," : "(no length given,", locks.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(null)]
+    [InlineData(0u)]
+    public async Task A_store_that_keeps_no_lengths_sends_none_in_either_directory(uint? length)
+    {
+        await using var pair = RecipePair.Start(store: new ListingStore(new RecipeDirectoryEntry { Id = "ETCH-7", Length = length }));
+        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+
+        foreach (var stream in (byte[])[15, 20])
+        {
+            using var primary = new SecsMessage(stream, 3, replyExpected: true) { Item = SecsItem.A("DEV") };
+            using var reply = await pair.HostLink.SendAsync(primary, token);
+
+            Assert.Equal(length is { } known ? SecsItem.U4(known) : SecsItem.U4(), reply.Item![0][2]);
+        }
+    }
+
     /// <summary>A store whose only answer is a fixed listing, for what the shipped two never say.</summary>
     private sealed class ListingStore(params RecipeDirectoryEntry[] entries) : IRecipeStore
     {

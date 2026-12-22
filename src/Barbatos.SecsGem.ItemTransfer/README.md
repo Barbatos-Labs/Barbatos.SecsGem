@@ -225,8 +225,14 @@ holds is a body this end cannot read, refused as above, and so is one that is th
 number. Both used to be read as something else - clamped onto 4294967295, or nought - so a block
 4294967296 was stored as block 4294967295. A clamp keeps order and loses identity, and those three
 are matched. A block size is only ordered - a receiver grants it or less and the sender compares -
-so it keeps its clamp, and so does the length beside an item in S21F2's directory, which this end
-reports. At the sending end, an S21F12 echo no `U4` holds throws rather than naming another block.
+so it keeps its clamp. At the sending end, an S21F12 echo no `U4` holds throws rather than naming
+another block.
+
+**The length beside an item in S21F2's directory is reported**, handed to the caller and neither
+matched nor ordered, so `Item.Length` is a `uint?`: an entry whose length is empty, is not a number
+or is past any `U4` is listed with `null` instead of being dropped, or read as nought. A store that
+does not know how long an item is leaves it `null` and the field goes out zero-length, and
+`ItemFileStore` keeps the difference across a restart.
 
 `GRANT` is named by seven messages across five streams, two of them stream 21's, and this package is
 the **third** here to serve it after `Barbatos.SecsGem.Material` (S3F16) and

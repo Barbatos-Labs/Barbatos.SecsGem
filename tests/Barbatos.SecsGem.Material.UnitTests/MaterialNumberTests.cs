@@ -182,18 +182,32 @@ public sealed class MaterialNumberTests
         Assert.Equal(uint.MaxValue, await Ask(pair, function, TestContext.Current.CancellationToken));
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_quantity_and_a_time_to_completion_are_still_clamped_because_they_are_only_reported()
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null, null)]
+    [InlineData("a word", null, null)]
+    [InlineData("nothing in it", null, null)]
+    [InlineData("the largest", 255, uint.MaxValue)]
+    [InlineData("nought", 0, 0u)]
+    public async Task A_quantity_and_a_time_to_completion_are_themselves_or_not_given(string shape, int? quantity, uint? time)
     {
-        // The two numbers left as they were, on purpose: QUA and TTC are handed to the caller and
-        // neither matched nor ordered here, and their properties cannot say "unreadable". Putting
-        // that right is a change to a public type, for the chapter that decides every reported
-        // number at once - this pins where they stand until then.
+        // Handed to the caller and neither matched nor ordered here, so one that cannot be read
+        // costs the entry that number and nothing else. They used to be 255 and 4294967295, or
+        // nought - a location with nothing at it, and material that is done.
+        SecsItem Number(ulong largest) => shape switch
+        {
+            "one past the largest" => SecsItem.U8(largest + 1),
+            "a word" => SecsItem.A("many"),
+            "nothing in it" => SecsItem.U4(),
+            "the largest" => SecsItem.U8(largest),
+            _ => SecsItem.U1(0),
+        };
+
         await using var pair = MaterialPair.Start(equipmentAnswer: transaction => new SecsMessage(3, (byte)(transaction.F + 1), replyExpected: false)
         {
-            Item = transaction.F == 1
-                ? SecsItem.L(SecsItem.L(SecsItem.A("LOT-A"), SecsItem.U4(1u), SecsItem.U2(300)))
-                : SecsItem.L(SecsItem.L(SecsItem.A("LOT-A"), SecsItem.U4(1u), SecsItem.U8(JustTooWide))),
+            Item = SecsItem.L(SecsItem.L(
+                SecsItem.A("LOT-A"),
+                SecsItem.U4(1u),
+                Number(transaction.F == 1 ? byte.MaxValue : uint.MaxValue))),
         });
 
         await pair.OpenAsync();
@@ -201,8 +215,108 @@ public sealed class MaterialNumberTests
         var status = await pair.Host.RequestStatusAsync(TestContext.Current.CancellationToken);
         var completion = await pair.Host.RequestTimeToCompletionAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(byte.MaxValue, Assert.Single(status).Quantity);
-        Assert.Equal(uint.MaxValue, Assert.Single(completion).TimeToCompletion);
+        var held = Assert.Single(status);
+        Assert.Equal(("LOT-A", 1u), (held.MaterialId, held.Location));
+        Assert.Equal((byte?)quantity, held.Quantity);
+
+        var due = Assert.Single(completion);
+        Assert.Equal(("LOT-A", 1u), (due.MaterialId, due.Location));
+        Assert.Equal(time, due.TimeToCompletion);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_source_that_does_not_know_a_number_sends_none(bool known)
+    {
+        await using var pair = MaterialPair.Start(asked: new UnsureSource(known));
+        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+
+        using var status = await pair.HostLink.SendAsync(new SecsMessage(3, 1, replyExpected: true), token);
+        using var completion = await pair.HostLink.SendAsync(new SecsMessage(3, 3, replyExpected: true), token);
+
+        // A zero-length item of the row's own format, which is how every row here says "none".
+        Assert.Equal(known ? SecsItem.B(7) : SecsItem.B(), status.Item![0][2]);
+        Assert.Equal(known ? SecsItem.U4(90u) : SecsItem.U4(), completion.Item![0][2]);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null)]
+    [InlineData("a word", null)]
+    [InlineData("nothing in it", null)]
+    [InlineData("the largest", uint.MaxValue)]
+    [InlineData("nought", 0u)]
+    public async Task The_code_of_a_transfer_job_is_itself_or_not_given_on_every_row_that_has_one(string shape, uint? expected)
+    {
+        SecsItem Code() => shape switch
+        {
+            "one past the largest" => SecsItem.U8(JustTooWide),
+            "a word" => SecsItem.A("E-7"),
+            "nothing in it" => SecsItem.U4(),
+            "the largest" => SecsItem.U8(uint.MaxValue),
+            _ => SecsItem.U1(0),
+        };
+
+        await using var pair = MaterialPair.Start(equipmentAnswer: transaction => new SecsMessage(4, (byte)(transaction.F + 1), replyExpected: false)
+        {
+            Item = SecsItem.L(SecsItem.A("OK"), Code(), SecsItem.A("why")),
+        });
+
+        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+
+        // S4F22, a reply, and S4F23, an alert: the reason travels beside a text that still arrives.
+        var commanded = await pair.HostJobs.SendCommandAsync("TJ-1", "PAUSE", [], token);
+        Assert.Equal(expected, commanded.ErrorCode);
+        Assert.Equal("why", commanded.ErrorText);
+
+        MaterialTransferJobAlertEventArgs? alerted = null;
+        pair.HostJobs.JobAlerted += (_, args) => alerted = args;
+
+        using (await pair.EquipmentLink.SendAsync(
+            new SecsMessage(4, 23, replyExpected: true)
+            {
+                Item = SecsItem.L(SecsItem.A("TJ-1"), SecsItem.A("JOB-7"), SecsItem.U1(1), Code(), SecsItem.A("why")),
+            },
+            token))
+        {
+        }
+
+        Assert.NotNull(alerted);
+        Assert.Equal(expected, alerted.ErrorCode);
+        Assert.Equal("why", alerted.ErrorText);
+
+        // S4F33, the one handoff step with a code. The step is raised whatever the code is.
+        MaterialHandoffLinkEventArgs? verified = null;
+        pair.Sender.HandoffLinkReported += (_, args) => verified = args;
+
+        using var step = new SecsMessage(4, 33, replyExpected: false)
+        {
+            Item = SecsItem.L(SecsItem.A("LINK-1"), SecsItem.B(1), Code(), SecsItem.A("why")),
+        };
+
+        await pair.EquipmentLink.PostAsync(step, token);
+
+        await MaterialPair.WaitUntilAsync(() => verified is not null, "the verification to be raised");
+
+        Assert.Equal(expected, verified!.ErrorCode);
+        Assert.Equal(MaterialHandoffAcknowledgement.Refused, verified.Acknowledgement);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_with_no_code_to_give_sends_none_and_the_host_reads_none()
+    {
+        await using var pair = MaterialPair.Start();
+        await pair.OpenAsync();
+
+        pair.MachineJobs.AnswerCommand = (_, _, _) => new MaterialTransferJobResult("NO", null, "the arm is parked");
+
+        var result = await pair.HostJobs.SendCommandAsync("TJ-1", "PAUSE", [], TestContext.Current.CancellationToken);
+
+        Assert.Null(result.ErrorCode);
+        Assert.Contains("ERRCODE=none", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains("ERRCODE=7", new MaterialTransferJobResult("NO", 7, "x").ToString(), StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ the pieces
@@ -276,5 +390,26 @@ public sealed class MaterialNumberTests
             default:
                 return (await pair.Host.FindMaterialAsync("LOT-A", token))!.Location;
         }
+    }
+
+    /// <summary>A source that knows where its lot is, and may not know how many or how long.</summary>
+    private sealed class UnsureSource(bool known) : IMaterialSource
+    {
+        public ValueTask<IReadOnlyList<MaterialStatus>> GetStatusAsync(CancellationToken cancellationToken)
+            => ValueTask.FromResult<IReadOnlyList<MaterialStatus>>(
+                [new MaterialStatus { MaterialId = "LOT-A", Location = 1, Quantity = known ? (byte)7 : null }]);
+
+        public ValueTask<IReadOnlyList<MaterialCompletion>> GetTimeToCompletionAsync(CancellationToken cancellationToken)
+            => ValueTask.FromResult<IReadOnlyList<MaterialCompletion>>(
+                [new MaterialCompletion { MaterialId = "LOT-A", Location = 1, TimeToCompletion = known ? 90u : null }]);
+
+        public ValueTask<MaterialLocation?> FindAsync(string materialId, CancellationToken cancellationToken)
+            => ValueTask.FromResult<MaterialLocation?>(null);
+
+        public ValueTask<MaterialAcknowledgement> TransferAsync(MaterialTransfer transfer, CancellationToken cancellationToken)
+            => ValueTask.FromResult(MaterialAcknowledgement.Denied);
+
+        public ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, CancellationToken cancellationToken)
+            => ValueTask.FromResult(MaterialGrant.Accepted);
     }
 }

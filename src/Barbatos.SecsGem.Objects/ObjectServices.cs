@@ -332,17 +332,7 @@ public sealed class ObjectServices
             throw new SecsException("S14F26 did not carry an error report.");
         }
 
-        var code = body[0].Format switch
-        {
-            SecsFormat.U1 => body[0].FirstValueOrDefault<byte>(),
-            SecsFormat.U2 => body[0].FirstValueOrDefault<ushort>(),
-            SecsFormat.U4 => body[0].FirstValueOrDefault<uint>(),
-            _ => 0u,
-        };
-
-        var text = body.Count >= 2 ? ObjectCodec.TryReadText(body[1]) ?? string.Empty : string.Empty;
-
-        return code == 0 && text.Length == 0 ? null : new ObjectAttributeError(code, text);
+        return EnhancedCodec.ReadError(body[0], body.Count >= 2 ? body[1] : null);
     }
 
     // ------------------------------------------------------- stream 1's one E39 row
@@ -419,22 +409,7 @@ public sealed class ObjectServices
             return null;
         }
 
-        // U4 on the wire, and tolerant of a narrower width - the tolerance every numeric reader
-        // in this repository has, because a machine that encoded the right value in the wrong
-        // width has still answered.
-        var code = body[1].Format switch
-        {
-            SecsFormat.U1 => body[1].FirstValueOrDefault<byte>(),
-            SecsFormat.U2 => body[1].FirstValueOrDefault<ushort>(),
-            SecsFormat.U4 => body[1].FirstValueOrDefault<uint>(),
-            _ => 0u,
-        };
-        var text = body.Count >= 3 ? ObjectCodec.TryReadText(body[2]) ?? string.Empty : string.Empty;
-
-        // Zero with no text is "no error", which is what an answer that worked carries. A code of
-        // zero *with* text is still reported, because a machine that bothered to write a reason
-        // meant something by it.
-        return code == 0 && text.Length == 0 ? null : new ObjectAttributeError(code, text);
+        return EnhancedCodec.ReadError(body[1], body.Count >= 3 ? body[2] : null);
     }
 
     // -------------------------------------------------------------------- gets

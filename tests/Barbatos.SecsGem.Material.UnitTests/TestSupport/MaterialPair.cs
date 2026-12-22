@@ -122,6 +122,9 @@ internal sealed class MaterialPair : IAsyncDisposable
     /// <param name="source">The equipment's inventory. Null gives a fresh empty one.</param>
     /// <param name="equipmentAnswer">Replaces the equipment with bodies the test writes itself.</param>
     /// <param name="hostAnswer">Replaces the host with bodies the test writes itself.</param>
+    /// <param name="receiverLogger">What the equipment's handoff end writes to.</param>
+    /// <param name="jobLogger">What the machine's transfer job end writes to.</param>
+    /// <param name="asked">A source of the test's own, asked in place of <paramref name="source"/>.</param>
     /// <returns>The pair.</returns>
     /// <remarks>
     /// The host takes the active end of the link, which is the usual way round: a host connects to
@@ -132,7 +135,8 @@ internal sealed class MaterialPair : IAsyncDisposable
         Func<SecsTransaction, SecsMessage?>? equipmentAnswer = null,
         Func<SecsTransaction, SecsMessage?>? hostAnswer = null,
         ILogger<MaterialHandoff>? receiverLogger = null,
-        ILogger<MaterialTransferJobs>? jobLogger = null)
+        ILogger<MaterialTransferJobs>? jobLogger = null,
+        IMaterialSource? asked = null)
     {
         var options = new SecsGemOptions
         {
@@ -228,7 +232,7 @@ internal sealed class MaterialPair : IAsyncDisposable
         var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
         var hostLink = new HsmsConnection(options, active, hostRoutes.Build(), clock);
 
-        pendingEquipment = new MaterialEquipment(inventory, equipmentLink);
+        pendingEquipment = new MaterialEquipment(asked ?? inventory, equipmentLink);
         pendingHost = new MaterialHost(hostLink);
         pendingSender = new MaterialHandoff(hostLink);
         pendingReceiver = new MaterialHandoff(equipmentLink, receiverLogger);

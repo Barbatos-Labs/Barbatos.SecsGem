@@ -251,9 +251,11 @@ which `AllowNewAttributes` turns off.
 
 **Providers compose.** A machine implementing E87, E90 and E94 calls three registrations, one per
 package, and each of them adds a provider; `CompositeObjectProvider` makes them one. Reads and sets
-concatenate, so every provider answers for its own objects; a create or a delete goes to the first
-one that does not say "not mine". The eleven primaries are declared once however many providers
-there are, and an object nobody owns comes back as `InvalidObjectInstance` rather than as silence.
+concatenate, so every provider answers for its own objects, and a relation query (S14F11) runs each
+provider's own comparison; an object's error (S14F25) is asked only of the providers that hold it. A
+create or a delete goes to the first one that does not say "not mine". The eleven primaries are
+declared once however many providers there are, and an object nobody owns comes back as
+`InvalidObjectInstance` rather than as silence.
 
 This was the one real fault these chapters turned up: the registration used to keep the first
 provider and drop the rest, so a machine doing E87 and E90 answered carrier attributes and no
@@ -500,6 +502,24 @@ var error = await objects.GetObjectErrorAsync("CAR-001");   // null means nothin
 S14F25 and S14F26 carry the same `ERRCODE` and `ERRTEXT` pair S1F20 does, so **the same type comes
 back from both**: one item means one thing, and a second type for the same two fields would be two
 ways to read one reading. Neither is tabled, so what a code means is between the two ends.
+
+**Nought with no text is no error, and only nought is.** A code that is there and cannot be read - a
+word, a list, a negative number, one past any `U4` - is an error whose `Code` is `null`, on both
+rows. It used to read as nought, so a machine that reported a fault in a `U8` was reported as having
+none. A code this end can read in any number format is itself, and text beside a nought is an error
+too, because somebody wrote a reason.
+
+A provider of your own answers with `new ObjectAttributeError(42, "door open")`, or `null` for the
+code when it has a reason and no number for it:
+
+```csharp
+public ValueTask<ObjectAttributeError?> GetErrorAsync(string objectSpecification, CancellationToken token)
+    => ValueTask.FromResult(_doorOpen ? new ObjectAttributeError(42, "door open") : null);
+```
+
+That constructor was internal until chapter 106, so no provider outside this library could report
+an error at all - and `CompositeObjectProvider` did not pass one on, which on a machine with two of
+these standards registered would have lost it anyway.
 
 An object this end holds and has nothing to say about reports nothing, which is also the provider
 default. **An object it does not have at all is an error**, because a host needs to tell that from

@@ -81,7 +81,7 @@ answers every report it could read with `Accepted`.
 A reply is n entries or no answer: `RequestStatusAsync`, `RequestTimeToCompletionAsync` and
 `FindMaterialAsync` throw `SecsException` for an entry short of its fields, a flat run with fields
 left over or a `LOC` past any `U4`, where an entry used to be dropped. `QUA` and `TTC` are reported
-numbers and are still clamped onto 255 and 4294967295 - see the README.
+numbers, so one that cannot be read is `null` and its entry is kept - see the README.
 
 ## Either end
 
@@ -160,13 +160,15 @@ an S3F35 that cannot come.
 
 ### `MaterialStatus`
 
-`sealed class`. `MaterialId`, `Location`, and `Quantity` (`byte`, `QUA` - one byte, no code table
-in the catalogue, so nothing here interprets it).
+`sealed class`. `MaterialId`, `Location`, and `Quantity` (`byte?`, `QUA` - one byte, no code
+table in the catalogue, so nothing here interprets it; `null` when none was given or none could be
+read, and sent as a zero-length item).
 
 ### `MaterialCompletion`
 
-`sealed class`. `MaterialId`, `Location`, and `TimeToCompletion` (`uint`, `TTC`) - a number in
-whatever unit the machine counts in, deliberately not a `TimeSpan`.
+`sealed class`. `MaterialId`, `Location`, and `TimeToCompletion` (`uint?`, `TTC`) - a number
+in whatever unit the machine counts in, deliberately not a `TimeSpan`. `null` is a machine that does
+not know, where nought is a lot that is finished.
 
 ### `MaterialTransfer`
 
@@ -244,8 +246,8 @@ anywhere in the reference, where this table had six states in it all along.
 
 ### `MaterialTransferJobResult`
 
-`public readonly record struct` - `Acknowledgement` (`string`, `TRACK`), `ErrorCode` (`uint`) and
-`ErrorText` (`string`).
+`public readonly record struct` - `Acknowledgement` (`string`, `TRACK`), `ErrorCode` (`uint?`,
+`null` when none was given or none could be read) and `ErrorText` (`string`).
 
 **No verdict on it, deliberately.** `TRACK` is an `A` with no values and `ERRCODE` is a `U4` with
 none, so S4F20 and S4F22 carry no tabled item at all - and this package already says of the same
@@ -272,11 +274,12 @@ which is the one difference between the two blocks. One link per job.
 ### `MaterialTransferJobAlertEventArgs`
 
 `sealed class : EventArgs` - `JobId` (`required string`), `JobName` (`string`), `State`
-(`required MaterialTransferJobState`), `ErrorCode` (`uint`), `ErrorText` (`string`), and a
+(`required MaterialTransferJobState`), `ErrorCode` (`uint?`), `ErrorText` (`string`), and a
 `ToString()` of `TJ-1 Executing`.
 
 A plain state change carries `ErrorCode` nought; the row can also report a fault on a job, which is
-what the `ERRCODE` and `ERRTEXT` beside the state are for.
+what the `ERRCODE` and `ERRTEXT` beside the state are for. A code this end could not read is `null`
+and the alert is still raised, because its arguments can say so.
 
 ---
 
@@ -334,10 +337,11 @@ port differently and this package does not reconcile them, because the reference
 
 ### `MaterialHandoffLinkEventArgs`
 
-`sealed class : EventArgs`. `Notice` (`required MaterialHandoffNotice`), `Link`
-(`required string`, always set), and then whichever of `Index`, `CommandName`, `Parameters`,
-`Acknowledgement`, `ErrorCode` and `ErrorText` the row carries - the type's own documentation lists
-which per notice. `Parameters` is `IReadOnlyList<(string Name, string Value)>` and **outlives the
+`sealed class : EventArgs`. `Notice` (`required MaterialHandoffNotice`), `Link` (`required string`,
+always set), and then whichever of `Index`, `CommandName`, `Parameters`, `Acknowledgement`,
+`ErrorCode` and `ErrorText` the row carries - the type's own documentation lists which per notice.
+`ErrorCode` is a `uint?`, `null` on every notice but `Verified` and there when the code was absent
+or unreadable. `Parameters` is `IReadOnlyList<(string Name, string Value)>` and **outlives the
 handler**, unlike GEM's remote command parameters: `CPVAL` is an `A` here, so there is no format to
 preserve and nothing borrowed from the arriving message.
 

@@ -789,4 +789,62 @@ public class GemNumberTests
     {
         Item = SecsItem.L(SecsItem.A(id).Named("PPID"), length.Named("LENGTH")),
     };
+
+    // ------------------------------------------------------------ the code that is reported
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("one past the largest", null)]
+    [InlineData("a word", null)]
+    [InlineData("nothing in it", null)]
+    [InlineData("the largest", uint.MaxValue)]
+    [InlineData("nought", 0u)]
+    public async Task The_code_of_a_refused_abort_is_itself_or_not_given_and_the_refusal_stands(string shape, uint? expected)
+    {
+        SecsItem Number() => shape switch
+        {
+            "one past the largest" => SecsItem.U8((ulong)uint.MaxValue + 1),
+            "a word" => SecsItem.A("four"),
+            "nothing in it" => SecsItem.U4(),
+            "the largest" => SecsItem.U8(uint.MaxValue),
+            _ => SecsItem.U1(0),
+        };
+
+        await using var pair = GemPair.Start(
+            Model,
+            answerEquipment: transaction => transaction.Message is { S: 5, F: 17 }
+                ? new SecsMessage(5, 18, replyExpected: false)
+                {
+                    Item = SecsItem.L(SecsItem.A("E-1"), SecsItem.Boolean(false), Number(), SecsItem.A("why")),
+                }
+                : null);
+
+        await pair.OpenAsync();
+
+        var refused = await pair.Host.AbortExceptionRecoveryAsync("E-1", TestContext.Current.CancellationToken);
+
+        // Nought is what an acceptance carries, and it is what a word used to be read as.
+        Assert.False(refused.Accepted);
+        Assert.Equal(expected, refused.ErrorCode);
+        Assert.Equal("why", refused.ErrorText);
+        Assert.Equal(expected is { } code ? $"refused: {code} why" : "refused: no code why", refused.ToString());
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(null)]
+    [InlineData(0u)]
+    [InlineData(7u)]
+    public async Task A_machine_that_refuses_without_a_code_sends_none(uint? code)
+    {
+        await using var pair = GemPair.Start(Model);
+        await pair.OpenAsync();
+
+        pair.Equipment.AnswerExceptionAbort = _ => GemExceptionAbortResult.Refuse(code, "why");
+
+        using var primary = new SecsMessage(5, 17, replyExpected: true) { Item = SecsItem.A("E-1") };
+        using var reply = await pair.HostLink.SendAsync(primary, TestContext.Current.CancellationToken);
+
+        Assert.Equal(code is { } known ? SecsItem.U4(known) : SecsItem.U4(), reply.Item![2]);
+        Assert.Equal("refused", GemExceptionAbortResult.Refuse(code).ToString()[..7]);
+        Assert.Equal(0u, GemExceptionAbortResult.Accept().ErrorCode);
+    }
 }

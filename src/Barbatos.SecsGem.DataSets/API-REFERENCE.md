@@ -208,7 +208,7 @@ must be the whole; the end is S13F1's `LENGTH` counted in values, the reading
 | Member | Item |
 | --- | --- |
 | `required DataSetGrant Grant` | `GRANT6` |
-| `uint Length` | `LENGTH`, carried by S13F6 only |
+| `uint? Length` | `LENGTH`, carried by S13F6 only. `null` when no length was given or none could be read, and on every S13F2; a store that leaves it `null` sends a zero-length item |
 | `bool IsGranted` | `Grant == Ok` |
 
 ### `DataSetContent`

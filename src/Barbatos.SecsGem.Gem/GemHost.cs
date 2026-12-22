@@ -2095,14 +2095,13 @@ public sealed class GemHost : IAsyncDisposable
             return GemExceptionAbortResult.Accept();
         }
 
-        // Still clamped, and the one site of the Gem package that is: ERRCODE is a REPORTED
-        // number, handed to the caller as a reason and never matched or ordered by this end, so it
-        // is neither of the cases a clamp is judged by. What it cannot do is say "unreadable" -
-        // ErrorCode is a public uint - so putting it right is a change to a public type, which is
-        // the same decision the three reported length columns are waiting on.
-        var errorCode = body.Count >= 3 && GemItems.TryReadId(body[2], out var number)
-            ? (uint)Math.Min(number, uint.MaxValue)
-            : 0u;
+        // The reason and not the verdict: a code that is missing or is not one leaves the refusal
+        // standing with none, where it used to be reported as nought or as 4294967295.
+        uint? errorCode = body.Count >= 3
+            && GemItems.TryReadId(body[2], out var number)
+            && number <= uint.MaxValue
+                ? (uint)number
+                : null;
 
         return GemExceptionAbortResult.Refuse(
             errorCode,

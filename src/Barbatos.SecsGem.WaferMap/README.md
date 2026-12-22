@@ -251,7 +251,9 @@ as a confirmation. Now a field that is there and cannot be read refuses the body
 | the replies, S12F4, S12F14, S12F16, S12F18 | a `SecsException` at the equipment |
 
 A field sent as a zero-length item is a different thing: the sender gave none, and it keeps its
-default - `null` for `FlatRotation` and `ProcessAxis`, which can say so. One number is still
+default - `null` for `FlatRotation`, `ProcessAxis` and `MapLocationCount`, which can say so, and
+`null` in one of those goes back out as the zero-length item it means: the writers sent nought until
+the readers could tell the two apart, and nought is a notch at the bottom. One number is still
 clamped, S12F5's `MLCL`, because nothing is done with it but compare it with the room a host has,
 and a size past a `U4` is past that room either way.
 

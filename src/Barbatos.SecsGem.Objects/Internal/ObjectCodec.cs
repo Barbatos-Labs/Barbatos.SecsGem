@@ -1005,7 +1005,7 @@ internal static class ObjectCodec
     /// and an empty string are "no error", which is what an object with nothing wrong reports.
     /// </remarks>
     internal static SecsItem ErrorReportBody(ObjectAttributeError? error) => SecsItem.L(
-        SecsItem.U4(error?.Code ?? 0).Named("ERRCODE"),
+        (error is null ? SecsItem.U4(0u) : error.Code is { } code ? SecsItem.U4(code) : SecsItem.U4()).Named("ERRCODE"),
         SecsItem.A(error?.Text ?? string.Empty).Named("ERRTEXT"));
 
     /// <summary>S1F20 - Attribute Data, with the reason S14F2 has nowhere to put.</summary>
@@ -1154,6 +1154,8 @@ internal static class ObjectCodec
             SecsFormat.I1 => Narrow(item.FirstValueOrDefault<sbyte>()),
             SecsFormat.I2 => Narrow(item.FirstValueOrDefault<short>()),
             SecsFormat.I4 => Narrow(item.FirstValueOrDefault<int>()),
+            SecsFormat.I8 => Narrow(item.FirstValueOrDefault<long>()),
+            SecsFormat.U8 => item.FirstValueOrDefault<ulong>() is var wide && wide <= byte.MaxValue ? (byte)wide : null,
             _ => null,
         };
 

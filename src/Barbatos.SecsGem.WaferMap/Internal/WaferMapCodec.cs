@@ -63,7 +63,7 @@ internal static class WaferMapCodec
             SecsItem.A(setup.MaterialId).Named("MID"),
             SecsItem.U1((byte)setup.IdType).Named("IDTYP"),
             SecsItem.U1(setup.FirstLocation).Named("FNLOC"),
-            SecsItem.U2(setup.FlatRotation ?? 0).Named("FFROT"),
+            (setup.FlatRotation is { } rotation ? SecsItem.U2(rotation) : SecsItem.U2()).Named("FFROT"),
             SecsItem.U1(setup.OriginLocation).Named("ORLOC"),
             SecsItem.U1(setup.ReportPointSelection).Named("RPSEL"),
             ReferencePoints(setup.ReferencePoints),
@@ -74,7 +74,7 @@ internal static class WaferMapCodec
             SecsItem.U4(setup.ColumnCount).Named("COLCT"),
             SecsItem.A(setup.NullBinCode.ToString()).Named("NULBC"),
             SecsItem.A(setup.ProductId).Named("PRDCT"),
-            SecsItem.U1(setup.ProcessAxis ?? 0).Named("PRAXI"));
+            (setup.ProcessAxis is { } axis ? SecsItem.U1(axis) : SecsItem.U1()).Named("PRAXI"));
 
     /// <summary>Reads S12F1.</summary>
     internal static bool TryReadSetupSend(SecsItem? body, out WaferMapSetup? setup)
@@ -202,7 +202,7 @@ internal static class WaferMapCodec
                 SecsItem.A(setup.ProductId).Named("PRDCT"),
                 SecsItem.B(setup.BinCodeEquivalents.ToArray()).Named("BCEQU"),
                 SecsItem.A(setup.NullBinCode.ToString()).Named("NULBC"),
-                SecsItem.U4(setup.MapLocationCount ?? 0).Named("MLCL"));
+                (setup.MapLocationCount is { } locations ? SecsItem.U4(locations) : SecsItem.U4()).Named("MLCL"));
 
     /// <summary>Reads S12F4. <see langword="true"/> with a <see langword="null"/> setup is "no map for that material".</summary>
     internal static bool TryReadSetup(SecsItem? body, out WaferMapSetup? setup)

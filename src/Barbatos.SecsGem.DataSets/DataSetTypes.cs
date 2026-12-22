@@ -304,8 +304,13 @@ public sealed class DataSetOpening
     public required DataSetGrant Grant { get; init; }
 
     /// <summary>Gets how long the equipment says the data set is - <c>LENGTH</c>. Carried by S13F6 only.</summary>
-    /// <remarks>Zero after an S13F1, which is answered by a reply that has no length in it - not a data set of length zero.</remarks>
-    public uint Length { get; init; }
+    /// <remarks>
+    /// <see langword="null"/> after an S13F1, which is answered by a reply that has no length in it,
+    /// and for a length this end could not read - a word, or a number no <c>U4</c> holds. Nought is
+    /// a data set with nothing in it, and it is what both of those used to be reported as, or
+    /// 4294967295 for the number.
+    /// </remarks>
+    public uint? Length { get; init; }
 
     /// <summary>Gets whether the open was granted.</summary>
     public bool IsGranted => Grant == DataSetGrant.Ok;
@@ -313,7 +318,7 @@ public sealed class DataSetOpening
     /// <summary>Gets a short description, for logs.</summary>
     /// <returns>The grant and the length.</returns>
     public override string ToString()
-        => $"{Grant}, {Length} long";
+        => Length is { } length ? $"{Grant}, {length} long" : $"{Grant}, no length given";
 }
 
 /// <summary>A data set arriving - S13F3 - or going back out in S13F8.</summary>

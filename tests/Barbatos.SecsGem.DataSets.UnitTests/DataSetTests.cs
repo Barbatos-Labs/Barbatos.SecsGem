@@ -22,8 +22,8 @@ public sealed class DataSetTests
         Assert.Equal(DataSetGrant.Ok, opening.Grant);
 
         // S13F2 carries no length: the host declared it, so there is nothing for the equipment to
-        // report back.
-        Assert.Equal(0u, opening.Length);
+        // report back - which is null, and not the length of an empty data set.
+        Assert.Null(opening.Length);
     }
 
     [Fact(Timeout = 15_000)]
@@ -114,9 +114,10 @@ public sealed class DataSetTests
         var opening = await pair.Host.OpenAsync(999, DataSetOpenMode.Request, cancellationToken: DataSetPair.Token);
 
         // GRANT6 has three codes and none of them is "no such data set", so this is the only
-        // refusal available - and the reason S13F15 is the transaction to send first.
+        // refusal available - and the reason S13F15 is the transaction to send first. There is no
+        // length either: nought would have been a data set with nothing in it.
         Assert.Equal(DataSetGrant.NoSpace, opening.Grant);
-        Assert.Equal(0u, opening.Length);
+        Assert.Null(opening.Length);
     }
 
     [Fact(Timeout = 15_000)]

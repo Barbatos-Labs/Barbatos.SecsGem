@@ -34,11 +34,11 @@ public class MaterialTests
 
         var a = Assert.Single(material, m => m.MaterialId == "LOT-A");
         Assert.Equal(3u, a.Location);
-        Assert.Equal(25, a.Quantity);
+        Assert.Equal((byte)25, a.Quantity);
 
         var b = Assert.Single(material, m => m.MaterialId == "LOT-B");
         Assert.Equal(7u, b.Location);
-        Assert.Equal(1, b.Quantity);
+        Assert.Equal((byte)1, b.Quantity);
     }
 
     [Fact]

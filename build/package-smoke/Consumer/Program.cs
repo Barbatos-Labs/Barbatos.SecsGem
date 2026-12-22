@@ -1086,6 +1086,21 @@ internal static class Program
             new RecipeDirectoryEntry { Id = "ETCH-7", Length = 18 }.Attributes.Count == 0,
             "the packed RecipeDirectoryEntry does not default its attributes to none");
 
+        // A number only reported to its caller is nullable: null is one nobody gave or nobody could
+        // read, where nought is an empty recipe, a finished lot and no error. A package built from
+        // an older source is a compile error on any of these.
+        uint?[] notGiven =
+        [
+            new RecipeDirectoryEntry { Id = "ETCH-7" }.Length,
+            new Item { Id = "LOG-1" }.Length,
+            new DataSetOpening { Grant = DataSetGrant.Ok }.Length,
+            new MaterialStatus { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
+            GemExceptionAbortResult.Refuse(null, "parked").ErrorCode,
+            new ObjectAttributeError(null, "door open").Code,
+        ];
+
+        Assert(notGiven.All(static number => number is null), "a packed type made a number up where none was given");
+
         Assert(
             RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)35)),
             "the packed equipment does not declare S15F35, the current recipe");

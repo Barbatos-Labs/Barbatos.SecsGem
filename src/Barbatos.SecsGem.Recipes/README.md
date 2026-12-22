@@ -1058,6 +1058,11 @@ keeps order and loses identity, and a declared length is matched as well as orde
 is the one number in the package a clamp is right for, because a host only ever orders it against a
 `LENGTH` - see [the namespace space](#stream-15s-namespace-space-s15f39).
 
+**The length in a directory is reported**, handed to the caller and neither matched nor ordered, so
+`RecipeDirectoryEntry.Length` is a `uint?`. An S15F4 or S20F4 entry whose length is empty, is not a
+number or is past any `U4` still lists its recipe, with `null` where nought used to say the recipe
+was empty; a store that does not know leaves it `null`, and the field goes out zero-length.
+
 ## The four pairs that are not here, row by row
 
 **Three** reasons now - **one** row turns on a field nothing defines, **two** need a value only
