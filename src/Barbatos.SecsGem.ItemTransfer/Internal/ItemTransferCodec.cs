@@ -103,24 +103,36 @@ internal static class ItemTransferCodec
     }
 
     /// <summary>Reads S21F2, nested or flat.</summary>
-    internal static List<Item> ReadDirectory(SecsItem? body)
+    /// <returns><see langword="false"/> when an entry is short, or names no item.</returns>
+    /// <remarks>
+    /// <strong>A directory of n is n, or no answer.</strong> An entry with no identifier used to be
+    /// dropped, because an item nobody can name is not an item. Nor is a listing without it the
+    /// listing the other end sent: what is missing from a directory is what that end does not have,
+    /// and a peer sends it again. The length is a different matter - it is reported, so one that
+    /// cannot be read is <see langword="null"/> and the entry stays.
+    /// </remarks>
+    internal static bool TryReadDirectory(SecsItem? body, out List<Item> items)
     {
-        List<Item> items = [];
+        items = [];
 
         if (body is null || body.Count == 0)
         {
-            return items;
+            return true;
         }
 
-        foreach (var entry in Entries(body, 3))
+        if (Entries(body, 3) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var entry in entries)
         {
             var id = Word(entry[0]);
 
-            // Dropped rather than kept: an item with no identifier is not an item, and an empty
-            // one would be a directory row nobody can ask about.
             if (id.Length == 0)
             {
-                continue;
+                items = [];
+                return false;
             }
 
             items.Add(new Item
@@ -131,7 +143,7 @@ internal static class ItemTransferCodec
             });
         }
 
-        return items;
+        return true;
     }
 
     // ----------------------------------------------------------------- the attributes
@@ -246,6 +258,11 @@ internal static class ItemTransferCodec
     }
 
     /// <summary>Reads S21F4.</summary>
+    /// <returns>
+    /// <see langword="false"/> when it is not an attribute list, or an attribute in it has no name
+    /// or no value. It used to be left out, and an attribute missing from the answer is one the
+    /// item does not have - <c>Barbatos.SecsGem.Objects</c> refuses the same two items the same way.
+    /// </returns>
     internal static bool TryReadAttributes(
         SecsItem? body,
         out string itemId,
@@ -261,17 +278,27 @@ internal static class ItemTransferCodec
 
         itemId = Word(body.Items[0]);
 
-        if (body.Count > 1)
+        if (body.Count == 1 || body.Items[1].Count == 0)
         {
-            foreach (var entry in Entries(body.Items[1], 2))
-            {
-                var name = Word(entry[0]);
+            return true;
+        }
 
-                if (name.Length > 0)
-                {
-                    attributes.Add((name, entry[1]));
-                }
+        if (Entries(body.Items[1], 2) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var entry in entries)
+        {
+            var name = Word(entry[0]);
+
+            if (name.Length == 0)
+            {
+                attributes = [];
+                return false;
             }
+
+            attributes.Add((name, entry[1]));
         }
 
         return true;
@@ -675,34 +702,43 @@ internal static class ItemTransferCodec
     // ------------------------------------------------------------------- the pieces
 
     /// <summary>Reads the repeating entries of a multi-entry body, nested or flat.</summary>
+    /// <returns>The entries, or <see langword="null"/> when the body does not hold a whole number of them.</returns>
     /// <remarks>
     /// Three shapes: a list of entries, which is what this library writes; one bare entry, which is
     /// a machine with one item not bothering to wrap it; and a flat run of fields. An entry short
-    /// of its width is dropped rather than padded.
+    /// of its width, or a flat run with fields left over, is not read at all: dropping it reported
+    /// a shorter list than the one sent, and padding it would invent a field.
     /// </remarks>
-    private static List<SecsItem[]> Entries(SecsItem body, int width)
+    private static List<SecsItem[]>? Entries(SecsItem body, int width)
     {
         List<SecsItem[]> entries = [];
 
-        if (body.Count == 0 || !body.IsList)
+        if (!body.IsList)
         {
-            return entries;
+            return null;
         }
 
         if (body.Items[0].IsList)
         {
             foreach (var entry in body.Items)
             {
-                if (entry.IsList && entry.Count >= width)
+                if (!entry.IsList || entry.Count < width)
                 {
-                    entries.Add([.. entry.Items[..width]]);
+                    return null;
                 }
+
+                entries.Add([.. entry.Items[..width]]);
             }
 
             return entries;
         }
 
-        for (var i = 0; i + width <= body.Count; i += width)
+        if (body.Count % width != 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < body.Count; i += width)
         {
             entries.Add([.. body.Items[i..(i + width)]]);
         }

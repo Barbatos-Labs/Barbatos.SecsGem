@@ -389,12 +389,14 @@ public sealed class DataSetHost
     /// <summary>Asks what data sets the equipment has - S13F11, answered by S13F12.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Their identifiers. Empty when the equipment has none.</returns>
+    /// <exception cref="SecsException">
+    /// An entry held no identifier this end could read - it was not a number, or a <c>U4</c> could
+    /// not hold it. A directory one entry short says the machine has no such data set, and an
+    /// empty one says it has none at all; neither is what an unreadable reply said.
+    /// </exception>
     /// <remarks>
     /// The only primary in stream 13 with no body: it asks nothing in particular, so there is
-    /// nothing to get wrong. An unreadable reply comes back empty rather than throwing, because a
-    /// directory that could not be parsed and a machine with no data sets are not worth
-    /// distinguishing by an exception - and the log says which happened. So does an entry left out
-    /// because it was not a number or a <c>U4</c> could not hold it.
+    /// nothing to get wrong.
     /// </remarks>
     public async ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -402,14 +404,9 @@ public sealed class DataSetHost
             new SecsMessage(13, 11, replyExpected: true) { Name = "DataSetDirectoryRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        var dataSetIds = DataSetCodec.ReadDirectory(reply.Item, out var skipped);
-
-        if (skipped > 0)
+        if (!DataSetCodec.TryReadDirectory(reply.Item, out var dataSetIds))
         {
-            _logger.LogWarning(
-                "S13F12 carried {Skipped} entries with no DSID this end could read; {Count} came back.",
-                skipped,
-                dataSetIds.Count);
+            throw new SecsException("S13F12 listed an entry with no DSID this end could read as a U4.");
         }
 
         return dataSetIds;

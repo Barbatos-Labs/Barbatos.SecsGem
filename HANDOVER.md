@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 106. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 107. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4083 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4129 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,10 +568,14 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead. **The directory readers of ItemTransfer and Recipes skip an
-entry they cannot read** - S21F2 and S15F4 one entry short, where stream 3, stream 13, S2F12 and
-S6F28 throw or count what they left out. Recipes documents its leniency as deliberate, ItemTransfer
-says only that an item with no identifier is not one, and the two should be decided together.
+Off the partition there is one lead, and it is the nearer of the two. **`Barbatos.SecsGem.Gem`'s
+host listings still skip an entry they cannot read.** Chapter 107 decided the question for DataSets,
+ItemTransfer, Recipes and ControlPrograms - a listing of n is n, or no answer, and the host throws -
+which is what Subsystems, Material, Carriers, ProcessJobs and Objects already did. Gem does both:
+S2F12 and S6F28 throw, while S1F12, S1F22, S1F24, S2F30, S5F6, S7F20, S7F36 and the variable limit
+replies loop over the entries and `continue`. S2F44 is a fault list and keeps places instead. Read
+each site before changing it: several have an inner list too, S1F24's variables among them, and the
+site list above was made from a survey rather than from a test.
 
 The questions that have actually moved rows, in the order they have worked:
 

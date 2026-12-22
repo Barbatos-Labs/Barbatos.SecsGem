@@ -4243,7 +4243,7 @@ package smoke test passes on all three.
 
 ## 106. A reported number says when it was not read
 
-fix - its hash is added by the next chapter
+`86a5a15` - fix
 
 A number this end hands its caller, and neither matches nor orders, is the third case chapter 102
 left open. Refusing the body for one throws away an answer over a column nobody acts on, and a plain
@@ -4280,3 +4280,36 @@ consumer holds one of each type with nothing in it. CLAUDE.md records what a rep
 and the two things the compiler does not say about an interface default. The whole suite passes on
 net10.0, 4083 tests with one skipped as root; the touched projects pass on net8.0 and net9.0; the
 solution builds with no warnings; both samples run and the package smoke test is green on all three.
+
+## 107. A listing of n is n, or no answer
+
+fix - its hash is added by the next chapter
+
+A host compares a directory with its own copy, so an entry left out of it is a claim: the machine
+does not hold that recipe. The host then sends it again, or creates the namespace. DataSets,
+ItemTransfer, Recipes and ControlPrograms each dropped an entry they could not name and logged the
+shortfall, on the ground that a directory missing one row is still a directory, and a caller cannot
+branch on a log line. Subsystems, Material, Carriers, ProcessJobs and Objects already threw.
+
+The host throws SecsException now at S8F12, S13F12, S15F2, S15F4, S19F4, S20F4, S21F2 and S21F4 for
+an entry whose identity it cannot read: a blank name, a list, a number of several values, a DSID no
+U4 holds, an S21F2 entry short of its three fields, or a flat run with fields left over. An
+attribute with no name or no value is the same. An empty body in any shape is still a machine with
+none.
+
+Two things do not throw. A column that is absent or only reported costs itself, so an S15F4 entry
+may still be as short as its name. And S15F44's names are a fault list: the verdict stands without
+them, so an unreadable one keeps its place as an empty string, where it used to vanish and a machine
+that found two faults was reported as having found one. One name sent bare is read too.
+
+Two misreadings went with it. A U4 of 7, 8 and 9 was read as the one program "7". And an S13F12 that
+packs its identifiers into one item was read only as a U4, so a machine that packed them into a U2
+was one with no data sets; every unsigned width reads now.
+
+Thirteen tests that pinned the old reading are replaced by a listing suite per package and one is
+restated, 46 more tests net. 42 controls, every one caught - three only after a reply that is an
+empty item and not an empty list was given a test of its own. The READMEs and API references of the
+four packages say what throws, CLAUDE.md records the rule, and HANDOVER names what is left: Gem's
+own host listings still skip. The whole suite passes on net10.0, 4129 tests with one skipped as
+root; the touched projects pass on net8.0 and net9.0; the solution builds with no warnings; both
+samples run and the package smoke test is green on all three.

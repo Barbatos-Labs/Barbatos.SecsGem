@@ -105,23 +105,6 @@ public sealed class DataSetWireTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_directory_entry_that_is_not_a_number_is_skipped()
-    {
-        await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 12, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.U4(11).Named("DSID"),
-                SecsItem.A("not an identifier"),
-                SecsItem.U4(13).Named("DSID")),
-        });
-
-        await pair.OpenAsync();
-
-        // Skipped rather than read as zero, because zero is a data set identifier.
-        Assert.Equal<uint>([11, 13], await pair.Host.ListAsync(DataSetPair.Token));
-    }
-
-    [Fact(Timeout = 15_000)]
     public async Task A_grant_reply_with_no_code_throws()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 2, replyExpected: false)

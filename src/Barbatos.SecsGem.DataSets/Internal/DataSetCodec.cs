@@ -273,90 +273,102 @@ internal static class DataSetCodec
 
     /// <summary>Reads S13F12, nested or flat.</summary>
     /// <param name="body">The reply's body.</param>
-    /// <param name="skipped">How many entries carried no identifier this end could read.</param>
-    /// <returns>The identifiers that could be read, in the order they came.</returns>
+    /// <param name="dataSetIds">The identifiers, in the order they came.</param>
+    /// <returns><see langword="false"/> when an entry held no identifier this end could read.</returns>
     /// <remarks>
     /// <para>
     /// Three shapes: a list of one-value items, which is what this library writes; one numeric item
-    /// carrying every identifier at once, which is the shape a flat item list cannot rule out; and
-    /// a zero-length list, which is a machine with no data sets. An entry that is not a number is
-    /// skipped rather than read as zero - zero is a data set identifier.
+    /// carrying every identifier at once, in any unsigned width, which is the shape a flat item
+    /// list cannot rule out; and a zero-length list, which is a machine with no data sets.
     /// </para>
     /// <para>
-    /// So is a number no <c>U4</c> holds, which used to be clamped onto 4294967295: a data set the
-    /// host could then ask about, and be told about another or none. An entry left out is a data
-    /// set this end could not have named in a request anyway, which is why skipping it loses
-    /// nothing a host can use - but the count comes back, so the host can say it happened.
+    /// <strong>A directory of n is n, or no answer.</strong> An entry that is not a number, or is
+    /// one no <c>U4</c> holds, was skipped and counted, on the ground that it is a data set no
+    /// request could name and leaving it out loses nothing a host can use. What a host does with a
+    /// directory is compare it with its own, and a data set missing from it is one the machine does
+    /// not have.
     /// </para>
     /// </remarks>
-    internal static List<uint> ReadDirectory(SecsItem? body, out int skipped)
+    internal static bool TryReadDirectory(SecsItem? body, out List<uint> dataSetIds)
     {
-        List<uint> dataSetIds = [];
-        var unread = 0;
+        dataSetIds = [];
 
         if (body is null || body.Count == 0)
         {
-            skipped = 0;
-            return dataSetIds;
+            return true;
         }
 
-        if (!body.IsList)
+        foreach (var entry in body.IsList ? body.Items : [body])
         {
-            AddValues(body, dataSetIds, ref unread);
-            skipped = unread;
-            return dataSetIds;
-        }
+            // A machine that wrapped each identifier in a list of its own.
+            var numbers = entry is { IsList: true, Count: 1 } ? entry.Items[0] : entry;
 
-        foreach (var entry in body.Items)
-        {
-            if (entry.IsList)
+            if (!TryAddIdentifiers(numbers, dataSetIds))
             {
-                // A machine that wrapped each identifier in a list of its own.
-                if (entry.Count == 1 && TryReadDataSetId(entry.Items[0], out var wrapped))
-                {
-                    dataSetIds.Add(wrapped);
-                }
-                else
-                {
-                    unread++;
-                }
+                dataSetIds = [];
+                return false;
+            }
+        }
 
-                continue;
+        return true;
+    }
+
+    /// <summary>Adds the one identifier an item holds, or every one of them.</summary>
+    private static bool TryAddIdentifiers(SecsItem item, List<uint> into)
+    {
+        if (item.IsList || item.Count == 0)
+        {
+            return false;
+        }
+
+        if (item.Count == 1)
+        {
+            if (!TryReadU4(item, out var single))
+            {
+                return false;
             }
 
-            AddValues(entry, dataSetIds, ref unread);
+            into.Add(single);
+            return true;
         }
 
-        skipped = unread;
-        return dataSetIds;
-
-        static void AddValues(SecsItem item, List<uint> into, ref int unread)
+        switch (item.Format)
         {
-            if (item.Count == 1)
-            {
-                if (TryReadU4(item, out var single))
-                {
-                    into.Add(single);
-                }
-                else
-                {
-                    unread++;
-                }
-
-                return;
-            }
-
-            if (item.Count > 1 && item.TryGetSpan<uint>(out var values))
-            {
-                foreach (var value in values)
+            case SecsFormat.U1:
+                foreach (var value in item.GetSpan<byte>())
                 {
                     into.Add(value);
                 }
 
-                return;
-            }
+                return true;
 
-            unread++;
+            case SecsFormat.U2:
+                foreach (var value in item.GetSpan<ushort>())
+                {
+                    into.Add(value);
+                }
+
+                return true;
+
+            case SecsFormat.U4:
+                into.AddRange(item.GetSpan<uint>());
+                return true;
+
+            case SecsFormat.U8:
+                foreach (var value in item.GetSpan<ulong>())
+                {
+                    if (value > uint.MaxValue)
+                    {
+                        return false;
+                    }
+
+                    into.Add((uint)value);
+                }
+
+                return true;
+
+            default:
+                return false;
         }
     }
 

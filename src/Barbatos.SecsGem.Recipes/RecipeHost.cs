@@ -57,6 +57,10 @@ public sealed class RecipeHost
     /// <summary>Asks what namespaces the machine has - S15F1, answered by S15F2.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Them. Empty when the machine has none.</returns>
+    /// <exception cref="SecsException">
+    /// An entry named no namespace this end could read. A list without it would say the machine
+    /// does not have that namespace.
+    /// </exception>
     /// <remarks>
     /// The only primary in this package with no body at all, and the way a host finds out what is
     /// there: stream 15 has no message announcing a namespace or a recipe.
@@ -72,11 +76,9 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        var namespaces = RecipeCodec.ReadNamespaceList(reply.Item);
-
-        if (namespaces.Count == 0 && reply.Item is { Count: > 0 })
+        if (!RecipeCodec.TryReadNamespaceList(reply.Item, out var namespaces))
         {
-            _logger.LogWarning("S15F2 carried a body with no readable namespace in it.");
+            throw new SecsException("S15F2 listed an entry with no RCPSPEC this end could read.");
         }
 
         return namespaces;
@@ -887,6 +889,10 @@ public sealed class RecipeHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One entry per recipe, which is empty when the namespace is unknown or has none.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not a directory, or an entry in it named no recipe, or an attribute of it had no name or no value. A directory without it
+    /// would say the namespace does not hold that recipe, and nobody said so.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>Empty covers three answers</strong>, because S15F4 carries no acknowledgement item:
@@ -916,17 +922,9 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        var entries = RecipeCodec.ReadDirectoryReply(reply.Item);
-
-        if (reply.Item is { IsList: true } body && body.Count != entries.Count)
+        if (!RecipeCodec.TryReadDirectoryReply(reply.Item, out var entries))
         {
-            // Logged rather than thrown, because S15F4 has no acknowledgement item to carry a
-            // complaint back and a directory missing one row is still a directory. S7F36 reports
-            // the same thing the same way.
-            _logger.LogWarning(
-                "S15F4 carried {Count} entries and {Read} of them named a recipe.",
-                body.Count,
-                entries.Count);
+            throw new SecsException("S15F4 listed an entry this end could not read, or was not a directory.");
         }
 
         return entries;
@@ -940,6 +938,7 @@ public sealed class RecipeHost
     /// machine said. Empty under the same three conditions as <see cref="RequestDirectoryAsync"/>.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">Under the same conditions as <see cref="RequestDirectoryAsync"/>.</exception>
     /// <remarks>
     /// <para>
     /// <see cref="RequestDirectoryAsync"/> with <c>RCPLOCK</c> after the length, and nothing else -
@@ -967,14 +966,9 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        var entries = RecipeCodec.ReadDirectoryReply(reply.Item, withLock: true);
-
-        if (reply.Item is { IsList: true } body && body.Count != entries.Count)
+        if (!RecipeCodec.TryReadDirectoryReply(reply.Item, out var entries, withLock: true))
         {
-            _logger.LogWarning(
-                "S20F4 carried {Count} entries and {Read} of them named a recipe.",
-                body.Count,
-                entries.Count);
+            throw new SecsException("S20F4 listed an entry this end could not read, or was not a directory.");
         }
 
         return entries;
@@ -989,6 +983,10 @@ public sealed class RecipeHost
     /// acknowledgement item either.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not a directory, or an entry in it named no recipe. A directory without it
+    /// would say the namespace does not hold that recipe, and nobody said so.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>The one stream 19 row this package sends</strong>, and the only directory in the
@@ -1017,14 +1015,9 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        var entries = RecipeCodec.ReadTimedDirectoryReply(reply.Item, out var unreadableTimes);
-
-        if (reply.Item is { IsList: true } body && body.Count != entries.Count)
+        if (!RecipeCodec.TryReadTimedDirectoryReply(reply.Item, out var entries, out var unreadableTimes))
         {
-            _logger.LogWarning(
-                "S19F4 carried {Count} entries and {Read} of them named a recipe.",
-                body.Count,
-                entries.Count);
+            throw new SecsException("S19F4 listed an entry this end could not read, or was not a directory.");
         }
 
         if (unreadableTimes > 0)

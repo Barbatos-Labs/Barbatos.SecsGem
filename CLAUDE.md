@@ -1453,6 +1453,17 @@ reported as having refused the others alone. A fault list is the machine's answe
 it cannot read keeps its place as `Other`. **So when an equipment end starts saying something new,
 read the host end that has to hear it** - a reply nothing surfaces is a refusal nobody learns of.
 
+**And a listing of n is n, or no answer**, which chapter 107 decided for the four transfer packages
+after six others had already taken it. A host compares a directory with its own copy, so an entry
+left out is not a row lost: it is the claim that the machine does not hold that recipe, and the host
+acts on it - it sends the recipe again or creates the namespace. All four had logged the shortfall
+and returned the rest, on the ground that "a directory missing one row is still a directory", and a
+log line is not something a caller can branch on. So a host-side listing throws when an entry's
+**identity** cannot be read. Two things do not throw: a column that is only absent or only reported,
+which costs itself (chapter 106), and a **fault list**, where the verdict stands without the name and
+the entry keeps its place. **So before choosing between throwing, skipping and keeping a place, ask
+what the caller concludes from what is missing.**
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

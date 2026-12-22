@@ -808,7 +808,10 @@ public sealed class RecipeValidation
     public required bool IsValid { get; init; }
 
     /// <summary>Gets the attributes the machine names beside its verdict - <c>RCPATTRNAME</c>, in order.</summary>
-    /// <remarks>Empty when it names none, which is a zero-length list on the wire.</remarks>
+    /// <remarks>
+    /// Empty when it names none, which is a zero-length list on the wire. A name a host could not
+    /// read is an empty string in its place, so the count is the machine's.
+    /// </remarks>
     public IReadOnlyList<string> AttributeNames { get; init; } = [];
 
     /// <summary>Gets a short description, for logs.</summary>

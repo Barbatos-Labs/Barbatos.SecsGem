@@ -303,30 +303,6 @@ public sealed class DataSetNumberTests
         await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.GetAsync(41, Token));
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_directory_entry_past_any_U4_is_left_out_and_counted()
-    {
-        await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 12, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.U4(1),
-                SecsItem.U8(PastAnyU4),
-                SecsItem.U8(uint.MaxValue),
-                SecsItem.A("three")),
-        });
-
-        await pair.OpenAsync();
-
-        // Clamped, the second entry came back as 4294967295 - a data set the host could then ask
-        // about and be told about the third, which really is numbered that.
-        Assert.Equal([1u, uint.MaxValue], await pair.Host.ListAsync(Token));
-
-        await DataSetPair.WaitUntilAsync(() => pair.HostLog.From(LogLevel.Warning).Count > 0, "the directory's warning");
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            line => line.Contains("S13F12 carried 2 entries with no DSID this end could read; 2 came back.", StringComparison.Ordinal));
-    }
-
     // ------------------------------------------------------------------- the store
 
     /// <summary>An in-memory store that records what reached it.</summary>

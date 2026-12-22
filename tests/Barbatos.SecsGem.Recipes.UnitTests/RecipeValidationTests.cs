@@ -281,9 +281,9 @@ public sealed class RecipeValidationTests
 
         Assert.False(validation.IsValid);
 
-        // An empty name names nothing and is skipped; a number is read as its digits, the way
-        // every identifier in this package is.
-        Assert.Equal<string[]>(["PRESSURE", "7"], [.. validation.AttributeNames]);
+        // A name this end cannot read keeps its place as an empty one, because the machine found
+        // fault with three; a number is read as its digits, the way every identifier here is.
+        Assert.Equal<string[]>([string.Empty, "PRESSURE", "7"], [.. validation.AttributeNames]);
 
         Assert.Contains(
             pair.HostLog.From(LogLevel.Information),

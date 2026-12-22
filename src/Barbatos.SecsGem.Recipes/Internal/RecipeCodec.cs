@@ -114,45 +114,36 @@ internal static class RecipeCodec
     }
 
     /// <summary>Reads S15F2, as a list or as one bare specification.</summary>
-    internal static List<string> ReadNamespaceList(SecsItem? body)
+    /// <returns><see langword="false"/> when an entry names no namespace this end can read.</returns>
+    /// <remarks>
+    /// <strong>A list of n is n, or no answer</strong>, which is the rule for every directory this
+    /// host reads. A blank specification, and a list of two where a specification belongs, used to
+    /// be dropped - and a namespace the list leaves out is one the machine does not have, which a
+    /// host would then create.
+    /// </remarks>
+    internal static bool TryReadNamespaceList(SecsItem? body, out List<string> namespaces)
     {
-        List<string> namespaces = [];
+        namespaces = [];
 
-        if (body is null)
+        if (body is null || body.Count == 0)
         {
-            return namespaces;
+            return true;
         }
 
-        if (!body.IsList)
+        // One namespace, not bothered to wrap it, carries the same answer as a list of one - and so
+        // does a machine that wrapped each specification in a list of its own.
+        foreach (var entry in body.IsList ? body.Items : [body])
         {
-            // One namespace, not bothered to wrap it. The same tolerance stream 21's directory
-            // reader has, and for the same reason: a list of one and a bare item carry the same
-            // answer.
-            var only = Word(body);
-
-            if (only.Length > 0)
+            if (Name(entry is { IsList: true, Count: 1 } ? entry.Items[0] : entry) is not { } read)
             {
-                namespaces.Add(only);
+                namespaces = [];
+                return false;
             }
 
-            return namespaces;
+            namespaces.Add(read);
         }
 
-        foreach (var entry in body.Items)
-        {
-            // Descends one level, because a machine that wrapped each specification in a list of
-            // one is writing the same thing.
-            var read = entry.IsList
-                ? entry.Count == 1 ? Word(entry.Items[0]) : string.Empty
-                : Word(entry);
-
-            if (read.Length > 0)
-            {
-                namespaces.Add(read);
-            }
-        }
-
-        return namespaces;
+        return true;
     }
 
     /// <summary>S15F15, S15F17 and S15F39 - a bare <c>RCPSPEC</c>.</summary>
@@ -1064,7 +1055,10 @@ internal static class RecipeCodec
     /// <para>
     /// Zero is valid and anything else is not, which is the one reading both routes to
     /// <c>VALACK</c> share. The names are read where they are text, as <c>Word</c> reads every
-    /// identifier here, and an empty one is skipped: a name of no characters names nothing.
+    /// identifier here, and <strong>one this end cannot read keeps its place as an empty
+    /// one</strong>. It used to be skipped, which reported a machine that found fault with two
+    /// attributes as having found fault with one. The verdict stands either way, so this is a list
+    /// that is read short of a name and not one that is no answer.
     /// </para>
     /// <para>
     /// A bare code, or a list holding only one, is read as a verdict with no names - the reason is
@@ -1083,14 +1077,12 @@ internal static class RecipeCodec
 
         List<string> names = [];
 
-        if (body is { IsList: true, Count: > 1 } && body.Items[1] is { IsList: true } list)
+        if (body is { IsList: true, Count: > 1 } && body.Items[1] is { Count: > 0 } reasons)
         {
-            foreach (var item in list.Items)
+            // One name sent bare is a list of one, as it is in every list this host reads.
+            foreach (var item in reasons.IsList ? reasons.Items : [reasons])
             {
-                if (Word(item) is { Length: > 0 } name)
-                {
-                    names.Add(name);
-                }
+                names.Add(Name(item) ?? string.Empty);
             }
         }
 
@@ -1299,14 +1291,19 @@ internal static class RecipeCodec
     }
 
     /// <summary>Reads S15F4 and S20F4.</summary>
-    /// <returns>The entries, which is empty for a zero-length body.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the body is not a directory, an entry names no recipe, or an
+    /// attribute in one has no name or no value.
+    /// </returns>
     /// <remarks>
     /// <para>
-    /// Leniently in one direction only: an entry with fewer items than four is read for what it has,
-    /// because a machine that keeps no versions, no lengths or no attributes has nothing to put in
-    /// those slots and the row has no acknowledgement item to say so with. An entry with no
-    /// identifier is <em>dropped</em>, because a directory row that does not name a recipe is not a
-    /// row about anything - the reading S15F36 gives an empty <c>RCPID</c>.
+    /// <strong>A directory of n is n, or no answer</strong>, and each entry is read for what it has:
+    /// one with fewer items than four is a machine that keeps no versions, no lengths or no
+    /// attributes and has nothing to put in those slots. What no entry can go without is the
+    /// identifier. One without it used to be dropped as a row about nothing, on the reading S15F36
+    /// gives an empty <c>RCPID</c> - but S15F36 answers one question about one recipe, where the
+    /// recipe a directory leaves out is one the namespace does not hold, and a host sends it again.
+    /// The attribute pairs are a list too, read as <c>Barbatos.SecsGem.Objects</c> reads S14F2's.
     /// </para>
     /// <para>
     /// <strong>Every value is copied out of the reply.</strong> A payload of
@@ -1318,28 +1315,32 @@ internal static class RecipeCodec
     /// </para>
     /// </remarks>
     /// <param name="body">The reply's body.</param>
+    /// <param name="entries">The entries, which is empty for a zero-length body.</param>
     /// <param name="withLock">Whether this is S20F4, whose fourth item is <c>RCPLOCK</c> and whose attributes are fifth.</param>
-    internal static List<RecipeDirectoryEntry> ReadDirectoryReply(SecsItem? body, bool withLock = false)
+    internal static bool TryReadDirectoryReply(
+        SecsItem? body,
+        out List<RecipeDirectoryEntry> entries,
+        bool withLock = false)
     {
-        List<RecipeDirectoryEntry> entries = [];
+        entries = [];
 
-        if (body is null || !body.IsList)
+        if (body is null || body.Count == 0)
         {
-            return entries;
+            return true;
         }
+
+        if (!body.IsList)
+        {
+            return false;
+        }
+
+        List<RecipeDirectoryEntry> read = [];
 
         foreach (var row in body.Items)
         {
-            if (!row.IsList || row.Count == 0)
+            if (!row.IsList || row.Count == 0 || Name(row.Items[0]) is not { } id)
             {
-                continue;
-            }
-
-            var id = Word(row.Items[0]);
-
-            if (id.Length == 0)
-            {
-                continue;
+                return false;
             }
 
             RecipeVersion? version = null;
@@ -1363,29 +1364,29 @@ internal static class RecipeCodec
 
             List<RecipeAttribute> attributes = [];
 
-            if (row.Count > attributesAt && row.Items[attributesAt].IsList)
+            if (row.Count > attributesAt && row.Items[attributesAt].Count > 0)
             {
+                if (!row.Items[attributesAt].IsList)
+                {
+                    return false;
+                }
+
                 foreach (var pair in row.Items[attributesAt].Items)
                 {
-                    if (pair is not { IsList: true, Count: >= 2 })
+                    if (pair is not { IsList: true, Count: >= 2 } || Name(pair.Items[0]) is not { } name)
                     {
-                        continue;
+                        return false;
                     }
 
-                    var name = Word(pair.Items[0]);
-
-                    if (name.Length > 0)
+                    attributes.Add(new RecipeAttribute
                     {
-                        attributes.Add(new RecipeAttribute
-                        {
-                            Name = name,
-                            Value = SecsItem.Decode(pair.Items[1].ToByteArray()),
-                        });
-                    }
+                        Name = name,
+                        Value = SecsItem.Decode(pair.Items[1].ToByteArray()),
+                    });
                 }
             }
 
-            entries.Add(new RecipeDirectoryEntry
+            read.Add(new RecipeDirectoryEntry
             {
                 Id = id,
                 Version = version,
@@ -1395,7 +1396,8 @@ internal static class RecipeCodec
             });
         }
 
-        return entries;
+        entries = read;
+        return true;
     }
 
     // --------------------------------------------------------- stream 19's directory
@@ -1455,37 +1457,40 @@ internal static class RecipeCodec
     /// <summary>Reads S19F4.</summary>
     /// <param name="body">The reply's body.</param>
     /// <param name="unreadableTimes">How many entries carried a <c>TIME</c> in none of the forms it is read in.</param>
-    /// <returns>The entries, which is empty for a zero-length body.</returns>
+    /// <param name="entries">The entries, which is empty for a zero-length body.</param>
+    /// <returns><see langword="false"/> when the body is not a directory or an entry names no recipe.</returns>
     /// <remarks>
-    /// S15F4's reading, column for column where the two rows share one: an entry with no
-    /// identifier is dropped, an entry with fewer items is read for what it has, and the version
+    /// S15F4's reading, column for column where the two rows share one: every entry names a recipe
+    /// or there is no answer, an entry with fewer items is read for what it has, and the version
     /// is a copy kept as its encoded bytes. A <c>TIME</c> that is zero-length is a machine that
     /// did not say; one that is text in another form is counted, so the host can log it, and read
     /// as not said - a host comparing two times must not be handed one this end guessed at.
     /// </remarks>
-    internal static List<RecipeTimedDirectoryEntry> ReadTimedDirectoryReply(SecsItem? body, out int unreadableTimes)
+    internal static bool TryReadTimedDirectoryReply(
+        SecsItem? body,
+        out List<RecipeTimedDirectoryEntry> entries,
+        out int unreadableTimes)
     {
         unreadableTimes = 0;
+        entries = [];
 
-        List<RecipeTimedDirectoryEntry> entries = [];
-
-        if (body is null || !body.IsList)
+        if (body is null || body.Count == 0)
         {
-            return entries;
+            return true;
         }
+
+        if (!body.IsList)
+        {
+            return false;
+        }
+
+        List<RecipeTimedDirectoryEntry> read = [];
 
         foreach (var row in body.Items)
         {
-            if (!row.IsList || row.Count == 0)
+            if (!row.IsList || row.Count == 0 || Name(row.Items[0]) is not { } id)
             {
-                continue;
-            }
-
-            var id = Word(row.Items[0]);
-
-            if (id.Length == 0)
-            {
-                continue;
+                return false;
             }
 
             RecipeVersion? version = null;
@@ -1507,10 +1512,11 @@ internal static class RecipeCodec
                 }
             }
 
-            entries.Add(new RecipeTimedDirectoryEntry { Id = id, Version = version, StoredAt = storedAt });
+            read.Add(new RecipeTimedDirectoryEntry { Id = id, Version = version, StoredAt = storedAt });
         }
 
-        return entries;
+        entries = read;
+        return true;
     }
 
     // A TIME in any of the three forms, as UTC. Text only: TIME is defined as an A, and a number
@@ -1632,6 +1638,14 @@ internal static class RecipeCodec
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
     }
+
+    /// <summary>Reads the name an entry of a directory turns on.</summary>
+    /// <returns>
+    /// The name, or <see langword="null"/> for a blank one, a list, and a number holding several
+    /// values - of which <see cref="Word"/> reads the first, and that is somebody else's name.
+    /// </returns>
+    private static string? Name(SecsItem item)
+        => (item.Format.IsText() || item.Count == 1) && Word(item) is { Length: > 0 } name ? name : null;
 
     /// <summary>Writes a recipe's length, or a zero-length item when its store keeps none.</summary>
     private static SecsItem LengthOrNone(uint? length)

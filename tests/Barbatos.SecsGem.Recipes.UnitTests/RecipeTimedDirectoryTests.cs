@@ -356,29 +356,6 @@ public class RecipeTimedDirectoryTests
             line => line.Contains("S19F4 carried 2 TIME value(s) in no form this end reads", StringComparison.Ordinal));
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task An_entry_with_no_name_is_dropped_and_counted()
-    {
-        await using var pair = RecipePair.Start(answerEquipment: _ => new SecsMessage(19, 4, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.L(SecsItem.A(string.Empty), SecsItem.L(), SecsItem.A("2026121609301525")),
-                SecsItem.L(SecsItem.A("ETCH-7"), SecsItem.L(), SecsItem.A("2026121609301525"))),
-        });
-
-        await pair.OpenAsync();
-
-        Assert.Equal("ETCH-7", Assert.Single(await pair.Host.RequestDirectoryWithTimesAsync("DEV", Token)).Id);
-
-        await RecipePair.WaitUntilAsync(
-            () => pair.HostLog.From(LogLevel.Warning).Count >= 1,
-            "the nameless entry to be logged");
-
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            line => line.Contains("S19F4 carried 2 entries and 1 of them named a recipe", StringComparison.Ordinal));
-    }
-
     // ---------------------------------------------------------------------- the file store
 
     [Fact(Timeout = 15_000)]

@@ -218,7 +218,10 @@ business and nothing here interprets it.
   because none of the three items has a table to put one in.
 - **S21F2 and S21F4** carry no code at all. A directory and an attribute list are data and nothing
   else, so an unreadable request is answered with an empty list and a log line - the reply cannot
-  name an item whose identifier this end failed to read.
+  name an item whose identifier this end failed to read. **At the end that asked, each is n or no
+  answer**: `ListAsync` throws for an entry short of its three fields or naming no item, and
+  `AttributesAsync` for an attribute with no name or no value, without calling its callback. Such an
+  entry used to be left out, and what is missing from a listing is what the other end does not have.
 
 **A number is read as itself or not at all.** A `DATAID`, a declared `LENGTH` or a `BLKNUM` no `U4`
 holds is a body this end cannot read, refused as above, and so is one that is there and is not a

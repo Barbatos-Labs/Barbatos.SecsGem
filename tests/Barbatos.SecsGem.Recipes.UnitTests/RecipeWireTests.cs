@@ -239,44 +239,6 @@ public sealed class RecipeWireTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_namespace_with_no_name_is_dropped_from_the_list()
-    {
-        await using var pair = RecipePair.Start(answerEquipment: _ => new SecsMessage(15, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A(string.Empty).Named("RCPSPEC"),
-                SecsItem.A("   ").Named("RCPSPEC"),
-                SecsItem.A("PROD").Named("RCPSPEC")),
-        });
-
-        await pair.OpenAsync();
-
-        // Blanks as well as empty: a namespace nobody can name is not one a host can then create a
-        // recipe in, and keeping it would put a row in a directory that no later message can
-        // address.
-        Assert.Equal<string[]>(["PROD"], [.. await pair.Host.ListNamespacesAsync(RecipePair.Token)]);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_namespace_list_with_nothing_readable_in_it_is_reported()
-    {
-        await using var pair = RecipePair.Start(answerEquipment: _ => new SecsMessage(15, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(SecsItem.L(SecsItem.A("A"), SecsItem.A("B"))),
-        });
-
-        await pair.OpenAsync();
-
-        // A list of two inside a list is neither a specification nor a wrapped one, so it is
-        // dropped - and the log is the only place that can say the body was not empty.
-        Assert.Empty(await pair.Host.ListNamespacesAsync(RecipePair.Token));
-
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("S15F2", StringComparison.Ordinal));
-    }
-
-    [Fact(Timeout = 15_000)]
     public async Task A_namespace_create_sent_as_a_list_of_one_is_read()
     {
         await using var pair = RecipePair.Start();

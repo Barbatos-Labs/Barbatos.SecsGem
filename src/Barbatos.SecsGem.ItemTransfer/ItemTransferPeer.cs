@@ -81,9 +81,13 @@ public sealed class ItemTransferPeer
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Them. Empty when the other end has none of that kind.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="itemType"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not a directory, or an entry in it was short of its three fields or named no
+    /// item. A listing without it would say the other end does not have the item.
+    /// </exception>
     /// <remarks>
     /// There is no message that announces an item, so this is how a peer finds out what the other
-    /// one has. An unreadable reply comes back empty and logged rather than throwing.
+    /// one has.
     /// </remarks>
     public async ValueTask<IReadOnlyList<Item>> ListAsync(
         string itemType = "",
@@ -99,11 +103,9 @@ public sealed class ItemTransferPeer
             },
             cancellationToken).ConfigureAwait(false);
 
-        var items = ItemTransferCodec.ReadDirectory(reply.Item);
-
-        if (items.Count == 0 && reply.Item is { Count: > 0 })
+        if (!ItemTransferCodec.TryReadDirectory(reply.Item, out var items))
         {
-            _logger.LogWarning("S21F2 carried a body with no readable item in it.");
+            throw new SecsException("S21F2 listed an entry this end could not read, or was not a directory.");
         }
 
         return items;
@@ -119,6 +121,10 @@ public sealed class ItemTransferPeer
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Whatever <paramref name="read"/> returned.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> or <paramref name="read"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply was not an attribute list, or an attribute in it had no name or no value. Then
+    /// <paramref name="read"/> is not called.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>The values live only as long as this call's results.</strong> Each
@@ -149,7 +155,7 @@ public sealed class ItemTransferPeer
 
         if (!ItemTransferCodec.TryReadAttributes(reply.Item, out var echoed, out var attributes))
         {
-            throw new SecsException("S21F4 did not carry an attribute list.");
+            throw new SecsException("S21F4 did not carry an attribute list this end could read whole.");
         }
 
         if (!string.Equals(echoed, request.ItemId, StringComparison.Ordinal))

@@ -413,41 +413,45 @@ internal static class ControlProgramCodec
     }
 
     /// <summary>Reads S8F12, nested or flat.</summary>
+    /// <returns><see langword="false"/> when an entry names no program this end can read.</returns>
     /// <remarks>
+    /// <para>
     /// Three shapes: a list of identifiers, which is what this library writes; a list of lists of
     /// one, which is a machine that wrapped each of them; and a bare identifier, which is a machine
-    /// with one program that did not bother with a list. An entry that is not text is skipped
-    /// rather than read as empty - an empty identifier is the boot program here, and a directory
-    /// that claimed one would be saying something E5 does not.
+    /// with one program that did not bother with a list.
+    /// </para>
+    /// <para>
+    /// <strong>A directory of n is n, or no answer.</strong> An entry with no name in it used to be
+    /// skipped, because an empty identifier is the boot program here and a directory that claimed
+    /// one would be saying something E5 does not. That is a reason not to read it as empty, and it
+    /// is not a reason to report a shorter directory: a program the listing leaves out is a program
+    /// the machine does not hold, and a host sends it again. A number holding several values is not
+    /// a name either: only the first of them used to be read, which is the same shorter list.
+    /// </para>
     /// </remarks>
-    internal static List<string> ReadDirectory(SecsItem? body)
+    internal static bool TryReadDirectory(SecsItem? body, out List<string> controlProgramIds)
     {
-        List<string> controlProgramIds = [];
+        controlProgramIds = [];
 
         if (body is null || body.Count == 0)
         {
-            return controlProgramIds;
+            return true;
         }
 
-        if (!body.IsList)
+        foreach (var entry in body.IsList ? body.Items : [body])
         {
-            if (TryReadId(body, out var bare))
+            var named = entry is { IsList: true, Count: 1 } ? entry.Items[0] : entry;
+
+            if ((!named.Format.IsText() && named.Count > 1) || !TryReadId(named, out var id))
             {
-                controlProgramIds.Add(bare);
+                controlProgramIds = [];
+                return false;
             }
 
-            return controlProgramIds;
+            controlProgramIds.Add(id);
         }
 
-        foreach (var entry in body.Items)
-        {
-            if (TryReadId(entry, out var id))
-            {
-                controlProgramIds.Add(id);
-            }
-        }
-
-        return controlProgramIds;
+        return true;
     }
 
     /// <summary>S8F16 - <c>L,2 { CPID, SOFTREV }</c>.</summary>

@@ -113,91 +113,6 @@ public sealed class ItemTransferWireTests
     }
 
     [Fact]
-    public async Task A_flat_directory_whose_last_entry_is_short_drops_it()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("A").Named("ITEMID"),
-                SecsItem.A("log").Named("ITEMTYPE"),
-                SecsItem.U4(1).Named("LENGTH"),
-                SecsItem.A("B").Named("ITEMID")),
-        });
-
-        await pair.OpenAsync();
-
-        // Four fields is one entry and a fragment. Dropped for the reason the nested shape's short
-        // entry is - a row with no length is not a directory row - and worth its own test because
-        // the flat reader walks in strides and the nested one walks per entry, so the rule is
-        // written twice and could be got right in only one of them.
-        Assert.Equal("A", Assert.Single(await pair.Left.ListAsync(cancellationToken: ItemPair.Token)).Id);
-    }
-
-    [Fact]
-    public async Task A_directory_entry_short_of_its_three_fields_is_dropped()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.L(
-                    SecsItem.A("A").Named("ITEMID"),
-                    SecsItem.A("log").Named("ITEMTYPE"),
-                    SecsItem.U4(1).Named("LENGTH")),
-                SecsItem.L(SecsItem.A("B").Named("ITEMID"))),
-        });
-
-        await pair.OpenAsync();
-
-        // Dropped rather than padded: an item with no length is not a directory row, and inventing
-        // a zero would tell the asking end the item is empty.
-        Assert.Equal("A", Assert.Single(await pair.Left.ListAsync(cancellationToken: ItemPair.Token)).Id);
-    }
-
-    [Fact]
-    public async Task A_directory_entry_with_no_identifier_is_dropped()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.L(
-                    SecsItem.A(string.Empty).Named("ITEMID"),
-                    SecsItem.A("log").Named("ITEMTYPE"),
-                    SecsItem.U4(1).Named("LENGTH")),
-                SecsItem.L(
-                    SecsItem.A("   ").Named("ITEMID"),
-                    SecsItem.A("log").Named("ITEMTYPE"),
-                    SecsItem.U4(1).Named("LENGTH")),
-                SecsItem.L(
-                    SecsItem.A("B").Named("ITEMID"),
-                    SecsItem.A("log").Named("ITEMTYPE"),
-                    SecsItem.U4(2).Named("LENGTH"))),
-        });
-
-        await pair.OpenAsync();
-
-        // Blanks as well as empty, and that is the case the length check actually catches: a
-        // zero-length item reads as nothing a step earlier, while three spaces survive to be
-        // trimmed. An item nobody can name is not an item.
-        Assert.Equal("B", Assert.Single(await pair.Left.ListAsync(cancellationToken: ItemPair.Token)).Id);
-    }
-
-    [Fact]
-    public async Task A_directory_with_a_body_nothing_can_be_read_from_is_reported()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 2, replyExpected: false)
-        {
-            Item = SecsItem.A("not a directory at all"),
-        });
-
-        await pair.OpenAsync();
-
-        Assert.Empty(await pair.Left.ListAsync(cancellationToken: ItemPair.Token));
-        Assert.Contains(
-            pair.LeftLog.From(LogLevel.Warning),
-            message => message.Contains("S21F2", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public async Task An_attribute_list_that_is_not_one_throws()
     {
         await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 4, replyExpected: false)
@@ -243,33 +158,6 @@ public sealed class ItemTransferWireTests
             pair.LeftLog.From(LogLevel.Warning),
             message => message.Contains("SOMETHING-ELSE", StringComparison.Ordinal)
                 && message.Contains("ITEM", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task An_attribute_with_no_name_is_dropped()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 4, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("ITEM").Named("ITEMID"),
-                SecsItem.L(
-                    SecsItem.L(
-                        SecsItem.A(string.Empty).Named("ATTRID"),
-                        SecsItem.F8(1.5d).Named("ATTRDATA")),
-                    SecsItem.L(
-                        SecsItem.A("Operator").Named("ATTRID"),
-                        SecsItem.A("A. Operator").Named("ATTRDATA")))),
-        });
-
-        await pair.OpenAsync();
-
-        // An attribute nobody can name is a value with nothing to file it under.
-        Assert.Equal<string[]>(
-            ["Operator"],
-            await pair.Left.AttributesAsync(
-                new ItemAttributeRequest { ItemId = "ITEM" },
-                attributes => attributes.Select(attribute => attribute.Name).ToArray(),
-                ItemPair.Token));
     }
 
     [Fact]

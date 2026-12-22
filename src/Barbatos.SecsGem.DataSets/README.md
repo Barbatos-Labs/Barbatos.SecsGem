@@ -307,8 +307,13 @@ answered as data set 4294967295. The rule that did it said refusing would hide w
 sender's bug was about; the clamp named another instead. A clamp keeps order and loses identity, and
 each of these numbers is matched rather than ordered, so one that wide is an unreadable body now and
 is refused as above. So is a `LENGTH` or a `DATAID` that is there and is not a number, where it used
-to read as nought: only a body that leaves one off reads as zero. A directory entry that wide is left
-out like one that is not a number, and `ListAsync` logs how many it left out.
+to read as nought: only a body that leaves one off reads as zero.
+
+**A directory of n is n, or no answer.** `ListAsync` throws `SecsException` for an entry with no
+identifier in it - not a number, or one no `U4` holds - where it used to leave the entry out and log
+how many. What a host does with a directory is compare it with its own, so a data set missing from
+it is one the machine does not have, and nobody said that. An empty reply is still a machine with
+none.
 
 **The length beside a grant is reported, so it is nullable.** This end hands S13F6's `LENGTH` to the
 caller and neither matches nor orders by it, so an unreadable one costs the figure and not the open:

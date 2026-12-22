@@ -392,21 +392,20 @@ public sealed class ControlProgramHost
     /// <summary>Asks what control programs the equipment has - S8F11, answered by S8F12.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Their identifiers. Empty when the equipment has none to offer by name.</returns>
-    /// <remarks>
-    /// The only primary in stream 8 with no body. An unreadable reply comes back empty rather than
-    /// throwing, with the log saying which happened.
-    /// </remarks>
+    /// <exception cref="SecsException">
+    /// An entry named no program this end could read. A directory one entry short says the machine
+    /// does not hold that program, which nobody said.
+    /// </exception>
+    /// <remarks>The only primary in stream 8 with no body.</remarks>
     public async ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
         using var reply = await ExchangeAsync(
             new SecsMessage(8, 11, replyExpected: true) { Name = "ControlProgramDirectoryRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        var controlProgramIds = ControlProgramCodec.ReadDirectory(reply.Item);
-
-        if (controlProgramIds.Count == 0 && reply.Item is { Count: > 0 })
+        if (!ControlProgramCodec.TryReadDirectory(reply.Item, out var controlProgramIds))
         {
-            _logger.LogWarning("S8F12 carried a body with no readable CPID in it.");
+            throw new SecsException("S8F12 listed an entry with no CPID this end could read.");
         }
 
         return controlProgramIds;

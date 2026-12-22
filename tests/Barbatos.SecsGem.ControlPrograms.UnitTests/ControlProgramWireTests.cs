@@ -298,48 +298,6 @@ public sealed class ControlProgramWireTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_directory_entry_with_no_text_in_it_is_skipped()
-    {
-        await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 12, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("A").Named("CPID"),
-                SecsItem.A(string.Empty).Named("CPID"),
-
-                // Blanks and not just empty, and that is the case the length filter actually
-                // catches: a zero-length item is refused a step earlier, so a control that removed
-                // the filter found nothing until this entry was here. An identifier is trimmed
-                // when it is read, so three spaces arrive as nothing at all.
-                SecsItem.A("   ").Named("CPID"),
-                SecsItem.A("B").Named("CPID")),
-        });
-
-        await pair.OpenAsync();
-
-        // Skipped rather than kept: an empty identifier is the boot program in this package, and a
-        // directory that claimed one would be saying something E5 does not.
-        Assert.Equal<string>(["A", "B"], await pair.Host.ListAsync(ControlProgramPair.Token));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_directory_with_a_body_nothing_can_be_read_from_is_reported()
-    {
-        await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 12, replyExpected: false)
-        {
-            Item = SecsItem.U4(7, 8, 9),
-        });
-
-        await pair.OpenAsync();
-
-        var listed = await pair.Host.ListAsync(ControlProgramPair.Token);
-
-        // A U4 of three values is not three identifiers. It reads as one word - "7" - because that
-        // is what the tolerant reader does with a number, and the log says the body was odd.
-        Assert.Single(listed);
-        Assert.Equal("7", listed[0]);
-    }
-
-    [Fact(Timeout = 15_000)]
     public async Task A_grant_reply_with_no_code_throws()
     {
         await using var pair = ControlProgramPair.Start(answer: _ => new SecsMessage(8, 2, replyExpected: false)

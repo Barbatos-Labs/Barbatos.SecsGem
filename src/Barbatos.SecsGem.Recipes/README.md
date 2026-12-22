@@ -1058,6 +1058,13 @@ keeps order and loses identity, and a declared length is matched as well as orde
 is the one number in the package a clamp is right for, because a host only ever orders it against a
 `LENGTH` - see [the namespace space](#stream-15s-namespace-space-s15f39).
 
+**A directory of n is n, or no answer.** S15F2, S15F4, S20F4 and S19F4 are compared with what a host
+holds, so a recipe or a namespace missing from one is one the machine does not have - and a host
+sends it again. An entry that named nothing used to be left out and logged, on the reading S15F36
+gives an empty `RCPID`; that row answers one question about one recipe, and these answer for every
+recipe there is. The host throws `SecsException` for it now, and for an attribute with no name or no
+value. A column that is only absent costs that column: an entry may still be as short as its name.
+
 **The length in a directory is reported**, handed to the caller and neither matched nor ordered, so
 `RecipeDirectoryEntry.Length` is a `uint?`. An S15F4 or S20F4 entry whose length is empty, is not a
 number or is past any `U4` still lists its recipe, with `null` where nought used to say the recipe

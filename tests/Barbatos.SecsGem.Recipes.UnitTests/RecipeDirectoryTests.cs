@@ -279,33 +279,6 @@ public sealed class RecipeDirectoryTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task An_entry_with_no_identifier_is_dropped_and_counted()
-    {
-        // A machine that sends a directory row naming no recipe has said nothing about anything,
-        // which is the reading S15F36 gives an empty RCPID. Played by hand, because neither store
-        // here would write one.
-        await using var pair = RecipePair.Start(answerEquipment: transaction => transaction.F == 3
-            ? new SecsMessage(15, 4, replyExpected: false)
-            {
-                Name = "RecipeDirectoryData",
-                Item = SecsItem.L(
-                    SecsItem.L(SecsItem.A("ETCH-7"), SecsItem.L(), SecsItem.U4(18u), SecsItem.L()),
-                    SecsItem.L(SecsItem.A(string.Empty), SecsItem.L(), SecsItem.U4(0u), SecsItem.L())),
-            }
-            : null);
-
-        await pair.OpenAsync();
-
-        var directory = await pair.Host.RequestDirectoryAsync("PROD", RecipePair.Token);
-
-        Assert.Equal("ETCH-7", Assert.Single(directory).Id);
-
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("S15F4 carried 2 entries", StringComparison.Ordinal));
-    }
-
-    [Fact(Timeout = 15_000)]
     public async Task A_short_entry_is_read_for_what_it_has()
     {
         // The other direction, and lenient on purpose: a machine that keeps no versions, no lengths
