@@ -41,11 +41,9 @@ namespace Barbatos.SecsGem.Gem;
 /// the sender would be told its recipe landed.</em>
 /// </para>
 /// <para>
-/// Records are <c>.formattedprogram</c>, where the plain store's are <c>.processprogram</c> and the
-/// matrix store's are <c>.matrix</c>. The three formats are indistinguishable - an identifier and a
-/// payload - so the extension is what stops one store adopting another's programs, and a formatted
-/// program coming back from S7F5 as a plain one would be the matrix chapter's mistake in a new
-/// place.
+/// Records are <c>.formattedprogram</c>, where the plain store's are <c>.processprogram</c>. Both
+/// are an identifier and a payload, so the extension is what stops one store adopting another's
+/// programs, and a formatted program coming back from S7F5 as a plain one.
 /// </para>
 /// <para>
 /// One store per directory. Two would fight over the sequence numbers.

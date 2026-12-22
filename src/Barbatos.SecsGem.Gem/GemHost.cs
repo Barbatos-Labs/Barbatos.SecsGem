@@ -180,33 +180,18 @@ public sealed class GemHost : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemHostExceptionEventArgs>? ExceptionReceived;
 
-    /// <summary>Raised when the equipment says one of its terminals cannot be reached - S10F7.</summary>
+    /// <summary>Raised when the equipment says a terminal cannot show several blocks - S10F7.</summary>
     /// <remarks>
     /// <para>
-    /// <strong>Not <c>ACKC10</c> 2 by another route.</strong> That code answers a display request -
-    /// a host asked, and the machine says the terminal is not available. This is a primary with no
-    /// reply, volunteered before anybody tries: a host that stops sending to terminal 2 on the
-    /// strength of it never has to make the failing request. The two were conflated in the reason
-    /// this row used to be left out.
+    /// It follows an S10F5 that a terminal could not show. Send the text again with S10F3, a block
+    /// at a time. The row has no reply, so these arguments carry no code to set.
     /// </para>
     /// <para>
-    /// <strong>The machine sends it and does not answer it.</strong> The reference marks the row as
-    /// travelling either way, and there is no method here to send it: a host telling a machine that
-    /// one of the host's terminals has gone would be a message nothing in this library answers, and
-    /// that is the one thing the Gem README says a host method must not be. The event exists
-    /// because this direction is the useful one.
-    /// </para>
-    /// <para>
-    /// Nothing to acknowledge, so these arguments carry no settable code - the row has no reply at
-    /// all, which is the same position stream 9 is in.
-    /// </para>
-    /// <para>
-    /// <strong>Not raised for a <c>TID</c> this end cannot read</strong>, which is only logged,
-    /// since the row has no reply to refuse with. Terminal nought is the main terminal, so an
-    /// unreadable one used to report the operator's own console as gone.
+    /// <strong>Not raised for a <c>TID</c> this end cannot read</strong>, which is only logged.
+    /// Terminal nought is a real terminal, and an unreadable one is not it.
     /// </para>
     /// </remarks>
-    public event EventHandler<GemTerminalUnavailableEventArgs>? TerminalNotAccessible;
+    public event EventHandler<GemMultiBlockNotAllowedEventArgs>? MultiBlockNotAllowed;
 
     /// <summary>Raised when the equipment says what a check of a process program found - S7F27.</summary>
     /// <remarks>
@@ -341,7 +326,7 @@ public sealed class GemHost : IAsyncDisposable
             (7, 27) => OnProgramVerification(transaction.Message),
             (7, 29) => OnProgramVerificationInquire(transaction.Message),
             (10, 1) => OnTerminalRequest(transaction.Message),
-            (10, 7) => OnTerminalNotAccessible(transaction.Message),
+            (10, 7) => OnMultiBlockNotAllowed(transaction.Message),
             _ => null,
         };
 
@@ -2474,104 +2459,165 @@ public sealed class GemHost : IAsyncDisposable
                 $"S{reply.S}F{reply.F} answered for exception '{GemItems.ReadText(body[0])}' and not for '{exceptionId}'.");
     }
 
-    /// <summary>Asks whether the equipment will accept a process program matrix - S7F13.</summary>
-    /// <param name="id">PPID.</param>
-    /// <param name="length">How many bytes the body will be.</param>
+    /// <summary>Asks which program is for a piece of material - S7F7, answered by S7F8.</summary>
+    /// <param name="material">MID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>PPGNT.</returns>
-    /// <remarks>
-    /// <strong>S7F1's question asked of a different store.</strong> The matrix is stream 7's third
-    /// capability and the equipment declares it separately, so a machine that answers S7F1 may
-    /// answer S9F5 to this one and mean it.
-    /// </remarks>
-    public async ValueTask<GemProcessProgramGrant> InquireProcessProgramMatrixAsync(
-        string id,
-        int length,
+    /// <returns>PPID, or <see langword="null"/> when the machine has none for it.</returns>
+    /// <exception cref="SecsException">S7F8 could not be read, or answered for other material.</exception>
+    public async ValueTask<string?> ReadProgramForMaterialAsync(
+        string material,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(id);
-        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentNullException.ThrowIfNull(material);
 
         using var reply = await RequestAsync(
-            new SecsMessage(7, 13, replyExpected: true)
+            new SecsMessage(7, 7, replyExpected: true)
             {
-                Name = "ProcessProgramMatrixLoadInquire",
-                Item = SecsItem.L(SecsItem.A(id).Named("PPID"), SecsItem.U4((uint)length).Named("LENGTH")),
+                Name = "ProcessProgramIdRequest",
+                Item = SecsItem.A(material).Named("MID"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        return (GemProcessProgramGrant)ReadNamedCode(reply, 6, "PPGNT");
+        if (IsNothing(reply))
+        {
+            return null;
+        }
+
+        if (reply.Item is not { IsList: true, Count: 2 } body || !GemItems.TryReadText(body[0], out var program))
+        {
+            throw Unlisted(reply, "a PPID and a MID");
+        }
+
+        return GemItems.IsNamed(body[1], material) ? program : throw OtherMaterial(reply, material);
     }
 
-    /// <summary>Sends a process program matrix - S7F11.</summary>
-    /// <param name="id">PPID.</param>
-    /// <param name="body">PPBODY - the matrix, as bytes. Copied onto the message.</param>
+    /// <summary>Asks for the program for a piece of material - S7F35, answered by S7F36.</summary>
+    /// <param name="material">MID.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// The program with its body, or <see langword="null"/> when the machine has none to send.
+    /// <see cref="ReadProgramForMaterialAsync"/> says whether it at least knows one.
+    /// </returns>
+    /// <exception cref="SecsException">S7F36 could not be read, or answered for other material.</exception>
+    public async ValueTask<GemMaterialProcessProgram?> RequestProgramForMaterialAsync(
+        string material,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+
+        using var reply = await RequestAsync(
+            new SecsMessage(7, 35, replyExpected: true)
+            {
+                Name = "ProcessProgramForMidRequest",
+                Item = SecsItem.A(material).Named("MID"),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (IsNothing(reply))
+        {
+            return null;
+        }
+
+        if (reply.Item is not { IsList: true, Count: 3 } body
+            || !GemItems.TryReadText(body[1], out var program)
+            || (body[2].Format != SecsFormat.Binary && body[2].Count > 0))
+        {
+            throw Unlisted(reply, "a MID, a PPID and a PPBODY of bytes");
+        }
+
+        if (!GemItems.IsNamed(body[0], material))
+        {
+            throw OtherMaterial(reply, material);
+        }
+
+        // Copied, because the reply is disposed on the way out of this method.
+        return new GemMaterialProcessProgram(
+            material,
+            program,
+            body[2].Format == SecsFormat.Binary ? body[2].GetSpan<byte>().ToArray() : default);
+    }
+
+    /// <summary>Reads which program the machine runs on which material - S7F9, answered by S7F10.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Each program with its material.</returns>
+    /// <exception cref="SecsException">S7F10 could not be read whole.</exception>
+    public async ValueTask<IReadOnlyList<GemProcessMatrixEntry>> ReadProcessMatrixAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var reply = await RequestAsync(
+            new SecsMessage(7, 9, replyExpected: true) { Name = "MatrixRequest" },
+            cancellationToken).ConfigureAwait(false);
+
+        return GemProcessMatrixCodec.Read(reply.Item)
+            ?? throw Unlisted(reply, "a list of a PPID and its MIDs for each program");
+    }
+
+    /// <summary>Tells the machine which program is for which material - S7F11, answered by S7F12.</summary>
+    /// <param name="entries">The programs, each with the material it is for.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>ACKC7.</returns>
     /// <remarks>
-    /// <strong>There is no matrix request anywhere in the reference</strong>, so what goes up this
-    /// way comes back only through
-    /// <see cref="VerifyProcessProgramMatrixAsync"/> - which is a comparison rather than a copy,
-    /// and is the whole of the read-back E5 offers for a matrix.
+    /// This library's equipment adds the entries to what it has, and moves material that had
+    /// another program. The sources call the message an update and say no more.
     /// </remarks>
-    public async ValueTask<GemProcessProgramAcknowledgement> SendProcessProgramMatrixAsync(
-        string id,
-        ReadOnlyMemory<byte> body,
+    public ValueTask<GemProcessProgramAcknowledgement> UpdateProcessMatrixAsync(
+        IReadOnlyList<GemProcessMatrixEntry> entries,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
+        => ChangeProcessMatrixAsync(11, "MatrixUpdateSend", entries, cancellationToken);
 
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 11, replyExpected: true)
-            {
-                Name = "ProcessProgramMatrixSend",
-                Item = SecsItem.L(
-                    SecsItem.A(id).Named("PPID"),
-                    SecsItem.B(body.ToArray()).Named("PPBODY")),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
-    }
-
-    /// <summary>Asks whether the equipment holds this matrix - S7F15.</summary>
-    /// <param name="id">PPID.</param>
-    /// <param name="body">PPBODY - the matrix the host believes the machine holds. Copied onto the message.</param>
+    /// <summary>Takes entries out of the matrix - S7F13, answered by S7F14.</summary>
+    /// <param name="entries">The programs, each with the material to take from it.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC7. Only <c>Accepted</c> means yes.</returns>
+    /// <returns>ACKC7.</returns>
     /// <remarks>
-    /// <para>
-    /// <strong>The matrix family's read-back, and the row that got the family served.</strong> The
-    /// refusal said a matrix can be written and never read, having searched the family for a name
-    /// containing Request or Directory. This is the read: the host holds the bytes already, so what
-    /// it needs answered is whether the machine holds the same ones.
-    /// </para>
-    /// <para>
-    /// <c>ACKC7</c> has no code for "those bytes are not these bytes", so a mismatch of equal
-    /// length comes back as <c>PermissionNotGranted</c> - the table's nearest word for "I will not
-    /// confirm that", so treat
-    /// anything but <c>Accepted</c> as "not verified" rather than reading a reason out of the code.
-    /// </para>
+    /// Name every material. What an entry with none means is not in the sources, and this
+    /// library's equipment refuses it.
     /// </remarks>
-    public async ValueTask<GemProcessProgramAcknowledgement> VerifyProcessProgramMatrixAsync(
-        string id,
-        ReadOnlyMemory<byte> body,
+    public ValueTask<GemProcessProgramAcknowledgement> DeleteProcessMatrixEntriesAsync(
+        IReadOnlyList<GemProcessMatrixEntry> entries,
+        CancellationToken cancellationToken = default)
+        => ChangeProcessMatrixAsync(13, "DeleteMatrixEntrySend", entries, cancellationToken);
+
+    /// <summary>Selects how the machine uses the matrix - S7F15, answered by S7F16.</summary>
+    /// <param name="mode">MMODE. What a value means is in the machine's own documentation.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>ACKC7.</returns>
+    public async ValueTask<GemProcessProgramAcknowledgement> SelectProcessMatrixModeAsync(
+        byte mode,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(id);
-
         using var reply = await RequestAsync(
             new SecsMessage(7, 15, replyExpected: true)
             {
-                Name = "ProcessProgramMatrixVerifySend",
-                Item = SecsItem.L(
-                    SecsItem.A(id).Named("PPID"),
-                    SecsItem.B(body.ToArray()).Named("PPBODY")),
+                Name = "MatrixModeSelectSend",
+                Item = SecsItem.B(mode).Named("MMODE"),
             },
             cancellationToken).ConfigureAwait(false);
 
         return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
     }
+
+    private async ValueTask<GemProcessProgramAcknowledgement> ChangeProcessMatrixAsync(
+        byte function,
+        string name,
+        IReadOnlyList<GemProcessMatrixEntry> entries,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        using var reply = await RequestAsync(
+            new SecsMessage(7, function, replyExpected: true)
+            {
+                Name = name,
+                Item = GemProcessMatrixCodec.Write(entries),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
+    }
+
+    private static SecsException OtherMaterial(SecsMessage reply, string material)
+        => new($"S{reply.S}F{reply.F} answered for other material than the '{material}' it was asked about.");
 
     /// <summary>Asks in which forms the machine holds a program - S7F33, answered by S7F34.</summary>
     /// <param name="id">PPID.</param>
@@ -3306,12 +3352,12 @@ public sealed class GemHost : IAsyncDisposable
     /// row E5 gives no secondary, so the reply is disposed unsent. The alternative was a second
     /// shape of arm for one message.
     /// </remarks>
-    private SecsMessage OnTerminalNotAccessible(SecsMessage request)
+    private SecsMessage OnMultiBlockNotAllowed(SecsMessage request)
     {
         if (GemItems.TryReadCode(request.Item, out var id))
         {
-            _logger.LogWarning("The equipment says terminal {Terminal} cannot be reached.", id);
-            TerminalNotAccessible?.Invoke(this, new GemTerminalUnavailableEventArgs(id));
+            _logger.LogWarning("The equipment says terminal {Terminal} cannot show a message of several blocks.", id);
+            MultiBlockNotAllowed?.Invoke(this, new GemMultiBlockNotAllowedEventArgs(id));
         }
         else
         {
@@ -3320,7 +3366,7 @@ public sealed class GemHost : IAsyncDisposable
                 "S10F7 arrived with a TID this host could not read, so nothing was raised.");
         }
 
-        return new SecsMessage(10, 8, replyExpected: false) { Name = "TerminalNotAccessibleIgnored" };
+        return new SecsMessage(10, 8, replyExpected: false) { Name = "MultiBlockNotAllowedIgnored" };
     }
 
     private SecsMessage OnProgramVerification(SecsMessage request)

@@ -182,22 +182,6 @@ public class GemNumberTests
         Assert.Equal((byte)GemProcessProgramGrant.Ok, at.Item!.FirstValueOrDefault<byte>());
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_matrix_length_no_int_holds_is_no_space_for_a_store_whose_limit_is_the_largest_int()
-    {
-        await using var link = GemLink.Start(matrices: new GemInMemoryProcessProgramMatrixStore { MaxBodyLength = int.MaxValue });
-        await link.OpenAsync();
-
-        using (var past = await link.RequestAsync(ProgramInquire(13, "MATRIX", SecsItem.U8(PastAnyInt))))
-        {
-            Assert.Equal((byte)GemProcessProgramGrant.NoSpace, past.Item!.FirstValueOrDefault<byte>());
-        }
-
-        using var at = await link.RequestAsync(ProgramInquire(13, "MATRIX", SecsItem.U4((uint)int.MaxValue)));
-
-        Assert.Equal((byte)GemProcessProgramGrant.Ok, at.Item!.FirstValueOrDefault<byte>());
-    }
-
     // ----------------------------------------------------------------- the equipment: name-lists
 
     [Theory(Timeout = 15_000)]
@@ -611,7 +595,7 @@ public class GemNumberTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_terminal_not_accessible_this_host_cannot_read_is_logged_and_raised_to_nobody()
+    public async Task A_multi_block_refusal_this_host_cannot_read_is_logged_and_raised_to_nobody()
     {
         var log = new RecordingLogger<GemHost>();
 
@@ -619,7 +603,7 @@ public class GemNumberTests
         await pair.OpenAsync();
 
         List<byte> seen = [];
-        pair.Host.TerminalNotAccessible += (_, e) => seen.Add(e.TerminalId);
+        pair.Host.MultiBlockNotAllowed += (_, e) => seen.Add(e.TerminalId);
 
         // S10F7 has no reply, so the only record of a refusal is the log - and the reading that
         // follows proves the first was handled rather than still on its way.
@@ -639,7 +623,7 @@ public class GemNumberTests
 
         await GemPair.WaitUntilAsync(() => seen.Count > 0, "the readable S10F7 to be raised");
 
-        // It used to be raised as terminal nought, which reports the main console as gone.
+        // Terminal nought is a real terminal, so an unreadable one is not raised as it.
         Assert.Equal((byte)255, Assert.Single(seen));
     }
 

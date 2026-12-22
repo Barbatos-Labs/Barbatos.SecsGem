@@ -116,7 +116,7 @@ internal sealed class GemPair : IAsyncDisposable
         RecordingLogger<GemHost>? hostLogger = null,
         IGemServiceProgramStore? servicePrograms = null,
         Func<SecsTransaction, SecsMessage?>? answerEquipment = null,
-        IGemProcessProgramMatrixStore? matrices = null,
+        IGemProcessMatrix? matrix = null,
         IGemProcessProgramVerifier? verifier = null,
         GemProcessCapabilities? capabilities = null)
     {
@@ -199,9 +199,9 @@ internal sealed class GemPair : IAsyncDisposable
             declared.AddRange(GemEquipment.ProcessCapabilitiesMessages);
         }
 
-        if (matrices is not null)
+        if (matrix is not null)
         {
-            declared.AddRange(GemEquipment.ProcessProgramMatrixMessages);
+            declared.AddRange(GemEquipment.ProcessMatrixMessages);
         }
 
         if (traces)
@@ -270,7 +270,7 @@ internal sealed class GemPair : IAsyncDisposable
             formatted,
             terminal,
             servicePrograms,
-            matrices,
+            matrix,
             verifier,
             capabilities);
 

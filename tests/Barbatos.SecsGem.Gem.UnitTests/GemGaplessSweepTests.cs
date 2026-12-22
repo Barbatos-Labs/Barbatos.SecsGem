@@ -24,23 +24,20 @@ public class GemGaplessSweepTests
             .AddStatusForm(1, 1, 2)
             .AddStatusForm(9, 2);
 
-    // ----------------------------------------------- stream 10, the terminal nobody can reach
+    // ----------------------------------------------- stream 10, a terminal that shows one block
 
     [Fact(Timeout = 15_000)]
-    public async Task A_terminal_that_cannot_be_reached_is_volunteered_rather_than_answered()
+    public async Task A_host_hears_that_a_terminal_cannot_show_several_blocks()
     {
         await using var pair = GemPair.Start(Model, terminal: new GemInMemoryTerminal());
         await pair.OpenAsync();
 
         byte? seen = null;
-        pair.Host.TerminalNotAccessible += (_, e) => seen = e.TerminalId;
+        pair.Host.MultiBlockNotAllowed += (_, e) => seen = e.TerminalId;
 
-        Assert.True(await pair.Equipment.ReportTerminalNotAccessibleAsync(2, GemPair.Token));
+        Assert.True(await pair.Equipment.ReportMultiBlockNotAllowedAsync(2, GemPair.Token));
         await GemPair.WaitUntilAsync(() => seen is not null, "the notice to reach the host");
 
-        // Not ACKC10 2 by another route, which is the reason this row used to be left out. That
-        // code answers a display request; this is a primary with no reply, volunteered before
-        // anybody tries - so a host stops sending to terminal 2 without making the failing request.
         Assert.Equal((byte)2, seen);
     }
 
@@ -57,17 +54,15 @@ public class GemGaplessSweepTests
             "the equipment to be spooling");
 
         // False for "nobody to tell", and nothing held: stream 10 is about a person standing at a
-        // machine, and which terminals were unreachable an hour ago is not news anybody can act on.
-        Assert.False(await link.Equipment.ReportTerminalNotAccessibleAsync(1, GemLink.Token));
+        // machine, and a host cannot act on this an hour later.
+        Assert.False(await link.Equipment.ReportMultiBlockNotAllowedAsync(1, GemLink.Token));
         Assert.Equal(0, link.Equipment.SpoolCountActual);
     }
 
     [Fact(Timeout = 15_000)]
     public async Task The_machine_sends_it_and_does_not_answer_it()
     {
-        // Either way on the wire, and only one direction is served: a host telling a machine that
-        // one of the host's terminals has gone would be a message nothing here answers, which is
-        // the one thing the Gem README says a host method must not be.
+        // Either way on the wire, and only the equipment sends it here.
         Assert.Contains(((byte)10, (byte)7), GemHost.HandledMessages);
         Assert.DoesNotContain(((byte)10, (byte)7), GemEquipment.TerminalMessages);
         Assert.DoesNotContain(((byte)10, (byte)7), GemEquipment.HandledMessages);

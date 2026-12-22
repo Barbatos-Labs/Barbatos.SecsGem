@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 123. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 124. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -21,18 +21,18 @@ Chapter 117 replaced the catalogue. The old source was one web page, and it was 
 the streams above 12 and parts of 2, 3, 6 and 7. The owner agreed to rewrite what was built on it,
 public API included. In order:
 
-1. **`Gem`.** `GemAgainstTheCatalogueTests` drives everything both ends send, reads it off the wire
-   through `tests/Shared/CatalogueWitness.cs`, and holds the list of functions that still do not
-   fit. Chapter 118 did stream 5, 119 limits and spooling, 120 service programs, resets and S2F27,
-   121 S2F51 to F64 with `Objects`' S2F49 and F50, 122 stream 6, and 123 S7F17 to F34. Left: the
-   matrix, which says which program goes with which material (S7F7 to F16, S7F35 and F36), and
-   S10F7, which says that a terminal cannot take a message of several blocks.
+1. **`Gem`** is done, in chapters 118 to 124. `GemAgainstTheCatalogueTests` drives everything both
+   ends send, reads it off the wire through `tests/Shared/CatalogueWitness.cs`, and nothing differs
+   from its row.
 
-   S6F25 (a recipe changed) goes with the rewrite of `Recipes`, and S6F27 to F30 (reports of traces
-   that stream 17 defines) with whatever is decided about stream 17. S7F37 to F44 move large
-   programs as data sets, so they come after `DataSets`. The catalogue lets either end send S7F1,
-   F3, F5, F23, F25 and F33; here only the host does.
-2. **`WaferMap`'s code tables**, `GRNT1` and `MAPER` first.
+   Rows that wait for something else: S6F25 (a recipe changed) goes with the rewrite of `Recipes`,
+   S6F27 to F30 (reports of traces that stream 17 defines) with whatever is decided about stream 17,
+   and S7F37 to F44 (large programs as data sets) with `DataSets`. The catalogue lets either end
+   send S7F1, F3, F5, F7, F9, F23, F25, F33 and F35; here only the host does. A machine that asks
+   its host which program a lot needs would be a useful addition.
+2. **`WaferMap`**. The nesting fits; the meaning does not. `IDTYP`, `GRNT1`, `MAPER`, `MDACK`,
+   `SDBIN` and `MAPFT` have other tables, `RSINF` is x, y and a direction, `FNLOC` is the flat or
+   notch in degrees, `FFROT` the film frame's rotation, and `PRDCT` a count of die.
 3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and `Material`** (stream 3
    from F9), then **`Objects`** (stream 14).
 4. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.

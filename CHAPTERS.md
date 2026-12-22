@@ -146,6 +146,7 @@ was reworded.
 - 121. Reading back what a host configured
 - 122. An event report in each of its three forms
 - 123. A machine says what it takes in a recipe, and checks one
+- 124. Which program is for which material, and a terminal that shows one block
 
 ## 0. The repository and its build
 
@@ -4801,7 +4802,7 @@ both messages are sent that way now, and it is caught too.
 
 ## 123. A machine says what it takes in a recipe, and checks one
 
-feat! - its hash is added by the next chapter
+`d65d01b` - feat!
 
 Stream 7 has a part that asks whether a machine will take a formatted recipe. This library had used
 those function numbers for other messages, taken from the old catalogue:
@@ -4846,3 +4847,36 @@ repaired.
 In the host sample over TCP, the old S7F41 had been restarting the lot that an S2F19 abandons, and
 the wait for a wafer map depended on it. The sample now sends S2F41 again.
 
+## 124. Which program is for which material, and a terminal that shows one block
+
+feat! - its hash is added by the next chapter
+
+S7F7 to S7F16 and S7F35 are the matrix of process programs and material: a host says which program
+is for which lots, asks which one a lot needs, has the program sent for a lot, and selects how the
+machine uses the matrix. This library had S7F11, S7F13 and S7F15 as the upload of a second kind of
+recipe, with a grant and a verify, and refused the rest.
+
+**A material has one program**, because S7F8 has room for one. The sources print the bodies and say
+little about what they do, so the README lists what the two matrices here decided: an update adds
+and moves, a message is taken whole or not at all, one that names no material is refused because it
+could mean nothing or everything, and what MMODE means is the machine's own.
+
+**S10F7 says that a terminal cannot show a message of several blocks**, so the host sends the text
+again a block at a time. It was sent here as "this terminal cannot be reached", which ACKC10 2
+already says.
+
+GemFileProcessMatrix keeps the whole matrix and the selected mode as one record, so a change about
+ten programs is on the disk whole or not at all. A record it cannot read is left where it is.
+
+BREAKING: every member named ProcessProgramMatrix is gone, with IGemProcessProgramMatrixStore and
+its two stores. In their place are IGemProcessMatrix, GemInMemoryProcessMatrix,
+GemFileProcessMatrix, AddGemProcessMatrix, AddGemFileProcessMatrix and six methods on GemHost.
+ReportTerminalNotAccessibleAsync is ReportMultiBlockNotAllowedAsync, and the host's event is
+MultiBlockNotAllowed. Records with the extension .matrix are not read any more.
+
+With this, everything both ends of Gem send fits its row in the catalogue, and the test that kept
+the list of what did not now asks for an empty one. One public source prints these rows, so hold
+them against SEMI E5 before relying on them. S7F37 to S7F44 wait for DataSets.
+
+Of 51 negative controls one was missed at first: nothing asked the file matrix for a mode it does
+not have. A test does now, and all 51 are caught.

@@ -30,12 +30,10 @@ namespace Barbatos.SecsGem.Gem;
 /// </para>
 /// <para>
 /// <strong>The extension is the thing to notice.</strong> This store's records are
-/// <c>.processprogram</c>, the formatted store's are <c>.formattedprogram</c> and the matrix
-/// store's are <c>.matrix</c>, and that is not decoration: the three record formats are
-/// indistinguishable - an identifier and a payload - so a store pointed at another's directory
-/// would otherwise adopt its programs and answer S7F5 with them. Separate stores was the matrix
-/// chapter's finding; separate extensions is what makes it hold on a disk. A directory per store is
-/// still the recommendation, because the sweep of unfinished writes is directory-wide.
+/// <c>.processprogram</c> and the formatted store's are <c>.formattedprogram</c>, and that is not
+/// decoration: both are an identifier and a payload, so a store pointed at another's directory
+/// would otherwise adopt its programs and answer S7F5 with them. A directory per store is still the
+/// recommendation, because the sweep of unfinished writes is directory-wide.
 /// </para>
 /// <para>
 /// <strong>What a restart keeps is the programs, and the grant is not a thing this store has.</strong>
@@ -242,8 +240,7 @@ public sealed class GemFileProcessProgramStore : IGemProcessProgramStore
             // Written out rather than as a conditional, for the reason the in-memory store spells
             // out at its own LoadAsync: the obvious one-liner turns "no such program" into a
             // program of zero bytes, because the ternary's type drags the null through the
-            // byte[]-to-ReadOnlyMemory conversion. The same trap caught the matrix store's first
-            // draft, which is why the comment is in all three.
+            // byte[]-to-ReadOnlyMemory conversion.
             if (!_programs.TryGetValue(id, out var sequence))
             {
                 return null;

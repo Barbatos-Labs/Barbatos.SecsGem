@@ -584,22 +584,18 @@ public sealed class GemHostCommandResult
         => Faults.Count == 0 ? $"{Acknowledgement}" : $"{Acknowledgement}, {Faults.Count} bad parameter(s)";
 }
 
-/// <summary>A terminal the equipment says it cannot reach - S10F7.</summary>
-/// <remarks>
-/// No acknowledgement to set, because E5 gives this row no reply: it is one of two messages in
-/// this library that cross with nothing coming back, the other family being stream 9's error
-/// reports. So a handler cannot refuse it - it can only act on it, which is the point.
-/// </remarks>
-public sealed class GemTerminalUnavailableEventArgs : EventArgs
+/// <summary>A terminal that cannot show a message of several blocks - S10F7.</summary>
+/// <remarks>No acknowledgement to set, because the row has no reply.</remarks>
+public sealed class GemMultiBlockNotAllowedEventArgs : EventArgs
 {
-    internal GemTerminalUnavailableEventArgs(byte terminalId) => TerminalId = terminalId;
+    internal GemMultiBlockNotAllowedEventArgs(byte terminalId) => TerminalId = terminalId;
 
-    /// <summary>Gets TID - which terminal. Zero is the machine's only or default one.</summary>
+    /// <summary>Gets TID - which terminal.</summary>
     public byte TerminalId { get; }
 
     /// <summary>Returns which terminal.</summary>
-    /// <returns>For example <c>terminal 2 is not accessible</c>.</returns>
-    public override string ToString() => $"terminal {TerminalId} is not accessible";
+    /// <returns>For example <c>terminal 2 cannot show several blocks</c>.</returns>
+    public override string ToString() => $"terminal {TerminalId} cannot show several blocks";
 }
 
 /// <summary>The equipment asking permission to send something too large for one block - S6F5.</summary>

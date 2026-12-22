@@ -296,11 +296,8 @@ internal static class Program
             // the log line this store writes on the second start: "1 program(s) and no results".
             .AddGemFileServicePrograms(Path.Combine(AppContext.BaseDirectory, "service-programs"))
 
-            // And the matrix store, which gets a directory of its own above all the others: a
-            // matrix coming back from S7F5 as a plain process program is exactly what keeping the
-            // two stores apart prevents, and on a disk their records look alike. The extensions
-            // differ too, so a wrong path finds nothing rather than somebody else's recipes.
-            .AddGemFileProcessProgramMatrices(Path.Combine(AppContext.BaseDirectory, "programs-matrix"))
+            // Which recipe is for which lot, as the host says. One file holds all of it.
+            .AddGemFileProcessMatrix(Path.Combine(AppContext.BaseDirectory, "process-matrix"))
 
             // Terminal services: the host can put text in front of whoever is standing at the
             // machine. GemInMemoryTerminal keeps the messages and shows them to nobody, which is

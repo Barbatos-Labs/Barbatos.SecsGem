@@ -10,26 +10,22 @@ using Microsoft.Extensions.Logging;
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
 /// <summary>
-/// Stream 7's three stores, on a disk.
+/// Stream 7's two program stores, on a disk.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The mechanism under all three is <c>DurableRecordDirectory</c>, shared as source with the four
+/// The mechanism under both is <c>DurableRecordDirectory</c>, shared as source with the four
 /// transfer packages and tested hardest in <c>RecipeFileStoreTests</c> - the sweep, the truncation,
 /// the duplicate records, the identifiers a file system would mangle. What is tested here is what
 /// belongs to <em>stream 7</em>: a grant that is computed rather than remembered, a formatted
-/// program written down as the body S7F23 carries, a matrix that no message can delete, and the
-/// three record extensions that stop one store adopting another's programs.
-/// </para>
-/// <para>
-/// One file for three stores, because the last two claims belong to none of them on its own.
+/// program written down as the body S7F23 carries, and the record extensions that stop one store
+/// adopting another's programs. The matrix is in <see cref="GemProcessMatrixTests"/>.
 /// </para>
 /// </remarks>
 public class GemFileProcessProgramStoreTests
 {
     private static readonly byte[] Body = Encoding.ASCII.GetBytes("STEP 1: pump down");
     private static readonly byte[] Newer = Encoding.ASCII.GetBytes("STEP 1: pump down / STEP 2: etch");
-    private static readonly byte[] Matrix = [0x01, 0x02, 0x03, 0x04];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -204,11 +200,11 @@ public class GemFileProcessProgramStoreTests
 
         Assert.Equal(GemProcessProgramGrant.NoSpace, await store.InquireAsync("RECIPE-7", 5, Token));
         Assert.Equal(GemProcessProgramAcknowledgement.LengthError, await store.SaveAsync("RECIPE-7", Body, Token));
-        Assert.Equal(GemProcessProgramAcknowledgement.Accepted, await store.SaveAsync("RECIPE-7", Matrix, Token));
+        Assert.Equal(GemProcessProgramAcknowledgement.Accepted, await store.SaveAsync("RECIPE-7", Body.AsMemory(0, 4), Token));
         Assert.Equal(GemProcessProgramGrant.NoSpace, await store.InquireAsync("RECIPE-8", 1, Token));
         Assert.Equal(
             GemProcessProgramAcknowledgement.PermissionNotGranted,
-            await store.SaveAsync("RECIPE-8", Matrix, Token));
+            await store.SaveAsync("RECIPE-8", Body.AsMemory(0, 4), Token));
 
         // Not written down: they are this machine's configuration and not anything a host said.
         var reopened = new GemFileProcessProgramStore(temporary.Path);
@@ -365,147 +361,39 @@ public class GemFileProcessProgramStoreTests
         Assert.Empty(Records(temporary.Path, GemFileFormattedProcessProgramStore.RecordExtension));
     }
 
-    // ----------------------------------------------------------------- the matrix store
+    // ----------------------------------------------------------------- and the two together
 
     [Fact(Timeout = 15_000)]
-    public async Task A_matrix_comes_back_and_only_the_machine_can_remove_it()
+    public async Task Two_stores_over_one_directory_keep_their_records_apart()
     {
         using var temporary = new TempDirectory();
-        var store = new GemFileProcessProgramMatrixStore(temporary.Path);
 
-        Assert.Equal(GemProcessProgramGrant.Ok, await store.InquireAsync("MATRIX-1", Matrix.Length, Token));
-        Assert.Equal(GemProcessProgramAcknowledgement.Accepted, await store.SaveAsync("MATRIX-1", Matrix, Token));
+        await new GemFileProcessProgramStore(temporary.Path).SaveAsync("RECIPE-7", Body, Token);
+        await new GemFileFormattedProcessProgramStore(temporary.Path).SaveAsync(Formatted("RECIPE-7"), Token);
 
-        var reopened = new GemFileProcessProgramMatrixStore(temporary.Path);
-
-        Assert.Equal(1, reopened.Count);
-        Assert.True(reopened.Has("MATRIX-1"));
-        Assert.Equal(Matrix, (await reopened.LoadAsync("MATRIX-1", Token))?.ToArray());
-        Assert.Equal(GemProcessProgramGrant.AlreadyHave, await reopened.InquireAsync("MATRIX-1", 1, Token));
-
-        // S7F17 names process programs and this store is deliberately not in it, so without Forget
-        // a matrix would live on the disk for ever. Nothing on the wire reaches it.
-        Assert.False(reopened.Forget("MATRIX-2"));
-        Assert.True(reopened.Forget("MATRIX-1"));
-        Assert.Equal(0, new GemFileProcessProgramMatrixStore(temporary.Path).Count);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_matrix_store_at_capacity_answers_the_code_the_table_has_for_it()
-    {
-        using var temporary = new TempDirectory();
-        var durable = new GemFileProcessProgramMatrixStore(temporary.Path) { Capacity = 1 };
-
-        await durable.SaveAsync("MATRIX-1", Matrix, Token);
-
-        // ACKC7 code 3 is matrix overflow, and these are the only rows it can belong to. Both
-        // stores answer it; the in-memory one answered PermissionNotGranted until this store was
-        // written beside it, which is what found a member nothing in the repository ever sent.
-        var memory = new GemInMemoryProcessProgramMatrixStore { Capacity = 1 };
-
-        await memory.SaveAsync("MATRIX-1", Matrix, Token);
-
-        Assert.Equal(
-            GemProcessProgramAcknowledgement.MatrixOverflow,
-            await durable.SaveAsync("MATRIX-2", Matrix, Token));
-
-        Assert.Equal(
-            GemProcessProgramAcknowledgement.MatrixOverflow,
-            await memory.SaveAsync("MATRIX-2", Matrix, Token));
-
-        // And the plain store keeps the generic refusal, because code 3 is not about it.
-        var programs = new GemFileProcessProgramStore(temporary.Path) { Capacity = 1 };
-
-        await programs.SaveAsync("RECIPE-7", Body, Token);
-
-        Assert.Equal(
-            GemProcessProgramAcknowledgement.PermissionNotGranted,
-            await programs.SaveAsync("RECIPE-8", Body, Token));
-    }
-
-    [Fact(Timeout = 30_000)]
-    public async Task And_a_host_told_a_matrix_will_not_fit_is_told_so_on_the_wire()
-    {
-        using var temporary = new TempDirectory();
-        var store = new GemFileProcessProgramMatrixStore(temporary.Path) { Capacity = 1 };
-
-        await store.SaveAsync("MATRIX-1", Matrix, Token);
-
-        await using var link = GemLink.Start(Model, matrices: store);
-        await link.OpenAsync();
-
-        using var sent = await link.RequestAsync(new SecsMessage(7, 11, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.A("MATRIX-2"), SecsItem.B(Matrix)),
-        });
-
-        // Driven rather than compared, because a code that is right in the enum and never sent is
-        // the hole this repository has found four times.
-        Assert.Equal(12, sent.F);
-        Assert.Equal(
-            (byte)GemProcessProgramAcknowledgement.MatrixOverflow,
-            sent.Item!.FirstValueOrDefault<byte>());
-    }
-
-    // ----------------------------------------------------------------- and the three together
-
-    [Fact(Timeout = 15_000)]
-    public async Task Three_stores_over_one_directory_keep_their_records_apart()
-    {
-        using var temporary = new TempDirectory();
+        Assert.Equal(2, Directory.EnumerateFiles(temporary.Path).Count());
 
         var programs = new GemFileProcessProgramStore(temporary.Path);
         var formatted = new GemFileFormattedProcessProgramStore(temporary.Path);
-        var matrices = new GemFileProcessProgramMatrixStore(temporary.Path);
 
-        await programs.SaveAsync("RECIPE-7", Body, Token);
-        await formatted.SaveAsync(Formatted("RECIPE-7"), Token);
-        await matrices.SaveAsync("RECIPE-7", Matrix, Token);
-
-        // The same identifier three times, three records, three extensions. The records are
-        // indistinguishable - an identifier and a payload - so the extension is the whole of what
-        // stops a matrix coming back from S7F5 as a plain program, which is the matrix chapter's
-        // finding carried onto a disk.
-        Assert.Equal(3, Directory.EnumerateFiles(temporary.Path).Count());
-
-        var reopenedPrograms = new GemFileProcessProgramStore(temporary.Path);
-        var reopenedFormatted = new GemFileFormattedProcessProgramStore(temporary.Path);
-        var reopenedMatrices = new GemFileProcessProgramMatrixStore(temporary.Path);
-
-        Assert.Equal(1, reopenedPrograms.Count);
-        Assert.Equal(1, reopenedFormatted.Count);
-        Assert.Equal(1, reopenedMatrices.Count);
-
-        Assert.Equal(Body, (await reopenedPrograms.LoadAsync("RECIPE-7", Token))?.ToArray());
-        Assert.Equal(Matrix, (await reopenedMatrices.LoadAsync("RECIPE-7", Token))?.ToArray());
-        Assert.Equal("BRBTOS-1", (await reopenedFormatted.LoadAsync("RECIPE-7", Token))?.ModelName);
+        Assert.Equal(1, programs.Count);
+        Assert.Equal(1, formatted.Count);
+        Assert.Equal(Body, (await programs.LoadAsync("RECIPE-7", Token))?.ToArray());
+        Assert.Equal("BRBTOS-1", (await formatted.LoadAsync("RECIPE-7", Token))?.ModelName);
     }
 
     [Fact(Timeout = 15_000)]
     public async Task A_store_pointed_at_another_stores_directory_finds_nothing()
     {
         using var programsDirectory = new TempDirectory();
-        using var matricesDirectory = new TempDirectory();
         using var formattedDirectory = new TempDirectory();
 
         await new GemFileProcessProgramStore(programsDirectory.Path).SaveAsync("RECIPE-7", Body, Token);
-        await new GemFileProcessProgramMatrixStore(matricesDirectory.Path).SaveAsync("MATRIX-1", Matrix, Token);
         await new GemFileFormattedProcessProgramStore(formattedDirectory.Path).SaveAsync(Formatted("RECIPE-9"), Token);
 
-        // The same claim from the other side, and the one that would have mattered: a machine
-        // misconfigured to point its plain store at the matrix directory serves nothing rather than
-        // serving matrices as process programs.
-        Assert.Equal(0, new GemFileProcessProgramStore(matricesDirectory.Path).Count);
-        Assert.Equal(0, new GemFileProcessProgramMatrixStore(programsDirectory.Path).Count);
-
-        // And the pairing where the extension is the ONLY thing standing in the way, which a
-        // control found this test was not making: a formatted record's payload is a well-formed
-        // item and a plain store will take **any** bytes as a PPBODY, so nothing but the name of
-        // the file stops it serving somebody else's structured recipe as a block of bytes. The
-        // other direction is protected twice over - a plain body is not usually a decodable item -
-        // so it proves less than it looks.
+        // A plain store takes any bytes as a PPBODY, so nothing but the name of the file stops it
+        // serving a structured recipe as a block of bytes.
         Assert.Equal(0, new GemFileProcessProgramStore(formattedDirectory.Path).Count);
-        Assert.Equal(0, new GemFileProcessProgramMatrixStore(formattedDirectory.Path).Count);
         Assert.Equal(0, new GemFileFormattedProcessProgramStore(programsDirectory.Path).Count);
     }
 

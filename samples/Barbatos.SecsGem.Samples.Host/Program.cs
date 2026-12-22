@@ -353,10 +353,8 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
         }
 
-        // And the matrix, stream 7's third capability: three rows, its own store, and no place in
-        // S7F17, S7F19 or S7F33 - which is what keeps a matrix from coming back out of S7F5 as a
-        // plain program.
-        foreach (var (stream, function) in GemEquipment.ProcessProgramMatrixMessages)
+        // And the matrix, which says which program is for which material.
+        foreach (var (stream, function) in GemEquipment.ProcessMatrixMessages)
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
         }
@@ -594,7 +592,7 @@ internal static class Program
                     return GemServiceProgramRun.Completed(results);
                 },
             },
-            processProgramMatrices: new GemInMemoryProcessProgramMatrixStore(),
+            processMatrix: new GemInMemoryProcessMatrix { Modes = [1] },
 
             // What this machine takes in a formatted recipe, and a check of recipes against it.
             processProgramVerifier: new GemCapabilityVerifier(RecipeCapabilities()),
@@ -1728,32 +1726,38 @@ internal static class Program
         Console.WriteLine($"   S7F19 -> {string.Join(", ", programDirectory)}");
         ok &= programDirectory.Contains("RECIPE-7") && programDirectory.Contains("RECIPE-PLAIN");
 
-        // And stream 7's third capability, refused for a dozen chapters as write-only. A verify is
-        // a read - it is the only one a matrix has - and the matrix lives in a store of its own, so
-        // the directory above and the availability question below never see it.
-        var matrix = new byte[] { 0x10, 0x20, 0x30, 0x40 };
+        // Which program is for which material? The host says so, and then the machine can be asked
+        // about a lot rather than about a recipe.
+        GemProcessMatrixEntry[] matrixEntries = [new("RECIPE-PLAIN", [StartedLot, "LOT-SPARE"]), new("RECIPE-7", ["LOT-OTHER"])];
 
-        var matrixGrant = await host.InquireProcessProgramMatrixAsync("MATRIX-1", matrix.Length, cancellationToken);
-        Console.WriteLine($"   S7F13 -> PPGNT={matrixGrant}");
+        var matrixTaken = await host.UpdateProcessMatrixAsync(matrixEntries, cancellationToken);
+        var matrixHeld = await host.ReadProcessMatrixAsync(cancellationToken);
+        var forLot = await host.ReadProgramForMaterialAsync(StartedLot, cancellationToken);
+        var forNobody = await host.ReadProgramForMaterialAsync("LOT-NOBODY-KNOWS", cancellationToken);
+        var withBody = await host.RequestProgramForMaterialAsync(StartedLot, cancellationToken);
 
-        // Either answer is a pass, and that is the point rather than a loosened assertion: the
-        // equipment sample keeps its matrices in a directory now, so a machine that has been run
-        // before says AlreadyHave - which is what S7F13 is for. A host that treated it as a fault
-        // would be insisting the machine forget what it was sent.
-        ok &= matrixGrant is GemProcessProgramGrant.Ok or GemProcessProgramGrant.AlreadyHave;
+        Console.WriteLine($"   S7F11 -> ACKC7={matrixTaken}");
+        Console.WriteLine($"   S7F9  -> {string.Join("; ", matrixHeld)}");
+        Console.WriteLine($"   S7F7  -> {forLot} for {StartedLot}, {forNobody ?? "nothing"} for a lot nobody knows");
+        Console.WriteLine($"   S7F35 -> {withBody}");
+        ok &= matrixTaken == GemProcessProgramAcknowledgement.Accepted
+            && matrixHeld.Count == 2
+            && forLot == "RECIPE-PLAIN"
+            && forNobody is null
+            && withBody is { ProgramId: "RECIPE-PLAIN", Body.Length: > 0 };
 
-        var matrixAck = await host.SendProcessProgramMatrixAsync("MATRIX-1", matrix, cancellationToken);
-        Console.WriteLine($"   S7F11 -> ACKC7={matrixAck}");
-        ok &= matrixAck == GemProcessProgramAcknowledgement.Accepted;
+        var entryTaken = await host.DeleteProcessMatrixEntriesAsync([new("RECIPE-PLAIN", ["LOT-SPARE"])], cancellationToken);
+        var notThere = await host.DeleteProcessMatrixEntriesAsync([new("RECIPE-PLAIN", ["LOT-SPARE"])], cancellationToken);
 
-        var matrixHeld = await host.VerifyProcessProgramMatrixAsync("MATRIX-1", matrix, cancellationToken);
-        Console.WriteLine($"   S7F15 -> ACKC7={matrixHeld}");
-        ok &= matrixHeld == GemProcessProgramAcknowledgement.Accepted;
+        Console.WriteLine($"   S7F13 -> ACKC7={entryTaken}, and {notThere} the second time");
+        ok &= (entryTaken, notThere) == (GemProcessProgramAcknowledgement.Accepted, GemProcessProgramAcknowledgement.NotFound);
 
-        // The separation, on the wire: a matrix is not a process program, so S7F33 does not know it.
-        var matrixAsProgram = await host.ReadProcessProgramAvailabilityAsync("MATRIX-1", cancellationToken);
-        Console.WriteLine($"   S7F33 -> {matrixAsProgram} - the matrix is not a program");
-        ok &= !matrixAsProgram.IsAvailable;
+        // How the machine uses the matrix is a mode, and what each one means is the machine's own.
+        // The machine in this process has mode 1, and the equipment sample has none.
+        var matrixMode = await host.SelectProcessMatrixModeAsync(1, cancellationToken);
+
+        Console.WriteLine($"   S7F15 -> ACKC7={matrixMode}");
+        ok &= matrixMode == (equipment is null ? GemProcessProgramAcknowledgement.ModeUnsupported : GemProcessProgramAcknowledgement.Accepted);
 
         if (equipment is not null)
         {
@@ -1785,9 +1789,9 @@ internal static class Program
                 "Chamber pressure is back",
                 cancellationToken);
 
-            // And a terminal nobody can reach, which is not ACKC10 2 by another route: that code
-            // answers a display request, where this is volunteered before anybody asks.
-            await equipment.ReportTerminalNotAccessibleAsync(2, cancellationToken);
+            // And terminal 2 shows one block at a time, so an S10F5 for it has to be sent again as
+            // S10F3s. ACKC10 has no code that says so.
+            await equipment.ReportMultiBlockNotAllowedAsync(2, cancellationToken);
 
             await WaitUntilAsync(() => Reports.Count >= 3, "the stream 5 and 10 notices to arrive");
 
@@ -4385,7 +4389,7 @@ internal static class Program
 
         // S10F7 has no reply at all, so these arguments carry no code to set - the same position
         // stream 9 is in. A host acts on it or it does not.
-        host.TerminalNotAccessible += (_, e) => Reports.Enqueue($"S10F7 arrived: {e}");
+        host.MultiBlockNotAllowed += (_, e) => Reports.Enqueue($"S10F7 arrived: {e}");
 
         // S6F5 grants by default, so this handler is here to show where a host would refuse -
         // a handshake whose only purpose is to let a host say no should not say no by silence.

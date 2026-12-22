@@ -8,10 +8,9 @@ driving it.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
-**Not every row here is right yet.** The messages GEM requires are; some of the rest were written
-from a reference that turned out to be wrong. `GemAgainstTheCatalogueTests` lists the ones that
-still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): the process program
-matrix, S7F11, S7F13 and S7F15. Ask for those only from this library's own other end.
+Every message here is held against [the catalogue](../Barbatos.SecsGem.Catalog/README.md) in a test,
+as it goes on the wire. **The catalogue is not SEMI E5**, and some rows have one public source
+behind them; the sections below say which. Hold those against your copy of the standard.
 
 ## Install
 
@@ -1011,41 +1010,55 @@ a host asks again with S7F31. A machine with a long result asks first, with
 are printed by a single public source, and the three layouts of a parameter in S7F22 are too. Hold
 them against your copy of SEMI E5 before you rely on them.
 
-### The matrix, stream 7's third capability
+### Which program is for which material
 
-A process program matrix is E5's third object in this stream, with three transactions of its own and
-nothing else: S7F13 asks whether one may be sent, S7F11 sends it, S7F15 asks whether the machine
-holds the one the host has. There is **no matrix request and no matrix directory** anywhere in the
-reference.
+A machine can keep a matrix of the programs and the material each one is for. Then a host, or an
+operator who has scanned a lot, asks about the lot and not about a recipe.
 
 ```csharp
 services.AddSecsGem(builder.Configuration)
     .UseTcp()
     .AddGemEquipment(model => { /* ... */ })
-    .AddGemProcessProgramMatrices()               // S7F11, S7F13, S7F15 - and nothing else
+    .AddGemProcessPrograms()
+    .AddGemProcessMatrix()               // S7F7 to S7F15, and S7F35
     .RunAsHostedService();
 ```
 
-```csharp
-var grant = await host.InquireProcessProgramMatrixAsync("MATRIX-1", matrix.Length);
-await host.SendProcessProgramMatrixAsync("MATRIX-1", matrix);
+| Message | The host is saying | Answered with |
+| --- | --- | --- |
+| S7F11 | These programs are for this material | S7F12 (ACKC7) |
+| S7F13 | Take this material from these programs | S7F14 (ACKC7) |
+| S7F9 | Show me the matrix | S7F10 - each program with its material |
+| S7F7 | Which program is for this lot? | S7F8 - the program and the lot, or a zero-length list |
+| S7F35 | Send me the program for this lot | S7F36 - the lot, the program and its bytes, or a zero-length list |
+| S7F15 | Use the matrix this way (`MMODE`) | S7F16 (ACKC7) |
 
-// The read-back, and the only one a matrix has: the host already holds the bytes.
-var held = await host.VerifyProcessProgramMatrixAsync("MATRIX-1", matrix);
+```csharp
+await host.UpdateProcessMatrixAsync([new("RECIPE-7", ["LOT-1", "LOT-2"])]);
+
+string? program = await host.ReadProgramForMaterialAsync("LOT-1");         // RECIPE-7
+var sent = await host.RequestProgramForMaterialAsync("LOT-1");             // and its bytes
 ```
 
-**These three rows were refused for a dozen chapters, on two reasons, and both were answered by one
-decision.** The first was that a matrix "could be written and never read" - which had searched the
-family for a row whose name says Request or Directory and found neither. **S7F15 is the read**: the
-host holds the bytes, so what it needs is not a copy but an answer to "do you hold these", and this
-library serves exactly that. A capability with no read-back at all is already here too, and has been
-since stream 10 - `IGemTerminal` has one method and nothing reads a terminal.
+A material has one program, because S7F8 has room for one. **The sources give the bodies and little
+about what they do**, so this is what the matrices in this package decided:
 
-The second was that the matrix rows are item for item the plain ones, so a matrix would be stored
-under a `PPID` that S7F5 hands back as a plain program. True of a shared store, and this one is not
-shared: **the matrix is its own capability with its own store and its own opt-in list**, and S7F5,
-S7F19 and S7F33 have never seen it. There is no delete either, because the reference gives the
-family none - a host that wants a matrix gone sends another one.
+- An update adds to the matrix. Material that had another program moves, and material the host did
+  not name keeps the program it has.
+- A message is taken whole or not at all.
+- An empty message, or a program with no material, is refused with ACKC7 2. In a delete it could
+  mean nothing or everything.
+- Material given to two programs in one message is ACKC7 1, a full matrix is 3, and a delete of
+  something that is not there is 4.
+- What a mode means is the machine's own. Set `Modes` to the ones it has and read `Mode`; until then
+  every S7F15 is answered ACKC7 5.
+
+The matrix holds names, and S7F11 does not check that the machine has the programs. S7F35 answers
+nothing for one it does not have as bytes, and S7F7 still names it. A `MID` may be binary in E5, and
+here it is text only. `IGemProcessMatrix` is the interface for a machine that decides otherwise.
+
+**One public source prints these rows**, S7F7 to S7F16 and S7F35. Hold them against your copy of
+SEMI E5.
 
 ### A formatted recipe in the store
 
@@ -1087,15 +1100,15 @@ services.AddSecsGem(builder.Configuration)
     .AddGemEquipment(model => { /* ... */ })
     .AddGemFileProcessPrograms(Path.Combine(AppContext.BaseDirectory, "programs-plain"))
     .AddGemFileFormattedProcessPrograms(Path.Combine(AppContext.BaseDirectory, "programs-formatted"))
-    .AddGemFileProcessProgramMatrices(Path.Combine(AppContext.BaseDirectory, "programs-matrix"))
+    .AddGemFileProcessMatrix(Path.Combine(AppContext.BaseDirectory, "process-matrix"))
     .RunAsHostedService();
 ```
 
 Stream 7 is the most used transfer in this stack, and a recipe a host spent a shift validating is
-not something to send again because a controller was upgraded. The three stores keep each program in
-a file - written through, committed with a rename, the identifier *inside* the record so a `PPID`
-never becomes part of a path - and adopt whatever is in the directory when they are constructed. The
-mechanism is shared source with the four transfer packages; the README of
+not something to send again because a controller was upgraded. The two program stores keep each
+program in a file - written through, committed with a rename, the identifier *inside* the record so
+a `PPID` never becomes part of a path - and adopt whatever is in the directory when they are
+constructed. The mechanism is shared source with the four transfer packages; the README of
 [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) sets it out at length.
 
 **Three things are this stream's own.**
@@ -1115,20 +1128,20 @@ a record whose item is not the shape the codec expects reads as nothing at all a
 out of the directory, which is the codec's own rule - mangling a recipe into something storable
 would be worse than refusing it, because the sender was told its recipe landed.
 
-**The extension is load-bearing.** Records are `.processprogram`, `.formattedprogram` and `.matrix`,
-and that is not decoration: all three records are an identifier and a payload, so a store pointed at
-another's directory would otherwise adopt its programs and answer S7F5 with them - the matrix
-chapter's separation, which is about *stores*, carried onto a disk where the same mistake is
-available again and quieter. A store pointed at the wrong directory now finds nothing. Give each
-store a directory of its own anyway: sharing one works, and is tested, but the sweep of unfinished
-writes is directory-wide.
+**The extension is load-bearing.** Records are `.processprogram` and `.formattedprogram`, and that
+is not decoration: both are an identifier and a payload, so a store pointed at another's directory
+would otherwise adopt its programs and answer S7F5 with them. Give each store a directory of its own
+anyway: sharing one works, and is tested, but the sweep of unfinished writes is directory-wide.
+
+The matrix is one record with everything in it, so an S7F11 about ten programs is on the disk whole
+or not at all.
 
 | | survives | why |
 | --- | --- | --- |
 | the programs, formatted and plain | yes | what a host sent |
-| the matrices | yes | likewise - and **only** `Forget` removes one, since stream 7 gives the family no delete |
+| the matrix and its selected mode | yes | what a host sent |
 | the grant | not a thing | computed from what is held, so there is nothing to keep |
-| `Capacity`, `MaxBodyLength` | no | this machine's configuration, not anything a host said |
+| `Capacity`, `MaxBodyLength`, `Modes` | no | this machine's configuration, not anything a host said |
 
 A record the disk refuses to delete is a **refusal**, not a silent success: the program keeps its
 place in the index so the store and the disk agree, and the host is told `PermissionNotGranted` -
@@ -1153,7 +1166,7 @@ number this layer *matches* is read as itself or refused - the `DATAID` of S2F39
 end the `DATAID` of S6F3, S6F5, S6F9, S6F11 and S6F13 and S6F1's `TRID` and `SMPLN`. Each
 used to be clamped onto 4294967295, which named a message or a trace the far end never sent. A
 number that is only *ordered* against a store's room is refused when no store could be told it - an
-S2F1, S7F1 or S7F13 length no `int` holds, an S2F39 `DATALENGTH` no `U4` holds - which is `NoSpace`
+S2F1 or S7F1 length no `int` holds, an S2F39 `DATALENGTH` no `U4` holds - which is `NoSpace`
 and not the smaller length a clamp made of it. And a name-list (S1F12, S1F22, S1F24, S2F30) echoes
 the identifier it was asked about as itself. **An S2F1 this end cannot read takes back the grant an
 earlier one was given**, because the S2F3 after it answers this inquire and not the last one.
@@ -1279,7 +1292,7 @@ The messages that are nobody's capability in particular.
 | S5F13 | A host asking for one of the recoveries | S5F14 (ACKA, with a reason) |
 | S5F15 | ... and the recovery is over, and how it went | S5F16, a header |
 | S5F17 | A host asking that a recovery stop | S5F18 (ACKA, with a reason) |
-| S10F7 | A terminal nobody can reach | nothing - the row has no reply |
+| S10F7 | This terminal shows one block at a time | nothing - the row has no reply |
 | S6F5 | May I send something too big for one block? | S6F6 (GRANT6) |
 | S2F21 | A remote command with no parameters | S2F22 (CMDA) |
 | S2F25 | Send these bytes back to me | S2F26 (ABS) |
@@ -1339,23 +1352,17 @@ machine's own run from 64 to 32767 - and it crosses here as the number it is.
 the three notices were short of the exception's type, text and recoveries, and their confirmations
 carried an `ACKC5`. Two ends of this library agreed about it, and nobody else would have.
 
-**S10F7 is not `ACKC10` 2 by another route**, which is the reason this row used to be left out and
-does not survive reading it. That code answers a display request: a host asked, and the machine
-says the terminal is not available. S10F7 is a primary with no reply at all, volunteered before
-anybody tries - so a host that stops sending to terminal 2 on the strength of it never makes the
-failing request. It needs no `IGemTerminal`, because it is the machine talking about its own
-hardware, and it is **not spooled**: which terminals were unreachable an hour ago is not news
-anybody can act on.
+**S10F7 says a terminal cannot show a message of several blocks.** It goes beside the ACKC10 that
+answers an S10F5, which has no code for that, and a host then sends the text again with S10F3, a
+block at a time. Only the machine knows what its terminal can show, so it decides when to send this.
+It is not spooled.
 
 ```csharp
-await equipment.ReportTerminalNotAccessibleAsync(terminalId: 2);
-host.TerminalNotAccessible += (_, e) => Console.WriteLine(e);   // terminal 2 is not accessible
+await equipment.ReportMultiBlockNotAllowedAsync(terminalId: 2);
+host.MultiBlockNotAllowed += (_, e) => Console.WriteLine(e);   // terminal 2 cannot show several blocks
 ```
 
-The machine sends it and does not answer it. The reference marks the row as travelling either way,
-and there is no host method here to send it: a host telling a machine that one of the *host's*
-terminals had gone would be a message nothing in this library answers, which is the one thing this
-README says a host method must not be.
+Until chapter 124 this library read S10F7 as "this terminal cannot be reached", which ACKC10 2 says.
 
 **S6F5 is a question, so it is never spooled.** Everything else the machine sends is news, and news
 keeps; permission nobody is there to give is not permission, and a grant delivered when the host
@@ -1556,7 +1563,8 @@ not a wall in front of it.
 | Not implemented | Why it is not a one-line addition |
 | --- | --- |
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
-| One pair of stream 7 | Twenty-one of its twenty-two primaries are here now, and **stream 7 is where the item list stopped discriminating**: nine of its rows carry `PPID, PPBODY` and every one of the nine is served, and seven of its primaries carry `PPID` alone with six of those served. So "every item in this row is defined" was true of all six of its refusals and said nothing about any of them - what decides is whether the row's *name* names an action on its fields. **The matrix family**, S7F11 to S7F16, was refused as write-only and is served now: a verify *is* a read, and the family has one. It is the third capability of stream 7, with its own store - which is what stops a matrix coming back from S7F5 as a plain program, the other half of that refusal. **S7F21/F22** is `PPID` answered by an `ACKC7`, which is the shape of six served rows - so the shape says nothing and what is left is the word "Reference". Its name has a verb; what it has no second instance of is its *object*: two of the reference's 524 row names say Reference and they are this row and its own acknowledgement, and the dictionary's own name for the idea - `PDEREF` - is carried by no message at all. **A row answered by nothing but an acknowledgement has to name what it does**, because the acknowledgement is the whole of what a host gets back: serving this one would answer "done" to an instruction nobody defined, where S9F5 says "I do not do that function" and is true. **S7F35/F36** was served the chapter before the matrix family: it was refused as a body whose two readings put different bytes on the wire, and what settles it is which item each row names - S7F8 and S7F20 name `PPID` alone where S7F36 names `PPBODY` too, and no row in this stream names `PPBODY` and carries nothing. The figures are pinned in [`SecsCatalogStream7Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7Tests.cs) and [`SecsCatalogStream7RefusalTests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7RefusalTests.cs) |
+| S7F37 to F44 | They move large process programs as the data sets of stream 13, and wait for `Barbatos.SecsGem.DataSets` to be corrected |
+| S7F7, F9, F35 and the like from the machine | The catalogue lets either end ask. Here the host does |
 | S6F25 to F30 | S6F25 reports a change to a recipe and belongs to recipe management, `Barbatos.SecsGem.Recipes`' subject. S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |

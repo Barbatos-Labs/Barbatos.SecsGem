@@ -85,7 +85,7 @@ public class GemHostTests
             spool: new GemInMemorySpool(),
             terminal: new GemInMemoryTerminal(),
             servicePrograms: new GemInMemoryServiceProgramStore(),
-            matrices: new GemInMemoryProcessProgramMatrixStore(),
+            matrix: new GemInMemoryProcessMatrix(),
             verifier: new GemCapabilityVerifier(GemProcessProgramVerificationTests.Capabilities()),
             capabilities: GemProcessProgramVerificationTests.Capabilities());
 
@@ -145,9 +145,12 @@ public class GemHostTests
         await host.VerifyProcessProgramAsync(
             new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", [new GemProcessProgramCommand(12, [350.5, "RAMP", true])]),
             token);
-        await host.InquireProcessProgramMatrixAsync("MATRIX-1", 2, token);
-        await host.SendProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
-        await host.VerifyProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
+        await host.UpdateProcessMatrixAsync([new GemProcessMatrixEntry("RECIPE-1", ["LOT-1", "LOT-2"])], token);
+        await host.ReadProcessMatrixAsync(token);
+        await host.ReadProgramForMaterialAsync("LOT-1", token);
+        await host.RequestProgramForMaterialAsync("LOT-1", token);
+        await host.DeleteProcessMatrixEntriesAsync([new GemProcessMatrixEntry("RECIPE-1", ["LOT-1"])], token);
+        await host.SelectProcessMatrixModeAsync(1, token);
         await host.DisplayTerminalMessageAsync("one block", 0, token);
         await host.DisplayTerminalMessageAsync(["two", "blocks"], 0, token);
         await host.BroadcastAsync("everybody", token);
@@ -188,7 +191,7 @@ public class GemHostTests
             .. GemEquipment.FormattedProcessProgramMessages,
             .. GemEquipment.ProcessProgramVerificationMessages,
             .. GemEquipment.ProcessCapabilitiesMessages,
-            .. GemEquipment.ProcessProgramMatrixMessages,
+            .. GemEquipment.ProcessMatrixMessages,
             .. GemEquipment.SpoolMessages,
             .. GemEquipment.TerminalMessages,
             .. GemEquipment.ServiceProgramMessages,

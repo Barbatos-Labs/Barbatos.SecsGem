@@ -80,16 +80,16 @@ public class GemReservedAcknowledgementTests
             (byte)GemProcessProgramAcknowledgement.Other);
 
         await DriveAsync(7, 11, 12, "ACKC7",
-            host => host.SendProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, GemPair.Token),
+            host => host.UpdateProcessMatrixAsync([new GemProcessMatrixEntry("PP-1", ["LOT-1"])], GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
         await DriveAsync(7, 15, 16, "ACKC7",
-            host => host.VerifyProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, GemPair.Token),
+            host => host.SelectProcessMatrixModeAsync(1, GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
-        await DriveAsync(7, 13, 14, "PPGNT",
-            host => host.InquireProcessProgramMatrixAsync("MATRIX-1", 16, GemPair.Token),
-            (byte)GemProcessProgramGrant.Other);
+        await DriveAsync(7, 13, 14, "ACKC7",
+            host => host.DeleteProcessMatrixEntriesAsync([new GemProcessMatrixEntry("PP-1", ["LOT-1"])], GemPair.Token),
+            (byte)GemProcessProgramAcknowledgement.Other);
 
         // And the rest, so every reader with a reserved range is exercised at least once. ACKC10
         // is read at three sites too; one stands for them because they share a line.

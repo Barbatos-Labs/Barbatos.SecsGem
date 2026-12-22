@@ -104,7 +104,7 @@ internal sealed class GemLink : IAsyncDisposable
         OutputGate? outputGate = null,
         ILogger<GemEquipment>? logger = null,
         IGemServiceProgramStore? servicePrograms = null,
-        IGemProcessProgramMatrixStore? matrices = null,
+        IGemProcessMatrix? matrix = null,
         IGemProcessProgramVerifier? verifier = null,
         GemProcessCapabilities? capabilities = null)
     {
@@ -185,9 +185,9 @@ internal sealed class GemLink : IAsyncDisposable
             declared.AddRange(GemEquipment.ProcessCapabilitiesMessages);
         }
 
-        if (matrices is not null)
+        if (matrix is not null)
         {
-            declared.AddRange(GemEquipment.ProcessProgramMatrixMessages);
+            declared.AddRange(GemEquipment.ProcessMatrixMessages);
         }
 
         if (traces)
@@ -223,7 +223,7 @@ internal sealed class GemLink : IAsyncDisposable
             formatted,
             terminal,
             servicePrograms,
-            matrices,
+            matrix,
             verifier,
             capabilities);
 

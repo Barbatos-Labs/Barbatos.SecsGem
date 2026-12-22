@@ -130,10 +130,8 @@ public static class GemServiceCollectionExtensions
             // understood whatever this machine does with service programs.
             provider.GetService<IGemServiceProgramStore>(),
 
-            // Stream 7's third capability, opt-in independently of the other two and sharing
-            // nothing with them: a matrix that lived in the plain store would come back from S7F5
-            // as a plain program, which is what these rows were refused over.
-            provider.GetService<IGemProcessProgramMatrixStore>(),
+            // Which program is for which material.
+            provider.GetService<IGemProcessMatrix>(),
 
             // What checks a formatted program, and what the machine says one may hold.
             provider.GetService<IGemProcessProgramVerifier>(),
@@ -247,11 +245,11 @@ public static class GemServiceCollectionExtensions
     /// <para>
     /// The directory is a required parameter where the spool's is optional and falls back to
     /// <see cref="GemOptions.SpoolDirectory"/>: spooling is a capability a machine configures, and
-    /// these three stores are capabilities an application opts into in code. Three more
-    /// near-identical paths in <see cref="GemOptions"/> would be a configuration surface nobody
-    /// asked for. <strong>Give each store its own directory</strong> - the records of the three
-    /// stream 7 stores are an identifier and a payload apiece and only their extensions tell them
-    /// apart, so sharing one directory works but the sweep of unfinished writes is directory-wide.
+    /// these stores are capabilities an application opts into in code. More near-identical paths in
+    /// <see cref="GemOptions"/> would be a configuration surface nobody asked for. <strong>Give each
+    /// store its own directory</strong> - the records of the two program stores are an identifier and
+    /// a payload apiece and only their extensions tell them apart, so sharing one directory works but
+    /// the sweep of unfinished writes is directory-wide.
     /// </para>
     /// </remarks>
     public static ISecsGemBuilder AddGemFileProcessPrograms(this ISecsGemBuilder builder, string directory)
@@ -447,87 +445,61 @@ public static class GemServiceCollectionExtensions
         return Declare(builder, GemEquipment.ProcessProgramVerificationMessages);
     }
 
-    /// <summary>Adds process program matrix management, backed by the in-memory store.</summary>
+    /// <summary>Has the machine keep which program is for which material, in memory.</summary>
     /// <param name="builder">The builder.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// <para>
-    /// The third capability of stream 7: S7F13 asks whether a matrix may be sent, S7F11 sends it
-    /// and S7F15 asks whether the machine holds the one the host has. Independent of
-    /// <see cref="AddGemProcessPrograms(ISecsGemBuilder)"/> and
-    /// <see cref="AddGemFormattedProcessPrograms(ISecsGemBuilder)"/> - equipment may offer any of
-    /// the three, all of them, or none.
-    /// </para>
-    /// <para>
-    /// <strong>Unlike the formatted half, this one is not covered by S7F17, S7F19 or S7F33.</strong>
-    /// Those rows say <em>process program</em>, and the reference gives the matrix neither a delete
-    /// nor a directory - so a matrix stays out of the directory a host reads and out of the
-    /// availability question it asks. Mixing them is exactly what these rows were refused over.
-    /// </para>
+    /// Declares <see cref="GemEquipment.ProcessMatrixMessages"/>. S7F35 sends a program as well, so
+    /// it also wants <see cref="AddGemProcessPrograms(ISecsGemBuilder)"/> or one of its kind.
     /// </remarks>
-    public static ISecsGemBuilder AddGemProcessProgramMatrices(this ISecsGemBuilder builder)
-        => builder.AddGemProcessProgramMatrices<GemInMemoryProcessProgramMatrixStore>();
+    public static ISecsGemBuilder AddGemProcessMatrix(this ISecsGemBuilder builder)
+        => builder.AddGemProcessMatrix<GemInMemoryProcessMatrix>();
 
-    /// <summary>Adds process program matrices, backed by a directory that outlives the process.</summary>
+    /// <summary>Has the machine keep which program is for which material, in a directory.</summary>
     /// <param name="builder">The builder.</param>
-    /// <param name="directory">Where the records live. Created if it is not there.</param>
+    /// <param name="directory">Where the record lives. Created if it does not exist.</param>
     /// <returns>The builder, for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> or <paramref name="directory"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <see cref="GemFileProcessProgramMatrixStore"/>. <strong>Its own directory above all</strong>:
-    /// a matrix coming back from S7F5 as a plain process program is the mistake the separate store
-    /// exists to prevent, and on a disk the records look alike. The extensions differ so that a
-    /// store pointed at the wrong directory finds nothing rather than finding somebody else's
-    /// programs - and nothing on the wire deletes a matrix, so
-    /// <see cref="GemFileProcessProgramMatrixStore.Forget"/> is the only way one leaves.
-    /// </remarks>
-    public static ISecsGemBuilder AddGemFileProcessProgramMatrices(
-        this ISecsGemBuilder builder,
-        string directory)
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>As above, over <see cref="GemFileProcessMatrix"/>. Give it a directory of its own.</remarks>
+    public static ISecsGemBuilder AddGemFileProcessMatrix(this ISecsGemBuilder builder, string directory)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(directory);
 
-        builder.Services.TryAddSingleton<IGemProcessProgramMatrixStore>(
-            provider => new GemFileProcessProgramMatrixStore(
-                directory,
-                provider.GetService<ILogger<GemFileProcessProgramMatrixStore>>()));
+        builder.Services.TryAddSingleton<IGemProcessMatrix>(provider => new GemFileProcessMatrix(
+            directory,
+            provider.GetService<ILogger<GemFileProcessMatrix>>()));
 
-        return DeclareProcessProgramMatrices(builder);
+        return Declare(builder, GemEquipment.ProcessMatrixMessages);
     }
 
-    /// <summary>Adds process program matrix management, backed by a store of your own.</summary>
-    /// <typeparam name="TStore">The store.</typeparam>
+    /// <summary>Has the machine keep which program is for which material, in a matrix of your own.</summary>
+    /// <typeparam name="TMatrix">The matrix.</typeparam>
     /// <param name="builder">The builder.</param>
     /// <returns>The builder, for chaining.</returns>
-    /// <remarks>
-    /// Calling it twice is harmless: its set goes in through the builder's <c>DeclareOnce</c>,
-    /// which declares a capability's messages once however many times it is asked for.
-    /// </remarks>
-    public static ISecsGemBuilder AddGemProcessProgramMatrices<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStore>(
+    public static ISecsGemBuilder AddGemProcessMatrix<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMatrix>(
         this ISecsGemBuilder builder)
-        where TStore : class, IGemProcessProgramMatrixStore
+        where TMatrix : class, IGemProcessMatrix
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.TryAddSingleton<IGemProcessProgramMatrixStore, TStore>();
-        return DeclareProcessProgramMatrices(builder);
+        builder.Services.TryAddSingleton<IGemProcessMatrix, TMatrix>();
+        return Declare(builder, GemEquipment.ProcessMatrixMessages);
     }
 
-    /// <summary>Adds process program matrix management, backed by a store you have already built.</summary>
+    /// <summary>Has the machine keep which program is for which material, in a matrix you have already built.</summary>
     /// <param name="builder">The builder.</param>
-    /// <param name="store">The store.</param>
+    /// <param name="matrix">The matrix.</param>
     /// <returns>The builder, for chaining.</returns>
-    public static ISecsGemBuilder AddGemProcessProgramMatrices(
-        this ISecsGemBuilder builder,
-        IGemProcessProgramMatrixStore store)
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ISecsGemBuilder AddGemProcessMatrix(this ISecsGemBuilder builder, IGemProcessMatrix matrix)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(matrix);
 
-        builder.Services.TryAddSingleton(store);
-        return DeclareProcessProgramMatrices(builder);
+        builder.Services.TryAddSingleton(matrix);
+        return Declare(builder, GemEquipment.ProcessMatrixMessages);
     }
 
     /// <summary>Adds spooling, backed by a bounded in-memory spool sized from the options.</summary>
@@ -854,14 +826,6 @@ public static class GemServiceCollectionExtensions
         IReadOnlyList<(byte Stream, byte Function)> messages)
         => builder.DeclareOnce(messages, static provider =>
             (transaction, token) => provider.GetRequiredService<GemEquipment>().HandleAsync(transaction, token));
-
-    private static ISecsGemBuilder DeclareProcessProgramMatrices(ISecsGemBuilder builder)
-    {
-        builder.DeclareOnce(GemEquipment.ProcessProgramMatrixMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<GemEquipment>().HandleAsync(transaction, token));
-
-        return builder;
-    }
 }
 
 /// <summary>Runs the GEM state models for the lifetime of the host.</summary>

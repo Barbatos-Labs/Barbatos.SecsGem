@@ -61,7 +61,7 @@ public sealed class GemEquipment : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly IGemProcessProgramStore? _programs;
     private readonly IGemFormattedProcessProgramStore? _formatted;
-    private readonly IGemProcessProgramMatrixStore? _matrices;
+    private readonly IGemProcessMatrix? _matrix;
     private readonly IGemProcessProgramVerifier? _verifier;
     private readonly IGemSpool? _spool;
     private readonly IGemTerminal? _terminal;
@@ -146,14 +146,10 @@ public sealed class GemEquipment : IAsyncDisposable
     /// Where this equipment keeps its service programs. <see langword="null"/> means it has none,
     /// and S2F1 to S2F11 are not answered - see <see cref="ServiceProgramMessages"/>.
     /// </param>
-    /// <param name="processProgramMatrices">
-    /// Where this equipment keeps its process program matrices. <see langword="null"/> means it
-    /// does not manage them, and S7F11, S7F13 and S7F15 are not answered - see
-    /// <see cref="ProcessProgramMatrixMessages"/>. Independent of
-    /// <paramref name="processPrograms"/> and <paramref name="formattedProcessPrograms"/>, and
-    /// deliberately not covered by S7F17, S7F19 or S7F33: a matrix is not a process program, and
-    /// the whole reason these rows were refused for a dozen chapters is that one sharing a store
-    /// with the plain half would come back from S7F5 as a plain program.
+    /// <param name="processMatrix">
+    /// Which program this machine runs on which material. <see langword="null"/> means it keeps no
+    /// such matrix, and S7F7 to S7F15 and S7F35 are not answered - see
+    /// <see cref="ProcessMatrixMessages"/>.
     /// </param>
     /// <param name="processProgramVerifier">
     /// What checks a formatted program. <see langword="null"/> means nothing does: S7F31 is not
@@ -179,7 +175,7 @@ public sealed class GemEquipment : IAsyncDisposable
         IGemFormattedProcessProgramStore? formattedProcessPrograms = null,
         IGemTerminal? terminal = null,
         IGemServiceProgramStore? servicePrograms = null,
-        IGemProcessProgramMatrixStore? processProgramMatrices = null,
+        IGemProcessMatrix? processMatrix = null,
         IGemProcessProgramVerifier? processProgramVerifier = null,
         GemProcessCapabilities? processCapabilities = null)
     {
@@ -193,7 +189,7 @@ public sealed class GemEquipment : IAsyncDisposable
         _spool = spool;
         _terminal = terminal;
         _servicePrograms = servicePrograms;
-        _matrices = processProgramMatrices;
+        _matrix = processMatrix;
         _verifier = processProgramVerifier;
         ProcessCapabilities = processCapabilities;
 
@@ -350,28 +346,19 @@ public sealed class GemEquipment : IAsyncDisposable
         (7, 21),   // Equipment Process Capabilities Request
     ];
 
-    /// <summary>The process program matrix messages, answered only when a matrix store is configured.</summary>
+    /// <summary>The messages of the material and process program matrix, answered only when there is one.</summary>
     /// <remarks>
-    /// <para>
-    /// The third capability of stream 7, and the smallest: a load inquire, a send and a verify.
-    /// E5 gives the matrix no request and no directory, so this list has three primaries where the
-    /// other two have more, and <see cref="IGemProcessProgramMatrixStore"/> has three methods.
-    /// </para>
-    /// <para>
-    /// <strong>S7F17, S7F19 and S7F33 are not here and do not cover this store</strong>, which is
-    /// the opposite of how the formatted half works and is deliberate. Those three rows say
-    /// <em>process program</em>, and the matrix rows are item for item the plain ones - so letting
-    /// a matrix identifier into S7F20's directory, or letting S7F17 delete one or S7F33 report one,
-    /// would hand a host back a matrix as though it were a program. That confusion is what these
-    /// rows were refused over for a dozen chapters, and keeping the store out of those three
-    /// answers is what makes it not happen.
-    /// </para>
+    /// S7F35 also needs a program to send. A machine with no <see cref="IGemProcessProgramStore"/>
+    /// answers it as it answers for material that has no program.
     /// </remarks>
-    public static IReadOnlyList<(byte Stream, byte Function)> ProcessProgramMatrixMessages { get; } =
+    public static IReadOnlyList<(byte Stream, byte Function)> ProcessMatrixMessages { get; } =
     [
-        (7, 11),   // Process Program Matrix Send
-        (7, 13),   // Process Program Matrix Load Inquire
-        (7, 15),   // Process Program Matrix Verify Send
+        (7, 7),    // Process Program ID Request
+        (7, 9),    // Material/Process Matrix Request
+        (7, 11),   // Material/Process Matrix Update Send
+        (7, 13),   // Delete Material/Process Matrix Entry Send
+        (7, 15),   // Matrix Mode Select Send
+        (7, 35),   // Process Program for MID Request
     ];
 
     /// <summary>The spooling messages, answered only when a spool is configured and enabled.</summary>
@@ -1105,31 +1092,22 @@ public sealed class GemEquipment : IAsyncDisposable
         return delivered;
     }
 
-    /// <summary>Says a terminal cannot be reached - S10F7, which has no reply.</summary>
+    /// <summary>Says a terminal cannot show a message of several blocks - S10F7, which has no reply.</summary>
     /// <param name="terminalId">TID.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns><see langword="true"/> when it went out.</returns>
     /// <remarks>
     /// <para>
-    /// <strong>Not <c>ACKC10</c> 2 by another route</strong>, which is the reason this row used to
-    /// be left out and does not survive reading it. <c>ACKC10</c> 2 answers a display request: a
-    /// host asked, and the machine says that terminal is not available. S10F7 is a <em>primary</em>
-    /// with no reply at all, travelling either way - somebody volunteering that a terminal has gone
-    /// before anybody tries it. A host that stops sending to terminal 2 on the strength of this
-    /// never has to make the failing request.
+    /// The answer to an S10F5 beside its ACKC10, which has no code for it: a host that receives
+    /// this sends the text again a block at a time, with S10F3. The machine decides when to send
+    /// it, because only its <see cref="IGemTerminal"/> knows what the terminal can show.
     /// </para>
     /// <para>
-    /// <strong>Not spooled</strong>, for the reason <see cref="SendTerminalRequestAsync"/> is not:
-    /// stream 10 is about a person standing at a machine, and which terminals were unreachable an
-    /// hour ago is not news anybody can act on. Reports and alarms are spooled because a host reads
-    /// those as history.
-    /// </para>
-    /// <para>
-    /// Needs no <c>IGemTerminal</c>, as the terminal request does not: this is the machine saying
-    /// something about its own hardware, not answering for a screen.
+    /// It is not spooled, for the reason <see cref="SendTerminalRequestAsync"/> is not: stream 10
+    /// is about a person standing at a machine.
     /// </para>
     /// </remarks>
-    public async ValueTask<bool> ReportTerminalNotAccessibleAsync(
+    public async ValueTask<bool> ReportMultiBlockNotAllowedAsync(
         byte terminalId = 0,
         CancellationToken cancellationToken = default)
     {
@@ -1142,7 +1120,7 @@ public sealed class GemEquipment : IAsyncDisposable
 
         using var message = new SecsMessage(10, 7, replyExpected: false)
         {
-            Name = "TerminalNotAccessible",
+            Name = "MultiBlockNotAllowed",
             Item = SecsItem.B(terminalId).Named("TID"),
         };
 
@@ -1598,14 +1576,16 @@ public sealed class GemEquipment : IAsyncDisposable
             (7, 1) => await OnProgramInquireAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             (7, 3) => await OnProgramSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             (7, 5) => await OnProgramRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
-            (7, 11) => await OnMatrixSendAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
-            (7, 13) => await OnMatrixInquireAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
-            (7, 15) => await OnMatrixVerifyAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            (7, 7) => await OnProgramIdRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            (7, 9) => await OnMatrixRequestAsync(cancellationToken).ConfigureAwait(false),
+            (7, 11) or (7, 13) => await OnMatrixChangeAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            (7, 15) => await OnMatrixModeAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             (7, 17) => await OnProgramDeleteAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             (7, 19) => await OnProgramListAsync(cancellationToken).ConfigureAwait(false),
             (7, 21) => OnProcessCapabilitiesRequest(),
             (7, 25) => await OnFormattedProgramRequestAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             (7, 33) => await OnProgramAvailableAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
+            (7, 35) => await OnProgramForMaterialAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
             (10, 3) => await OnTerminalDisplayAsync(transaction.Message, multiBlock: false, cancellationToken).ConfigureAwait(false),
             (10, 5) => await OnTerminalDisplayAsync(transaction.Message, multiBlock: true, cancellationToken).ConfigureAwait(false),
             (10, 9) => await OnBroadcastAsync(transaction.Message, cancellationToken).ConfigureAwait(false),
@@ -2983,129 +2963,142 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
-    /// <summary>Answers S7F13: may the host send this matrix?</summary>
+    /// <summary>Answers S7F7: which program is for this material?</summary>
     /// <remarks>
-    /// S7F1's two items and S7F1's answer, asked of the matrix store instead.
+    /// S7F8 has no code to refuse with, so material with no program is a zero-length list, which is
+    /// what S7F6 and S7F26 answer for a program that is not there.
     /// </remarks>
-    private async ValueTask<SecsMessage?> OnMatrixInquireAsync(SecsMessage request, CancellationToken cancellationToken)
+    private async ValueTask<SecsMessage?> OnProgramIdRequestAsync(SecsMessage request, CancellationToken cancellationToken)
     {
-        if (_matrices is null)
+        if (_matrix is null)
         {
             return null;
         }
 
-        var grant = GemProcessProgramGrant.InvalidId;
+        var (material, program) = await FindProgramForAsync(request, cancellationToken).ConfigureAwait(false);
 
-        if (request.Item is { IsList: true, Count: 2 } body
-            && body[0].Format.IsText()
-            && TryReadId(body[1], out var length))
+        return new SecsMessage(7, 8, replyExpected: false)
         {
-            // A length no int holds is NoSpace without asking the store, whose limit is an int:
-            // clamped, it was a smaller length, and a store whose limit is int.MaxValue granted it.
-            grant = length > int.MaxValue
-                ? GemProcessProgramGrant.NoSpace
-                : await _matrices
-                    .InquireAsync(body[0].GetString().TrimEnd(), (int)length, cancellationToken)
-                    .ConfigureAwait(false);
-        }
-
-        return new SecsMessage(7, 14, replyExpected: false)
-        {
-            Name = "ProcessProgramMatrixLoadGrant",
-            Item = SecsItem.B((byte)grant).Named("PPGNT"),
+            Name = "ProcessProgramIdData",
+            Item = program is null
+                ? SecsItem.L()
+                : SecsItem.L(SecsItem.A(program).Named("PPID"), SecsItem.A(material).Named("MID")),
         };
     }
 
-    /// <summary>Answers S7F11, which carries a matrix.</summary>
+    private async ValueTask<SecsMessage?> OnMatrixRequestAsync(CancellationToken cancellationToken) => _matrix is null
+        ? null
+        : new SecsMessage(7, 10, replyExpected: false)
+        {
+            Name = "MatrixData",
+            Item = GemProcessMatrixCodec.Write(await _matrix.ListAsync(cancellationToken).ConfigureAwait(false)),
+        };
+
+    /// <summary>Answers S7F11, which puts entries in the matrix, and S7F13, which takes them out.</summary>
     /// <remarks>
-    /// The same guard S7F3 has and for the same reason: handing the store <c>default</c> for a
-    /// <c>PPBODY</c> that arrived as text would save a matrix of zero bytes and answer ACKC7 0,
-    /// telling the host its matrix landed when what landed was nothing. The memory is the inbound
-    /// message's and lives only for this call, which is what
-    /// <see cref="IGemProcessProgramMatrixStore.SaveAsync"/> says.
+    /// <c>LengthError</c> for a body that cannot be read, which is what S7F3 answers for one,
+    /// because ACKC7 has nothing closer.
     /// </remarks>
-    private async ValueTask<SecsMessage?> OnMatrixSendAsync(SecsMessage request, CancellationToken cancellationToken)
+    private async ValueTask<SecsMessage?> OnMatrixChangeAsync(SecsMessage request, CancellationToken cancellationToken)
     {
-        if (_matrices is null)
+        if (_matrix is null)
         {
             return null;
         }
 
         var acknowledgement = GemProcessProgramAcknowledgement.LengthError;
 
-        if (request.Item is { IsList: true, Count: 2 } body
-            && body[0].Format.IsText()
-            && body[1].Format == SecsFormat.Binary)
+        if (GemProcessMatrixCodec.Read(request.Item) is { } entries)
         {
-            acknowledgement = await _matrices
-                .SaveAsync(body[0].GetString().TrimEnd(), body[1].GetMemory<byte>(), cancellationToken)
-                .ConfigureAwait(false);
+            acknowledgement = request.F == 11
+                ? await _matrix.UpdateAsync(entries, cancellationToken).ConfigureAwait(false)
+                : await _matrix.DeleteAsync(entries, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _logger.LogWarning("S7F{F} did not carry matrix entries this end can read, so nothing changed.", request.F);
         }
 
-        return new SecsMessage(7, 12, replyExpected: false)
+        return new SecsMessage(7, (byte)(request.F + 1), replyExpected: false)
         {
-            Name = "ProcessProgramMatrixAcknowledge",
+            Name = request.F == 11 ? "MatrixUpdateAcknowledge" : "DeleteMatrixEntryAcknowledge",
             Item = SecsItem.B((byte)acknowledgement).Named("ACKC7"),
         };
     }
 
-    /// <summary>Answers S7F15: is this the matrix you hold?</summary>
-    /// <remarks>
-    /// <c>NotFound</c> for an identifier this machine has no matrix under, and <c>LengthError</c>
-    /// for bodies of different lengths. A mismatch of equal length has no code at all in
-    /// <c>ACKC7</c>, so it is answered <c>PermissionNotGranted</c> and the log line is the only
-    /// record of what happened.
-    /// </remarks>
-    private async ValueTask<SecsMessage?> OnMatrixVerifyAsync(SecsMessage request, CancellationToken cancellationToken)
+    private async ValueTask<SecsMessage?> OnMatrixModeAsync(SecsMessage request, CancellationToken cancellationToken)
     {
-        if (_matrices is null)
+        if (_matrix is null)
         {
             return null;
         }
 
-        var acknowledgement = GemProcessProgramAcknowledgement.LengthError;
+        var acknowledgement = GemProcessProgramAcknowledgement.ModeUnsupported;
 
-        if (request.Item is { IsList: true, Count: 2 } body
-            && body[0].Format.IsText()
-            && body[1].Format == SecsFormat.Binary)
+        if (request.Item is { Count: 1 } item && GemItems.TryReadCode(item, out var mode))
         {
-            var id = body[0].GetString().TrimEnd();
-            var offered = body[1].GetMemory<byte>();
-
-            var held = id.Length == 0
-                ? null
-                : await _matrices.LoadAsync(id, cancellationToken).ConfigureAwait(false);
-
-            if (held is null)
-            {
-                acknowledgement = GemProcessProgramAcknowledgement.NotFound;
-            }
-            else if (held.Value.Length != offered.Length)
-            {
-                acknowledgement = GemProcessProgramAcknowledgement.LengthError;
-            }
-            else if (held.Value.Span.SequenceEqual(offered.Span))
-            {
-                acknowledgement = GemProcessProgramAcknowledgement.Accepted;
-            }
-            else
-            {
-                _logger.LogInformation(
-                    "S7F15 offered {Length} byte(s) for matrix '{Id}' that are not the bytes held. ACKC7 has no "
-                        + "code for a mismatch, so the answer is {Code} and this line is the only record of why.",
-                    offered.Length,
-                    id,
-                    GemProcessProgramAcknowledgement.PermissionNotGranted);
-
-                acknowledgement = GemProcessProgramAcknowledgement.PermissionNotGranted;
-            }
+            acknowledgement = await _matrix.SelectModeAsync(mode, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _logger.LogWarning("S7F15 did not carry an MMODE this end can read, so no mode was selected.");
         }
 
         return new SecsMessage(7, 16, replyExpected: false)
         {
-            Name = "ProcessProgramMatrixVerifyAcknowledge",
+            Name = "MatrixModeSelectAcknowledge",
             Item = SecsItem.B((byte)acknowledgement).Named("ACKC7"),
         };
+    }
+
+    /// <summary>Answers S7F35: send the program for this material.</summary>
+    /// <remarks>
+    /// S7F7 and S7F5 in one. A zero-length list covers material with no program and a program this
+    /// machine does not have as bytes; S7F7 tells the two apart.
+    /// </remarks>
+    private async ValueTask<SecsMessage?> OnProgramForMaterialAsync(SecsMessage request, CancellationToken cancellationToken)
+    {
+        if (_matrix is null)
+        {
+            return null;
+        }
+
+        var (material, program) = await FindProgramForAsync(request, cancellationToken).ConfigureAwait(false);
+        var body = program is null || _programs is null
+            ? null
+            : await _programs.LoadAsync(program, cancellationToken).ConfigureAwait(false);
+
+        if (program is not null && body is null)
+        {
+            _logger.LogInformation(
+                "S7F35 asked for the program for material '{Material}', which is '{Id}', and there is no such program to send.",
+                material,
+                program);
+        }
+
+        return new SecsMessage(7, 36, replyExpected: false)
+        {
+            Name = "ProcessProgramForMidData",
+            Item = body is null
+                ? SecsItem.L()
+                : SecsItem.L(
+                    SecsItem.A(material).Named("MID"),
+                    SecsItem.A(program!).Named("PPID"),
+                    SecsItem.B(body.Value.ToArray()).Named("PPBODY")),
+        };
+    }
+
+    private async ValueTask<(string Material, string? Program)> FindProgramForAsync(
+        SecsMessage request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Item is { } item && GemItems.TryReadText(item, out var material))
+        {
+            return (material, await _matrix!.FindProgramAsync(material, cancellationToken).ConfigureAwait(false));
+        }
+
+        _logger.LogWarning("S7F{F} did not carry a MID this end can read, so it is answered with nothing.", request.F);
+        return (string.Empty, null);
     }
 
     /// <summary>Deletes one identifier from every store this equipment has.</summary>

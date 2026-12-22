@@ -263,7 +263,7 @@ public class GemFileServiceProgramStoreTests
         // identifier and a payload like every other, which a plain process program store would serve
         // as a PPBODY without blinking.
         Assert.Equal(0, new GemFileProcessProgramStore(temporary.Path).Count);
-        Assert.Equal(0, new GemFileProcessProgramMatrixStore(temporary.Path).Count);
+        Assert.Equal(0, new GemFileProcessMatrix(temporary.Path).Count);
     }
 
     // ----------------------------------------------------------------- and on the wire

@@ -357,7 +357,7 @@ internal static class Program
                 "M",
                 "1",
                 [new GemProcessCommandSpecification(12, "SETPOINT", [new("LEVEL", GemProcessParameterKind.Numeric) { UpperLimit = 400 }])]))
-            .AddGemProcessProgramMatrices()
+            .AddGemProcessMatrix()
             .AddGemTerminal()
             .AddGemTraces()
             .AddGemLimits()
@@ -444,14 +444,8 @@ internal static class Program
                 "the packed host does not read S6F8");
         }
 
-        // And stream 7's third capability, which is the newest list in the package: three rows and
-        // a store of its own. A packaging mistake here would leave a resolved matrix store with
-        // nothing routed to it.
-        Assert(
-            GemEquipment.ProcessProgramMatrixMessages.Count == 3,
-            $"the packed matrix capability declares {GemEquipment.ProcessProgramMatrixMessages.Count} primaries, not three");
-
-        foreach (var (stream, function) in GemEquipment.ProcessProgramMatrixMessages)
+        // The material and process program matrix: every message routed, and something to answer from.
+        foreach (var (stream, function) in GemEquipment.ProcessMatrixMessages)
         {
             Assert(
                 router.TryGetHandler(stream, function, out _),
@@ -459,18 +453,8 @@ internal static class Program
         }
 
         Assert(
-            provider.GetService<IGemProcessProgramMatrixStore>() is not null,
-            "the matrix store did not resolve from the packaged assembly");
-
-        // The separation the capability exists for: a matrix is not a process program, so none of
-        // its three rows may appear in the lists that answer for programs.
-        foreach (var pair in GemEquipment.ProcessProgramMatrixMessages)
-        {
-            Assert(
-                !GemEquipment.ProcessProgramMessages.Contains(pair)
-                    && !GemEquipment.FormattedProcessProgramMessages.Contains(pair),
-                $"S{pair.Stream}F{pair.Function} is declared by more than one capability");
-        }
+            provider.GetService<IGemProcessMatrix>() is not null,
+            "the matrix did not resolve from the packaged assembly");
 
         // Stream 2, which the stream 2 chapter finished. The counts are here rather than only in
         // the test suite because a ProjectReference build resolves these from bin/ and cannot see
@@ -1507,17 +1491,16 @@ internal static class Program
     /// first one took - and it needs two instances, which no in-memory store can be asked for.
     /// </remarks>
     /// <summary>
-    /// Stream 7's three stores, which is the fifth package the shared mechanism is compiled into.
+    /// Stream 7's stores and its matrix, on a disk.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Three claims a restored <c>.nupkg</c> is the only thing that can check. That the three
+    /// Three claims a restored <c>.nupkg</c> is the only thing that can check. That the
     /// registrations are reachable at all - they are extension methods on a builder from another
     /// package. That a <em>second</em> store over one directory answers for what the first was
-    /// given. And that the <strong>extensions keep the three apart</strong>, which is the claim
-    /// with teeth: all three records are an identifier and a payload, so a store pointed at
-    /// another's directory would otherwise serve its programs - a matrix coming back from S7F5 as a
-    /// plain process program is the mistake the separate stores exist to prevent.
+    /// given. And that the <strong>extensions keep the program stores apart</strong>: both records
+    /// are an identifier and a payload, so a store pointed at another's directory would otherwise
+    /// serve its programs.
     /// </para>
     /// <para>
     /// A formatted program round trip also proves the codec that writes the S7F23 body is in the
@@ -1532,7 +1515,7 @@ internal static class Program
         {
             var plain = Path.Combine(root, "plain");
             var formatted = Path.Combine(root, "formatted");
-            var matrices = Path.Combine(root, "matrices");
+            var matrixDirectory = Path.Combine(root, "matrix");
 
             var services = new ServiceCollection();
 
@@ -1542,7 +1525,7 @@ internal static class Program
                 .AddGemEquipment(model => model.AddStatusVariable(1, "Pressure", () => SecsItem.F8(1d), "mbar"))
                 .AddGemFileProcessPrograms(plain)
                 .AddGemFileFormattedProcessPrograms(formatted)
-                .AddGemFileProcessProgramMatrices(matrices);
+                .AddGemFileProcessMatrix(matrixDirectory);
 
             await using var provider = services.BuildServiceProvider();
 
@@ -1550,11 +1533,11 @@ internal static class Program
 
             var programs = provider.GetRequiredService<IGemProcessProgramStore>();
             var structured = provider.GetRequiredService<IGemFormattedProcessProgramStore>();
-            var matrix = provider.GetRequiredService<IGemProcessProgramMatrixStore>();
+            var matrix = provider.GetRequiredService<IGemProcessMatrix>();
 
             Assert(programs is GemFileProcessProgramStore, $"the plain registration produced {programs.GetType().Name}");
             Assert(structured is GemFileFormattedProcessProgramStore, $"the formatted registration produced {structured.GetType().Name}");
-            Assert(matrix is GemFileProcessProgramMatrixStore, $"the matrix registration produced {matrix.GetType().Name}");
+            Assert(matrix is GemFileProcessMatrix, $"the matrix registration produced {matrix.GetType().Name}");
 
             byte[] body = [0x53, 0x54, 0x45, 0x50];
 
@@ -1570,18 +1553,20 @@ internal static class Program
                 "the formatted store refused a program");
 
             Assert(
-                await matrix.SaveAsync("MATRIX-1", body, CancellationToken.None).ConfigureAwait(false)
+                await matrix.UpdateAsync([new("RECIPE-7", ["LOT-1"])], CancellationToken.None).ConfigureAwait(false)
                     == GemProcessProgramAcknowledgement.Accepted,
-                "the matrix store refused a matrix");
+                "the matrix refused an entry");
 
             // The restart, as far as one process can have one.
             var reopenedPlain = new GemFileProcessProgramStore(plain);
             var reopenedFormatted = new GemFileFormattedProcessProgramStore(formatted);
-            var reopenedMatrix = new GemFileProcessProgramMatrixStore(matrices);
+            var reopenedMatrix = new GemFileProcessMatrix(matrixDirectory);
 
             Assert(reopenedPlain.Count == 1, $"a second plain store found {reopenedPlain.Count} program(s), not one");
             Assert(reopenedFormatted.Count == 1, $"a second formatted store found {reopenedFormatted.Count}, not one");
-            Assert(reopenedMatrix.Count == 1, $"a second matrix store found {reopenedMatrix.Count}, not one");
+            Assert(
+                await reopenedMatrix.FindProgramAsync("LOT-1", CancellationToken.None).ConfigureAwait(false) == "RECIPE-7",
+                "a second matrix did not find the entry the first was given");
 
             var fetched = await reopenedPlain.LoadAsync("RECIPE-7", CancellationToken.None).ConfigureAwait(false);
 
@@ -1600,8 +1585,7 @@ internal static class Program
             Assert(program!.SoftwareRevision == "1.4.2", $"the revision came back as {program.SoftwareRevision}");
 
             // And the claim with teeth: each store finds nothing in the others' directories.
-            Assert(new GemFileProcessProgramStore(matrices).Count == 0, "the plain store adopted a matrix");
-            Assert(new GemFileProcessProgramMatrixStore(plain).Count == 0, "the matrix store adopted a program");
+            Assert(new GemFileProcessProgramStore(formatted).Count == 0, "the plain store adopted a formatted program");
             Assert(new GemFileFormattedProcessProgramStore(plain).Count == 0, "the formatted store adopted a plain program");
 
             // ---------------------------------------------------------------- stream 2
