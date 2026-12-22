@@ -67,10 +67,9 @@ internal static class Program
     /// <param name="lotId">The lot, which stands in for a wafer identifier here.</param>
     /// <returns>A three-by-four map as map data type 1.</returns>
     /// <remarks>
-    /// Row data is the compact format: a row carries its number, the column its first bin belongs
-    /// to and the step between bins, so the bins themselves need no coordinates. The middle row is
-    /// probed right to left, which is what an increment of -1 says - and the easiest field in
-    /// stream 12 to lose by writing it unsigned.
+    /// Row data is the compact format: a row carries where its first bin is and which way it runs, so
+    /// the bins themselves need no coordinates. The middle row is probed right to left, so it starts
+    /// at the right and decreases.
     /// </remarks>
     internal static WaferMapRowData MapOf(string lotId)
         => new()
@@ -79,9 +78,9 @@ internal static class Program
             IdType = WaferMapIdType.WaferId,
             Rows =
             [
-                new WaferMapRow { Row = 0, StartColumn = 0, Increment = 1, Bins = new byte[] { 1, 1, 2, 1 } },
-                new WaferMapRow { Row = 1, StartColumn = 3, Increment = -1, Bins = new byte[] { 1, 4, 1, 1 } },
-                new WaferMapRow { Row = 2, StartColumn = 0, Increment = 1, Bins = new byte[] { 1, 1, 1, 1 } },
+                new WaferMapRow { Start = new(0, 0), Bins = new byte[] { 1, 1, 2, 1 } },
+                new WaferMapRow { Start = new(3, 1), IsDecreasing = true, Bins = new byte[] { 1, 4, 1, 1 } },
+                new WaferMapRow { Start = new(0, 2), Bins = new byte[] { 1, 1, 1, 1 } },
             ],
         };
 

@@ -8,49 +8,18 @@ using System.Numerics;
 
 namespace Barbatos.SecsGem.WaferMap;
 
-/// <summary>
-/// Every stream 12 body, written and read in one place.
-/// </summary>
+/// <summary>Every stream 12 body, written and read in one place.</summary>
 /// <remarks>
 /// <para>
-/// The two ends of a wafer map conversation read and write the same nineteen bodies from opposite
-/// directions, and the only way to be sure they agree is for there to be one copy of each. Both
-/// <see cref="WaferMapEquipment"/> and <see cref="WaferMapHost"/> go through this class, so a
-/// change to a body is a change to both ends or it does not compile.
+/// Both ends go through this class, so a change to a body is a change to both or it does not
+/// compile. That also means the two agree with each other whatever is written here, so
+/// <c>WaferMapAgainstTheCatalogueTests</c> holds each body against its row.
 /// </para>
 /// <para>
-/// <strong>What is firm and what is inferred.</strong> The item lists come from the catalogue
-/// shipped in this repository, which flags S12F1 and S12F19 as a representative subset and the
-/// other seventeen functions as definitions. What a flat item list cannot express is nesting, and
-/// four bodies need it: S12F7, S12F11, S12F14 and S12F18 each carry a repeating pair - a row
-/// descriptor and its bins, or a coordinate and its bins - and a body with one <c>RSINF</c> beside
-/// one <c>BINLT</c> could describe exactly one row, which is not a map. So those four are written
-/// as a list of two-element entries:
-/// </para>
-/// <code>
-/// S12F7   L,3 { MID, IDTYP, L,n { L,2 { RSINF, BINLT } } }      map data type 1
-/// S12F9   L,4 { MID, IDTYP, STRP, BINLT }                       map data type 2
-/// S12F11  L,3 { MID, IDTYP, L,n { L,2 { XYPOS, BINLT } } }      map data type 3
-/// S12F14  as S12F7      S12F16  as S12F9      S12F18  as S12F11
-/// </code>
-/// <para>
-/// The readers do not insist on it. A body whose third element is a bare <c>RSINF</c> followed by a
-/// bare <c>BINLT</c> - the flat shape, one row - reads as a map of one row rather than as a format
-/// error, because a machine that sends it is not wrong about anything that matters. If a vendor
-/// turns out to nest differently again, this file is the only one to change.
-/// </para>
-/// <para>
-/// <strong>Formats are read tolerantly and written exactly.</strong> Writing follows the
-/// catalogue - <c>MID</c> as <c>A</c>, <c>ROWCT</c> as <c>U2</c>, <c>BINLT</c> as <c>B</c>, and so
-/// on - because a receiver is entitled to the format the standard names. Reading accepts any
-/// numeric format for a numeric field and either <c>B</c> or <c>U1</c> for bins, because a map
-/// refused over <c>U2</c> where <c>U4</c> was expected is a wafer nobody can probe.
-/// </para>
-/// <para>
-/// <strong>The format is what is tolerated, never the value.</strong> A field that is there and
-/// cannot be read as itself refuses the body, and only a zero-length one keeps its default. Until
-/// that was so a number too wide arrived as its field's maximum and a word as nought, and nought
-/// in this stream is <em>map correctly received</em>.
+/// <strong>The number format is what is tolerated, never the value.</strong> Writing uses the
+/// formats the items list. Reading takes a number in any numeric format, and bins as <c>B</c> beside
+/// <c>U1</c> and <c>A</c>. A field that is there and cannot be read as itself refuses the body, and
+/// one with nothing in it was not given: nought is a real value in most of these.
 /// </para>
 /// </remarks>
 internal static class WaferMapCodec
@@ -61,27 +30,27 @@ internal static class WaferMapCodec
     internal static SecsItem SetupSendBody(WaferMapSetup setup)
         => SecsItem.L(
             SecsItem.A(setup.MaterialId).Named("MID"),
-            SecsItem.U1((byte)setup.IdType).Named("IDTYP"),
-            SecsItem.U1(setup.FirstLocation).Named("FNLOC"),
-            (setup.FlatRotation is { } rotation ? SecsItem.U2(rotation) : SecsItem.U2()).Named("FFROT"),
-            SecsItem.U1(setup.OriginLocation).Named("ORLOC"),
-            SecsItem.U1(setup.ReportPointSelection).Named("RPSEL"),
+            SecsItem.B((byte)setup.IdType).Named("IDTYP"),
+            Angle(setup.FlatNotchLocation, "FNLOC"),
+            Angle(setup.FilmFrameRotation, "FFROT"),
+            Code((byte?)setup.Origin, "ORLOC"),
+            (setup.ReferencePointSelection is { } selection ? SecsItem.U1(selection) : SecsItem.U1()).Named("RPSEL"),
             ReferencePoints(setup.ReferencePoints),
             SecsItem.A(setup.DieUnits).Named("DUTMS"),
-            SecsItem.U2(setup.DieSizeX).Named("XDIES"),
-            SecsItem.U2(setup.DieSizeY).Named("YDIES"),
-            SecsItem.U2(setup.RowCount).Named("ROWCT"),
-            SecsItem.U4(setup.ColumnCount).Named("COLCT"),
-            SecsItem.A(setup.NullBinCode.ToString()).Named("NULBC"),
-            SecsItem.A(setup.ProductId).Named("PRDCT"),
-            (setup.ProcessAxis is { } axis ? SecsItem.U1(axis) : SecsItem.U1()).Named("PRAXI"));
+            Size(setup.DieSizeX, "XDIES"),
+            Size(setup.DieSizeY, "YDIES"),
+            Count(setup.RowCount, "ROWCT"),
+            Count(setup.ColumnCount, "COLCT"),
+            NullBin(setup.NullBinCode, setup.BinFormat),
+            Count(setup.ProcessDieCount, "PRDCT"),
+            Code((byte?)setup.ProcessAxis, "PRAXI"));
 
     /// <summary>Reads S12F1.</summary>
     internal static bool TryReadSetupSend(SecsItem? body, out WaferMapSetup? setup)
     {
         setup = null;
 
-        if (body is null || !body.IsList || body.Count < 15)
+        if (body is not { IsList: true, Count: 15 })
         {
             return false;
         }
@@ -90,19 +59,19 @@ internal static class WaferMapCodec
 
         if (!TryReadText(items[0], out var materialId)
             || !TryReadIdType(items[1], out var idType)
-            || !TryReadByte(items[2], out var firstLocation)
-            || !TryReadUInt16(items[3], out var flatRotation)
-            || !TryReadByte(items[4], out var originLocation)
-            || !TryReadByte(items[5], out var reportPointSelection)
+            || !TryReadUInt16(items[2], out var flatNotchLocation)
+            || !TryReadUInt16(items[3], out var filmFrameRotation)
+            || !TryReadCode(items[4], (byte)WaferMapOrigin.LowerRight, out var origin)
+            || !TryReadCode(items[5], byte.MaxValue, out var referencePointSelection)
             || ReadReferencePoints(items[6]) is not { } referencePoints
             || !TryReadText(items[7], out var dieUnits)
-            || !TryReadUInt16(items[8], out var dieSizeX)
-            || !TryReadUInt16(items[9], out var dieSizeY)
-            || !TryReadUInt16(items[10], out var rowCount)
+            || !TryReadSize(items[8], out var dieSizeX)
+            || !TryReadSize(items[9], out var dieSizeY)
+            || !TryReadUInt32(items[10], out var rowCount)
             || !TryReadUInt32(items[11], out var columnCount)
-            || !TryReadCharacter(items[12], out var nullBinCode)
-            || !TryReadText(items[13], out var productId)
-            || !TryReadByte(items[14], out var processAxis))
+            || !TryReadNullBin(items[12], out var nullBinCode)
+            || !TryReadUInt32(items[13], out var processDieCount)
+            || !TryReadCode(items[14], (byte)WaferMapProcessAxis.ColumnsFromRightDecreasing, out var processAxis))
         {
             return false;
         }
@@ -111,19 +80,20 @@ internal static class WaferMapCodec
         {
             MaterialId = materialId,
             IdType = idType,
-            FirstLocation = firstLocation ?? 0,
-            FlatRotation = flatRotation,
-            OriginLocation = originLocation ?? 0,
-            ReportPointSelection = reportPointSelection ?? 0,
+            FlatNotchLocation = flatNotchLocation,
+            FilmFrameRotation = filmFrameRotation,
+            Origin = (WaferMapOrigin?)origin,
+            ReferencePointSelection = referencePointSelection,
             ReferencePoints = referencePoints,
             DieUnits = dieUnits,
-            DieSizeX = dieSizeX ?? 0,
-            DieSizeY = dieSizeY ?? 0,
-            RowCount = rowCount ?? 0,
-            ColumnCount = columnCount ?? 0,
+            DieSizeX = dieSizeX,
+            DieSizeY = dieSizeY,
+            RowCount = rowCount,
+            ColumnCount = columnCount,
             NullBinCode = nullBinCode,
-            ProductId = productId,
-            ProcessAxis = processAxis,
+            ProcessDieCount = processDieCount,
+            ProcessAxis = (WaferMapProcessAxis?)processAxis,
+            BinFormat = FormatOf([items[12]]),
         };
 
         return true;
@@ -133,21 +103,21 @@ internal static class WaferMapCodec
     internal static SecsItem SetupRequestBody(WaferMapSetupRequest request)
         => SecsItem.L(
             SecsItem.A(request.MaterialId).Named("MID"),
-            SecsItem.U1((byte)request.IdType).Named("IDTYP"),
-            SecsItem.A(request.MapFormat).Named("MAPFT"),
-            SecsItem.U1(request.FirstLocation).Named("FNLOC"),
-            SecsItem.U2(request.FlatRotation).Named("FFROT"),
-            SecsItem.U1(request.OriginLocation).Named("ORLOC"),
-            SecsItem.U1(request.ProcessAxis).Named("PRAXI"),
-            SecsItem.B(request.BinCodeEquivalents.ToArray()).Named("BCEQU"),
-            SecsItem.A(request.NullBinCode.ToString()).Named("NULBC"));
+            SecsItem.B((byte)request.IdType).Named("IDTYP"),
+            Code((byte?)request.MapFormat, "MAPFT"),
+            Angle(request.FlatNotchLocation, "FNLOC"),
+            Angle(request.FilmFrameRotation, "FFROT"),
+            Code((byte?)request.Origin, "ORLOC"),
+            Code((byte?)request.ProcessAxis, "PRAXI"),
+            Bins(request.BinCodeEquivalents, request.BinFormat, "BCEQU"),
+            NullBin(request.NullBinCode, request.BinFormat));
 
     /// <summary>Reads S12F3.</summary>
     internal static bool TryReadSetupRequest(SecsItem? body, out WaferMapSetupRequest? request)
     {
         request = null;
 
-        if (body is null || !body.IsList || body.Count < 9)
+        if (body is not { IsList: true, Count: 9 })
         {
             return false;
         }
@@ -156,13 +126,13 @@ internal static class WaferMapCodec
 
         if (!TryReadText(items[0], out var materialId)
             || !TryReadIdType(items[1], out var idType)
-            || !TryReadText(items[2], out var mapFormat)
-            || !TryReadByte(items[3], out var firstLocation)
-            || !TryReadUInt16(items[4], out var flatRotation)
-            || !TryReadByte(items[5], out var originLocation)
-            || !TryReadByte(items[6], out var processAxis)
+            || !TryReadCode(items[2], (byte)WaferMapFormat.Coordinates, out var mapFormat)
+            || !TryReadUInt16(items[3], out var flatNotchLocation)
+            || !TryReadUInt16(items[4], out var filmFrameRotation)
+            || !TryReadCode(items[5], (byte)WaferMapOrigin.LowerRight, out var origin)
+            || !TryReadCode(items[6], (byte)WaferMapProcessAxis.ColumnsFromRightDecreasing, out var processAxis)
             || !TryReadBins(items[7], out var binCodeEquivalents)
-            || !TryReadCharacter(items[8], out var nullBinCode))
+            || !TryReadNullBin(items[8], out var nullBinCode))
         {
             return false;
         }
@@ -171,55 +141,51 @@ internal static class WaferMapCodec
         {
             MaterialId = materialId,
             IdType = idType,
-            MapFormat = mapFormat,
-            FirstLocation = firstLocation ?? 0,
-            FlatRotation = flatRotation ?? 0,
-            OriginLocation = originLocation ?? 0,
-            ProcessAxis = processAxis ?? 0,
+            MapFormat = (WaferMapFormat?)mapFormat,
+            FlatNotchLocation = flatNotchLocation,
+            FilmFrameRotation = filmFrameRotation,
+            Origin = (WaferMapOrigin?)origin,
+            ProcessAxis = (WaferMapProcessAxis?)processAxis,
             BinCodeEquivalents = binCodeEquivalents,
             NullBinCode = nullBinCode,
+            BinFormat = FormatOf([items[7], items[8]]),
         };
 
         return true;
     }
 
-    /// <summary>S12F4 - Map Setup Data. A zero-length list is E5 saying there is no map.</summary>
+    /// <summary>S12F4 - Map Setup Data. A zero-length list is this library saying there is none.</summary>
     internal static SecsItem SetupBody(WaferMapSetup? setup)
         => setup is null
             ? SecsItem.L()
             : SecsItem.L(
                 SecsItem.A(setup.MaterialId).Named("MID"),
-                SecsItem.U1((byte)setup.IdType).Named("IDTYP"),
-                SecsItem.U1(setup.FirstLocation).Named("FNLOC"),
-                SecsItem.U1(setup.OriginLocation).Named("ORLOC"),
-                SecsItem.U1(setup.ReportPointSelection).Named("RPSEL"),
+                SecsItem.B((byte)setup.IdType).Named("IDTYP"),
+                Angle(setup.FlatNotchLocation, "FNLOC"),
+                Code((byte?)setup.Origin, "ORLOC"),
+                (setup.ReferencePointSelection is { } selection ? SecsItem.U1(selection) : SecsItem.U1()).Named("RPSEL"),
                 ReferencePoints(setup.ReferencePoints),
                 SecsItem.A(setup.DieUnits).Named("DUTMS"),
-                SecsItem.U2(setup.DieSizeX).Named("XDIES"),
-                SecsItem.U2(setup.DieSizeY).Named("YDIES"),
-                SecsItem.U2(setup.RowCount).Named("ROWCT"),
-                SecsItem.U4(setup.ColumnCount).Named("COLCT"),
-                SecsItem.A(setup.ProductId).Named("PRDCT"),
-                SecsItem.B(setup.BinCodeEquivalents.ToArray()).Named("BCEQU"),
-                SecsItem.A(setup.NullBinCode.ToString()).Named("NULBC"),
-                (setup.MapLocationCount is { } locations ? SecsItem.U4(locations) : SecsItem.U4()).Named("MLCL"));
+                Size(setup.DieSizeX, "XDIES"),
+                Size(setup.DieSizeY, "YDIES"),
+                Count(setup.RowCount, "ROWCT"),
+                Count(setup.ColumnCount, "COLCT"),
+                Count(setup.ProcessDieCount, "PRDCT"),
+                Bins(setup.BinCodeEquivalents, setup.BinFormat, "BCEQU"),
+                NullBin(setup.NullBinCode, setup.BinFormat),
+                Count(setup.MessageLength, "MLCL"));
 
-    /// <summary>Reads S12F4. <see langword="true"/> with a <see langword="null"/> setup is "no map for that material".</summary>
+    /// <summary>Reads S12F4. <see langword="true"/> with a <see langword="null"/> setup is "none for that material".</summary>
     internal static bool TryReadSetup(SecsItem? body, out WaferMapSetup? setup)
     {
         setup = null;
 
-        if (body is null || !body.IsList)
-        {
-            return false;
-        }
-
-        if (body.Count == 0)
+        if (body is { IsList: true, Count: 0 })
         {
             return true;
         }
 
-        if (body.Count < 15)
+        if (body is not { IsList: true, Count: 15 })
         {
             return false;
         }
@@ -228,19 +194,19 @@ internal static class WaferMapCodec
 
         if (!TryReadText(items[0], out var materialId)
             || !TryReadIdType(items[1], out var idType)
-            || !TryReadByte(items[2], out var firstLocation)
-            || !TryReadByte(items[3], out var originLocation)
-            || !TryReadByte(items[4], out var reportPointSelection)
+            || !TryReadUInt16(items[2], out var flatNotchLocation)
+            || !TryReadCode(items[3], (byte)WaferMapOrigin.LowerRight, out var origin)
+            || !TryReadCode(items[4], byte.MaxValue, out var referencePointSelection)
             || ReadReferencePoints(items[5]) is not { } referencePoints
             || !TryReadText(items[6], out var dieUnits)
-            || !TryReadUInt16(items[7], out var dieSizeX)
-            || !TryReadUInt16(items[8], out var dieSizeY)
-            || !TryReadUInt16(items[9], out var rowCount)
+            || !TryReadSize(items[7], out var dieSizeX)
+            || !TryReadSize(items[8], out var dieSizeY)
+            || !TryReadUInt32(items[9], out var rowCount)
             || !TryReadUInt32(items[10], out var columnCount)
-            || !TryReadText(items[11], out var productId)
+            || !TryReadUInt32(items[11], out var processDieCount)
             || !TryReadBins(items[12], out var binCodeEquivalents)
-            || !TryReadCharacter(items[13], out var nullBinCode)
-            || !TryReadUInt32(items[14], out var mapLocationCount))
+            || !TryReadNullBin(items[13], out var nullBinCode)
+            || !TryReadUInt32(items[14], out var messageLength))
         {
             return false;
         }
@@ -249,19 +215,20 @@ internal static class WaferMapCodec
         {
             MaterialId = materialId,
             IdType = idType,
-            FirstLocation = firstLocation ?? 0,
-            OriginLocation = originLocation ?? 0,
-            ReportPointSelection = reportPointSelection ?? 0,
+            FlatNotchLocation = flatNotchLocation,
+            Origin = (WaferMapOrigin?)origin,
+            ReferencePointSelection = referencePointSelection,
             ReferencePoints = referencePoints,
             DieUnits = dieUnits,
-            DieSizeX = dieSizeX ?? 0,
-            DieSizeY = dieSizeY ?? 0,
-            RowCount = rowCount ?? 0,
-            ColumnCount = columnCount ?? 0,
-            ProductId = productId,
+            DieSizeX = dieSizeX,
+            DieSizeY = dieSizeY,
+            RowCount = rowCount,
+            ColumnCount = columnCount,
+            ProcessDieCount = processDieCount,
             BinCodeEquivalents = binCodeEquivalents,
             NullBinCode = nullBinCode,
-            MapLocationCount = mapLocationCount,
+            MessageLength = messageLength,
+            BinFormat = FormatOf([items[12], items[13]]),
         };
 
         return true;
@@ -273,23 +240,17 @@ internal static class WaferMapCodec
     internal static SecsItem TransmitInquiryBody(WaferMapTransmitInquiry inquiry)
         => SecsItem.L(
             SecsItem.A(inquiry.MaterialId).Named("MID"),
-            SecsItem.U1((byte)inquiry.IdType).Named("IDTYP"),
-            SecsItem.A(inquiry.MapFormat).Named("MAPFT"),
-            SecsItem.U4(inquiry.MapLocationCount).Named("MLCL"));
+            SecsItem.B((byte)inquiry.IdType).Named("IDTYP"),
+            Code((byte?)inquiry.MapFormat, "MAPFT"),
+            Count(inquiry.MessageLength, "MLCL"));
 
     /// <summary>Reads S12F5.</summary>
     /// <param name="body">The message body.</param>
     /// <param name="inquiry">What is about to be sent.</param>
-    /// <param name="refusal">
-    /// What to answer when it cannot be read: <c>GRNT1</c> 3, "invalid MID/IDTYP", when it is the
-    /// material that could not be, and the first of the codes E5 leaves for another error when it
-    /// is the format or the size - which says no without blaming a material that read perfectly.
-    /// </param>
+    /// <param name="refusal">What to answer when it cannot be read: the grant that names the field.</param>
     /// <remarks>
-    /// <c>MLCL</c> is the one number of this stream that keeps a clamp, because it is the one that
-    /// is only ever <em>ordered</em>: a host compares it with the room it has, and every count from
-    /// 4294967295 up comes out of that comparison the same way. One it cannot read at all is
-    /// refused, where it used to be nought - a map that fits anywhere.
+    /// <c>MLCL</c> is the one number of this stream that is clamped, because it is only ever compared
+    /// with the room a host has, and any length past a <c>U4</c> is past that room.
     /// </remarks>
     internal static bool TryReadTransmitInquiry(
         SecsItem? body,
@@ -297,23 +258,24 @@ internal static class WaferMapCodec
         out WaferMapTransmitGrant refusal)
     {
         inquiry = null;
-        refusal = WaferMapTransmitGrant.InvalidMaterial;
+        refusal = WaferMapTransmitGrant.MaterialNotFound;
 
-        if (body is null || !body.IsList || body.Count < 4)
+        if (body is not { IsList: true, Count: 4 }
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadIdType(body.Items[1], out var idType))
         {
             return false;
         }
 
-        var items = body.Items;
-
-        if (!TryReadText(items[0], out var materialId) || !TryReadIdType(items[1], out var idType))
+        if (!TryReadCode(body.Items[2], (byte)WaferMapFormat.Coordinates, out var mapFormat))
         {
+            refusal = WaferMapTransmitGrant.UnknownFormat;
             return false;
         }
 
-        if (!TryReadText(items[2], out var mapFormat) || !TryReadField(items[3], ulong.MaxValue, out var locations))
+        if (!TryReadField(body.Items[3], ulong.MaxValue, out var length))
         {
-            refusal = WaferMapTransmitGrant.Other;
+            refusal = WaferMapTransmitGrant.NoSpace;
             return false;
         }
 
@@ -321,129 +283,97 @@ internal static class WaferMapCodec
         {
             MaterialId = materialId,
             IdType = idType,
-            MapFormat = mapFormat,
-            MapLocationCount = (uint)Math.Min(locations ?? 0, uint.MaxValue),
+            MapFormat = (WaferMapFormat?)mapFormat,
+            MessageLength = length is { } given ? (uint)Math.Min(given, uint.MaxValue) : null,
         };
 
         return true;
     }
 
-    // ------------------------------------------------------------- map data out
+    // ----------------------------------------------------------------- map data
 
-    /// <summary>S12F7 and S12F14 - map data type 1.</summary>
+    /// <summary>S12F7 and S12F14 - by rows or columns.</summary>
     internal static SecsItem RowDataBody(WaferMapRowData? data)
-    {
-        if (data is null)
-        {
-            return SecsItem.L();
-        }
+        => data is null
+            ? SecsItem.L()
+            : SecsItem.L(
+                SecsItem.A(data.MaterialId).Named("MID"),
+                SecsItem.B((byte)data.IdType).Named("IDTYP"),
+                SecsItem.L([.. data.Rows.Select(row => SecsItem.L(
+                    SecsItem.I4(row.Start.X, row.Start.Y, row.IsDecreasing ? -1 : 1).Named("RSINF"),
+                    Bins(row.Bins, data.BinFormat, "BINLT")))]));
 
-        var entries = new SecsItem[data.Rows.Count];
-
-        for (var i = 0; i < data.Rows.Count; i++)
-        {
-            var row = data.Rows[i];
-
-            entries[i] = SecsItem.L(
-                SecsItem.I2(
-                    Narrow(row.Row, nameof(WaferMapRow.Row)),
-                    Narrow(row.StartColumn, nameof(WaferMapRow.StartColumn)),
-                    Narrow(row.Increment, nameof(WaferMapRow.Increment))).Named("RSINF"),
-                SecsItem.B(row.Bins.ToArray()).Named("BINLT"));
-        }
-
-        return SecsItem.L(
-            SecsItem.A(data.MaterialId).Named("MID"),
-            SecsItem.U1((byte)data.IdType).Named("IDTYP"),
-            SecsItem.L(entries));
-    }
-
-    /// <summary>Reads S12F7 and S12F14.</summary>
+    /// <summary>Reads S12F7 and S12F14. <see langword="true"/> with <see langword="null"/> is "no map".</summary>
     internal static bool TryReadRowData(SecsItem? body, out WaferMapRowData? data)
     {
         data = null;
 
-        if (body is null || !body.IsList)
-        {
-            return false;
-        }
-
-        if (body.Count == 0)
+        if (body is { IsList: true, Count: 0 })
         {
             return true;
         }
 
-        if (body.Count < 3)
+        if (body is not { IsList: true, Count: 3 }
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadIdType(body.Items[1], out var idType)
+            || !body.Items[2].IsList)
         {
             return false;
         }
 
-        var items = body.Items;
         List<WaferMapRow> rows = [];
+        List<SecsItem> bins = [];
+        Span<int> start = stackalloc int[3];
 
-        if (!TryReadText(items[0], out var materialId)
-            || !TryReadIdType(items[1], out var idType)
-            || Entries(items, 2) is not { } entries)
+        foreach (var entry in body.Items[2].Items)
         {
-            return false;
-        }
-
-        foreach (var entry in entries)
-        {
-            if (!TryReadRow(entry.First, entry.Second, out var row) || row is null)
+            // Nought is no direction, and a row that runs nowhere is every bin on one die.
+            if (entry is not { IsList: true, Count: 2 }
+                || !TryReadSigned(entry.Items[0], start)
+                || start[2] == 0
+                || !TryReadBins(entry.Items[1], out var read))
             {
                 return false;
             }
 
-            rows.Add(row);
+            bins.Add(entry.Items[1]);
+            rows.Add(new WaferMapRow
+            {
+                Start = new WaferMapPosition(start[0], start[1]),
+                IsDecreasing = start[2] < 0,
+                Bins = read,
+            });
         }
 
-        data = new WaferMapRowData
-        {
-            MaterialId = materialId,
-            IdType = idType,
-            Rows = rows,
-        };
-
+        data = new WaferMapRowData { MaterialId = materialId, IdType = idType, Rows = rows, BinFormat = FormatOf(bins) };
         return true;
     }
 
-    /// <summary>S12F9 and S12F16 - map data type 2.</summary>
+    /// <summary>S12F9 and S12F16 - one run of bins.</summary>
     internal static SecsItem ArrayDataBody(WaferMapArrayData? data)
         => data is null
             ? SecsItem.L()
             : SecsItem.L(
                 SecsItem.A(data.MaterialId).Named("MID"),
-                SecsItem.U1((byte)data.IdType).Named("IDTYP"),
-                Coordinate(data.Start, "STRP"),
-                SecsItem.B(data.Bins.ToArray()).Named("BINLT"));
+                SecsItem.B((byte)data.IdType).Named("IDTYP"),
+                SecsItem.I4(data.Start.X, data.Start.Y).Named("STRP"),
+                Bins(data.Bins, data.BinFormat, "BINLT"));
 
-    /// <summary>Reads S12F9 and S12F16.</summary>
+    /// <summary>Reads S12F9 and S12F16. <see langword="true"/> with <see langword="null"/> is "no map".</summary>
     internal static bool TryReadArrayData(SecsItem? body, out WaferMapArrayData? data)
     {
         data = null;
 
-        if (body is null || !body.IsList)
-        {
-            return false;
-        }
-
-        if (body.Count == 0)
+        if (body is { IsList: true, Count: 0 })
         {
             return true;
         }
 
-        if (body.Count < 4)
-        {
-            return false;
-        }
-
-        var items = body.Items;
-
-        if (!TryReadText(items[0], out var materialId)
-            || !TryReadIdType(items[1], out var idType)
-            || !TryReadCoordinate(items[2], out var start)
-            || !TryReadBins(items[3], out var bins))
+        if (body is not { IsList: true, Count: 4 }
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadIdType(body.Items[1], out var idType)
+            || !TryReadPosition(body.Items[2], out var start)
+            || !TryReadBins(body.Items[3], out var bins))
         {
             return false;
         }
@@ -454,87 +384,60 @@ internal static class WaferMapCodec
             IdType = idType,
             Start = start,
             Bins = bins,
+            BinFormat = FormatOf([body.Items[3]]),
         };
 
         return true;
     }
 
-    /// <summary>S12F11 and S12F18 - map data type 3.</summary>
+    /// <summary>S12F11 and S12F18 - positions.</summary>
     internal static SecsItem PointDataBody(WaferMapPointData? data)
-    {
-        if (data is null)
-        {
-            return SecsItem.L();
-        }
+        => data is null
+            ? SecsItem.L()
+            : SecsItem.L(
+                SecsItem.A(data.MaterialId).Named("MID"),
+                SecsItem.B((byte)data.IdType).Named("IDTYP"),
+                SecsItem.L([.. data.Points.Select(point => SecsItem.L(
+                    SecsItem.I4(point.Position.X, point.Position.Y).Named("XYPOS"),
+                    Bins(point.Bins, data.BinFormat, "BINLT")))]));
 
-        var entries = new SecsItem[data.Points.Count];
-
-        for (var i = 0; i < data.Points.Count; i++)
-        {
-            var point = data.Points[i];
-
-            entries[i] = SecsItem.L(
-                Coordinate(point.Position, "XYPOS"),
-                SecsItem.B(point.Bins.ToArray()).Named("BINLT"));
-        }
-
-        return SecsItem.L(
-            SecsItem.A(data.MaterialId).Named("MID"),
-            SecsItem.U1((byte)data.IdType).Named("IDTYP"),
-            SecsItem.L(entries));
-    }
-
-    /// <summary>Reads S12F11 and S12F18.</summary>
+    /// <summary>Reads S12F11 and S12F18. <see langword="true"/> with <see langword="null"/> is "no map".</summary>
     internal static bool TryReadPointData(SecsItem? body, out WaferMapPointData? data)
     {
         data = null;
 
-        if (body is null || !body.IsList)
-        {
-            return false;
-        }
-
-        if (body.Count == 0)
+        if (body is { IsList: true, Count: 0 })
         {
             return true;
         }
 
-        if (body.Count < 3)
+        if (body is not { IsList: true, Count: 3 }
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadIdType(body.Items[1], out var idType)
+            || !body.Items[2].IsList)
         {
             return false;
         }
 
-        var items = body.Items;
         List<WaferMapPoint> points = [];
+        List<SecsItem> bins = [];
 
-        if (!TryReadText(items[0], out var materialId)
-            || !TryReadIdType(items[1], out var idType)
-            || Entries(items, 2) is not { } entries)
+        foreach (var entry in body.Items[2].Items)
         {
-            return false;
-        }
-
-        foreach (var entry in entries)
-        {
-            if (!TryReadCoordinate(entry.First, out var position) || !TryReadBins(entry.Second, out var bins))
+            if (entry is not { IsList: true, Count: 2 }
+                || !TryReadPosition(entry.Items[0], out var position)
+                || !TryReadBins(entry.Items[1], out var read))
             {
                 return false;
             }
 
-            points.Add(new WaferMapPoint { Position = position, Bins = bins });
+            bins.Add(entry.Items[1]);
+            points.Add(new WaferMapPoint { Position = position, Bins = read });
         }
 
-        data = new WaferMapPointData
-        {
-            MaterialId = materialId,
-            IdType = idType,
-            Points = points,
-        };
-
+        data = new WaferMapPointData { MaterialId = materialId, IdType = idType, Points = points, BinFormat = FormatOf(bins) };
         return true;
     }
-
-    // -------------------------------------------------------------- map data in
 
     /// <summary>S12F13, S12F15 and S12F17 - a request for map data.</summary>
     /// <param name="request">What is wanted.</param>
@@ -542,7 +445,7 @@ internal static class WaferMapCodec
     internal static SecsItem DataRequestBody(WaferMapDataRequest request, bool withBinSelection)
     {
         var material = SecsItem.A(request.MaterialId).Named("MID");
-        var idType = SecsItem.U1((byte)request.IdType).Named("IDTYP");
+        var idType = SecsItem.B((byte)request.IdType).Named("IDTYP");
 
         return withBinSelection
             ? SecsItem.L(material, idType, SecsItem.B((byte)request.BinSelection).Named("SDBIN"))
@@ -551,29 +454,18 @@ internal static class WaferMapCodec
 
     /// <summary>Reads S12F13, S12F15 and S12F17.</summary>
     /// <param name="body">The message body.</param>
-    /// <param name="withBinSelection">S12F17 carries <c>SDBIN</c>; the other two do not, and a third item there is not read.</param>
+    /// <param name="withBinSelection">S12F17 carries <c>SDBIN</c>; the other two do not.</param>
     /// <param name="request">What is wanted.</param>
-    /// <remarks>
-    /// An <c>SDBIN</c> left out keeps its default, the whole map. One that is there and is neither
-    /// of the two codes E5 defines is a question this end did not understand, and it used to be
-    /// answered as though the whole map had been asked for.
-    /// </remarks>
     internal static bool TryReadDataRequest(SecsItem? body, bool withBinSelection, out WaferMapDataRequest? request)
     {
         request = null;
-
-        if (body is null || !body.IsList || body.Count < 2)
-        {
-            return false;
-        }
-
-        var items = body.Items;
         byte? selection = null;
 
-        if (!TryReadText(items[0], out var materialId)
-            || !TryReadIdType(items[1], out var idType)
-            || (withBinSelection && items.Length > 2 && !TryReadByte(items[2], out selection))
-            || selection > (byte)WaferMapBinSelection.NonNullOnly)
+        if (body is not { IsList: true }
+            || body.Count != (withBinSelection ? 3 : 2)
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadIdType(body.Items[1], out var idType)
+            || (withBinSelection && !TryReadCode(body.Items[2], (byte)WaferMapBinSelection.WithoutBins, out selection)))
         {
             return false;
         }
@@ -591,38 +483,29 @@ internal static class WaferMapCodec
     // ------------------------------------------------------------ error reports
 
     /// <summary>S12F19 - Map Error Report Send.</summary>
-    internal static SecsItem ErrorReportBody(WaferMapError error, byte location)
+    internal static SecsItem ErrorReportBody(WaferMapError error, byte? location)
         => SecsItem.L(
             SecsItem.B((byte)error).Named("MAPER"),
-            SecsItem.U1(location).Named("DATLC"));
+            (location is { } place ? SecsItem.U1(place) : SecsItem.U1()).Named("DATLC"));
 
     /// <summary>Reads S12F19.</summary>
-    /// <remarks>
-    /// <strong><c>MAPER</c> has to be there.</strong> Its nought is <em>map correctly received</em>,
-    /// so a report whose code could not be read used to be raised as a confirmation - the one
-    /// message of this stream that turned a complaint into its opposite. A <c>DATLC</c> with
-    /// nothing in it is a report that gives no location, and stays nought.
-    /// </remarks>
-    internal static bool TryReadErrorReport(SecsItem? body, out WaferMapError error, out byte location)
+    /// <param name="body">The message body.</param>
+    /// <param name="code"><c>MAPER</c> as it arrived. It has to be there: nought is "not found" and not "nothing said".</param>
+    /// <param name="location"><c>DATLC</c>, or <see langword="null"/> when there is nothing in it.</param>
+    internal static bool TryReadErrorReport(SecsItem? body, out byte code, out byte? location)
     {
-        error = WaferMapError.ReceivedCorrectly;
-        location = 0;
+        code = 0;
+        location = null;
 
-        if (body is null || !body.IsList || body.Count < 2)
+        if (body is not { IsList: true, Count: 2 }
+            || !TryReadCode(body.Items[0], byte.MaxValue, out var read)
+            || read is not { } error
+            || !TryReadCode(body.Items[1], byte.MaxValue, out location))
         {
             return false;
         }
 
-        if (!TryReadByte(body.Items[0], out var code)
-            || code is null or > (byte)WaferMapError.NoCarrierAtLocation
-            || !TryReadByte(body.Items[1], out var where))
-        {
-            return false;
-        }
-
-        error = (WaferMapError)code.Value;
-        location = where ?? 0;
-
+        code = error;
         return true;
     }
 
@@ -634,233 +517,115 @@ internal static class WaferMapCodec
     /// <summary>Reads an acknowledgement code, descending into a list of one if that is what arrived.</summary>
     /// <returns>The code, or <see langword="null"/> when there is none to read.</returns>
     /// <remarks>
-    /// The descent is not generosity for its own sake. E5 writes these replies as a single item and
-    /// most equipment sends one, but a <c>L,1</c> wrapper is common enough in the field that
-    /// refusing it would mean reporting a perfectly good acknowledgement as a protocol failure.
+    /// These replies are a single item. An <c>L,1</c> round it is common enough in the field that
+    /// refusing it would report a perfectly good acknowledgement as a protocol failure.
     /// </remarks>
     internal static byte? ReadCode(SecsItem? item)
     {
-        if (item is null)
-        {
-            return null;
-        }
-
-        if (item.IsList)
+        if (item is { IsList: true })
         {
             return item.Count == 1 ? ReadCode(item.Items[0]) : null;
         }
 
-        if (item.Count == 0)
-        {
-            return null;
-        }
-
-        if (item.Format is SecsFormat.Binary or SecsFormat.U1)
-        {
-            return item.FirstValueOrDefault<byte>();
-        }
-
-        return TryReadUnsigned(item, out var value) && value <= byte.MaxValue ? (byte)value : null;
+        return item is not null && TryReadCode(item, byte.MaxValue, out var code) ? code : null;
     }
 
-    // --------------------------------------------------------------- the pieces
+    // -------------------------------------------------------- writing one field
 
-    /// <summary>Reads the repeating entries of a map data body, flat or nested.</summary>
-    /// <param name="items">The body.</param>
-    /// <param name="index">Where the entries start - always 2, after <c>MID</c> and <c>IDTYP</c>.</param>
-    /// <returns>
-    /// The entries, each a descriptor and its bins - or <see langword="null"/> when an element is
-    /// neither a pair nor half of one.
-    /// </returns>
-    /// <remarks>
-    /// <para>
-    /// Three shapes arrive in practice and all three are accepted: a list of two-element lists,
-    /// which is what this library writes; a list of pairs flattened into one list; and the pairs
-    /// left bare in the body. See the remarks on this class for why.
-    /// </para>
-    /// <para>
-    /// <strong>A map of n entries is n.</strong> An element that was neither - a list of one, or a
-    /// descriptor left without its bins at the end of a flattened run - used to be skipped, so a
-    /// map arrived a row or a point short and was accepted whole, where a row whose descriptor
-    /// could not be read already refused it. The map is the die a machine will or will not
-    /// process; one short of what was sent is refused like one that cannot be read. Two more ways
-    /// to be short were still open: pairs left bare in the body were read as one entry however many
-    /// there were, and a third item inside an entry was dropped without a word.
-    /// </para>
-    /// </remarks>
-    private static List<(SecsItem First, SecsItem Second)>? Entries(ReadOnlySpan<SecsItem> items, int index)
+    private static SecsItem Angle(ushort? degrees, string name)
+        => (degrees is { } given ? SecsItem.U2(given) : SecsItem.U2()).Named(name);
+
+    private static SecsItem Code(byte? code, string name)
+        => (code is { } given ? SecsItem.B(given) : SecsItem.B()).Named(name);
+
+    private static SecsItem Count(uint? count, string name)
+        => (count is { } given ? SecsItem.U4(given) : SecsItem.U4()).Named(name);
+
+    /// <exception cref="ArgumentOutOfRangeException">The size is below nought, or is not a number at all.</exception>
+    private static SecsItem Size(double? size, string name)
     {
-        List<(SecsItem, SecsItem)> entries = [];
-
-        if (!items[index].IsList)
+        if (size is not { } given)
         {
-            // Flat: MID, IDTYP, then <descriptor>, <bins> as many times as the map has entries. A
-            // descriptor with no bins after it is half an entry, and half is not a map of none.
-            if ((items.Length - index) % 2 != 0)
-            {
-                return null;
-            }
-
-            for (var i = index; i < items.Length; i += 2)
-            {
-                entries.Add((items[i], items[i + 1]));
-            }
-
-            return entries;
+            return SecsItem.U4().Named(name);
         }
 
-        var list = items[index];
-
-        for (var i = 0; i < list.Count; i++)
+        if (!double.IsFinite(given) || given < 0)
         {
-            var element = list.Items[i];
-
-            if (element is { IsList: true, Count: 2 })
-            {
-                entries.Add((element.Items[0], element.Items[1]));
-                continue;
-            }
-
-            // A flattened list of pairs: descriptor, bins, descriptor, bins.
-            if (!element.IsList && i + 1 < list.Count)
-            {
-                entries.Add((element, list.Items[i + 1]));
-                i++;
-                continue;
-            }
-
-            return null;
+            throw new ArgumentOutOfRangeException(nameof(size), given, $"{name} is the size of a die.");
         }
 
-        return entries;
+        return (given <= uint.MaxValue && double.IsInteger(given) ? SecsItem.U4((uint)given) : SecsItem.F8(given)).Named(name);
     }
 
-    private static bool TryReadRow(SecsItem descriptor, SecsItem bins, out WaferMapRow? row)
+    private static SecsItem NullBin(byte? bin, WaferMapBinFormat format)
+        => Bins(bin is { } given ? new[] { given } : ReadOnlyMemory<byte>.Empty, format, "NULBC");
+
+    /// <exception cref="ArgumentOutOfRangeException">A bin has no character to travel as.</exception>
+    private static SecsItem Bins(ReadOnlyMemory<byte> bins, WaferMapBinFormat format, string name)
     {
-        row = null;
-
-        Span<int> values = stackalloc int[3];
-
-        if (!TryReadSigned(descriptor, values) || !TryReadBins(bins, out var read))
+        if (format != WaferMapBinFormat.Text)
         {
-            return false;
+            return SecsItem.U1(bins.ToArray()).Named(name);
         }
 
-        row = new WaferMapRow
+        foreach (var bin in bins.Span)
         {
-            Row = values[0],
-            StartColumn = values[1],
-            Increment = values[2],
-            Bins = read,
-        };
-
-        return true;
-    }
-
-    private static SecsItem Coordinate(WaferMapPosition position, string name)
-        => SecsItem.I2(
-            Narrow(position.X, nameof(WaferMapPosition.X)),
-            Narrow(position.Y, nameof(WaferMapPosition.Y))).Named(name);
-
-    private static bool TryReadCoordinate(SecsItem item, out WaferMapPosition position)
-    {
-        position = default;
-
-        Span<int> values = stackalloc int[2];
-
-        if (!TryReadSigned(item, values))
-        {
-            return false;
+            // The codec would write it as a question mark, which is a bin of its own.
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(bin, (byte)127, name);
         }
 
-        position = new WaferMapPosition(values[0], values[1]);
-        return true;
+        return SecsItem.A(string.Create(bins.Length, bins, static (text, source) =>
+        {
+            for (var i = 0; i < text.Length; i++)
+            {
+                text[i] = (char)source.Span[i];
+            }
+        })).Named(name);
     }
 
     private static SecsItem ReferencePoints(IReadOnlyList<WaferMapPosition> points)
-    {
-        var items = new SecsItem[points.Count];
+        => SecsItem.L([.. points.Select(static point => SecsItem.I4(point.X, point.Y).Named("REFP"))]);
 
-        for (var i = 0; i < points.Count; i++)
-        {
-            items[i] = SecsItem.I4(points[i].X, points[i].Y).Named("REFP");
-        }
+    // -------------------------------------------------------- reading one field
 
-        return SecsItem.L(items);
-    }
-
-    /// <summary>Reads the reference points, one item to a point or several.</summary>
-    /// <returns>Every point that was sent, or <see langword="null"/> when one of them cannot be read.</returns>
-    /// <remarks>
-    /// The points are what ties a map to the wafer under it, so the list is whole or it is nothing:
-    /// a point that could not be read used to be left out, and a map aligned on two points where
-    /// three were sent is aligned wrong and looks right.
-    /// </remarks>
+    /// <summary>Reads the reference points, all of them or none.</summary>
+    /// <remarks>A map aligned on two points where three were sent is aligned wrong and looks right.</remarks>
     private static List<WaferMapPosition>? ReadReferencePoints(SecsItem item)
     {
-        List<WaferMapPosition> points = [];
-
         if (!item.IsList)
         {
-            return TryAddReferencePoints(item, points) ? points : null;
+            return null;
         }
+
+        List<WaferMapPosition> points = [];
 
         foreach (var element in item.Items)
         {
-            if (element.Count == 0 || !TryAddReferencePoints(element, points))
+            if (!TryReadPosition(element, out var point))
             {
                 return null;
             }
+
+            points.Add(point);
         }
 
         return points;
     }
 
-    /// <summary>Reads one item of ordinates, X and Y in turn.</summary>
-    /// <remarks>
-    /// REFP is I4[2] per point, so 2n values are n points - written by more than one host and cheap
-    /// to accept. The buffer is an array rather than a stackalloc because its size comes off the
-    /// wire, and a sender claiming forty thousand ordinates would otherwise take the stack with it.
-    /// </remarks>
-    private static bool TryAddReferencePoints(SecsItem item, List<WaferMapPosition> points)
+    private static bool TryReadPosition(SecsItem item, out WaferMapPosition position)
     {
-        if (item.IsList || item.Count % 2 != 0)
-        {
-            return false;
-        }
+        Span<int> values = stackalloc int[2];
+        var read = TryReadSigned(item, values);
 
-        var values = new int[item.Count];
-
-        if (values.Length > 0 && !TryReadSigned(item, values))
-        {
-            return false;
-        }
-
-        for (var i = 0; i < values.Length; i += 2)
-        {
-            points.Add(new WaferMapPosition(values[i], values[i + 1]));
-        }
-
-        return true;
+        position = read ? new WaferMapPosition(values[0], values[1]) : default;
+        return read;
     }
 
-    /// <summary>Narrows a coordinate to the <c>I2</c> that map data travels as.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value does not fit, which would otherwise wrap a die to the far side of the wafer.</exception>
-    private static short Narrow(int value, string name)
-    {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, short.MaxValue, name);
-        ArgumentOutOfRangeException.ThrowIfLessThan(value, short.MinValue, name);
-
-        return (short)value;
-    }
-
-    /// <summary>Copies bins out of a pooled item, accepting either format E5 allows for them.</summary>
-    /// <returns><see langword="false"/> when the item is there and is not bins - a wider number, or text.</returns>
+    /// <summary>Copies bins out of an item, numbers or characters.</summary>
+    /// <returns><see langword="false"/> when the item is there and is not bins.</returns>
     /// <remarks>
-    /// The copy is the point. An item belongs to its message and a message is returned to the pool
-    /// when the transaction ends, so a map that outlives the handler cannot hold the item's memory.
-    /// And bins in a format this end does not read are not a row with no bins, which is what they
-    /// used to arrive as: every die of the row gone from a map that was accepted.
+    /// The copy is the point: an item goes back to the pool with its message, and a map outlives the
+    /// handler. Nothing is trimmed, because a space is a bin and is often the one that means no die.
     /// </remarks>
     private static bool TryReadBins(SecsItem item, out ReadOnlyMemory<byte> bins)
     {
@@ -876,13 +641,69 @@ internal static class WaferMapCodec
             return true;
         }
 
-        if (item.Format is not (SecsFormat.Binary or SecsFormat.U1))
+        if (item.Format is SecsFormat.Binary or SecsFormat.U1)
+        {
+            bins = item.GetSpan<byte>().ToArray();
+            return true;
+        }
+
+        if (item.Format != SecsFormat.ASCII)
         {
             return false;
         }
 
-        bins = item.GetSpan<byte>().ToArray();
+        var text = item.GetString();
+        var read = new byte[text.Length];
+
+        for (var i = 0; i < read.Length; i++)
+        {
+            if (text[i] > byte.MaxValue)
+            {
+                return false;
+            }
+
+            read[i] = (byte)text[i];
+        }
+
+        bins = read;
         return true;
+    }
+
+    /// <summary>Reads <c>NULBC</c>: one bin, or none.</summary>
+    private static bool TryReadNullBin(SecsItem item, out byte? bin)
+    {
+        bin = null;
+
+        if (!TryReadBins(item, out var bins) || bins.Length > 1)
+        {
+            return false;
+        }
+
+        bin = bins.IsEmpty ? null : bins.Span[0];
+        return true;
+    }
+
+    /// <summary>Whether the bins came as characters. A map with some of each goes back as numbers, which hold both.</summary>
+    private static WaferMapBinFormat FormatOf(IReadOnlyList<SecsItem> bins)
+    {
+        var format = WaferMapBinFormat.Number;
+
+        foreach (var item in bins)
+        {
+            if (item.Count == 0)
+            {
+                continue;
+            }
+
+            if (item.Format != SecsFormat.ASCII)
+            {
+                return WaferMapBinFormat.Number;
+            }
+
+            format = WaferMapBinFormat.Text;
+        }
+
+        return format;
     }
 
     /// <summary>Reads a text field: empty when it has nothing in it, and unread when it is not text.</summary>
@@ -903,55 +724,32 @@ internal static class WaferMapCodec
         return true;
     }
 
-    /// <summary>Reads <c>NULBC</c>, which E5 carries as one character and some machines as a number.</summary>
-    /// <remarks>
-    /// It is compared with bins, and a bin is a byte - so a number no byte holds is no bin's value,
-    /// and two characters are not one. Read as the space that means nothing was said, or as the
-    /// first of the two, either would have every null die on the map counted as a real one.
-    /// </remarks>
-    private static bool TryReadCharacter(SecsItem item, out char character)
-    {
-        character = ' ';
-
-        if (item.Format.IsText())
-        {
-            if (!TryReadText(item, out var text) || text.Length > 1)
-            {
-                return false;
-            }
-
-            character = text.Length == 0 ? ' ' : text[0];
-            return true;
-        }
-
-        if (!TryReadByte(item, out var value))
-        {
-            return false;
-        }
-
-        character = value is { } code ? (char)code : ' ';
-        return true;
-    }
-
-    /// <summary>Reads <c>IDTYP</c>, refusing a code that is not one of E5's three.</summary>
+    /// <summary>Reads <c>IDTYP</c>. One with nothing in it is a wafer identifier, which is what 0 means.</summary>
     private static bool TryReadIdType(SecsItem item, out WaferMapIdType idType)
     {
-        idType = WaferMapIdType.None;
+        var read = TryReadCode(item, (byte)WaferMapIdType.FilmFrameId, out var code);
 
-        if (!TryReadByte(item, out var code) || code > (byte)WaferMapIdType.WaferIdAndOrientation)
+        idType = (WaferMapIdType)(code ?? 0);
+        return read;
+    }
+
+    /// <summary>Reads a one-byte code, refusing one past the last that has a name.</summary>
+    /// <remarks>
+    /// Two codes are not one, so the item has to hold exactly one or nothing. And a reserved code in
+    /// a setup has no nearest neighbour: a map read from the wrong corner is another map.
+    /// </remarks>
+    private static bool TryReadCode(SecsItem item, byte last, out byte? code)
+    {
+        code = null;
+
+        if (item.Count > 1 && !item.Format.IsText())
         {
             return false;
         }
 
-        idType = (WaferMapIdType)(code ?? 0);
-        return true;
-    }
+        var read = TryReadField(item, last, out var wide);
 
-    private static bool TryReadByte(SecsItem item, out byte? value)
-    {
-        var read = TryReadField(item, byte.MaxValue, out var wide);
-
-        value = (byte?)wide;
+        code = (byte?)wide;
         return read;
     }
 
@@ -971,24 +769,30 @@ internal static class WaferMapCodec
         return read;
     }
 
+    /// <summary>Reads the size of a die, which unlike the counts may be a fraction.</summary>
+    private static bool TryReadSize(SecsItem item, out double? size)
+    {
+        if (item.Count > 0 && item.Format is SecsFormat.F4 or SecsFormat.F8)
+        {
+            var value = item.Format == SecsFormat.F4 ? item.FirstValueOrDefault<float>() : item.FirstValueOrDefault<double>();
+
+            size = value;
+            return double.IsFinite(value) && value >= 0;
+        }
+
+        var read = TryReadField(item, ulong.MaxValue, out var whole);
+
+        size = whole;
+        return read;
+    }
+
     /// <summary>Reads a numeric field as itself, or not at all.</summary>
     /// <param name="item">The field.</param>
     /// <param name="limit">The largest value the field holds.</param>
     /// <param name="value">The value, or <see langword="null"/> when the field has nothing in it.</param>
     /// <returns><see langword="false"/> when something is there and it is not a number the field holds.</returns>
     /// <remarks>
-    /// <para>
-    /// <strong>This used to clamp, and the reason given was that a machine sending a row count of
-    /// four billion "has a bug a refused map will not help anybody find" - the clamp being visible
-    /// in the data.</strong> It is not visible: 65535 rows is a row count, and nothing about it says
-    /// that nobody sent it. A refusal is what leaves the sender's number in the trace, and the host
-    /// that answers one keeps running - it answers <c>SDACK</c> 1, and there is no exception in the
-    /// middle of anything.
-    /// </para>
-    /// <para>
-    /// Nor are these only counts. A rotation, a die size, an origin and a bin code each
-    /// <em>names</em> something, and the nearest number the field holds names something else.
-    /// </para>
+    /// Never clamped. 65535 rows is a row count, and nothing about it would say that nobody sent it.
     /// </remarks>
     private static bool TryReadField(SecsItem item, ulong limit, out ulong? value)
     {

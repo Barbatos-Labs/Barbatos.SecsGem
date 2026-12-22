@@ -6,14 +6,14 @@
 namespace Barbatos.SecsGem.WaferMap.UnitTests;
 
 /// <summary>
-/// A map of n entries is n: an element that is neither a pair nor half of one refuses the map,
+/// A map of n entries is n: an element that is not a descriptor and its bins refuses the map,
 /// where it used to be skipped and the map accepted a row or a point short.
 /// </summary>
 public class WaferMapEntryCountTests
 {
     [Theory(Timeout = 15_000)]
     [InlineData("a list of one")]
-    [InlineData("a descriptor left without its bins")]
+    [InlineData("a descriptor and bins side by side")]
     public async Task Row_data_with_an_entry_it_cannot_read_is_not_a_map_one_row_short(string shape)
     {
         await using var pair = WaferMapPair.Start(answer: _ => Reply(
@@ -23,7 +23,7 @@ public class WaferMapEntryCountTests
                 SecsItem.U1(1),
                 shape == "a list of one"
                     ? SecsItem.L(SecsItem.L(SecsItem.I2(6, 0, 1), SecsItem.B(4, 5, 6)), SecsItem.L(SecsItem.I2(7, 0, 1)))
-                    : SecsItem.L(SecsItem.I2(6, 0, 1), SecsItem.B(4, 5, 6), SecsItem.I2(7, 0, 1)))));
+                    : SecsItem.L(SecsItem.L(SecsItem.I2(6, 0, 1), SecsItem.B(4, 5, 6)), SecsItem.I2(7, 0, 1), SecsItem.B(4)))));
 
         await pair.OpenAsync();
 
@@ -35,11 +35,11 @@ public class WaferMapEntryCountTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_bare_descriptor_with_no_bins_is_not_a_map_of_no_rows()
+    public async Task A_row_outside_the_list_is_not_a_map_of_one_row()
     {
         await using var pair = WaferMapPair.Start(answer: _ => Reply(
             14,
-            SecsItem.L(SecsItem.A("W01"), SecsItem.U1(1), SecsItem.I2(6, 0, 1))));
+            SecsItem.L(SecsItem.A("W01"), SecsItem.U1(1), SecsItem.I2(6, 0, 1), SecsItem.B(1))));
 
         await pair.OpenAsync();
 
@@ -89,7 +89,7 @@ public class WaferMapEntryCountTests
         // The other end of the same reader: the host used to save the map without its last row or
         // point and answer Accepted, so the equipment believed the whole map had arrived.
         Assert.Equal((byte)(function + 1), reply.F);
-        Assert.Equal((byte)WaferMapDataAcknowledgement.Rejected, reply.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal((byte)WaferMapDataAcknowledgement.FormatError, reply.Item!.FirstValueOrDefault<byte>());
         Assert.Equal(0, store.Count);
     }
 

@@ -22,7 +22,7 @@ namespace Barbatos.SecsGem.WaferMap;
 /// <para>
 /// <strong>A body this end cannot read is refused, not dropped.</strong> S12F1 is answered
 /// <see cref="WaferMapSetupAcknowledgement.Rejected"/> and the three map data sends are answered
-/// <see cref="WaferMapDataAcknowledgement.Rejected"/>, so the equipment learns in the transaction
+/// <see cref="WaferMapDataAcknowledgement.FormatError"/>, so the equipment learns in the transaction
 /// it is already waiting on. The four requests have no such code in their replies - E5 gives
 /// S12F4, S12F14, S12F16 and S12F18 nothing but data - so an unreadable request is answered with
 /// the zero-length list that means "no map", and <see cref="ReportErrorAsync"/> with
@@ -65,17 +65,17 @@ public sealed class WaferMapHost
         (12, 1),   // Map Setup Data Send
         (12, 3),   // Map Setup Data Request
         (12, 5),   // Map Transmit Inquire
-        (12, 7),   // Map Data Type 1 Send
-        (12, 9),   // Map Data Type 2 Send
-        (12, 11),  // Map Data Type 3 Send
-        (12, 13),  // Map Data Type 1 Request
-        (12, 15),  // Map Data Type 2 Request
-        (12, 17),  // Map Data Type 3 Request
+        (12, 7),   // Map Data Send Type 1
+        (12, 9),   // Map Data Send Type 2
+        (12, 11),  // Map Data Send Type 3
+        (12, 13),  // Map Data Request Type 1
+        (12, 15),  // Map Data Request Type 2
+        (12, 17),  // Map Data Request Type 3
         (12, 19),  // Map Error Report Send
     ];
 
     /// <summary>Raised when the equipment reports on a map - S12F19.</summary>
-    /// <remarks>Including a report that the map arrived correctly; see <see cref="WaferMapError.ReceivedCorrectly"/>.</remarks>
+    /// <remarks>A report this end cannot read is logged and not raised.</remarks>
     public event EventHandler<WaferMapErrorEventArgs>? ErrorReported;
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
@@ -98,7 +98,7 @@ public sealed class WaferMapHost
         {
             if (transaction.ReplyExpected)
             {
-                _logger.LogWarning("S12F19 arrived with the reply bit set, and E5 defines no reply to it.");
+                _logger.LogWarning("S12F19 arrived with the reply bit set, and it has no reply.");
             }
 
             WaferMapEquipment.RaiseErrorReport(transaction.Message, _logger, ErrorReported, this);
@@ -130,17 +130,17 @@ public sealed class WaferMapHost
 
     /// <summary>Reports on a map the equipment sent - S12F19. Expects no reply.</summary>
     /// <param name="error">What to report.</param>
-    /// <param name="location">Where in the data the trouble is - <c>DATLC</c>.</param>
+    /// <param name="location">Where in the data the trouble is - <c>DATLC</c>. <see langword="null"/> gives no place.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>A task that completes once the report is on the wire.</returns>
     /// <remarks>
-    /// The only primary this end sends, and the only way to tell the equipment that a map was
-    /// wrong in a way an acknowledgement code cannot say - a bin count that does not match the
-    /// setup, for one, which arrives as a perfectly well-formed message.
+    /// The only primary this end sends. It says where a map is wrong, which an acknowledgement code
+    /// cannot, and it can say <see cref="WaferMapError.IdNotFound"/> beside an answer that had no
+    /// map in it.
     /// </remarks>
     public async ValueTask ReportErrorAsync(
         WaferMapError error,
-        byte location = 0,
+        byte? location = null,
         CancellationToken cancellationToken = default)
     {
         using var message = new SecsMessage(12, 19, replyExpected: false)
@@ -215,36 +215,36 @@ public sealed class WaferMapHost
     {
         if (!WaferMapCodec.TryReadRowData(message.Item, out var data) || data is null)
         {
-            return Refuse(8, "MapDataType1Acknowledge", "MDACK", (byte)WaferMapDataAcknowledgement.Rejected, "S12F7");
+            return Refuse(8, "MapDataAcknowledgeType1", "MDACK", (byte)WaferMapDataAcknowledgement.FormatError, "S12F7");
         }
 
         var acknowledgement = await _store.SaveRowDataAsync(data, cancellationToken).ConfigureAwait(false);
 
-        return Reply(8, "MapDataType1Acknowledge", WaferMapCodec.CodeBody((byte)acknowledgement, "MDACK"));
+        return Reply(8, "MapDataAcknowledgeType1", WaferMapCodec.CodeBody((byte)acknowledgement, "MDACK"));
     }
 
     private async ValueTask<SecsMessage> OnArrayDataAsync(SecsMessage message, CancellationToken cancellationToken)
     {
         if (!WaferMapCodec.TryReadArrayData(message.Item, out var data) || data is null)
         {
-            return Refuse(10, "MapDataType2Acknowledge", "MDACK", (byte)WaferMapDataAcknowledgement.Rejected, "S12F9");
+            return Refuse(10, "MapDataAcknowledgeType2", "MDACK", (byte)WaferMapDataAcknowledgement.FormatError, "S12F9");
         }
 
         var acknowledgement = await _store.SaveArrayDataAsync(data, cancellationToken).ConfigureAwait(false);
 
-        return Reply(10, "MapDataType2Acknowledge", WaferMapCodec.CodeBody((byte)acknowledgement, "MDACK"));
+        return Reply(10, "MapDataAcknowledgeType2", WaferMapCodec.CodeBody((byte)acknowledgement, "MDACK"));
     }
 
     private async ValueTask<SecsMessage> OnPointDataAsync(SecsMessage message, CancellationToken cancellationToken)
     {
         if (!WaferMapCodec.TryReadPointData(message.Item, out var data) || data is null)
         {
-            return Refuse(12, "MapDataType3Acknowledge", "MDACK", (byte)WaferMapDataAcknowledgement.Rejected, "S12F11");
+            return Refuse(12, "MapDataAcknowledgeType3", "MDACK", (byte)WaferMapDataAcknowledgement.FormatError, "S12F11");
         }
 
         var acknowledgement = await _store.SavePointDataAsync(data, cancellationToken).ConfigureAwait(false);
 
-        return Reply(12, "MapDataType3Acknowledge", WaferMapCodec.CodeBody((byte)acknowledgement, "MDACK"));
+        return Reply(12, "MapDataAcknowledgeType3", WaferMapCodec.CodeBody((byte)acknowledgement, "MDACK"));
     }
 
     // -------------------------------------------------------------- maps asked for

@@ -5,6 +5,7 @@
 
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.WaferMap.UnitTests;
@@ -41,8 +42,10 @@ internal sealed class WaferMapPair : IAsyncDisposable
         WaferMapEquipment equipment,
         WaferMapHost host,
         IWaferMapStore store,
-        ConcurrentQueue<(byte Stream, byte Function)> asked)
+        ConcurrentQueue<(byte Stream, byte Function)> asked,
+        CatalogueWitness witness)
     {
+        Witness = witness;
         _active = active;
         _passive = passive;
         _asked = asked;
@@ -74,6 +77,9 @@ internal sealed class WaferMapPair : IAsyncDisposable
 
     /// <summary>Gets the task both connections are running under.</summary>
     public Task Running { get; }
+
+    /// <summary>Gets what crossed the link, each message held against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
 
     /// <summary>Gets every stream and function the host has been asked, in order.</summary>
     public IReadOnlyCollection<(byte Stream, byte Function)> Asked => _asked;
@@ -163,8 +169,9 @@ internal sealed class WaferMapPair : IAsyncDisposable
             });
         }
 
-        var equipmentLink = new HsmsConnection(options, active, equipmentRoutes.Build(), clock);
-        var hostLink = new HsmsConnection(options, passive, hostRoutes.Build(), clock);
+        var witness = new CatalogueWitness();
+        var equipmentLink = new HsmsConnection(options, witness.Wrap(active), equipmentRoutes.Build(), clock);
+        var hostLink = new HsmsConnection(options, witness.Wrap(passive), hostRoutes.Build(), clock);
 
         pendingEquipment = new WaferMapEquipment(equipmentLink);
         pendingHost = new WaferMapHost(maps, hostLink);
@@ -177,7 +184,8 @@ internal sealed class WaferMapPair : IAsyncDisposable
             pendingEquipment,
             pendingHost,
             maps,
-            asked);
+            asked,
+            witness);
     }
 
     /// <summary>Waits for both ends of the link to select.</summary>

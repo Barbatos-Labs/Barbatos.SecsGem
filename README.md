@@ -167,7 +167,7 @@ numbers, and which do not:
 | --- | --- |
 | `Core`, `Hsms`, `Serialization.*`, `Mapper` | Not affected: they carry any message. |
 | `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6), formatted process programs with their check (S7F17 to F34), and which program is for which material (S7F7 to F16, S7F35). Large programs as data sets (S7F37 to F44) wait for `DataSets`. |
-| `WaferMap` | The nesting is right. Several fields and codes are read as something else: do not build on it yet. |
+| `WaferMap` | Every message of stream 12 fits its row, and every code table is the item's own. |
 | `Material` | Stream 4's handoff and S3F1 to F7 and F15 are right. S3F9 to F13 are another message. |
 | `Substrates`, `PerformanceTracking`, `Productivity`, the two join packages | The state machines do not depend on message numbers; what they put on stream 14 follows `Objects`. |
 | `ProcessJobs`, `Carriers`, `Objects`, `ControlJobs` | The state machines stand. Most of the messages in streams 16, 3 and 14 do not. |
@@ -235,7 +235,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 122 | **An event report in each of its three forms.** S6F3 names each value, S6F13 numbers it, S6F11 has the values alone, and a machine chooses one. S6F3 had been a bare notification with no data in it, and S6F9, F17 and F18 were other messages. S6F25, F27 and F29 are gone: they belong to recipes and to stream 17's traces. | Done |
 | 123 | **A machine says what it takes in a recipe, and checks one.** S7F21 describes the commands and their parameters, S7F31 has a program checked, S7F27 brings what was found, and S7F33 says in which forms a program is held. This library had used those numbers for other messages. A `CCODE` is two bytes and a parameter keeps its format. S7F7, F9, F35 and F37 to F44 are gone. | Done |
 | 124 | **Which program is for which material.** S7F7 to F16 and S7F35 are the matrix of programs and lots, kept in memory or in a file. S10F7 says that a terminal cannot show several blocks, and not that it cannot be reached. Every message `Gem` sends now fits its row. | Done |
-| next | **The packages, against the new catalogue**: `Gem` first, then `ProcessJobs`, `Carriers` and `Objects`, then the five whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
+| 125 | **A wafer map that means what it says.** Stream 12 had the right nesting and the wrong words: eight code tables, the notch in degrees, a row that starts at x, y and runs one way or the other, bins as numbers or characters. S12F19 is always an error. | Done |
+| next | **The packages, against the new catalogue**: `ProcessJobs`, `Carriers` and `Objects`, then the five whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

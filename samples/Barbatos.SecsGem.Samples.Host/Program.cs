@@ -1958,51 +1958,51 @@ internal static class Program
                 new WaferMapSetup
                 {
                     MaterialId = "W01",
-                    IdType = WaferMapIdType.WaferIdAndOrientation,
-                    FirstLocation = 2,
-                    FlatRotation = 270,
-                    OriginLocation = 3,
+                    IdType = WaferMapIdType.WaferId,
+                    FlatNotchLocation = 180,
+                    Origin = WaferMapOrigin.UpperLeft,
                     ReferencePoints = [new WaferMapPosition(-15_000, 0), new WaferMapPosition(15_000, 60_000)],
                     DieUnits = "um",
                     DieSizeX = 5_400,
                     DieSizeY = 7_200,
                     RowCount = 3,
                     ColumnCount = 4,
-                    NullBinCode = '.',
-                    ProductId = "BRBTOS-A7",
+                    NullBinCode = (byte)'.',
+                    ProcessDieCount = 10,
+                    ProcessAxis = WaferMapProcessAxis.RowsFromTopIncreasing,
+                    BinFormat = WaferMapBinFormat.Text,
                 },
                 cancellationToken);
 
             Console.WriteLine($"   S12F1  -> SDACK={setup}");
             ok &= setup == WaferMapSetupAcknowledgement.Accepted;
 
-            // The cheap place to be refused: the inquire carries the location count, so a host
-            // that is not ready says so before a quarter of a million bins arrive rather than
-            // after.
+            // The cheap place to be refused: the inquire carries the length of what is coming, so a
+            // host with no room says so before a quarter of a million bins arrive.
             var grant = await mapper.InquireTransmitAsync(
                 new WaferMapTransmitInquiry
                 {
                     MaterialId = "W01",
-                    MapFormat = "1",
-                    MapLocationCount = 12,
+                    MapFormat = WaferMapFormat.Rows,
+                    MessageLength = 96,
                 },
                 cancellationToken);
 
             Console.WriteLine($"   S12F5  -> GRNT1={grant}");
             ok &= grant == WaferMapTransmitGrant.Granted;
 
-            // Three rows, and the middle one probed right to left - which is an increment of -1
-            // and why row data needs no coordinate per bin.
+            // Three rows, and the middle one probed right to left, so it starts at the right. The
+            // bins travel as characters, and the last row has two places with no die.
             var sent = await mapper.SendRowDataAsync(
                 new WaferMapRowData
                 {
                     MaterialId = "W01",
-                    IdType = WaferMapIdType.WaferIdAndOrientation,
+                    BinFormat = WaferMapBinFormat.Text,
                     Rows =
                     [
-                        new WaferMapRow { Row = 0, StartColumn = 0, Increment = 1, Bins = new byte[] { 1, 1, 2, 1 } },
-                        new WaferMapRow { Row = 1, StartColumn = 3, Increment = -1, Bins = new byte[] { 1, 4, 1, 1 } },
-                        new WaferMapRow { Row = 2, StartColumn = 0, Increment = 1, Bins = new byte[] { 1, 1, (byte)'.', (byte)'.' } },
+                        new WaferMapRow { Start = new(0, 0), Bins = "1121"u8.ToArray() },
+                        new WaferMapRow { Start = new(3, 1), IsDecreasing = true, Bins = "1411"u8.ToArray() },
+                        new WaferMapRow { Start = new(0, 2), Bins = "11.."u8.ToArray() },
                     ],
                 },
                 cancellationToken);
@@ -2023,22 +2023,28 @@ internal static class Program
             {
                 foreach (var row in mapBack.Rows)
                 {
-                    var bins = string.Join(string.Empty, row.Bins.ToArray().Select(bin => bin == (byte)'.' ? '.' : (char)('0' + bin)));
-                    Console.WriteLine($"      row {row.Row,2} from column {row.StartColumn} step {row.Increment,2}: {bins}");
+                    var bins = string.Concat(row.Bins.ToArray().Select(bin => (char)bin));
+                    Console.WriteLine($"      {row.Start}, x {(row.IsDecreasing ? "decreasing" : "increasing")}: {bins}");
                 }
             }
 
-            // The host confirms the transfer, which is what MAPER 0 is for: S12F19 expects no
-            // reply, so for a map sent with none of the acknowledged functions it is the only
-            // confirmation either end gets.
+            // Every S12F19 says that something is wrong. The host was asked for a wafer it has never
+            // heard of, answered with no map, and says why in a message that expects no reply.
+            var missing = await mapper.RequestRowDataAsync(
+                new WaferMapDataRequest { MaterialId = "W99" },
+                cancellationToken);
+
+            Console.WriteLine($"   S12F13 -> {(missing is null ? "no map" : "a map")} for W99");
+            ok &= missing is null;
+
             WaferMapError? reported = null;
             mapper.ErrorReported += (_, args) => reported = args.Error;
 
-            await mapHost.ReportErrorAsync(WaferMapError.ReceivedCorrectly, 0, cancellationToken);
+            await mapHost.ReportErrorAsync(WaferMapError.IdNotFound, cancellationToken: cancellationToken);
             await WaitUntilAsync(() => reported is not null, "the map error report to arrive");
 
             Console.WriteLine($"   S12F19 <- MAPER={reported}");
-            ok &= reported == WaferMapError.ReceivedCorrectly;
+            ok &= reported == WaferMapError.IdNotFound;
         }
 
         if (materialEquipment is not null && materialHost is not null)

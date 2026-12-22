@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 124. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 125. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -30,9 +30,9 @@ public API included. In order:
    and S7F37 to F44 (large programs as data sets) with `DataSets`. The catalogue lets either end
    send S7F1, F3, F5, F7, F9, F23, F25, F33 and F35; here only the host does. A machine that asks
    its host which program a lot needs would be a useful addition.
-2. **`WaferMap`**. The nesting fits; the meaning does not. `IDTYP`, `GRNT1`, `MAPER`, `MDACK`,
-   `SDBIN` and `MAPFT` have other tables, `RSINF` is x, y and a direction, `FNLOC` is the flat or
-   notch in degrees, `FFROT` the film frame's rotation, and `PRDCT` a count of die.
+2. **`WaferMap`** is done, in chapter 125, and `WaferMapAgainstTheCatalogueTests` holds it there.
+   Its nesting was right all along, so the witness alone would have passed it: the wrong part was
+   what the fields and codes mean. Read each item's text and code table as well as the body.
 3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and `Material`** (stream 3
    from F9), then **`Objects`** (stream 14).
 4. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.

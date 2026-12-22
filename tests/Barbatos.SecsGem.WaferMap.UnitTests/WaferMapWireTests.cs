@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Collections.Concurrent;
+
 namespace Barbatos.SecsGem.WaferMap.UnitTests;
 
 /// <summary>
@@ -18,7 +20,7 @@ namespace Barbatos.SecsGem.WaferMap.UnitTests;
 /// <para>
 /// These are the shapes that decide whether this package works against somebody else's prober. A
 /// nesting this library does not write, a count in a format it does not choose, an acknowledgement
-/// code E5 leaves to the vendor - each one is a day of somebody staring at a hex dump if it is got
+/// code that is reserved - each one is a day of somebody staring at a hex dump if it is got
 /// wrong.
 /// </para>
 /// </remarks>
@@ -70,9 +72,8 @@ public class WaferMapWireTests
     [Fact]
     public async Task An_acknowledgement_wrapped_in_a_list_of_one_is_still_read()
     {
-        // E5 writes S12F2 as a single item and most equipment sends one, but an L,1 wrapper is
-        // common enough in the field that refusing it would report a good acknowledgement as a
-        // protocol failure.
+        // S12F2 is a single item and most hosts send one, but an L,1 wrapper is common enough in
+        // the field that refusing it would report a good acknowledgement as a protocol failure.
         await using var pair = WaferMapPair.Start(answer: _ => Reply(2, SecsItem.L(SecsItem.B(0))));
         await pair.OpenAsync();
 
@@ -86,7 +87,7 @@ public class WaferMapWireTests
     [Fact]
     public async Task A_vendor_specific_rejection_code_is_still_a_rejection()
     {
-        // SDACK 1 to 63 are all rejections and E5 names none of the reasons. Code 5 is as valid a
+        // SDACK 1 to 63 are all errors and none has a name. Code 5 is as valid a
         // refusal as code 1, and reading it as anything but a refusal would be the worst way round.
         await using var pair = WaferMapPair.Start(answer: _ => Reply(2, SecsItem.B(5)));
         await pair.OpenAsync();
@@ -99,127 +100,6 @@ public class WaferMapWireTests
     }
 
     [Fact]
-    public async Task A_reserved_grant_code_is_a_refusal_rather_than_a_grant()
-    {
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(6, SecsItem.B(7)));
-        await pair.OpenAsync();
-
-        var grant = await pair.Equipment.InquireTransmitAsync(
-            new WaferMapTransmitInquiry { MaterialId = "W01" },
-            WaferMapPair.Token);
-
-        // GRNT1 4 to 63 are reserved. Whatever a vendor means by 7, it is not nought, and nought
-        // is the only code that means send it.
-        Assert.Equal(WaferMapTransmitGrant.Other, grant);
-        Assert.NotEqual(WaferMapTransmitGrant.Granted, grant);
-    }
-
-    [Fact]
-    public async Task An_undefined_acknowledgement_for_map_data_is_read_as_rejected()
-    {
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(10, SecsItem.B(3)));
-        await pair.OpenAsync();
-
-        var acknowledgement = await pair.Equipment.SendArrayDataAsync(
-            new WaferMapArrayData { MaterialId = "W01" },
-            WaferMapPair.Token);
-
-        Assert.Equal(WaferMapDataAcknowledgement.Rejected, acknowledgement);
-    }
-
-    [Fact]
-    public async Task A_map_sent_flat_rather_than_nested_reads_as_the_one_row_it_is()
-    {
-        // The nesting of S12F14 is the one thing the catalogue cannot pin down, so a sender that
-        // leaves RSINF and BINLT bare in the body is not wrong about anything that matters.
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(
-            14,
-            SecsItem.L(
-                SecsItem.A("W01"),
-                SecsItem.U1(1),
-                SecsItem.I2(6, 0, 1),
-                SecsItem.B(4, 5, 6))));
-
-        await pair.OpenAsync();
-
-        var data = await pair.Equipment.RequestRowDataAsync(
-            new WaferMapDataRequest { MaterialId = "W01" },
-            WaferMapPair.Token);
-
-        Assert.NotNull(data);
-        var row = Assert.Single(data.Rows);
-        Assert.Equal(6, row.Row);
-        Assert.Equal(1, row.Increment);
-        Assert.Equal([4, 5, 6], row.Bins.ToArray());
-    }
-
-    [Fact]
-    public async Task A_flattened_list_of_entries_reads_as_the_entries_it_is()
-    {
-        // A list of descriptors and bins alternating, rather than a list of pairs.
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(
-            18,
-            SecsItem.L(
-                SecsItem.A("W01"),
-                SecsItem.U1(1),
-                SecsItem.L(
-                    SecsItem.I2(1, 2),
-                    SecsItem.B(7),
-                    SecsItem.I2(3, 4),
-                    SecsItem.B(8)))));
-
-        await pair.OpenAsync();
-
-        var data = await pair.Equipment.RequestPointDataAsync(
-            new WaferMapDataRequest { MaterialId = "W01" },
-            WaferMapPair.Token);
-
-        Assert.NotNull(data);
-        Assert.Equal(2, data.Points.Count);
-        Assert.Equal(new WaferMapPosition(1, 2), data.Points[0].Position);
-        Assert.Equal([7], data.Points[0].Bins.ToArray());
-        Assert.Equal(new WaferMapPosition(3, 4), data.Points[1].Position);
-        Assert.Equal([8], data.Points[1].Bins.ToArray());
-    }
-
-    [Fact]
-    public async Task Reference_points_in_one_item_read_as_the_points_they_are()
-    {
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(
-            4,
-            SecsItem.L(
-                SecsItem.A("W01"),
-                SecsItem.U1(1),
-                SecsItem.U1(0),
-                SecsItem.U1(0),
-                SecsItem.U1(0),
-
-                // REFP is I4[2] per point, so one item of four values is two points. More than one
-                // host writes it this way.
-                SecsItem.I4(-100, -200, 300, 400),
-                SecsItem.A("um"),
-                SecsItem.U2(1),
-                SecsItem.U2(1),
-                SecsItem.U2(2),
-                SecsItem.U4(2u),
-                SecsItem.A("P"),
-                SecsItem.B(),
-                SecsItem.A("."),
-                SecsItem.U4(4u))));
-
-        await pair.OpenAsync();
-
-        var setup = await pair.Equipment.RequestSetupAsync(
-            new WaferMapSetupRequest { MaterialId = "W01" },
-            WaferMapPair.Token);
-
-        Assert.NotNull(setup);
-        Assert.Equal(
-            [new WaferMapPosition(-100, -200), new WaferMapPosition(300, 400)],
-            setup.ReferencePoints);
-    }
-
-    [Fact]
     public async Task Counts_and_codes_sent_in_other_numeric_formats_are_still_read()
     {
         await using var pair = WaferMapPair.Start(answer: _ => Reply(
@@ -227,24 +107,20 @@ public class WaferMapWireTests
             SecsItem.L(
                 SecsItem.A("W01"),
 
-                // IDTYP as U2 rather than U1, ROWCT as U4 rather than U2, COLCT as U1 rather than
-                // U4, MLCL as U2. Every one of them is a machine being loose with a format, and
-                // every one of them is a map that should still arrive.
+                // Not one of these is in the format its item lists, and every one is a number.
                 SecsItem.U2(2),
-                SecsItem.U1(1),
+                SecsItem.U4(180u),
                 SecsItem.U1(2),
-                SecsItem.U1(3),
-                SecsItem.L(),
+                SecsItem.B(3),
+                SecsItem.L(SecsItem.U1(1, 2)),
                 SecsItem.A("mm"),
-                SecsItem.U2(10),
-                SecsItem.U2(20),
-                SecsItem.U4(41u),
-                SecsItem.U1(37),
-                SecsItem.A("PRD"),
-                SecsItem.B(),
-
-                // NULBC as a number rather than as the one character E5 writes it as.
-                SecsItem.U1(46),
+                SecsItem.I2(10),
+                SecsItem.F4(20.5f),
+                SecsItem.U8(41ul),
+                SecsItem.B(37),
+                SecsItem.I4(9),
+                SecsItem.B(1, 2),
+                SecsItem.B(46),
                 SecsItem.U2(1_517))));
 
         await pair.OpenAsync();
@@ -254,11 +130,16 @@ public class WaferMapWireTests
             WaferMapPair.Token);
 
         Assert.NotNull(setup);
-        Assert.Equal(WaferMapIdType.WaferIdAndOrientation, setup.IdType);
-        Assert.Equal(41, setup.RowCount);
-        Assert.Equal(37u, setup.ColumnCount);
-        Assert.Equal('.', setup.NullBinCode);
-        Assert.Equal(1_517u, setup.MapLocationCount);
+        Assert.Equal(WaferMapIdType.FilmFrameId, setup.IdType);
+        Assert.Equal((ushort?)180, setup.FlatNotchLocation);
+        Assert.Equal(WaferMapOrigin.UpperLeft, setup.Origin);
+        Assert.Equal((byte?)3, setup.ReferencePointSelection);
+        Assert.Equal([new WaferMapPosition(1, 2)], setup.ReferencePoints);
+        Assert.Equal((10d, 20.5), (setup.DieSizeX, setup.DieSizeY));
+        Assert.Equal((41u, 37u, 9u), (setup.RowCount, setup.ColumnCount, setup.ProcessDieCount));
+        Assert.Equal([1, 2], setup.BinCodeEquivalents.ToArray());
+        Assert.Equal((byte?)46, setup.NullBinCode);
+        Assert.Equal(1_517u, setup.MessageLength);
     }
 
     [Fact]
@@ -335,13 +216,13 @@ public class WaferMapWireTests
             Assert.Equal(reply, answer.F);
             Assert.NotNull(answer.Item);
             Assert.Equal(
-                (byte)WaferMapDataAcknowledgement.Rejected,
+                (byte)WaferMapDataAcknowledgement.FormatError,
                 answer.Item.FirstValueOrDefault<byte>());
         }
     }
 
     [Fact]
-    public async Task A_transmit_inquire_the_host_cannot_read_is_refused_as_an_invalid_material()
+    public async Task A_transmit_inquire_the_host_cannot_read_is_refused_as_a_material_not_found()
     {
         await using var pair = WaferMapPair.Start();
         await pair.OpenAsync();
@@ -351,11 +232,11 @@ public class WaferMapWireTests
 
         Assert.Equal(6, reply.F);
         Assert.NotNull(reply.Item);
-        Assert.Equal((byte)WaferMapTransmitGrant.InvalidMaterial, reply.Item.FirstValueOrDefault<byte>());
+        Assert.Equal((byte)WaferMapTransmitGrant.MaterialNotFound, reply.Item.FirstValueOrDefault<byte>());
     }
 
     [Fact]
-    public async Task A_request_the_host_cannot_read_is_answered_with_no_map_because_E5_gives_it_no_code()
+    public async Task A_request_the_host_cannot_read_is_answered_with_no_map_because_there_is_no_code()
     {
         await using var pair = WaferMapPair.Start();
         await pair.OpenAsync();
@@ -364,35 +245,147 @@ public class WaferMapWireTests
         using var reply = await pair.EquipmentLink.SendAsync(primary, WaferMapPair.Token);
 
         // S12F14 carries map data and nothing else - there is no acknowledgement code in it to
-        // carry a refusal - so a zero-length list is the only answer E5 leaves open.
+        // carry a refusal - so a zero-length list is what says that there is none.
         Assert.Equal(14, reply.F);
         Assert.NotNull(reply.Item);
         Assert.True(reply.Item.IsList);
         Assert.Empty(reply.Item.Items.ToArray());
     }
 
-    [Fact]
-    public async Task An_error_report_whose_code_E5_does_not_define_is_dropped_rather_than_renamed()
+    // ------------------------------------------------- the codes that are reserved
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(0, WaferMapDataAcknowledgement.Accepted)]
+    [InlineData(1, WaferMapDataAcknowledgement.FormatError)]
+    [InlineData(2, WaferMapDataAcknowledgement.NoIdMatch)]
+    [InlineData(3, WaferMapDataAcknowledgement.Discarded)]
+    [InlineData(4, WaferMapDataAcknowledgement.Other)]
+    [InlineData(63, WaferMapDataAcknowledgement.Other)]
+    [InlineData(255, WaferMapDataAcknowledgement.Other)]
+    public async Task Map_data_is_answered_with_the_code_that_came(byte code, WaferMapDataAcknowledgement expected)
+    {
+        await using var pair = WaferMapPair.Start(answer: primary => Reply((byte)(primary.F + 1), SecsItem.B(code)));
+        await pair.OpenAsync();
+
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.Equal(expected, await pair.Equipment.SendRowDataAsync(new WaferMapRowData { MaterialId = "W01" }, token));
+        Assert.Equal(expected, await pair.Equipment.SendArrayDataAsync(new WaferMapArrayData { MaterialId = "W01" }, token));
+        Assert.Equal(expected, await pair.Equipment.SendPointDataAsync(new WaferMapPointData { MaterialId = "W01" }, token));
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(0, WaferMapTransmitGrant.Granted)]
+    [InlineData(2, WaferMapTransmitGrant.NoSpace)]
+    [InlineData(6, WaferMapTransmitGrant.UnknownFormat)]
+    [InlineData(7, WaferMapTransmitGrant.Other)]
+    [InlineData(255, WaferMapTransmitGrant.Other)]
+    public async Task A_grant_is_the_code_that_came_and_a_reserved_one_is_no_grant(byte code, WaferMapTransmitGrant expected)
+    {
+        await using var pair = WaferMapPair.Start(answer: _ => Reply(6, SecsItem.B(code)));
+        await pair.OpenAsync();
+
+        Assert.Equal(
+            expected,
+            await pair.Equipment.InquireTransmitAsync(
+                new WaferMapTransmitInquiry { MaterialId = "W01" },
+                TestContext.Current.CancellationToken));
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(0, WaferMapError.IdNotFound)]
+    [InlineData(2, WaferMapError.FormatError)]
+    [InlineData(3, WaferMapError.Other)]
+    [InlineData(255, WaferMapError.Other)]
+    public async Task A_reserved_error_is_still_an_error_at_both_ends(byte code, WaferMapError expected)
     {
         await using var pair = WaferMapPair.Start();
         await pair.OpenAsync();
 
-        var seen = 0;
-        pair.Host.ErrorReported += (_, _) => Interlocked.Increment(ref seen);
+        ConcurrentQueue<WaferMapErrorEventArgs> seen = new();
+        pair.Host.ErrorReported += (_, args) => seen.Enqueue(args);
+        pair.Equipment.ErrorReported += (_, args) => seen.Enqueue(args);
 
-        using var bad = new SecsMessage(12, 19, replyExpected: false)
+        foreach (var link in new[] { pair.EquipmentLink, pair.HostLink })
         {
-            Item = SecsItem.L(SecsItem.B(9), SecsItem.U1(0)),
+            using var report = new SecsMessage(12, 19, replyExpected: false)
+            {
+                Item = SecsItem.L(SecsItem.B(code), SecsItem.U1(7)),
+            };
+
+            await link.PostAsync(report, TestContext.Current.CancellationToken);
+        }
+
+        await WaferMapPair.WaitUntilAsync(() => seen.Count == 2, "both ends to raise the report");
+
+        Assert.All(seen, args => Assert.Equal((expected, (byte?)7), (args.Error, args.Location)));
+    }
+
+    // ------------------------------------------------------- bins that are characters
+
+    [Fact(Timeout = 15_000)]
+    public async Task Bins_sent_as_characters_come_back_as_the_characters_they_were()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = WaferMapPair.Start();
+        await pair.OpenAsync();
+
+        // A space at each end, which is how most maps in characters say that there is no die.
+        var bins = " 1A "u8.ToArray();
+
+        await pair.Equipment.SendArrayDataAsync(
+            new WaferMapArrayData { MaterialId = "W01", Bins = bins, BinFormat = WaferMapBinFormat.Text },
+            token);
+
+        var held = await pair.Equipment.RequestArrayDataAsync(new WaferMapDataRequest { MaterialId = "W01" }, token);
+
+        Assert.NotNull(held);
+        Assert.Equal(bins, held.Bins.ToArray());
+        Assert.Equal(WaferMapBinFormat.Text, held.BinFormat);
+        Assert.Empty(pair.Witness.Mismatches);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_bin_with_no_character_is_not_sent_as_one()
+    {
+        await using var pair = WaferMapPair.Start();
+        await pair.OpenAsync();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await pair.Equipment.SendArrayDataAsync(
+            new WaferMapArrayData { MaterialId = "W01", Bins = new byte[] { 1, 128 }, BinFormat = WaferMapBinFormat.Text },
+            TestContext.Current.CancellationToken));
+
+        Assert.Empty(pair.Asked);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_map_with_some_bins_as_numbers_is_kept_as_numbers()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = WaferMapPair.Start();
+        await pair.OpenAsync();
+
+        using var primary = new SecsMessage(12, 7, replyExpected: true)
+        {
+            Item = SecsItem.L(
+                SecsItem.A("W01"),
+                SecsItem.B(0),
+                SecsItem.L(
+                    SecsItem.L(SecsItem.I4(0, 0, 5), SecsItem.A("12")),
+                    SecsItem.L(SecsItem.I4(3, 1, -5), SecsItem.U1(200, 1)))),
         };
 
-        await pair.EquipmentLink.PostAsync(bad, WaferMapPair.Token);
+        using var reply = await pair.EquipmentLink.SendAsync(primary, token);
 
-        // Then a good one, which is what makes this test able to fail: it proves the first was
-        // dropped rather than that nothing arrives at all.
-        await pair.Equipment.ReportErrorAsync(WaferMapError.NoCarrierAtLocation, 1, WaferMapPair.Token);
+        Assert.Equal((byte)WaferMapDataAcknowledgement.Accepted, reply.Item!.FirstValueOrDefault<byte>());
 
-        await WaferMapPair.WaitUntilAsync(() => seen > 0, "the second report to arrive");
+        var held = await pair.Store.LoadRowDataAsync(new WaferMapDataRequest { MaterialId = "W01" }, token);
 
-        Assert.Equal(1, seen);
+        // 200 has no character to go back as, and the direction is the sign and nothing else.
+        Assert.NotNull(held);
+        Assert.Equal(WaferMapBinFormat.Number, held.BinFormat);
+        Assert.Equal([false, true], held.Rows.Select(row => row.IsDecreasing));
+        Assert.Equal([(byte)'1', (byte)'2'], held.Rows[0].Bins.ToArray());
+        Assert.Equal([200, 1], held.Rows[1].Bins.ToArray());
     }
 }

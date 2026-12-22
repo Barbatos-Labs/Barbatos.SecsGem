@@ -40,7 +40,7 @@ public interface IWaferMapStore
     /// <param name="request">What is wanted, and the conventions the equipment wants it in.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The setup, or <see langword="null"/> when there is none for that material.</returns>
-    /// <remarks><see langword="null"/> is answered with the zero-length list E5 uses for "no data", not with a refusal: S12F4 has no code to carry one.</remarks>
+    /// <remarks><see langword="null"/> is answered with a zero-length list: S12F4 has no code to carry a refusal.</remarks>
     ValueTask<WaferMapSetup?> LoadSetupAsync(WaferMapSetupRequest request, CancellationToken cancellationToken);
 
     /// <summary>Decides whether the equipment may send a map - S12F5.</summary>
@@ -81,13 +81,12 @@ public interface IWaferMapStore
     ValueTask<WaferMapArrayData?> LoadArrayDataAsync(WaferMapDataRequest request, CancellationToken cancellationToken);
 
     /// <summary>Hands back a map as coordinates - S12F17.</summary>
-    /// <param name="request">What is wanted, including whether null locations are wanted with it.</param>
+    /// <param name="request">What is wanted, including whether the bins are wanted with it.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The map, or <see langword="null"/> when there is none for that material.</returns>
     /// <remarks>
-    /// The only load that is asked a question beyond which material:
-    /// <see cref="WaferMapBinSelection.NonNullOnly"/> asks for the locations that hold a die and
-    /// nothing else.
+    /// The only load that is asked a question beyond which material: a request for
+    /// <see cref="WaferMapBinSelection.WithoutBins"/> wants the positions alone.
     /// </remarks>
     ValueTask<WaferMapPointData?> LoadPointDataAsync(WaferMapDataRequest request, CancellationToken cancellationToken);
 }
@@ -121,7 +120,7 @@ public sealed class WaferMapInMemoryStore : IWaferMapStore
 
     /// <summary>Gets or sets how many materials may be held at once.</summary>
     /// <remarks>
-    /// A refused save is a refusal the equipment can see - <see cref="WaferMapDataAcknowledgement.Rejected"/> -
+    /// A refused save is a refusal the equipment can see - <see cref="WaferMapDataAcknowledgement.Discarded"/> -
     /// rather than a host that quietly grows until the process dies.
     /// </remarks>
     public int Capacity { get; set; } = 64;
@@ -224,43 +223,31 @@ public sealed class WaferMapInMemoryStore : IWaferMapStore
 
         var data = _points.GetValueOrDefault(request.MaterialId);
 
-        if (data is null || request.BinSelection != WaferMapBinSelection.NonNullOnly)
+        if (data is null || request.BinSelection == WaferMapBinSelection.WithBins)
         {
             return ValueTask.FromResult(data);
         }
 
-        // The null bin code lives on the setup data, so a map held without one cannot be filtered:
-        // the whole map goes back rather than a map this store has guessed the holes in.
-        if (!_setups.TryGetValue(request.MaterialId, out var setup))
+        // A position with several bins is several die, and without the bins only their own positions
+        // say so. The process axis is what this store has to tell which way they run.
+        var (x, y) = _setups.GetValueOrDefault(request.MaterialId)?.ProcessAxis switch
         {
-            return ValueTask.FromResult<WaferMapPointData?>(data);
-        }
+            WaferMapProcessAxis.RowsFromTopDecreasing or WaferMapProcessAxis.RowsFromBottomDecreasing => (-1, 0),
+            WaferMapProcessAxis.ColumnsFromLeftIncreasing or WaferMapProcessAxis.ColumnsFromRightIncreasing => (0, 1),
+            WaferMapProcessAxis.ColumnsFromLeftDecreasing or WaferMapProcessAxis.ColumnsFromRightDecreasing => (0, -1),
+            _ => (1, 0),
+        };
 
-        var nullBin = (byte)setup.NullBinCode;
-        List<WaferMapPoint> kept = [];
+        List<WaferMapPoint> positions = [];
 
         foreach (var point in data.Points)
         {
-            var bins = point.Bins.ToArray();
-
-            if (Array.IndexOf(bins, nullBin) < 0)
+            for (var i = 0; i < Math.Max(1, point.Bins.Length); i++)
             {
-                kept.Add(point);
-                continue;
-            }
-
-            // A run that is partly null is split rather than dropped whole: the bins that hold a
-            // die keep their own coordinates, which is what coordinate data is for.
-            for (var i = 0; i < bins.Length; i++)
-            {
-                if (bins[i] != nullBin)
+                positions.Add(new WaferMapPoint
                 {
-                    kept.Add(new WaferMapPoint
-                    {
-                        Position = new WaferMapPosition(point.Position.X + i, point.Position.Y),
-                        Bins = new[] { bins[i] },
-                    });
-                }
+                    Position = new WaferMapPosition(point.Position.X + (i * x), point.Position.Y + (i * y)),
+                });
             }
         }
 
@@ -268,7 +255,8 @@ public sealed class WaferMapInMemoryStore : IWaferMapStore
         {
             MaterialId = data.MaterialId,
             IdType = data.IdType,
-            Points = kept,
+            BinFormat = data.BinFormat,
+            Points = positions,
         });
     }
 
@@ -286,7 +274,7 @@ public sealed class WaferMapInMemoryStore : IWaferMapStore
     {
         if (!HasRoomFor(store, materialId))
         {
-            return WaferMapDataAcknowledgement.Rejected;
+            return WaferMapDataAcknowledgement.Discarded;
         }
 
         store[materialId] = data;

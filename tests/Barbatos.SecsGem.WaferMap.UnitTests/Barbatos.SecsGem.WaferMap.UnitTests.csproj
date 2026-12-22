@@ -25,6 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Holds every message that crosses a pair against the catalogue. -->
+    <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.Catalog\Barbatos.SecsGem.Catalog.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.WaferMap\Barbatos.SecsGem.WaferMap.csproj" />
   </ItemGroup>
 

@@ -7,14 +7,10 @@ using System.Collections.Concurrent;
 
 namespace Barbatos.SecsGem.WaferMap.UnitTests;
 
-/// <summary>
-/// Every field of stream 12 is read as itself or the body is refused, where a number too wide for
-/// its field used to arrive as the field's maximum and anything unreadable as nought.
-/// </summary>
+/// <summary>Every field of stream 12 is read as itself, or the body is refused.</summary>
 /// <remarks>
-/// The README gave the clamp a reason of its own - "a bug a refused map will not help anybody find"
-/// - and it reached further than the counts it was about: the same readers read the report that a
-/// map was no good, where nought means <em>map correctly received</em>.
+/// A number too wide for its field used to arrive as the field's largest and anything unreadable as
+/// nought, and both of those are values that somebody could have sent.
 /// </remarks>
 public sealed class WaferMapNumberTests
 {
@@ -26,28 +22,33 @@ public sealed class WaferMapNumberTests
     [InlineData(0, "a list")]
     [InlineData(0, "a number where text goes")]
     [InlineData(1, "300")]
-    [InlineData(1, "a code IDTYP does not have")]
-    [InlineData(2, "300")]
+    [InlineData(1, "3")]
+    [InlineData(2, "70000")]
     [InlineData(2, "a word")]
     [InlineData(3, "70000")]
-    [InlineData(4, "300")]
+    [InlineData(4, "5")]
+    [InlineData(4, "two codes")]
     [InlineData(5, "300")]
     [InlineData(6, "a point that is a word")]
     [InlineData(6, "a point short of an ordinate")]
     [InlineData(6, "a point past an int")]
+    [InlineData(6, "two points in one item")]
     [InlineData(6, "a word")]
     [InlineData(7, "a number where text goes")]
-    [InlineData(8, "70000")]
-    [InlineData(9, "70000")]
-    [InlineData(10, "70000")]
+    [InlineData(8, "minus one")]
+    [InlineData(8, "a fraction below nought")]
+    [InlineData(9, "not a number")]
+    [InlineData(9, "a word")]
+    [InlineData(10, "past U4")]
     [InlineData(10, "a word")]
     [InlineData(10, "a list")]
     [InlineData(10, "minus one")]
     [InlineData(11, "past U4")]
     [InlineData(12, "300")]
     [InlineData(12, "two characters")]
-    [InlineData(13, "a number where text goes")]
-    [InlineData(14, "300")]
+    [InlineData(13, "past U4")]
+    [InlineData(13, "a word")]
+    [InlineData(14, "8")]
     public async Task A_setup_with_a_field_this_host_cannot_read_is_rejected_and_not_saved(int field, string shape)
     {
         var store = new WaferMapInMemoryStore();
@@ -64,6 +65,50 @@ public sealed class WaferMapNumberTests
         Assert.Equal(0, store.Count);
     }
 
+    [Theory(Timeout = 15_000)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(9)]
+    [InlineData(11)]
+    [InlineData(13)]
+    [InlineData(17)]
+    public async Task A_body_with_an_item_too_many_or_too_few_is_not_that_message(byte function)
+    {
+        var store = new RecordingStore();
+        await using var pair = WaferMapPair.Start(store);
+        await pair.OpenAsync();
+
+        SecsItem[] whole = function switch
+        {
+            1 => [.. Send()],
+            3 => [.. Request()],
+            5 => [SecsItem.A("W01"), SecsItem.B(0), SecsItem.B(0), SecsItem.U4(1u)],
+            7 or 11 => [SecsItem.A("W01"), SecsItem.B(0), SecsItem.L()],
+            9 => [SecsItem.A("W01"), SecsItem.B(0), SecsItem.I4(0, 0), SecsItem.U1(1)],
+            17 => [SecsItem.A("W01"), SecsItem.B(0), SecsItem.B(0)],
+            _ => [SecsItem.A("W01"), SecsItem.B(0)],
+        };
+
+        foreach (var body in new[] { SecsItem.L(whole[..^1]), SecsItem.L([.. whole, SecsItem.B(0)]) })
+        {
+            using var reply = await pair.EquipmentLink.SendAsync(
+                new SecsMessage(12, function, replyExpected: true) { Item = body },
+                TestContext.Current.CancellationToken);
+
+            Assert.True(reply.Item is { IsList: true, Count: 0 } || reply.Item!.FirstValueOrDefault<byte>() > 0);
+        }
+
+        Assert.Equal(0, store.Asked);
+
+        using var good = await pair.EquipmentLink.SendAsync(
+            new SecsMessage(12, function, replyExpected: true) { Item = SecsItem.L(whole) },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, store.Asked);
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task A_setup_at_the_largest_values_its_fields_hold_is_saved_as_itself()
     {
@@ -77,19 +122,19 @@ public sealed class WaferMapNumberTests
                 Item = SecsItem.L(
                     SecsItem.A("W01"),
                     SecsItem.U8(2ul),
-                    SecsItem.U8(255ul),
                     SecsItem.U8(65_535ul),
+                    SecsItem.U8(65_535ul),
+                    SecsItem.U8(4ul),
                     SecsItem.U8(255ul),
-                    SecsItem.U8(255ul),
-                    SecsItem.L(SecsItem.I8(int.MinValue, int.MaxValue), SecsItem.U4(1u, 2u, 3u, 4u)),
+                    SecsItem.L(SecsItem.I8(int.MinValue, int.MaxValue), SecsItem.U4(1u, 2u)),
                     SecsItem.A("um"),
-                    SecsItem.U4(65_535u),
-                    SecsItem.U4(65_535u),
-                    SecsItem.U4(65_535u),
+                    SecsItem.F8(0.125),
+                    SecsItem.U8(PastU4),
                     SecsItem.U8(uint.MaxValue),
-                    SecsItem.U2(255),
-                    SecsItem.A("PRD"),
-                    SecsItem.A("255")),
+                    SecsItem.U8(uint.MaxValue),
+                    SecsItem.U1(255),
+                    SecsItem.U8(uint.MaxValue),
+                    SecsItem.U2(7)),
             },
             TestContext.Current.CancellationToken);
 
@@ -100,83 +145,101 @@ public sealed class WaferMapNumberTests
             TestContext.Current.CancellationToken);
 
         Assert.NotNull(setup);
-        Assert.Equal(WaferMapIdType.WaferIdAndOrientation, setup.IdType);
-        Assert.Equal(byte.MaxValue, setup.FirstLocation);
-        Assert.Equal(ushort.MaxValue, setup.FlatRotation);
-        Assert.Equal(byte.MaxValue, setup.OriginLocation);
-        Assert.Equal(byte.MaxValue, setup.ReportPointSelection);
-        Assert.Equal(ushort.MaxValue, setup.DieSizeX);
-        Assert.Equal(ushort.MaxValue, setup.DieSizeY);
-        Assert.Equal(ushort.MaxValue, setup.RowCount);
-        Assert.Equal(uint.MaxValue, setup.ColumnCount);
-        Assert.Equal((char)255, setup.NullBinCode);
-        Assert.Equal((byte?)255, setup.ProcessAxis);
-
-        // An item holding two points inside the list is two points; it used to be the first of them.
-        Assert.Equal(
-            [new WaferMapPosition(int.MinValue, int.MaxValue), new WaferMapPosition(1, 2), new WaferMapPosition(3, 4)],
-            setup.ReferencePoints);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_field_with_nothing_in_it_keeps_its_default_and_is_not_a_refusal()
-    {
-        var store = new WaferMapInMemoryStore();
-        await using var pair = WaferMapPair.Start(store);
-        await pair.OpenAsync();
-
-        using var reply = await pair.EquipmentLink.SendAsync(
-            new SecsMessage(12, 1, replyExpected: true)
-            {
-                Item = SecsItem.L(
-                    SecsItem.A("W01"),
-                    SecsItem.U1(),
-                    SecsItem.U1(),
-                    SecsItem.U2(),
-                    SecsItem.U1(),
-                    SecsItem.U1(),
-                    SecsItem.L(),
-                    SecsItem.A(string.Empty),
-                    SecsItem.U2(),
-                    SecsItem.U2(),
-                    SecsItem.U2(),
-                    SecsItem.U4(),
-                    SecsItem.A(string.Empty),
-                    SecsItem.A(string.Empty),
-                    SecsItem.U1()),
-            },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal((byte)WaferMapSetupAcknowledgement.Accepted, reply.Item!.FirstValueOrDefault<byte>());
-
-        var setup = await store.LoadSetupAsync(
-            new WaferMapSetupRequest { MaterialId = "W01" },
-            TestContext.Current.CancellationToken);
-
-        // Absent and unreadable are two answers: a zero-length item says the sender gave none, and
-        // the two fields that can say so do.
-        Assert.NotNull(setup);
-        Assert.Null(setup.FlatRotation);
-        Assert.Null(setup.ProcessAxis);
-        Assert.Equal(0, setup.RowCount);
-        Assert.Equal(' ', setup.NullBinCode);
-        Assert.Empty(setup.ReferencePoints);
+        Assert.Equal(WaferMapIdType.FilmFrameId, setup.IdType);
+        Assert.Equal((ushort?)65_535, setup.FlatNotchLocation);
+        Assert.Equal((ushort?)65_535, setup.FilmFrameRotation);
+        Assert.Equal(WaferMapOrigin.LowerRight, setup.Origin);
+        Assert.Equal((byte?)255, setup.ReferencePointSelection);
+        Assert.Equal((0.125, PastU4), (setup.DieSizeX, setup.DieSizeY));
+        Assert.Equal((uint.MaxValue, uint.MaxValue, uint.MaxValue), (setup.RowCount, setup.ColumnCount, setup.ProcessDieCount));
+        Assert.Equal((byte?)255, setup.NullBinCode);
+        Assert.Equal(WaferMapProcessAxis.ColumnsFromRightDecreasing, setup.ProcessAxis);
+        Assert.Equal([new WaferMapPosition(int.MinValue, int.MaxValue), new WaferMapPosition(1, 2)], setup.ReferencePoints);
     }
 
     [Theory(Timeout = 15_000)]
-    [InlineData(1, "a code IDTYP does not have")]
-    [InlineData(2, "300")]
-    [InlineData(3, "300")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_field_nobody_gave_is_null_at_both_ends_and_nought_is_nought(bool given)
+    {
+        byte? code = given ? (byte)0 : null;
+        ushort? angle = given ? (ushort)0 : null;
+        uint? count = given ? 0u : null;
+        double? size = given ? 0d : null;
+
+        var setup = new WaferMapSetup
+        {
+            MaterialId = "W01",
+            FlatNotchLocation = angle,
+            FilmFrameRotation = angle,
+            Origin = (WaferMapOrigin?)code,
+            ReferencePointSelection = code,
+            DieSizeX = size,
+            DieSizeY = size,
+            RowCount = count,
+            ColumnCount = count,
+            NullBinCode = code,
+            ProcessDieCount = count,
+            ProcessAxis = (WaferMapProcessAxis?)code,
+            MessageLength = count,
+        };
+
+        var store = new WaferMapInMemoryStore();
+        await using var pair = WaferMapPair.Start(store);
+        await pair.OpenAsync();
+        await pair.Equipment.SendSetupAsync(setup, TestContext.Current.CancellationToken);
+
+        var request = new WaferMapSetupRequest { MaterialId = "W01" };
+        var sent = await store.LoadSetupAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(sent);
+        Assert.Equal((angle, angle), (sent.FlatNotchLocation, sent.FilmFrameRotation));
+        Assert.Equal((code, code, code), ((byte?)sent.Origin, sent.ReferencePointSelection, (byte?)sent.ProcessAxis));
+        Assert.Equal((size, size), (sent.DieSizeX, sent.DieSizeY));
+        Assert.Equal((count, count, count), (sent.RowCount, sent.ColumnCount, sent.ProcessDieCount));
+        Assert.Equal(code, sent.NullBinCode);
+
+        await store.SaveSetupAsync(setup, TestContext.Current.CancellationToken);
+
+        var asked = await pair.Equipment.RequestSetupAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(asked);
+        Assert.Equal((angle, code, code), (asked.FlatNotchLocation, (byte?)asked.Origin, asked.ReferencePointSelection));
+        Assert.Equal((size, size), (asked.DieSizeX, asked.DieSizeY));
+        Assert.Equal((count, count, count), (asked.RowCount, asked.ColumnCount, asked.ProcessDieCount));
+        Assert.Equal((code, count), (asked.NullBinCode, asked.MessageLength));
+        Assert.Empty(pair.Witness.Mismatches);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(-1d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public async Task A_die_size_that_is_no_size_is_not_sent(double size)
+    {
+        await using var pair = WaferMapPair.Start();
+        await pair.OpenAsync();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await pair.Equipment.SendSetupAsync(
+            new WaferMapSetup { MaterialId = "W01", DieSizeY = size },
+            TestContext.Current.CancellationToken));
+
+        Assert.Empty(pair.Asked);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(1, "3")]
+    [InlineData(2, "70000")]
+    [InlineData(3, "5")]
     [InlineData(4, "a word")]
     [InlineData(5, "a point that is a word")]
     [InlineData(6, "a number where text goes")]
-    [InlineData(7, "70000")]
-    [InlineData(8, "70000")]
-    [InlineData(9, "70000")]
+    [InlineData(7, "minus one")]
+    [InlineData(8, "a fraction below nought")]
+    [InlineData(9, "past U4")]
     [InlineData(10, "past U4")]
-    [InlineData(11, "a number where text goes")]
+    [InlineData(11, "a word")]
     [InlineData(12, "bins no byte holds")]
-    [InlineData(12, "a word")]
     [InlineData(13, "two characters")]
     [InlineData(14, "past U4")]
     [InlineData(14, "a word")]
@@ -191,12 +254,13 @@ public sealed class WaferMapNumberTests
     }
 
     [Theory(Timeout = 15_000)]
-    [InlineData(1, "a code IDTYP does not have")]
-    [InlineData(2, "a number where text goes")]
-    [InlineData(3, "300")]
+    [InlineData(1, "3")]
+    [InlineData(2, "3")]
+    [InlineData(2, "a word")]
+    [InlineData(3, "70000")]
     [InlineData(4, "70000")]
-    [InlineData(5, "300")]
-    [InlineData(6, "300")]
+    [InlineData(5, "5")]
+    [InlineData(6, "8")]
     [InlineData(7, "bins no byte holds")]
     [InlineData(8, "300")]
     public async Task A_setup_request_this_host_cannot_read_never_reaches_the_store(int field, string shape)
@@ -205,12 +269,7 @@ public sealed class WaferMapNumberTests
         await using var pair = WaferMapPair.Start(store);
         await pair.OpenAsync();
 
-        SecsItem[] items =
-        [
-            SecsItem.A("W01"), SecsItem.U1(1), SecsItem.A("1"), SecsItem.U1(0), SecsItem.U2(0),
-            SecsItem.U1(0), SecsItem.U1(0), SecsItem.B(), SecsItem.A("."),
-        ];
-
+        var items = Request();
         items[field] = Shape(shape);
 
         using var reply = await pair.EquipmentLink.SendAsync(
@@ -226,11 +285,12 @@ public sealed class WaferMapNumberTests
     // ------------------------------------------------------------------ the inquire
 
     [Theory(Timeout = 15_000)]
-    [InlineData(0, "a number where text goes", WaferMapTransmitGrant.InvalidMaterial)]
-    [InlineData(1, "a code IDTYP does not have", WaferMapTransmitGrant.InvalidMaterial)]
-    [InlineData(2, "a number where text goes", WaferMapTransmitGrant.Other)]
-    [InlineData(3, "a word", WaferMapTransmitGrant.Other)]
-    [InlineData(3, "minus one", WaferMapTransmitGrant.Other)]
+    [InlineData(0, "a number where text goes", WaferMapTransmitGrant.MaterialNotFound)]
+    [InlineData(1, "3", WaferMapTransmitGrant.MaterialNotFound)]
+    [InlineData(2, "3", WaferMapTransmitGrant.UnknownFormat)]
+    [InlineData(2, "a word", WaferMapTransmitGrant.UnknownFormat)]
+    [InlineData(3, "a word", WaferMapTransmitGrant.NoSpace)]
+    [InlineData(3, "minus one", WaferMapTransmitGrant.NoSpace)]
     public async Task An_inquire_is_refused_for_the_field_that_could_not_be_read(
         int field,
         string shape,
@@ -239,15 +299,13 @@ public sealed class WaferMapNumberTests
         await using var pair = WaferMapPair.Start();
         await pair.OpenAsync();
 
-        SecsItem[] items = [SecsItem.A("W01"), SecsItem.U1(1), SecsItem.A("1"), SecsItem.U4(9u)];
+        SecsItem[] items = [SecsItem.A("W01"), SecsItem.B(1), SecsItem.B(0), SecsItem.U4(9u)];
         items[field] = Shape(shape);
 
         using var reply = await pair.EquipmentLink.SendAsync(
             new SecsMessage(12, 5, replyExpected: true) { Item = SecsItem.L(items) },
             TestContext.Current.CancellationToken);
 
-        // GRNT1 3 is "invalid MID/IDTYP", which is not what is wrong with a size that is a word -
-        // and that size used to be read as nought and granted.
         Assert.Equal((byte)expected, reply.Item!.FirstValueOrDefault<byte>());
     }
 
@@ -261,12 +319,15 @@ public sealed class WaferMapNumberTests
         using var reply = await pair.EquipmentLink.SendAsync(
             new SecsMessage(12, 5, replyExpected: true)
             {
-                Item = SecsItem.L(SecsItem.A("W01"), SecsItem.U1(1), SecsItem.A("1"), SecsItem.U8(PastU4)),
+                Item = SecsItem.L(SecsItem.A("W01"), SecsItem.B(1), SecsItem.B(2), SecsItem.U8(PastU4)),
             },
             TestContext.Current.CancellationToken);
 
         Assert.Equal((byte)WaferMapTransmitGrant.Granted, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.Equal(uint.MaxValue, Assert.Single(store.Inquiries).MapLocationCount);
+        var inquiry = Assert.Single(store.Inquiries);
+
+        Assert.Equal(uint.MaxValue, inquiry.MessageLength);
+        Assert.Equal(WaferMapFormat.Coordinates, inquiry.MapFormat);
     }
 
     // ------------------------------------------------------------------ map data
@@ -274,6 +335,7 @@ public sealed class WaferMapNumberTests
     [Theory(Timeout = 15_000)]
     [InlineData(7, "a descriptor past an int")]
     [InlineData(7, "a descriptor of four")]
+    [InlineData(7, "no direction")]
     [InlineData(7, "bins no byte holds")]
     [InlineData(7, "a third item in the entry")]
     [InlineData(7, "a material that is a number")]
@@ -301,12 +363,13 @@ public sealed class WaferMapNumberTests
         {
             "a descriptor past an int" => SecsItem.U4([.. Enumerable.Repeat(3_000_000_000u, ordinates)]),
             "a descriptor of four" => SecsItem.I2(1, 2, 1, 2),
+            "no direction" => SecsItem.I2(1, 2, 0),
             _ => SecsItem.I2([.. Enumerable.Repeat((short)1, ordinates)]),
         };
 
         var bins = shape == "bins no byte holds" ? SecsItem.U2(1, 300) : SecsItem.B(1, 2);
         var material = shape == "a material that is a number" ? SecsItem.U4(17u) : SecsItem.A("W01");
-        var idType = SecsItem.U1((byte)(shape == "a code IDTYP does not have" ? 3 : 1));
+        var idType = SecsItem.B((byte)(shape == "a code IDTYP does not have" ? 3 : 1));
 
         using var reply = await pair.EquipmentLink.SendAsync(
             new SecsMessage(12, function, replyExpected: true)
@@ -319,52 +382,8 @@ public sealed class WaferMapNumberTests
             },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal((byte)WaferMapDataAcknowledgement.Rejected, reply.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal((byte)WaferMapDataAcknowledgement.FormatError, reply.Item!.FirstValueOrDefault<byte>());
         Assert.Equal(0, store.Count);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task Pairs_left_bare_in_the_body_are_every_row_that_was_sent()
-    {
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(
-            14,
-            SecsItem.L(
-                SecsItem.A("W01"),
-                SecsItem.U1(1),
-                SecsItem.I8(6, 0, 1),
-                SecsItem.U1(4, 5),
-                SecsItem.U8(7ul, 0ul, 1ul),
-                SecsItem.B(8, 9))));
-
-        await pair.OpenAsync();
-
-        var data = await pair.Equipment.RequestRowDataAsync(
-            new WaferMapDataRequest { MaterialId = "W01" },
-            TestContext.Current.CancellationToken);
-
-        // Row 7 used to be left behind: the bare shape was read as one entry however many it held.
-        Assert.NotNull(data);
-        Assert.Equal([6, 7], data.Rows.Select(row => row.Row));
-        Assert.Equal([8, 9], data.Rows[1].Bins.ToArray());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task Bare_pairs_with_a_descriptor_left_over_are_not_a_map_one_row_short()
-    {
-        await using var pair = WaferMapPair.Start(answer: _ => Reply(
-            14,
-            SecsItem.L(
-                SecsItem.A("W01"),
-                SecsItem.U1(1),
-                SecsItem.I2(6, 0, 1),
-                SecsItem.B(4, 5),
-                SecsItem.I2(7, 0, 1))));
-
-        await pair.OpenAsync();
-
-        await Assert.ThrowsAsync<SecsException>(async () => await pair.Equipment.RequestRowDataAsync(
-            new WaferMapDataRequest { MaterialId = "W01" },
-            TestContext.Current.CancellationToken));
     }
 
     [Theory(Timeout = 15_000)]
@@ -379,8 +398,8 @@ public sealed class WaferMapNumberTests
 
         foreach (var body in new[]
         {
-            SecsItem.L(SecsItem.U4(17u), SecsItem.U1(1), SecsItem.B(0)),
-            SecsItem.L(SecsItem.A("W01"), SecsItem.U1(3), SecsItem.B(0)),
+            Body(SecsItem.U4(17u), SecsItem.B(0)),
+            Body(SecsItem.A("W01"), SecsItem.B(3)),
         })
         {
             using var reply = await pair.EquipmentLink.SendAsync(
@@ -391,16 +410,19 @@ public sealed class WaferMapNumberTests
         }
 
         Assert.Empty(store.DataRequests);
+
+        SecsItem Body(SecsItem material, SecsItem idType)
+            => function == 17 ? SecsItem.L(material, idType, SecsItem.B(0)) : SecsItem.L(material, idType);
     }
 
     [Theory(Timeout = 15_000)]
     [InlineData(17, "two", null)]
     [InlineData(17, "a word", null)]
-    [InlineData(17, "one", WaferMapBinSelection.NonNullOnly)]
-    [InlineData(17, "nothing", WaferMapBinSelection.AllCoordinates)]
-    [InlineData(17, "left out", WaferMapBinSelection.AllCoordinates)]
-    [InlineData(13, "one", WaferMapBinSelection.AllCoordinates)]
-    [InlineData(15, "a word", WaferMapBinSelection.AllCoordinates)]
+    [InlineData(17, "one", WaferMapBinSelection.WithoutBins)]
+    [InlineData(17, "nothing", WaferMapBinSelection.WithBins)]
+    [InlineData(17, "left out", null)]
+    [InlineData(13, "one", null)]
+    [InlineData(15, "left out", WaferMapBinSelection.WithBins)]
     public async Task A_bin_selection_is_read_as_itself_and_only_where_the_message_carries_one(
         byte function,
         string sent,
@@ -447,7 +469,9 @@ public sealed class WaferMapNumberTests
     [InlineData("nothing")]
     [InlineData("minus one")]
     [InlineData("a location no byte holds")]
-    public async Task A_report_whose_numbers_cannot_be_read_is_not_a_confirmation(string shape)
+    [InlineData("two codes")]
+    [InlineData("an item too many")]
+    public async Task A_report_whose_numbers_cannot_be_read_is_not_raised(string shape)
     {
         await using var pair = WaferMapPair.Start();
         await pair.OpenAsync();
@@ -464,6 +488,7 @@ public sealed class WaferMapNumberTests
                 Item = shape switch
                 {
                     "nothing" => SecsItem.L(SecsItem.B(), SecsItem.U1(4)),
+                    "an item too many" => SecsItem.L(SecsItem.B(1), SecsItem.U1(4), SecsItem.U1(4)),
                     "a location no byte holds" => SecsItem.L(SecsItem.B(2), SecsItem.U2(300)),
                     _ => SecsItem.L(Shape(shape), SecsItem.U1(4)),
                 },
@@ -477,20 +502,19 @@ public sealed class WaferMapNumberTests
         {
             using var good = new SecsMessage(12, 19, replyExpected: false)
             {
-                Item = SecsItem.L(SecsItem.B(3), SecsItem.U1()),
+                Item = SecsItem.L(SecsItem.B(0), SecsItem.U1()),
             };
 
             await link.PostAsync(good, TestContext.Current.CancellationToken);
         }
 
         await WaferMapPair.WaitUntilAsync(
-            () => atHost.Any(report => report.Error == WaferMapError.NoCarrierAtLocation)
-                && atEquipment.Any(report => report.Error == WaferMapError.NoCarrierAtLocation),
+            () => atHost.Any(report => report.Location is null) && atEquipment.Any(report => report.Location is null),
             "the readable reports to arrive");
 
-        // MAPER nought is "map correctly received", and that is what the first used to be raised as.
-        Assert.Equal(0, Assert.Single(atHost).Location);
-        Assert.Equal(0, Assert.Single(atEquipment).Location);
+        // MAPER nought is "not found", which is not what any of the bad ones said.
+        Assert.Equal(WaferMapError.IdNotFound, Assert.Single(atHost).Error);
+        Assert.Equal(WaferMapError.IdNotFound, Assert.Single(atEquipment).Error);
     }
 
     // ------------------------------------------------------------------ the pieces
@@ -504,7 +528,13 @@ public sealed class WaferMapNumberTests
         "70000" => SecsItem.U4(70_000u),
         "past U4" => SecsItem.U8(PastU4),
         "minus one" => SecsItem.I2(-1),
-        "a code IDTYP does not have" => SecsItem.U1(3),
+        "3" => SecsItem.B(3),
+        "5" => SecsItem.B(5),
+        "8" => SecsItem.B(8),
+        "two codes" => SecsItem.B(1, 1),
+        "a fraction below nought" => SecsItem.F4(-0.5f),
+        "not a number" => SecsItem.F8(double.NaN),
+        "two points in one item" => SecsItem.L(SecsItem.I4(1, 2, 3, 4)),
         "a number where text goes" => SecsItem.U4(17u),
         "a list" => SecsItem.L(),
         "two characters" => SecsItem.A("FF"),
@@ -515,14 +545,22 @@ public sealed class WaferMapNumberTests
         _ => SecsItem.A("lots"),
     };
 
+    private static SecsItem[] Send() =>
+    [
+        SecsItem.A("W01"), SecsItem.B(1), SecsItem.U2(0), SecsItem.U2(0), SecsItem.B(0),
+        SecsItem.U1(0), SecsItem.L(), SecsItem.A("um"), SecsItem.U2(1), SecsItem.U2(1),
+        SecsItem.U2(2), SecsItem.U4(2u), SecsItem.A("."), SecsItem.U4(4u), SecsItem.B(0),
+    ];
+
+    private static SecsItem[] Request() =>
+    [
+        SecsItem.A("W01"), SecsItem.B(1), SecsItem.B(0), SecsItem.U2(0), SecsItem.U2(0),
+        SecsItem.B(0), SecsItem.B(0), SecsItem.U1(), SecsItem.A("."),
+    ];
+
     private static SecsItem SetupSend(int field, SecsItem value)
     {
-        SecsItem[] items =
-        [
-            SecsItem.A("W01"), SecsItem.U1(1), SecsItem.U1(0), SecsItem.U2(0), SecsItem.U1(0),
-            SecsItem.U1(0), SecsItem.L(), SecsItem.A("um"), SecsItem.U2(1), SecsItem.U2(1),
-            SecsItem.U2(2), SecsItem.U4(2u), SecsItem.A("."), SecsItem.A("PRD"), SecsItem.U1(0),
-        ];
+        var items = Send();
 
         items[field] = value;
 
@@ -533,9 +571,9 @@ public sealed class WaferMapNumberTests
     {
         SecsItem[] items =
         [
-            SecsItem.A("W01"), SecsItem.U1(1), SecsItem.U1(0), SecsItem.U1(0), SecsItem.U1(0),
+            SecsItem.A("W01"), SecsItem.B(1), SecsItem.U2(0), SecsItem.B(0), SecsItem.U1(0),
             SecsItem.L(), SecsItem.A("um"), SecsItem.U2(1), SecsItem.U2(1), SecsItem.U2(2),
-            SecsItem.U4(2u), SecsItem.A("PRD"), SecsItem.B(), SecsItem.A("."), SecsItem.U4(4u),
+            SecsItem.U4(2u), SecsItem.U4(4u), SecsItem.U1(), SecsItem.A("."), SecsItem.U4(4u),
         ];
 
         items[field] = value;
@@ -552,8 +590,15 @@ public sealed class WaferMapNumberTests
 
         public ConcurrentQueue<WaferMapDataRequest> DataRequests { get; } = new();
 
+        public int Saved;
+
+        public int Asked => Saved + SetupRequests.Count + Inquiries.Count + DataRequests.Count;
+
         public ValueTask<WaferMapSetupAcknowledgement> SaveSetupAsync(WaferMapSetup setup, CancellationToken cancellationToken)
-            => ValueTask.FromResult(WaferMapSetupAcknowledgement.Accepted);
+        {
+            Interlocked.Increment(ref Saved);
+            return ValueTask.FromResult(WaferMapSetupAcknowledgement.Accepted);
+        }
 
         public ValueTask<WaferMapSetup?> LoadSetupAsync(WaferMapSetupRequest request, CancellationToken cancellationToken)
         {
@@ -568,13 +613,22 @@ public sealed class WaferMapNumberTests
         }
 
         public ValueTask<WaferMapDataAcknowledgement> SaveRowDataAsync(WaferMapRowData data, CancellationToken cancellationToken)
-            => ValueTask.FromResult(WaferMapDataAcknowledgement.Accepted);
+        {
+            Interlocked.Increment(ref Saved);
+            return ValueTask.FromResult(WaferMapDataAcknowledgement.Accepted);
+        }
 
         public ValueTask<WaferMapDataAcknowledgement> SaveArrayDataAsync(WaferMapArrayData data, CancellationToken cancellationToken)
-            => ValueTask.FromResult(WaferMapDataAcknowledgement.Accepted);
+        {
+            Interlocked.Increment(ref Saved);
+            return ValueTask.FromResult(WaferMapDataAcknowledgement.Accepted);
+        }
 
         public ValueTask<WaferMapDataAcknowledgement> SavePointDataAsync(WaferMapPointData data, CancellationToken cancellationToken)
-            => ValueTask.FromResult(WaferMapDataAcknowledgement.Accepted);
+        {
+            Interlocked.Increment(ref Saved);
+            return ValueTask.FromResult(WaferMapDataAcknowledgement.Accepted);
+        }
 
         public ValueTask<WaferMapRowData?> LoadRowDataAsync(WaferMapDataRequest request, CancellationToken cancellationToken)
         {
@@ -593,51 +647,5 @@ public sealed class WaferMapNumberTests
             DataRequests.Enqueue(request);
             return ValueTask.FromResult<WaferMapPointData?>(null);
         }
-    }
-
-    // --------------------------------------------------------- the numbers nobody gave
-
-    [Theory(Timeout = 15_000)]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_setup_with_no_rotation_no_axis_and_no_count_sends_none(bool known)
-    {
-        var setup = new WaferMapSetup
-        {
-            MaterialId = "W01",
-            FlatRotation = known ? (ushort)0 : null,
-            ProcessAxis = known ? (byte)0 : null,
-            MapLocationCount = known ? 0u : null,
-        };
-
-        // S12F1 has the first two and S12F4 the third. A nought is a notch at the bottom, an axis
-        // and a map with nothing in it - and the two readers have told them from "not given" since
-        // chapter 105, while both writers still sent it for either.
-        SecsItem? sent = null;
-
-        await using var pair = WaferMapPair.Start(answer: transaction =>
-        {
-            sent = SecsItem.Decode(transaction.Message.Item!.ToByteArray());
-
-            return new SecsMessage(12, 2, replyExpected: false) { Item = SecsItem.B(0) };
-        });
-
-        await pair.OpenAsync();
-        await pair.Equipment.SendSetupAsync(setup, TestContext.Current.CancellationToken);
-
-        Assert.Equal(known ? SecsItem.U2(0) : SecsItem.U2(), sent![3]);
-        Assert.Equal(known ? SecsItem.U1(0) : SecsItem.U1(), sent[14]);
-
-        var store = new WaferMapInMemoryStore();
-        await store.SaveSetupAsync(setup, TestContext.Current.CancellationToken);
-
-        await using var hosted = WaferMapPair.Start(store);
-        await hosted.OpenAsync();
-
-        var asked = await hosted.Equipment.RequestSetupAsync(
-            new WaferMapSetupRequest { MaterialId = "W01" },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(known ? 0u : null, asked!.MapLocationCount);
     }
 }

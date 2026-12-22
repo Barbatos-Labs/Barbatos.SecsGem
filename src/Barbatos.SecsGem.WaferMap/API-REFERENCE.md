@@ -23,6 +23,10 @@ Namespace `Barbatos.SecsGem.WaferMap`, except where noted. Concepts and worked e
   - [`WaferMapDataRequest`](#wafermapdatarequest)
 - [Codes](#codes)
   - [`WaferMapIdType`](#wafermapidtype)
+  - [`WaferMapFormat`](#wafermapformat)
+  - [`WaferMapOrigin`](#wafermaporigin)
+  - [`WaferMapProcessAxis`](#wafermapprocessaxis)
+  - [`WaferMapBinFormat`](#wafermapbinformat)
   - [`WaferMapSetupAcknowledgement`](#wafermapsetupacknowledgement)
   - [`WaferMapDataAcknowledgement`](#wafermapdataacknowledgement)
   - [`WaferMapTransmitGrant`](#wafermaptransmitgrant)
@@ -42,8 +46,8 @@ disposable - it holds nothing that needs releasing.
 | --- | --- | --- |
 | constructor | `WaferMapEquipment(HsmsConnection connection, ILogger<WaferMapEquipment>? logger = null)` | Does not run the connection; uses it. |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | One pair: S12F19. |
-| `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19, `ReceivedCorrectly` included. One whose code or location cannot be read is logged and not raised. |
-| `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | Answers S12F19 by raising the event. Sends nothing back; E5 defines no reply. |
+| `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19. A reserved code is raised as `Other` and logged; one whose code or location cannot be read is logged and not raised. |
+| `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | Answers S12F19 by raising the event. Sends nothing back: it has no reply. |
 | `SendSetupAsync` | `ValueTask<WaferMapSetupAcknowledgement> SendSetupAsync(WaferMapSetup, CancellationToken = default)` | S12F1. Throws `SecsException` if S12F2 carried no `SDACK`. |
 | `RequestSetupAsync` | `ValueTask<WaferMapSetup?> RequestSetupAsync(WaferMapSetupRequest, CancellationToken = default)` | S12F3. `null` means the host has no setup for that material. |
 | `InquireTransmitAsync` | `ValueTask<WaferMapTransmitGrant> InquireTransmitAsync(WaferMapTransmitInquiry, CancellationToken = default)` | S12F5. Throws `SecsException` if S12F6 carried no `GRNT1`. |
@@ -53,11 +57,12 @@ disposable - it holds nothing that needs releasing.
 | `RequestRowDataAsync` | `ValueTask<WaferMapRowData?> RequestRowDataAsync(WaferMapDataRequest, CancellationToken = default)` | S12F13. `null` means no map. |
 | `RequestArrayDataAsync` | `ValueTask<WaferMapArrayData?> RequestArrayDataAsync(WaferMapDataRequest, CancellationToken = default)` | S12F15. |
 | `RequestPointDataAsync` | `ValueTask<WaferMapPointData?> RequestPointDataAsync(WaferMapDataRequest, CancellationToken = default)` | S12F17. The one request that carries `SDBIN`. |
-| `ReportErrorAsync` | `ValueTask ReportErrorAsync(WaferMapError, byte location = 0, CancellationToken = default)` | S12F19. Posted, not sent: no reply is expected. |
+| `ReportErrorAsync` | `ValueTask ReportErrorAsync(WaferMapError, byte? location = null, CancellationToken = default)` | S12F19. Posted, not sent: no reply is expected. |
 
-The three `Send...DataAsync` methods throw `ArgumentOutOfRangeException` for a coordinate, row,
-start column or increment outside `I2`. A reply that is not the shape E5 defines is a
-`SecsException`, never a zero that reads as accepted.
+The three `Send...DataAsync` methods and `SendSetupAsync` throw `ArgumentOutOfRangeException` for a
+bin that is to travel as text and has no character, and `SendSetupAsync` for a die size that is
+negative or not a number. A reply whose body is not that message's is a `SecsException`, never a
+zero that reads as accepted.
 
 ### `WaferMapHost`
 
@@ -70,11 +75,12 @@ start column or increment outside `I2`. A reply that is not the shape E5 defines
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | Ten pairs: S12F1, F3, F5, F7, F9, F11, F13, F15, F17, F19. |
 | `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19, on the same terms as the equipment's. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | Asks the store, then replies. The store is asked before the reply bit is looked at, so a map sent without it is still stored. |
-| `ReportErrorAsync` | `ValueTask ReportErrorAsync(WaferMapError, byte location = 0, CancellationToken = default)` | S12F19. The only way to report what an acknowledgement code cannot say. |
+| `ReportErrorAsync` | `ValueTask ReportErrorAsync(WaferMapError, byte? location = null, CancellationToken = default)` | S12F19. Says where a map is wrong, or that there is none for a material. |
 
-A body this end cannot read is answered `Rejected` on S12F2, S12F8, S12F10 and S12F12,
-`InvalidMaterial` on S12F6 - `Other` where it was the format or the size - and a zero-length list on S12F4, S12F14, S12F16 and S12F18 - those four
-replies carry data and nothing else, so E5 leaves no code in them for a refusal.
+A body this end cannot read is answered `Rejected` on S12F2 and `FormatError` on S12F8, S12F10 and
+S12F12. On S12F6 it is `MaterialNotFound` for the material, `UnknownFormat` for the format and
+`NoSpace` for the length. S12F4, S12F14, S12F16 and S12F18 carry data and no code, so they answer a
+zero-length list.
 
 ## The store
 
@@ -102,16 +108,15 @@ asked inside a transaction the equipment is waiting on, so none should take long
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `Capacity` | `int { get; set; }` | 64 by default. A save beyond it is `Rejected`, which the equipment can see. |
+| `Capacity` | `int { get; set; }` | 64 by default. A map beyond it is answered `Discarded` and a setup `Rejected`. |
 | `Count` | `int { get; }` | How many materials have a setup or a map held. |
 | `Grant` | `WaferMapTransmitGrant { get; set; }` | `Granted` by default. Set it to `Busy` to exercise the other end of the handshake. |
 | `Clear` | `void Clear()` | Forgets everything. |
 
 It does not convert between the three formats: a map saved as rows is handed back by
-`LoadRowDataAsync` and `LoadArrayDataAsync` answers `null`. `LoadPointDataAsync` honours
-`NonNullOnly` when a setup is held for that material, splitting a partly-null run so the bins that
-hold a die keep their own coordinates; with no setup there is no null bin code to filter by, so the
-whole map goes back.
+`LoadRowDataAsync` and `LoadArrayDataAsync` answers `null`. For `WithoutBins`, `LoadPointDataAsync`
+answers one point for each position, stepping along the process axis of the setup it holds for that
+material, or along X increasing when it holds none.
 
 ## Setup data
 
@@ -121,118 +126,138 @@ whole map goes back.
 
 ```
 S12F1  equipment -> host   MID IDTYP FNLOC FFROT ORLOC RPSEL REFP DUTMS XDIES YDIES ROWCT COLCT NULBC PRDCT PRAXI
-S12F4  host -> equipment   MID IDTYP FNLOC       ORLOC RPSEL REFP DUTMS XDIES YDIES ROWCT COLCT NULBC PRDCT       BCEQU MLCL
+S12F4  host -> equipment   MID IDTYP FNLOC       ORLOC RPSEL REFP DUTMS XDIES YDIES ROWCT COLCT PRDCT BCEQU NULBC MLCL
 ```
+
+A member that is `null` was not given, and travels as a zero-length item.
 
 | Member | Type | Item | Notes |
 | --- | --- | --- | --- |
 | `MaterialId` | `required string` | `MID` | |
 | `IdType` | `WaferMapIdType` | `IDTYP` | |
-| `FirstLocation` | `byte` | `FNLOC` | A code E5 defines and the catalogue does not enumerate. |
-| `FlatRotation` | `ushort?` | `FFROT` | **S12F1 only.** `null` means the message does not carry it. |
-| `OriginLocation` | `byte` | `ORLOC` | |
-| `ReportPointSelection` | `byte` | `RPSEL` | |
-| `ReferencePoints` | `IReadOnlyList<WaferMapPosition>` | `REFP` | `I4`, so the full range of `int`. |
-| `DieUnits` | `string` | `DUTMS` | Free text; the standard leaves the vocabulary open. |
-| `DieSizeX` | `ushort` | `XDIES` | In `DieUnits`. |
-| `DieSizeY` | `ushort` | `YDIES` | |
-| `RowCount` | `ushort` | `ROWCT` | |
-| `ColumnCount` | `uint` | `COLCT` | |
-| `NullBinCode` | `char` | `NULBC` | One character on the wire; compare a bin against `(byte)NullBinCode`. Space by default. |
-| `ProductId` | `string` | `PRDCT` | |
-| `ProcessAxis` | `byte?` | `PRAXI` | **S12F1 only.** |
+| `FlatNotchLocation` | `ushort?` | `FNLOC` | Degrees clockwise from the bottom. |
+| `FilmFrameRotation` | `ushort?` | `FFROT` | Degrees clockwise from the bottom. **S12F1 only.** |
+| `Origin` | `WaferMapOrigin?` | `ORLOC` | Which die is nought, nought. |
+| `ReferencePointSelection` | `byte?` | `RPSEL` | |
+| `ReferencePoints` | `IReadOnlyList<WaferMapPosition>` | `REFP` | One item for each point. |
+| `DieUnits` | `string` | `DUTMS` | Free text. |
+| `DieSizeX`, `DieSizeY` | `double?` | `XDIES`, `YDIES` | In `DieUnits`. `U4` when whole and it fits, `F8` otherwise. |
+| `RowCount`, `ColumnCount` | `uint?` | `ROWCT`, `COLCT` | |
+| `NullBinCode` | `byte?` | `NULBC` | The bin that means there is no die. |
+| `ProcessDieCount` | `uint?` | `PRDCT` | How many die are to be processed. |
+| `ProcessAxis` | `WaferMapProcessAxis?` | `PRAXI` | **S12F1 only.** |
 | `BinCodeEquivalents` | `ReadOnlyMemory<byte>` | `BCEQU` | **S12F4 only.** |
-| `MapLocationCount` | `uint?` | `MLCL` | **S12F4 only.** |
+| `MessageLength` | `uint?` | `MLCL` | **S12F4 only.** |
+| `BinFormat` | `WaferMapBinFormat` | | How `NULBC` and `BCEQU` travel. |
 
 ### `WaferMapSetupRequest`
 
-`sealed class`. S12F3: the conventions the equipment wants the answer in.
-
-`MaterialId` (`required string`), `IdType`, `MapFormat` (`string`, `MAPFT` - free text, commonly
-`"1"`, `"2"` or `"3"`), `FirstLocation`, `FlatRotation` (`ushort`), `OriginLocation`, `ProcessAxis`,
-`BinCodeEquivalents`, `NullBinCode`.
+`sealed class`. S12F3: the conventions the equipment wants the answer in. `MaterialId`
+(`required string`), `IdType`, `MapFormat` (`WaferMapFormat?`), `FlatNotchLocation`,
+`FilmFrameRotation`, `Origin`, `ProcessAxis`, `BinCodeEquivalents`, `NullBinCode` and `BinFormat`,
+typed as in `WaferMapSetup`.
 
 ### `WaferMapTransmitInquiry`
 
-`sealed class`. S12F5: `MaterialId` (`required string`), `IdType`, `MapFormat`, `MapLocationCount`
-(`uint`). The size is in the inquire so a host can refuse before the map arrives rather than after.
+`sealed class`. S12F5: `MaterialId` (`required string`), `IdType`, `MapFormat` (`WaferMapFormat?`),
+`MessageLength` (`uint?`, `MLCL`). A length past a `uint` arrives as the largest one, because it is
+only ever compared.
 
 ## Map data
 
 ### `WaferMapPosition`
 
-`readonly record struct WaferMapPosition(int X, int Y)`. A coordinate, with value semantics.
-`REFP` is `I4` and takes the full range; `STRP` and `XYPOS` are `I2`, so a coordinate in map data
-outside [-32768, 32767] throws `ArgumentOutOfRangeException` on the way out.
+`readonly record struct WaferMapPosition(int X, int Y)`. A coordinate, with value semantics. Written
+as `I4`, and read from any integer format that fits.
 
 ### `WaferMapRow`
 
-`sealed class`. One row: `Row` (`required int`), `StartColumn` (`int`), `Increment` (`int`, **1 by
-default**), `Bins` (`ReadOnlyMemory<byte>`, `BINLT`). A row probed right to left is an increment of
-`-1`.
+`sealed class`. One row or column: `Start` (`required WaferMapPosition`) and `IsDecreasing`
+(`bool`), which together are `RSINF`, and `Bins` (`ReadOnlyMemory<byte>`, `BINLT`).
 
 ### `WaferMapRowData`
 
 `sealed class`. Map data type 1, carried by S12F7 and S12F14: `MaterialId` (`required string`),
-`IdType`, `Rows` (`IReadOnlyList<WaferMapRow>`).
+`IdType`, `Rows` (`IReadOnlyList<WaferMapRow>`), `BinFormat`.
 
 ### `WaferMapArrayData`
 
 `sealed class`. Map data type 2, carried by S12F9 and S12F16: `MaterialId` (`required string`),
-`IdType`, `Start` (`WaferMapPosition`, `STRP`), `Bins` (`ReadOnlyMemory<byte>`).
+`IdType`, `Start` (`WaferMapPosition`, `STRP`), `Bins` (`ReadOnlyMemory<byte>`), `BinFormat`.
 
 ### `WaferMapPoint`
 
 `sealed class`. `Position` (`required WaferMapPosition`, `XYPOS`) and `Bins`
-(`ReadOnlyMemory<byte>`). `Bins` is a run, not a single value: four bins describe the four
-locations from `Position` onward, along the row with X increasing.
+(`ReadOnlyMemory<byte>`). `Bins` is a run and not one value: it goes on from `Position` along the
+process axis.
 
 ### `WaferMapPointData`
 
 `sealed class`. Map data type 3, carried by S12F11 and S12F18: `MaterialId` (`required string`),
-`IdType`, `Points` (`IReadOnlyList<WaferMapPoint>`). The only format that can leave a location out.
+`IdType`, `Points` (`IReadOnlyList<WaferMapPoint>`), `BinFormat`.
 
 ### `WaferMapDataRequest`
 
 `sealed class`. S12F13, S12F15 and S12F17: `MaterialId` (`required string`), `IdType`,
-`BinSelection` (`WaferMapBinSelection`). Only S12F17 carries `BinSelection`, because only
-coordinate data can leave a location out.
+`BinSelection` (`WaferMapBinSelection`). Only S12F17 carries `BinSelection`.
 
 ## Codes
 
+Every table is the item's own, member by member. In an acknowledgement or an error report a reserved
+code reads as `Other` and is logged. In any other body it refuses the body.
+
 ### `WaferMapIdType`
 
-`enum : byte` - `IDTYP`. `None = 0`, `WaferId = 1`, `WaferIdAndOrientation = 2`.
+`enum : byte` - `IDTYP`. `WaferId = 0`, `WaferCassetteId = 1`, `FilmFrameId = 2`.
+
+### `WaferMapFormat`
+
+`enum : byte` - `MAPFT`. `Rows = 0`, `Array = 1`, `Coordinates = 2`.
+
+### `WaferMapOrigin`
+
+`enum : byte` - `ORLOC`. `CenterDie = 0`, `UpperRight = 1`, `UpperLeft = 2`, `LowerLeft = 3`,
+`LowerRight = 4`.
+
+### `WaferMapProcessAxis`
+
+`enum : byte` - `PRAXI`. `RowsFromTopIncreasing = 0`, `RowsFromTopDecreasing = 1`,
+`RowsFromBottomIncreasing = 2`, `RowsFromBottomDecreasing = 3`, `ColumnsFromLeftIncreasing = 4`,
+`ColumnsFromLeftDecreasing = 5`, `ColumnsFromRightIncreasing = 6`, `ColumnsFromRightDecreasing = 7`.
+
+### `WaferMapBinFormat`
+
+`enum`. `Number` is `U1` and the default; `Text` is `A`. A map that arrived with some of each is
+`Number`, which holds both.
 
 ### `WaferMapSetupAcknowledgement`
 
-`enum : byte` - `SDACK`. `Accepted = 0`, `Rejected = 1`. E5 makes every code from 1 to 63 a
-rejection and leaves the reason to the vendor, so a code above 1 reads as `Rejected` and is logged.
+`enum : byte` - `SDACK`. `Accepted = 0`, `Rejected = 1`. Every code from 1 up is an error and none
+has a name, so all of them read as `Rejected` and one above 1 is logged.
 
 ### `WaferMapDataAcknowledgement`
 
-`enum : byte` - `MDACK`. `Accepted = 0`, `Rejected = 1`. E5 defines both and no others.
+`enum : byte` - `MDACK`. `Accepted = 0`, `FormatError = 1`, `NoIdMatch = 2`, `Discarded = 3`,
+`Other = 4`.
 
 ### `WaferMapTransmitGrant`
 
-`enum : byte` - `GRNT1`. `Granted = 0`, `Busy = 1`, `NotInterested = 2`, `InvalidMaterial = 3`,
-`Other = 4`. E5 reserves 4 to 63 and names none of them; every code from 4 upwards reads as `Other`
-and is logged.
+`enum : byte` - `GRNT1`. `Granted = 0`, `Busy = 1`, `NoSpace = 2`, `MapTooLarge = 3`,
+`DuplicateId = 4`, `MaterialNotFound = 5`, `UnknownFormat = 6`, `Other = 7`.
 
 ### `WaferMapBinSelection`
 
-`enum : byte` - `SDBIN`. `AllCoordinates = 0`, `NonNullOnly = 1`.
+`enum : byte` - `SDBIN`. `WithBins = 0`, `WithoutBins = 1`.
 
 ### `WaferMapError`
 
-`enum : byte` - `MAPER`. `ReceivedCorrectly = 0`, `SlotCountInvalid = 1`, `FormatError = 2`,
-`NoCarrierAtLocation = 3`. Code 0 is a confirmation, which is why the type is not called an error
-code. A code E5 does not define is dropped rather than renamed.
+`enum : byte` - `MAPER`. `IdNotFound = 0`, `InvalidData = 1`, `FormatError = 2`, `Other = 3`. There
+is no code for a map that arrived correctly.
 
 ### `WaferMapErrorEventArgs`
 
-`sealed class : EventArgs`. `Error` (`required WaferMapError`) and `Location`
-(`required byte`, `DATLC`).
+`sealed class : EventArgs`. `Error` (`required WaferMapError`) and `Location` (`required byte?`,
+`DATLC`), `null` when the report gives no place.
 
 ## Registration
 

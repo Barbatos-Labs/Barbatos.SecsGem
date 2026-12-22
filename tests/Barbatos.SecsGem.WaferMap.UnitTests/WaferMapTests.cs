@@ -19,20 +19,20 @@ public class WaferMapTests
     private static WaferMapSetup Setup(string material = "W01") => new()
     {
         MaterialId = material,
-        IdType = WaferMapIdType.WaferIdAndOrientation,
-        FirstLocation = 2,
-        FlatRotation = 270,
-        OriginLocation = 3,
-        ReportPointSelection = 1,
+        IdType = WaferMapIdType.FilmFrameId,
+        FlatNotchLocation = 270,
+        FilmFrameRotation = 90,
+        Origin = WaferMapOrigin.LowerLeft,
+        ReferencePointSelection = 1,
         ReferencePoints = [new WaferMapPosition(-15_000, 0), new WaferMapPosition(15_000, 60_000)],
         DieUnits = "um",
         DieSizeX = 5_400,
-        DieSizeY = 7_200,
+        DieSizeY = 7_200.5,
         RowCount = 41,
         ColumnCount = 37,
-        NullBinCode = '.',
-        ProductId = "BRBTOS-A7",
-        ProcessAxis = 1,
+        NullBinCode = 0,
+        ProcessDieCount = 1_290,
+        ProcessAxis = WaferMapProcessAxis.ColumnsFromLeftDecreasing,
     };
 
     // ------------------------------------------------------------- setup data
@@ -56,19 +56,23 @@ public class WaferMapTests
 
         Assert.NotNull(held);
         Assert.Equal("W01", held.MaterialId);
-        Assert.Equal(WaferMapIdType.WaferIdAndOrientation, held.IdType);
-        Assert.Equal(2, held.FirstLocation);
-        Assert.Equal((ushort)270, held.FlatRotation);
-        Assert.Equal(3, held.OriginLocation);
-        Assert.Equal(1, held.ReportPointSelection);
+        Assert.Equal(WaferMapIdType.FilmFrameId, held.IdType);
+        Assert.Equal((ushort?)270, held.FlatNotchLocation);
+        Assert.Equal((ushort?)90, held.FilmFrameRotation);
+        Assert.Equal(WaferMapOrigin.LowerLeft, held.Origin);
+        Assert.Equal((byte?)1, held.ReferencePointSelection);
         Assert.Equal("um", held.DieUnits);
-        Assert.Equal(5_400, held.DieSizeX);
-        Assert.Equal(7_200, held.DieSizeY);
-        Assert.Equal(41, held.RowCount);
+        Assert.Equal(5_400d, held.DieSizeX);
+        Assert.Equal(7_200.5, held.DieSizeY);
+        Assert.Equal(41u, held.RowCount);
         Assert.Equal(37u, held.ColumnCount);
-        Assert.Equal('.', held.NullBinCode);
-        Assert.Equal("BRBTOS-A7", held.ProductId);
-        Assert.Equal((byte)1, held.ProcessAxis);
+        Assert.Equal((byte?)0, held.NullBinCode);
+        Assert.Equal(1_290u, held.ProcessDieCount);
+        Assert.Equal(WaferMapProcessAxis.ColumnsFromLeftDecreasing, held.ProcessAxis);
+
+        // S12F1 has no field for these two.
+        Assert.True(held.BinCodeEquivalents.IsEmpty);
+        Assert.Null(held.MessageLength);
     }
 
     [Fact]
@@ -84,8 +88,6 @@ public class WaferMapTests
             new WaferMapSetupRequest { MaterialId = "W01" },
             WaferMapPair.Token);
 
-        // REFP is I4, not I2: a reference point is in die units from the wafer centre, and on a
-        // 300 mm wafer in nanometres that is well past what a coordinate inside map data can hold.
         Assert.NotNull(held);
         Assert.Equal(
             [new WaferMapPosition(-15_000, 0), new WaferMapPosition(15_000, 60_000)],
@@ -120,30 +122,35 @@ public class WaferMapTests
                 IdType = WaferMapIdType.WaferId,
                 RowCount = 9,
                 ColumnCount = 11,
-                NullBinCode = '0',
-                BinCodeEquivalents = new byte[] { 1, 2, 3 },
-                MapLocationCount = 99,
-                FlatRotation = 90,
-                ProcessAxis = 4,
+                NullBinCode = (byte)'0',
+                BinCodeEquivalents = "123"u8.ToArray(),
+                BinFormat = WaferMapBinFormat.Text,
+                ProcessDieCount = 80,
+                MessageLength = 99,
+                FlatNotchLocation = 180,
+                FilmFrameRotation = 90,
+                ProcessAxis = WaferMapProcessAxis.ColumnsFromLeftIncreasing,
             },
             WaferMapPair.Token);
 
         var setup = await pair.Equipment.RequestSetupAsync(
-            new WaferMapSetupRequest { MaterialId = "W02", MapFormat = "1" },
+            new WaferMapSetupRequest { MaterialId = "W02", MapFormat = WaferMapFormat.Rows },
             WaferMapPair.Token);
 
         Assert.NotNull(setup);
-        Assert.Equal(9, setup.RowCount);
+        Assert.Equal(9u, setup.RowCount);
         Assert.Equal(11u, setup.ColumnCount);
-        Assert.Equal('0', setup.NullBinCode);
+        Assert.Equal(80u, setup.ProcessDieCount);
+        Assert.Equal((ushort?)180, setup.FlatNotchLocation);
+        Assert.Equal((byte)'0', setup.NullBinCode);
+        Assert.Equal(WaferMapBinFormat.Text, setup.BinFormat);
 
-        // BCEQU and MLCL travel on S12F4 and on nothing else.
-        Assert.Equal([1, 2, 3], setup.BinCodeEquivalents.ToArray());
-        Assert.Equal(99u, setup.MapLocationCount);
+        // BCEQU and MLCL travel on S12F4 and not on S12F1.
+        Assert.Equal("123"u8.ToArray(), setup.BinCodeEquivalents.ToArray());
+        Assert.Equal(99u, setup.MessageLength);
 
-        // FFROT and PRAXI are the other way round: S12F4 has no field for them, so what the host
-        // happened to be holding does not reach the equipment, and null says so rather than zero.
-        Assert.Null(setup.FlatRotation);
+        // FFROT and PRAXI are the other way round, and null says so rather than nought.
+        Assert.Null(setup.FilmFrameRotation);
         Assert.Null(setup.ProcessAxis);
     }
 
@@ -157,8 +164,7 @@ public class WaferMapTests
             new WaferMapSetupRequest { MaterialId = "nobody" },
             WaferMapPair.Token);
 
-        // E5 answers "I have none" with a zero-length list, and there is no acknowledgement code
-        // on S12F4 to say anything else. Null, not an exception.
+        // There is no code on S12F4 to refuse with. Null, not an exception.
         Assert.Null(setup);
     }
 
@@ -171,7 +177,7 @@ public class WaferMapTests
         await pair.OpenAsync();
 
         var grant = await pair.Equipment.InquireTransmitAsync(
-            new WaferMapTransmitInquiry { MaterialId = "W01", MapFormat = "2", MapLocationCount = 1_517 },
+            new WaferMapTransmitInquiry { MaterialId = "W01", MapFormat = WaferMapFormat.Array, MessageLength = 1_517 },
             WaferMapPair.Token);
 
         Assert.Equal(WaferMapTransmitGrant.Granted, grant);
@@ -185,7 +191,7 @@ public class WaferMapTests
         await pair.OpenAsync();
 
         var grant = await pair.Equipment.InquireTransmitAsync(
-            new WaferMapTransmitInquiry { MaterialId = "W01", MapLocationCount = 250_000 },
+            new WaferMapTransmitInquiry { MaterialId = "W01", MessageLength = 250_000 },
             WaferMapPair.Token);
 
         Assert.Equal(WaferMapTransmitGrant.Busy, grant);
@@ -194,7 +200,7 @@ public class WaferMapTests
     // --------------------------------------------------------------- maps out
 
     [Fact]
-    public async Task Row_data_survives_the_round_trip_with_its_increments_and_its_signs()
+    public async Task Row_data_survives_the_round_trip_with_its_directions_and_its_signs()
     {
         var store = new WaferMapInMemoryStore();
         await using var pair = WaferMapPair.Start(store);
@@ -206,11 +212,8 @@ public class WaferMapTests
             IdType = WaferMapIdType.WaferId,
             Rows =
             [
-                new WaferMapRow { Row = 0, StartColumn = 3, Increment = 1, Bins = new byte[] { 1, 1, 2 } },
-
-                // Probed the other way: RSINF is I2, so a negative increment and a negative row
-                // are both inside the format and both easy to lose by writing it unsigned.
-                new WaferMapRow { Row = -4, StartColumn = 9, Increment = -1, Bins = new byte[] { 2, 0, 255 } },
+                new WaferMapRow { Start = new(3, 0), Bins = new byte[] { 1, 1, 2 } },
+                new WaferMapRow { Start = new(9, -4), IsDecreasing = true, Bins = new byte[] { 2, 0, 255 } },
             ],
         };
 
@@ -224,13 +227,11 @@ public class WaferMapTests
 
         Assert.NotNull(held);
         Assert.Equal(2, held.Rows.Count);
-        Assert.Equal(0, held.Rows[0].Row);
-        Assert.Equal(3, held.Rows[0].StartColumn);
-        Assert.Equal(1, held.Rows[0].Increment);
+        Assert.Equal(new WaferMapPosition(3, 0), held.Rows[0].Start);
+        Assert.False(held.Rows[0].IsDecreasing);
         Assert.Equal([1, 1, 2], held.Rows[0].Bins.ToArray());
-        Assert.Equal(-4, held.Rows[1].Row);
-        Assert.Equal(9, held.Rows[1].StartColumn);
-        Assert.Equal(-1, held.Rows[1].Increment);
+        Assert.Equal(new WaferMapPosition(9, -4), held.Rows[1].Start);
+        Assert.True(held.Rows[1].IsDecreasing);
         Assert.Equal([2, 0, 255], held.Rows[1].Bins.ToArray());
     }
 
@@ -245,8 +246,8 @@ public class WaferMapTests
             new WaferMapArrayData
             {
                 MaterialId = "W01",
-                IdType = WaferMapIdType.None,
-                Start = new WaferMapPosition(-20, -18),
+                IdType = WaferMapIdType.WaferCassetteId,
+                Start = new WaferMapPosition(-20, -70_000),
                 Bins = new byte[] { 1, 2, 3, 4, 5, 6 },
             },
             WaferMapPair.Token);
@@ -258,7 +259,7 @@ public class WaferMapTests
             WaferMapPair.Token);
 
         Assert.NotNull(held);
-        Assert.Equal(new WaferMapPosition(-20, -18), held.Start);
+        Assert.Equal(new WaferMapPosition(-20, -70_000), held.Start);
         Assert.Equal([1, 2, 3, 4, 5, 6], held.Bins.ToArray());
     }
 
@@ -297,7 +298,7 @@ public class WaferMapTests
     }
 
     [Fact]
-    public async Task A_map_the_store_refuses_comes_back_rejected()
+    public async Task A_map_the_store_has_no_room_for_comes_back_discarded()
     {
         var store = new WaferMapInMemoryStore { Capacity = 0 };
         await using var pair = WaferMapPair.Start(store);
@@ -307,44 +308,7 @@ public class WaferMapTests
             new WaferMapArrayData { MaterialId = "W01", Bins = new byte[] { 1 } },
             WaferMapPair.Token);
 
-        Assert.Equal(WaferMapDataAcknowledgement.Rejected, acknowledgement);
-    }
-
-    [Fact]
-    public async Task A_coordinate_too_large_for_the_wire_is_refused_rather_than_wrapped()
-    {
-        await using var pair = WaferMapPair.Start();
-        await pair.OpenAsync();
-
-        // XYPOS and STRP are I2. Narrowing 40,000 would send -25,536 and put the die on the far
-        // side of the wafer, which is the kind of bug that is found in a bin summary a week later.
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await pair.Equipment.SendArrayDataAsync(
-                new WaferMapArrayData
-                {
-                    MaterialId = "W01",
-                    Start = new WaferMapPosition(40_000, 0),
-                    Bins = new byte[] { 1 },
-                },
-                WaferMapPair.Token));
-
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await pair.Equipment.SendPointDataAsync(
-                new WaferMapPointData
-                {
-                    MaterialId = "W01",
-                    Points = [new WaferMapPoint { Position = new WaferMapPosition(0, -40_000) }],
-                },
-                WaferMapPair.Token));
-
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await pair.Equipment.SendRowDataAsync(
-                new WaferMapRowData
-                {
-                    MaterialId = "W01",
-                    Rows = [new WaferMapRow { Row = 100_000 }],
-                },
-                WaferMapPair.Token));
+        Assert.Equal(WaferMapDataAcknowledgement.Discarded, acknowledgement);
     }
 
     // ---------------------------------------------------------------- maps in
@@ -361,7 +325,7 @@ public class WaferMapTests
             {
                 MaterialId = "W05",
                 IdType = WaferMapIdType.WaferId,
-                Rows = [new WaferMapRow { Row = 7, StartColumn = 0, Bins = new byte[] { 3, 3 } }],
+                Rows = [new WaferMapRow { Start = new(0, 7), Bins = new byte[] { 3, 3 } }],
             },
             WaferMapPair.Token);
 
@@ -373,7 +337,7 @@ public class WaferMapTests
         Assert.Equal("W05", data.MaterialId);
         Assert.Equal(WaferMapIdType.WaferId, data.IdType);
         var row = Assert.Single(data.Rows);
-        Assert.Equal(7, row.Row);
+        Assert.Equal(new WaferMapPosition(0, 7), row.Start);
         Assert.Equal([3, 3], row.Bins.ToArray());
     }
 
@@ -425,18 +389,23 @@ public class WaferMapTests
         Assert.Equal(new WaferMapPosition(4, 5), point.Position);
     }
 
-    [Fact]
-    public async Task Asking_for_non_null_bins_leaves_the_null_locations_behind()
+    [Theory]
+    [InlineData(null, 1, 0)]
+    [InlineData(WaferMapProcessAxis.RowsFromTopIncreasing, 1, 0)]
+    [InlineData(WaferMapProcessAxis.RowsFromTopDecreasing, -1, 0)]
+    [InlineData(WaferMapProcessAxis.RowsFromBottomIncreasing, 1, 0)]
+    [InlineData(WaferMapProcessAxis.RowsFromBottomDecreasing, -1, 0)]
+    [InlineData(WaferMapProcessAxis.ColumnsFromLeftIncreasing, 0, 1)]
+    [InlineData(WaferMapProcessAxis.ColumnsFromLeftDecreasing, 0, -1)]
+    [InlineData(WaferMapProcessAxis.ColumnsFromRightIncreasing, 0, 1)]
+    [InlineData(WaferMapProcessAxis.ColumnsFromRightDecreasing, 0, -1)]
+    public async Task Asking_for_positions_without_bins_gets_every_position(WaferMapProcessAxis? axis, int x, int y)
     {
         var store = new WaferMapInMemoryStore();
         await using var pair = WaferMapPair.Start(store);
         await pair.OpenAsync();
 
-        // The null bin code lives on the setup, so the setup has to be there for the filter to
-        // mean anything - which is itself the behaviour being asserted.
-        await store.SaveSetupAsync(
-            new WaferMapSetup { MaterialId = "W08", NullBinCode = (char)0xFF, RowCount = 1, ColumnCount = 4 },
-            WaferMapPair.Token);
+        await store.SaveSetupAsync(new WaferMapSetup { MaterialId = "W08", ProcessAxis = axis }, WaferMapPair.Token);
 
         await store.SavePointDataAsync(
             new WaferMapPointData
@@ -444,32 +413,28 @@ public class WaferMapTests
                 MaterialId = "W08",
                 Points =
                 [
-                    new WaferMapPoint { Position = new WaferMapPosition(0, 0), Bins = new byte[] { 1, 0xFF, 2, 0xFF } },
+                    new WaferMapPoint { Position = new WaferMapPosition(5, 5), Bins = new byte[] { 1, 0, 2 } },
+                    new WaferMapPoint { Position = new WaferMapPosition(9, 9), Bins = new byte[] { 1 } },
+                    new WaferMapPoint { Position = new WaferMapPosition(8, 8) },
                 ],
             },
             WaferMapPair.Token);
 
-        var filtered = await pair.Equipment.RequestPointDataAsync(
-            new WaferMapDataRequest { MaterialId = "W08", BinSelection = WaferMapBinSelection.NonNullOnly },
+        var positions = await pair.Equipment.RequestPointDataAsync(
+            new WaferMapDataRequest { MaterialId = "W08", BinSelection = WaferMapBinSelection.WithoutBins },
             WaferMapPair.Token);
 
-        // SDBIN crossed the wire, the store split the run, and what came back is the two locations
-        // that hold a die - each with the coordinate it actually sits at.
-        Assert.NotNull(filtered);
-        Assert.Equal(2, filtered.Points.Count);
-        Assert.Equal(new WaferMapPosition(0, 0), filtered.Points[0].Position);
-        Assert.Equal([1], filtered.Points[0].Bins.ToArray());
-        Assert.Equal(new WaferMapPosition(2, 0), filtered.Points[1].Position);
-        Assert.Equal([2], filtered.Points[1].Bins.ToArray());
+        // Three bins at one position are three die, and with the bins gone each has to say where it is.
+        Assert.Equal(
+            [new(5, 5), new(5 + x, 5 + y), new(5 + (2 * x), 5 + (2 * y)), new(9, 9), new(8, 8)],
+            positions!.Points.Select(point => point.Position));
+        Assert.All(positions.Points, point => Assert.True(point.Bins.IsEmpty));
 
-        // And the unfiltered request still gets the whole run, so the filter is the request's
-        // doing rather than something the store did to the map when it arrived.
         var whole = await pair.Equipment.RequestPointDataAsync(
-            new WaferMapDataRequest { MaterialId = "W08", BinSelection = WaferMapBinSelection.AllCoordinates },
+            new WaferMapDataRequest { MaterialId = "W08" },
             WaferMapPair.Token);
 
-        Assert.NotNull(whole);
-        Assert.Equal([1, 0xFF, 2, 0xFF], Assert.Single(whole.Points).Bins.ToArray());
+        Assert.Equal([1, 0, 2], whole!.Points[0].Bins.ToArray());
     }
 
     [Fact]
@@ -496,7 +461,7 @@ public class WaferMapTests
             new WaferMapRowData
             {
                 MaterialId = "W09",
-                Rows = [new WaferMapRow { Row = 0, Bins = new byte[] { 1 } }],
+                Rows = [new WaferMapRow { Start = default, Bins = new byte[] { 1 } }],
             },
             WaferMapPair.Token);
 
@@ -519,12 +484,12 @@ public class WaferMapTests
         WaferMapErrorEventArgs? seen = null;
         pair.Host.ErrorReported += (_, args) => seen = args;
 
-        await pair.Equipment.ReportErrorAsync(WaferMapError.SlotCountInvalid, 3, WaferMapPair.Token);
+        await pair.Equipment.ReportErrorAsync(WaferMapError.InvalidData, 3, WaferMapPair.Token);
 
         await WaferMapPair.WaitUntilAsync(() => seen is not null, "the host to see the error report");
 
-        Assert.Equal(WaferMapError.SlotCountInvalid, seen!.Error);
-        Assert.Equal(3, seen.Location);
+        Assert.Equal(WaferMapError.InvalidData, seen!.Error);
+        Assert.Equal((byte?)3, seen.Location);
     }
 
     [Fact]
@@ -541,25 +506,7 @@ public class WaferMapTests
         await WaferMapPair.WaitUntilAsync(() => seen is not null, "the equipment to see the error report");
 
         Assert.Equal(WaferMapError.FormatError, seen!.Error);
-        Assert.Equal(11, seen.Location);
-    }
-
-    [Fact]
-    public async Task A_report_that_the_map_arrived_correctly_is_not_a_failure()
-    {
-        await using var pair = WaferMapPair.Start();
-        await pair.OpenAsync();
-
-        WaferMapErrorEventArgs? seen = null;
-        pair.Equipment.ErrorReported += (_, args) => seen = args;
-
-        await pair.Host.ReportErrorAsync(WaferMapError.ReceivedCorrectly, 0, WaferMapPair.Token);
-
-        await WaferMapPair.WaitUntilAsync(() => seen is not null, "the equipment to see the report");
-
-        // MAPER 0 is a confirmation, and for a map sent with no acknowledged function it is the
-        // only one either end gets. A reader that treats every S12F19 as a fault has it backwards.
-        Assert.Equal(WaferMapError.ReceivedCorrectly, seen!.Error);
+        Assert.Equal((byte?)11, seen.Location);
     }
 
     // ------------------------------------------------------------ completeness
@@ -576,7 +523,7 @@ public class WaferMapTests
         await pair.Equipment.InquireTransmitAsync(new WaferMapTransmitInquiry { MaterialId = "W01" }, WaferMapPair.Token);
 
         await pair.Equipment.SendRowDataAsync(
-            new WaferMapRowData { MaterialId = "W01", Rows = [new WaferMapRow { Row = 0 }] },
+            new WaferMapRowData { MaterialId = "W01", Rows = [new WaferMapRow { Start = default }] },
             WaferMapPair.Token);
 
         await pair.Equipment.SendArrayDataAsync(
@@ -592,7 +539,7 @@ public class WaferMapTests
         await pair.Equipment.RequestRowDataAsync(request, WaferMapPair.Token);
         await pair.Equipment.RequestArrayDataAsync(request, WaferMapPair.Token);
         await pair.Equipment.RequestPointDataAsync(request, WaferMapPair.Token);
-        await pair.Equipment.ReportErrorAsync(WaferMapError.ReceivedCorrectly, 0, WaferMapPair.Token);
+        await pair.Equipment.ReportErrorAsync(WaferMapError.IdNotFound, null, WaferMapPair.Token);
 
         // S12F19 expects no reply, so it is the one that has to be waited for rather than awaited.
         await WaferMapPair.WaitUntilAsync(

@@ -57,72 +57,78 @@ var mapping = provider.GetRequiredService<WaferMapEquipment>();
 var setup = await mapping.SendSetupAsync(new WaferMapSetup
 {
     MaterialId = "W01",
-    IdType = WaferMapIdType.WaferIdAndOrientation,
-    FirstLocation = 2,
-    FlatRotation = 270,
-    OriginLocation = 3,
+    IdType = WaferMapIdType.WaferId,
+    FlatNotchLocation = 180,               // degrees clockwise from the bottom
+    Origin = WaferMapOrigin.UpperLeft,     // the die that is nought, nought
     ReferencePoints = [new WaferMapPosition(-15_000, 0), new WaferMapPosition(15_000, 60_000)],
     DieUnits = "um",
     DieSizeX = 5_400,
     DieSizeY = 7_200,
     RowCount = 41,
     ColumnCount = 37,
-    NullBinCode = '.',
-    ProductId = "BRBTOS-A7",
+    NullBinCode = 0,                       // the bin that means no die
+    ProcessDieCount = 1_290,
+    ProcessAxis = WaferMapProcessAxis.RowsFromTopIncreasing,
 });
 
 if (setup is WaferMapSetupAcknowledgement.Rejected)
 {
-    return;   // and the host logged the vendor-specific code it sent, because E5 names none
+    return;   // the exact code is in the log: none of the refusals has a meaning of its own
 }
 
-// Ask before a large one. The inquire carries the location count, so a host that is not ready
+// Ask before a large one. The inquire carries the length of what is coming, so a host with no room
 // says so for the price of two small messages instead of a quarter of a million bins.
 var grant = await mapping.InquireTransmitAsync(new WaferMapTransmitInquiry
 {
     MaterialId = "W01",
-    MapFormat = "1",
-    MapLocationCount = 1_517,
+    MapFormat = WaferMapFormat.Rows,
+    MessageLength = 1_900,
 });
 
 if (grant is not WaferMapTransmitGrant.Granted)
 {
-    return;   // Busy, NotInterested, InvalidMaterial, or a code E5 reserved and did not name
+    return;   // Busy, NoSpace, MapTooLarge, DuplicateId, MaterialNotFound, UnknownFormat or Other
 }
 
-// Then the map. Row data is the compact one: a row probed right to left is an increment of -1,
-// and the bins need no coordinates of their own.
+// Then the map. Row data is the compact one: each row says where its first bin is and which way it
+// runs, and the bins need no coordinates of their own.
 var sent = await mapping.SendRowDataAsync(new WaferMapRowData
 {
     MaterialId = "W01",
-    IdType = WaferMapIdType.WaferIdAndOrientation,
     Rows =
     [
-        new WaferMapRow { Row = 0, StartColumn = 3, Increment = 1, Bins = new byte[] { 1, 1, 2 } },
-        new WaferMapRow { Row = 1, StartColumn = 9, Increment = -1, Bins = new byte[] { 2, 0, 1 } },
+        new WaferMapRow { Start = new(3, 0), Bins = new byte[] { 1, 1, 2 } },
+        new WaferMapRow { Start = new(9, 1), IsDecreasing = true, Bins = new byte[] { 2, 0, 1 } },
     ],
 });
 ```
 
-`MaterialId` and the bins are the only fields with no sensible default, and `Row` is the only one
-of a row. Everything else has one, so a machine that does not report a flat rotation leaves it out
-rather than sending a zero that means something.
+`MaterialId` is the only field that has to be given, and `Start` the only one of a row. Everything
+else is `null` until you set it and goes out as a zero-length item, so a machine that does not know
+its notch says that instead of saying nought, which is a notch at the bottom.
+
+**Bins are numbers or characters.** `BINLT`, `BCEQU` and `NULBC` may travel as `U1` or as text, and
+`BinFormat` says which. A bin is a `byte` here either way: `"1121"u8.ToArray()` with
+`WaferMapBinFormat.Text` sends the text `1121`. Text is not trimmed when it arrives, because a space
+is a bin and is often the one that means no die. A bin over 127 has no character, and sending one as
+text throws.
 
 ## Three formats, and when each is the right one
 
 | Format | Message | Shape | Use it when |
 | --- | --- | --- | --- |
-| Type 1 - rows | S12F7 | one entry per row: row number, start column, increment, bins | the normal case; probing is row by row |
-| Type 2 - array | S12F9 | one starting coordinate, then every bin in order | the whole map, smallest on the wire, both ends already agree on the row and column counts |
-| Type 3 - coordinates | S12F11 | a coordinate and a run of bins, repeated | the map has holes, or only the good die are worth sending |
+| Type 1 - rows | S12F7 | one entry per row or column: where it starts, which way it runs, its bins | the normal case; probing is row by row |
+| Type 2 - array | S12F9 | one starting coordinate, then every bin in order | the whole map, smallest on the wire, and both ends agree on the counts and on `ProcessAxis` |
+| Type 3 - coordinates | S12F11 | a coordinate and a run of bins, repeated | the map has holes, or only some of the die are worth sending |
 
-Type 2 is the least forgiving: there is nothing in the body to anchor a bin to a location beyond
-the starting point, so a bin count that does not match `ROWCT * COLCT` is the usual cause of a
-`WaferMapError.SlotCountInvalid` coming back on an S12F19.
+In types 1 and 3 a run of bins lies along the process axis. Type 1 says for each run whether the
+coordinate increases or decreases. Type 2 is the least forgiving: nothing in the body anchors a bin
+to a position beyond the starting point, so a bin count that does not match the setup is the usual
+reason for a `WaferMapError.InvalidData` coming back on an S12F19.
 
-Type 3 is the only format that can leave a location out, which is what a request for
-`WaferMapBinSelection.NonNullOnly` asks for: a wafer with forty good die reported that way is forty
-entries rather than a full array of bins.
+A request for type 3 can ask for `WaferMapBinSelection.WithoutBins`: which die there are, and not
+what was found on them. The store that comes with this package then answers with one entry for each
+position, because a run of three bins without its bins would look like one die.
 
 ## The equipment: asking for a map
 
@@ -133,22 +139,24 @@ var map = await mapping.RequestRowDataAsync(new WaferMapDataRequest { MaterialId
 
 if (map is null)
 {
-    // Not a failure. E5 answers "I have no map for that material" with a zero-length list, and
-    // S12F14 has no acknowledgement code in it to say anything else.
+    // Not a failure. S12F14 has no code in it to refuse with, and this library's host answers a
+    // material it has no map for with a zero-length list.
     return;
 }
 
 foreach (var row in map.Rows)
 {
-    var column = row.StartColumn;
+    var x = row.Start.X;
 
     foreach (var bin in row.Bins.Span)
     {
-        Probe(column, row.Row, bin);
-        column += row.Increment;
+        Probe(x, row.Start.Y, bin);
+        x += row.IsDecreasing ? -1 : 1;
     }
 }
 ```
+
+That loop reads a map that runs in rows. One whose `ProcessAxis` runs in columns steps `Y` instead.
 
 ## The host: answering
 
@@ -193,99 +201,60 @@ the acknowledgement goes back - none of which an event raised beside the transac
 `AddWaferMapHost()` with no type argument uses `WaferMapInMemoryStore`, which is enough for a
 simulator or a host that passes maps straight on. It does not convert between the three formats: a
 map saved as rows is handed back as rows and `LoadArrayDataAsync` answers `null`, because
-converting would mean inventing the row and column counts for locations nobody sent.
+converting would mean inventing the row and column counts for positions nobody sent. A map past its
+`Capacity` is answered `Discarded`.
 
 ## A body that cannot be read is refused, not dropped
 
-S12F1 and the three map data sends are answered with a rejection, so the equipment learns inside
-the transaction it is already waiting on rather than waiting out its T3. The four requests have no
-such code in their replies - E5 gives S12F4, S12F14, S12F16 and S12F18 nothing but data - so an
-unreadable request is answered with the zero-length list that means "no map", and
-`ReportErrorAsync(WaferMapError.FormatError)` is there for an application that wants to say why. It
-is not sent automatically: an unasked-for primary is a decision, not a detail.
-
-In the other direction, a reply that carries no acknowledgement code is a `SecsException` and never
-an acceptance. A reader that takes the first byte of an empty body gets nought, and nought means
-accepted - which is the one failure a caller cannot see.
-
-## S12F19 is not only an error
-
-```csharp
-mapping.ErrorReported += (_, args) =>
-{
-    if (args.Error is WaferMapError.ReceivedCorrectly)
-    {
-        // A confirmation. For a map sent with none of the acknowledged functions it is the only
-        // one either end gets, and treating every S12F19 as a fault has it backwards.
-        return;
-    }
-
-    Log(args.Error, args.Location);
-};
-```
-
-Either end may send it, so both `WaferMapEquipment` and `WaferMapHost` have the event and the
-`ReportErrorAsync` method.
-
-## Coordinates, and the one place this throws
-
-`REFP` is `I4` and takes the full range of `int`. A coordinate inside map data - `STRP` and
-`XYPOS` - is `I2`, so sending one outside [-32768, 32767] throws `ArgumentOutOfRangeException`
-rather than wrapping a die round to the other side of the wafer. That is the kind of bug that turns
-up in a bin summary a week later, so it is a throw and not a clamp.
-
-**And an arriving number is read as itself, or the body is refused.** This section used to say
-counts read the other way - that a `ROWCT` of four billion was clamped to 65535 and carried on,
-because a refused map would not help anybody find the bug and "the clamp is visible in the data".
-It is not: 65535 is a row count a machine may send, so what the data showed was a different wafer.
-The same readers turned anything unreadable into nought, and nought means something in this stream -
-S12F19's `MAPER` 0 is *map correctly received*, so a complaint this end could not read was raised
-as a confirmation. Now a field that is there and cannot be read refuses the body:
+A field that is there and cannot be read as itself refuses the whole body, inside the transaction
+the other end is already waiting on. A map with a row missing is a wrong map and not a shorter one,
+and a number is never replaced by the nearest one that fits.
 
 | Arriving | Answer |
 | --- | --- |
-| S12F1, S12F7, S12F9, S12F11 | `Rejected`, and nothing is saved |
-| S12F3, S12F13, S12F15, S12F17 | the empty list, and the store is not asked |
-| S12F5 | `InvalidMaterial` for `MID` or `IDTYP`, `Other` for the format or the size |
-| S12F19 | logged, not raised - the function has no reply |
-| the replies, S12F4, S12F14, S12F16, S12F18 | a `SecsException` at the equipment |
+| S12F1 | `Rejected`, and nothing is saved |
+| S12F7, S12F9, S12F11 | `FormatError`, and nothing is saved |
+| S12F5 | `MaterialNotFound` for `MID` or `IDTYP`, `UnknownFormat` for `MAPFT`, `NoSpace` for `MLCL` |
+| S12F3, S12F13, S12F15, S12F17 | a zero-length list, and the store is not asked |
+| S12F19 | logged and not raised: the function has no reply |
+| the replies | a `SecsException` at the equipment |
 
-A field sent as a zero-length item is a different thing: the sender gave none, and it keeps its
-default - `null` for `FlatRotation`, `ProcessAxis` and `MapLocationCount`, which can say so, and
-`null` in one of those goes back out as the zero-length item it means: the writers sent nought until
-the readers could tell the two apart, and nought is a notch at the bottom. One number is still
-clamped, S12F5's `MLCL`, because nothing is done with it but compare it with the room a host has,
-and a size past a `U4` is past that room either way.
+The four requests are answered as if there were no map because their replies carry data and no code.
+`ReportErrorAsync` is there for an application that wants to say why, and it is not sent
+automatically: an unasked-for primary is a decision and not a detail.
 
-## What came from the standard and what did not
+A field with nothing in it is a different thing: the sender gave none, and it reads as `null`. One
+number is still clamped, S12F5's `MLCL`, because it is only compared with the room a host has.
 
-The item lists come from `Barbatos.SecsGem.Catalog`, which flags S12F1 and S12F19 as a
-representative subset and the other seventeen functions as definitions. What a flat item list
-cannot express is nesting, and four bodies need it - S12F7, S12F11, S12F14 and S12F18 each carry a
-repeating pair, and a body with one `RSINF` beside one `BINLT` could describe exactly one row,
-which is not a map. So this library writes them as a list of two-element entries, and reads three
-shapes: that one, a flattened list of alternating descriptors and bins, and the two items left
-bare in the body - every pair of them, where only the first used to be read. If a vendor nests
-differently again,
-[`Internal/WaferMapCodec.cs`](Internal/WaferMapCodec.cs) is the only file to change.
+A reply with no acknowledgement code in it is a `SecsException` and never an acceptance. A reserved
+code is not one either: it reads as `Other`, and the log has the number.
 
-**Tolerant about the shape, never about the count.** An element that fits none of the three - a
-list of one, a descriptor left over at the end of a flattened run, a bare descriptor with no bins -
-used to be skipped, so a map of five rows with one malformed came back as a map of four, and a
-prober would have tested four rows and reported the wafer done. A map that cannot be read whole
-is now answered the way a body of the wrong shape is - `MDACK` `Rejected` where the equipment sends
-it (S12F7, S12F11) and a `SecsException` where it answers a request (S12F14, S12F18), with nothing
-saved either way: a map with a row missing is a wrong map, not a shorter one.
+## S12F19 is always an error
 
-The same file is where formats are read tolerantly and written exactly. Writing follows the
-catalogue, because a receiver is entitled to the format the standard names. Reading accepts any
-numeric format for a numeric field, either `B` or `U1` for bins, and `NULBC` as a number as well as
-the character E5 writes it as - because a map refused over a `U2` where a `U4` was expected is a
-wafer nobody can probe.
+```csharp
+mapping.ErrorReported += (_, args) => Log(args.Error, args.Location);
+```
+
+Either end may send it, so both `WaferMapEquipment` and `WaferMapHost` have the event and the
+`ReportErrorAsync` method. Code nought is `IdNotFound`. There is no code for a map that arrived
+correctly; that is what the acknowledgement says.
+
+## Where the bodies come from
+
+Every body and every code table is the one in
+[`Barbatos.SecsGem.Catalog`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md),
+where two public sources agree about all nineteen messages. Neither is SEMI E5. The tests hold
+everything both ends send against those rows.
+
+Writing uses the formats the items list. Reading takes a number in any numeric format, and bins as
+`B` beside `U1` and `A`. The nesting is not tolerant: a list of rows is a list of pairs. Three
+things are this library's own choice, because the sources do not say: a zero-length list for "no
+map", one entry for each position in a map without bins, and which code answers which unreadable
+field.
 
 ## What is not here yet
 
-- **Nothing of stream 12 is missing.** All nineteen functions are implemented at both ends.
+- **Every message of stream 12 is here**, at the end that sends it.
 - Carrier and substrate mapping as E87 models it, which is a different standard with a different
   object model.
 - A store that outlives the process. `WaferMapInMemoryStore` is in memory, as it says; the

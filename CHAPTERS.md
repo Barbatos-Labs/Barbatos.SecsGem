@@ -147,6 +147,7 @@ was reworded.
 - 122. An event report in each of its three forms
 - 123. A machine says what it takes in a recipe, and checks one
 - 124. Which program is for which material, and a terminal that shows one block
+- 125. A wafer map that means what it says
 
 ## 0. The repository and its build
 
@@ -4849,7 +4850,7 @@ the wait for a wafer map depended on it. The sample now sends S2F41 again.
 
 ## 124. Which program is for which material, and a terminal that shows one block
 
-feat! - its hash is added by the next chapter
+`629d782` - feat!
 
 S7F7 to S7F16 and S7F35 are the matrix of process programs and material: a host says which program
 is for which lots, asks which one a lot needs, has the program sent for a lot, and selects how the
@@ -4880,3 +4881,36 @@ them against SEMI E5 before relying on them. S7F37 to S7F44 wait for DataSets.
 
 Of 51 negative controls one was missed at first: nothing asked the file matrix for a mode it does
 not have. A test does now, and all 51 are caught.
+
+## 125. A wafer map that means what it says
+
+feat! - its hash is added by the next chapter
+
+Stream 12 was the one stream of the higher ones whose bodies had the right shape, so holding the
+messages against their rows would have passed it. What was wrong is what the fields and codes mean.
+
+- `IDTYP` 0 is a wafer, 1 a cassette and 2 a film frame. It was none, a wafer, and a wafer with its
+  orientation, so every identifier this library sent was called something else.
+- `MAPER` 0 is "not found". It was "map correctly received", and a machine told that its wafer was
+  unknown raised a confirmation. There is no code for a map that arrived.
+- `GRNT1` has seven named codes, of which two were right: 2 is "no space" and was "not interested".
+  `MDACK` has four, where this library had one refusal for everything. `SDBIN` 1 asks for the
+  positions without their bins, where it was read as leaving out the null ones.
+- `MAPFT` was free text, `ORLOC` and `PRAXI` were bare bytes. All three are enums now, one byte of
+  binary on the wire.
+- `RSINF` is x, y and a direction. It was row, column and step, so a map in rows had its axes
+  exchanged for anybody else.
+- `FNLOC` is where the notch is and `FFROT` how the film frame is turned, both in degrees. `PRDCT`
+  counts die, where it was the name of a product. `MLCL` is the length of the message.
+- Bins and the null bin travel as `U1` or as characters, and `BinFormat` says which. They were sent
+  as `B`, which the items do not allow. Characters are not trimmed: a space is a bin.
+- Positions are written as `I4`, so one past 32767 is sent and no longer refused.
+- Every field nobody gave is null and goes out empty. A reserved code in a setup refuses it; in an
+  acknowledgement or an error report it reads as `Other`.
+
+The two other shapes that were read for a list of rows are gone. They were guesses at a nesting two
+sources now print.
+
+`WaferMapAgainstTheCatalogueTests` drives all nineteen messages through the witness, in both bin
+formats, and holds each enum against its item's table. It could not have found the meanings: those
+were read, item by item.

@@ -673,12 +673,12 @@ internal static class Program
                 $"the router has no handler for S{stream}F{function}, so AddWaferMapHost did not declare it");
         }
 
-        // And the store out of the packaged assembly actually holds a map, filter and all.
+        // And the store out of the packaged assembly actually holds a map, and gives out its positions alone.
         var maps = hostProvider.GetRequiredService<IWaferMapStore>();
 
         Assert(
             await maps.SaveSetupAsync(
-                new WaferMapSetup { MaterialId = "W01", NullBinCode = '.', RowCount = 1, ColumnCount = 3 },
+                new WaferMapSetup { MaterialId = "W01", NullBinCode = 0, RowCount = 1, ColumnCount = 3 },
                 CancellationToken.None).ConfigureAwait(false) == WaferMapSetupAcknowledgement.Accepted,
             "the in-memory store refused a setup it should have taken");
 
@@ -692,20 +692,21 @@ internal static class Program
                         new WaferMapPoint
                         {
                             Position = new WaferMapPosition(0, 0),
-                            Bins = new byte[] { 1, (byte)'.', 2 },
+                            Bins = new byte[] { 1, 0, 2 },
                         },
                     ],
                 },
                 CancellationToken.None).ConfigureAwait(false) == WaferMapDataAcknowledgement.Accepted,
             "the in-memory store refused a map it should have taken");
 
-        var filtered = await maps.LoadPointDataAsync(
-            new WaferMapDataRequest { MaterialId = "W01", BinSelection = WaferMapBinSelection.NonNullOnly },
+        var positions = await maps.LoadPointDataAsync(
+            new WaferMapDataRequest { MaterialId = "W01", BinSelection = WaferMapBinSelection.WithoutBins },
             CancellationToken.None).ConfigureAwait(false);
 
-        Assert(filtered is not null, "the store lost the map it had just accepted");
-        Assert(filtered!.Points.Count == 2, $"the null bin was not filtered out: {filtered.Points.Count} point(s) came back");
-        Assert(filtered.Points[1].Position.X == 2, $"the split run lost its coordinate: X came back as {filtered.Points[1].Position.X}");
+        Assert(positions is not null, "the store lost the map it had just accepted");
+        Assert(positions!.Points.Count == 3, $"three bins are three positions: {positions.Points.Count} came back");
+        Assert(positions.Points[2].Position.X == 2, $"the third position came back at X {positions.Points[2].Position.X}");
+        Assert(positions.Points[2].Bins.IsEmpty, "positions were asked for alone and came back with bins");
     }
 
     /// <summary>
