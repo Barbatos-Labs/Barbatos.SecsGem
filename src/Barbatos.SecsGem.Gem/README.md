@@ -1297,8 +1297,12 @@ a host reads those as history.
 
 ## Exceptions, bare notifications and two diagnostics
 
-The messages that are nobody's capability in particular. Each is a definition in the reference
-rather than an illustration, and each was added by the sweep that closed the last of those.
+The messages that are nobody's capability in particular. S5F9, S6F3, S6F5,
+S2F21 and S2F25 are definitions in the reference; the rest are illustrations, and another
+implementation of SECS-II reads the exception rows differently: S5F13 is the **host asking** the machine to recover there, where here the machine
+says that it is recovering, and S5F9, S5F11 and S5F15 carry more items. See
+[what two other implementations say](../Barbatos.SecsGem.Catalog/README.md#a-second-opinion)
+before you use the recovery rows with somebody else's host.
 
 | Message | What it is for | Answered with |
 | --- | --- | --- |

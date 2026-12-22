@@ -14,6 +14,13 @@ S1F3 has nowhere to put the question "which one".
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Check this against your host or machine before you use it.** Another implementation of
+> SECS-II writes stream 14's first four messages with the object identifiers in a list of their own
+> and a list of errors beside `OBJACK`, and a second uses S14F9 to create an object where here it
+> tells one to act. Two ends built on this package understand each other; a host or a machine from
+> somebody else may not. See [what two other implementations
+> say](../Barbatos.SecsGem.Catalog/README.md#a-second-opinion).
+
 ## Install
 
 ```

@@ -1538,6 +1538,15 @@ test the message, not the round trip. The count then came from the end that know
 sent S2F23 remembers the width, keeps it after the trace ends because a spooled group arrives late,
 and says it does not know where it does not.
 
+**One source agreeing with itself is not evidence, and a hundred chapters measured one source.**
+Chapter 116 compared the catalogue with two independent implementations. All 105 definitions they
+cover are the same transaction; of the 45 illustrations, 18 are another one - S16F17 takes jobs off
+the queue there and changes a job's parameters here. Every measure in this file asks how the
+reference agrees with itself, and stream 16 passed all of them, because a consistent invention
+passes a consistency check. **So before serving or refusing an illustrated row, ask a second source
+what the number means**, and say in the package when nobody could be asked.
+`SecsCatalogSecondOpinionTests` holds the 18.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

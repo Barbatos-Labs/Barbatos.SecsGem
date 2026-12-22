@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 115. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 116. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4414 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4418 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,14 +568,18 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead: **a nesting this library inferred and nobody else has
-confirmed**. Chapter 115 found one that was wrong for a hundred chapters - S6F1 with a list for each
-sample, where the row has one list of `SV` - because both ends of this library wrote and read it the
-same way and the catalogue records names, not nestings. Two public sources write bodies out: the
-`secsgem` Python package's `functions/s??f??.py` and the default SDL file in Ignition's SECS/GEM
-documentation, about a hundred rows. Compare every body this library writes with them, starting with
-the rows whose remarks say "inferred" or "representative", and treat a difference as a question
-rather than a verdict: neither source is E5.
+**That is not the most important thing left, though.** Chapter 116 compared the catalogue with two
+independent implementations - the `secsgem` Python package's `functions/s??f??.py` and the default
+SDL file in Ignition's SECS/GEM documentation - and 18 of the 45 illustrated rows they cover are
+another transaction there. The list is in `SecsCatalogSecondOpinionTests` and in the Catalog README;
+the packages it touches say so at the top. Nothing on the wire was changed, because these are the
+owner's decisions:
+
+- **Stream 16, S3F25 to S3F28, S14F9 and S5F13**: move to the other reading, keep this one, or offer
+  both. Moving breaks every public method on those rows, and only E5 itself settles the rest of
+  stream 16 and stream 3, which neither source covers. Somebody has to read the standard.
+- **The same transaction with another body** - S3F17, S5F9, S5F11, S5F15, S5F18, S6F8 and S14F1 to
+  S14F4 - is smaller work, and S5F9 and S14F1 are definitions here, so start there.
 
 The questions that have actually moved rows, in the order they have worked:
 

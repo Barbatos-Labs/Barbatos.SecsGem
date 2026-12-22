@@ -7,6 +7,15 @@ every refusal names the state that refused it.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Check this against your host or machine before you use it.** The function numbers of stream 16
+> here come from a reference that marks every one of them as an illustration, and another
+> implementation of SECS-II uses the same numbers for other messages: S16F1 is a multi-block
+> inquire there, S16F15 creates jobs and **S16F17 takes jobs off the queue**, where here it
+> changes a job's parameters. Two ends built on this package understand each other; a host or a
+> machine from somebody else very likely will not. The state machine does not depend on the
+> numbers. See [what two other implementations
+> say](../Barbatos.SecsGem.Catalog/README.md#a-second-opinion).
+
 ## Install
 
 ```

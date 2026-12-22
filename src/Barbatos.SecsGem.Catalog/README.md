@@ -82,6 +82,44 @@ at all.
 Treat a representative entry as a good index into E5, not as a definition to implement against. A
 catalogue that presented all 524 with equal confidence would be claiming more than it knows.
 
+### A second opinion
+
+One source can be wrong without anything in this repository noticing, so chapter 116 asked two that
+were written independently of it: the `secsgem` Python package, 0.3.0, and the default SDL file in
+the documentation of Ignition's SECS/GEM module. Neither is E5 either. Between them they name 150 of
+the 524 rows, and most of those only one of them does:
+
+| here | covered there | the same transaction | another transaction |
+| --- | --- | --- | --- |
+| 119 definitions | 105 | **105** | 0 |
+| 405 illustrations | 45 | 27 | **18** |
+
+So the flag means what it says, and more sharply than "check it". A definition has held up every
+time it could be checked. An illustration that could be checked was a different message two times in
+five, and the other 360 could not be checked at all.
+
+| Row | Here | There |
+| --- | --- | --- |
+| S3F25/F26 | read a carrier's identifier | port action: `PORTACTION`, `PTN`, parameters |
+| S3F27/F28 | ask for a slot map | change access mode: `ACCESSMODE`, a list of `PTN` |
+| S5F13/F14 | the machine says it is recovering | the **host asks** it to recover: `EXID`, `EXRECVRA` |
+| S6F21/F22 | data cell report, which nothing here serves | annotated individual report, asked for by `RPTID` |
+| S14F9/F10 | tell an object to do something | create an object |
+| S16F1/F2 | create a process job | the inquire before a multi-block message |
+| S16F15/F16 | add material to a job | create several process jobs |
+| S16F17/F18 | change a job's parameters | **take jobs off the queue** - an empty list takes all of them |
+| S16F19/F20 | where a job is in the queue | list every job with its state |
+
+**Do not point a host built on one reading at a machine built on the other.** The function number is
+all that says which message it is, and S16F17 is the pair to think about: a body that means "change
+this job" on one side starts with the name of a job to remove on the other.
+
+Other rows are the same transaction with a different body there: S3F17 begins with a `DATAID`
+and ends with a list of attributes, S5F9, S5F11 and S5F15 carry more than here, S6F8 carries data
+sets, and S14F1 to S14F4 name the objects by `OBJID` in a list of their own and answer with a list
+of errors beside `OBJACK`. `SecsCatalogSecondOpinionTests` holds the list of 18, so correcting one
+is a decision rather than an edit.
+
 ### Ask a stream, because that is the form the question comes in
 
 ```csharp
@@ -106,10 +144,12 @@ there are two things to check against:
 - **the standard's own subject matter**, which is a human reading and the reason this section
   exists rather than a confidence score.
 
-Stream 16 passes both: eight of its thirteen item names are defined - `CMDA`, `CPNAME`, `CPVAL`,
-`HCACK`, `PPID`, `RCMD` among them - and its 28 rows cover additional material, parameter change,
-queue position, queue reorder, material binding and queue status, which is E40's subject and far
-more than a template would produce.
+Stream 16 passes both, **and passing them was not enough**: every one of its rows another
+implementation could be asked about is a different message there, as the section above lists. Eight
+of its thirteen item names are defined - `CMDA`, `CPNAME`, `CPVAL`, `HCACK`, `PPID`, `RCMD` among
+them - and its 28 rows cover additional material, parameter change, queue position, queue reorder,
+material binding and queue status, which is E40's subject and far more than a template would
+produce.
 
 ### Stream 17 is the one that failed that check
 

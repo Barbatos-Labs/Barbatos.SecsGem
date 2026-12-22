@@ -7,6 +7,13 @@ are *enforced*, not described.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+> **Check this against your host or machine before you use it.** S3F25 to S3F28 here read a
+> carrier's identifier and its slot map, as the reference illustrates them. Another implementation
+> of SECS-II uses the same numbers for a port action and a change of access mode, and begins S3F17
+> with a `DATAID`. Two ends built on this package understand each other; a host or a machine from
+> somebody else may not. The state machines do not depend on the numbers. See [what two other
+> implementations say](../Barbatos.SecsGem.Catalog/README.md#a-second-opinion).
+
 ## Install
 
 ```

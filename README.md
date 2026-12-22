@@ -154,6 +154,15 @@ dotnet run -c Release --project benchmarks/Barbatos.SecsGem.Benchmarks -- --filt
 
 ## Coverage, and what is not here
 
+**Which message is which has been checked against two other implementations for what GEM needs, and
+it agrees; for the material standards most of it could not be checked, and part of it does not
+agree.** Of the 119 rows the reference defines, 105 could be
+compared and every one is the same message. Of the 405 it only illustrates, 45 could be compared and
+**18 are another message**, eight of them in stream 16. Read
+[the list](src/Barbatos.SecsGem.Catalog/README.md#a-second-opinion)
+before you connect `ProcessJobs`, `Carriers`, `Objects` or the exception recovery rows to a host or
+a machine that was not built on this library.
+
 **239 of the reference's 274 primaries are declared.** The other thirty-five are not "rows nobody
 has got to": each is refused for a stated reason, written down once and asserted as a partition -
 every refused primary appears exactly once, under the one measure that decides it.
@@ -299,6 +308,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 113 | **An answer about something else is not an answer.** A process program, a control program's revision, a data set, a subsystem's state or variable, an item's attributes and a recipe's or a namespace's came back with no name beside them even when the machine had named another one, which was logged at best. Each throws now; where the answer carries its own name it is still handed over | Done |
 | 114 | **Values with no names are as many as were asked for.** A reply that carries values by position - S1F4, S2F14 and the three enhanced reads - with one missing put every later value under the wrong variable, and was handed over with at most a log line. It throws now; an empty one is still an answer | Done |
 | 115 | **A trace group is one list, and the host knows how to divide it.** S6F1 carries one list of `SV` however many samples it holds; this library wrote a list for each sample and read the same, so its two ends agreed with each other and with nobody else. The equipment writes the one list now, and the host divides it by the trace it started and refuses a group that does not divide | Done |
+| 116 | **Two other implementations were asked.** The catalogue has one source, so its rows were compared with two written independently of it. All 105 definitions they cover are the same message; 18 of the 45 illustrations are not, stream 16's worst of all. Recorded, pinned and written into the READMEs; nothing on the wire has changed | Done |
 | next | **The thirty-five refused primaries**, re-read one measure at a time. The largest is "a firmer row does the job"; see [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md) for where to start. | Open |
 
 ## Licence

@@ -4516,7 +4516,7 @@ the documentation saying so, because "every result is a success" is not "every o
 
 ## 115. A trace group is one list, and the host knows how to divide it
 
-fix - its hash is added by the next chapter
+`9bee272` - fix
 
 HANDOVER's lead was that nobody counts an S6F1's samples: a group with a value missing was raised
 with every later value under the wrong variable. Going to count them found the larger fault. This
@@ -4541,3 +4541,9 @@ the new Values holds the group as it arrived.
 This changes a public type: GemTraceDataEventArgs.Samples was a list of items, each a list, and is
 now a list of lists that can be null. It also changes what a machine built on this library sends,
 so a host that read the old nesting has to be updated with it.
+
+## 116. Eighteen rows are another message to everybody else
+
+docs - its hash is added by the next chapter
+
+
