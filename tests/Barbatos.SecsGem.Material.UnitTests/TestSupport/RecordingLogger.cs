@@ -12,10 +12,8 @@ namespace Barbatos.SecsGem.Material.UnitTests;
 /// A logger that keeps what it was told, so a test can assert on a diagnostic.
 /// </summary>
 /// <remarks>
-/// Added for the stream 4 handoff protocol, where a control earned it: relaxing the arity guard on
-/// S4F27 made a malformed body throw inside the dispatch loop instead of being dropped with a
-/// reason, and no test could tell the two apart - both end with the event not being raised. The
-/// log line is the only place "rejected, and here is why" exists.
+/// A message that has no reply can be refused in no other way than by being logged, so that is where a
+/// test has to look.
 /// </remarks>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {

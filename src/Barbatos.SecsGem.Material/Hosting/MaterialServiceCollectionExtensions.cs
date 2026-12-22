@@ -11,37 +11,28 @@ using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
-/// <summary>Adds material status - SECS-II stream 3 - to a connection built by <c>AddSecsGem</c>.</summary>
+/// <summary>Adds what a machine and a host say about material - SECS-II streams 3 and 4 - to a connection built by <c>AddSecsGem</c>.</summary>
 /// <remarks>
-/// Either end, never both on one builder. Unlike most of this library the two ends here declare
-/// <em>different</em> messages - the equipment answers five, the host answers four - so the
-/// routing table would not catch the mistake, and a process answering as both ends of one link is
-/// not a thing E5 describes. Two connections in one process means two builders.
+/// Four things that go together or alone: material status, which has an equipment side and a host side;
+/// the handshake at a port, which is the same at both ends; transfer jobs, with a side each; and what two
+/// machines say to each other while they carry one out.
 /// </remarks>
 public static class MaterialServiceCollectionExtensions
 {
-    /// <summary>Adds the equipment side, backed by the in-memory inventory.</summary>
+    /// <summary>Adds the equipment side of material status, over an inventory in memory.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
-    /// <remarks>Enough for a simulator. A machine whose inventory is real wants its own source.</remarks>
+    /// <remarks>An <see cref="IMaterialSource"/> already in the container is used instead.</remarks>
     public static ISecsGemBuilder AddMaterialEquipment(this ISecsGemBuilder builder)
         => builder.AddMaterialEquipment<MaterialInMemorySource>();
 
-    /// <summary>Adds the equipment side, backed by an inventory of your own.</summary>
-    /// <typeparam name="TSource">Where the machine keeps what it knows about its material.</typeparam>
+    /// <summary>Adds the equipment side of material status, over an inventory of your own.</summary>
+    /// <typeparam name="TSource">What knows about the machine's material.</typeparam>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// <para>
-    /// Registers <see cref="MaterialEquipment"/>, the source as a singleton, and a handler for
-    /// every pair in <see cref="MaterialEquipment.HandledMessages"/> - S3F1, S3F3, S3F9, S3F11 and
-    /// S3F15.
-    /// </para>
-    /// <para>
-    /// The source is registered with <c>TryAdd</c>, so an <see cref="IMaterialSource"/> already in
-    /// the container wins. That is what lets an application register its own with its own
-    /// dependencies and still call this.
-    /// </para>
+    /// Registers <see cref="MaterialEquipment"/>, the source as a singleton unless there is one, and a
+    /// handler for each of <see cref="MaterialEquipment.HandledMessages"/>.
     /// </remarks>
     public static ISecsGemBuilder AddMaterialEquipment<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TSource>(
@@ -52,30 +43,25 @@ public static class MaterialServiceCollectionExtensions
 
         builder.Services.TryAddSingleton<IMaterialSource, TSource>();
 
-        // Built by hand for the same reason the GEM layer is: the logger is optional, and an
-        // application that never called AddLogging should still get a working end.
+        // By hand, because the logger is optional: an application that never called AddLogging still
+        // gets a working end.
         builder.Services.TryAddSingleton(provider => new MaterialEquipment(
             provider.GetRequiredService<IMaterialSource>(),
             provider.GetRequiredService<HsmsConnection>(),
             provider.GetService<ILogger<MaterialEquipment>>()));
 
-        // Resolved inside the handler rather than inside the factory, the same cycle every other
-        // registration here solves the same way: the end needs the connection, the connection
-        // needs the router, and the router is what this is being registered into.
+        // Resolved inside the handler and not here: the end needs the connection, the connection needs
+        // the router, and the router is what this is registered into.
         builder.DeclareOnce(MaterialEquipment.HandledMessages, static provider =>
             (transaction, token) => provider.GetRequiredService<MaterialEquipment>().HandleAsync(transaction, token));
 
         return builder;
     }
 
-    /// <summary>Adds the host side: the five questions out, and the four reports in.</summary>
+    /// <summary>Adds the host side of material status.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
-    /// <remarks>
-    /// Registers <see cref="MaterialHost"/> and a handler for every pair in
-    /// <see cref="MaterialHost.HandledMessages"/> - S3F5, S3F7, S3F13 and S3F35. Nothing else to
-    /// declare: the other five messages are ones this end sends.
-    /// </remarks>
+    /// <remarks>Registers <see cref="MaterialHost"/> and a handler for each of <see cref="MaterialHost.HandledMessages"/>.</remarks>
     public static ISecsGemBuilder AddMaterialHost(this ISecsGemBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -90,23 +76,13 @@ public static class MaterialServiceCollectionExtensions
         return builder;
     }
 
-    /// <summary>Adds the interlocked material handoff - stream 4's S4F1 to S4F18, for either end.</summary>
+    /// <summary>Adds the handshake at a port - S4F1 to S4F18 - for either end of it.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// <para>
-    /// Registers <see cref="MaterialHandoff"/> and a handler for every pair in
-    /// <see cref="MaterialHandoff.HandledMessages"/> - all nine primaries, which is also every
-    /// primary this end sends. <strong>Both ends of a link call this same method</strong>: the
-    /// catalogue marks all eleven rows as travelling either way, because a handoff is between a
-    /// sender and a receiver of material rather than between a host and a machine.
-    /// </para>
-    /// <para>
-    /// Composes with <see cref="AddMaterialEquipment(ISecsGemBuilder)"/> or
-    /// <see cref="AddMaterialHost"/> on the same connection - stream 3 and stream 4 declare
-    /// nothing in common - and works on its own, for a machine that hands material over and
-    /// answers no status questions about it.
-    /// </para>
+    /// Registers <see cref="MaterialHandoff"/> and a handler for each of
+    /// <see cref="MaterialHandoff.HandledMessages"/>. It refuses material until
+    /// <see cref="MaterialHandoff.AnswerOffer"/> and <see cref="MaterialHandoff.AnswerRequest"/> are set.
     /// </remarks>
     public static ISecsGemBuilder AddMaterialHandoff(this ISecsGemBuilder builder)
     {
@@ -122,58 +98,62 @@ public static class MaterialServiceCollectionExtensions
         return builder;
     }
 
-    /// <summary>Adds the job half of stream 4, as the equipment end answers it.</summary>
-    /// <param name="builder">The builder.</param>
+    /// <summary>Adds transfer jobs for a machine that is given them.</summary>
+    /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// <para>
-    /// Declares <see cref="MaterialTransferJobs.EquipmentMessages"/> - S4F19, S4F21 and S4F25 - so
-    /// a machine answers a host that creates jobs, commands them and asks to send a long message.
-    /// <strong>Unlike <see cref="AddMaterialHandoff"/>, the two ends call different methods</strong>:
-    /// these three primaries are the host's and S4F23 is the machine's, where all seventeen handoff
-    /// rows travel either way.
-    /// </para>
-    /// <para>
-    /// The machine refuses by default. Set <c>MaterialTransferJobs.AnswerCreate</c> and
-    /// <c>AnswerCommand</c> to schedule anything - a machine that has not been told how to run a
-    /// transfer job cannot run one, and answering otherwise would tell a host material was moving.
-    /// </para>
+    /// Registers <see cref="MaterialTransferJobs"/> and a handler for each of
+    /// <see cref="MaterialTransferJobs.EquipmentMessages"/>. It refuses every job until
+    /// <see cref="MaterialTransferJobs.AnswerCreate"/> is set.
     /// </remarks>
     public static ISecsGemBuilder AddMaterialTransferJobs(this ISecsGemBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
+        => AddTransferJobs(builder, MaterialTransferJobs.EquipmentMessages);
 
-        DeclareTransferJobs(builder);
-
-        builder.DeclareOnce(MaterialTransferJobs.EquipmentMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<MaterialTransferJobs>().HandleAsync(transaction, token));
-
-        return builder;
-    }
-
-    /// <summary>Adds the job half of stream 4, as the host end answers it.</summary>
-    /// <param name="builder">The builder.</param>
+    /// <summary>Adds transfer jobs for a host that gives them.</summary>
+    /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// Declares <see cref="MaterialTransferJobs.HostMessages"/> - just S4F23, the alert a machine
-    /// sends about a job - and gives the host the three methods that send S4F19, S4F21 and S4F25.
-    /// A host that calls <see cref="AddMaterialTransferJobs"/> instead would be declaring that it
-    /// answers its own requests.
+    /// Registers <see cref="MaterialTransferJobs"/> and a handler for
+    /// <see cref="MaterialTransferJobs.HostMessages"/>.
     /// </remarks>
     public static ISecsGemBuilder AddMaterialTransferJobHost(this ISecsGemBuilder builder)
+        => AddTransferJobs(builder, MaterialTransferJobs.HostMessages);
+
+    /// <summary>Adds what two machines say to each other during a transfer - S4F27 to S4F41 - for either of them.</summary>
+    /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <remarks>
+    /// Registers <see cref="MaterialTransferPartner"/> and a handler for each of
+    /// <see cref="MaterialTransferPartner.HandledMessages"/>. It goes on the link to the other machine,
+    /// which is seldom the link to the host.
+    /// </remarks>
+    public static ISecsGemBuilder AddMaterialTransferPartner(this ISecsGemBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        DeclareTransferJobs(builder);
+        builder.Services.TryAddSingleton(provider => new MaterialTransferPartner(
+            provider.GetRequiredService<HsmsConnection>(),
+            provider.GetService<ILogger<MaterialTransferPartner>>()));
 
-        builder.DeclareOnce(MaterialTransferJobs.HostMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<MaterialTransferJobs>().HandleAsync(transaction, token));
+        builder.DeclareOnce(MaterialTransferPartner.HandledMessages, static provider =>
+            (transaction, token) => provider.GetRequiredService<MaterialTransferPartner>().HandleAsync(transaction, token));
 
         return builder;
     }
 
-    private static void DeclareTransferJobs(ISecsGemBuilder builder)
-        => builder.Services.TryAddSingleton(provider => new MaterialTransferJobs(
+    private static ISecsGemBuilder AddTransferJobs(
+        ISecsGemBuilder builder,
+        IReadOnlyList<(byte Stream, byte Function)> messages)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(provider => new MaterialTransferJobs(
             provider.GetRequiredService<HsmsConnection>(),
             provider.GetService<ILogger<MaterialTransferJobs>>()));
+
+        builder.DeclareOnce(messages, static provider =>
+            (transaction, token) => provider.GetRequiredService<MaterialTransferJobs>().HandleAsync(transaction, token));
+
+        return builder;
+    }
 }

@@ -411,7 +411,7 @@ internal static class Program
         }
 
         // And material status, which is the one stream here where both ends send: the machine
-        // answers the host's five questions and reports four things of its own.
+        // answers four primaries of the host's and sends four of its own.
         MaterialEquipment? pendingMaterial = null;
         MaterialHost? pendingMaterialHost = null;
 
@@ -421,15 +421,23 @@ internal static class Program
         }
 
         // And stream 4's handoff, which is the one capability here with no host half and no
-        // equipment half: every row of it is marked as travelling either way, because a handoff is
-        // between a sender and a receiver of material. So the same nine primaries go on both
-        // routers, and the same type sits at both ends.
+        // equipment half: it is between a sender and a receiver of material, and either may be
+        // either. So the same nine primaries go on both routers, and the same type sits at both ends.
         MaterialHandoff? pendingSendingEnd = null;
         MaterialHandoff? pendingReceivingEnd = null;
 
         foreach (var (stream, function) in MaterialHandoff.HandledMessages)
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingReceivingEnd!.HandleAsync(transaction, token));
+        }
+
+        // The same goes for two machines that carry out a transfer job between them. The vehicle of
+        // this demonstration sits on the host's end of the link; in a fab it has a link of its own.
+        MaterialTransferPartner? pendingEtcher = null;
+
+        foreach (var (stream, function) in MaterialTransferPartner.HandledMessages)
+        {
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEtcher!.HandleAsync(transaction, token));
         }
 
         // And object services. The machine has the objects, so the machine declares the stream;
@@ -502,6 +510,13 @@ internal static class Program
         foreach (var (stream, function) in MaterialHandoff.HandledMessages)
         {
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingSendingEnd!.HandleAsync(transaction, token));
+        }
+
+        MaterialTransferPartner? pendingVehicle = null;
+
+        foreach (var (stream, function) in MaterialTransferPartner.HandledMessages)
+        {
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingVehicle!.HandleAsync(transaction, token));
         }
 
         // And stream 4's job half, which is the opposite arrangement: these four pairs are
@@ -641,23 +656,28 @@ internal static class Program
 
         // The machine is holding the lot the remote command below will start, at load port 1.
         var inventory = new MaterialInMemorySource();
-        inventory.Load(StartedLot, location: 1, quantity: 25, timeToCompletion: 1_517);
+        inventory.AddPort(portId: 1, location: 1);
+        inventory.Load(location: 1, StartedLot, quantity: 25, timeToCompletion: 1_517);
 
         var materialEquipment = new MaterialEquipment(inventory, equipmentLink);
         var materialHost = new MaterialHost(hostLink);
 
-        // One at each end of the same link. The machine end refuses port 2, which is how E5's four
-        // named reasons earn their place: a bare denial would say nothing.
+        // One at each end of the same link. The machine end has something on port 2 and says so.
         var sendingEnd = new MaterialHandoff(hostLink);
         var receivingEnd = new MaterialHandoff(equipmentLink);
         var machineJobs = new MaterialTransferJobs(equipmentLink);
         var hostJobs = new MaterialTransferJobs(hostLink);
 
+        var etcher = new MaterialTransferPartner(equipmentLink);
+        var vehicle = new MaterialTransferPartner(hostLink);
+
+        pendingEtcher = etcher;
+        pendingVehicle = vehicle;
         pendingMachineJobs = machineJobs;
         pendingHostJobs = hostJobs;
 
         receivingEnd.AnswerOffer = (portId, _) => portId == 1
-            ? MaterialSendAcknowledgement.WillAccept
+            ? MaterialSendAcknowledgement.Accepted
             : MaterialSendAcknowledgement.PortOccupied;
 
         // The machine has one data set to be fetched, and no way to say so: stream 13 has no
@@ -1035,6 +1055,8 @@ internal static class Program
                 receivingEnd,
                 machineJobs,
                 hostJobs,
+                etcher,
+                vehicle,
                 dataSetHost,
                 new SubsystemDemo(subsystemHost, subsystemEquipment),
                 controlProgramHost,
@@ -1184,8 +1206,8 @@ internal static class Program
             // in this list, beside the stream 8 and stream 13 hosts.
             .AddRecipeHost()
 
-            // And the four things a machine says about its material without being asked. The five
-            // questions in the other direction are this end sending, which needs nothing declared.
+            // And the four primaries a machine sends about its material. The four in the other
+            // direction are this end sending, which needs nothing declared.
             .AddMaterialHost()
 
             // And object services for an end that only asks: no provider, so nothing is declared
@@ -1217,6 +1239,8 @@ internal static class Program
                 receivingEnd: null,
                 machineJobs: null,
                 hostJobs: null,
+                etcher: null,
+                vehicle: null,
 
                 // Over a socket this is the one capability the host can drive on its own, because
                 // stream 13 gives the equipment nothing to start: the equipment sample seeds a
@@ -1307,6 +1331,8 @@ internal static class Program
         MaterialHandoff? receivingEnd,
         MaterialTransferJobs? machineJobs,
         MaterialTransferJobs? hostJobs,
+        MaterialTransferPartner? etcher,
+        MaterialTransferPartner? vehicle,
         DataSetHost? dataSets,
         SubsystemDemo? subsystems,
         ControlProgramHost? controlPrograms,
@@ -2080,98 +2106,79 @@ internal static class Program
             Console.WriteLine("-- and asks the machine what material it is holding --");
             Console.WriteLine();
 
-            // Stream 3, where both ends send. These three are the host asking.
-            foreach (var piece in await materialHost.RequestStatusAsync(cancellationToken))
+            // Stream 3, where both ends send. This is the host asking.
+            var status = await materialHost.RequestStatusAsync(cancellationToken);
+
+            foreach (var piece in status.Material)
             {
                 // Null is a quantity nobody gave, or one this end could not read. Nought is none left.
                 Console.WriteLine(
-                    $"   S3F1  -> {piece.MaterialId} at location {piece.Location}, quantity {piece.Quantity?.ToString(CultureInfo.InvariantCulture) ?? "not given"}");
+                    $"   S3F1  -> {piece.MaterialId} at location {piece.Location}, {piece.Quantity?.ToString(CultureInfo.InvariantCulture) ?? "some"} {status.Format}");
             }
 
-            foreach (var piece in await materialHost.RequestTimeToCompletionAsync(cancellationToken))
+            ok &= status.Material.Any(piece => piece.MaterialId == StartedLot);
+
+            foreach (var piece in (await materialHost.RequestTimeToCompletionAsync(cancellationToken)).Material)
             {
-                // A number, in whatever unit the machine counts in: TTC has no unit in the
-                // catalogue, so nothing here turns it into a duration.
+                // A number, in whatever unit the machine counts in: nobody gives TTC one.
                 Console.WriteLine(
                     $"   S3F3  -> {piece.MaterialId} has {piece.TimeToCompletion?.ToString(CultureInfo.InvariantCulture) ?? "an unknown time"} left");
             }
 
-            var where = await materialHost.FindMaterialAsync(StartedLot, cancellationToken);
+            // And the machine asking. It has something at port 1 and wants to know what; this host has
+            // to look that up, so it says that the name will come, and sends it.
+            materialHost.AnswerMaterialIdRequest = static _ => new MaterialIdAnswer
+            {
+                Acknowledgement = MaterialIdRequestAcknowledgement.WillBeSent,
+            };
 
-            Console.WriteLine($"   S3F9  -> {StartedLot} is at {where?.Location.ToString(CultureInfo.InvariantCulture) ?? "nowhere this machine knows"}");
-            ok &= where is not null;
+            var asked = await materialEquipment.RequestMaterialIdAsync(1, cancellationToken);
+            var named = await materialHost.SendMaterialIdAsync(1, StartedLot, cancellationToken);
 
-            // Then the two-step that stream 3 is built around: the transfer is agreed to, and the
-            // movement is it actually happening. A host that treated S3F12 as the arrival would
-            // report material in a place no robot has reached yet.
-            MaterialMovementEventArgs? moved = null;
-            materialHost.MaterialMoved += (_, args) => moved = args;
+            Console.WriteLine($"   S3F11 <- port 1: MIDRA={asked.Acknowledgement}");
+            Console.WriteLine($"   S3F13 -> port 1 is {StartedLot}: MIDAC={named}");
+            ok &= asked.Acknowledgement == MaterialIdRequestAcknowledgement.WillBeSent
+                && named == MaterialIdAcknowledgement.Accepted;
 
-            var taken = await materialHost.RequestTransferAsync(
-                new MaterialTransfer { MaterialId = StartedLot, Destination = 9 },
+            // One wafer short, which is what S3F7 is for.
+            MaterialCount? lost = null;
+            materialHost.MaterialLost += (_, args) => lost = args.Material;
+
+            var acknowledged = await materialEquipment.ReportLostAsync(
+                new MaterialCount { Format = MaterialFormat.Wafers, Quantity = 1, MaterialId = StartedLot },
                 cancellationToken);
 
-            Console.WriteLine($"   S3F11 -> ACKC3={taken}");
-            ok &= taken == MaterialAcknowledgement.Accepted;
-
-            var acknowledged = await materialEquipment.ReportMovementAsync(
-                new MaterialMovement { MaterialId = StartedLot, Location = 1, Destination = 9 },
-                cancellationToken);
-
-            await WaitUntilAsync(() => moved is not null, "the movement event to arrive");
-
-            Console.WriteLine($"   S3F35 <- {moved!.Movement.MaterialId}: {moved.Movement.Location} -> {moved.Movement.Destination} (ACKC3={acknowledged})");
-            ok &= acknowledged == MaterialAcknowledgement.Accepted && moved.Movement.Destination == 9;
-
-            // And the machine agrees with itself: the accepted transfer moved it.
-            var after = await materialHost.FindMaterialAsync(StartedLot, cancellationToken);
-
-            Console.WriteLine($"   S3F9  -> {StartedLot} is now at {after?.Location.ToString(CultureInfo.InvariantCulture) ?? "nowhere"}");
-            ok &= after?.Location == 9;
+            Console.WriteLine($"   S3F7  <- {lost?.Quantity} {lost?.Format} of {lost?.MaterialId} missing (ACKC3={acknowledged})");
+            ok &= lost?.MaterialId == StartedLot && acknowledged == MaterialAcknowledgement.Accepted;
         }
 
-        // All four arrive together or not at all - the socket mode passes null for every one of
-        // them, because the two ends of a handoff are two processes there. Named in the guard
-        // rather than asserted with a null-forgiving operator, since it is the invariant and not
-        // a suppression.
+        // All of them arrive together or not at all: the socket mode passes null for each, because
+        // the two ends of a handoff are two processes there.
         if (sendingEnd is not null
             && receivingEnd is not null
             && machineJobs is not null
-            && hostJobs is not null)
+            && hostJobs is not null
+            && etcher is not null
+            && vehicle is not null)
         {
             Console.WriteLine();
             Console.WriteLine("-- and hands a piece of material over, which is stream 4 --");
             Console.WriteLine();
 
-            // Stream 4 is the one capability here with no host half and no equipment half: every
-            // row of the handshake travels either way, because the two parties are a sender and a
-            // receiver of material. Both ends are the same type, and this demonstration only
-            // calls one of them the sender.
+            // Both ends are the same type, and only this demonstration calls one of them the sender.
             MaterialHandoffEventArgs? heard = null;
 
             receivingEnd.HandoffReported += (_, args) => heard = args;
 
             var offered = await sendingEnd.OfferAsync(1, StartedLot, cancellationToken);
-
-            Console.WriteLine($"   S4F1  -> port 1: RSACK={offered}");
-            ok &= offered == MaterialSendAcknowledgement.WillAccept;
-
-            // The same offer on a port the receiving end will not take, which is where E5's four
-            // named refusals earn their place: the rest of this stream can only say "denied".
             var refused = await sendingEnd.OfferAsync(2, StartedLot, cancellationToken);
 
+            Console.WriteLine($"   S4F1  -> port 1: RSACK={offered}");
             Console.WriteLine($"   S4F1  -> port 2: RSACK={refused}");
-            ok &= refused == MaterialSendAcknowledgement.PortOccupied;
+            ok &= offered == MaterialSendAcknowledgement.Accepted && refused == MaterialSendAcknowledgement.PortOccupied;
 
-            // And the seven steps E5 gives no reply at all, so there is nothing to wait for: the
-            // interlock is the next step coming back, not an acknowledgement.
+            // The other seven steps have no reply. What says that one was heard is the step after it.
             await sendingEnd.ReportAsync(MaterialHandoffStep.SendMaterial, 1, StartedLot, cancellationToken);
-            await WaitUntilAsync(
-                () => heard?.Step == MaterialHandoffStep.SendMaterial,
-                "the receiving end to hear the material being sent");
-
-            Console.WriteLine($"   S4F3  -> {heard}");
-
             await receivingEnd.ReportAsync(MaterialHandoffStep.MaterialReceived, 1, StartedLot, cancellationToken);
             await sendingEnd.ReportAsync(MaterialHandoffStep.HandshakeComplete, 1, StartedLot, cancellationToken);
             await WaitUntilAsync(
@@ -2180,146 +2187,95 @@ internal static class Program
 
             Console.WriteLine($"   S4F5  -> {heard}");
 
-            // And stream 4's other protocol, which is about a handoff rather than about a piece of
-            // material: two ends name a link, run commands on it and verify it, and either side
-            // may cancel or halt. Eight primaries, none answered, every one travelling either way -
-            // the same design one stream further on, so the same type serves it.
-            MaterialHandoffLink? announced = null;
-            MaterialHandoffLinkEventArgs? step = null;
+            // Then a transfer that a host schedules. The machine has to be told how: what a job does is
+            // its own business, and until somebody says so it refuses.
+            machineJobs.AnswerCreate = static request => new MaterialTransferJobCreated
+            {
+                IsAccepted = true,
+                JobId = 7,
+                TransferIds = [.. Enumerable.Range(1, request.Transfers.Count).Select(static place => (uint)place)],
+            };
 
-            receivingEnd.HandoffLinkAnnounced += (_, args) => announced = args.Link;
-            receivingEnd.HandoffLinkReported += (_, args) => step = args;
-
-            // S4F27 is where a TRLINK comes from. This package's README used to say only S4F19,
-            // the transfer job create, could mint one - and the item dictionary says otherwise:
-            // this row carries the same descriptor and travels either way, where the job is the
-            // host's alone. Two ends can agree a handoff between themselves.
-            await sendingEnd.AnnounceLinkAsync(
-                new MaterialHandoffLink
+            machineJobs.AnswerCommand = static (job, command, _) => command == MaterialTransferCommands.StartHandoff
+                ? new MaterialTransferResult { IsAccepted = true }
+                : new MaterialTransferResult
                 {
-                    Link = "LINK-1",
-                    EquipmentName = "BRBTOS-1",
-                    ObjectName = "CAR-001",
-                    ObjectType = "Carrier",
-                    Port = "LP1",
-                    Role = MaterialHandoffRole.Source,
-                    PartnerName = "AGV3",
-                    PartnerPort = "ARM",
-                    Location = "BAY-4",
-                },
+                    IsAccepted = false,
+                    Errors = [new ServiceError(ServiceErrorCodes.CommandNotValidForState, $"job {job} has not started")],
+                };
+
+            var movement = new MaterialTransfer
+            {
+                Link = 41,
+                Port = 1,
+                ObjectName = "CAR-001",
+                Role = MaterialTransferRole.Primary,
+                PartnerName = "AGV-3",
+                PartnerPort = 2,
+                Direction = MaterialTransferDirection.Send,
+                Type = MaterialTransferType.Passive,
+            };
+
+            var created = await hostJobs.CreateAsync(
+                new MaterialTransferJobRequest { JobName = "JOB-7", Transfers = [movement] },
                 cancellationToken);
 
-            await WaitUntilAsync(() => announced is not null, "the link to reach the other end");
+            Console.WriteLine($"   S4F19 -> {movement}: {created}");
 
-            Console.WriteLine($"   S4F27 -> {announced}");
-            ok &= announced!.Role == MaterialHandoffRole.Source;
+            var tooSoon = await hostJobs.SendCommandAsync(created.JobId!.Value, MaterialTransferCommands.Pause, cancellationToken: cancellationToken);
+            var started = await hostJobs.SendCommandAsync(created.JobId.Value, MaterialTransferCommands.StartHandoff, cancellationToken: cancellationToken);
 
-            // Stream 4's job half, which three refusals kept out and a fourth re-read let in. The
-            // machine has to be told how to schedule: the default refuses, because scheduling a
-            // transfer is the machine doing something.
-            machineJobs.AnswerCreate = request => (
-                $"TJ-{request.JobName}",
-                new MaterialTransferJobResult("OK", 0, string.Empty));
+            Console.WriteLine($"   S4F21 -> PAUSE: {tooSoon}");
+            Console.WriteLine($"   S4F21 -> STARTHANDOFF: {started}");
+            ok &= created.IsAccepted && !tooSoon.IsAccepted && started.IsAccepted;
 
-            machineJobs.AnswerCommand = (job, command, _) => command == "PAUSE"
-                ? new MaterialTransferJobResult("OK", 0, string.Empty)
-                : new MaterialTransferJobResult(string.Empty, 4, $"{job} does not take {command}");
+            // What the two machines then say to each other. The host gave the vehicle a job with the
+            // same link in it, which is how each knows what the other is talking about.
+            MaterialTransferReadyEventArgs? ready = null;
+            MaterialTransferNoticeEventArgs? step = null;
 
-            var (scheduled, created) = await hostJobs.CreateAsync(
-                new MaterialTransferJobRequest
-                {
-                    JobName = "JOB-7",
-                    Link = announced!,
-                },
+            vehicle.PartnerReady += (_, args) => ready = args;
+            vehicle.NoticeReceived += (_, args) => step = args;
+            etcher.NoticeReceived += (_, args) => step = args;
+
+            await etcher.ReportReadyAsync("ETCH-1", movement, cancellationToken: cancellationToken);
+            await WaitUntilAsync(() => ready is not null, "the vehicle to hear that the machine is ready");
+
+            Console.WriteLine($"   S4F27 -> {ready!.EquipmentName} is ready for {ready.Transfer}");
+
+            await etcher.SendCommandAsync(41, 1, "LOAD", [new MaterialCommandParameter("ARM", "UPPER")], cancellationToken);
+            await WaitUntilAsync(() => step?.Notice == MaterialTransferNotice.Command, "the handoff command to arrive");
+
+            Console.WriteLine($"   S4F29 -> {step} {step!.Command}, number {step.Index}");
+
+            await vehicle.ReportCommandCompleteAsync(41, step.Index!.Value, cancellationToken: cancellationToken);
+            await WaitUntilAsync(() => step.Notice == MaterialTransferNotice.CommandComplete, "the command to be done");
+
+            Console.WriteLine($"   S4F31 <- {step}, HOACK={step.IsSuccessful}");
+
+            await vehicle.ReportVerifiedAsync(
+                41,
+                [new ServiceError(ServiceErrorCodes.MissingCarrier, "the carrier is not on the arm")],
                 cancellationToken);
+            await WaitUntilAsync(() => step.Notice == MaterialTransferNotice.Verified, "the verification to arrive");
 
-            // All three fields, uninterpreted: TRACK is an A with no values and ERRCODE is a U4
-            // with none, so this library hands them back and the fab decides.
-            Console.WriteLine($"   S4F19 -> TRJOBID={scheduled}, {created}");
-            ok &= scheduled.Length > 0;
+            Console.WriteLine($"   S4F33 <- {step}, HOACK={step.IsSuccessful}: {step.Errors[0]}");
+            ok &= ready.Transfer.Link == step.Link && step.IsSuccessful == false;
 
-            Console.WriteLine(
-                $"   S4F21 -> {await hostJobs.SendCommandAsync(scheduled, "PAUSE", [("REASON", "operator")], cancellationToken)}");
-
-            var refusedCommand = await hostJobs.SendCommandAsync(scheduled, "LAUNCH", [], cancellationToken);
-
-            Console.WriteLine($"   S4F21 -> {refusedCommand}");
-            ok &= refusedCommand.ErrorCode == 4;
-
-            // The alert is the one primary of this half the machine sends, so it arrives on the
-            // host's object. TRJOBMS reserves nothing, so a state outside its six is refused.
+            // And the host hears how its job ended.
             MaterialTransferJobAlertEventArgs? alerted = null;
 
-            hostJobs.JobAlerted += (_, e) => alerted = e;
+            hostJobs.JobAlerted += (_, args) => alerted = args;
 
             await machineJobs.AlertAsync(
-                scheduled,
-                MaterialTransferJobState.Executing,
+                created.JobId.Value,
                 "JOB-7",
-                cancellationToken: cancellationToken);
-
-            await WaitUntilAsync(() => alerted is not null, "the transfer job alert to reach the host");
-
-            Console.WriteLine($"   S4F23 -> {alerted}");
-            ok &= alerted!.State == MaterialTransferJobState.Executing;
-
-            Console.WriteLine(
-                $"   S4F25 -> GRANT={await hostJobs.InquireMultiBlockAsync(41, 70_000, cancellationToken)}");
-
-            await sendingEnd.SendCommandAsync("LINK-1", 1, "LOAD", [("SLOT", "7")], cancellationToken);
-            await WaitUntilAsync(
-                () => step?.Notice == MaterialHandoffNotice.Command,
-                "the handoff command to arrive");
-
-            Console.WriteLine($"   S4F29 -> {step}, {step!.Parameters[0].Name}={step.Parameters[0].Value}");
-
-            await receivingEnd.ReportCommandCompleteAsync(
-                "LINK-1",
-                1,
-                MaterialHandoffAcknowledgement.Accepted,
+                MaterialTransferJobMilestone.Completed,
+                step.Errors,
                 cancellationToken);
 
-            // HOACK has no table at all, so zero is read off this stream's own RSACK and RRACK and
-            // everything else is a refusal with no reason. S4F33 is the one row that can say why,
-            // in an ERRCODE and ERRTEXT beside the code - neither tabled either, so both pass
-            // through untouched.
-            await sendingEnd.ReportVerifiedAsync(
-                "LINK-1",
-                MaterialHandoffAcknowledgement.Refused,
-                errorCode: 42,
-                errorText: "arm did not reach the port",
-                cancellationToken);
-
-            await WaitUntilAsync(
-                () => step?.Notice == MaterialHandoffNotice.Verified,
-                "the verification to arrive");
-
-            Console.WriteLine($"   S4F33 -> {step}, ERRCODE={step!.ErrorCode} \"{step.ErrorText}\"");
-            ok &= step.Acknowledgement == MaterialHandoffAcknowledgement.Refused && step.ErrorCode == 42;
-
-            // Two ways to stop, named differently, and the reference says nothing about the
-            // difference - so both are carried and neither is defined here.
-            await sendingEnd.RequestCancelAsync("LINK-1", cancellationToken);
-            await WaitUntilAsync(
-                () => step?.Notice == MaterialHandoffNotice.CancelReady,
-                "the cancel to arrive");
-
-            await receivingEnd.AcknowledgeCancelAsync(
-                "LINK-1",
-                MaterialHandoffAcknowledgement.Accepted,
-                cancellationToken);
-
-            Console.WriteLine("   S4F35 -> cancel asked and answered on S4F37, a primary of its own");
-
-            // Stream 4 is served whole now. S4F19 to S4F26 were refused three times, the last time
-            // on TRACK - which is defined, an A[n] with no values, and untabled is not undefined.
-            // What stayed true is that neither acknowledgement in those rows is interpretable, so
-            // this library interprets neither and hands all three fields back.
-            Console.WriteLine(
-                $"   stream 4: {MaterialHandoff.HandledMessages.Count} primaries at both ends, "
-                    + $"and {MaterialTransferJobs.EquipmentMessages.Count + MaterialTransferJobs.HostMessages.Count} "
-                    + "more in the job half - every primary the reference gives the stream");
-            ok &= heard?.MaterialId == StartedLot;
+            Console.WriteLine($"   S4F23 <- {alerted?.JobName}: {alerted?.Milestone}, TRACK={alerted?.IsSuccessful}");
+            ok &= alerted is { Milestone: MaterialTransferJobMilestone.Completed, IsSuccessful: false };
         }
 
         if (dataSets is not null)

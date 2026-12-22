@@ -3,155 +3,250 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Globalization;
+using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.Material;
 
-/// <summary>
-/// <c>TRJOBMS</c> - where a transfer job is in its life, at S4F23.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <strong>Six states, and the reference names every one of them.</strong> That matters because an
-/// earlier chapter refused this half of stream 4 on the ground that "a transfer job has no state
-/// model anywhere in the reference" - which was argued from the message rows while the answer was
-/// in the item dictionary. <c>TRJOBMS</c> is a <c>U1</c> with a table, so this enum is quoted
-/// rather than invented, and <c>MaterialTransferJobTests</c> checks it against that table.
-/// </para>
-/// <para>
-/// No catch-all member, because the table reserves nothing: six codes, nought to five, and nothing
-/// above. So a machine answering six is reporting a state the reference does not name, and the
-/// reader refuses the alert rather than folding it onto a state the machine never claimed - the
-/// same position <c>COMMACK</c> is in.
-/// </para>
-/// </remarks>
-public enum MaterialTransferJobState : byte
+/// <summary>Which part a machine plays in a transfer - <c>TRROLE</c>.</summary>
+/// <remarks>The primary gives the handoff commands, and the secondary carries them out and says so.</remarks>
+public enum MaterialTransferRole : byte
 {
-    /// <summary>Queued, and not yet chosen to run.</summary>
-    Queued = 0,
+    /// <summary>The one that commands.</summary>
+    Primary = 1,
 
-    /// <summary>Selected to run next.</summary>
-    Selected = 1,
-
-    /// <summary>Executing.</summary>
-    Executing = 2,
-
-    /// <summary>Paused part way through.</summary>
-    Paused = 3,
-
-    /// <summary>Finished.</summary>
-    Completed = 4,
-
-    /// <summary>Cancelled before it finished.</summary>
-    Cancelled = 5,
+    /// <summary>The one that is commanded.</summary>
+    Secondary = 2,
 }
 
-/// <summary>
-/// What S4F20 and S4F22 answer with: a <c>TRACK</c>, and a reason when there is one.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <strong><c>TRACK</c> is defined and carries no values.</strong> It is an <c>A[n]</c> - free text
-/// - so there is no code this library could compare against and no table to read it from. This half
-/// of stream 4 was refused on that item, and the refusal was wrong in the way a refusal goes wrong:
-/// <c>TRACK</c> being untabled is not <c>TRACK</c> being undefined, and the row carries something
-/// that <em>is</em> machine-readable beside it.
-/// </para>
-/// <para>
-/// <strong>And this type offers no verdict</strong>, which is the part worth reading twice. The
-/// first draft of it had an <c>IsAccepted</c> reading nought from <c>ERRCODE</c> - and that
-/// contradicted what this very package says about the same item at S4F33: "untabled in the
-/// reference, so nothing here interprets it". <c>ERRCODE</c> is a <c>U4</c> with no table either,
-/// so the row has <em>no</em> tabled item in it. Where a row does have one this stack reads that
-/// and uses <c>ERRCODE</c> as the reason beside it - <c>GemExceptionRecoveryResult</c> does exactly
-/// that with S5F18's <c>ACKA</c>. This row has nothing to play that part, so all three fields come
-/// back as they arrived and the fab decides.
-/// </para>
-/// <para>
-/// <strong>That is not the refusal the row used to carry.</strong> The refusal said a host cannot
-/// tell whether its job was created, which is true of the items and is not a reason to leave the
-/// row unserved: carrying a field nobody has defined is what this repository does for every own
-/// gap, and a row is refused for an uninterpretable field only when that field is the one the
-/// message turns on. What S4F19 turns on is the job and the link, and both are defined.
-/// </para>
-/// </remarks>
-/// <param name="Acknowledgement">TRACK, exactly as it arrived. Untabled, so uninterpreted.</param>
-/// <param name="ErrorCode">
-/// ERRCODE, exactly as it arrived. Untabled, so uninterpreted - and <see langword="null"/> when there
-/// was none this end could read, which nought is not: nothing says what nought means here.
-/// </param>
-/// <param name="ErrorText">ERRTEXT, for a person to read. May be empty.</param>
-public readonly record struct MaterialTransferJobResult(
-    string Acknowledgement,
-    uint? ErrorCode,
-    string ErrorText)
+/// <summary>Which way the material goes, as this machine sees it - <c>TRDIR</c>.</summary>
+public enum MaterialTransferDirection : byte
 {
-    /// <summary>Returns all three fields, because none of them is a verdict on its own.</summary>
-    /// <returns>For example <c>TRACK=OK ERRCODE=0</c>, or <c>TRACK= ERRCODE=9: no such port</c>.</returns>
+    /// <summary>It sends the material.</summary>
+    Send = 1,
+
+    /// <summary>It receives the material.</summary>
+    Receive = 2,
+}
+
+/// <summary>Whether a machine moves the material or has it moved - <c>TRTYPE</c>.</summary>
+public enum MaterialTransferType : byte
+{
+    /// <summary>It moves the material.</summary>
+    Active = 1,
+
+    /// <summary>The other one does.</summary>
+    Passive = 2,
+}
+
+/// <summary>What a transfer job has reached - <c>TRJOBMS</c>.</summary>
+public enum MaterialTransferJobMilestone : byte
+{
+    /// <summary>It has started.</summary>
+    Started = 1,
+
+    /// <summary>It is complete.</summary>
+    Completed = 2,
+}
+
+/// <summary>The commands of a transfer job, as strings, because that is what they are on the wire - <c>TRCMDNAME</c>.</summary>
+/// <remarks>A machine may have more. They are compared ordinally.</remarks>
+public static class MaterialTransferCommands
+{
+    /// <summary>Take back a job that has not started.</summary>
+    public const string Cancel = "CANCEL";
+
+    /// <summary>Hold it.</summary>
+    public const string Pause = "PAUSE";
+
+    /// <summary>Go on with one that is held.</summary>
+    public const string Resume = "RESUME";
+
+    /// <summary>End it now.</summary>
+    public const string Abort = "ABORT";
+
+    /// <summary>End it in an orderly way.</summary>
+    public const string Stop = "STOP";
+
+    /// <summary>Start the handoff of a transfer that does not start by itself.</summary>
+    public const string StartHandoff = "STARTHANDOFF";
+}
+
+/// <summary>A name and a value: a parameter of a command - <c>CPNAME</c> and <c>CPVAL</c>.</summary>
+/// <remarks>
+/// The value keeps the format it was given in, and is kept as bytes: an item belongs to the message it
+/// arrived in and goes with it. <see cref="CreateValue"/> makes a new one each time.
+/// </remarks>
+public sealed class MaterialCommandParameter
+{
+    private readonly byte[] _value;
+
+    /// <summary>Names a parameter and copies its value.</summary>
+    /// <param name="name"><c>CPNAME</c>.</param>
+    /// <param name="value"><c>CPVAL</c>. Copied: it stays the caller's.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is a list.</exception>
+    public MaterialCommandParameter(string name, SecsItem value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (value.IsList)
+        {
+            throw new ArgumentException("the value of a parameter is not a list.", nameof(value));
+        }
+
+        Name = name;
+        _value = value.ToByteArray();
+    }
+
+    /// <summary>Names a parameter whose value is text.</summary>
+    /// <param name="name"><c>CPNAME</c>.</param>
+    /// <param name="value">The text.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public MaterialCommandParameter(string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+
+        Name = name;
+
+        using var item = SecsItem.A(value);
+        _value = item.ToByteArray();
+    }
+
+    /// <summary>Gets the name - <c>CPNAME</c>. One that arrived as a number is its digits.</summary>
+    public string Name { get; }
+
+    /// <summary>Makes an item of the value.</summary>
+    /// <returns>A new item, which the caller disposes.</returns>
+    public SecsItem CreateValue() => SecsItem.Decode(_value);
+}
+
+/// <summary>One movement of one object between two machines: an atomic transfer.</summary>
+/// <remarks>
+/// A host gives each of the two machines a job with its own side of the movement, and the same
+/// <see cref="Link"/> in both, which is how they know that they are doing the same thing.
+/// </remarks>
+public sealed class MaterialTransfer
+{
+    /// <summary>Gets what the two machines know the movement by - <c>TRLINK</c>.</summary>
+    public required uint Link { get; init; }
+
+    /// <summary>Gets this machine's port - <c>TRPORT</c>.</summary>
+    public required uint Port { get; init; }
+
+    /// <summary>Gets what is moved - <c>TROBJNAME</c>.</summary>
+    public required string ObjectName { get; init; }
+
+    /// <summary>Gets what kind of thing that is - <c>TROBJTYPE</c>. The numbers are the factory's.</summary>
+    public uint ObjectType { get; init; }
+
+    /// <summary>Gets which part this machine plays - <c>TRROLE</c>.</summary>
+    public required MaterialTransferRole Role { get; init; }
+
+    /// <summary>Gets the recipe for the handoff - <c>TRRCP</c>. Empty for none.</summary>
+    /// <remarks>Between a host and a machine. The machines do not tell each other, so it is empty in S4F27.</remarks>
+    public string Recipe { get; init; } = string.Empty;
+
+    /// <summary>Gets the other machine - <c>TRPTNR</c>.</summary>
+    public required string PartnerName { get; init; }
+
+    /// <summary>Gets the other machine's port - <c>TRPTPORT</c>.</summary>
+    public required uint PartnerPort { get; init; }
+
+    /// <summary>Gets which way it goes - <c>TRDIR</c>.</summary>
+    public required MaterialTransferDirection Direction { get; init; }
+
+    /// <summary>Gets which of the two moves it - <c>TRTYPE</c>.</summary>
+    public required MaterialTransferType Type { get; init; }
+
+    /// <summary>Gets the place in this machine it comes from or goes to - <c>TRLOCATION</c>.</summary>
+    public uint Location { get; init; }
+
+    /// <summary>Gets whether the handoff starts by itself - <c>TRAUTOSTART</c>.</summary>
+    /// <remarks>
+    /// When not, it waits for <see cref="MaterialTransferCommands.StartHandoff"/>. Between a host and a
+    /// machine, like <see cref="Recipe"/>.
+    /// </remarks>
+    public bool StartsAutomatically { get; init; }
+
+    /// <summary>Returns the link, what is moved and between what.</summary>
+    /// <returns>For example <c>#7 CAR-1 Send port 1 -&gt; AGV-3 port 2</c>.</returns>
     public override string ToString()
-        => $"TRACK={Acknowledgement} ERRCODE={ErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}{(ErrorText.Length == 0 ? string.Empty : $": {ErrorText}")}";
+        => $"#{Link} {ObjectName} {Direction} port {Port} {(Direction is MaterialTransferDirection.Send ? "->" : "<-")} {PartnerName} port {PartnerPort}";
 }
 
-/// <summary>What S4F19 asks for: a transfer job over one handoff link.</summary>
-/// <remarks>
-/// <para>
-/// <strong>The link block is S4F27's, item for item.</strong> S4F19 carries a <c>DATAID</c> and a
-/// <c>TRJOBNAME</c> and then the eight items <c>MaterialHandoff.AnnounceLinkAsync</c> already
-/// writes, in the same order - so the body is read off a row this package serves rather than
-/// guessed at, which is what the item list on its own could never settle.
-/// </para>
-/// <para>
-/// One link per job. The reference gives the row ten item names and no nesting, and the eight
-/// link items appear once each in S4F27's order; the only served sibling is flat, so this is flat.
-/// </para>
-/// </remarks>
+/// <summary>What a host wants moved - S4F19.</summary>
 public sealed class MaterialTransferJobRequest
 {
-    /// <summary>Gets the job's name - TRJOBNAME.</summary>
+    /// <summary>Gets the <c>DATAID</c> of the inquiry before it, or nought when there was none.</summary>
+    /// <remarks><see langword="null"/> on a request that arrived with one this end could not read. Nothing here depends on it.</remarks>
+    public uint? DataId { get; init; } = 0;
+
+    /// <summary>Gets what the host calls the job - <c>TRJOBNAME</c>, 80 characters at most.</summary>
     public required string JobName { get; init; }
 
-    /// <summary>Gets the link the job is for - every item of it but the equipment name.</summary>
-    /// <remarks>
-    /// <see cref="MaterialHandoffLink.EquipmentName"/> is ignored: S4F27 carries an <c>EQNAME</c>
-    /// and S4F19 does not, which is the one difference between the two blocks.
-    /// </remarks>
-    public required MaterialHandoffLink Link { get; init; }
-
-    /// <summary>Gets DATAID, the host's own transaction number for this request.</summary>
-    public uint DataId { get; init; }
-
-    /// <summary>Returns the job name and the link.</summary>
-    /// <returns>For example <c>JOB-7 over LINK-1</c>.</returns>
-    public override string ToString() => $"{JobName} over {Link.Link}";
+    /// <summary>Gets the movements it is made of.</summary>
+    public required IReadOnlyList<MaterialTransfer> Transfers { get; init; }
 }
 
-/// <summary>What arrived in an S4F23: a job has changed state, or something went wrong with it.</summary>
-/// <remarks>
-/// The only primary of this half that the equipment sends, which is why the capability declares
-/// different messages at the two ends - unlike <c>MaterialHandoff</c>, whose seventeen travel
-/// either way.
-/// </remarks>
+/// <summary>What a machine answers to a new transfer job - S4F20.</summary>
+public sealed class MaterialTransferJobCreated
+{
+    /// <summary>Gets what the machine calls the job - <c>TRJOBID</c>, one byte.</summary>
+    /// <remarks>
+    /// Every later message about the job has it, and none of them the name the host gave.
+    /// <see langword="null"/> for a job that was refused.
+    /// </remarks>
+    public byte? JobId { get; init; }
+
+    /// <summary>Gets what the machine calls each movement - <c>TRATOMICID</c>, in the order of the request.</summary>
+    public IReadOnlyList<uint> TransferIds { get; init; } = [];
+
+    /// <summary>Gets whether there is a job now - <c>TRACK</c>.</summary>
+    public required bool IsAccepted { get; init; }
+
+    /// <summary>Gets what was wrong - <c>ERRCODE</c> and <c>ERRTEXT</c>.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
+
+    /// <summary>Returns the job and what was wrong.</summary>
+    /// <returns>For example <c>job 3</c>, or <c>refused: 14 no such partner</c>.</returns>
+    public override string ToString()
+        => IsAccepted ? $"job {JobId}" : $"refused: {string.Join("; ", Errors)}";
+}
+
+/// <summary>What a machine answers to a command - S4F22.</summary>
+public sealed class MaterialTransferResult
+{
+    /// <summary>Gets whether it was done - <c>TRACK</c>.</summary>
+    public required bool IsAccepted { get; init; }
+
+    /// <summary>Gets what was wrong - <c>ERRCODE</c> and <c>ERRTEXT</c>.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
+
+    /// <summary>Returns the answer and what was wrong.</summary>
+    /// <returns>For example <c>accepted</c>, or <c>refused: 17 job 3 is over</c>.</returns>
+    public override string ToString() => IsAccepted ? "accepted" : $"refused: {string.Join("; ", Errors)}";
+}
+
+/// <summary>A transfer job has started or is over - S4F23.</summary>
 public sealed class MaterialTransferJobAlertEventArgs : EventArgs
 {
-    /// <summary>Gets TRJOBID.</summary>
-    public required string JobId { get; init; }
+    /// <summary>Gets what the machine calls the job - <c>TRJOBID</c>.</summary>
+    public required byte JobId { get; init; }
 
-    /// <summary>Gets TRJOBNAME.</summary>
+    /// <summary>Gets what the host calls it - <c>TRJOBNAME</c>.</summary>
     public string JobName { get; init; } = string.Empty;
 
-    /// <summary>Gets TRJOBMS.</summary>
-    public required MaterialTransferJobState State { get; init; }
+    /// <summary>Gets what it has reached - <c>TRJOBMS</c>, or <see langword="null"/> for a code with no name.</summary>
+    public required MaterialTransferJobMilestone? Milestone { get; init; }
 
-    /// <summary>
-    /// Gets ERRCODE. Nought is no error, which a plain state change has, and
-    /// <see langword="null"/> is one that could not be read.
-    /// </summary>
-    public uint? ErrorCode { get; init; }
+    /// <summary>Gets the code as it arrived.</summary>
+    public required byte MilestoneCode { get; init; }
 
-    /// <summary>Gets ERRTEXT, or empty.</summary>
-    public string ErrorText { get; init; } = string.Empty;
+    /// <summary>Gets whether it went well - <c>TRACK</c>.</summary>
+    public required bool IsSuccessful { get; init; }
 
-    /// <summary>Returns the job and its state.</summary>
-    /// <returns>For example <c>JOB-7 Executing</c>.</returns>
-    public override string ToString() => $"{JobId} {State}";
+    /// <summary>Gets what went wrong - <c>ERRCODE</c> and <c>ERRTEXT</c>.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
 }

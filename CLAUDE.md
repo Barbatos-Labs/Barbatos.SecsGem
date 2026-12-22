@@ -24,7 +24,8 @@ assets/       SML/JSON conformance fixtures
 Core  <-  Hsms  <-  Gem                                     E30
             ^----  Subsystems, Recipes, ControlPrograms,
                    ItemTransfer, DataSets                   E5 streams 18, 15, 8, 21, 13
-            ^----  WaferMap, Material, Objects              E5 streams 12, 3 and 4, and E39
+            ^----  WaferMap, Objects                        E5 stream 12, and E39
+                                 ^-- Material               E5 streams 3 and 4; ServiceError only
                                  ^-- Carriers, Substrates, ControlJobs, ProcessJobs
                                      (E87, E90, E94, E40)  ^-- MaterialFlow   (joins them)
                                  ^-- PerformanceTracking   (E116)

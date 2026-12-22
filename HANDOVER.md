@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 128. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 129. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -41,9 +41,12 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 4. **`Carriers`** (stream 3 from F17) is done, in chapter 128. S3F21 to F24, port groups, are not
    served: their bodies are printed twice and no source says what `PGRPACTION` may be or do. S3F33
    to F36 are another standard's.
-5. **`Material`** (stream 3 to F16, and stream 4's job items), then **`Objects`** (stream 14), where
-   `ObjectAttributeError` becomes `ServiceError`.
-6. **`Recipes`5. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
+5. **`Material`** (stream 3 to F16, and stream 4) is done, in chapter 129. S4F27 has an eleventh
+   entry that no source names; the package sends an empty text and lets the application put
+   something else there.
+6. **`Objects`** (stream 14) is next. `ObjectAttributeError` becomes `ServiceError`, and from S14F5
+   up it sends each message under another one's number.
+7. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
    the messages. The durable record directory and most of each store can stay. Decide then what to
    do about streams 17, 19 and 20, which nothing serves properly.
 

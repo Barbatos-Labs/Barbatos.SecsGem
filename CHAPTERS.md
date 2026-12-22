@@ -151,6 +151,7 @@ was reworded.
 - 126. A job is what stream 16 says it is
 - 127. A fourth source reads every row
 - 128. A carrier the host can speak about
+- 129. Material is found, lost and handed over
 
 ## 0. The repository and its build
 
@@ -4989,7 +4990,7 @@ All 26 negative controls were caught.
 
 ## 128. A carrier the host can speak about
 
-feat! - its hash is added by the next chapter
+`7a12eea` - feat!
 
 Stream 3 from S3F17 on was nine transactions of this library's own making under E87's numbers. Two
 sources print these rows the same way, and a manufacturer's manual says what each action needs, from
@@ -5020,3 +5021,41 @@ BREAKING CHANGE: every message type of `Carriers` and most methods of `CarrierMa
 
 70 of 70 negative controls were caught. One got through at first, and the case it showed - a carrier
 that is stopped, leaves, and comes back to be finished for the same lot - has a test now.
+
+## 129. Material is found, lost and handed over
+
+feat! - its hash is added by the next chapter
+
+Stream 3 from F9 on was another protocol. The rows say that one piece of material has two names
+(S3F9), ask what is at a port (S3F11) and tell it (S3F13); this library had used those numbers to
+search for material, to order it moved and to announce a new status, and S3F35, which belongs to
+reticles, for a movement. Those four are gone, with their types.
+
+What a machine holds is now what S3F2 has room for: one format for the whole message, a code or
+words, and for each place a byte, a quantity of one byte and a name. The names travel empty when
+there is none, and an empty name in S3F12 or S3F13 is an answer.
+
+A transfer job is one or more movements of twelve entries each. This library sent one movement,
+with other names and in text. The machine names the job in one byte and names every movement, and
+TRACK is a BOOLEAN with a list of codes and texts beside it, where an uninterpreted string had
+been handed to the caller. A role, a direction or a type that is no code of its item refuses the
+job: material going some other way is not a default.
+
+S4F27 to F41, what two machines say to each other while they carry a job out, had been put into
+the handshake at a port. It has a type and a registration of its own, MaterialTransferPartner.
+S4F27 has an eleventh entry that no source names: an empty text is sent there, or what the
+application gives, and what arrives is not looked at.
+
+The code tables are the items' own, member by member. RSACK named four refusals and names three,
+RRACK named one and names three. MaterialTransferNotice, MaterialGrant and the handoff's steps
+keep the function numbers and codes they had.
+
+The error pair comes from Objects, so this package depends on it now, as Carriers does.
+
+Every message both ends send is held against its row by the witness, and every primary of the two
+streams is served but those of carriers. 91 controls, each caught; three were missed at first. An
+entry nobody names fits anything, so the catalogue could not see the eleventh of S4F27 go, and a
+name sent beside a refusal was hidden by the reader that ignores it. Both are read off the wire
+now.
+
+Also: the note at the top of Carriers' README had lost its line starts.

@@ -4,28 +4,17 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Barbatos.SecsGem.Material;
 
-/// <summary>
-/// The host side of material status: it asks, and it is told.
-/// </summary>
+/// <summary>The host side of material status: stream 3 up to S3F16.</summary>
 /// <remarks>
-/// <para>
-/// Five questions out - what have you got, how long has it left, where is this one, move that one,
-/// may I send a large body - and four things in that the equipment says without being asked.
-/// </para>
-/// <para>
-/// <strong>Why the inbound four are events and the equipment's five are an interface.</strong>
-/// The equipment has to <em>produce</em> what it is asked for, so
-/// <see cref="IMaterialSource"/> is an interface with a return value per question. A host being
-/// told that material was found has nothing to produce: it has a byte to send back, and
-/// <see cref="MaterialAcknowledgement.Accepted"/> is already the right one. So these are events
-/// with a settable acknowledgement, which is the same shape the GEM package uses for an event
-/// report arriving - and a host that subscribes to none of them still answers correctly.
-/// </para>
+/// What a machine tells comes in as events whose answer is already a yes, so a host that subscribes to
+/// none still answers. What a machine <em>asks</em> - what the material at a port is called - is
+/// <see cref="AnswerMaterialIdRequest"/>, because only the application knows.
 /// </remarks>
 public sealed class MaterialHost
 {
@@ -42,47 +31,33 @@ public sealed class MaterialHost
         _logger = logger ?? NullLogger<MaterialHost>.Instance;
     }
 
-    /// <summary>Every primary this end answers: the four the equipment sends unprompted.</summary>
+    /// <summary>Gets every primary this end answers: the four the machine sends.</summary>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
     [
         (3, 5),    // Material Found Send
         (3, 7),    // Material Lost Send
-        (3, 13),   // Material Status Change Send
-        (3, 35),   // Material Movement Event Report Send
+        (3, 9),    // Material ID Equate Send
+        (3, 11),   // Material ID Request
     ];
 
-    /// <summary>Raised when material turns up - S3F5.</summary>
-    /// <remarks>
-    /// <strong>Not raised for a body this end cannot read whole</strong>, which is answered
-    /// <c>ACKC3</c> 1 and logged instead - and that includes a <c>LOC</c> that is text or a number
-    /// no <c>U4</c> holds. A location is a number and every value of it is a place, so an argument
-    /// cannot say "not read": the first used to arrive as location nought, the second clamped onto
-    /// 4294967295, and a handler acted on material somewhere it never was. The same holds for the
-    /// other three events here.
-    /// </remarks>
-    public event EventHandler<MaterialLocationEventArgs>? MaterialFound;
+    /// <summary>Raised when material turned up - S3F5.</summary>
+    /// <remarks>Not raised for a body this end could not read, which is not accepted. The same goes for the other two.</remarks>
+    public event EventHandler<MaterialCountEventArgs>? MaterialFound;
 
-    /// <summary>Raised when material goes missing - S3F7.</summary>
-    /// <remarks>
-    /// The location is where it was last seen. A machine that knew where it is would not have lost
-    /// it. Not raised for a body this end cannot read whole, for <see cref="MaterialFound"/>'s reason.
-    /// </remarks>
-    public event EventHandler<MaterialLocationEventArgs>? MaterialLost;
+    /// <summary>Raised when material went missing - S3F7.</summary>
+    public event EventHandler<MaterialCountEventArgs>? MaterialLost;
 
-    /// <summary>Raised when material starts doing something else - S3F13.</summary>
-    /// <remarks>
-    /// Not raised for a body this end cannot read whole, for <see cref="MaterialFound"/>'s reason -
-    /// and a <c>MATLSTATUS</c> no byte holds is one, where it used to be clamped onto status 255.
-    /// </remarks>
-    public event EventHandler<MaterialStatusChangeEventArgs>? MaterialStatusChanged;
+    /// <summary>Raised when a machine says that two names are one piece of material - S3F9.</summary>
+    public event EventHandler<MaterialEquatedEventArgs>? MaterialEquated;
 
-    /// <summary>Raised when material has moved - S3F35.</summary>
+    /// <summary>Gets or sets what the material at a port is called - the answer to S3F11.</summary>
     /// <remarks>
-    /// The message to wait for after an accepted S3F11: the transfer was agreed to then, and this is
-    /// it arriving. Not raised for a body this end cannot read whole, for
-    /// <see cref="MaterialFound"/>'s reason, which covers both locations.
+    /// The argument is the port. Refuses by default: a name nobody gave would be somebody else's lot. An
+    /// application that has to look it up answers <see cref="MaterialIdRequestAcknowledgement.WillBeSent"/>
+    /// and calls <see cref="SendMaterialIdAsync"/> when it knows.
     /// </remarks>
-    public event EventHandler<MaterialMovementEventArgs>? MaterialMoved;
+    public Func<byte, MaterialIdAnswer> AnswerMaterialIdRequest { get; set; }
+        = static _ => new MaterialIdAnswer { Acknowledgement = MaterialIdRequestAcknowledgement.Rejected };
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
     /// <param name="transaction">The transaction.</param>
@@ -93,254 +68,173 @@ public sealed class MaterialHost
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        var reply = transaction.S == 3 ? BuildReply(transaction) : null;
+        var body = transaction.Message.Item;
+
+        using var reply = (transaction.S, transaction.F) switch
+        {
+            (3, 5) => Acknowledge(5, "MaterialFoundAcknowledge", OnCount(5, MaterialCodec.TryReadFound(body), MaterialFound)),
+            (3, 7) => Acknowledge(7, "MaterialLostAcknowledge", OnCount(7, MaterialCodec.TryReadLost(body), MaterialLost)),
+            (3, 9) => Acknowledge(9, "MaterialIdEquateAcknowledge", OnEquated(body)),
+            (3, 11) => new SecsMessage(3, 12, replyExpected: false)
+            {
+                Name = "MaterialIdRequestAcknowledge",
+                Item = OnIdRequested(body),
+            },
+            _ => null,
+        };
 
         if (reply is null)
         {
             _logger.LogWarning(
-                "S{S}F{F} reached the material host handler with nothing to answer it.",
+                "S{Stream}F{Function} reached the material host, which does not answer it.",
                 transaction.S,
                 transaction.F);
 
             return;
         }
 
-        using (reply)
+        if (transaction.ReplyExpected)
         {
-            if (transaction.ReplyExpected)
-            {
-                await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
-            }
+            await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    /// <summary>Asks what material the machine holds - S3F1, answered by S3F2.</summary>
+    /// <summary>Asks what the machine holds, and where - S3F1, answered by S3F2.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The material and where it is. An empty list means the machine is empty.</returns>
-    /// <exception cref="SecsException">
-    /// The reply was not material status data, or carried an entry this end could not read - one
-    /// short of its three fields, or a <c>LOC</c> that is not a number a <c>U4</c> holds. A list of
-    /// n is n or no answer: a shorter one would report material the machine holds as gone.
-    /// </exception>
-    public async ValueTask<IReadOnlyList<MaterialStatus>> RequestStatusAsync(
-        CancellationToken cancellationToken = default)
+    /// <returns>What it holds.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<MaterialStatus> RequestStatusAsync(CancellationToken cancellationToken = default)
     {
-        using var reply = await RequestAsync(
-            new SecsMessage(3, 1, replyExpected: true) { Name = "MaterialStatusRequest" },
-            cancellationToken).ConfigureAwait(false);
+        using var reply = await RequestAsync(1, "MaterialStatusRequest", null, cancellationToken).ConfigureAwait(false);
 
-        if (!MaterialCodec.TryReadStatus(reply.Item, out var material))
-        {
-            throw new SecsException("S3F2 did not carry material status data.");
-        }
-
-        return material;
+        return MaterialCodec.TryReadStatus(reply.Item) ?? throw MaterialCodec.Unreadable(3, 2);
     }
 
-    /// <summary>Asks how long each piece of material has left - S3F3, answered by S3F4.</summary>
+    /// <summary>Asks how long the machine still needs - S3F3, answered by S3F4.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The material and its remaining time.</returns>
-    /// <exception cref="SecsException">
-    /// The reply was not time to completion data, or carried an entry this end could not read, for
-    /// <see cref="RequestStatusAsync"/>'s reason.
-    /// </exception>
-    /// <remarks>
-    /// <c>TTC</c> comes back as the number the machine sent, in whatever unit the machine counts
-    /// in; see <see cref="MaterialCompletion.TimeToCompletion"/> for why this library does not
-    /// turn it into a duration.
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<MaterialCompletion>> RequestTimeToCompletionAsync(
-        CancellationToken cancellationToken = default)
+    /// <returns>What it is working on.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<MaterialCompletion> RequestTimeToCompletionAsync(CancellationToken cancellationToken = default)
     {
-        using var reply = await RequestAsync(
-            new SecsMessage(3, 3, replyExpected: true) { Name = "TimeToCompletionRequest" },
-            cancellationToken).ConfigureAwait(false);
+        using var reply = await RequestAsync(3, "TimeToCompletionRequest", null, cancellationToken).ConfigureAwait(false);
 
-        if (!MaterialCodec.TryReadCompletion(reply.Item, out var material))
-        {
-            throw new SecsException("S3F4 did not carry time to completion data.");
-        }
-
-        return material;
+        return MaterialCodec.TryReadCompletion(reply.Item) ?? throw MaterialCodec.Unreadable(3, 4);
     }
 
-    /// <summary>Asks where one piece of material is - S3F9, answered by S3F10.</summary>
-    /// <param name="materialId">What to look for.</param>
+    /// <summary>Tells the machine what the material at a port is called - S3F13, answered by S3F14.</summary>
+    /// <param name="portId">Which port - <c>PTN</c>.</param>
+    /// <param name="materialId">The name - <c>MID</c>. Empty says that there is none.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Where it is, or <see langword="null"/> when the machine does not have it.</returns>
+    /// <returns>Whether the machine took it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="materialId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">
-    /// The reply was not material location data, or its <c>LOC</c> is not a number a <c>U4</c> holds.
-    /// </exception>
-    /// <remarks>
-    /// <see langword="null"/> is not a failure: S3F10 has no acknowledgement code, so a machine
-    /// that does not have the material answers the zero-length list E5 uses for no data.
-    /// </remarks>
-    public async ValueTask<MaterialLocation?> FindMaterialAsync(
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<MaterialIdAcknowledgement> SendMaterialIdAsync(
+        byte portId,
         string materialId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(materialId);
 
         using var reply = await RequestAsync(
-            new SecsMessage(3, 9, replyExpected: true)
-            {
-                Name = "MaterialLocationRequest",
-                Item = MaterialCodec.MaterialIdBody(materialId),
-            },
+            13,
+            "MaterialIdSend",
+            MaterialCodec.PortAndMaterialBody(portId, materialId),
             cancellationToken).ConfigureAwait(false);
 
-        if (!MaterialCodec.TryReadLocation(reply.Item, out var material))
-        {
-            throw new SecsException("S3F10 did not carry material location data.");
-        }
-
-        return material;
+        return (MaterialIdAcknowledgement)MaterialCodec.ReadCode(reply, (byte)MaterialIdAcknowledgement.Other);
     }
 
-    /// <summary>Asks the machine to move material - S3F11, answered by S3F12.</summary>
-    /// <param name="transfer">What to move and where to.</param>
+    /// <summary>Asks whether a long message may be sent - S3F15, answered by S3F16.</summary>
+    /// <param name="dataId">The <c>DATAID</c> the message will have.</param>
+    /// <param name="length">How long it is - <c>DATALENGTH</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether the machine will do it.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="transfer"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
+    /// <returns>The answer.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
     /// <remarks>
-    /// <see cref="MaterialAcknowledgement.Accepted"/> means the request was taken, not that the
-    /// material has arrived. <see cref="MaterialMoved"/> is the arrival.
+    /// For SECS-I, where a message of more than one block needs leave. HSMS has no blocks, and nothing
+    /// here asks by itself.
     /// </remarks>
-    public async ValueTask<MaterialAcknowledgement> RequestTransferAsync(
-        MaterialTransfer transfer,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(transfer);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(3, 11, replyExpected: true)
-            {
-                Name = "MaterialTransferRequest",
-                Item = MaterialCodec.TransferBody(transfer),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        var code = MaterialCodec.ReadCode(reply.Item)
-            ?? throw new SecsException("S3F12 carried no ACKC3.");
-
-        if (code > (byte)MaterialAcknowledgement.Denied)
-        {
-            _logger.LogWarning("S3F12 answered with ACKC3 {Code}, which E5 does not define; reading it as denied.", code);
-        }
-
-        return code == 0 ? MaterialAcknowledgement.Accepted : MaterialAcknowledgement.Denied;
-    }
-
-    /// <summary>Asks whether a large body may be sent - S3F15, answered by S3F16.</summary>
-    /// <param name="dataId">The data identifier it will carry.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The grant.</returns>
-    /// <exception cref="SecsException">The reply carried no grant code.</exception>
     public async ValueTask<MaterialGrant> InquireMultiBlockAsync(
         uint dataId,
+        uint length,
         CancellationToken cancellationToken = default)
     {
         using var reply = await RequestAsync(
-            new SecsMessage(3, 15, replyExpected: true)
-            {
-                Name = "MaterialsMultiBlockInquire",
-                Item = MaterialCodec.DataIdBody(dataId),
-            },
+            15,
+            "MaterialMultiBlockInquire",
+            MaterialCodec.InquiryBody(dataId, length),
             cancellationToken).ConfigureAwait(false);
 
-        var code = MaterialCodec.ReadCode(reply.Item)
-            ?? throw new SecsException("S3F16 carried no GRANT.");
-
-        if (code <= (byte)MaterialGrant.DuplicateOrInvalid)
-        {
-            return (MaterialGrant)code;
-        }
-
-        _logger.LogInformation("S3F16 refused the block with GRANT {Code}, which E5 reserves and does not name.", code);
-
-        return MaterialGrant.Other;
+        return (MaterialGrant)MaterialCodec.ReadCode(reply, (byte)MaterialGrant.Other);
     }
 
-    // --------------------------------------------------------------- the pieces
-
-    private SecsMessage? BuildReply(SecsTransaction transaction)
+    private MaterialAcknowledgement OnCount(
+        byte function,
+        MaterialCount? material,
+        EventHandler<MaterialCountEventArgs>? handler)
     {
-        switch (transaction.F)
+        if (material is null)
         {
-            case 5:
-            case 7:
-            {
-                if (!MaterialCodec.TryReadLocation(transaction.Message.Item, out var material) || material is null)
-                {
-                    return Refuse((byte)(transaction.F + 1), $"S3F{transaction.F}");
-                }
-
-                var args = new MaterialLocationEventArgs { Material = material };
-
-                (transaction.F == 5 ? MaterialFound : MaterialLost)?.Invoke(this, args);
-
-                return Reply(
-                    (byte)(transaction.F + 1),
-                    transaction.F == 5 ? "MaterialFoundAcknowledge" : "MaterialLostAcknowledge",
-                    MaterialCodec.CodeBody((byte)args.Acknowledgement, "ACKC3"));
-            }
-
-            case 13:
-            {
-                if (!MaterialCodec.TryReadStatusChange(transaction.Message.Item, out var change) || change is null)
-                {
-                    return Refuse(14, "S3F13");
-                }
-
-                var args = new MaterialStatusChangeEventArgs { Change = change };
-
-                MaterialStatusChanged?.Invoke(this, args);
-
-                return Reply(
-                    14,
-                    "MaterialStatusChangeAcknowledge",
-                    MaterialCodec.CodeBody((byte)args.Acknowledgement, "ACKC3"));
-            }
-
-            case 35:
-            {
-                if (!MaterialCodec.TryReadMovement(transaction.Message.Item, out var movement) || movement is null)
-                {
-                    return Refuse(36, "S3F35");
-                }
-
-                var args = new MaterialMovementEventArgs { Movement = movement };
-
-                MaterialMoved?.Invoke(this, args);
-
-                return Reply(
-                    36,
-                    "MaterialMovementEventAcknowledge",
-                    MaterialCodec.CodeBody((byte)args.Acknowledgement, "ACKC3"));
-            }
-
-            default:
-                return null;
+            return Unread(function);
         }
+
+        var arguments = new MaterialCountEventArgs { Material = material };
+        handler?.Invoke(this, arguments);
+
+        return arguments.Acknowledgement;
     }
 
-    private async ValueTask<SecsMessage> RequestAsync(SecsMessage primary, CancellationToken cancellationToken)
+    private MaterialAcknowledgement OnEquated(SecsItem? body)
     {
-        using (primary)
+        if (!MaterialCodec.TryReadEquated(body, out var materialId, out var equivalent))
         {
-            return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
+            return Unread(9);
         }
+
+        var arguments = new MaterialEquatedEventArgs { MaterialId = materialId, EquivalentMaterialId = equivalent };
+        MaterialEquated?.Invoke(this, arguments);
+
+        return arguments.Acknowledgement;
     }
 
-    private static SecsMessage Reply(byte function, string name, SecsItem body)
-        => new(3, function, replyExpected: false) { Name = name, Item = body };
-
-    private SecsMessage Refuse(byte function, string primary)
+    private SecsItem OnIdRequested(SecsItem? body)
     {
-        _logger.LogWarning("{Primary} arrived with a body this end could not read; answering ACKC3 1.", primary);
+        if (body is not null && MaterialCodec.TryReadPort(body, out var portId))
+        {
+            return MaterialCodec.IdAnswerBody(portId, AnswerMaterialIdRequest(portId));
+        }
 
-        return Reply(function, $"MaterialAcknowledge{function}", MaterialCodec.CodeBody((byte)MaterialAcknowledgement.Denied, "ACKC3"));
+        _logger.LogWarning("S3F11 arrived with a port this end could not read; refusing it.");
+
+        return MaterialCodec.IdAnswerBody(
+            null,
+            new MaterialIdAnswer { Acknowledgement = MaterialIdRequestAcknowledgement.Rejected });
+    }
+
+    private MaterialAcknowledgement Unread(byte function)
+    {
+        _logger.LogWarning(
+            "S3F{Function} arrived with a body this end could not read; refusing it and raising nothing.",
+            function);
+
+        return MaterialAcknowledgement.Denied;
+    }
+
+    private static SecsMessage Acknowledge(byte primary, string name, MaterialAcknowledgement acknowledgement)
+        => new(3, (byte)(primary + 1), replyExpected: false)
+        {
+            Name = name,
+            Item = SecsItem.B((byte)acknowledgement).Named("ACKC3"),
+        };
+
+    private async ValueTask<SecsMessage> RequestAsync(
+        byte function,
+        string name,
+        SecsItem? body,
+        CancellationToken cancellationToken)
+    {
+        using var primary = new SecsMessage(3, function, replyExpected: true) { Name = name, Item = body };
+
+        return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
     }
 }

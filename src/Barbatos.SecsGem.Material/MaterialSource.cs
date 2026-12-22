@@ -3,211 +3,228 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Collections.Concurrent;
-
 namespace Barbatos.SecsGem.Material;
 
-/// <summary>
-/// What the equipment knows about the material it holds.
-/// </summary>
+/// <summary>What a machine knows about the material it holds.</summary>
 /// <remarks>
-/// <para>
-/// Five methods, and they are every question a host can ask in the material half of stream 3. The
-/// other direction - material found, lost, changed, moved - is the equipment telling the host, and
-/// that goes out through <see cref="MaterialEquipment"/> rather than coming in here.
-/// </para>
-/// <para>
-/// Each method is asked inside a transaction the host is waiting on, so none of them should take
-/// long. A machine whose inventory lives behind a database query wants that query cached, not
-/// awaited while T3 runs.
-/// </para>
+/// One method for each thing a host asks. The host is waiting for the reply while one runs, so an
+/// inventory that is slow to read is better kept at hand than read here.
 /// </remarks>
 public interface IMaterialSource
 {
-    /// <summary>Every piece of material this machine holds, and where - S3F1.</summary>
+    /// <summary>What the machine holds, and where - S3F1.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The material. An empty list is a legitimate answer: the machine is empty.</returns>
-    ValueTask<IReadOnlyList<MaterialStatus>> GetStatusAsync(CancellationToken cancellationToken);
+    /// <returns>All of it. An empty list is a machine with nothing in it.</returns>
+    ValueTask<MaterialStatus> GetStatusAsync(CancellationToken cancellationToken);
 
-    /// <summary>How long each piece of material has left - S3F3.</summary>
+    /// <summary>How long it still needs for what it is working on - S3F3.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The material and its remaining time.</returns>
-    ValueTask<IReadOnlyList<MaterialCompletion>> GetTimeToCompletionAsync(CancellationToken cancellationToken);
+    /// <returns>What is being worked on.</returns>
+    ValueTask<MaterialCompletion> GetTimeToCompletionAsync(CancellationToken cancellationToken);
 
-    /// <summary>Where one piece of material is - S3F9.</summary>
-    /// <param name="materialId">What the host is looking for.</param>
+    /// <summary>The host says what the material at a port is called - S3F13.</summary>
+    /// <param name="portId">Which port - <c>PTN</c>.</param>
+    /// <param name="materialId">The name - <c>MID</c>. Empty when the host says that there is none.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Where it is, or <see langword="null"/> when this machine does not have it.</returns>
-    /// <remarks><see langword="null"/> is answered with the zero-length list E5 uses for "no data", because S3F10 has no code to carry a refusal.</remarks>
-    ValueTask<MaterialLocation?> FindAsync(string materialId, CancellationToken cancellationToken);
-
-    /// <summary>Move material somewhere - S3F11.</summary>
-    /// <param name="transfer">What to move and where to.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether the machine will do it.</returns>
+    /// <returns>Whether it was taken.</returns>
     /// <remarks>
-    /// The acknowledgement says the request was taken, not that the material has arrived. A
-    /// transfer takes a robot and some seconds; S3F35 is how the machine says it is done.
+    /// It comes after a <see cref="MaterialEquipment.RequestMaterialIdAsync"/> that was answered with
+    /// <see cref="MaterialIdRequestAcknowledgement.WillBeSent"/>, and a host may also send it unasked.
     /// </remarks>
-    ValueTask<MaterialAcknowledgement> TransferAsync(MaterialTransfer transfer, CancellationToken cancellationToken);
+    ValueTask<MaterialIdAcknowledgement> AcceptMaterialIdAsync(
+        byte portId,
+        string materialId,
+        CancellationToken cancellationToken);
 
-    /// <summary>Whether a large body may be sent - S3F15.</summary>
-    /// <param name="dataId">The data identifier the host will use for it.</param>
+    /// <summary>Whether a long message may be sent - S3F15.</summary>
+    /// <param name="dataId">The <c>DATAID</c> the message will have.</param>
+    /// <param name="length">How long it is - <c>DATALENGTH</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The grant.</returns>
-    ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, CancellationToken cancellationToken);
+    /// <returns>The answer.</returns>
+    ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, uint length, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// A material source that keeps an inventory in memory.
-/// </summary>
+/// <summary>A material source that keeps what is held in memory.</summary>
 /// <remarks>
-/// <para>
-/// Enough for a simulator, a test, or a machine whose inventory is small and rebuilt at start-up.
-/// </para>
-/// <para>
-/// A transfer <em>moves</em> the material rather than only acknowledging it, so a host that asks
-/// S3F9 afterwards gets the new location. That is what makes it useful in a sample: the two
-/// messages agree with each other without anything outside this class arranging it.
-/// </para>
+/// Enough for a simulator, a test, or a machine whose places are few and are sensed again when it starts.
+/// A place holds one entry, which may be several of something. A port is one of the places, under the
+/// number a host knows it by.
 /// </remarks>
 public sealed class MaterialInMemorySource : IMaterialSource
 {
-    private readonly ConcurrentDictionary<string, Holding> _material = new(StringComparer.Ordinal);
+#if NET9_0_OR_GREATER
+    private readonly Lock _gate = new();
+#else
+    private readonly object _gate = new();
+#endif
+    private readonly SortedDictionary<byte, Holding> _held = [];
+    private readonly Dictionary<byte, byte> _ports = [];
 
-    private sealed record Holding(uint Location, byte Quantity, uint TimeToCompletion);
+    private readonly record struct Holding(string MaterialId, byte Quantity, uint? TimeToCompletion);
 
-    /// <summary>Gets or sets how many pieces of material may be held at once.</summary>
-    public int Capacity { get; set; } = 64;
+    /// <summary>Gets or sets what the quantities count.</summary>
+    public MaterialFormat Format { get; set; } = MaterialFormat.Wafers;
 
-    /// <summary>Gets how many pieces of material are held.</summary>
-    public int Count => _material.Count;
+    /// <summary>Gets or sets what the quantities count, in words. When it is not empty it is said in place of <see cref="Format"/>.</summary>
+    public string Units { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets whether a multi-block inquire is granted.</summary>
-    /// <remarks>Granted by default. A simulator that needs the refusing path sets it to <see cref="MaterialGrant.NoSpace"/>.</remarks>
-    public MaterialGrant Grant { get; set; } = MaterialGrant.Accepted;
+    /// <summary>Gets or sets the answer to a multi-block inquiry.</summary>
+    public MaterialGrant Grant { get; set; } = MaterialGrant.Granted;
 
-    /// <summary>Gets or sets whether a transfer request is accepted.</summary>
-    /// <remarks>
-    /// Accepted by default, and a <see cref="MaterialAcknowledgement.Denied"/> here leaves the
-    /// material where it is - which is the behaviour a host should see from a machine whose robot
-    /// is busy.
-    /// </remarks>
-    public MaterialAcknowledgement TransferAnswer { get; set; } = MaterialAcknowledgement.Accepted;
-
-    /// <summary>Puts material in the machine.</summary>
-    /// <param name="materialId">What it is called.</param>
-    /// <param name="location">Where it is.</param>
-    /// <param name="quantity">How much of it.</param>
-    /// <param name="timeToCompletion">How long it has left.</param>
-    /// <returns><see langword="false"/> when the machine is full.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="materialId"/> is <see langword="null"/>.</exception>
-    public bool Load(string materialId, uint location, byte quantity = 1, uint timeToCompletion = 0)
+    /// <summary>Gets how many places hold something.</summary>
+    public int Count
     {
-        ArgumentNullException.ThrowIfNull(materialId);
-
-        if (_material.Count >= Capacity && !_material.ContainsKey(materialId))
+        get
         {
-            return false;
+            lock (_gate)
+            {
+                return _held.Count;
+            }
         }
-
-        _material[materialId] = new Holding(location, quantity, timeToCompletion);
-        return true;
     }
 
-    /// <summary>Takes material out of the machine.</summary>
-    /// <param name="materialId">What to take out.</param>
-    /// <returns><see langword="false"/> when it was not there.</returns>
+    /// <summary>Declares a port.</summary>
+    /// <param name="portId">What a host calls it - <c>PTN</c>.</param>
+    /// <param name="location">Which place it is - <c>LOC</c>.</param>
+    public void AddPort(byte portId, byte location)
+    {
+        lock (_gate)
+        {
+            _ports[portId] = location;
+        }
+    }
+
+    /// <summary>Puts material at a place.</summary>
+    /// <param name="location">Where.</param>
+    /// <param name="materialId">What it is called. Empty when nobody knows yet.</param>
+    /// <param name="quantity">How many there are.</param>
+    /// <param name="timeToCompletion">How long it still needs, or <see langword="null"/> when nothing is being done with it.</param>
+    /// <returns><see langword="false"/> when something is there already.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="materialId"/> is <see langword="null"/>.</exception>
-    public bool Unload(string materialId)
+    public bool Load(byte location, string materialId, byte quantity = 1, uint? timeToCompletion = null)
     {
         ArgumentNullException.ThrowIfNull(materialId);
 
-        return _material.TryRemove(materialId, out _);
+        lock (_gate)
+        {
+            return _held.TryAdd(location, new Holding(materialId, quantity, timeToCompletion));
+        }
     }
 
-    /// <summary>Empties the machine.</summary>
-    public void Clear() => _material.Clear();
+    /// <summary>Takes away what is at a place.</summary>
+    /// <param name="location">Where.</param>
+    /// <returns><see langword="false"/> when nothing was there.</returns>
+    public bool Unload(byte location)
+    {
+        lock (_gate)
+        {
+            return _held.Remove(location);
+        }
+    }
+
+    /// <summary>Finds what is at a place.</summary>
+    /// <param name="location">Where.</param>
+    /// <returns>What is there, or <see langword="null"/>.</returns>
+    public MaterialAtLocation? Find(byte location)
+    {
+        lock (_gate)
+        {
+            return _held.TryGetValue(location, out var holding) ? At(location, holding) : null;
+        }
+    }
+
+    /// <summary>Empties the machine. The ports stay.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _held.Clear();
+        }
+    }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<MaterialStatus>> GetStatusAsync(CancellationToken cancellationToken)
+    public ValueTask<MaterialStatus> GetStatusAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<MaterialStatus> status = [];
-
-        foreach (var (materialId, holding) in _material)
+        lock (_gate)
         {
-            status.Add(new MaterialStatus
+            return ValueTask.FromResult(new MaterialStatus
             {
-                MaterialId = materialId,
-                Location = holding.Location,
-                Quantity = holding.Quantity,
+                Format = Units.Length == 0 ? Format : null,
+                Units = Units,
+                Material = [.. _held.Select(static entry => At(entry.Key, entry.Value))],
             });
         }
-
-        return ValueTask.FromResult<IReadOnlyList<MaterialStatus>>(status);
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<MaterialCompletion>> GetTimeToCompletionAsync(CancellationToken cancellationToken)
+    /// <remarks>Material that was loaded without a time is not being worked on, and is not in the answer.</remarks>
+    public ValueTask<MaterialCompletion> GetTimeToCompletionAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<MaterialCompletion> completion = [];
-
-        foreach (var (materialId, holding) in _material)
+        lock (_gate)
         {
-            completion.Add(new MaterialCompletion
+            return ValueTask.FromResult(new MaterialCompletion
             {
-                MaterialId = materialId,
-                Location = holding.Location,
-                TimeToCompletion = holding.TimeToCompletion,
+                Format = Units.Length == 0 ? Format : null,
+                Units = Units,
+                Material =
+                [
+                    .. _held.Values
+                        .Where(static holding => holding.TimeToCompletion is not null)
+                        .Select(static holding => new MaterialRemaining
+                        {
+                            TimeToCompletion = holding.TimeToCompletion,
+                            Quantity = holding.Quantity,
+                            MaterialId = holding.MaterialId,
+                        }),
+                ],
             });
         }
-
-        return ValueTask.FromResult<IReadOnlyList<MaterialCompletion>>(completion);
     }
 
     /// <inheritdoc/>
-    public ValueTask<MaterialLocation?> FindAsync(string materialId, CancellationToken cancellationToken)
+    /// <remarks>A host that says there is no name takes away the one there was.</remarks>
+    public ValueTask<MaterialIdAcknowledgement> AcceptMaterialIdAsync(
+        byte portId,
+        string materialId,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(materialId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_material.TryGetValue(materialId, out var holding)
-            ? new MaterialLocation { MaterialId = materialId, Location = holding.Location }
-            : null);
+        lock (_gate)
+        {
+            if (!_ports.TryGetValue(portId, out var location))
+            {
+                return ValueTask.FromResult(MaterialIdAcknowledgement.InvalidPort);
+            }
+
+            if (!_held.TryGetValue(location, out var holding))
+            {
+                return ValueTask.FromResult(MaterialIdAcknowledgement.MaterialNotPresent);
+            }
+
+            _held[location] = holding with { MaterialId = materialId };
+
+            return ValueTask.FromResult(MaterialIdAcknowledgement.Accepted);
+        }
     }
 
     /// <inheritdoc/>
-    public ValueTask<MaterialAcknowledgement> TransferAsync(MaterialTransfer transfer, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(transfer);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (!_material.TryGetValue(transfer.MaterialId, out var holding))
-        {
-            // Material this machine does not have cannot be moved by it, whatever TransferAnswer
-            // says. A host that gets Accepted here would wait for an S3F35 that never comes.
-            return ValueTask.FromResult(MaterialAcknowledgement.Denied);
-        }
-
-        if (TransferAnswer is MaterialAcknowledgement.Denied)
-        {
-            return ValueTask.FromResult(MaterialAcknowledgement.Denied);
-        }
-
-        _material[transfer.MaterialId] = holding with { Location = transfer.Destination };
-
-        return ValueTask.FromResult(MaterialAcknowledgement.Accepted);
-    }
-
-    /// <inheritdoc/>
-    public ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, CancellationToken cancellationToken)
+    public ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, uint length, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         return ValueTask.FromResult(Grant);
     }
+
+    private static MaterialAtLocation At(byte location, Holding holding) => new()
+    {
+        Location = location,
+        Quantity = holding.Quantity,
+        MaterialId = holding.MaterialId,
+    };
 }

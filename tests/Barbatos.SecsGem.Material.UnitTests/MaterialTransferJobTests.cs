@@ -3,432 +3,320 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using Barbatos.SecsGem.Catalog;
-using Microsoft.Extensions.Logging;
+using Barbatos.SecsGem.Objects;
+using static Barbatos.SecsGem.Material.UnitTests.MaterialPair;
 
 namespace Barbatos.SecsGem.Material.UnitTests;
 
-/// <summary>
-/// The job half of stream 4, which was refused three times on three wrong reasons.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Each refusal was argued from the message rows while the answer sat in the item dictionary. The
-/// third and subtlest said <c>TRACK</c>, and <c>TRACK</c> is defined - an <c>A[n]</c> with no
-/// values, which is a different thing from a name nobody wrote down. Every one of the twenty item
-/// names across these four pairs is in the dictionary, and the first test here is that measurement.
-/// </para>
-/// <para>
-/// So stream 4 is served whole: seventeen rows in <c>MaterialHandoff</c> and eight here.
-/// </para>
-/// </remarks>
-public class MaterialTransferJobTests
+/// <summary>Transfer jobs, S4F19 to S4F26, at both ends.</summary>
+public sealed class MaterialTransferJobTests
 {
-    private static MaterialHandoffLink Link => new()
+    [Fact(Timeout = 15_000)]
+    public async Task A_job_arrives_with_every_movement_as_it_was_given()
     {
-        Link = "LINK-1",
-        ObjectName = "CAR-001",
-        ObjectType = "Carrier",
-        Port = "LP1",
-        Role = MaterialHandoffRole.Source,
-        PartnerName = "AGV-2",
-        PartnerPort = "ARM",
-        Location = "BAY-3",
-    };
-
-    private static MaterialTransferJobRequest Request => new()
-    {
-        JobName = "JOB-7",
-        Link = Link,
-        DataId = 41,
-    };
-
-    // ----------------------------------------------------------------- the measurement
-
-    [Fact]
-    public void The_two_ends_declare_different_messages_which_the_handoff_half_does_not()
-    {
-        // The reason this is a type of its own. MaterialHandoff's seventeen travel either way and
-        // one list serves both ends; these four are directional, so a machine declaring the host's
-        // list would be claiming to answer its own alerts.
-        Assert.Equal<(byte, byte)[]>(
-            [(4, 19), (4, 21), (4, 25)],
-            [.. MaterialTransferJobs.EquipmentMessages]);
-
-        Assert.Equal<(byte, byte)[]>([(4, 23)], [.. MaterialTransferJobs.HostMessages]);
-
-        Assert.Empty(MaterialTransferJobs.EquipmentMessages.Intersect(MaterialTransferJobs.HostMessages));
-        Assert.Empty(MaterialTransferJobs.EquipmentMessages.Intersect(MaterialHandoff.HandledMessages));
-        Assert.Empty(MaterialTransferJobs.HostMessages.Intersect(MaterialHandoff.HandledMessages));
-
-        // Stream 4 whole: seventeen plus four primaries is every primary the reference gives it.
-        Assert.True(SecsCatalog.TryGetStream(4, out var four));
-        Assert.Equal(
-            four!.Messages.Count(message => message.Function % 2 == 1),
-            MaterialHandoff.HandledMessages.Count
-                + MaterialTransferJobs.EquipmentMessages.Count
-                + MaterialTransferJobs.HostMessages.Count);
-    }
-
-    // ----------------------------------------------------------------- S4F19 and S4F20
-
-    [Fact]
-    public async Task Creating_a_job_hands_back_the_identifier_the_machine_minted()
-    {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        MaterialTransferJobRequest? seen = null;
-
-        pair.MachineJobs.AnswerCreate = request =>
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
+        MaterialTransferJobRequest? given = null;
+        pair.MachineJobs.AnswerCreate = job =>
         {
-            seen = request;
-            return ("TJ-1", new MaterialTransferJobResult("OK", 0, string.Empty));
+            given = job;
+
+            return new MaterialTransferJobCreated { IsAccepted = true, JobId = 0, TransferIds = [31, 32] };
         };
 
-        var (jobId, result) = await MaterialPair.SentAsync(pair.HostJobs.CreateAsync(Request, MaterialPair.Token));
+        var created = await pair.HostJobs.CreateAsync(Movements.Job(2), token);
 
-        // S4F20 is where the TRJOBID is minted, so the identifier comes back from this call and
-        // nowhere else - every later message addresses the job by it.
-        Assert.Equal("TJ-1", jobId);
-        Assert.Equal("OK", result.Acknowledgement);
-        Assert.Equal(0u, result.ErrorCode);
+        Assert.True(created.IsAccepted);
+        Assert.Equal((byte)0, created.JobId);
+        Assert.Equal([31u, 32u], created.TransferIds);
+        Assert.Empty(created.Errors);
+        Assert.Equal("job 0", created.ToString());
 
-        // The link block arrived whole, which is the body read off S4F27 rather than guessed at.
-        Assert.NotNull(seen);
-        Assert.Equal("JOB-7", seen!.JobName);
-        Assert.Equal(41u, seen.DataId);
-        Assert.Equal("LINK-1", seen.Link.Link);
-        Assert.Equal("CAR-001", seen.Link.ObjectName);
-        Assert.Equal(MaterialHandoffRole.Source, seen.Link.Role);
-        Assert.Equal("BAY-3", seen.Link.Location);
+        Assert.Equal((5u, "JOB-1"), (given!.DataId!.Value, given.JobName));
+        Assert.Equal([1u, 2u], given.Transfers.Select(static one => one.Link));
+
+        var one = given.Transfers[0];
+        Assert.Equal((21u, "CAR-1", 22u), (one.Port, one.ObjectName, one.ObjectType));
+        Assert.Equal((MaterialTransferRole.Secondary, "SOFT", "AGV-3", 23u), (one.Role, one.Recipe, one.PartnerName, one.PartnerPort));
+        Assert.Equal((MaterialTransferDirection.Send, MaterialTransferType.Passive, 24u), (one.Direction, one.Type, one.Location));
+        Assert.True(one.StartsAutomatically);
+        Assert.Equal("#1 CAR-1 Send port 21 -> AGV-3 port 23", one.ToString());
     }
 
-    [Fact]
-    public async Task A_machine_that_schedules_nothing_refuses_and_says_so_in_the_error_text()
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_refuses_until_somebody_says_otherwise()
     {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
 
-        // The delegate's own default, left alone. Scheduling a transfer is the machine doing
-        // something, and answering otherwise would tell a host material was going to move.
-        var (jobId, result) = await MaterialPair.SentAsync(pair.HostJobs.CreateAsync(Request, MaterialPair.Token));
+        var created = await pair.HostJobs.CreateAsync(Movements.Job(1), token);
+        Assert.False(created.IsAccepted);
+        Assert.Null(created.JobId);
+        Assert.Equal(ServiceErrorCodes.UnsupportedOption, Assert.Single(created.Errors).Code);
 
-        Assert.Empty(jobId);
-        Assert.Equal(1u, result.ErrorCode);
-        Assert.Contains("schedules no transfer jobs", result.ErrorText, StringComparison.Ordinal);
+        var commanded = await pair.HostJobs.SendCommandAsync(1, MaterialTransferCommands.Stop, cancellationToken: token);
+        Assert.False(commanded.IsAccepted);
+        Assert.Equal(ServiceErrorCodes.UnsupportedOption, Assert.Single(commanded.Errors).Code);
+
+        Assert.Equal(MaterialGrant.Granted, await pair.HostJobs.InquireMultiBlockAsync(1, 1, token));
     }
 
-    [Fact]
-    public async Task All_three_fields_come_back_exactly_as_the_machine_set_them()
+    /// <summary>A direction or a role this end does not know is not one of the two it does.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task A_job_with_one_entry_nobody_can_read_is_refused_whole()
     {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        // A machine may put anything in TRACK, including a word that reads like a refusal beside
-        // an ERRCODE of nought. Nothing here reconciles the two - both arrive as sent, and what
-        // they mean together is between the host and the machine.
-        pair.MachineJobs.AnswerCreate = _ => ("TJ-2", new MaterialTransferJobResult("DENIED", 0, string.Empty));
-
-        var (_, odd) = await MaterialPair.SentAsync(pair.HostJobs.CreateAsync(Request, MaterialPair.Token));
-
-        Assert.Equal("DENIED", odd.Acknowledgement);
-        Assert.Equal(0u, odd.ErrorCode);
-        Assert.Equal("TRACK=DENIED ERRCODE=0", odd.ToString());
-
-        pair.MachineJobs.AnswerCreate = _ => ("TJ-3", new MaterialTransferJobResult("OK", 9, "no such port"));
-
-        var (_, faulted) = await MaterialPair.SentAsync(pair.HostJobs.CreateAsync(Request, MaterialPair.Token));
-
-        Assert.Equal("OK", faulted.Acknowledgement);
-        Assert.Equal(9u, faulted.ErrorCode);
-        Assert.Equal("TRACK=OK ERRCODE=9: no such port", faulted.ToString());
-    }
-
-    [Fact]
-    public async Task A_job_request_this_end_cannot_read_is_refused_with_a_reason_and_logged()
-    {
-        var log = new RecordingLogger<MaterialTransferJobs>();
-
-        await using var pair = MaterialPair.Start(jobLogger: log);
-        await pair.OpenAsync();
-
-        var reached = 0;
-
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
+        var asked = 0;
         pair.MachineJobs.AnswerCreate = _ =>
         {
-            reached++;
-            return ("TJ-4", new MaterialTransferJobResult(string.Empty, 0, string.Empty));
+            asked++;
+
+            return new MaterialTransferJobCreated { IsAccepted = true, JobId = 1, TransferIds = [1] };
         };
 
-        using var malformed = new SecsMessage(4, 19, replyExpected: true)
+        Func<SecsItem>[] unreadable =
+        [
+            static () => SecsItem.A("x"),
+            static () => SecsItem.A("x"),
+            static () => SecsItem.U4(1),
+            static () => SecsItem.A("x"),
+            static () => SecsItem.U1(3),
+            static () => SecsItem.U4(1),
+            static () => SecsItem.U4(1),
+            static () => SecsItem.U4(),
+            static () => SecsItem.U1(0),
+            static () => SecsItem.U1(3),
+            static () => SecsItem.L(),
+            static () => SecsItem.U1(1),
+        ];
+
+        for (var place = -1; place < unreadable.Length; place++)
         {
-            Name = "TransferJobCreate",
-            Item = SecsItem.A("not a transfer job"),
-        };
+            var entries = Entries();
 
-        using var reply = await pair.HostLink.SendAsync(malformed, MaterialPair.Token).AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), MaterialPair.Token);
+            if (place >= 0)
+            {
+                entries[place] = unreadable[place]();
+            }
 
-        // Refused by the reader, so the delegate was never consulted - and S4F20 has an ERRCODE
-        // and an ERRTEXT, which is more than most rows here can say about a body they could not
-        // read.
-        Assert.Equal(0, reached);
-        Assert.Equal(4, reply.Item!.Count);
-        Assert.Equal(SecsItem.U4(1u), reply.Item[2]);
+            using var reply = await AskAsync(
+                pair.HostLink,
+                4,
+                19,
+                SecsItem.L(SecsItem.A("no number"), SecsItem.L(SecsItem.A("JOB"), SecsItem.L(SecsItem.L(entries)))),
+                token);
 
-        Assert.Contains(
-            log.From(LogLevel.Warning),
-            message => message.Contains("S4F19", StringComparison.Ordinal));
+            // The first is whole, which is what says that each of the others is refused for its one entry.
+            Assert.Equal(place < 0, reply.Item!.Items[2].Items[0].FirstValueOrDefault<bool>());
+            Assert.Equal(1, asked);
+        }
+
+        using var named = await AskAsync(pair.HostLink, 4, 19, SecsItem.L(SecsItem.U4(1), SecsItem.L(SecsItem.U4(1), SecsItem.L())), token);
+        Assert.Equal(ServiceErrorCodes.SyntaxError, named.Item!.Items[2].Items[1].Items[0].Items[0].FirstValueOrDefault<uint>());
+        Assert.Equal(1, asked);
     }
 
-    [Fact]
-    public async Task A_job_naming_no_link_is_refused_because_nothing_later_could_address_it()
+    [Fact(Timeout = 15_000)]
+    public async Task A_job_that_was_accepted_and_cannot_be_spoken_of_throws()
     {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+        var reply = Created(SecsItem.B(), SecsItem.L(SecsItem.U4(1)), accepted: true);
+        await using var pair = await OpenAsync(reply: () => reply);
 
-        var reached = 0;
+        async Task Throws() => await Assert.ThrowsAsync<SecsException>(async () => await pair.HostJobs.CreateAsync(Movements.Job(1), token));
 
-        pair.MachineJobs.AnswerCreate = _ =>
-        {
-            reached++;
-            return ("TJ-5", new MaterialTransferJobResult(string.Empty, 0, string.Empty));
-        };
+        await Throws();
+        reply = Created(SecsItem.B(3), SecsItem.L(), accepted: true);
+        await Throws();
+        reply = Created(SecsItem.B(3), SecsItem.L(SecsItem.A("x")), accepted: true);
+        await Throws();
+        reply = SecsItem.L(SecsItem.B(3), SecsItem.L(SecsItem.U4(1)), SecsItem.L(SecsItem.B(0), SecsItem.L()));
+        await Throws();
 
-        // Ten items, so the arity is right, and an empty TRLINK. Refused for the reason
-        // TryReadHandoffLink gives: every later message addresses the link by that string.
-        using var nameless = new SecsMessage(4, 19, replyExpected: true)
-        {
-            Name = "TransferJobCreate",
-            Item = SecsItem.L(
-                SecsItem.U4(1u).Named("DATAID"),
-                SecsItem.A("JOB-8").Named("TRJOBNAME"),
-                SecsItem.A(string.Empty).Named("TRLINK"),
-                SecsItem.A("CAR-002").Named("TROBJNAME"),
-                SecsItem.A("Carrier").Named("TROBJTYPE"),
-                SecsItem.A("LP2").Named("TRPORT"),
-                SecsItem.A("SOURCE").Named("TRROLE"),
-                SecsItem.A("AGV-1").Named("TRPTNR"),
-                SecsItem.A("ARM").Named("TRPTPORT"),
-                SecsItem.A("BAY-1").Named("TRLOCATION")),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(nameless, MaterialPair.Token).AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), MaterialPair.Token);
-
-        Assert.Equal(0, reached);
-        Assert.Equal(SecsItem.U4(1u), reply.Item![2]);
+        // Refused, with whatever the machine put where the names go.
+        reply = Created(SecsItem.B(), SecsItem.L(), accepted: false);
+        var refused = await pair.HostJobs.CreateAsync(Movements.Job(1), token);
+        Assert.False(refused.IsAccepted);
+        Assert.Equal("refused: 15 busy", refused.ToString());
     }
 
-    // ----------------------------------------------------------------- S4F21 and S4F22
-
-    [Fact]
-    public async Task Commanding_a_job_carries_its_name_and_parameters()
+    [Fact(Timeout = 15_000)]
+    public async Task A_command_goes_with_its_parameters()
     {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        (string Job, string Command, IReadOnlyList<(string Name, string Value)> Parameters) seen = default;
-
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
+        List<string> commanded = [];
         pair.MachineJobs.AnswerCommand = (job, command, parameters) =>
         {
-            seen = (job, command, parameters);
-            return new MaterialTransferJobResult("OK", 0, string.Empty);
+            foreach (var parameter in parameters)
+            {
+                using var value = parameter.CreateValue();
+                commanded.Add($"{parameter.Name}={value.Format}");
+            }
+
+            commanded.Add($"{command} {job}");
+
+            return new MaterialTransferResult { IsAccepted = true };
         };
 
-        var result = await MaterialPair.SentAsync(pair.HostJobs.SendCommandAsync(
-            "TJ-1",
-            "PAUSE",
-            [("REASON", "operator")],
-            MaterialPair.Token));
+        var done = await pair.HostJobs.SendCommandAsync(
+            200,
+            MaterialTransferCommands.StartHandoff,
+            [new MaterialCommandParameter("SPEED", "SLOW"), new MaterialCommandParameter("PASSES", SecsItem.U2(3))],
+            token);
 
-        Assert.Equal(0u, result.ErrorCode);
-        Assert.Equal("TJ-1", seen.Job);
-        Assert.Equal("PAUSE", seen.Command);
-        Assert.Equal(("REASON", "operator"), Assert.Single(seen.Parameters!));
+        Assert.Equal("accepted", done.ToString());
+        Assert.Equal(["SPEED=ASCII", "PASSES=U2", "STARTHANDOFF 200"], commanded);
+
+        commanded.Clear();
+        using var numbered = await AskAsync(pair.HostLink, 4, 21, Command(SecsItem.L(SecsItem.U4(9), SecsItem.U1(1))), token);
+        Assert.Equal(["9=U1", "PAUSE 1"], commanded);
+
+        commanded.Clear();
+
+        foreach (var body in (SecsItem?[])
+            [
+                null,
+                Command(SecsItem.L(SecsItem.F4(1), SecsItem.U1(1))),
+                Command(SecsItem.L(SecsItem.A("LIST"), SecsItem.L())),
+                Command(SecsItem.A("SPEED")),
+                SecsItem.L(SecsItem.A("1"), SecsItem.A("PAUSE"), SecsItem.L()),
+                SecsItem.L(SecsItem.B(1), SecsItem.U4(1), SecsItem.L()),
+                SecsItem.L(SecsItem.B(1), SecsItem.A("PAUSE"), SecsItem.B()),
+            ])
+        {
+            using var reply = await AskAsync(pair.HostLink, 4, 21, body, token);
+            Assert.False(reply.Item!.Items[0].FirstValueOrDefault<bool>());
+            Assert.Equal(ServiceErrorCodes.SyntaxError, reply.Item.Items[1].Items[0].Items[0].FirstValueOrDefault<uint>());
+        }
+
+        Assert.Empty(commanded);
+        Assert.Throws<ArgumentException>(static () => new MaterialCommandParameter("LIST", SecsItem.L()));
     }
 
-    [Fact]
-    public async Task A_command_with_no_parameters_is_an_empty_list_rather_than_a_missing_item()
+    /// <summary>The value was in the pool's memory, which went back when the message it came in did.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task A_parameter_outlives_the_message_it_came_in()
     {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        var count = -1;
-
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
+        List<MaterialCommandParameter> kept = [];
         pair.MachineJobs.AnswerCommand = (_, _, parameters) =>
         {
-            count = parameters.Count;
-            return new MaterialTransferJobResult(string.Empty, 0, string.Empty);
+            kept.AddRange(parameters);
+
+            return new MaterialTransferResult { IsAccepted = true };
         };
 
-        await pair.HostJobs.SendCommandAsync("TJ-1", "START", [], MaterialPair.Token);
-
-        Assert.Equal(0, count);
-    }
-
-    [Fact]
-    public async Task A_machine_that_takes_no_commands_refuses_by_default()
-    {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        var result = await MaterialPair.SentAsync(pair.HostJobs.SendCommandAsync("TJ-1", "START", [], MaterialPair.Token));
-
-        Assert.Equal(1u, result.ErrorCode);
-        Assert.Contains("no transfer job commands", result.ErrorText, StringComparison.Ordinal);
-    }
-
-    // ----------------------------------------------------------------- S4F23 and S4F24
-
-    [Fact]
-    public async Task An_alert_reaches_the_host_with_the_state_the_machine_reported()
-    {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        MaterialTransferJobAlertEventArgs? seen = null;
-
-        pair.HostJobs.JobAlerted += (_, args) => seen = args;
-
-        await pair.MachineJobs.AlertAsync(
-            "TJ-1",
-            MaterialTransferJobState.Executing,
-            "JOB-7",
-            cancellationToken: MaterialPair.Token);
-
-        Assert.NotNull(seen);
-        Assert.Equal("TJ-1", seen!.JobId);
-        Assert.Equal("JOB-7", seen.JobName);
-        Assert.Equal(MaterialTransferJobState.Executing, seen.State);
-        Assert.Equal(0u, seen.ErrorCode);
-
-        // S4F23 is the only primary of this half the machine sends, which is why the alert arrives
-        // on the host's object and not the machine's.
-        Assert.Contains(((byte)4, (byte)23), pair.AskedOfHost);
-    }
-
-    [Fact]
-    public async Task An_alert_can_carry_a_fault_as_well_as_a_state()
-    {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        MaterialTransferJobAlertEventArgs? seen = null;
-
-        pair.HostJobs.JobAlerted += (_, args) => seen = args;
-
-        await pair.MachineJobs.AlertAsync(
-            "TJ-1",
-            MaterialTransferJobState.Cancelled,
-            errorCode: 7,
-            errorText: "the partner withdrew",
-            cancellationToken: MaterialPair.Token);
-
-        Assert.NotNull(seen);
-        Assert.Equal(MaterialTransferJobState.Cancelled, seen!.State);
-        Assert.Equal(7u, seen.ErrorCode);
-        Assert.Equal("the partner withdrew", seen.ErrorText);
-    }
-
-    [Fact]
-    public async Task A_state_the_reference_does_not_name_is_refused_rather_than_folded()
-    {
-        var log = new RecordingLogger<MaterialTransferJobs>();
-
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        var raised = 0;
-
-        pair.HostJobs.JobAlerted += (_, _) => raised++;
-
-        using var beyond = new SecsMessage(4, 23, replyExpected: true)
+        for (uint i = 1; i <= 4; i++)
         {
-            Name = "TransferCommandAlert",
-            Item = SecsItem.L(
-                SecsItem.A("TJ-1").Named("TRJOBID"),
-                SecsItem.A("JOB-7").Named("TRJOBNAME"),
-                SecsItem.U1(6).Named("TRJOBMS"),
-                SecsItem.U4(0u).Named("ERRCODE"),
-                SecsItem.A(string.Empty).Named("ERRTEXT")),
-        };
+            await pair.HostJobs.SendCommandAsync(
+                1,
+                MaterialTransferCommands.StartHandoff,
+                [new MaterialCommandParameter("PATH", SecsItem.U4([.. Enumerable.Repeat(i, 2048)]))],
+                token);
+        }
 
-        using var reply = await pair.EquipmentLink.SendAsync(beyond, MaterialPair.Token).AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), MaterialPair.Token);
+        Assert.Equal(4, kept.Count);
 
-        // Nothing raised, because TRJOBMS reserves nothing: six codes and nothing above, so there
-        // is no catch-all member to fold a seventh onto and inventing one would report a state the
-        // machine never claimed.
-        Assert.Equal(0, raised);
-
-        // Acknowledged anyway, because S4F24 carries no items at all - a host that could not read
-        // the alert has nowhere to say so and no reason to hold the transaction open.
-        Assert.Equal(24, reply.F);
-        Assert.Null(reply.Item);
-
-        _ = log;
+        for (var i = 0; i < kept.Count; i++)
+        {
+            using var value = kept[i].CreateValue();
+            Assert.Equal(2048, value.Count);
+            Assert.All(value.GetMemory<uint>().ToArray(), one => Assert.Equal((uint)i + 1, one));
+        }
     }
 
-    // ----------------------------------------------------------------- S4F25 and S4F26
-
-    [Fact]
-    public async Task The_multi_block_inquire_grants_by_default_and_can_be_refused()
+    [Fact(Timeout = 15_000)]
+    public async Task A_command_whose_answer_cannot_be_read_was_not_done()
     {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+        SecsItem? reply = SecsItem.L(SecsItem.U1(1), SecsItem.L());
+        await using var pair = await OpenAsync(reply: () => reply);
 
-        // Granted unless the machine says otherwise, which is how every other inquire in this
-        // repository answers: a handshake whose only purpose is to let this end refuse should not
-        // refuse by silence.
-        // Bounded, which a control earned: removing S4F25 from the declaration list left this call
-        // waiting on a T3 the fake clock never advances, so the run died with no summary and the
-        // control reported finding nothing. See MaterialPair.SentAsync.
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.HostJobs.SendCommandAsync(1, "STOP", cancellationToken: token));
+        reply = null;
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.HostJobs.SendCommandAsync(1, "STOP", cancellationToken: token));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_is_told_when_a_job_starts_and_when_it_is_over()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
+        List<MaterialTransferJobAlertEventArgs> told = [];
+        pair.HostJobs.JobAlerted += (_, e) => told.Add(e);
+
+        await pair.MachineJobs.AlertAsync(3, "JOB-1", MaterialTransferJobMilestone.Started, cancellationToken: token);
+        await pair.MachineJobs.AlertAsync(3, "JOB-1", MaterialTransferJobMilestone.Completed, [new ServiceError(17, "dropped it")], token);
+
+        using (var later = await AskAsync(pair.MachineLink, 4, 23, Alert(SecsItem.U1(9)), token))
+        {
+            Assert.Null(later.Item);
+        }
+
+        // Confirmed, because S4F24 can say nothing else, and nobody is told.
+        foreach (var body in (SecsItem?[])[null, Alert(SecsItem.A("over")), SecsItem.L(SecsItem.A("3"), SecsItem.A("J"), SecsItem.U1(1), Good())])
+        {
+            using var reply = await AskAsync(pair.MachineLink, 4, 23, body, token);
+            Assert.Null(reply.Item);
+        }
+
         Assert.Equal(
-            MaterialGrant.Accepted,
-            await MaterialPair.SentAsync(pair.HostJobs.InquireMultiBlockAsync(41, 70_000, MaterialPair.Token)));
+            [
+                (MaterialTransferJobMilestone.Started, (byte)1, true),
+                (MaterialTransferJobMilestone.Completed, (byte)2, false),
+                (null, (byte)9, true),
+            ],
+            told.Select(static one => (one.Milestone, one.MilestoneCode, one.IsSuccessful)));
+        Assert.Equal(((byte)3, "JOB-1"), (told[1].JobId, told[1].JobName));
+        Assert.Equal("17 dropped it", Assert.Single(told[1].Errors).ToString());
+    }
 
-        (uint Data, uint Length) asked = default;
-
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_grants_by_number_and_length()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await OpenAsync();
+        (uint, uint) asked = default;
         pair.MachineJobs.AnswerMultiBlockInquiry = (dataId, length) =>
         {
             asked = (dataId, length);
-            return MaterialGrant.NoSpace;
+
+            return MaterialGrant.Busy;
         };
 
-        Assert.Equal(
-            MaterialGrant.NoSpace,
-            await MaterialPair.SentAsync(pair.HostJobs.InquireMultiBlockAsync(41, 70_000, MaterialPair.Token)));
+        Assert.Equal(MaterialGrant.Busy, await pair.HostJobs.InquireMultiBlockAsync(5, 9000, token));
+        Assert.Equal((5u, 9000u), asked);
 
-        Assert.Equal((41u, 70_000u), asked);
-    }
-
-    [Fact]
-    public async Task The_inquire_uses_the_same_grant_table_three_other_rows_here_use()
-    {
-        await using var pair = MaterialPair.Start();
-        await pair.OpenAsync();
-
-        using var malformed = new SecsMessage(4, 25, replyExpected: true)
+        using (var tooLong = await AskAsync(pair.HostLink, 4, 25, SecsItem.L(SecsItem.U4(6), SecsItem.U8(1UL << 32)), token))
         {
-            Name = "MultiBlockInquire",
-            Item = SecsItem.A("not a DATAID and a DATALENGTH"),
-        };
+            Assert.Equal((byte)MaterialGrant.NoSpace, tooLong.Item!.FirstValueOrDefault<byte>());
+        }
 
-        using var reply = await pair.HostLink.SendAsync(malformed, MaterialPair.Token).AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), MaterialPair.Token);
-
-        // DuplicateOrInvalid, the one code GRANT has that GRANT6 has not, and the only one of the
-        // four that fits a body this end could not read.
-        Assert.Equal(SecsItem.B((byte)MaterialGrant.DuplicateOrInvalid), reply.Item);
-
-        // One item, one meaning, inside this package: S3F16 and S4F26 both carry GRANT and both
-        // read MaterialGrant. S2F39's row carries it too, in another package, and the agreement
-        // between the four readers is asserted against the reference's own table rather than
-        // against each other.
-        Assert.True(SecsCatalog.TryGetDataItem("GRANT", out var grant));
-        Assert.Contains((byte)4, grant!.Streams);
-        Assert.Contains((byte)3, grant.Streams);
+        using var unread = await AskAsync(pair.HostLink, 4, 25, null, token);
+        Assert.Equal((byte)MaterialGrant.DuplicateDataId, unread.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal((5u, 9000u), asked);
     }
+
+    private static SecsItem[] Entries() =>
+    [
+        SecsItem.U1(1), SecsItem.U2(2), SecsItem.A("CAR"), SecsItem.U8(3), SecsItem.U1(1), SecsItem.A(string.Empty),
+        SecsItem.A("AGV"), SecsItem.U4(4), SecsItem.U1(2), SecsItem.U1(1), SecsItem.U4(5), SecsItem.Boolean(false),
+    ];
+
+    private static SecsItem Good() => SecsItem.L(SecsItem.Boolean(true), SecsItem.L());
+
+    private static SecsItem Alert(SecsItem milestone) => SecsItem.L(SecsItem.B(3), SecsItem.A("JOB-1"), milestone, Good());
+
+    private static SecsItem Command(SecsItem parameter) => SecsItem.L(SecsItem.B(1), SecsItem.A("PAUSE"), SecsItem.L(parameter));
+
+    private static SecsItem Created(SecsItem job, SecsItem transfers, bool accepted)
+        => SecsItem.L(
+            job,
+            transfers,
+            SecsItem.L(
+                SecsItem.Boolean(accepted),
+                accepted ? SecsItem.L() : SecsItem.L(SecsItem.L(SecsItem.U4(15), SecsItem.A("busy")))));
 }

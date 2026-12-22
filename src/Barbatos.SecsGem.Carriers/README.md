@@ -4,14 +4,14 @@ Carrier management - **SEMI E87** - for **.NET 8, 9 and 10**: the carrier, the l
 machine's buffer, E87's state machines for them, and the carrier half of SECS-II **stream 3** at
 both ends. Every transition is enforced, and every refusal says which state refused it.
 
-> Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
-> for .NET 8, 9 and 10.
+> Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern,
+> allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
-> **Check this against your host or machine before you use it.** The messages are those of the >
-[catalogue](../Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this >
-package sends; neither is SEMI E5, and nobody here has read SEMI E87. What each action needs, which
-> states it is allowed from and which code refuses it follow a manufacturer's published manual for >
-its own E87 software. Where that is silent the rule is this library's, and is named below.
+> **Check this against your host or machine before you use it.** The messages are those of the
+> [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
+> package sends; neither is SEMI E5, and nobody here has read SEMI E87. What each action needs, which
+> states it is allowed from and which code refuses it follow a manufacturer's published manual for
+> its own E87 software. Where that is silent the rule is this library's, and is named below.
 
 ## Install
 

@@ -384,8 +384,8 @@ internal static class Program
             .AddRecipeFileEquipment(Path.Combine(AppContext.BaseDirectory, "recipes"))
 
             // And material status, the other stream a machine answers that GEM does not cover:
-            // five questions about what it is holding, and four reports of its own. The runner
-            // below loads the lot into the inventory while it processes and reports it moving out.
+            // what it is holding, how long it still needs, and what the material at a port is called.
+            // The runner below loads the lot into the inventory while it processes.
             .AddMaterialEquipment()
 
             // And object services with a provider, which is what makes this end able to answer
@@ -483,10 +483,7 @@ internal sealed class ChamberRunner(
     ILogger<ChamberRunner> logger) : BackgroundService
 {
     /// <summary>Where a lot sits while it is being processed, in this machine's own numbering.</summary>
-    private const uint ProcessLocation = 1;
-
-    /// <summary>And where it goes when it is done.</summary>
-    private const uint UnloadLocation = 2;
+    private const byte ProcessLocation = 1;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -777,7 +774,7 @@ internal sealed class ChamberRunner(
             // this one is running should see it rather than an empty machine.
             if (inventory is MaterialInMemorySource holdings)
             {
-                holdings.Load(chamber.LotId, ProcessLocation, quantity: 25);
+                holdings.Load(ProcessLocation, chamber.LotId, quantity: 25);
             }
 
             // And the chamber's own state follows the chamber, so a host asking S18F3 sees what
@@ -825,33 +822,25 @@ internal sealed class ChamberRunner(
                     logger.LogWarning("The host did not take the wafer map: {Reason}", exception.Message);
                 }
 
-                // And the lot leaving the chamber, which in stream 3 is a movement rather than a
-                // status change: it has gone from one location to another, and a host tracking
-                // where material is needs both numbers.
+                // And the other name of the lot, the one on its cassette's tag. A host that has only
+                // one of the two would take what comes out of this machine for something else.
                 try
                 {
                     var taken = await material
-                        .ReportMovementAsync(
-                            new MaterialMovement
-                            {
-                                MaterialId = chamber.LotId,
-                                Location = ProcessLocation,
-                                Destination = UnloadLocation,
-                            },
-                            stoppingToken)
+                        .EquateAsync(chamber.LotId, $"TAG-{chamber.LotId}", stoppingToken)
                         .ConfigureAwait(false);
 
-                    logger.LogInformation("Reported {LotId} moving to the unload port (ACKC3: {Taken}).", chamber.LotId, taken);
+                    logger.LogInformation("Told the host the tag of {LotId} (ACKC3: {Taken}).", chamber.LotId, taken);
                 }
                 catch (SecsException exception)
                 {
-                    logger.LogWarning("The host did not take the movement report: {Reason}", exception.Message);
+                    logger.LogWarning("The host did not take the lot's other name: {Reason}", exception.Message);
                 }
             }
 
             if (inventory is MaterialInMemorySource emptying)
             {
-                emptying.Unload(chamber.LotId);
+                emptying.Unload(ProcessLocation);
             }
 
             chamber.Stop();

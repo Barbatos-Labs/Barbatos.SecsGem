@@ -4,8 +4,8 @@
     <PackageId>Barbatos.SecsGem.Material</PackageId>
     <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Barbatos.SecsGem.Material</RootNamespace>
-    <PackageTags>secs;e5;stream3;material;materialstatus;location;transfer;mes</PackageTags>
-    <Description>Material status (SECS-II stream 3) for .NET, both ends: what material the machine holds and where, time to completion, material found and lost, location and transfer requests, status changes and movement events. The host asks and the equipment reports, so each end sends primaries and answers them. Depends on Barbatos.SecsGem.Hsms, not on GEM. The carrier half of stream 3, S3F17 to S3F34, belongs to SEMI E87 and is not here.</Description>
+    <PackageTags>secs;e5;e32;stream3;stream4;material;materialstatus;handoff;transferjob;mes</PackageTags>
+    <Description>Material in SECS-II for .NET. Stream 3 to S3F16 at both ends: what a machine holds and where, how long it still needs, material found and lost, and what the material at a port is called. Stream 4: the handshake between a sender and a receiver at a port, transfer jobs from a host, and what two machines say to each other while they carry one out. Bodies follow a published catalogue of the messages, checked in the tests. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM. Carriers, S3F17 and up, are SEMI E87 and in Barbatos.SecsGem.Carriers.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,8 +14,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="$(RepositoryDirectory)src\Shared\ServiceReplyItems.cs"
+             Link="Shared\ServiceReplyItems.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Core\Barbatos.SecsGem.Core.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Hsms\Barbatos.SecsGem.Hsms.csproj" />
+    <!-- Not because material is an object there: the error pair in stream 4 is that package's. -->
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.Objects\Barbatos.SecsGem.Objects.csproj" />
   </ItemGroup>
 
 </Project>

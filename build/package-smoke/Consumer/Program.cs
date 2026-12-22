@@ -1053,7 +1053,7 @@ internal static class Program
             new RecipeDirectoryEntry { Id = "ETCH-7" }.Length,
             new Item { Id = "LOG-1" }.Length,
             new DataSetOpening { Grant = DataSetGrant.Ok }.Length,
-            new MaterialStatus { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
+            new MaterialAtLocation { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
             GemExceptionRecoveryResult.Refuse(null, "parked").ErrorCode,
             new ObjectAttributeError(null, "door open").Code,
         ];
@@ -2198,9 +2198,8 @@ internal static class Program
     /// The material package, whose two ends declare different messages.
     /// </summary>
     /// <remarks>
-    /// Stream 3 is the one where both ends send primaries, so the two registrations declare
-    /// disjoint sets - five and four - and the routing table could not catch the two being mixed
-    /// up. Two containers, as a fab has two processes.
+    /// Two containers, as a fab has two processes. The four registrations of a machine go on one
+    /// routing table, where a primary declared twice would fail as it is resolved.
     /// </remarks>
     private static async Task MaterialResolvesAsync()
     {
@@ -2211,100 +2210,36 @@ internal static class Program
             .UseInMemoryTransport()
             .AddMaterialEquipment()
             .AddMaterialHandoff()
-
-            // And the job half, which the stream 4 chapter added: a separate registration because
-            // these four pairs are directional where the seventeen above travel either way.
-            .AddMaterialTransferJobs();
+            .AddMaterialTransferJobs()
+            .AddMaterialTransferPartner();
 
         await using var equipmentProvider = equipmentServices.BuildServiceProvider();
 
         _ = equipmentProvider.GetRequiredService<MaterialEquipment>();
+        _ = equipmentProvider.GetRequiredService<MaterialHandoff>();
+        _ = equipmentProvider.GetRequiredService<MaterialTransferPartner>();
 
         var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
 
-        Assert(
-            equipmentRouter.TryGetHandler(3, 1, out _) && equipmentRouter.TryGetHandler(3, 11, out _),
-            "the router is missing one of the host's questions, so AddMaterialEquipment did not declare them");
-
-        Assert(
-            !equipmentRouter.TryGetHandler(3, 5, out _),
-            "the equipment claimed S3F5, which is a message it is the one that sends");
-
-        // Stream 4's handoff, which is neither end of anything: the same seventeen primaries are
-        // declared wherever AddMaterialHandoff is called, and this end also sends all seventeen.
-        // Two protocols in one type - the interlocked handshake's nine and the handoff protocol's
-        // eight - with disjoint function numbers.
-        _ = equipmentProvider.GetRequiredService<MaterialHandoff>();
-        _ = equipmentProvider.GetRequiredService<MaterialTransferJobs>();
-
-        Assert(
-            MaterialHandoff.HandledMessages.Count == 17,
-            $"the packed handoff declares {MaterialHandoff.HandledMessages.Count} primaries, not all seventeen of stream 4");
-
-        Assert(
-            MaterialHandoff.HandledMessages.Contains(((byte)4, (byte)27))
-                && MaterialHandoff.HandledMessages.Contains(((byte)4, (byte)41)),
-            "the packed handoff is missing the handoff protocol, so only the interlocked handshake came out of the package");
-
-        // The job half is a type of its own, because unlike the seventeen above these four pairs
-        // are directional - so the handoff list must still not carry them.
-        Assert(
-            !MaterialHandoff.HandledMessages.Contains(((byte)4, (byte)19))
-                && !MaterialHandoff.HandledMessages.Contains(((byte)4, (byte)25)),
-            "the packed handoff declares a transfer job row, which belongs to MaterialTransferJobs");
-
-        Assert(
-            MaterialTransferJobs.EquipmentMessages.Count == 3,
-            $"the packed job half declares {MaterialTransferJobs.EquipmentMessages.Count} equipment primaries, not three");
-
-        Assert(
-            MaterialTransferJobs.HostMessages.Count == 1,
-            $"the packed job half declares {MaterialTransferJobs.HostMessages.Count} host primaries, not one");
-
-        // Stream 4 whole: seventeen plus four is every primary the reference gives it, and the
-        // three lists share nothing - a stream and function may be declared only once.
-        Assert(
-            MaterialHandoff.HandledMessages.Count
-                + MaterialTransferJobs.EquipmentMessages.Count
-                + MaterialTransferJobs.HostMessages.Count == 21,
-            "the packed stream 4 is not served whole");
-
-        Assert(
-            !MaterialTransferJobs.EquipmentMessages.Intersect(MaterialTransferJobs.HostMessages).Any()
-                && !MaterialTransferJobs.EquipmentMessages.Intersect(MaterialHandoff.HandledMessages).Any()
-                && !MaterialTransferJobs.HostMessages.Intersect(MaterialHandoff.HandledMessages).Any(),
-            "two of the packed stream 4 lists declare the same primary");
-
-        // And neither acknowledgement of the job half is interpreted, which is the decision the
-        // capability turns on and the one a packaging mistake could not show but an API change
-        // could: an IsAccepted back on this type would mean the rule had been forgotten.
-        Assert(
-            typeof(MaterialTransferJobResult).GetProperty("IsAccepted") is null,
-            "MaterialTransferJobResult has an IsAccepted again, and neither TRACK nor ERRCODE is tabled");
-
-        foreach (var (stream, function) in MaterialHandoff.HandledMessages)
+        foreach (var (stream, function) in MaterialEquipment.HandledMessages
+            .Concat(MaterialHandoff.HandledMessages)
+            .Concat(MaterialTransferJobs.EquipmentMessages)
+            .Concat(MaterialTransferPartner.HandledMessages))
         {
-            Assert(
-                equipmentRouter.TryGetHandler(stream, function, out _),
-                $"S{stream}F{function} has no handler, so AddMaterialHandoff did not declare the handoff");
+            Assert(equipmentRouter.TryGetHandler(stream, function, out _), $"S{stream}F{function} has no handler at the machine");
         }
 
-        // And the enums the dictionary gave its own tables of values to, out of the packed
-        // assembly: an equipment-specific code must not arrive as acceptance.
         Assert(
-            (byte)MaterialSendAcknowledgement.WillAccept == 0 && (byte)MaterialSendAcknowledgement.Other == 5,
-            "RSACK's codes did not travel as E5 numbers them");
-
-        Assert(
-            (byte)MaterialReceiveAcknowledgement.Granted == 0 && (byte)MaterialReceiveAcknowledgement.Other == 2,
-            "RRACK's codes did not travel as E5 numbers them");
+            !equipmentRouter.TryGetHandler(3, 5, out _) && !equipmentRouter.TryGetHandler(4, 23, out _),
+            "the machine answers a message it is the one that sends");
 
         var hostServices = new ServiceCollection();
 
         hostServices
             .AddSecsGem()
             .UseInMemoryTransport()
-            .AddMaterialHost();
+            .AddMaterialHost()
+            .AddMaterialTransferJobHost();
 
         await using var hostProvider = hostServices.BuildServiceProvider();
 
@@ -2313,35 +2248,33 @@ internal static class Program
         var hostRouter = hostProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            hostRouter.TryGetHandler(3, 5, out _) && hostRouter.TryGetHandler(3, 35, out _),
-            "the router is missing one of the equipment's reports, so AddMaterialHost did not declare them");
+            hostRouter.TryGetHandler(3, 5, out _) && hostRouter.TryGetHandler(3, 11, out _) && hostRouter.TryGetHandler(4, 23, out _),
+            "the router is missing one of the machine's primaries");
+
+        Assert(!hostRouter.TryGetHandler(3, 1, out _), "the host answers S3F1, which it is the one that sends");
+
+        // The error pair is the objects package's, so an answer that carries one proves the dependency.
+        var refused = equipmentProvider.GetRequiredService<MaterialTransferJobs>().AnswerCommand(1, MaterialTransferCommands.Stop, []);
 
         Assert(
-            !hostRouter.TryGetHandler(3, 1, out _),
-            "the host claimed S3F1, which is a message it is the one that sends");
+            !refused.IsAccepted && refused.Errors[0].Code == ServiceErrorCodes.UnsupportedOption,
+            "a machine without transfer jobs did not refuse a command");
 
-        // And the inventory out of the packaged assembly: a transfer it accepts moves the material,
-        // which is the one piece of behaviour in that class worth checking from outside.
+        // And the inventory: a host names what is at a port, and only at one there is.
         var inventory = (MaterialInMemorySource)equipmentProvider.GetRequiredService<IMaterialSource>();
 
-        Assert(inventory.Load("LOT-SMOKE", location: 1, quantity: 25), "the inventory refused material it had room for");
+        inventory.AddPort(portId: 1, location: 4);
+
+        Assert(inventory.Load(location: 4, materialId: string.Empty, quantity: 25), "the inventory refused material it had room for");
 
         Assert(
-            await inventory.TransferAsync(
-                new MaterialTransfer { MaterialId = "LOT-SMOKE", Destination = 9 },
-                CancellationToken.None).ConfigureAwait(false) == MaterialAcknowledgement.Accepted,
-            "the inventory denied a transfer of material it holds");
-
-        var moved = await inventory.FindAsync("LOT-SMOKE", CancellationToken.None).ConfigureAwait(false);
-
-        Assert(moved is not null, "the inventory lost material it had just moved");
-        Assert(moved!.Location == 9, $"the transfer did not move it: location is {moved.Location}");
+            await inventory.AcceptMaterialIdAsync(1, "LOT-SMOKE", CancellationToken.None).ConfigureAwait(false) == MaterialIdAcknowledgement.Accepted
+                && inventory.Find(4)!.MaterialId == "LOT-SMOKE",
+            "the inventory did not take the name of what is at a port");
 
         Assert(
-            await inventory.TransferAsync(
-                new MaterialTransfer { MaterialId = "nobody", Destination = 9 },
-                CancellationToken.None).ConfigureAwait(false) == MaterialAcknowledgement.Denied,
-            "the inventory accepted a transfer of material it does not hold");
+            await inventory.AcceptMaterialIdAsync(2, "LOT-SMOKE", CancellationToken.None).ConfigureAwait(false) == MaterialIdAcknowledgement.InvalidPort,
+            "the inventory took a name for a port nobody declared");
     }
 
     /// <summary>

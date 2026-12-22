@@ -4,37 +4,23 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Objects;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Barbatos.SecsGem.Material;
 
-/// <summary>
-/// The job half of E5's stream 4 - S4F19 to S4F26, which schedule the handoffs
-/// <see cref="MaterialHandoff"/> carries out.
-/// </summary>
+/// <summary>Transfer jobs, S4F19 to S4F26: a host has material moved between machines.</summary>
 /// <remarks>
 /// <para>
-/// <strong>This half was refused three times and the reason was wrong three times.</strong> The
-/// first said a transfer job has no state model anywhere in the reference, where <c>TRJOBMS</c>
-/// names six states; the second said only S4F19 can mint a <c>TRLINK</c>, where S4F27 carries one
-/// and travels either way; the third said <c>TRACK</c>. All three were argued from the message rows
-/// while the answers were in the item dictionary, and the third is the subtlest: <c>TRACK</c> is
-/// defined - an <c>A[n]</c> - it simply carries no values. **Untabled is not undefined.** Every one
-/// of the twenty item names in these four pairs is in the dictionary, which makes this the only
-/// capability in this repository whose rows were clean from the start.
+/// The host gives each machine its side of the movement, commands it, and is told when it starts and when
+/// it is over. How two machines then agree about the movement between themselves is
+/// <see cref="MaterialTransferPartner"/>.
 /// </para>
 /// <para>
-/// <strong>Two declaration lists, unlike <see cref="MaterialHandoff"/>.</strong> That type's
-/// seventeen primaries all travel either way, which is why one list serves both ends. These four do
-/// not: the host creates a job, commands it and asks to send a long message, and the equipment
-/// alerts. So <see cref="EquipmentMessages"/> is what a machine answers and
-/// <see cref="HostMessages"/> is what a host answers, and a machine declaring the host's list would
-/// be claiming to answer its own alerts.
-/// </para>
-/// <para>
-/// <strong>The verdict is <c>ERRCODE</c>, not <c>TRACK</c></strong> - see
-/// <see cref="MaterialTransferJobResult"/>, which is where that reading is argued.
+/// One type for both ends, which send different messages: <see cref="EquipmentMessages"/> are the host's,
+/// and <see cref="HostMessages"/> the machine's. There is no scheduler here. What a job does is the
+/// machine's, and <see cref="AnswerCreate"/> and <see cref="AnswerCommand"/> are where it says so.
 /// </para>
 /// </remarks>
 public sealed class MaterialTransferJobs
@@ -42,7 +28,7 @@ public sealed class MaterialTransferJobs
     private readonly HsmsConnection _connection;
     private readonly ILogger _logger;
 
-    /// <summary>Initialises one end of the job protocol over a connection.</summary>
+    /// <summary>Initialises either end over a connection.</summary>
     /// <param name="connection">The link. This object does not run it; it only uses it.</param>
     /// <param name="logger">Diagnostics. <see langword="null"/> discards them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="connection"/> is <see langword="null"/>.</exception>
@@ -52,13 +38,7 @@ public sealed class MaterialTransferJobs
         _logger = logger ?? NullLogger<MaterialTransferJobs>.Instance;
     }
 
-    /// <summary>What a piece of equipment answers: the three primaries a host sends.</summary>
-    /// <remarks>
-    /// S4F25 is the multi-block inquire, and it is here rather than left to stream 2 because this
-    /// package does not depend on <c>Barbatos.SecsGem.Gem</c>: a machine doing material handoff and
-    /// nothing else has no S2F39 to fall back on. Where both packages are present a host has two
-    /// numbers for one handshake, which is what the reference offers and neither row is wrong.
-    /// </remarks>
+    /// <summary>Gets the primaries a machine answers.</summary>
     public static IReadOnlyList<(byte Stream, byte Function)> EquipmentMessages { get; } =
     [
         (4, 19),   // Transfer Job Create
@@ -66,317 +46,260 @@ public sealed class MaterialTransferJobs
         (4, 25),   // Multi-block Inquire
     ];
 
-    /// <summary>What a host answers: the one primary the equipment sends.</summary>
-    /// <remarks>
-    /// S4F24 carries no body at all - the alert is acknowledged and nothing is said back - so the
-    /// host end has an event and no answer delegate.
-    /// </remarks>
+    /// <summary>Gets the primary a host answers.</summary>
     public static IReadOnlyList<(byte Stream, byte Function)> HostMessages { get; } =
     [
-        (4, 23),   // Transfer Command Alert
+        (4, 23),   // Transfer Job Alert
     ];
 
-    /// <summary>Raised when the equipment reports a job's state, or a fault on one - S4F23.</summary>
+    /// <summary>Raised when a job starts or is over - S4F23.</summary>
+    /// <remarks>S4F24 is a header and nothing else, so a host cannot refuse one. Not raised for one that could not be read.</remarks>
     public event EventHandler<MaterialTransferJobAlertEventArgs>? JobAlerted;
 
-    /// <summary>Gets or sets what this machine answers a job creation with - S4F20.</summary>
+    /// <summary>Gets or sets what a machine answers to a new job - S4F19.</summary>
     /// <remarks>
-    /// <para>
-    /// <strong>Refuses by default</strong>, and the identifier it returns is the job's: S4F20 mints
-    /// the <c>TRJOBID</c> that every later message addresses, so a machine that accepted without
-    /// minting one would leave a host with a job it could not command.
-    /// </para>
-    /// <para>
-    /// The default returns an empty identifier and <c>ERRCODE</c> 1, because a machine that has not
-    /// been told how to schedule a transfer cannot schedule one - the same way round as
-    /// <c>GemEquipment.AnswerInitiateProcessing</c>.
-    /// </para>
+    /// Refuses until somebody says otherwise. An answer that accepts needs a <c>JobId</c>, and one of
+    /// <c>TransferIds</c> for each movement: a host has no other way to tell them apart.
     /// </remarks>
-    public Func<MaterialTransferJobRequest, (string JobId, MaterialTransferJobResult Result)> AnswerCreate { get; set; }
-        = static _ => (string.Empty, new MaterialTransferJobResult(string.Empty, 1, "this equipment schedules no transfer jobs"));
+    public Func<MaterialTransferJobRequest, MaterialTransferJobCreated> AnswerCreate { get; set; }
+        = static _ => new MaterialTransferJobCreated
+        {
+            IsAccepted = false,
+            Errors = [new ServiceError(ServiceErrorCodes.UnsupportedOption, "this equipment has no transfer jobs.")],
+        };
 
-    /// <summary>Gets or sets what this machine answers a job command with - S4F22.</summary>
-    /// <remarks>
-    /// Refuses by default, for <see cref="AnswerCreate"/>'s reason: a command on a job this machine
-    /// never created cannot be carried out, and a machine with no handler has created none. Asked
-    /// only with every parameter the host sent: an entry that is not a pair of text items refuses
-    /// the command with <c>ERRCODE</c> 1 before this is consulted, where it used to be dropped.
-    /// </remarks>
-    public Func<string, string, IReadOnlyList<(string Name, string Value)>, MaterialTransferJobResult> AnswerCommand { get; set; }
-        = static (_, _, _) => new MaterialTransferJobResult(string.Empty, 1, "this equipment takes no transfer job commands");
+    /// <summary>Gets or sets what a machine answers to a command - S4F21.</summary>
+    /// <remarks>The arguments are the job, the command and its parameters. See <see cref="MaterialTransferCommands"/>. Refuses until somebody says otherwise.</remarks>
+    public Func<byte, string, IReadOnlyList<MaterialCommandParameter>, MaterialTransferResult> AnswerCommand { get; set; }
+        = static (_, _, _) => Refused(ServiceErrorCodes.UnsupportedOption, "this equipment has no transfer jobs.");
 
-    /// <summary>Gets or sets what this machine answers a multi-block inquire with - S4F26.</summary>
+    /// <summary>Gets or sets the answer to a host that wants to send a long message - S4F25.</summary>
     /// <remarks>
-    /// <para>
-    /// <strong>Grants by default</strong>, the opposite way round from the two above and for the
-    /// reason every other inquire in this repository grants: a handshake whose only purpose is to
-    /// let this end refuse should not refuse by silence.
-    /// </para>
-    /// <para>
-    /// <strong>Asked only about numbers this end could read as themselves.</strong> A
-    /// <c>DATAID</c> or a <c>DATALENGTH</c> that is not a number is
-    /// <see cref="MaterialGrant.DuplicateOrInvalid"/>, and so is a <c>DATAID</c> no <c>U4</c>
-    /// holds, because it is matched and a clamp names another message; a <c>DATALENGTH</c> no
-    /// <c>U4</c> holds is <see cref="MaterialGrant.NoSpace"/>, because it is only ordered against
-    /// room and is more than any room this delegate can be told about. Neither asks it: clamped,
-    /// the length was 4294967295 and the default granted it.
-    /// </para>
+    /// The arguments are <c>DATAID</c> and <c>DATALENGTH</c>. Grants by default. Nothing here holds a host
+    /// to it: a job that comes without asking is served all the same.
     /// </remarks>
     public Func<uint, uint, MaterialGrant> AnswerMultiBlockInquiry { get; set; }
-        = static (_, _) => MaterialGrant.Accepted;
+        = static (_, _) => MaterialGrant.Granted;
 
-    /// <summary>Asks the other end to create a transfer job - S4F19.</summary>
-    /// <param name="request">The job and the link it is for.</param>
+    /// <summary>Creates a transfer job - S4F19, answered by S4F20.</summary>
+    /// <param name="request">What is to be moved.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The <c>TRJOBID</c> the machine minted, and its verdict.</returns>
+    /// <returns>What the machine calls the job, or what was wrong.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">
-    /// S4F20 was not the four items E5 defines for it, or its <c>TRJOBID</c> is there and is not
-    /// text. An empty one is returned as it is.
+    /// The reply could not be read, or accepts a job without naming it and each of its movements.
     /// </exception>
-    /// <remarks>
-    /// The identifier comes back because this row is where it is minted; everything afterwards
-    /// addresses the job by it. A refused creation returns whatever the machine put there, which
-    /// may be empty.
-    /// </remarks>
-    public async ValueTask<(string JobId, MaterialTransferJobResult Result)> CreateAsync(
+    public async ValueTask<MaterialTransferJobCreated> CreateAsync(
         MaterialTransferJobRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        using var primary = new SecsMessage(4, 19, replyExpected: true)
-        {
-            Name = "TransferJobCreate",
-            Item = MaterialCodec.TransferJobBody(request),
-        };
+        using var reply = await RequestAsync(
+            19,
+            "TransferJobCreate",
+            MaterialTransferCodec.JobBody(request),
+            cancellationToken).ConfigureAwait(false);
 
-        using var reply = await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
+        var created = MaterialTransferCodec.TryReadCreated(reply.Item) ?? throw MaterialCodec.Unreadable(4, 20);
 
-        if (reply.Item is not { IsList: true, Count: 4 } body)
+        // The machine has a job either way. What the host cannot do is speak of it.
+        if (created.IsAccepted && created.JobId is null)
         {
-            throw new SecsException(
-                $"S{reply.S}F{reply.F} did not carry a TRJOBID, a TRACK, an ERRCODE and an ERRTEXT.");
+            throw new SecsException($"S4F20 accepts job '{request.JobName}' and does not say what the machine calls it.");
         }
 
-        var result = MaterialCodec.ReadTransferJobResult(body, 1);
-
-        // The other three fields go in the message, because none of them says whether there is a job
-        // now and somebody has to find out by hand.
-        return MaterialCodec.TryReadJobId(body[0], out var jobId)
-            ? (jobId, result)
-            : throw new SecsException($"S4F20 named the job with a TRJOBID that is not text, beside '{result}'.");
+        return !created.IsAccepted || created.TransferIds.Count == request.Transfers.Count
+            ? created
+            : throw new SecsException(
+                $"S4F20 names {created.TransferIds.Count} transfers of job {created.JobId}, which was given {request.Transfers.Count}.");
     }
 
-    /// <summary>Commands a transfer job - S4F21.</summary>
-    /// <param name="jobId">TRJOBID, as S4F20 minted it.</param>
-    /// <param name="command">TRCMDNAME.</param>
-    /// <param name="parameters">CPNAME and CPVAL pairs, which may be empty.</param>
+    /// <summary>Commands a transfer job - S4F21, answered by S4F22.</summary>
+    /// <param name="jobId">What the machine calls it - <c>TRJOBID</c>.</param>
+    /// <param name="command">What to do. See <see cref="MaterialTransferCommands"/>.</param>
+    /// <param name="parameters">What comes with it. <see langword="null"/> is none.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The machine's verdict.</returns>
-    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S4F22 was not the three items E5 defines for it.</exception>
-    /// <remarks>
-    /// <strong>The command names are the application's.</strong> <c>TRCMDNAME</c> is an
-    /// <c>A[n]</c> with no table, which is the same position <c>HOCMDNAME</c> is in at S4F29 - so
-    /// this package carries the string and takes no view, exactly as the handoff half does.
-    /// </remarks>
-    public async ValueTask<MaterialTransferJobResult> SendCommandAsync(
-        string jobId,
+    /// <returns>Whether the machine did it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="command"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<MaterialTransferResult> SendCommandAsync(
+        byte jobId,
         string command,
-        IReadOnlyList<(string Name, string Value)> parameters,
+        IReadOnlyList<MaterialCommandParameter>? parameters = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(jobId);
         ArgumentNullException.ThrowIfNull(command);
-        ArgumentNullException.ThrowIfNull(parameters);
 
-        using var primary = new SecsMessage(4, 21, replyExpected: true)
-        {
-            Name = "TransferJobCommand",
-            Item = MaterialCodec.TransferJobCommandBody(jobId, command, parameters),
-        };
+        using var reply = await RequestAsync(
+            21,
+            "TransferJobCommand",
+            MaterialTransferCodec.CommandBody(jobId, command, parameters ?? []),
+            cancellationToken).ConfigureAwait(false);
 
-        using var reply = await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
-
-        if (reply.Item is not { IsList: true, Count: 3 } body)
-        {
-            throw new SecsException(
-                $"S{reply.S}F{reply.F} did not carry a TRACK, an ERRCODE and an ERRTEXT.");
-        }
-
-        return MaterialCodec.ReadTransferJobResult(body, 0);
+        return reply.Item is { } body && MaterialTransferCodec.TryReadResult(body) is { } result
+            ? result
+            : throw MaterialCodec.Unreadable(4, 22);
     }
 
-    /// <summary>Asks permission to send a message too big for one block - S4F25.</summary>
-    /// <param name="dataId">DATAID.</param>
-    /// <param name="length">DATALENGTH, in whatever the two ends have agreed it counts.</param>
+    /// <summary>Asks whether a long message may be sent - S4F25, answered by S4F26.</summary>
+    /// <param name="dataId">The <c>DATAID</c> the message will have.</param>
+    /// <param name="length">How long it is - <c>DATALENGTH</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>GRANT.</returns>
-    /// <exception cref="SecsException">S4F26 carried no GRANT.</exception>
-    /// <remarks>
-    /// The same two items S2F39 and S6F5 carry, and the same <c>GRANT</c> table S3F16 answers with
-    /// - so this is <see cref="MaterialGrant"/> again rather than an enum of its own, which keeps
-    /// one item meaning one thing inside this package.
-    /// </remarks>
+    /// <returns>The answer.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    /// <remarks>For SECS-I, as <see cref="MaterialHost.InquireMultiBlockAsync"/> is.</remarks>
     public async ValueTask<MaterialGrant> InquireMultiBlockAsync(
         uint dataId,
         uint length,
         CancellationToken cancellationToken = default)
     {
-        using var primary = new SecsMessage(4, 25, replyExpected: true)
-        {
-            Name = "MultiBlockInquire",
-            Item = SecsItem.L(
-                SecsItem.U4(dataId).Named("DATAID"),
-                SecsItem.U4(length).Named("DATALENGTH")),
-        };
+        using var reply = await RequestAsync(
+            25,
+            "MultiBlockInquire",
+            MaterialCodec.InquiryBody(dataId, length),
+            cancellationToken).ConfigureAwait(false);
 
-        using var reply = await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
-
-        return (MaterialGrant)(MaterialCodec.ReadCode(reply.Item) ?? (byte)MaterialGrant.DuplicateOrInvalid);
+        return (MaterialGrant)MaterialCodec.ReadCode(reply, (byte)MaterialGrant.Other);
     }
 
-    /// <summary>Tells the host a job has changed state, or gone wrong - S4F23.</summary>
-    /// <param name="jobId">TRJOBID.</param>
-    /// <param name="state">TRJOBMS.</param>
-    /// <param name="jobName">TRJOBNAME, or empty.</param>
-    /// <param name="errorCode">ERRCODE. Nought for a plain state change.</param>
-    /// <param name="errorText">ERRTEXT, or empty.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns>A task that completes when the host has acknowledged.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="jobId"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// Answered by an S4F24 with no body, so there is nothing to hand back: the host either
-    /// acknowledged or the send threw.
-    /// </remarks>
+    /// <summary>Tells the host that a job has started or is over - S4F23, answered by S4F24.</summary>
+    /// <param name="jobId">What the machine calls it - <c>TRJOBID</c>.</param>
+    /// <param name="jobName">What the host calls it - <c>TRJOBNAME</c>.</param>
+    /// <param name="milestone">What it has reached - <c>TRJOBMS</c>.</param>
+    /// <param name="errors">What went wrong. Any at all makes <c>TRACK</c> false.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>A task that completes once the host has confirmed it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="jobName"/> is <see langword="null"/>.</exception>
     public async ValueTask AlertAsync(
-        string jobId,
-        MaterialTransferJobState state,
-        string jobName = "",
-        uint errorCode = 0,
-        string errorText = "",
+        byte jobId,
+        string jobName,
+        MaterialTransferJobMilestone milestone,
+        IReadOnlyList<ServiceError>? errors = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(jobId);
+        ArgumentNullException.ThrowIfNull(jobName);
 
-        using var primary = new SecsMessage(4, 23, replyExpected: true)
-        {
-            Name = "TransferCommandAlert",
-            Item = MaterialCodec.TransferJobAlertBody(jobId, jobName, state, errorCode, errorText),
-        };
-
-        using var reply = await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
-
-        _ = reply;
+        using var reply = await RequestAsync(
+            23,
+            "TransferJobAlert",
+            MaterialTransferCodec.AlertBody(jobId, jobName, milestone, errors ?? []),
+            cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Answers one of this capability's primaries.</summary>
+    /// <summary>Answers one of the primaries of either end.</summary>
     /// <param name="transaction">The transaction.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>A task that completes when the reply has been sent.</returns>
+    /// <returns>A task that completes once the reply is on the wire.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="transaction"/> is <see langword="null"/>.</exception>
     public async ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        using var reply = transaction.F switch
+        var body = transaction.Message.Item;
+
+        using var reply = (transaction.S, transaction.F) switch
         {
-            19 => OnCreate(transaction.Message),
-            21 => OnCommand(transaction.Message),
-            23 => OnAlert(transaction.Message),
-            _ => OnMultiBlockInquire(transaction.Message),
+            (4, 19) => Reply(20, "TransferJobAcknowledge", OnCreate(body)),
+            (4, 21) => Reply(22, "TransferCommandAcknowledge", OnCommand(body)),
+            (4, 23) => OnAlert(body),
+            (4, 25) => Reply(26, "MultiBlockGrant", OnInquiry(body)),
+            _ => null,
         };
 
-        await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
-    }
-
-    private SecsMessage OnCreate(SecsMessage request)
-    {
-        if (!MaterialCodec.TryReadTransferJob(request.Item, out var job))
+        if (reply is null)
         {
-            _logger.LogWarning("S4F19 arrived with a body this end could not read as a transfer job.");
-
-            return new SecsMessage(4, 20, replyExpected: false)
-            {
-                Name = "TransferJobAcknowledge",
-                Item = MaterialCodec.TransferJobResultBody(
-                    string.Empty,
-                    new MaterialTransferJobResult(string.Empty, 1, "the request could not be read")),
-            };
-        }
-
-        var (jobId, result) = AnswerCreate(job!);
-
-        return new SecsMessage(4, 20, replyExpected: false)
-        {
-            Name = "TransferJobAcknowledge",
-            Item = MaterialCodec.TransferJobResultBody(jobId, result),
-        };
-    }
-
-    private SecsMessage OnCommand(SecsMessage request)
-    {
-        var result = new MaterialTransferJobResult(string.Empty, 1, "the command could not be read");
-
-        if (MaterialCodec.TryReadTransferJobCommand(request.Item, out var jobId, out var command, out var parameters))
-        {
-            result = AnswerCommand(jobId, command, parameters);
-        }
-        else
-        {
-            _logger.LogWarning("S4F21 arrived with a body this end could not read as a job command.");
-        }
-
-        return new SecsMessage(4, 22, replyExpected: false)
-        {
-            Name = "TransferJobCommandAcknowledge",
-            Item = MaterialCodec.TransferJobCommandResultBody(result),
-        };
-    }
-
-    private SecsMessage OnAlert(SecsMessage request)
-    {
-        if (MaterialCodec.TryReadTransferJobAlert(request.Item, out var alert))
-        {
-            JobAlerted?.Invoke(this, alert!);
-        }
-        else
-        {
-            // Nothing raised, because there is nothing to hand anybody - and S4F24 has no body, so
-            // the acknowledgement cannot say so either. The log is the only place it is visible.
             _logger.LogWarning(
-                "S4F23 arrived with a body this end could not read as a job alert, so nothing was raised.");
+                "S{Stream}F{Function} reached the transfer jobs, which do not answer it.",
+                transaction.S,
+                transaction.F);
+
+            return;
         }
 
-        // Acknowledged either way: S4F24 carries no items, so a host that could not read the alert
-        // has no way to say so and no reason to leave the transaction open.
+        if (transaction.ReplyExpected)
+        {
+            await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private SecsItem OnCreate(SecsItem? body)
+    {
+        if (MaterialTransferCodec.TryReadJob(body) is { } job)
+        {
+            return MaterialTransferCodec.CreatedBody(AnswerCreate(job));
+        }
+
+        LogUnread(19);
+
+        return MaterialTransferCodec.CreatedBody(new MaterialTransferJobCreated
+        {
+            IsAccepted = false,
+            Errors = [new ServiceError(ServiceErrorCodes.SyntaxError, Unread)],
+        });
+    }
+
+    private SecsItem OnCommand(SecsItem? body)
+    {
+        if (MaterialTransferCodec.TryReadCommand(body, out var jobId, out var command, out var parameters))
+        {
+            return MaterialTransferCodec.ResultBody(AnswerCommand(jobId, command, parameters));
+        }
+
+        LogUnread(21);
+
+        return MaterialTransferCodec.ResultBody(Refused(ServiceErrorCodes.SyntaxError, Unread));
+    }
+
+    private SecsMessage OnAlert(SecsItem? body)
+    {
+        if (MaterialTransferCodec.TryReadAlert(body) is { } alert)
+        {
+            JobAlerted?.Invoke(this, alert);
+        }
+        else
+        {
+            LogUnread(23);
+        }
+
         return new SecsMessage(4, 24, replyExpected: false) { Name = "TransferAlertAcknowledge" };
     }
 
-    private SecsMessage OnMultiBlockInquire(SecsMessage request)
+    private SecsItem OnInquiry(SecsItem? body)
     {
-        var grant = MaterialGrant.DuplicateOrInvalid;
+        var grant = MaterialGrant.DuplicateDataId;
 
-        if (request.Item is { IsList: true, Count: 2 } body
-            && MaterialCodec.TryReadUnsignedOf(body[0], out var dataId)
-            && dataId <= uint.MaxValue
-            && MaterialCodec.TryReadUnsignedOf(body[1], out var length))
+        if (MaterialCodec.TryReadInquiry(body, out var dataId, out var length))
         {
-            grant = length > uint.MaxValue
-                ? MaterialGrant.NoSpace
-                : AnswerMultiBlockInquiry((uint)dataId, (uint)length);
+            grant = length > uint.MaxValue ? MaterialGrant.NoSpace : AnswerMultiBlockInquiry(dataId, (uint)length);
         }
         else
         {
-            _logger.LogWarning(
-                "S4F25 arrived with a DATAID and a DATALENGTH this end could not read, so it was refused without asking.");
+            LogUnread(25);
         }
 
-        return new SecsMessage(4, 26, replyExpected: false)
-        {
-            Name = "MultiBlockGrant",
-            Item = SecsItem.B((byte)grant).Named("GRANT"),
-        };
+        return SecsItem.B((byte)grant).Named("GRANT");
+    }
+
+    private const string Unread = "the message could not be read.";
+
+    private void LogUnread(int function)
+        => _logger.LogWarning("S4F{Function} arrived with a body this end could not read; nothing came of it.", function);
+
+    private static MaterialTransferResult Refused(uint code, string text)
+        => new() { IsAccepted = false, Errors = [new ServiceError(code, text)] };
+
+    private static SecsMessage Reply(byte function, string name, SecsItem body)
+        => new(4, function, replyExpected: false) { Name = name, Item = body };
+
+    private async ValueTask<SecsMessage> RequestAsync(
+        byte function,
+        string name,
+        SecsItem body,
+        CancellationToken cancellationToken)
+    {
+        using var primary = new SecsMessage(4, function, replyExpected: true) { Name = name, Item = body };
+
+        return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
     }
 }
