@@ -53,7 +53,7 @@ no state, no timer, nothing to release.
 | `SetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(IReadOnlyList<string> objectSpecifications, IReadOnlyList<ObjectAttribute> attributes, CancellationToken = default)` | S14F21. One result per object. |
 | `ActAsync` | `ValueTask<ObjectAcknowledgement> ActAsync(string objectSpecification, string objectType, string command, IReadOnlyList<ObjectParameter>? parameters = null, CancellationToken = default)` | S14F9. |
 | `ActAsync` | `ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(IReadOnlyList<string> objectSpecifications, string command, IReadOnlyList<ObjectParameter>? parameters = null, CancellationToken = default)` | S14F27, which carries no `OBJTYPE`. One result per object; an object the other end did not answer for reads as `InvalidObjectInstance`. |
-| `CreateAsync` | `ValueTask<ObjectCreateResult> CreateAsync(string objectType, IReadOnlyList<ObjectAttribute>? attributes = null, CancellationToken = default)` | S14F5. The equipment names the object; S14F6 carries the name back. |
+| `CreateAsync` | `ValueTask<ObjectCreateResult> CreateAsync(string objectType, IReadOnlyList<ObjectAttribute>? attributes = null, CancellationToken = default)` | S14F5. The equipment names the object; S14F6 carries the name back. `SecsException` with no `OBJACK`, or when the object was made under an `OBJID` that is there and is not text. |
 | `DeleteAsync` | `ValueTask<ObjectAcknowledgement> DeleteAsync(string objectSpecification, string objectType = "", CancellationToken = default)` | S14F7. |
 
 **The callback on a get** is not a style choice. An attribute value is a view into the reply, and
@@ -62,7 +62,9 @@ caller keeps, it copies inside the callback.
 
 **A get cannot fail.** S14F2 and S14F20 carry attributes and no acknowledgement code, so an object
 that could not be read is absent from the answer. A reply that is not attribute data at all is a
-`SecsException`; so is a set reply with no `OBJACK` in it, which is never read as success.
+`SecsException`; so is a set reply with no `OBJACK` in it, which is never read as success, and so
+are attributes under an `OBJSPEC` that is there and is not text - `read` is then not called. S14F22
+and S14F28 are one verdict per object, so there such an entry keeps its place with an empty name.
 
 ## The objects
 
@@ -223,7 +225,7 @@ defines the object, and an enum here would cap what a caller can say.
 ### `ObjectCreateResult`
 
 `sealed class`. `Acknowledgement` (`required ObjectAcknowledgement`) and `ObjectId` (`string`,
-`OBJID` - empty when nothing was made).
+`OBJID` - empty when nothing was made, or the machine did not say).
 
 The equipment names the object, not the asker: a host that wants a particular name sets it as an
 attribute and leaves the machine to agree or refuse.

@@ -261,7 +261,7 @@ public sealed class ObjectAttributeError
 /// <summary>What happened to one object in a set - S14F22.</summary>
 public sealed class ObjectSetResult
 {
-    /// <summary>Which object - <c>OBJSPEC</c>.</summary>
+    /// <summary>Which object - <c>OBJSPEC</c>. Empty at the end that asked when it was not text.</summary>
     public required string ObjectSpecification { get; init; }
 
     /// <summary>Whether it took - <c>OBJACK</c>.</summary>
@@ -310,7 +310,7 @@ public sealed class ObjectActionRequest
 /// <summary>What happened to one object in an action - S14F10 and S14F28.</summary>
 public sealed class ObjectActionResult
 {
-    /// <summary>Which object - <c>OBJSPEC</c>.</summary>
+    /// <summary>Which object - <c>OBJSPEC</c>. Empty at the end that asked when it was not text.</summary>
     public required string ObjectSpecification { get; init; }
 
     /// <summary>Whether it was done - <c>OBJACK</c>.</summary>
@@ -339,7 +339,7 @@ public sealed class ObjectCreateResult
     /// <summary>Whether it was made - <c>OBJACK</c>.</summary>
     public required ObjectAcknowledgement Acknowledgement { get; init; }
 
-    /// <summary>What it is called - <c>OBJID</c>. Empty when nothing was made.</summary>
+    /// <summary>What it is called - <c>OBJID</c>. Empty when nothing was made, or the machine did not say.</summary>
     public string ObjectId { get; init; } = string.Empty;
 }
 

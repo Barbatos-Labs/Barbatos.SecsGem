@@ -817,8 +817,8 @@ internal static class MaterialCodec
         static bool IsText(SecsItem item) => !item.IsList && item.Format.IsText();
     }
 
-    /// <summary>Reads a text item for a caller outside this class.</summary>
-    internal static string TextOf(SecsItem item) => Text(item);
+    /// <summary>Reads S4F20's <c>TRJOBID</c>, refusing one that is there and is not text.</summary>
+    internal static bool TryReadJobId(SecsItem item, out string jobId) => TryReadText(item, out jobId);
 
     /// <summary>Reads an unsigned item of any width for a caller outside this class.</summary>
     /// <remarks>

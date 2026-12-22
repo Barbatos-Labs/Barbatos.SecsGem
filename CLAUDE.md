@@ -1501,7 +1501,10 @@ copy or a move whose name nobody could read was carried out on whatever the empt
 **So ask what the empty string means in a field before letting a helper return it** - and let only
 an item with nothing in it say so. Two of its kind came with it: a `U4` of two values is not the
 name the first of them spells, and a line an operator is to read is not left out of the message
-silently.
+silently. **A reply's own names went the same way in chapter 112**, and what decides there is what
+the name is for: one the far end minted - S14F6's `OBJID`, S4F20's `TRJOBID` - is the only way to
+address what was just made, so a success without one is thrown with whatever came beside it; one the
+reply is filed under refuses the reply; one beside a verdict or shown to somebody costs itself.
 
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and

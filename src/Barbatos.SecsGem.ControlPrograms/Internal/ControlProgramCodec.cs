@@ -191,10 +191,9 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        controlProgramId = Word(body.Items[0]);
-
         // Empty is "no such program" here, so a body in no format this end reads is not that.
-        return body.Items[1].Count == 0 || TryReadProgramBody(body.Items[1], out program);
+        return TryReadWord(body.Items[0], out controlProgramId)
+            && (body.Items[1].Count == 0 || TryReadProgramBody(body.Items[1], out program));
     }
 
     /// <summary>S8F9 - <c>L,2 { CPID, BLKNUM }</c>.</summary>
@@ -334,12 +333,11 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        if (!TryReadU4(body.Items[1], out var number))
+        if (!TryReadWord(body.Items[0], out controlProgramId) || !TryReadU4(body.Items[1], out var number))
         {
             return false;
         }
 
-        controlProgramId = Word(body.Items[0]);
         blockNumber = number;
         last = flag.FirstValueOrDefault<bool>();
 
@@ -472,10 +470,8 @@ internal static class ControlProgramCodec
             return false;
         }
 
-        controlProgramId = Word(body.Items[0]);
-
         // Empty is "no such program" here, so a revision in no format this end reads is not that.
-        return TryReadWord(body.Items[1], out revision);
+        return TryReadWord(body.Items[0], out controlProgramId) && TryReadWord(body.Items[1], out revision);
     }
 
     // --------------------------------------------------------- acknowledgement codes

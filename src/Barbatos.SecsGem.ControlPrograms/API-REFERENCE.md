@@ -45,7 +45,8 @@ replies.
 
 A reply that echoes a different `CPID` - or, at S8F10, a different `BLKNUM` - is **logged and still returned** - the same choice
 `Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wrong `DATAID`, though the mistake here
-is worse than most: it would flash one program under another's name.
+is worse than most: it would flash one program under another's name. A `CPID` that is there and is
+not a word is not another name but none, and throws `SecsException` at all three.
 
 ### `ControlProgramEquipment`
 

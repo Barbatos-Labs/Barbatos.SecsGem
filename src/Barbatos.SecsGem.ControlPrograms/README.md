@@ -355,10 +355,10 @@ compared, because `DSDATA` has no format to measure and `ACKC13` has no length-e
   revision are data and nothing else, so an unreadable request is answered with an empty body: the
   reply cannot name a program whose identifier this end failed to read. A `CPID` of several numbers
   is one of those, where it used to be the program the first of them names. **At the host only that
-  empty item is "no such program"**: a `CPBODY` or a `SOFTREV` that is there, in a format this end
-  does not read, throws `SecsException`. It used to come back `null`, which told a host to flash a
-  machine that had the program, and a block nobody could read came back empty and left a hole in the
-  program being assembled.
+  empty item is "no such program"**: a `CPBODY`, a `SOFTREV` or a `CPID` that is there, in a format
+  this end does not read, throws `SecsException`. It used to come back `null`, which told a host to
+  flash a machine that had the program, and a block nobody could read came back empty and left a
+  hole in the program being assembled.
 
 **A number is read as itself or not at all.** A length or a block number no `U4` holds is a body
 this end cannot read, refused as above. Both used to be clamped onto 4294967295, under a rule every

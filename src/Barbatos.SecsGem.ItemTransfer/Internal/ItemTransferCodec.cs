@@ -77,10 +77,8 @@ internal static class ItemTransferCodec
             return item.Count == 0 || (item.Count == 1 && TryReadDirectoryRequest(item.Items[0], out itemType));
         }
 
-        itemType = Word(item);
-
         // Empty asks for every kind, so a type that is there and is not a word is not that.
-        return itemType.Length > 0 || item.Count == 0 || item.Format.IsText();
+        return TryReadWord(item, out itemType);
     }
 
     /// <summary>S21F2 - <c>L,n { L,3 { ITEMID, ITEMTYPE, LENGTH } }</c>.</summary>
@@ -278,7 +276,10 @@ internal static class ItemTransferCodec
             return false;
         }
 
-        itemId = Word(body.Items[0]);
+        if (!TryReadWord(body.Items[0], out itemId))
+        {
+            return false;
+        }
 
         if (body.Count == 1 || body.Items[1].Count == 0)
         {
@@ -761,6 +762,14 @@ internal static class ItemTransferCodec
             : item.Count == 1 && TryReadUnsigned(item, out var value)
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
+    }
+
+    /// <summary>Reads a text field that may be empty, refusing one that is there and is not a word.</summary>
+    private static bool TryReadWord(SecsItem item, out string word)
+    {
+        word = Word(item);
+
+        return word.Length > 0 || item.Count == 0 || item.Format.IsText();
     }
 
     /// <summary>Reads a number that is only ordered, clamping one no <c>U4</c> holds.</summary>

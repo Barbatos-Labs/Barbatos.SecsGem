@@ -190,7 +190,9 @@ await objects.DeleteAsync("CJ-1", "ControlJob");                        // S14F7
 
 **The equipment names the object**, not the asker: S14F6 carries an `OBJID` back. A host that wants
 a particular name sets it as an attribute and leaves the machine to agree or refuse - which is also
-how it learns the name of a job it did not name.
+how it learns the name of a job it did not name. An `OBJID` that is there and is not text, beside a
+code that says the object was made, throws `SecsException`: there is an object now and this end
+cannot address it, where the create used to come back `Successful` with an empty name.
 
 These three are **default interface methods** on `IObjectProvider`: acting answers an empty list,
 and creating and deleting refuse with `InvalidObjectType`. That is the honest answer from a provider

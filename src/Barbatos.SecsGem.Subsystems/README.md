@@ -240,7 +240,8 @@ stack:
   "none".
 - **S18F16** carries an `SSACK` whose named codes are all about writing a variable, so a failed
   code read is `Other`. Inventing a meaning for 1, 2 or 3 would put a write's vocabulary on a
-  reader.
+  reader. An empty `MID` is a reader that found no code, so one that is there and is not a word
+  throws at the host rather than reading as that; a `CONDITION` nobody can read costs itself.
 
 The asymmetry worth remembering: **a write can be refused and a read of the same variable cannot.**
 

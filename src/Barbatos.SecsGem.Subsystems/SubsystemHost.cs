@@ -288,7 +288,8 @@ public sealed class SubsystemHost
     /// <exception cref="ArgumentNullException"><paramref name="targetId"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">
     /// The reply was not a code condition - including one whose <c>STATUS</c> is there and is text,
-    /// a list or past 255. A missing or zero-length <c>STATUS</c> is status nought.
+    /// a list or past 255, or whose <c>TARGETID</c> or <c>MID</c> is there and is not a word. A
+    /// missing or zero-length <c>STATUS</c> is status nought, and such a <c>MID</c> is no code found.
     /// </exception>
     /// <remarks>
     /// The one pair in stream 18 that is not GEM's message set re-addressed - and the only pair

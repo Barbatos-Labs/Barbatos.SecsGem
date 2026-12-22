@@ -4420,7 +4420,7 @@ the single text fields still to read, by package and row.
 
 ## 111. An empty name is a real name
 
-fix - its hash is added by the next chapter
+`28db6c5` - fix
 
 The single text fields of a primary went through a helper that gave the empty string for anything it
 could not read, and in most of them the empty string is a name. An empty OBJTYPE is whichever
@@ -4446,3 +4446,28 @@ identifier. HANDOVER's survey also named ProcessJobs' PPID in S16F1, which was w
 already refuses a job with no recipe.
 
 HANDOVER's lead is the other direction now: a name in a reply that this end could not read.
+
+## 112. A name in a reply is read or the reply is not
+
+fix - its hash is added by the next chapter
+
+Chapter 111 did the names in a primary and HANDOVER asked the same of a reply's. What decides there
+is what the name is for.
+
+A name the other end minted is the only way to address what it has just made. S14F6 saying
+Successful beside an OBJID that was a number came back as a success with an empty name, and so did
+S4F20 with its TRJOBID. Both throw now. S4F20 has no code in it that says whether there is a job, so
+the message carries the TRACK, ERRCODE and ERRTEXT that came beside it; an S14F6 that refuses keeps
+its refusal, because a name beside one names nothing.
+
+A name the reply is filed under refuses the reply when it is there and is not a word: S14F2 and
+S14F20's OBJSPEC, S8F6, S8F10 and S8F16's CPID, S21F4's ITEMID and S18F16's TARGETID. S18F16's MID
+goes with them, since an empty one is a reader that found no code. An empty name, or another one, is
+handed over as it was.
+
+A name beside a verdict costs itself: S14F22 and S14F28 are one code per object, so an entry whose
+OBJSPEC nobody could read keeps its place and its code. S18F16's CONDITION, and the names and units
+GemHost lists, are shown to somebody and stay blank.
+
+HANDOVER's lead is what that leaves: a reply that names something else, handed over with a log line
+where what is returned does not carry the name.

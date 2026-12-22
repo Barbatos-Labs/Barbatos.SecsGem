@@ -130,7 +130,10 @@ public sealed class MaterialTransferJobs
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The <c>TRJOBID</c> the machine minted, and its verdict.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S4F20 was not the four items E5 defines for it.</exception>
+    /// <exception cref="SecsException">
+    /// S4F20 was not the four items E5 defines for it, or its <c>TRJOBID</c> is there and is not
+    /// text. An empty one is returned as it is.
+    /// </exception>
     /// <remarks>
     /// The identifier comes back because this row is where it is minted; everything afterwards
     /// addresses the job by it. A refused creation returns whatever the machine put there, which
@@ -156,7 +159,13 @@ public sealed class MaterialTransferJobs
                 $"S{reply.S}F{reply.F} did not carry a TRJOBID, a TRACK, an ERRCODE and an ERRTEXT.");
         }
 
-        return (MaterialCodec.TextOf(body[0]), MaterialCodec.ReadTransferJobResult(body, 1));
+        var result = MaterialCodec.ReadTransferJobResult(body, 1);
+
+        // The other three fields go in the message, because none of them says whether there is a job
+        // now and somebody has to find out by hand.
+        return MaterialCodec.TryReadJobId(body[0], out var jobId)
+            ? (jobId, result)
+            : throw new SecsException($"S4F20 named the job with a TRJOBID that is not text, beside '{result}'.");
     }
 
     /// <summary>Commands a transfer job - S4F21.</summary>

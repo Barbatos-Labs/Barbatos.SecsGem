@@ -688,7 +688,10 @@ public sealed class ObjectServices
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What was made, or why not.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
+    /// <exception cref="SecsException">
+    /// The reply carried no acknowledgement code, or said the object was made and named it with
+    /// something that is not text. Then there is an object this end cannot address.
+    /// </exception>
     /// <remarks>
     /// The object is named by the other end: S14F6 carries an <c>OBJID</c> back, and
     /// <see cref="ObjectCreateResult.ObjectId"/> is what to use afterwards. A caller that wants a
@@ -713,7 +716,8 @@ public sealed class ObjectServices
             cancellationToken).ConfigureAwait(false);
 
         return ObjectCodec.TryReadCreateResult(reply.Item)
-            ?? throw new SecsException("S14F6 carried no OBJACK.");
+            ?? throw new SecsException(
+                "S14F6 carried no OBJACK, or said the object was made and gave it an OBJID that is not text.");
     }
 
     /// <summary>Asks for an object to stop existing - S14F7, answered by S14F8.</summary>

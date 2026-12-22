@@ -693,13 +693,15 @@ internal static class SubsystemCodec
             return false;
         }
 
-        targetId = Word(body.Items[0]);
-        acknowledgement = code;
-
-        if (body.Count > 2)
+        // An empty MID is a reader that found no code, so one this end cannot read is not that. What
+        // the reader says about the code is only shown to somebody, and costs itself.
+        if (!TryReadWord(body.Items[0], out targetId)
+            || (body.Count > 2 && !TryReadWord(body.Items[2], out materialId)))
         {
-            materialId = Word(body.Items[2]);
+            return false;
         }
+
+        acknowledgement = code;
 
         if (body.Count > 3 && !TryReadStatusCode(body.Items[3], out status))
         {

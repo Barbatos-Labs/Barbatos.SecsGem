@@ -220,7 +220,8 @@ business and nothing here interprets it.
   else, so an unreadable request is answered with an empty list and a log line - the reply cannot
   name an item whose identifier this end failed to read. **At the end that asked, each is n or no
   answer**: `ListAsync` throws for an entry short of its three fields or naming no item, and
-  `AttributesAsync` for an attribute with no name or no value, without calling its callback. Such an
+  `AttributesAsync` for an attribute with no name or no value, or under an `ITEMID` that is not a
+  word, without calling its callback. Such an
   entry used to be left out, and what is missing from a listing is what the other end does not have.
   An `ITEMTYPE` that is there and is not a word is an unreadable request: read as empty, it asked
   for every type.

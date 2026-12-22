@@ -255,14 +255,16 @@ internal static class ObjectCodec
             return true;
         }
 
-        if (body.Count < 2 || !TryReadAttributeList(body.Items[1], out var attributes))
+        if (body.Count < 2
+            || !TryReadField(body.Items[0], out var specification)
+            || !TryReadAttributeList(body.Items[1], out var attributes))
         {
             return false;
         }
 
         values = new ObjectAttributeValues
         {
-            ObjectSpecification = Text(body.Items[0]),
+            ObjectSpecification = specification,
             Attributes = attributes,
         };
 
@@ -296,14 +298,17 @@ internal static class ObjectCodec
 
         foreach (var entry in body.Items)
         {
-            if (!entry.IsList || entry.Count < 2 || !TryReadAttributeList(entry.Items[1], out var attributes))
+            if (!entry.IsList
+                || entry.Count < 2
+                || !TryReadField(entry.Items[0], out var specification)
+                || !TryReadAttributeList(entry.Items[1], out var attributes))
             {
                 return false;
             }
 
             values.Add(new ObjectAttributeValues
             {
-                ObjectSpecification = Text(entry.Items[0]),
+                ObjectSpecification = specification,
                 Attributes = attributes,
             });
         }
@@ -422,6 +427,10 @@ internal static class ObjectCodec
     }
 
     /// <summary>Reads S14F22.</summary>
+    /// <remarks>
+    /// An <c>OBJSPEC</c> this end cannot read is left blank and its entry kept, as S14F28's is: the
+    /// reply is one verdict per object, so refusing it would hide that the others were set.
+    /// </remarks>
     internal static bool TryReadMultiSetData(SecsItem? body, out List<ObjectSetResult> results)
     {
         results = [];
@@ -654,6 +663,14 @@ internal static class ObjectCodec
             SecsItem.A(result.ObjectId).Named("OBJID"));
 
     /// <summary>Reads S14F6.</summary>
+    /// <returns>
+    /// What was made, or <see langword="null"/> when there is no code, or the code says the object
+    /// was made and the <c>OBJID</c> beside it is there and is not text.
+    /// </returns>
+    /// <remarks>
+    /// The identifier is minted at the other end and is the only way to address the object
+    /// afterwards. Beside a refusal it names nothing, so there one nobody could read costs nothing.
+    /// </remarks>
     internal static ObjectCreateResult? TryReadCreateResult(SecsItem? body)
     {
         if (body is null)
@@ -673,11 +690,14 @@ internal static class ObjectCodec
             return null;
         }
 
-        return new ObjectCreateResult
+        var objectId = string.Empty;
+
+        if (body.Count > 1 && !TryReadField(body.Items[1], out objectId) && code == 0)
         {
-            Acknowledgement = Acknowledgement(code),
-            ObjectId = body.Count > 1 ? Text(body.Items[1]) : string.Empty,
-        };
+            return null;
+        }
+
+        return new ObjectCreateResult { Acknowledgement = Acknowledgement(code), ObjectId = objectId };
     }
 
     /// <summary>S14F7 - Delete Object Request.</summary>
