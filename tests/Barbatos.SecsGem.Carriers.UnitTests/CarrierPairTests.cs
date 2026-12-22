@@ -4,385 +4,192 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Objects;
+using static Barbatos.SecsGem.Carriers.UnitTests.Machine;
 
 namespace Barbatos.SecsGem.Carriers.UnitTests;
 
-/// <summary>
-/// E87 across a real link: the five transactions, and the attributes over stream 14 beside them.
-/// </summary>
-/// <remarks>
-/// The state machines are tested without a link elsewhere. What these add is what a link can
-/// break - a refusal that has to survive being turned into <c>CAACK</c> and an <c>ERRTEXT</c> and
-/// read back, an absent port that must not become port 0, and the stream 14 half that carries
-/// everything S3F20, S3F22 and S3F28 could not.
-/// </remarks>
-public class CarrierPairTests
+/// <summary>The host's methods against the equipment, over a link.</summary>
+public sealed class CarrierPairTests
 {
-    [Fact]
-    public async Task A_refusal_comes_back_with_the_state_that_refused_it()
+    private static void Ready(CarrierManager manager)
     {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-
-        // Verified, so it is not waiting for anybody - and the text has to survive the round trip,
-        // because it is the only thing a host can act on.
-        var result = await pair.Host.ProceedWithCarrierAsync("CAR-001", CarrierPair.Token);
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, result.Acknowledgement);
-        Assert.Contains("not waiting for the host", result.ErrorText, StringComparison.Ordinal);
-        Assert.NotEqual(0u, result.ErrorCode);
+        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
+        manager.AddPort(2);
+        manager.SetServiceStatus(2, inService: true);
+        manager.SetTransferState(2, PortTransferState.ReadyToLoad);
+        manager.AddStorageLocation("BUFFER-1");
     }
 
-    [Fact]
-    public async Task Proceeding_over_the_wire_settles_a_waiting_verification()
+    [Fact(Timeout = 15_000)]
+    public async Task What_the_host_says_of_a_carrier_arrives_as_it_was_said()
     {
-        await using var pair = CarrierPair.Start();
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = CarrierPair.Start(configure: Ready);
         await pair.OpenAsync();
 
-        pair.Manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        pair.Manager.PlaceCarrier(1, "CAR-001");
-        pair.Manager.ReadCarrierId("CAR-001", verified: null);
-        pair.Manager.ReadSlotMap("CAR-001", new byte[] { 1, 1 }, verified: null);
+        Accepted(await pair.Host.BindAsync(Name, 1, FourSlots(), token));
 
-        var carrier = pair.Manager.FindCarrier("CAR-001");
+        var carrier = pair.Manager.Carrier();
 
-        Assert.NotNull(carrier);
-        Assert.False(carrier.IsVerified);
+        Assert.Equal(4, carrier.Capacity);
+        Assert.Equal(3, carrier.SubstrateCount);
+        Assert.Equal(Slots(2, 2, 0, 2), carrier.SlotMap);
+        Assert.Equal(["LOT-1/W1", "LOT-1/W2", "/", "LOT-2/W4"], carrier.ContentMap.Select(one => $"{one.LotId}/{one.SubstrateId}"));
+        Assert.Equal("PRODUCT", carrier.Usage);
+        Assert.Equal(Name, pair.Manager.Port().AssociatedCarrierId);
 
-        var result = await pair.Host.ProceedWithCarrierAsync("CAR-001", CarrierPair.Token);
-
-        Assert.True(result.IsAccepted);
-        Assert.True(carrier.IsVerified);
-
-        // And now the machine may start on it, which it could not a message ago.
-        Assert.True(pair.Manager.BeginAccess("CAR-001").IsAccepted);
+        Accepted(await pair.Host.NotifyAsync("CAR-002", new CarrierProperties { SubstrateCount = 7 }, token));
+        Assert.Equal(7, pair.Manager.Carrier("CAR-002").SubstrateCount);
+        Assert.Equal(Carrier.DefaultCapacity, pair.Manager.Carrier("CAR-002").Capacity);
     }
 
-    [Fact]
-    public async Task Cancelling_over_the_wire_fails_the_verification()
+    [Fact(Timeout = 15_000)]
+    public async Task A_carrier_goes_all_the_way_through()
     {
-        await using var pair = CarrierPair.Start();
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = CarrierPair.Start(configure: Ready);
         await pair.OpenAsync();
 
-        pair.Manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        pair.Manager.PlaceCarrier(1, "CAR-001");
-        pair.Manager.ReadCarrierId("CAR-001", verified: null);
+        var manager = pair.Manager;
 
-        Assert.True((await pair.Host.CancelCarrierAsync("CAR-001", CarrierPair.Token)).IsAccepted);
+        manager.Land(carrierId: null);
+        Accepted(await pair.Host.ProceedWithCarrierAsync(Name, 1, FourSlots(), token));
+        Accepted(manager.ReadSlotMap(Name, Slots(1, 1, 0, 1)));
+        Assert.True(manager.Carrier().IsVerified);
+        Accepted(manager.StoreCarrier("BUFFER-1", Name));
+        Assert.Equal(CarrierAcknowledgement.WillBePerformed, (await pair.Host.CarrierOutAsync(Name, 2, token)).Acknowledgement);
+        Assert.Equal((byte)2, Assert.Single(manager.CarrierOutQueue).PortId);
+        Accepted(await pair.Host.CancelAllCarrierOutAsync(token));
+        Assert.Empty(manager.CarrierOutQueue);
 
-        Assert.Equal(CarrierIdStatus.IdVerificationFailed, pair.Manager.FindCarrier("CAR-001")?.IdStatus);
-        Assert.False(pair.Manager.BeginAccess("CAR-001").IsAccepted);
+        manager.Land("CAR-002", 2);
+        Assert.Equal(CarrierAcknowledgement.WillBePerformed, (await pair.Host.CancelCarrierAsync("CAR-002", cancellationToken: token)).Acknowledgement);
+        Assert.Equal(CarrierIdStatus.IdVerificationFailed, manager.Carrier("CAR-002").IdStatus);
     }
 
-    [Fact]
-    public async Task A_notification_and_a_bind_arrive_as_actions()
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_does_what_it_does_to_a_port()
     {
-        await using var pair = CarrierPair.Start();
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = CarrierPair.Start(configure: Ready);
         await pair.OpenAsync();
 
-        Assert.True((await pair.Host.NotifyCarrierAsync("CAR-007", CarrierPair.Token)).IsAccepted);
-        Assert.NotNull(pair.Manager.FindCarrier("CAR-007"));
+        var port = pair.Manager.Port();
 
-        Assert.True((await pair.Host.BindCarrierAsync("CAR-007", 1, CarrierPair.Token)).IsAccepted);
-
-        var port = pair.Manager.FindPort(1);
-
-        Assert.NotNull(port);
+        Accepted(await pair.Host.ReserveAtPortAsync(1, token));
         Assert.Equal(PortReservationState.Reserved, port.ReservationState);
-        Assert.Equal("CAR-007", port.ReservedForCarrierId);
-    }
-
-    [Fact]
-    public async Task An_action_with_no_port_does_not_arrive_as_port_zero()
-    {
-        await using var pair = CarrierPair.Start(configure: manager => manager.AddPort(0));
-        await pair.OpenAsync();
-
-        pair.Manager.SetServiceStatus(0, inService: true);
-
-        // A reservation with no port must be refused for having no port - not applied to port 0,
-        // which exists here precisely so the test can tell the difference. An absent PTN travels
-        // as a zero-length item, and this is the assertion that says so.
-        var result = await pair.Host.PerformAsync(
-            new CarrierActionRequest { Action = CarrierActions.ReserveAtPort, CarrierId = "CAR-001" },
-            CarrierPair.Token);
-
-        Assert.Equal(CarrierAcknowledgement.InvalidData, result.Acknowledgement);
-        Assert.Contains("needs a port", result.ErrorText, StringComparison.Ordinal);
-
-        var port = pair.Manager.FindPort(0);
-
-        Assert.NotNull(port);
+        Accepted(await pair.Host.CancelReservationAtPortAsync(1, token));
         Assert.Equal(PortReservationState.NotReserved, port.ReservationState);
-        Assert.Null(port.ReservedForCarrierId);
+        Accepted(await pair.Host.ChangeServiceStatusAsync(1, false, token));
+        Assert.False(port.IsInService);
+        Accepted(await pair.Host.ChangeServiceStatusAsync(1, true, token));
+        Assert.True(port.IsInService);
+
+        var changed = await pair.Host.ChangeAccessAsync(PortAccessMode.Auto, [2, 1, 9], token);
+
+        Assert.Equal(CarrierAcknowledgement.PerformedWithErrors, changed.Acknowledgement);
+        Assert.Equal([(byte?)1, 9], changed.Errors.Select(one => one.PortId));
+        Assert.Equal(ServiceErrorCodes.LoadPortDoesNotExist, changed.Errors[1].Error.Code);
+        Assert.Contains("9", changed.Errors[1].ToString(), StringComparison.Ordinal);
+        Assert.Equal(PortAccessMode.Auto, pair.Manager.Port(2).AccessMode);
     }
 
-    [Fact]
-    public async Task An_unknown_action_comes_back_as_an_invalid_command()
+    [Fact(Timeout = 15_000)]
+    public async Task A_refusal_arrives_with_every_reason()
     {
-        await using var pair = CarrierPair.Start();
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = CarrierPair.Start(configure: Ready);
         await pair.OpenAsync();
 
-        var result = await pair.Host.PerformAsync(
-            new CarrierActionRequest { Action = "TeleportCarrier", CarrierId = "CAR-001" },
-            CarrierPair.Token);
+        var refusal = await pair.Host.NotifyAsync(
+            Name,
+            new CarrierProperties { Capacity = 2, SubstrateCount = 3, SlotMap = Slots(1) },
+            token);
 
-        // A host may ask for an action this library has never heard of, and gets the code E5 has
-        // for that rather than a timeout.
-        Assert.Equal(CarrierAcknowledgement.InvalidCommand, result.Acknowledgement);
-        Assert.Contains("TeleportCarrier", result.ErrorText, StringComparison.Ordinal);
-    }
+        Assert.Equal(CarrierAcknowledgement.InvalidData, refusal.Acknowledgement);
+        Assert.Equal(2, refusal.Errors.Count);
+        Assert.All(refusal.Errors, one => Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, one.Code));
 
-    // ------------------------------------------------- the other four transactions
-
-    [Fact]
-    public async Task A_location_request_brings_back_where_the_carrier_is()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-
-        Assert.Equal(1u, await pair.Host.FindCarrierAsync("CAR-001", CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task A_location_request_for_a_carrier_the_machine_does_not_have_is_null()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        // S3F24 has no acknowledgement code, so the zero-length list is all E5 leaves to say it.
-        Assert.Null(await pair.Host.FindCarrierAsync("CAR-404", CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task A_machine_can_report_a_location_of_its_own_choosing()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-        pair.Equipment.LocationOf = carrier => carrier.CarrierId == "CAR-001" ? 4_200u : 0u;
-
-        // A location is the machine's own numbering - a port is not a location - which is why this
-        // is a hook rather than a hard-coded port number.
-        Assert.Equal(4_200u, await pair.Host.FindCarrierAsync("CAR-001", CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task An_identifier_read_brings_back_what_is_on_the_port()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-
-        Assert.Equal("CAR-001", await pair.Host.ReadCarrierIdAsync(1, CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task An_identifier_read_says_nothing_when_the_label_has_not_been_read()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.Manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        pair.Manager.PlaceCarrier(1, "CAR-001");
-
-        // Handing back an identifier the machine has not read and believed would be telling the
-        // host something it does not know yet.
-        Assert.Null(await pair.Host.ReadCarrierIdAsync(1, CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task An_identifier_read_on_an_empty_port_says_nothing()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        Assert.Null(await pair.Host.ReadCarrierIdAsync(1, CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task A_reservation_over_the_older_message_is_accepted_once_and_then_denied()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        Assert.Equal(
-            CarrierRequestAcknowledgement.Accepted,
-            await pair.Host.ReserveAsync("CAR-001", 1, CarrierPair.Token));
-
-        // ACKC3 cannot say why, which is the reason to prefer S3F17 - and the reason this test
-        // asserts only that it said no.
-        Assert.Equal(
-            CarrierRequestAcknowledgement.Denied,
-            await pair.Host.ReserveAsync("CAR-002", 1, CarrierPair.Token));
-    }
-
-    [Fact]
-    public async Task A_carrier_out_over_the_older_message_makes_the_port_ready_to_unload()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-        pair.Manager.BeginAccess("CAR-001");
-        pair.Manager.EndAccess("CAR-001");
-
-        Assert.Equal(
-            CarrierRequestAcknowledgement.Accepted,
-            await pair.Host.CarrierOutAsync("CAR-001", CarrierPair.Token));
-
-        Assert.Equal(PortTransferState.ReadyToUnload, pair.Manager.FindPort(1)?.TransferState);
-    }
-
-    [Fact]
-    public async Task A_carrier_out_while_the_carrier_is_in_access_is_denied()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-        pair.Manager.BeginAccess("CAR-001");
-
-        Assert.Equal(
-            CarrierRequestAcknowledgement.Denied,
-            await pair.Host.CarrierOutAsync("CAR-001", CarrierPair.Token));
-    }
-
-    // ------------------------------------------------- the stream 14 half of E87
-
-    [Fact]
-    public async Task A_host_reads_a_carrier_slot_map_over_stream_14()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-
-        byte[]? slots = null;
-        var status = string.Empty;
-
-        var found = await pair.HostObjects.GetAttributesAsync(
-            "CAR-001",
-            CarrierObjectProvider.CarrierType,
-            ["SlotMap", "AccessStatus"],
-            values =>
+        var unknown = await pair.Host.PerformAsync(
+            new CarrierActionRequest
             {
-                foreach (var attribute in values.Attributes)
-                {
-                    if (attribute.Name == "SlotMap")
-                    {
-                        slots = attribute.Value.GetSpan<byte>().ToArray();
-                    }
-                    else
-                    {
-                        status = attribute.Value.GetString();
-                    }
-                }
+                Action = CarrierActions.CarrierNotification,
+                CarrierId = Name,
+                Properties = new CarrierProperties { Capacity = 2 },
+                OtherAttributes = [new ObjectAttribute { Name = "Colour", Value = SecsItem.A("red") }],
             },
-            CarrierPair.Token);
+            token);
 
-        // The route the undefined items are read against, working: a slot map and a carrier state,
-        // over a wire, in items whose formats are defined. S3F28 and S3F20 carry these same two
-        // values now, and they are only defensible because this answer was already here.
-        Assert.True(found);
-        Assert.Equal([1, 1, 0, 1], slots);
-        Assert.Equal(nameof(CarrierAccessStatus.NotAccessed), status);
-    }
+        Assert.Equal(ServiceErrorCodes.UnknownAttributeName, Assert.Single(unknown.Errors).Code);
+        Assert.Empty(pair.Manager.Carriers);
 
-    [Fact]
-    public async Task A_host_discovers_the_ports_and_reads_their_states_over_stream_14()
-    {
-        await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
-
-        pair.LoadVerifiedCarrier();
-
-        var instances = await pair.HostObjects.GetInstancesAsync(
-            CarrierObjectProvider.LoadPortType,
-            CarrierPair.Token);
-
-        var specification = Assert.Single(instances);
-        var read = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        await pair.HostObjects.GetAttributesAsync(
-            specification,
-            CarrierObjectProvider.LoadPortType,
-            ["TransferState", "AssociationState", "AssociatedCarrierID"],
-            values =>
+        var parameter = await pair.Host.PerformAsync(
+            new PortActionRequest
             {
-                foreach (var attribute in values.Attributes)
-                {
-                    read[attribute.Name] = attribute.Value.GetString();
-                }
+                Action = PortActions.ReserveAtPort,
+                PortId = 1,
+                OtherParameters = [new ObjectAttribute { Name = "For", Value = SecsItem.A("me") }],
             },
-            CarrierPair.Token);
+            token);
 
-        Assert.Equal(nameof(PortTransferState.TransferBlocked), read["TransferState"]);
-        Assert.Equal(nameof(PortAssociationState.Associated), read["AssociationState"]);
-        Assert.Equal("CAR-001", read["AssociatedCarrierID"]);
+        Assert.Contains("'For'", Assert.Single(parameter.Errors).Text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_host_sets_a_lot_identifier_over_stream_14_but_cannot_set_a_state()
+    [Fact(Timeout = 15_000)]
+    public async Task A_tag_is_the_applications_to_read_and_to_write()
     {
+        var token = TestContext.Current.CancellationToken;
+        var tags = new RecordingTags { Data = "LOT-1  " };
+        await using var pair = CarrierPair.Start(tags: tags);
+        await pair.OpenAsync();
+
+        var read = await pair.Host.ReadTagAsync(
+            new CarrierTagRequest { LocationId = "LP1", CarrierSpecification = Name, DataSegment = "LOT", DataLength = 8 },
+            token);
+
+        // What is on a tag is what is on it, blanks and all.
+        Assert.Equal("LOT-1  ", read.Data);
+        Assert.True(read.Result.IsAccepted);
+        Assert.Equal(("LP1", Name, "LOT", (uint?)8), (tags.Asked[0].LocationId, tags.Asked[0].CarrierSpecification, tags.Asked[0].DataSegment, tags.Asked[0].DataLength));
+
+        Accepted(await pair.Host.WriteTagAsync(new CarrierTagRequest { LocationId = "LP1" }, " NEW ", token));
+        Assert.Equal(" NEW ", tags.Data);
+
+        // A length nobody gave is not a length of nought.
+        Assert.Null(tags.Asked[1].DataLength);
+        await pair.Host.ReadTagAsync(new CarrierTagRequest { DataLength = 0 }, token);
+        Assert.Equal(0u, tags.Asked[2].DataLength);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_that_reads_no_tags_says_that_it_does_not()
+    {
+        var token = TestContext.Current.CancellationToken;
         await using var pair = CarrierPair.Start();
         await pair.OpenAsync();
 
-        pair.LoadVerifiedCarrier();
+        var read = await pair.Host.ReadTagAsync(new CarrierTagRequest { LocationId = "LP1" }, token);
 
-        var ok = await pair.HostObjects.SetAttributesAsync(
-            "CAR-001",
-            CarrierObjectProvider.CarrierType,
-            [new ObjectAttribute { Name = "LotID", Value = SecsItem.A("LOT-9") }],
-            CarrierPair.Token);
-
-        Assert.Equal(ObjectAcknowledgement.Successful, ok);
-        Assert.Equal("LOT-9", pair.Manager.FindCarrier("CAR-001")?.LotId);
-
-        var refused = await pair.HostObjects.SetAttributesAsync(
-            "CAR-001",
-            CarrierObjectProvider.CarrierType,
-            [new ObjectAttribute { Name = "AccessStatus", Value = SecsItem.A("CarrierComplete") }],
-            CarrierPair.Token);
-
-        // Over a wire as in memory: stream 14 is not a way round the state machine.
-        Assert.Equal(ObjectAcknowledgement.InvalidAttribute, refused);
-        Assert.Equal(CarrierAccessStatus.NotAccessed, pair.Manager.FindCarrier("CAR-001")?.AccessStatus);
+        Refused(read.Result, ServiceErrorCodes.UnsupportedOption, CarrierAcknowledgement.InvalidCommand);
+        Assert.Equal(string.Empty, read.Data);
+        Refused(
+            await pair.Host.WriteTagAsync(new CarrierTagRequest { LocationId = "LP1" }, "x", token),
+            ServiceErrorCodes.UnsupportedOption,
+            CarrierAcknowledgement.InvalidCommand);
     }
 
-    // ------------------------------------------------------------- completeness
-
-    [Fact]
-    public async Task Every_primary_the_equipment_declares_can_be_sent_and_the_host_declares_none()
+    [Fact(Timeout = 15_000)]
+    public async Task The_host_takes_no_null()
     {
+        var token = TestContext.Current.CancellationToken;
         await using var pair = CarrierPair.Start();
-        await pair.OpenAsync();
 
-        pair.LoadVerifiedCarrier();
-
-        await pair.Host.PerformAsync(new CarrierActionRequest { Action = CarrierActions.ProceedWithCarrier, CarrierId = "CAR-001" }, CarrierPair.Token);
-        await pair.Host.ReadCarrierStatusAsync("CAR-001", CarrierPair.Token);
-        await pair.Host.ReadPortStatusAsync(1, CarrierPair.Token);
-        await pair.Host.FindCarrierAsync("CAR-001", CarrierPair.Token);
-        await pair.Host.ReadCarrierIdAsync(1, CarrierPair.Token);
-        await pair.Host.ReadSlotMapAsync("CAR-001", CarrierPair.Token);
-        await pair.Host.ReserveAsync("CAR-001", 1, CarrierPair.Token);
-        await pair.Host.ReadStorageStatusAsync(CarrierPair.Token);
-        await pair.Host.CarrierOutAsync("CAR-001", CarrierPair.Token);
-
-        foreach (var message in CarrierEquipment.HandledMessages)
-        {
-            Assert.Contains(message, pair.Asked);
-        }
-
-        // E87 gives a host no primary to receive, and saying so with an empty list beats leaving
-        // somebody to wonder which messages they forgot to register.
-        Assert.Empty(CarrierHost.HandledMessages);
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.PerformAsync((CarrierActionRequest)null!, token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.PerformAsync((PortActionRequest)null!, token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.BindAsync(null!, 1, cancellationToken: token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.ChangeAccessAsync(PortAccessMode.Auto, null!, token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.ReadTagAsync(null!, token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.WriteTagAsync(null!, "x", token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await pair.Host.WriteTagAsync(new CarrierTagRequest(), null!, token));
     }
 }

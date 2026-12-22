@@ -53,9 +53,10 @@ That is the whole wiring. From then on, a carrier whose slot map the host has ag
 substrates by itself:
 
 ```csharp
-carriers.PlaceCarrier(1, "CAR-001");
-carriers.ReadCarrierId("CAR-001", verified: true);
-carriers.ReadSlotMap("CAR-001", slotMap, verified: true);   // 25 bytes, two of them zero
+// The host bound CAR-001 to port 1 and said what is in it.
+carriers.PlaceCarrier(1);
+carriers.ReadCarrierId(1, "CAR-001");
+carriers.ReadSlotMap("CAR-001", slotMap);   // 25 slots, two of them empty, as the host said
 
 substrates.Substrates.Count;        // 23
 substrates.FindSubstrate("CAR-001-03");
@@ -101,30 +102,33 @@ them is a convention rather than a rule:
 | --- | --- | --- |
 | `SlotLocationName` | `CAR-001-SLOT-03` | What a slot is called as an E90 location |
 | `SubstrateName` | `CAR-001-03` | What the wafer in it is called |
-| `IsOccupied` | anything but zero | Which `SLOTMAP` byte means a wafer is there |
+| `IsOccupied` | anything but `Undefined` and `Empty` | Which `CarrierSlotState` means a wafer is there |
 | `ReturnsToItsOwnSlot` | `true` | Whether the wafer's destination is the slot it came out of |
-| `CopiesLotId` | `true` | Whether the carrier's lot identifier goes onto each wafer |
+| `CopiesLotId` | `true` | Whether the lot the host gave for a slot goes onto the wafer in it |
 | `CopiesUsage` | `true` | Whether its usage does |
 | `SubstrateType` | empty | What kind of substrate these are, in the fab's own words |
 | `OpensWhenSlotMapVerified` | `true` | Whether a verified map creates the substrates by itself |
 | `ClosesWhenCarrierFinished` | `false` | Whether a finished carrier forgets them |
+| `ClosesWhenCarrierRemoved` | `true` | Whether a carrier that has left the machine does |
 
 ```csharp
 .AddCarrierSubstrateBridge(options =>
 {
     options.SlotLocationName = (carrier, slot) => $"{carrier}/{slot}";
     options.SubstrateName = (carrier, slot) => $"W{slot:00}@{carrier}";
-    options.IsOccupied = code => code == 2;        // this mapper says 2 for a wafer
+    options.IsOccupied = state => state is CarrierSlotState.CorrectlyOccupied;
     options.SubstrateType = "300mm Si";
 })
 ```
 
-Three of those defaults are worth a sentence each.
+Some of those defaults are worth a sentence each.
 
-**`IsOccupied` is non-zero**, which is what the E87 package itself counts when it works out
-`SubstrateCount`, and the only reading this stack takes anywhere. `SLOTMAP` has no dictionary
-entry, so the codes belong to the equipment - a fab whose mapper reports zero for a present wafer
-changes one line here rather than its mapper.
+**`IsOccupied` is anything that is there**, a wafer across two slots included: a host that agrees
+such a map wants the wafers in it accounted for. It is also what the E87 package counts as
+`SubstrateCount`.
+
+**`CopiesLotId` is by slot.** A carrier can hold two lots, so E87 gives the lot in the content map,
+one for each slot, and a carrier nobody described gives none.
 
 **`ReturnsToItsOwnSlot` is on**, because a carrier in is usually the carrier out. It sets the
 wafer's destination, which is what lets E90 refuse a move after it gets back - and it does *not*
@@ -139,6 +143,11 @@ guessed would put its guess in a host's reports.
 has its records, and plenty of applications want them. Turned on, the substrates still have to be
 somewhere E90 allows forgetting from - at their destination, or lost - so a close while the lot is
 being worked on forgets nothing and says which slots it kept. It can be called again later.
+
+**`ClosesWhenCarrierRemoved` is on**, because E87 forgets a carrier that has left and the next one
+of that name is another. The same rule applies: a wafer that is neither back nor lost stays tracked.
+While one does, that name cannot be opened again: a wafer left behind is somebody's to look for, and
+`Close` lets go once it is dealt with.
 
 ## Slot locations are declared as they are needed
 
@@ -228,15 +237,15 @@ From then on a selected job starts when the last of its carriers is agreed, and 
 jobs.Create("CJ-1", ["CAR-001", "CAR-002"]);
 jobs.Select("CJ-1");
 
-carriers.PlaceCarrier(1, "CAR-001");
-carriers.ReadCarrierId("CAR-001", verified: true);
-carriers.ReadSlotMap("CAR-001", slotMap, verified: true);
+carriers.PlaceCarrier(1);
+carriers.ReadCarrierId(1, "CAR-001");
+carriers.ReadSlotMap("CAR-001", slotMap);       // as the host said it would be
 
 jobs.Find("CJ-1")!.State;      // Selected - one box short
 
-carriers.PlaceCarrier(2, "CAR-002");
-carriers.ReadCarrierId("CAR-002", verified: true);
-carriers.ReadSlotMap("CAR-002", slotMap, verified: true);
+carriers.PlaceCarrier(2);
+carriers.ReadCarrierId(2, "CAR-002");
+carriers.ReadSlotMap("CAR-002", slotMap);
 
 jobs.Find("CJ-1")!.State;      // Executing
 ```
@@ -298,6 +307,11 @@ that complains:
 bridge.Stalled += (_, args) => log.LogWarning(
     "control job {Job} is waiting on {Reason}", args.Result.ControlJobId, args.Result.Reason);
 ```
+
+**A carrier may leave before the lot is over.** E87 forgets it then, so an attached bridge remembers
+how each carrier of the current job ended and still counts it when the last one is done. One that
+left untouched is still to come, and one that was finished for an earlier job counts for nothing
+here.
 
 ### The other direction is called, not listened for
 

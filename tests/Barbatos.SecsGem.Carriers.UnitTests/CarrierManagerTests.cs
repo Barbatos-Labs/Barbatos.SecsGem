@@ -3,834 +3,518 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Objects;
+using static Barbatos.SecsGem.Carriers.UnitTests.Machine;
+
 namespace Barbatos.SecsGem.Carriers.UnitTests;
 
-/// <summary>
-/// E87's state machines, with no link, no transport and no message anywhere near them.
-/// </summary>
+/// <summary>What the machine does with ports and carriers, with no link anywhere near it.</summary>
 /// <remarks>
-/// <para>
-/// This is the file that matters in this package. A state machine is the one part of a protocol
-/// stack that can be tested exhaustively without a wire, and the reason
-/// <see cref="CarrierManager"/> has no connection is so that these tests can be about E87 rather
-/// than about plumbing: each one names a rule the standard has and shows the refusal.
-/// </para>
-/// <para>
-/// The rules are E87 as this library understands it, and nothing in this repository can check them
-/// the way the catalogue checks a message body. What these tests can do is make the behaviour
-/// explicit, so a fab that disagrees has something concrete to point at.
-/// </para>
+/// The rules are E87's as this library understands them from public descriptions of it, and the
+/// catalogue cannot check them the way it checks a body. These tests make them explicit, so a fab that
+/// disagrees has something to point at.
 /// </remarks>
-public class CarrierManagerTests
+public sealed class CarrierManagerTests
 {
-    private static CarrierManager WithPort(byte portId = 1, bool inService = true)
-    {
-        var manager = new CarrierManager();
-
-        manager.AddPort(portId);
-
-        if (inService)
-        {
-            Assert.True(manager.SetServiceStatus(portId, inService: true).IsAccepted);
-        }
-
-        return manager;
-    }
-
-    /// <summary>A carrier placed, verified and ready to be accessed - the happy path, in one place.</summary>
-    private static CarrierManager WithVerifiedCarrier(string carrierId = "CAR-001", byte portId = 1)
-    {
-        var manager = WithPort(portId);
-
-        Assert.True(manager.SetTransferState(portId, PortTransferState.ReadyToLoad).IsAccepted);
-        Assert.True(manager.PlaceCarrier(portId, carrierId).IsAccepted);
-        Assert.True(manager.ReadCarrierId(carrierId, verified: true).IsAccepted);
-        Assert.True(manager.ReadSlotMap(carrierId, new byte[] { 1, 1, 0, 1 }, verified: true).IsAccepted);
-
-        return manager;
-    }
-
-    // --------------------------------------------------------------- the load port
+    // --------------------------------------------------------------------- the ports
 
     [Fact]
-    public void A_port_starts_out_of_service_and_nothing_may_be_put_on_it()
+    public void A_port_starts_out_of_service_and_is_put_in_service_blocked()
     {
         var manager = new CarrierManager();
         var port = manager.AddPort(1);
 
         Assert.Equal(PortTransferState.OutOfService, port.TransferState);
         Assert.False(port.IsInService);
+        Assert.Equal("LP1", port.LocationId);
+        NotNow(manager.SetTransferState(1, PortTransferState.ReadyToLoad));
+        NotNow(manager.PlaceCarrier(1));
 
-        var refusal = manager.SetTransferState(1, PortTransferState.ReadyToLoad);
+        Accepted(manager.SetServiceStatus(1, inService: true));
 
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("OutOfService", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_carrier_can_only_be_placed_on_a_port_that_is_ready_to_load()
-    {
-        var manager = WithPort();
-
-        // In service but blocked: a carrier appearing now is a material handling fault, and
-        // accepting it would hide the fault.
-        var refusal = manager.PlaceCarrier(1, "CAR-001");
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("TransferBlocked", refusal.ErrorText, StringComparison.Ordinal);
-        Assert.Contains("ReadyToLoad", refusal.ErrorText, StringComparison.Ordinal);
-
-        Assert.True(manager.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
-        Assert.True(manager.PlaceCarrier(1, "CAR-001").IsAccepted);
-    }
-
-    [Fact]
-    public void Placing_a_carrier_associates_the_port_and_blocks_further_transfer()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-
-        var port = manager.FindPort(1);
-
-        Assert.NotNull(port);
-        Assert.Equal(PortAssociationState.Associated, port.AssociationState);
-        Assert.Equal("CAR-001", port.AssociatedCarrierId);
+        // In service is not ready: the machine still has to say that a carrier may be put on it.
         Assert.Equal(PortTransferState.TransferBlocked, port.TransferState);
+        NotNow(manager.PlaceCarrier(1));
 
-        // And the carrier knows where it is, which is what a host asks about with S3F23.
-        Assert.Equal((byte)1, manager.FindCarrier("CAR-001")?.PortId);
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToLoad));
+        Accepted(manager.PlaceCarrier(1));
+        Assert.True(port.IsOccupied);
+        Assert.Equal(PortTransferState.TransferBlocked, port.TransferState);
     }
 
     [Fact]
-    public void A_reserved_port_takes_only_the_carrier_it_is_reserved_for()
-    {
-        var manager = WithPort();
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ReserveAtPort,
-            CarrierId = "CAR-001",
-            PortId = 1,
-        }).IsAccepted);
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-
-        var refusal = manager.PlaceCarrier(1, "CAR-999");
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("CAR-001", refusal.ErrorText, StringComparison.Ordinal);
-
-        // The right one goes on.
-        Assert.True(manager.PlaceCarrier(1, "CAR-001").IsAccepted);
-    }
-
-    [Fact]
-    public void A_carrier_can_only_be_removed_from_a_port_that_is_ready_to_unload()
-    {
-        var manager = WithVerifiedCarrier();
-
-        var refusal = manager.RemoveCarrier(1);
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("ReadyToUnload", refusal.ErrorText, StringComparison.Ordinal);
-
-        Assert.True(manager.SetTransferState(1, PortTransferState.ReadyToUnload).IsAccepted);
-        Assert.True(manager.RemoveCarrier(1).IsAccepted);
-
-        var port = manager.FindPort(1);
-
-        Assert.NotNull(port);
-        Assert.Equal(PortAssociationState.NotAssociated, port.AssociationState);
-        Assert.Null(port.AssociatedCarrierId);
-        Assert.Null(manager.FindCarrier("CAR-001")?.PortId);
-    }
-
-    [Fact]
-    public void A_port_holding_a_carrier_cannot_be_taken_out_of_service()
-    {
-        var manager = WithVerifiedCarrier();
-
-        var refusal = manager.SetServiceStatus(1, inService: false);
-
-        // The carrier would be stranded on a port nobody is allowed to touch.
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("CAR-001", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_port_with_nothing_on_it_cannot_be_ready_to_unload()
-    {
-        var manager = WithPort();
-
-        var refusal = manager.SetTransferState(1, PortTransferState.ReadyToUnload);
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("no carrier", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Out_of_service_is_not_reachable_through_the_transfer_state()
-    {
-        var manager = WithPort();
-
-        var refusal = manager.SetTransferState(1, PortTransferState.OutOfService);
-
-        // Service is a different decision from readiness, and conflating the two is how a port
-        // ends up out of service because a sensor cleared.
-        Assert.Equal(CarrierAcknowledgement.InvalidData, refusal.Acknowledgement);
-        Assert.Contains("ChangeServiceStatus", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    // ------------------------------------------------------------ the verifications
-
-    [Fact]
-    public void An_identifier_the_machine_cannot_verify_leaves_the_carrier_waiting_for_the_host()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-
-        Assert.True(manager.ReadCarrierId("CAR-001", verified: null).IsAccepted);
-        Assert.Equal(CarrierIdStatus.WaitingForHost, manager.FindCarrier("CAR-001")?.IdStatus);
-    }
-
-    [Fact]
-    public void An_identifier_cannot_be_read_twice()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-        manager.ReadCarrierId("CAR-001", verified: true);
-
-        var refusal = manager.ReadCarrierId("CAR-001", verified: false);
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("IdVerificationOk", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Proceeding_settles_both_verifications_when_both_are_waiting()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-        manager.ReadCarrierId("CAR-001", verified: null);
-        manager.ReadSlotMap("CAR-001", new byte[] { 1, 1 }, verified: null);
-
-        var carrier = manager.FindCarrier("CAR-001");
-
-        Assert.NotNull(carrier);
-        Assert.False(carrier.IsVerified);
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ProceedWithCarrier,
-            CarrierId = "CAR-001",
-        }).IsAccepted);
-
-        // One action for the carrier rather than one per verification, so proceeding proceeds with
-        // everything outstanding.
-        Assert.Equal(CarrierIdStatus.IdVerificationOk, carrier.IdStatus);
-        Assert.Equal(CarrierSlotMapStatus.SlotMapVerificationOk, carrier.SlotMapStatus);
-        Assert.True(carrier.IsVerified);
-    }
-
-    [Fact]
-    public void Cancelling_fails_both_verifications_when_both_are_waiting()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-        manager.ReadCarrierId("CAR-001", verified: null);
-        manager.ReadSlotMap("CAR-001", new byte[] { 1 }, verified: null);
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CancelCarrier,
-            CarrierId = "CAR-001",
-        }).IsAccepted);
-
-        var carrier = manager.FindCarrier("CAR-001");
-
-        Assert.NotNull(carrier);
-        Assert.Equal(CarrierIdStatus.IdVerificationFailed, carrier.IdStatus);
-        Assert.Equal(CarrierSlotMapStatus.SlotMapVerificationFailed, carrier.SlotMapStatus);
-        Assert.False(carrier.IsVerified);
-    }
-
-    [Fact]
-    public void Proceeding_with_a_carrier_that_is_not_waiting_is_refused_and_says_what_it_is()
-    {
-        var manager = WithVerifiedCarrier();
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ProceedWithCarrier,
-            CarrierId = "CAR-001",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("not waiting for the host", refusal.ErrorText, StringComparison.Ordinal);
-        Assert.Contains("IdVerificationOk", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_slot_map_counts_the_slots_that_hold_something()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-        manager.ReadSlotMap("CAR-001", new byte[] { 1, 0, 1, 0, 1 }, verified: true);
-
-        var carrier = manager.FindCarrier("CAR-001");
-
-        Assert.NotNull(carrier);
-        Assert.Equal(3, carrier.SubstrateCount);
-        Assert.Equal(5, carrier.Capacity);
-        Assert.Equal([1, 0, 1, 0, 1], carrier.SlotMap.ToArray());
-    }
-
-    [Fact]
-    public void A_slot_map_is_copied_rather_than_held()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-
-        var slots = new byte[] { 1, 1, 1 };
-
-        manager.ReadSlotMap("CAR-001", slots, verified: true);
-
-        // The caller's buffer is the caller's, and this object outlives the call.
-        slots[0] = 0;
-        slots[1] = 0;
-
-        Assert.Equal([1, 1, 1], manager.FindCarrier("CAR-001")?.SlotMap.ToArray());
-    }
-
-    // ---------------------------------------------------------------- the access
-
-    [Fact]
-    public void An_unverified_carrier_cannot_be_accessed()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-        manager.ReadCarrierId("CAR-001", verified: null);
-
-        var refusal = manager.BeginAccess("CAR-001");
-
-        // The rule this package exists for: a machine that starts on a carrier the host has not
-        // confirmed is how a lot gets processed against the wrong recipe.
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("not verified", refusal.ErrorText, StringComparison.Ordinal);
-        Assert.Contains("WaitingForHost", refusal.ErrorText, StringComparison.Ordinal);
-        Assert.Contains("SlotMapNotRead", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_verified_carrier_can_be_accessed_and_completed()
-    {
-        var manager = WithVerifiedCarrier();
-
-        Assert.True(manager.BeginAccess("CAR-001").IsAccepted);
-        Assert.Equal(CarrierAccessStatus.InAccess, manager.FindCarrier("CAR-001")?.AccessStatus);
-
-        Assert.True(manager.EndAccess("CAR-001").IsAccepted);
-        Assert.Equal(CarrierAccessStatus.CarrierComplete, manager.FindCarrier("CAR-001")?.AccessStatus);
-    }
-
-    [Fact]
-    public void A_carrier_stopped_early_says_so_rather_than_saying_complete()
-    {
-        var manager = WithVerifiedCarrier();
-
-        manager.BeginAccess("CAR-001");
-
-        Assert.True(manager.EndAccess("CAR-001", stopped: true).IsAccepted);
-        Assert.Equal(CarrierAccessStatus.CarrierStopped, manager.FindCarrier("CAR-001")?.AccessStatus);
-    }
-
-    [Fact]
-    public void A_finished_carrier_cannot_be_accessed_again_without_being_re_created()
-    {
-        var manager = WithVerifiedCarrier();
-
-        manager.BeginAccess("CAR-001");
-        manager.EndAccess("CAR-001");
-
-        var refusal = manager.BeginAccess("CAR-001");
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("CarrierComplete", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Re_creating_a_finished_carrier_puts_it_back_to_the_start()
-    {
-        var manager = WithVerifiedCarrier();
-
-        manager.BeginAccess("CAR-001");
-        manager.EndAccess("CAR-001");
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierReCreate,
-            CarrierId = "CAR-001",
-        }).IsAccepted);
-
-        var carrier = manager.FindCarrier("CAR-001");
-
-        Assert.NotNull(carrier);
-        Assert.Equal(CarrierAccessStatus.NotAccessed, carrier.AccessStatus);
-        Assert.Equal(CarrierIdStatus.IdNotRead, carrier.IdStatus);
-        Assert.Equal(CarrierSlotMapStatus.SlotMapNotRead, carrier.SlotMapStatus);
-        Assert.Empty(carrier.SlotMap.ToArray());
-
-        // And it has to be verified again before anything touches it, which is the point: the
-        // substrates in it have been handled, so this is a new carrier with an old name.
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, manager.BeginAccess("CAR-001").Acknowledgement);
-    }
-
-    [Fact]
-    public void A_carrier_in_access_cannot_be_re_created()
-    {
-        var manager = WithVerifiedCarrier();
-
-        manager.BeginAccess("CAR-001");
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierReCreate,
-            CarrierId = "CAR-001",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("stop it before", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_carrier_in_access_cannot_be_taken_out()
-    {
-        var manager = WithVerifiedCarrier();
-
-        manager.BeginAccess("CAR-001");
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierOut,
-            CarrierId = "CAR-001",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("InAccess", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Taking_a_finished_carrier_out_makes_the_port_ready_to_unload()
-    {
-        var manager = WithVerifiedCarrier();
-
-        manager.BeginAccess("CAR-001");
-        manager.EndAccess("CAR-001");
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierOut,
-            CarrierId = "CAR-001",
-        }).IsAccepted);
-
-        Assert.Equal(PortTransferState.ReadyToUnload, manager.FindPort(1)?.TransferState);
-    }
-
-    // ------------------------------------------------------------- access and hold
-
-    [Fact]
-    public void Access_mode_cannot_change_during_a_transfer()
-    {
-        var manager = WithPort();
-
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ChangeAccess,
-            PortId = 1,
-            Argument = nameof(PortAccessMode.Auto),
-        });
-
-        // A handler that was told the port is automatic has started moving; an operator taking it
-        // manual mid-move is how a carrier gets dropped.
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("ReadyToLoad", refusal.ErrorText, StringComparison.Ordinal);
-        Assert.Equal(PortAccessMode.Manual, manager.FindPort(1)?.AccessMode);
-    }
-
-    [Fact]
-    public void Access_mode_changes_when_no_transfer_is_in_progress()
-    {
-        var manager = WithPort();
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ChangeAccess,
-            PortId = 1,
-            Argument = "auto",
-        }).IsAccepted);
-
-        Assert.Equal(PortAccessMode.Auto, manager.FindPort(1)?.AccessMode);
-    }
-
-    /// <summary>A number is not a name, and here it would have been the wrong name.</summary>
-    /// <remarks>
-    /// <c>Enum.TryParse</c> accepts the number as well as the name, so <c>"1"</c> used to set
-    /// <see cref="PortAccessMode.Auto"/> - and the catalogue's own <c>ACCESSMODE</c> numbers it the
-    /// other way round, 0 for automatic, where this library has
-    /// <see cref="PortAccessMode.Manual"/> at 0. A host sending the dictionary's number for manual
-    /// would have been put into automatic, silently, by a reader meaning to be generous. Names
-    /// only, which is also what the refusal has always said.
-    /// </remarks>
-    [Fact]
-    public void A_number_is_not_an_access_mode()
-    {
-        var manager = WithPort();
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ChangeAccess,
-            PortId = 1,
-            Argument = "1",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.InvalidData, refusal.Acknowledgement);
-        Assert.Equal("'1' is not an access mode; it is Manual or Auto.", refusal.ErrorText);
-        Assert.Equal(PortAccessMode.Manual, manager.FindPort(1)?.AccessMode);
-
-        // A person's spelling still works: the case may differ, the word may not.
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ChangeAccess,
-            PortId = 1,
-            Argument = "AUTO",
-        }).IsAccepted);
-    }
-
-    [Fact]
-    public void An_access_mode_that_is_not_one_of_the_two_is_invalid_data()
-    {
-        var manager = WithPort();
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ChangeAccess,
-            PortId = 1,
-            Argument = "Sideways",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.InvalidData, refusal.Acknowledgement);
-        Assert.Contains("Manual", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_reservation_cannot_be_taken_twice_and_can_be_given_back()
-    {
-        var manager = WithPort();
-
-        var reserve = new CarrierActionRequest
-        {
-            Action = CarrierActions.ReserveAtPort,
-            CarrierId = "CAR-001",
-            PortId = 1,
-        };
-
-        Assert.True(manager.Perform(reserve).IsAccepted);
-
-        var refusal = manager.Perform(reserve);
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("already reserved", refusal.ErrorText, StringComparison.Ordinal);
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CancelReservationAtPort,
-            PortId = 1,
-        }).IsAccepted);
-
-        Assert.Equal(PortReservationState.NotReserved, manager.FindPort(1)?.ReservationState);
-        Assert.True(manager.Perform(reserve).IsAccepted);
-    }
-
-    [Fact]
-    public void Cancelling_a_reservation_that_is_not_there_is_refused()
-    {
-        var manager = WithPort();
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CancelReservationAtPort,
-            PortId = 1,
-        });
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("not reserved", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Binding_a_carrier_holds_the_port_for_it_and_creates_the_carrier()
-    {
-        var manager = WithPort();
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.BindCarrier,
-            CarrierId = "CAR-001",
-            PortId = 1,
-        }).IsAccepted);
-
-        var port = manager.FindPort(1);
-
-        Assert.NotNull(port);
-        Assert.Equal(PortReservationState.Reserved, port.ReservationState);
-        Assert.Equal("CAR-001", port.ReservedForCarrierId);
-
-        // The carrier exists before it arrives, which is what lets a host attach a lot to it.
-        Assert.NotNull(manager.FindCarrier("CAR-001"));
-    }
-
-    // ------------------------------------------------------------- notifications
-
-    [Fact]
-    public void A_notification_creates_a_carrier_before_it_arrives_and_can_be_taken_back()
+    public void A_place_is_declared_once_and_has_one_name()
     {
         var manager = new CarrierManager();
+        var port = manager.AddPort(1, "LEFT");
 
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierNotification,
-            CarrierId = "CAR-001",
-            Argument = "LOT-7",
-        }).IsAccepted);
+        Assert.Same(port, manager.AddPort(1, "RIGHT"));
+        Assert.Equal("LEFT", port.LocationId);
+        Assert.Throws<ArgumentException>(() => manager.AddPort(2, "LEFT"));
+        Assert.Throws<ArgumentException>(() => manager.AddPort(2, string.Empty));
+        Assert.Throws<ArgumentException>(() => manager.AddStorageLocation("LEFT"));
 
-        Assert.Equal("LOT-7", manager.FindCarrier("CAR-001")?.LotId);
+        var place = manager.AddStorageLocation("BUFFER-1");
 
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CancelCarrierNotification,
-            CarrierId = "CAR-001",
-        }).IsAccepted);
-
-        Assert.Null(manager.FindCarrier("CAR-001"));
+        Assert.Same(place, manager.AddStorageLocation("BUFFER-1"));
+        Assert.Throws<ArgumentException>(() => manager.AddPort(2, "BUFFER-1"));
+        Assert.Throws<ArgumentException>(() => manager.AddStorageLocation(string.Empty));
     }
 
     [Fact]
-    public void A_notification_cannot_be_taken_back_once_the_carrier_has_arrived()
+    public void A_port_there_is_none_of_is_refused_by_every_method_that_names_one()
     {
-        var manager = WithPort();
+        var manager = WithPorts(1);
 
-        manager.Perform(new CarrierActionRequest { Action = CarrierActions.CarrierNotification, CarrierId = "CAR-001" });
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
-        manager.PlaceCarrier(1, "CAR-001");
-
-        var refusal = manager.Perform(new CarrierActionRequest
+        foreach (var result in (CarrierActionResult[])
+        [
+            manager.PlaceCarrier(9),
+            manager.ReadCarrierId(9, Name),
+            manager.RemoveCarrier(9),
+            manager.SetTransferState(9, PortTransferState.ReadyToLoad),
+            manager.SetServiceStatus(9, inService: true),
+        ])
         {
-            Action = CarrierActions.CancelCarrierNotification,
-            CarrierId = "CAR-001",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, refusal.Acknowledgement);
-        Assert.Contains("has arrived", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Notifying_twice_about_one_carrier_is_refused()
-    {
-        var manager = new CarrierManager();
-        var notify = new CarrierActionRequest { Action = CarrierActions.CarrierNotification, CarrierId = "CAR-001" };
-
-        Assert.True(manager.Perform(notify).IsAccepted);
-        Assert.Equal(CarrierAcknowledgement.CannotPerformNow, manager.Perform(notify).Acknowledgement);
-    }
-
-    // ------------------------------------------------------- refusals and events
-
-    [Fact]
-    public void An_unknown_action_is_an_invalid_command_rather_than_an_exception()
-    {
-        var manager = WithPort();
-
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = "TeleportCarrier",
-            CarrierId = "CAR-001",
-            PortId = 1,
-        });
-
-        // CARRIERACTION is free text, so a host may ask for something this library has never heard
-        // of. The answer is the code E5 has for exactly that, not a crash.
-        Assert.Equal(CarrierAcknowledgement.InvalidCommand, refusal.Acknowledgement);
-        Assert.Contains("TeleportCarrier", refusal.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void An_action_naming_hardware_that_does_not_exist_is_invalid_data()
-    {
-        var manager = WithPort();
-
-        var noPort = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ReserveAtPort,
-            CarrierId = "CAR-001",
-            PortId = 9,
-        });
-
-        Assert.Equal(CarrierAcknowledgement.InvalidData, noPort.Acknowledgement);
-        Assert.Contains("no port 9", noPort.ErrorText, StringComparison.Ordinal);
-
-        var noCarrier = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ProceedWithCarrier,
-            CarrierId = "CAR-999",
-        });
-
-        Assert.Equal(CarrierAcknowledgement.InvalidData, noCarrier.Acknowledgement);
-        Assert.Contains("CAR-999", noCarrier.ErrorText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void An_action_that_needs_a_port_and_has_none_says_which_action_needed_one()
-    {
-        var manager = WithPort();
-
-        foreach (var action in new[]
-        {
-            CarrierActions.ReserveAtPort,
-            CarrierActions.CancelReservationAtPort,
-            CarrierActions.BindCarrier,
-            CarrierActions.ChangeAccess,
-            CarrierActions.CarrierIn,
-        })
-        {
-            var refusal = manager.Perform(new CarrierActionRequest { Action = action, CarrierId = "CAR-001" });
-
-            Assert.Equal(CarrierAcknowledgement.InvalidData, refusal.Acknowledgement);
-            Assert.Contains("port", refusal.ErrorText, StringComparison.Ordinal);
+            Refused(result, ServiceErrorCodes.LoadPortDoesNotExist, CarrierAcknowledgement.Rejected);
         }
     }
 
     [Fact]
-    public void Every_refusal_this_package_produces_says_something()
+    public void A_transfer_state_has_to_fit_what_is_on_the_port()
     {
-        var manager = WithPort();
+        var manager = WithPorts(1);
 
-        // A sweep rather than a rule: whatever the reason, ERRTEXT is the only place a host can
-        // read it, and "cannot perform now" on its own sends somebody to a log file.
-        List<CarrierActionResult> refusals =
-        [
-            manager.PlaceCarrier(1, "CAR-001"),
-            manager.RemoveCarrier(1),
+        // A service decision, and it is made by the method that makes it.
+        Refused(
+            manager.SetTransferState(1, PortTransferState.OutOfService),
+            ServiceErrorCodes.InvalidParameter,
+            CarrierAcknowledgement.InvalidData);
+        Refused(
             manager.SetTransferState(1, PortTransferState.ReadyToUnload),
-            manager.BeginAccess("CAR-001"),
-            manager.EndAccess("CAR-001"),
-            manager.Perform(new CarrierActionRequest { Action = "Nonsense" }),
-            manager.Perform(new CarrierActionRequest { Action = CarrierActions.ProceedWithCarrier }),
-            manager.Perform(new CarrierActionRequest { Action = CarrierActions.CarrierOut, CarrierId = "CAR-404" }),
-        ];
+            ServiceErrorCodes.MissingCarrier,
+            CarrierAcknowledgement.Rejected);
 
-        Assert.All(refusals, refusal =>
-        {
-            Assert.False(refusal.IsAccepted);
-            Assert.NotEqual(string.Empty, refusal.ErrorText);
-            Assert.NotEqual(0u, refusal.ErrorCode);
-        });
+        manager.Land();
+
+        Refused(
+            manager.SetTransferState(1, PortTransferState.ReadyToLoad),
+            ServiceErrorCodes.LoadPortInUse,
+            CarrierAcknowledgement.Rejected);
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToUnload));
+        Assert.Equal(PortTransferState.ReadyToUnload, manager.Port().TransferState);
     }
 
     [Fact]
-    public void A_state_change_is_announced_after_the_state_has_moved()
+    public void A_port_is_not_taken_out_of_service_from_under_a_carrier()
     {
-        var manager = WithPort();
+        var manager = WithPorts(1, 2);
 
-        CarrierIdStatus? seenOnCarrier = null;
-        CarrierStateChangedEventArgs? carrierArgs = null;
+        manager.Land();
+        NotNow(manager.SetServiceStatus(1, inService: false));
 
-        manager.CarrierStateChanged += (_, args) =>
-        {
-            carrierArgs = args;
-            seenOnCarrier = args.Carrier.IdStatus;
-        };
+        Accepted(manager.DoAtPort(PortActions.ReserveAtPort, 2));
+        NotNow(manager.SetServiceStatus(2, inService: false));
+        Assert.True(manager.Port(2).IsInService);
 
-        PortTransferState? seenOnPort = null;
-        PortStateChangedEventArgs? portArgs = null;
+        Accepted(manager.DoAtPort(PortActions.CancelReservationAtPort, 2));
+        Accepted(manager.SetServiceStatus(2, inService: false));
 
-        manager.PortStateChanged += (_, args) =>
-        {
-            portArgs = args;
-            seenOnPort = args.Port.TransferState;
-        };
+        // Said twice is not a mistake.
+        Accepted(manager.SetServiceStatus(2, inService: false));
+        Assert.False(manager.Port(2).IsInService);
+    }
 
-        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
+    // ----------------------------------------------------------------- a carrier arrives
 
-        Assert.NotNull(portArgs);
-        Assert.Equal(PortStateMachine.TransferState, portArgs.StateMachine);
-        Assert.Equal((int)PortTransferState.TransferBlocked, portArgs.Previous);
-        Assert.Equal((int)PortTransferState.ReadyToLoad, portArgs.Current);
+    [Fact]
+    public void A_carrier_nobody_announced_waits_for_the_host_twice()
+    {
+        var manager = WithPorts(1);
 
-        // The point of the assertion: a handler that reads the object it was just told about sees
-        // the state the event is announcing, not the one before it.
-        Assert.Equal(PortTransferState.ReadyToLoad, seenOnPort);
+        manager.Land();
 
-        manager.PlaceCarrier(1, "CAR-001");
-        manager.ReadCarrierId("CAR-001", verified: true);
+        var carrier = manager.Carrier();
 
-        Assert.NotNull(carrierArgs);
-        Assert.Equal(CarrierStateMachine.IdStatus, carrierArgs.StateMachine);
-        Assert.Equal((int)CarrierIdStatus.IdVerificationOk, carrierArgs.Current);
-        Assert.Equal(CarrierIdStatus.IdVerificationOk, seenOnCarrier);
+        Assert.Equal(CarrierIdStatus.WaitingForHost, carrier.IdStatus);
+        Assert.Equal((byte)1, carrier.PortId);
+        Assert.Equal("LP1", carrier.LocationId);
+        Assert.Equal(Name, manager.Port().AssociatedCarrierId);
+        Assert.Equal(PortAssociationState.Associated, manager.Port().AssociationState);
+        NotNow(manager.ReadSlotMap(Name, Slots(1)));
+
+        Accepted(manager.Do(CarrierActions.ProceedWithCarrier));
+        Accepted(manager.ReadSlotMap(Name, Slots(1, 1, 0, 1)));
+
+        // Nobody said what was in it, so somebody has to say that what was found is right.
+        Assert.Equal(CarrierSlotMapStatus.WaitingForHost, carrier.SlotMapStatus);
+        Assert.Equal(CarrierSlotMapReason.VerificationNeeded, carrier.SlotMapReason);
+        Assert.Equal(4, carrier.Capacity);
+        Assert.Equal(3, carrier.SubstrateCount);
+        NotNow(manager.BeginAccess(Name));
+
+        Accepted(manager.Do(CarrierActions.ProceedWithCarrier));
+        Assert.True(carrier.IsVerified);
+        NotNow(manager.Do(CarrierActions.ProceedWithCarrier));
+        Accepted(manager.BeginAccess(Name));
     }
 
     [Fact]
-    public void A_state_that_does_not_move_is_not_announced()
+    public void A_carrier_the_host_described_needs_nobody_to_agree_it()
     {
-        var manager = WithPort();
-        var moves = 0;
+        var manager = WithPorts(1);
 
-        manager.PortStateChanged += (_, _) => moves++;
+        Accepted(manager.Do(CarrierActions.CarrierNotification, properties: FourSlots()));
 
-        // Already in service, and already manual.
+        var carrier = manager.Carrier();
+
+        Assert.Equal(CarrierIdStatus.IdNotRead, carrier.IdStatus);
+        Assert.Equal(string.Empty, carrier.LocationId);
+        Assert.Null(carrier.PortId);
+
+        manager.Land();
+        Assert.Same(carrier, manager.Carrier());
+        Assert.Equal(CarrierIdStatus.IdVerificationOk, carrier.IdStatus);
+
+        // A host writes "not empty" of what a machine that has looked calls correctly occupied.
+        Accepted(manager.ReadSlotMap(Name, Slots(1, 1, 0, 1)));
+
+        Assert.True(carrier.IsVerified);
+        Assert.Null(carrier.SlotMapReason);
+        Assert.Equal(Slots(1, 1, 0, 1), carrier.SlotMap);
+        Assert.Equal("LOT-2", carrier.ContentMap[3].LotId);
+        Assert.Equal("PRODUCT", carrier.Usage);
+    }
+
+    public static TheoryData<CarrierSlotState[]?, CarrierSlotMapReason> MapsThatNeedAHost { get; } = new()
+    {
+        { null, CarrierSlotMapReason.ReadFail },
+        { Slots(1, 1, 1, 1), CarrierSlotMapReason.VerificationByEquipmentUnsuccessful },
+        { Slots(1, 0, 1, 1), CarrierSlotMapReason.VerificationByEquipmentUnsuccessful },
+        { Slots(1, 1, 0), CarrierSlotMapReason.VerificationByEquipmentUnsuccessful },
+        {
+            [CarrierSlotState.CorrectlyOccupied, CarrierSlotState.CorrectlyOccupied, CarrierSlotState.Undefined, CarrierSlotState.CorrectlyOccupied],
+            CarrierSlotMapReason.VerificationByEquipmentUnsuccessful
+        },
+        {
+            [CarrierSlotState.CorrectlyOccupied, CarrierSlotState.DoubleSlotted, CarrierSlotState.Empty, CarrierSlotState.CorrectlyOccupied],
+            CarrierSlotMapReason.ImproperSubstratePosition
+        },
+        {
+            [CarrierSlotState.CrossSlotted, CarrierSlotState.CorrectlyOccupied, CarrierSlotState.Empty, CarrierSlotState.CorrectlyOccupied],
+            CarrierSlotMapReason.ImproperSubstratePosition
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(MapsThatNeedAHost))]
+    public void A_map_that_is_not_the_one_the_host_gave_waits_and_says_why(
+        CarrierSlotState[]? read,
+        CarrierSlotMapReason reason)
+    {
+        var manager = WithPorts(1);
+
+        Accepted(manager.Do(CarrierActions.CarrierNotification, properties: FourSlots()));
+        manager.Land();
+        Accepted(manager.ReadSlotMap(Name, read));
+
+        var carrier = manager.Carrier();
+
+        Assert.Equal(CarrierSlotMapStatus.WaitingForHost, carrier.SlotMapStatus);
+        Assert.Equal(reason, carrier.SlotMapReason);
+
+        // What was read, or what the host said where nothing was.
+        Assert.Equal(read ?? Slots(2, 2, 0, 2), carrier.SlotMap);
+
+        // Agreed now, and what it was agreed in spite of is still there to be read.
+        Accepted(manager.Do(CarrierActions.ProceedWithCarrier));
+        Assert.True(carrier.IsVerified);
+        Assert.Equal(reason, carrier.SlotMapReason);
+    }
+
+    [Fact]
+    public void A_map_is_read_once_and_has_slots_and_states_there_are()
+    {
+        var manager = WithPorts(1);
+
+        manager.Land();
+        Accepted(manager.Do(CarrierActions.ProceedWithCarrier));
+
+        foreach (var map in (CarrierSlotState[][])[[], new CarrierSlotState[256], [(CarrierSlotState)6]])
+        {
+            Refused(manager.ReadSlotMap(Name, map), ServiceErrorCodes.InvalidParameter, CarrierAcknowledgement.InvalidData);
+        }
+
+        Accepted(manager.ReadSlotMap(Name, Enumerable.Repeat(CarrierSlotState.CorrectlyOccupied, 255).ToArray()));
+        Assert.Equal(255, manager.Carrier().SubstrateCount);
+        NotNow(manager.ReadSlotMap(Name, Slots(1)));
+        Refused(
+            manager.ReadSlotMap("CAR-404", Slots(1)),
+            ServiceErrorCodes.UnknownObjectInstance,
+            CarrierAcknowledgement.InvalidData);
+    }
+
+    // ------------------------------------------------------------------- the label
+
+    [Fact]
+    public void The_carrier_a_port_is_bound_to_is_the_one_it_expects()
+    {
+        var manager = WithPorts(1);
+
+        Accepted(manager.Do(CarrierActions.Bind, portId: 1));
+        Assert.Equal(PortReservationState.Reserved, manager.Port().ReservationState);
+
+        manager.Land();
+
+        Assert.Equal(CarrierIdStatus.IdVerificationOk, manager.Carrier().IdStatus);
+        Assert.Equal(PortReservationState.NotReserved, manager.Port().ReservationState);
+        Assert.Equal(PortAssociationState.Associated, manager.Port().AssociationState);
+
+        // Once is enough.
+        NotNow(manager.ReadCarrierId(1, Name));
+        NotNow(manager.ReadCarrierId(1, "CAR-002"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Another_carrier_than_the_one_expected_is_the_hosts_to_judge(bool isAnnounced)
+    {
+        var manager = WithPorts(1);
+        List<string> gone = [];
+        manager.CarrierRemoved += (_, args) => gone.Add(args.Carrier.CarrierId);
+
+        Accepted(manager.Do(CarrierActions.Bind, portId: 1));
+
+        if (isAnnounced)
+        {
+            Accepted(manager.Do(CarrierActions.CarrierNotification, "CAR-002"));
+        }
+
+        manager.Land("CAR-002");
+
+        // What was expected there is not coming, and the one that came waits even though it is known.
+        Assert.Equal([Name], gone);
+        Assert.Null(manager.FindCarrier(Name));
+        Assert.Equal(CarrierIdStatus.WaitingForHost, manager.Carrier("CAR-002").IdStatus);
+        Assert.Equal("CAR-002", manager.Port().AssociatedCarrierId);
+    }
+
+    [Fact]
+    public void A_carrier_bound_to_one_port_may_turn_up_at_another()
+    {
+        var manager = WithPorts(1, 2);
+
+        Accepted(manager.Do(CarrierActions.Bind, portId: 2));
+        manager.Land(portId: 1);
+
+        Assert.Equal(CarrierIdStatus.IdVerificationOk, manager.Carrier().IdStatus);
+        Assert.Equal((byte)1, manager.Carrier().PortId);
+
+        // And the port it was meant for is free again.
+        Assert.Equal(PortReservationState.NotReserved, manager.Port(2).ReservationState);
+        Assert.Null(manager.Port(2).AssociatedCarrierId);
+        manager.Land("CAR-002", 2);
+    }
+
+    [Fact]
+    public void A_name_is_on_one_port_at_a_time_and_is_not_empty()
+    {
+        var manager = WithPorts(1, 2);
+
+        manager.Land();
+        Accepted(manager.PlaceCarrier(2));
+
+        var before = manager.Picture();
+
+        Refused(manager.ReadCarrierId(2, Name), ServiceErrorCodes.ObjectIdentifierInUse, CarrierAcknowledgement.Rejected);
+        Refused(manager.ReadCarrierId(2, string.Empty), ServiceErrorCodes.InvalidParameter, CarrierAcknowledgement.InvalidData);
+        Assert.Equal(before, manager.Picture());
+
+        Refused(
+            WithPorts(1).ReadCarrierId(1, Name),
+            ServiceErrorCodes.MissingCarrier,
+            CarrierAcknowledgement.Rejected);
+    }
+
+    [Fact]
+    public void A_label_nobody_can_read_on_a_bound_port_is_the_expected_carrier_until_the_host_says()
+    {
+        var manager = WithPorts(1);
+
+        Accepted(manager.Do(CarrierActions.Bind, portId: 1));
+        manager.Land(carrierId: null);
+
+        Assert.Equal(CarrierIdStatus.WaitingForHost, manager.Carrier().IdStatus);
+        Assert.Equal((byte)1, manager.Carrier().PortId);
+        Accepted(manager.Do(CarrierActions.ProceedWithCarrier));
+        Assert.Equal(CarrierIdStatus.IdVerificationOk, manager.Carrier().IdStatus);
+    }
+
+    // --------------------------------------------------------------- the work and the end
+
+    [Fact]
+    public void Access_begins_once_and_ends_one_of_two_ways()
+    {
+        var manager = WithPorts(1, 2);
+        var first = manager.Verify();
+        var second = manager.Verify("CAR-002", 2);
+
+        NotNow(manager.EndAccess(Name));
+        Accepted(manager.BeginAccess(Name));
+        NotNow(manager.BeginAccess(Name));
+        Accepted(manager.EndAccess(Name));
+        Assert.Equal(CarrierAccessStatus.CarrierComplete, first.AccessStatus);
+        NotNow(manager.EndAccess(Name));
+
+        // A carrier that is finished with is not started on again: that is what re-creating it is for.
+        NotNow(manager.BeginAccess(Name));
+
+        Accepted(manager.BeginAccess("CAR-002"));
+        Accepted(manager.EndAccess("CAR-002", stopped: true));
+        Assert.Equal(CarrierAccessStatus.CarrierStopped, second.AccessStatus);
+
+        Refused(manager.BeginAccess("CAR-404"), ServiceErrorCodes.UnknownObjectInstance, CarrierAcknowledgement.InvalidData);
+        Refused(manager.EndAccess("CAR-404"), ServiceErrorCodes.UnknownObjectInstance, CarrierAcknowledgement.InvalidData);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_carrier_that_leaves_is_forgotten(bool isNamed)
+    {
+        var manager = WithPorts(1);
+        var gone = 0;
+        manager.CarrierRemoved += (_, args) =>
+        {
+            gone++;
+            Assert.Equal(string.Empty, args.Carrier.LocationId);
+            Assert.Null(args.Carrier.PortId);
+        };
+
+        manager.Land(isNamed ? Name : null);
+        NotNow(manager.RemoveCarrier(1));
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToUnload));
+        Accepted(manager.RemoveCarrier(1));
+
+        Assert.Equal(isNamed ? 1 : 0, gone);
+        Assert.Empty(manager.Carriers);
+
+        var port = manager.Port();
+
+        Assert.False(port.IsOccupied);
+        Assert.Null(port.AssociatedCarrierId);
+        Assert.Equal(PortAssociationState.NotAssociated, port.AssociationState);
+        Assert.Equal(PortTransferState.TransferBlocked, port.TransferState);
+
+        // And the same name comes back as another carrier.
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToLoad));
+        manager.Land();
+        Assert.Equal(CarrierIdStatus.WaitingForHost, manager.Carrier().IdStatus);
+    }
+
+    // ------------------------------------------------------------------- what is raised
+
+    [Fact]
+    public void Every_change_is_raised_once_with_what_it_was()
+    {
+        var manager = new CarrierManager();
+        List<string> said = [];
+
+        manager.CarrierCreated += (_, args) => said.Add($"+{args.Carrier.CarrierId}@{args.Carrier.LocationId}");
+        manager.CarrierRemoved += (_, args) => said.Add($"-{args.Carrier.CarrierId}");
+        manager.CarrierStateChanged += (_, args) => said.Add($"{args.StateMachine} {args.Previous}>{args.Current}");
+        manager.PortStateChanged += (_, args) => said.Add($"{args.Port.PortId} {args.StateMachine} {args.Previous}>{args.Current}");
+        manager.ActionAccepted += (_, args) => said.Add($"{args.Action} {args.CarrierId}/{args.PortId}");
+
+        manager.AddPort(1);
         manager.SetServiceStatus(1, inService: true);
-        manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ChangeAccess,
-            PortId = 1,
-            Argument = nameof(PortAccessMode.Manual),
-        });
+        manager.SetTransferState(1, PortTransferState.ReadyToLoad);
+        manager.Do(CarrierActions.Bind, portId: 1);
+        manager.PlaceCarrier(1);
+        manager.ReadCarrierId(1, Name);
+        manager.ReadSlotMap(Name, Slots(1));
+        manager.Do(CarrierActions.ProceedWithCarrier);
+        manager.BeginAccess(Name);
+        manager.EndAccess(Name);
+        manager.SetTransferState(1, PortTransferState.ReadyToUnload);
+        manager.RemoveCarrier(1);
 
-        Assert.Equal(0, moves);
+        Assert.Equal(
+        [
+            "1 TransferState 0>1",
+            "1 TransferState 1>2",
+            "+CAR-001@",
+            "1 ReservationState 0>1",
+            "1 AssociationState 0>1",
+            "Bind CAR-001/1",
+            "1 ReservationState 1>0",
+            "1 TransferState 2>1",
+            "IdStatus 0>2",
+            "SlotMapStatus 0>1",
+            "SlotMapStatus 1>2",
+            "ProceedWithCarrier CAR-001/1",
+            "AccessStatus 0>1",
+            "AccessStatus 1>2",
+            "1 TransferState 1>3",
+            "1 AssociationState 1>0",
+            "1 TransferState 3>1",
+            "-CAR-001",
+        ],
+        said);
     }
 
     [Fact]
-    public void A_port_declared_twice_is_the_same_port()
+    public void A_carrier_that_is_announced_where_it_is_is_announced_with_a_place()
+    {
+        var manager = WithPorts(1);
+        var place = string.Empty;
+        manager.CarrierCreated += (_, args) => place = args.Carrier.LocationId;
+
+        manager.Land();
+
+        Assert.Equal("LP1", place);
+    }
+
+    [Fact]
+    public void What_a_caller_is_given_is_a_picture_and_not_the_list()
+    {
+        var manager = WithPorts(1, 2);
+        manager.Land();
+
+        var carriers = manager.Carriers;
+        var ports = manager.Ports;
+
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToUnload));
+        Accepted(manager.RemoveCarrier(1));
+        manager.AddPort(3);
+
+        Assert.Single(carriers);
+        Assert.Equal(2, ports.Count);
+        Assert.Null(manager.FindPort(9));
+        Assert.Null(manager.FindCarrier("CAR-404"));
+        Assert.Null(manager.FindStorageLocation("BUFFER-404"));
+    }
+
+    [Fact]
+    public void Nothing_takes_a_null_it_was_not_offered()
     {
         var manager = new CarrierManager();
 
-        var first = manager.AddPort(1);
-
-        manager.SetServiceStatus(1, inService: true);
-
-        var second = manager.AddPort(1);
-
-        // Hardware does not appear twice, and a second declaration must not reset the state the
-        // first one has got into.
-        Assert.Same(first, second);
-        Assert.Equal(PortTransferState.TransferBlocked, second.TransferState);
-        Assert.Single(manager.Ports);
+        Assert.Throws<ArgumentNullException>(() => manager.FindCarrier(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.FindStorageLocation(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.AddStorageLocation(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.ReadSlotMap(null!, []));
+        Assert.Throws<ArgumentNullException>(() => manager.BeginAccess(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.EndAccess(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.StoreCarrier(null!, Name));
+        Assert.Throws<ArgumentNullException>(() => manager.StoreCarrier("BUFFER-1", null!));
+        Assert.Throws<ArgumentNullException>(() => manager.FetchCarrier(null!, 1));
+        Assert.Throws<ArgumentNullException>(() => manager.Perform((CarrierActionRequest)null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Perform((PortActionRequest)null!));
+        Assert.Throws<ArgumentNullException>(() => manager.ChangeAccess(PortAccessMode.Auto, null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Restore(null!));
+        Assert.Throws<ArgumentNullException>(() => new CarrierEquipment(null!));
+        Assert.Throws<ArgumentNullException>(() => new CarrierHost(null!));
+        Assert.Throws<ArgumentNullException>(() => new CarrierObjectProvider(null!));
     }
 }

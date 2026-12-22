@@ -6,6 +6,7 @@
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Carriers.UnitTests;
@@ -16,9 +17,8 @@ namespace Barbatos.SecsGem.Carriers.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Both halves, because E87 needs both: the actions move the state machines over stream 3 and the
-/// attributes - the slot map among them - are read over stream 14. A harness with only the
-/// carrier primaries would be testing half a standard.
+/// Both halves, because E87 needs both: what a host decides crosses on stream 3, and what the machine
+/// found out about a carrier - the slot map among it - is read as attributes over stream 14.
 /// </para>
 /// <para>
 /// The state machines themselves are tested without any of this, in
@@ -43,11 +43,13 @@ internal sealed class CarrierPair : IAsyncDisposable
         CarrierEquipment equipment,
         CarrierManager manager,
         ObjectServices hostObjects,
-        ConcurrentQueue<(byte Stream, byte Function)> asked)
+        ConcurrentQueue<(byte Stream, byte Function)> asked,
+        CatalogueWitness witness)
     {
         _active = active;
         _passive = passive;
         _asked = asked;
+        Witness = witness;
         HostLink = hostLink;
         EquipmentLink = equipmentLink;
         Host = host;
@@ -59,6 +61,9 @@ internal sealed class CarrierPair : IAsyncDisposable
             hostLink.RunAsync(_cts.Token),
             equipmentLink.RunAsync(_cts.Token));
     }
+
+    /// <summary>Gets what crossed the link, held against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
 
     /// <summary>Gets the host end: the one that decides.</summary>
     public CarrierHost Host { get; }
@@ -90,10 +95,14 @@ internal sealed class CarrierPair : IAsyncDisposable
     /// <summary>Starts a pair with one port, in service.</summary>
     /// <param name="answer">Replaces the equipment with bodies the test writes itself.</param>
     /// <param name="configure">Sets the machine up before anything is asked of it.</param>
+    /// <param name="tags">What reads and writes the tags of carriers, or null for a machine that cannot.</param>
+    /// <param name="equipment">An equipment made elsewhere, in place of one around the pair's own manager.</param>
     /// <returns>The pair.</returns>
     public static CarrierPair Start(
         Func<SecsTransaction, SecsMessage?>? answer = null,
-        Action<CarrierManager>? configure = null)
+        Action<CarrierManager>? configure = null,
+        ICarrierTagAccess? tags = null,
+        CarrierEquipment? equipment = null)
     {
         var options = new SecsGemOptions
         {
@@ -116,6 +125,7 @@ internal sealed class CarrierPair : IAsyncDisposable
         ObjectServices? pendingEquipmentObjects = null;
 
         ConcurrentQueue<(byte Stream, byte Function)> asked = new();
+        CatalogueWitness witness = new();
         var equipmentRoutes = new SecsMessageRouterBuilder();
 
         foreach (var (stream, function) in CarrierEquipment.HandledMessages)
@@ -158,12 +168,12 @@ internal sealed class CarrierPair : IAsyncDisposable
             });
         }
 
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
+        var equipmentLink = new HsmsConnection(options, witness.Wrap(passive), equipmentRoutes.Build(), clock);
 
         // The host declares nothing at all, which is what E87 gives it.
-        var hostLink = new HsmsConnection(options, active, new SecsMessageRouterBuilder().Build(), clock);
+        var hostLink = new HsmsConnection(options, witness.Wrap(active), new SecsMessageRouterBuilder().Build(), clock);
 
-        pendingEquipment = new CarrierEquipment(manager);
+        pendingEquipment = equipment ?? new CarrierEquipment(manager, tags);
         pendingEquipmentObjects = new ObjectServices(equipmentLink, new CarrierObjectProvider(manager));
 
         return new CarrierPair(
@@ -175,7 +185,8 @@ internal sealed class CarrierPair : IAsyncDisposable
             pendingEquipment,
             manager,
             new ObjectServices(hostLink),
-            asked);
+            asked,
+            witness);
     }
 
     /// <summary>Waits for both ends of the link to select.</summary>
@@ -183,21 +194,16 @@ internal sealed class CarrierPair : IAsyncDisposable
     public Task OpenAsync()
         => WaitUntilAsync(() => EquipmentLink.IsSelected && HostLink.IsSelected, "both ends to be selected");
 
-    /// <summary>Puts a verified carrier on port 1, the way a machine would.</summary>
-    /// <param name="carrierId">What to call it.</param>
-    /// <returns>The carrier.</returns>
-    public Carrier LoadVerifiedCarrier(string carrierId = "CAR-001")
+    /// <summary>Sends the equipment a stream 3 primary this library would not write.</summary>
+    /// <param name="token">The running test's own token.</param>
+    /// <param name="function">F.</param>
+    /// <param name="body">What is in it.</param>
+    /// <returns>The reply, which is the caller's to dispose.</returns>
+    public async Task<SecsMessage> AskAsync(CancellationToken token, byte function, SecsItem? body)
     {
-        Assert.True(Manager.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
-        Assert.True(Manager.PlaceCarrier(1, carrierId).IsAccepted);
-        Assert.True(Manager.ReadCarrierId(carrierId, verified: true).IsAccepted);
-        Assert.True(Manager.ReadSlotMap(carrierId, new byte[] { 1, 1, 0, 1 }, verified: true).IsAccepted);
+        using var primary = new SecsMessage(3, function, replyExpected: true) { Item = body };
 
-        var carrier = Manager.FindCarrier(carrierId);
-
-        Assert.NotNull(carrier);
-
-        return carrier;
+        return await HostLink.SendAsync(primary, token).ConfigureAwait(false);
     }
 
     /// <summary>Waits for a condition, polling rather than sleeping on a wall clock.</summary>

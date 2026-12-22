@@ -16,19 +16,19 @@ namespace Barbatos.SecsGem.Carriers;
 /// until that is settled nothing may be processed.
 /// </para>
 /// <code>
-/// IdNotRead ------- read, and the equipment can verify alone ------&gt; IdVerificationOk
-///     |     ------- read, but only the host can say -------------&gt; WaitingForHost
-///     |     ------- not readable -----------------------------------&gt; IdVerificationFailed
+/// (announced) -----------------------------------------------------&gt; IdNotRead
+/// (not announced) - read -----------------------------------------&gt; WaitingForHost
+///             ----- not readable, and the host decides -----------&gt; IdVerificationOk, or Failed
+///
+/// IdNotRead ------- read, and it is the expected one -------------&gt; IdVerificationOk
+///     |     ------- not readable, or not the one its port expects &gt; WaitingForHost
 ///
 /// WaitingForHost -- ProceedWithCarrier ----------------------------&gt; IdVerificationOk
 ///     |     ------- CancelCarrier --------------------------------&gt; IdVerificationFailed
 /// </code>
 /// <para>
-/// <strong>On provenance.</strong> Unlike the SECS-II message set, nothing in this repository can
-/// check these states: the catalogue covers E5's messages and items and says nothing about E87.
-/// These are E87 as this library understands it, and <see cref="CarrierManager"/> is the one file
-/// to change if a fab's integrator disagrees - which is a real possibility worth naming, because
-/// E87 is a standard about behaviour and behaviour is where implementations differ.
+/// So a machine never refuses a carrier by itself: only a host's <c>CancelCarrier</c> makes one
+/// <see cref="IdVerificationFailed"/>.
 /// </para>
 /// </remarks>
 public enum CarrierIdStatus
@@ -42,7 +42,7 @@ public enum CarrierIdStatus
     /// <summary>Read and agreed.</summary>
     IdVerificationOk = 2,
 
-    /// <summary>Read and refused, or not readable at all.</summary>
+    /// <summary>Refused by the host.</summary>
     IdVerificationFailed = 3,
 }
 
@@ -57,17 +57,15 @@ public enum CarrierIdStatus
 /// <see cref="WaitingForHost"/> is where the carrier waits while it decides.
 /// </para>
 /// <code>
-/// SlotMapNotRead -- mapped, and the equipment can verify alone ----&gt; SlotMapVerificationOk
-///     |     ------- mapped, but only the host can say ------------&gt; WaitingForHost
-///     |     ------- not mappable ---------------------------------&gt; SlotMapVerificationFailed
+/// SlotMapNotRead -- mapped, and it is the map the host gave -------&gt; SlotMapVerificationOk
+///     |     ------- anything else --------------------------------&gt; WaitingForHost
 ///
 /// WaitingForHost -- ProceedWithCarrier ----------------------------&gt; SlotMapVerificationOk
 ///     |     ------- CancelCarrier --------------------------------&gt; SlotMapVerificationFailed
 /// </code>
 /// <para>
-/// The map itself is not here. It is an attribute of the carrier, read over stream 14, because
-/// that is where E87 puts it - and because <c>SLOTMAP</c> has no format in the catalogue, so the
-/// alternative would be inventing one. See <see cref="Carrier.SlotMap"/>.
+/// "Anything else" has four reasons, and <see cref="Carrier.SlotMapReason"/> says which. The map itself
+/// is <see cref="Carrier.SlotMap"/>, which a host reads as an attribute over stream 14.
 /// </para>
 /// </remarks>
 public enum CarrierSlotMapStatus
@@ -81,7 +79,7 @@ public enum CarrierSlotMapStatus
     /// <summary>Mapped and agreed.</summary>
     SlotMapVerificationOk = 2,
 
-    /// <summary>Mapped and refused, or not mappable.</summary>
+    /// <summary>Refused by the host.</summary>
     SlotMapVerificationFailed = 3,
 }
 
@@ -133,6 +131,7 @@ public enum CarrierAccessStatus
 ///
 /// ReadyToLoad ------ a carrier is placed ---------------&gt; TransferBlocked
 /// ReadyToUnload ---- the carrier is removed ------------&gt; TransferBlocked
+///     |     -------- CarrierReCreate -------------------&gt; TransferBlocked
 /// </code>
 /// <para>
 /// <see cref="TransferBlocked"/> is the resting state in service, not an error: a port holding a
@@ -158,9 +157,8 @@ public enum PortTransferState
 /// <remarks>
 /// <para>
 /// <see cref="Manual"/> is an operator putting carriers on by hand; <see cref="Auto"/> is a
-/// material handling system doing it. The host changes it with the <c>ChangeAccess</c> port
-/// action, and E87 does not let it change while a transfer is in progress - which is a rule this
-/// library enforces rather than documents.
+/// material handling system doing it. The host changes it with S3F27, for one port, several or all of
+/// them, and a port that is reserved or blocked for transfer keeps the mode it has.
 /// </para>
 /// </remarks>
 public enum PortAccessMode
@@ -173,6 +171,10 @@ public enum PortAccessMode
 }
 
 /// <summary>Whether a carrier is tied to a load port - E87's association state.</summary>
+/// <remarks>
+/// A bind ties one that has not arrived. Otherwise it is reading the label that does, or the host's
+/// decision where the label could not be read.
+/// </remarks>
 public enum PortAssociationState
 {
     /// <summary>No carrier belongs to this port.</summary>
@@ -185,9 +187,8 @@ public enum PortAssociationState
 /// <summary>Whether a load port is held for a carrier that has not arrived yet - E87.</summary>
 /// <remarks>
 /// A reservation is how a host stops a port being used for anything else while a carrier is on its
-/// way to it. <c>ReserveAtPort</c> takes it, <c>CancelReservationAtPort</c> gives it back, and a
-/// carrier arriving at a port reserved for a different carrier is the kind of mistake the state
-/// machine exists to refuse.
+/// way to it. <c>ReserveAtPort</c> takes it and says nothing about which carrier; a <c>Bind</c> takes it
+/// for one by name. It ends when a carrier arrives, whichever that is.
 /// </remarks>
 public enum PortReservationState
 {

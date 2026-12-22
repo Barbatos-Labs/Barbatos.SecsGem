@@ -3,294 +3,243 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Text.Json;
+using static Barbatos.SecsGem.Carriers.UnitTests.Machine;
+
 namespace Barbatos.SecsGem.Carriers.UnitTests;
 
-/// <summary>
-/// A manager that outlives the process, and the line between what a host said and what the
-/// machine saw.
-/// </summary>
+/// <summary>What is left of a machine's carriers when its process comes back.</summary>
 /// <remarks>
-/// E87's own README used to list this as missing, with the reason beside it: "a machine that
-/// reboots with a carrier on a port re-reads the label, which is also what E87 expects". That
-/// sentence is the whole specification of these tests. A host's instructions - which ports are in
-/// service, who drives them, what a carrier's lot is, which port is reserved for what - survive a
-/// restart, because a restart does not change what anybody asked for. Everything the machine
-/// sensed is sensed again. Carriers and ports, that is: a storage location keeps the same line,
-/// and those tests sit next to the rest of the storage model in
-/// <see cref="CarrierStorageTests"/>.
+/// What a host said comes back. What the machine sensed does not: a machine that has just started has
+/// read no label and looked at no slot, and somebody may have taken the carrier away in the dark.
 /// </remarks>
-public class CarrierStateTests
+public sealed class CarrierStateTests
 {
-    private const string First = "CAR-001";
-    private const string Second = "CAR-002";
-
-    private static readonly byte[] SlotMap = [1, 1, 0, 1];
-
-    private static CarrierManager Build(params byte[] ports)
+    private static CarrierManager Fresh()
     {
         var manager = new CarrierManager();
 
-        foreach (var portId in ports.Length > 0 ? ports : [(byte)1])
+        foreach (var portId in (byte[])[1, 2, 3])
         {
             manager.AddPort(portId);
-            Assert.True(manager.SetServiceStatus(portId, inService: true).IsAccepted);
-            Assert.True(manager.SetTransferState(portId, PortTransferState.ReadyToLoad).IsAccepted);
         }
+
+        manager.AddStorageLocation("BUFFER-1");
 
         return manager;
     }
 
-    private static void Arrive(CarrierManager manager, byte portId, string carrierId)
+    /// <summary>The snapshot goes through text, as it would to a disk.</summary>
+    private static CarrierManagerSnapshot Written(CarrierManager manager)
+        => JsonSerializer.Deserialize<CarrierManagerSnapshot>(JsonSerializer.Serialize(manager.Capture()))!;
+
+    [Fact]
+    public void A_snapshot_says_everything_the_manager_does()
     {
-        Assert.True(manager.PlaceCarrier(portId, carrierId).IsAccepted);
-        Assert.True(manager.ReadCarrierId(carrierId, verified: true).IsAccepted);
-        Assert.True(manager.ReadSlotMap(carrierId, SlotMap, verified: true).IsAccepted);
+        var manager = WithPorts(1, 2);
+
+        manager.AddStorageLocation("BUFFER-1");
+        manager.Verify();
+        Accepted(manager.StoreCarrier("BUFFER-1", Name));
+        Accepted(manager.Do(CarrierActions.CarrierOut, portId: 2));
+        Accepted(manager.Do(CarrierActions.Bind, "CAR-002", 2, FourSlots()));
+
+        var snapshot = Written(manager);
+        var stored = snapshot.Carriers.Single(one => one.CarrierId == Name);
+        var bound = snapshot.Carriers.Single(one => one.CarrierId == "CAR-002");
+        var port = snapshot.Ports.Single(one => one.PortId == 2);
+
+        Assert.Equal("BUFFER-1", stored.LocationId);
+        Assert.Equal(CarrierIdStatus.IdVerificationOk, stored.IdStatus);
+        Assert.Equal(CarrierSlotMapStatus.SlotMapVerificationOk, stored.SlotMapStatus);
+        Assert.Equal(Slots(1, 1, 0, 1), stored.SlotMap);
+        Assert.Equal("LOT-2", bound.ContentMap[3].LotId);
+        Assert.Equal("W4", bound.ContentMap[3].SubstrateId);
+        Assert.Equal(4, bound.Capacity);
+        Assert.Equal(3, bound.SubstrateCount);
+        Assert.Equal("PRODUCT", bound.Usage);
+        Assert.Equal("CAR-002", port.AssociatedCarrierId);
+        Assert.Equal(PortReservationState.Reserved, port.ReservationState);
+        Assert.Equal(PortAssociationState.Associated, port.AssociationState);
+        Assert.Equal(PortTransferState.ReadyToLoad, port.TransferState);
+        Assert.False(port.IsOccupied);
+        Assert.Equal((byte)2, Assert.Single(snapshot.CarrierOutQueue).PortId);
     }
 
     [Fact]
-    public void What_a_host_said_comes_back()
+    public void What_the_host_said_of_a_carrier_that_is_coming_comes_back()
     {
-        var manager = Build();
+        var before = WithPorts(1, 2, 3);
 
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierNotification,
-            CarrierId = First,
-            Argument = "LOT-7",
-        }).IsAccepted);
+        before.AddStorageLocation("BUFFER-1");
+        Assert.True(before.ChangeAccess(PortAccessMode.Auto, [2]).IsAccepted);
+        Accepted(before.Do(CarrierActions.Bind, portId: 1, properties: FourSlots()));
+        Accepted(before.Do(CarrierActions.CarrierNotification, "CAR-002"));
+        Accepted(before.DoAtPort(PortActions.ReserveAtPort, 2));
+        Accepted(before.SetServiceStatus(3, inService: false));
 
-        var restarted = Build();
-        var report = restarted.Restore(manager.Capture());
+        var manager = Fresh();
+        var raised = 0;
+        manager.CarrierCreated += (_, _) => raised++;
+        manager.PortStateChanged += (_, _) => raised++;
+
+        var report = manager.Restore(Written(before));
 
         Assert.True(report.IsAccepted);
+        Assert.Equal(0, raised);
+        Assert.Equal(5, report.Count);
+        Assert.Equal(Name, manager.Port().AssociatedCarrierId);
+        Assert.Equal(PortReservationState.Reserved, manager.Port().ReservationState);
+        Assert.Equal(PortReservationState.Reserved, manager.Port(2).ReservationState);
+        Assert.Equal(PortAccessMode.Auto, manager.Port(2).AccessMode);
+        Assert.False(manager.Port(3).IsInService);
 
-        var carrier = restarted.FindCarrier(First)!;
+        // In service, and nothing sensed yet.
+        Assert.Equal(PortTransferState.TransferBlocked, manager.Port().TransferState);
+        Assert.Contains("port 1", report.Adjusted.Keys);
+        Assert.DoesNotContain("port 3", report.Adjusted.Keys);
+        Assert.DoesNotContain("CAR-002", report.Adjusted.Keys);
 
-        Assert.Equal("LOT-7", carrier.LotId);
-        Assert.Contains(First, report.Restored, StringComparer.Ordinal);
+        // The bind still does what it was for.
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToLoad));
+        manager.Land();
+        Accepted(manager.ReadSlotMap(Name, Slots(1, 1, 0, 1)));
+        Assert.True(manager.Carrier().IsVerified);
+        Assert.Equal("LOT-2", manager.Carrier().ContentMap[3].LotId);
     }
 
     [Fact]
-    public void A_carrier_comes_back_unread_because_E87_wants_the_label_read_again()
+    public void What_the_machine_sensed_is_sensed_again()
     {
-        var manager = Build();
+        var before = WithPorts(1, 2, 3);
 
-        Arrive(manager, 1, First);
+        before.Verify();
+        before.Land(carrierId: null, portId: 2);
 
-        var snapshot = manager.Capture();
+        var manager = Fresh();
+        var report = manager.Restore(Written(before));
+        var carrier = manager.Carrier();
 
-        // The file is faithful: it says the label was read and agreed.
-        Assert.Equal(CarrierIdStatus.IdVerificationOk, snapshot.Carriers[0].IdStatus);
-        Assert.Equal(CarrierSlotMapStatus.SlotMapVerificationOk, snapshot.Carriers[0].SlotMapStatus);
-        Assert.Equal(4, snapshot.Carriers[0].SlotMap.Count);
-        Assert.Equal((byte)1, snapshot.Carriers[0].PortId);
-
-        var restarted = Build();
-        var report = restarted.Restore(snapshot);
-        var carrier = restarted.FindCarrier(First)!;
-
-        // And the manager is not: a machine that claimed a verification it never performed would
-        // process a lot nobody confirmed.
         Assert.Equal(CarrierIdStatus.IdNotRead, carrier.IdStatus);
         Assert.Equal(CarrierSlotMapStatus.SlotMapNotRead, carrier.SlotMapStatus);
-        Assert.False(carrier.IsVerified);
-        Assert.True(carrier.SlotMap.IsEmpty);
+        Assert.Equal(string.Empty, carrier.LocationId);
         Assert.Null(carrier.PortId);
-        Assert.Contains("re-read", report.Adjusted[First], StringComparison.Ordinal);
-    }
 
-    [Fact]
-    public void A_carrier_that_was_in_access_comes_back_stopped()
-    {
-        var manager = Build();
+        // The map was the machine's, so it is not there to verify the next one against.
+        Assert.Empty(carrier.SlotMap);
+        Assert.Equal(0, carrier.SubstrateCount);
+        Assert.False(manager.Port().IsOccupied);
+        Assert.Null(manager.Port().AssociatedCarrierId);
+        Assert.False(manager.Port(2).IsOccupied);
+        Assert.Contains(Name, report.Adjusted.Keys);
+        Assert.Contains("port 1", report.Adjusted.Keys);
+        Assert.Contains("port 2", report.Adjusted.Keys);
+        Assert.DoesNotContain("", report.Restored);
 
-        Arrive(manager, 1, First);
-        Assert.True(manager.BeginAccess(First).IsAccepted);
-
-        var restarted = Build();
-        var report = restarted.Restore(manager.Capture());
-
-        // Not NotAccessed, which E87 itself rules out once the substrates have been touched, and
-        // not InAccess, which would claim a machine that has just started is working on something.
-        // Stopped is "finished early: a fault", and losing power part way through is a fault.
-        Assert.Equal(CarrierAccessStatus.CarrierStopped, restarted.FindCarrier(First)!.AccessStatus);
-        Assert.Contains("fault", report.Adjusted[First], StringComparison.Ordinal);
+        Accepted(manager.SetTransferState(1, PortTransferState.ReadyToLoad));
+        manager.Land();
+        Assert.Equal(CarrierIdStatus.IdVerificationOk, carrier.IdStatus);
+        Accepted(manager.ReadSlotMap(Name, Slots(1, 1, 0, 1)));
+        Assert.Equal(CarrierSlotMapReason.VerificationNeeded, carrier.SlotMapReason);
     }
 
     [Theory]
-    [InlineData(CarrierAccessStatus.NotAccessed)]
-    [InlineData(CarrierAccessStatus.CarrierComplete)]
-    [InlineData(CarrierAccessStatus.CarrierStopped)]
-    public void Every_other_access_state_is_history_and_comes_back_as_itself(CarrierAccessStatus was)
+    [InlineData(CarrierAccessStatus.NotAccessed, CarrierAccessStatus.NotAccessed)]
+    [InlineData(CarrierAccessStatus.InAccess, CarrierAccessStatus.CarrierStopped)]
+    [InlineData(CarrierAccessStatus.CarrierComplete, CarrierAccessStatus.CarrierComplete)]
+    [InlineData(CarrierAccessStatus.CarrierStopped, CarrierAccessStatus.CarrierStopped)]
+    public void A_carrier_being_worked_on_when_the_power_went_was_stopped(
+        CarrierAccessStatus was,
+        CarrierAccessStatus isNow)
     {
-        var manager = Build();
+        var before = WithPorts(1);
 
-        Arrive(manager, 1, First);
+        before.Verify();
 
         if (was is not CarrierAccessStatus.NotAccessed)
         {
-            Assert.True(manager.BeginAccess(First).IsAccepted);
-            Assert.True(manager.EndAccess(First, stopped: was is CarrierAccessStatus.CarrierStopped).IsAccepted);
+            Accepted(before.BeginAccess(Name));
         }
 
-        var restarted = Build();
-
-        Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
-        Assert.Equal(was, restarted.FindCarrier(First)!.AccessStatus);
-    }
-
-    [Fact]
-    public void A_ports_instructions_come_back_and_what_is_on_it_does_not()
-    {
-        var manager = Build(1, 2);
-
-        Arrive(manager, 1, First);
-        Assert.True(manager.SetServiceStatus(2, inService: false).IsAccepted);
-
-        var restarted = Build(1, 2);
-        var report = restarted.Restore(manager.Capture());
-
-        var one = restarted.FindPort(1)!;
-        var two = restarted.FindPort(2)!;
-
-        // In service is a host instruction, so port 1 is in service and port 2 is not. What is
-        // sitting on port 1 is a thing the machine senses, and it has not sensed anything yet.
-        Assert.True(one.IsInService);
-        Assert.Equal(PortTransferState.TransferBlocked, one.TransferState);
-        Assert.Equal(PortAssociationState.NotAssociated, one.AssociationState);
-        Assert.Null(one.AssociatedCarrierId);
-        Assert.Equal(PortTransferState.OutOfService, two.TransferState);
-        Assert.Contains("sensed", report.Adjusted["port 1"], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_reservation_is_a_host_instruction_and_survives()
-    {
-        var manager = Build();
-
-        Assert.True(manager.Perform(new CarrierActionRequest
+        if (was is CarrierAccessStatus.CarrierComplete or CarrierAccessStatus.CarrierStopped)
         {
-            Action = CarrierActions.ReserveAtPort,
-            CarrierId = Second,
-            PortId = 1,
-        }).IsAccepted);
+            Accepted(before.EndAccess(Name, stopped: was is CarrierAccessStatus.CarrierStopped));
+        }
 
-        Assert.Equal(PortReservationState.Reserved, manager.FindPort(1)!.ReservationState);
+        var manager = Fresh();
+        var report = manager.Restore(Written(before));
 
-        var restarted = Build();
-
-        Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
-
-        var port = restarted.FindPort(1)!;
-
-        // A carrier on its way to a reserved port is still on its way, and a restart that gave
-        // that port away would send it to the wrong place.
-        Assert.Equal(PortReservationState.Reserved, port.ReservationState);
-        Assert.Equal(Second, port.ReservedForCarrierId);
+        Assert.Equal(isNow, manager.Carrier().AccessStatus);
+        Assert.Equal(was != isNow, report.Adjusted[Name].Contains("power", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void A_snapshot_does_not_invent_hardware()
+    public void What_was_asked_out_of_the_buffer_is_still_wanted()
     {
-        var manager = Build(1, 2);
+        var before = WithPorts(1, 2);
 
-        var restarted = Build(1);
-        var report = restarted.Restore(manager.Capture());
+        before.AddStorageLocation("BUFFER-1");
+        before.Verify();
+        Accepted(before.StoreCarrier("BUFFER-1", Name));
+        Accepted(before.Do(CarrierActions.CarrierOut, portId: 2));
+
+        var manager = Fresh();
+        Assert.True(manager.Restore(Written(before)).IsAccepted);
+
+        Assert.Equal(Name, Assert.Single(manager.CarrierOutQueue).CarrierId);
+        Assert.False(manager.FindStorageLocation("BUFFER-1")!.IsOccupied);
+
+        // The machine looks at its shelves and puts it back where it is.
+        Accepted(manager.StoreCarrier("BUFFER-1", Name));
+        Accepted(manager.SetTransferState(2, PortTransferState.ReadyToLoad));
+        Accepted(manager.FetchCarrier("BUFFER-1", 2));
+        Assert.Empty(manager.CarrierOutQueue);
+    }
+
+    [Fact]
+    public void A_snapshot_does_not_invent_ports_carriers_or_wishes()
+    {
+        var manager = Fresh();
+
+        var report = manager.Restore(new CarrierManagerSnapshot
+        {
+            Ports =
+            [
+                new LoadPortSnapshot { PortId = 9, TransferState = PortTransferState.ReadyToLoad },
+                new LoadPortSnapshot
+                {
+                    PortId = 1,
+                    TransferState = PortTransferState.TransferBlocked,
+                    AssociationState = PortAssociationState.Associated,
+                    AssociatedCarrierId = "CAR-404",
+                },
+            ],
+            Carriers = [new CarrierSnapshot { CarrierId = string.Empty }, new CarrierSnapshot { CarrierId = Name, Capacity = 4 }],
+            CarrierOutQueue = [new CarrierOutSnapshot { CarrierId = "CAR-404" }],
+        });
 
         Assert.True(report.IsAccepted);
-        Assert.Null(restarted.FindPort(2));
-        Assert.Contains("declared from", report.Adjusted["port 2"], StringComparison.Ordinal);
-        Assert.Equal("port 1", Assert.Single(report.Restored));
+        Assert.Equal([Name, "port 1"], report.Restored);
+        Assert.Contains("port 9", report.Adjusted.Keys);
+        Assert.Null(manager.FindPort(9));
+        Assert.Null(manager.Port().AssociatedCarrierId);
+        Assert.Equal(PortAssociationState.NotAssociated, manager.Port().AssociationState);
+        Assert.Empty(manager.CarrierOutQueue);
     }
 
     [Fact]
-    public void A_manager_that_already_has_carriers_refuses()
+    public void A_snapshot_is_read_into_an_empty_manager()
     {
-        var manager = Build();
+        var manager = WithPorts(1);
 
-        Arrive(manager, 1, First);
+        Accepted(manager.Do(CarrierActions.CarrierNotification));
 
-        var busy = Build();
-
-        Arrive(busy, 1, Second);
-
-        var report = busy.Restore(manager.Capture());
+        var before = manager.Picture();
+        var report = manager.Restore(new CarrierManagerSnapshot { Carriers = [new CarrierSnapshot { CarrierId = "CAR-002" }] });
 
         Assert.False(report.IsAccepted);
-        Assert.Contains("already has", report.Reason, StringComparison.Ordinal);
-
-        // And nothing was half applied: the carrier it had is untouched and the stranger is absent.
-        Assert.True(busy.FindCarrier(Second)!.IsVerified);
-        Assert.Null(busy.FindCarrier(First));
+        Assert.NotEmpty(report.Reason);
+        Assert.Equal(0, report.Count);
+        Assert.Equal(before, manager.Picture());
     }
-
-    [Fact]
-    public void Restoring_raises_nothing()
-    {
-        var manager = Build();
-
-        Arrive(manager, 1, First);
-        Assert.True(manager.BeginAccess(First).IsAccepted);
-
-        var restarted = Build();
-        var moves = 0;
-
-        restarted.CarrierStateChanged += (_, _) => moves++;
-        restarted.PortStateChanged += (_, _) => moves++;
-
-        Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
-
-        // A host that heard "carrier stopped" as a transition would believe the machine had just
-        // stopped one, rather than that it had been restarted. The report is how an application
-        // tells it something true instead.
-        Assert.Equal(0, moves);
-    }
-
-    [Fact]
-    public void A_restored_carrier_goes_through_E87_again_from_the_beginning()
-    {
-        var manager = Build();
-
-        Assert.True(manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierNotification,
-            CarrierId = First,
-            Argument = "LOT-7",
-        }).IsAccepted);
-
-        var restarted = Build();
-
-        Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
-
-        // The port comes back blocked, so the machine has to say it can take a carrier again -
-        // which it does once it has looked. A restore that left the port ready to load would be
-        // inviting a material handler to put a box on something nobody had checked.
-        Assert.False(restarted.PlaceCarrier(1, First).IsAccepted);
-        Assert.True(restarted.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
-
-        // Which is the point of coming back unread rather than coming back absent: the lot is
-        // still known, and the sequence that confirms the box runs again as normal.
-        Arrive(restarted, 1, First);
-
-        var carrier = restarted.FindCarrier(First)!;
-
-        Assert.True(carrier.IsVerified);
-        Assert.Equal("LOT-7", carrier.LotId);
-        Assert.True(restarted.BeginAccess(First).IsAccepted);
-    }
-
-    [Fact]
-    public void An_empty_manager_takes_a_snapshot_of_nothing()
-    {
-        var restarted = Build();
-        var report = restarted.Restore(new CarrierManagerSnapshot());
-
-        Assert.True(report.IsAccepted);
-        Assert.Empty(report.Restored);
-        Assert.Empty(report.Adjusted);
-    }
-
-    [Fact]
-    public void A_snapshot_nobody_passed_is_rejected()
-        => Assert.Throws<ArgumentNullException>(() => new CarrierManager().Restore(null!));
 }

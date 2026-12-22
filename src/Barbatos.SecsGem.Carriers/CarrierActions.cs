@@ -3,285 +3,269 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Objects;
+
 namespace Barbatos.SecsGem.Carriers;
 
 /// <summary>
-/// The answer to a carrier or port action - <c>CAACK</c>.
+/// The answer to every request of E87 - <c>CAACK</c>.
 /// </summary>
 /// <remarks>
-/// Four codes, and the catalogue defines all four - which makes this the firmest thing in the
-/// package. Three of them are refusals that say something different: a command this end does not
-/// know, a command it knows but cannot do just now, and a command whose data was wrong.
+/// Two of the seven say yes: <see cref="Performed"/>, and <see cref="WillBePerformed"/>, which a machine
+/// answers when something has to move first. What was wrong is in the errors beside it.
 /// </remarks>
 public enum CarrierAcknowledgement : byte
 {
-    /// <summary>Accepted; it will be performed.</summary>
-    Accepted = 0,
+    /// <summary>It has been done.</summary>
+    Performed = 0,
 
-    /// <summary>Denied: not a command this end knows.</summary>
+    /// <summary>Refused: not a command this end knows.</summary>
     InvalidCommand = 1,
 
-    /// <summary>Denied: a command this end knows, but not from the state it is in.</summary>
-    /// <remarks>The code almost every refusal in this package uses, because almost every rule E87 has is about which state a thing is in.</remarks>
+    /// <summary>Refused: not from the state things are in.</summary>
     CannotPerformNow = 2,
 
-    /// <summary>Denied: the carrier, the port or the data named in it was wrong.</summary>
+    /// <summary>Refused: something the request says is wrong, or missing.</summary>
     InvalidData = 3,
+
+    /// <summary>It will be done, and an event will say when.</summary>
+    WillBePerformed = 4,
+
+    /// <summary>Refused: a port or a carrier it needs is not there, or is taken.</summary>
+    Rejected = 5,
+
+    /// <summary>Done in part. The errors say for which ports it was not.</summary>
+    PerformedWithErrors = 6,
+
+    /// <summary>Anything from 7 to 63, which are reserved, or past them.</summary>
+    /// <remarks>Read, and never sent.</remarks>
+    Other = 7,
 }
 
 /// <summary>
-/// The answer to the three carrier requests that are not actions - <c>ACKC3</c>.
-/// </summary>
-/// <remarks>
-/// Stream 3 uses two different acknowledgement items and E87 uses both. An action goes out on
-/// S3F17 and comes back as <see cref="CarrierAcknowledgement"/>, which can say <em>why</em> not; a
-/// carrier identifier read, a reservation and a carrier out come back as <c>ACKC3</c>, which can
-/// only say no. That is the standard rather than a simplification here, and it is the reason the
-/// reservation action exists in both forms - <c>ReserveAtPort</c> over S3F17 says why it was
-/// refused, and S3F29 does not.
-/// </remarks>
-public enum CarrierRequestAcknowledgement : byte
-{
-    /// <summary>Accepted.</summary>
-    Accepted = 0,
-
-    /// <summary>Denied, with nothing further.</summary>
-    Denied = 1,
-}
-
-/// <summary>
-/// The action names E87 defines, as strings, because that is what they are on the wire.
+/// The actions of S3F17, as strings, because that is what they are on the wire.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>CARRIERACTION</c> is an <c>A</c> item - free text - so this class is a convenience and
-/// deliberately not a limit. A host may send an action this list does not name and a machine may
-/// answer it: <see cref="CarrierManager"/> refuses what it does not know with
-/// <see cref="CarrierAcknowledgement.InvalidCommand"/>, and an application can handle the rest
-/// itself before handing the request over. An enum here would have made the library's vocabulary
-/// the ceiling, which for a standard that keeps growing is the wrong way round.
+/// <c>CARRIERACTION</c> is text, so this class is a convenience and deliberately not a limit: a host may
+/// send a machine an action of its own, and a <see cref="CarrierManager"/> refuses what it does not know
+/// with <see cref="CarrierAcknowledgement.InvalidCommand"/>.
 /// </para>
 /// <para>
-/// Comparison is ordinal and case-sensitive, as names on a wire are.
+/// Comparison is ordinal and case-sensitive. What a <em>port</em> does is not here: reserving one and
+/// putting it in service are S3F25 and in <see cref="PortActions"/>, and its access mode is S3F27.
 /// </para>
 /// </remarks>
 public static class CarrierActions
 {
-    /// <summary>Settle a verification in the carrier's favour, and let it be processed.</summary>
-    /// <remarks>The answer to a carrier waiting in <see cref="CarrierIdStatus.WaitingForHost"/> or <see cref="CarrierSlotMapStatus.WaitingForHost"/>; it settles whichever of the two is waiting, or both.</remarks>
-    public const string ProceedWithCarrier = "ProceedWithCarrier";
+    /// <summary>Tie a carrier that is coming to a port, and reserve the port for it.</summary>
+    /// <remarks>Needs both. The machine then agrees the carrier's identifier by itself when it reads it there.</remarks>
+    public const string Bind = "Bind";
 
-    /// <summary>Settle a verification against the carrier: it is not to be processed.</summary>
-    public const string CancelCarrier = "CancelCarrier";
-
-    /// <summary>Tell the machine a carrier is coming before it arrives.</summary>
-    /// <remarks>Creates the carrier object, so a host can bind a lot and a slot map to it ahead of time.</remarks>
-    public const string CarrierNotification = "CarrierNotification";
-
-    /// <summary>Take back a notification for a carrier that is not coming after all.</summary>
-    public const string CancelCarrierNotification = "CancelCarrierNotification";
-
-    /// <summary>Tie an expected carrier identifier to a port.</summary>
-    /// <remarks>What makes an identifier verifiable without asking: the equipment reads a label, and a bound carrier is one it can check the label against on its own.</remarks>
-    public const string BindCarrier = "BindCarrier";
-
-    /// <summary>Undo a bind.</summary>
+    /// <summary>Undo a <see cref="Bind"/> before the carrier arrives.</summary>
+    /// <remarks>Needs the carrier or the port; the carrier decides when both are given.</remarks>
     public const string CancelBind = "CancelBind";
 
-    /// <summary>The carrier is to leave the port.</summary>
-    public const string CarrierOut = "CarrierOut";
+    /// <summary>Tell the machine that a carrier is coming, to no port in particular.</summary>
+    public const string CarrierNotification = "CarrierNotification";
 
-    /// <summary>The carrier is to come in to the port.</summary>
-    public const string CarrierIn = "CarrierIn";
+    /// <summary>Take back a <see cref="CarrierNotification"/>.</summary>
+    public const string CancelCarrierNotification = "CancelCarrierNotification";
+
+    /// <summary>Settle the verification that is waiting, in the carrier's favour.</summary>
+    /// <remarks>
+    /// For a carrier the machine could not name, the port is needed as well: the host is telling it what
+    /// the carrier there is.
+    /// </remarks>
+    public const string ProceedWithCarrier = "ProceedWithCarrier";
+
+    /// <summary>Settle the verification that is waiting against the carrier. It is to be unloaded.</summary>
+    /// <remarks>Names a carrier the machine could not, the way <see cref="ProceedWithCarrier"/> does.</remarks>
+    public const string CancelCarrier = "CancelCarrier";
+
+    /// <summary>Unload whatever carrier belongs to a port.</summary>
+    public const string CancelCarrierAtPort = "CancelCarrierAtPort";
+
+    /// <summary>Move a carrier from the machine's buffer to a load port.</summary>
+    public const string CarrierOut = "CarrierOut";
 
     /// <summary>Undo a <see cref="CarrierOut"/> that has not happened yet.</summary>
     public const string CancelCarrierOut = "CancelCarrierOut";
 
-    /// <summary>Undo a <see cref="CarrierIn"/> that has not happened yet.</summary>
-    public const string CancelCarrierIn = "CancelCarrierIn";
+    /// <summary>Move a carrier that waits to be unloaded back into the machine's buffer.</summary>
+    public const string CarrierIn = "CarrierIn";
 
-    /// <summary>Start a finished carrier over.</summary>
-    /// <remarks>The only way out of <see cref="CarrierAccessStatus.CarrierComplete"/> or <see cref="CarrierAccessStatus.CarrierStopped"/>: a carrier whose substrates have been touched is a new carrier or it is nothing.</remarks>
+    /// <summary>Start over with a carrier that is ready to be unloaded, without unloading it.</summary>
+    /// <remarks>The only way back from <see cref="CarrierAccessStatus.CarrierComplete"/>: what begins is a new carrier with the same name.</remarks>
     public const string CarrierReCreate = "CarrierReCreate";
 
-    /// <summary>Change who drives a port - manual or automatic.</summary>
-    public const string ChangeAccess = "ChangeAccess";
+    /// <summary>Let go of a carrier the port holds, so that it can be taken.</summary>
+    /// <remarks>Needs the carrier or the port, and when both are given they have to belong together.</remarks>
+    public const string CarrierRelease = "CarrierRelease";
+
+    /// <summary>Whether what the host says about the carrier is part of the action.</summary>
+    /// <remarks>With the others it means nothing, and a machine passes over it.</remarks>
+    internal static bool TakesProperties(string action)
+        => action is Bind or CarrierNotification or ProceedWithCarrier or CarrierReCreate;
+}
+
+/// <summary>The actions of S3F25, as strings.</summary>
+/// <remarks>Free text like <see cref="CarrierActions"/>, ordinal and case-sensitive.</remarks>
+public static class PortActions
+{
+    /// <summary>Put a port in service or out of it. Needs <c>ServiceStatus</c>.</summary>
+    public const string ChangeServiceStatus = "ChangeServiceStatus";
 
     /// <summary>Hold a port for a carrier that has not arrived.</summary>
     public const string ReserveAtPort = "ReserveAtPort";
 
     /// <summary>Give a held port back.</summary>
     public const string CancelReservationAtPort = "CancelReservationAtPort";
-
-    /// <summary>Put a port in or out of service.</summary>
-    public const string ChangeServiceStatus = "ChangeServiceStatus";
 }
 
-/// <summary>What a host is asking for - S3F17.</summary>
-/// <remarks>
-/// One shape for every action, which is what the message is: <c>CARRIERACTION</c>,
-/// <c>CARRIERID</c> and <c>PTN</c>. A port action leaves the carrier empty and a carrier action
-/// that is not about a port leaves the port out, and the manager says which it needed.
-/// </remarks>
+/// <summary>What a host asks for - S3F17.</summary>
 public sealed class CarrierActionRequest
 {
-    /// <summary>What to do - <c>CARRIERACTION</c>. See <see cref="CarrierActions"/>.</summary>
+    /// <summary>Gets what to do - <c>CARRIERACTION</c>. See <see cref="CarrierActions"/>.</summary>
     public required string Action { get; init; }
 
-    /// <summary>Which carrier - <c>CARRIERID</c>. Empty for a port action.</summary>
+    /// <summary>Gets which carrier - <c>CARRIERID</c>. Empty for an action that names none.</summary>
     public string CarrierId { get; init; } = string.Empty;
 
-    /// <summary>Which port - <c>PTN</c>. <see langword="null"/> for an action that does not name one.</summary>
+    /// <summary>Gets which port - <c>PTN</c>. <see langword="null"/> for an action that names none.</summary>
     public byte? PortId { get; init; }
 
-    /// <summary>What to change it to, for the actions that need an argument.</summary>
+    /// <summary>Gets what is said about the carrier, or <see langword="null"/> for nothing.</summary>
     /// <remarks>
-    /// <c>ChangeAccess</c> needs to know which mode and <c>ChangeServiceStatus</c> whether to go
-    /// in or out of service. E87 carries those in the object attributes rather than in S3F17, so
-    /// this is how the two travel here: a host that sends <c>ChangeAccess</c> with no argument
-    /// gets <see cref="CarrierAcknowledgement.InvalidData"/> rather than a guess.
+    /// Read with <c>Bind</c>, <c>CarrierNotification</c>, <c>ProceedWithCarrier</c> and
+    /// <c>CarrierReCreate</c>. The others pass over it.
     /// </remarks>
-    public string Argument { get; init; } = string.Empty;
+    public CarrierProperties? Properties { get; init; }
+
+    /// <summary>Gets any attribute that <see cref="Properties"/> has no place for.</summary>
+    /// <remarks>
+    /// For a machine that has attributes of its own. A <see cref="CarrierManager"/> has none, so it
+    /// refuses a request with one of these and says which name it does not know. Sending a request
+    /// takes these items: build new ones for each.
+    /// </remarks>
+    public IReadOnlyList<ObjectAttribute> OtherAttributes { get; init; } = [];
 }
 
-/// <summary>What a carrier is doing and where - S3F20.</summary>
-/// <remarks>
-/// Two readings of one item again, for the item with the least to go on.
-/// <see cref="Status"/> is the text that arrived, kept whatever it says, and
-/// <see cref="AccessStatus"/> is a reading only where a reading is possible - see
-/// <see cref="CarrierEquipment.StatusOf"/> for why that is the access status and not one of the
-/// other two.
-/// </remarks>
-public sealed class CarrierStatus
+/// <summary>What a host asks of a port - S3F25.</summary>
+public sealed class PortActionRequest
 {
-    /// <summary>Which carrier - <c>CARRIERID</c>.</summary>
-    public required string CarrierId { get; init; }
+    /// <summary>Gets what to do - <c>PORTACTION</c>. See <see cref="PortActions"/>.</summary>
+    public required string Action { get; init; }
 
-    /// <summary>What <c>CARRIERSTATUS</c> carried, as it arrived.</summary>
-    public required string Status { get; init; }
-
-    /// <summary>The port it is on, or <see langword="null"/> when it is on none - <c>PTN</c>.</summary>
-    /// <remarks>
-    /// A real answer rather than a missing one. A carrier the host has only announced has not
-    /// arrived anywhere, and one in storage is somewhere <c>PTN</c> cannot describe - that one is
-    /// a <c>LOC</c>, which S3F24 answers with.
-    /// </remarks>
+    /// <summary>Gets which port - <c>PTN</c>. <see langword="null"/> sends none, which every action here refuses.</summary>
     public byte? PortId { get; init; }
 
-    /// <summary>This library's reading of the status, or <see langword="null"/> when none is possible.</summary>
-    /// <remarks>
-    /// <see cref="CarrierAccessStatus"/> and nothing else, because it is the only one of a
-    /// carrier's three state machines whose every state names itself: <c>WaitingForHost</c>
-    /// belongs to both of the other two, so a host hearing it could not tell whether the label or
-    /// the slot map was waiting. A word this library did not write - another vendor's, or either
-    /// verification state - comes back here as <see langword="null"/> with the text intact.
-    /// </remarks>
-    public CarrierAccessStatus? AccessStatus { get; init; }
+    /// <summary>Gets the <c>ServiceStatus</c> of <c>ChangeServiceStatus</c>: whether the port is to be in service.</summary>
+    public bool? InService { get; init; }
 
-    /// <summary>Returns the carrier, its status and where it is.</summary>
-    /// <returns>For example <c>CAR-001 InAccess (port 1)</c>.</returns>
-    public override string ToString()
-        => PortId is { } port ? $"{CarrierId} {Status} (port {port})" : $"{CarrierId} {Status} (no port)";
+    /// <summary>Gets any other parameter - <c>PARAMNAME</c> and <c>PARAMVAL</c>.</summary>
+    /// <remarks>
+    /// For a machine with parameters of its own. A <see cref="CarrierManager"/> has none and refuses one.
+    /// Sending a request takes these items: build new ones for each.
+    /// </remarks>
+    public IReadOnlyList<ObjectAttribute> OtherParameters { get; init; } = [];
 }
 
-/// <summary>One storage location, as S3F32 reports it.</summary>
-/// <remarks>
-/// <see cref="CarrierPortStatus"/>'s twin, for a place addressed by <c>LOC</c> rather than by
-/// <c>PTN</c>. Two types rather than one with a nullable address, because the two are not
-/// interchangeable: S3F21 asks about one port and S3F31 asks about every storage location, and a
-/// host that confused a shelf for a load port would route material into the machine instead of
-/// out of it.
-/// </remarks>
-public sealed class CarrierStorageStatus
-{
-    /// <summary>Which location - <c>LOC</c>.</summary>
-    public required uint Location { get; init; }
-
-    /// <summary>What <c>PORTSTATUS</c> carried, as it arrived.</summary>
-    public required string Status { get; init; }
-
-    /// <summary>This library's reading of it, or <see langword="null"/> when the word is not one of E87's four.</summary>
-    /// <remarks>
-    /// Never silently <see cref="PortTransferState.OutOfService"/>, for the reason
-    /// <see cref="CarrierPortStatus.TransferState"/> gives: that is the zero of the enum, and a
-    /// shelf nobody may use is a thing a host acts on.
-    /// </remarks>
-    public PortTransferState? TransferState { get; init; }
-
-    /// <summary>The carrier in it, or empty when there is none.</summary>
-    public string CarrierId { get; init; } = string.Empty;
-
-    /// <summary>Returns the location, its status and what is in it.</summary>
-    /// <returns>For example <c>location 101 ReadyToUnload (CAR-001)</c>.</returns>
-    public override string ToString()
-        => CarrierId.Length == 0 ? $"location {Location} {Status}" : $"location {Location} {Status} ({CarrierId})";
-}
-
-/// <summary>
-/// What a port is doing and what is on it - S3F22.
-/// </summary>
-/// <remarks>
-/// Two readings of one item, because <c>PORTSTATUS</c> has no dictionary entry.
-/// <see cref="Status"/> is the text that arrived, kept whatever it says, and
-/// <see cref="TransferState"/> is this library's reading of it when the word is one of E87's
-/// four. A host that talks to equipment from more than one vendor reads the first; a host that
-/// knows it is talking to this library reads the second.
-/// </remarks>
-public sealed class CarrierPortStatus
-{
-    /// <summary>Which port - <c>PTN</c>.</summary>
-    public required byte PortId { get; init; }
-
-    /// <summary>What <c>PORTSTATUS</c> carried, as it arrived.</summary>
-    public required string Status { get; init; }
-
-    /// <summary>This library's reading of it, or <see langword="null"/> when the word is not one of E87's four.</summary>
-    /// <remarks>
-    /// Never silently <see cref="PortTransferState.OutOfService"/>: that is the zero of the enum,
-    /// and an unfamiliar status reading as a port nobody may use is the kind of mistake a host
-    /// acts on.
-    /// </remarks>
-    public PortTransferState? TransferState { get; init; }
-
-    /// <summary>The carrier on the port, or empty when there is none.</summary>
-    public string CarrierId { get; init; } = string.Empty;
-
-    /// <summary>Returns the port, its status and what is on it.</summary>
-    /// <returns>For example <c>port 1 ReadyToUnload (CAR-001)</c>.</returns>
-    public override string ToString()
-        => CarrierId.Length == 0 ? $"port {PortId} {Status}" : $"port {PortId} {Status} ({CarrierId})";
-}
-
-/// <summary>What the machine answered - S3F18.</summary>
+/// <summary>What the machine answered - S3F18, S3F20, S3F26 or S3F32.</summary>
 public sealed class CarrierActionResult
 {
-    /// <summary>The answer - <c>CAACK</c>.</summary>
+    /// <summary>Gets the answer - <c>CAACK</c>.</summary>
     public required CarrierAcknowledgement Acknowledgement { get; init; }
 
-    /// <summary>
-    /// Why not, as a number - <c>ERRCODE</c>. Zero when accepted, and <see langword="null"/> when the
-    /// machine gave none, or none this end could read.
-    /// </summary>
-    public uint? ErrorCode { get; init; }
+    /// <summary>Gets what was wrong. Empty when nothing was.</summary>
+    /// <remarks>Every refusal this package gives has at least one, and its text names the state that refused.</remarks>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
 
-    /// <summary>Why not, in words - <c>ERRTEXT</c>.</summary>
-    /// <remarks>
-    /// Worth reading. Every refusal this package produces names the state that refused it, because
-    /// "cannot perform now" on its own sends somebody to a log file for an afternoon.
-    /// </remarks>
-    public string ErrorText { get; init; } = string.Empty;
+    /// <summary>Gets a value indicating whether it was done, or will be.</summary>
+    public bool IsAccepted
+        => Acknowledgement is CarrierAcknowledgement.Performed or CarrierAcknowledgement.WillBePerformed;
 
-    /// <summary>Gets a value indicating whether the action was taken.</summary>
-    public bool IsAccepted => Acknowledgement is CarrierAcknowledgement.Accepted;
+    /// <summary>Returns the answer and what was wrong.</summary>
+    /// <returns>For example <c>CannotPerformNow: 17 port 1 is OutOfService.</c></returns>
+    public override string ToString()
+        => Errors.Count == 0 ? $"{Acknowledgement}" : $"{Acknowledgement}: {string.Join("; ", Errors)}";
 
-    /// <summary>An accepted answer.</summary>
-    internal static CarrierActionResult Ok { get; } = new() { Acknowledgement = CarrierAcknowledgement.Accepted, ErrorCode = 0 };
+    internal static CarrierActionResult Ok { get; } = new() { Acknowledgement = CarrierAcknowledgement.Performed };
 
-    /// <summary>A refusal that says which state refused it.</summary>
-    /// <param name="acknowledgement">Which kind of refusal.</param>
-    /// <param name="text">What was wrong.</param>
-    /// <param name="code">The error code; 1 by default, which E87 leaves to the equipment.</param>
-    /// <returns>The result.</returns>
-    internal static CarrierActionResult Refused(CarrierAcknowledgement acknowledgement, string text, uint code = 1)
-        => new() { Acknowledgement = acknowledgement, ErrorCode = code, ErrorText = text };
+    internal static CarrierActionResult Deferred { get; } = new() { Acknowledgement = CarrierAcknowledgement.WillBePerformed };
+
+    internal static CarrierActionResult Refused(CarrierAcknowledgement acknowledgement, params IReadOnlyList<ServiceError> errors)
+        => new() { Acknowledgement = acknowledgement, Errors = errors };
+
+    /// <summary>A refusal by code alone: which <c>CAACK</c> a code goes with is the same everywhere.</summary>
+    internal static CarrierActionResult Refused(uint code, string text)
+        => Refused(AcknowledgementOf(code), new ServiceError(code, text));
+
+    internal static CarrierAcknowledgement AcknowledgementOf(uint code) => code switch
+    {
+        ServiceErrorCodes.CommandNotValidForState => CarrierAcknowledgement.CannotPerformNow,
+        ServiceErrorCodes.InvalidCommand or ServiceErrorCodes.UnsupportedOption => CarrierAcknowledgement.InvalidCommand,
+        ServiceErrorCodes.ObjectIdentifierInUse
+            or ServiceErrorCodes.LoadPortDoesNotExist
+            or ServiceErrorCodes.LoadPortInUse
+            or ServiceErrorCodes.MissingCarrier => CarrierAcknowledgement.Rejected,
+        _ => CarrierAcknowledgement.InvalidData,
+    };
+}
+
+/// <summary>A port that did not take a new access mode, and why - an entry of S3F28.</summary>
+public sealed class PortError
+{
+    /// <summary>Says what is wrong with a port.</summary>
+    /// <param name="portId">Which port - <c>PTN</c>. <see langword="null"/> when it could not be read.</param>
+    /// <param name="error">What is wrong.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="error"/> is <see langword="null"/>.</exception>
+    public PortError(byte? portId, ServiceError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        PortId = portId;
+        Error = error;
+    }
+
+    /// <summary>Gets which port, or <see langword="null"/> when the answer did not say so that it could be read.</summary>
+    public byte? PortId { get; }
+
+    /// <summary>Gets what is wrong.</summary>
+    public ServiceError Error { get; }
+
+    /// <summary>Returns the port and what is wrong with it.</summary>
+    /// <returns>For example <c>port 1: 17 port 1 is reserved.</c></returns>
+    public override string ToString() => $"port {PortId?.ToString() ?? "?"}: {Error}";
+}
+
+/// <summary>What the machine answered to a change of access mode - S3F28.</summary>
+public sealed class ChangeAccessResult
+{
+    /// <summary>Gets the answer - <c>CAACK</c>.</summary>
+    /// <remarks><see cref="CarrierAcknowledgement.PerformedWithErrors"/> when some of the ports changed.</remarks>
+    public required CarrierAcknowledgement Acknowledgement { get; init; }
+
+    /// <summary>Gets the ports that did not change. The ones that did are not listed.</summary>
+    public IReadOnlyList<PortError> Errors { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether every port was changed, or will be.</summary>
+    public bool IsAccepted
+        => Acknowledgement is CarrierAcknowledgement.Performed or CarrierAcknowledgement.WillBePerformed;
+}
+
+/// <summary>One carrier that is to be moved from the buffer to a load port.</summary>
+public sealed class CarrierOutRequest
+{
+    internal CarrierOutRequest(string carrierId, byte? portId)
+    {
+        CarrierId = carrierId;
+        PortId = portId;
+    }
+
+    /// <summary>Gets which carrier.</summary>
+    public string CarrierId { get; }
+
+    /// <summary>Gets which port, or <see langword="null"/> when the host leaves it to the machine.</summary>
+    public byte? PortId { get; }
 }

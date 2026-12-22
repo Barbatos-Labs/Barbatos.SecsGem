@@ -189,8 +189,7 @@ SubsystemId.Numbered(2)          // travels as U4
 
 **Equality is strict, and it is read by format rather than by content.** `Numbered(7)` and
 `Named("7")` are two different subsystems, and an `A` carrying "7" arrives as the *name* "7".
-Nothing in E5 says a machine means them as one, and a reader meaning to be generous is how
-`Barbatos.SecsGem.Carriers` once put a load port into the wrong access mode.
+Nothing in E5 says a machine means them as one.
 
 The default value is the **empty name**, not the number zero. That is deliberate and it is the
 mistake this type made first: with the discriminator inferred from a null name, an unset

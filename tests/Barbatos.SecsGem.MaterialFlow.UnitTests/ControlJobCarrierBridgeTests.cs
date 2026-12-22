@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Carriers;
+using Barbatos.SecsGem.MaterialFlow.UnitTests.TestSupport;
 using Barbatos.SecsGem.ControlJobs;
 
 namespace Barbatos.SecsGem.MaterialFlow.UnitTests;
@@ -37,7 +38,7 @@ public class ControlJobCarrierBridgeTests
     /// <summary>Material a job may name that is not a carrier at all - the fab's own spelling.</summary>
     private const string Reticle = "RET-9";
 
-    private static readonly byte[] SlotMap = [1, 1, 0, 1];
+    private static readonly CarrierSlotState[] SlotMap = CarrierArrival.Slots(1, 1, 0, 1);
 
     /// <summary>One fab's answer to "which of a job's identifiers are carriers": the ones spelled so.</summary>
     private static bool OnlyCarriers(string identifier)
@@ -91,18 +92,22 @@ public class ControlJobCarrierBridgeTests
     }
 
     /// <summary>A carrier placed on a port, read and agreed - E87's whole arrival sequence.</summary>
-    private static void Arrive(Machine machine, byte portId, string carrierId, bool verified = true)
+    private static void Arrive(Machine machine, byte portId, string carrierId)
+        => machine.Carriers.Arrive(portId, carrierId, SlotMap);
+
+    /// <summary>A carrier that arrived and was agreed, and that the machine then took into its buffer.</summary>
+    private static void Store(Machine machine, string carrierId)
     {
-        Assert.True(machine.Carriers.PlaceCarrier(portId, carrierId).IsAccepted);
-        Assert.True(machine.Carriers.ReadCarrierId(carrierId, verified).IsAccepted);
-        Assert.True(machine.Carriers.ReadSlotMap(carrierId, SlotMap, verified).IsAccepted);
+        machine.Carriers.AddStorageLocation("BUFFER-1");
+        Arrive(machine, 3, carrierId);
+        Assert.True(machine.Carriers.StoreCarrier("BUFFER-1", carrierId).IsAccepted);
     }
 
-    /// <summary>A carrier the host says is coming, verified but never placed on anything.</summary>
-    private static void Announce(Machine machine, string carrierId)
+    /// <summary>A carrier that is finished with leaves the machine.</summary>
+    private static void Leave(Machine machine, byte portId)
     {
-        Assert.True(machine.Carriers.ReadCarrierId(carrierId, verified: true).IsAccepted);
-        Assert.True(machine.Carriers.ReadSlotMap(carrierId, SlotMap, verified: true).IsAccepted);
+        Assert.True(machine.Carriers.SetTransferState(portId, PortTransferState.ReadyToUnload).IsAccepted);
+        Assert.True(machine.Carriers.RemoveCarrier(portId).IsAccepted);
     }
 
     // ------------------------------------------------------------ what counts as ready
@@ -218,7 +223,8 @@ public class ControlJobCarrierBridgeTests
         var machine = Build(options => options.IsCarrier = OnlyCarriers);
 
         Arrive(machine, 1, First);
-        Assert.True(machine.Carriers.PlaceCarrier(2, Second).IsAccepted);
+        Assert.True(machine.Carriers.PlaceCarrier(2).IsAccepted);
+        Assert.True(machine.Carriers.ReadCarrierId(2, Second).IsAccepted);
 
         // The carrier is right there, spelled like a carrier, and nobody has agreed it.
         var answer = machine.Bridge.Check(JobName);
@@ -249,11 +255,11 @@ public class ControlJobCarrierBridgeTests
     }
 
     [Fact]
-    public void A_verified_carrier_that_is_not_at_a_port_has_not_arrived()
+    public void A_verified_carrier_that_is_not_at_a_port_is_not_ready()
     {
         var machine = Build(carriers: [First]);
 
-        Announce(machine, First);
+        Store(machine, First);
 
         var answer = machine.Bridge.Check(JobName);
 
@@ -266,7 +272,7 @@ public class ControlJobCarrierBridgeTests
     {
         var machine = Build(options => options.RequiresCarrierAtPort = false, carriers: [First]);
 
-        Announce(machine, First);
+        Store(machine, First);
 
         Assert.True(machine.Bridge.Check(JobName).IsAccepted);
     }
@@ -538,6 +544,109 @@ public class ControlJobCarrierBridgeTests
 
         Assert.Equal(ControlJobState.Completed, job.State);
         Assert.Equal(ControlJobCompletion.Completed, job.Completion);
+    }
+
+    [Fact]
+    public void A_carrier_that_was_unloaded_first_still_counts()
+    {
+        var machine = Build(attach: true);
+
+        Arrive(machine, 1, First);
+        Arrive(machine, 2, Second);
+        Assert.Equal(2, machine.Bridge.ClaimCarriers(JobName).Count);
+
+        Assert.True(machine.Carriers.EndAccess(First).IsAccepted);
+        Leave(machine, 1);
+
+        // Gone from the carrier manager, which is why the bridge has to remember it.
+        Assert.Null(machine.Carriers.FindCarrier(First));
+
+        Assert.True(machine.Carriers.EndAccess(Second).IsAccepted);
+
+        Assert.Equal(ControlJobCompletion.Completed, machine.Jobs.Find(JobName)!.Completion);
+    }
+
+    [Fact]
+    public void A_carrier_that_was_stopped_and_unloaded_still_counts_against_the_lot()
+    {
+        var machine = Build(attach: true);
+        var stalls = 0;
+
+        machine.Bridge.Stalled += (_, _) => stalls++;
+
+        Arrive(machine, 1, First);
+        Arrive(machine, 2, Second);
+        machine.Bridge.ClaimCarriers(JobName);
+
+        Assert.True(machine.Carriers.EndAccess(First, stopped: true).IsAccepted);
+        Leave(machine, 1);
+        Assert.True(machine.Carriers.EndAccess(Second).IsAccepted);
+
+        Assert.Equal(1, stalls);
+        Assert.Equal(ControlJobState.Executing, machine.Jobs.Find(JobName)!.State);
+    }
+
+    [Fact]
+    public void A_carrier_that_came_back_counts_as_it_is_now()
+    {
+        var machine = Build(attach: true);
+
+        Arrive(machine, 1, First);
+        Arrive(machine, 2, Second);
+        machine.Bridge.ClaimCarriers(JobName);
+
+        // Stopped and taken away, and then brought back to be finished after all.
+        Assert.True(machine.Carriers.EndAccess(First, stopped: true).IsAccepted);
+        Leave(machine, 1);
+        machine.Carriers.SetTransferState(1, PortTransferState.ReadyToLoad);
+        Arrive(machine, 1, First);
+        Assert.True(machine.Carriers.BeginAccess(First).IsAccepted);
+
+        Assert.Contains("InAccess", machine.Bridge.Finish(JobName).Refused[First], StringComparison.Ordinal);
+
+        Assert.True(machine.Carriers.EndAccess(First).IsAccepted);
+        Assert.True(machine.Carriers.EndAccess(Second).IsAccepted);
+
+        Assert.Equal(ControlJobCompletion.Completed, machine.Jobs.Find(JobName)!.Completion);
+    }
+
+    [Fact]
+    public void A_carrier_that_left_untouched_or_for_another_job_is_still_to_come()
+    {
+        var machine = Build(attach: true);
+
+        Arrive(machine, 1, First);
+        Arrive(machine, 2, Second);
+
+        // Taken away before anybody worked on it.
+        Leave(machine, 1);
+
+        Assert.Contains("has not arrived", machine.Bridge.Finish(JobName).Refused[First], StringComparison.Ordinal);
+
+        // Finished with, for a lot that is over. The next one that names it is owed it again.
+        Assert.True(machine.Carriers.BeginAccess(Second).IsAccepted);
+        Assert.True(machine.Carriers.EndAccess(Second).IsAccepted);
+        Leave(machine, 2);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommands.Abort).IsAccepted);
+        Assert.True(machine.Jobs.Create("CJ-2", [Second]).IsAccepted);
+        Assert.True(machine.Jobs.Select("CJ-2").IsAccepted);
+
+        Assert.Contains("has not arrived", machine.Bridge.Finish("CJ-2").Refused[Second], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_bridge_that_is_not_attached_does_not_remember_a_carrier_that_left()
+    {
+        var machine = Build(attach: true, carriers: [First]);
+
+        Arrive(machine, 1, First);
+        machine.Bridge.ClaimCarriers(JobName);
+        machine.Bridge.Detach();
+
+        Assert.True(machine.Carriers.EndAccess(First).IsAccepted);
+        Leave(machine, 1);
+
+        Assert.Contains("has not arrived", machine.Bridge.Finish(JobName).Refused[First], StringComparison.Ordinal);
     }
 
     [Fact]

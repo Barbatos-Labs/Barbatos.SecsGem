@@ -37,9 +37,7 @@ namespace Barbatos.SecsGem.Subsystems;
 /// <para>
 /// <strong>Equality is strict.</strong> <see cref="Numbered"/> 7 and <see cref="Named"/> "7" are
 /// two different subsystems, because nothing in E5 says a machine means them as one and a store
-/// that conflated them would be inventing the equivalence. That is the rule
-/// <c>Barbatos.SecsGem.Carriers</c> arrived at the hard way when a reader meaning to be generous
-/// read <c>"2"</c> as whichever state happened to be 2.
+/// that conflated them would be inventing the equivalence.
 /// </para>
 /// </remarks>
 public readonly struct SubsystemId : IEquatable<SubsystemId>

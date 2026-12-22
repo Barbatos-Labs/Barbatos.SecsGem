@@ -66,6 +66,8 @@ public sealed class ControlJobCarrierBridge
 #else
     private readonly object _gate = new();
 #endif
+    private readonly Dictionary<string, CarrierAccessStatus> _gone = new(StringComparer.Ordinal);
+    private string _goneFrom = string.Empty;
     private EventHandler<CarrierStateChangedEventArgs>? _handler;
 
     /// <summary>Joins a carrier manager to a control job manager.</summary>
@@ -158,6 +160,7 @@ public sealed class ControlJobCarrierBridge
 
             _handler = OnCarrierStateChanged;
             _carriers.CarrierStateChanged += _handler;
+            _carriers.CarrierRemoved += OnCarrierRemoved;
         }
     }
 
@@ -173,6 +176,7 @@ public sealed class ControlJobCarrierBridge
             }
 
             _carriers.CarrierStateChanged -= _handler;
+            _carriers.CarrierRemoved -= OnCarrierRemoved;
             _handler = null;
         }
     }
@@ -234,9 +238,17 @@ public sealed class ControlJobCarrierBridge
     /// <returns>What the carriers said, and then what the job said.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
+    /// <para>
     /// The same shape as <see cref="Ready"/> at the other end, with one case of its own: every
     /// carrier accounted for and one of them stopped is not a finished lot, and it raises
     /// <see cref="Stalled"/> rather than passing in silence.
+    /// </para>
+    /// <para>
+    /// The first carrier of a lot is often unloaded before the last is done, and a carrier that has left
+    /// the machine is no longer in the carrier manager. How it ended is remembered here for the running
+    /// job, <strong>while this bridge is attached</strong>. One that is not cannot tell a carrier that has
+    /// gone from one that never came, and says that it has not arrived.
+    /// </para>
     /// </remarks>
     public ControlJobCarrierResult Finish(string controlJobId)
     {
@@ -247,7 +259,7 @@ public sealed class ControlJobCarrierBridge
             return ControlJobCarrierResult.Denied(controlJobId, $"there is no control job '{controlJobId}'.");
         }
 
-        var (survey, stopped, unsettled) = Survey(job, CompletionOf);
+        var (survey, stopped, unsettled) = Survey(job, carrierId => CompletionOf(job, carrierId));
 
         if (!survey.IsAccepted)
         {
@@ -473,7 +485,7 @@ public sealed class ControlJobCarrierBridge
             }
             else
             {
-                refused[carrierId] = result.ErrorText;
+                refused[carrierId] = string.Join(" ", result.Errors.Select(static error => error.Text));
             }
         }
 
@@ -512,19 +524,19 @@ public sealed class ControlJobCarrierBridge
             : (Standing.Satisfied, string.Empty);
     }
 
-    private (Standing Standing, string Reason) CompletionOf(string carrierId)
+    private (Standing Standing, string Reason) CompletionOf(ControlJob job, string carrierId)
     {
         if (!Options.IsCarrier(carrierId))
         {
             return (Standing.Foreign, $"'{carrierId}' is not material this carrier manager tracks.");
         }
 
-        if (_carriers.FindCarrier(carrierId) is not { } carrier)
+        if ((_carriers.FindCarrier(carrierId)?.AccessStatus ?? EndingOf(job, carrierId)) is not { } ending)
         {
             return (Standing.Unsettled, $"carrier '{carrierId}' has not arrived.");
         }
 
-        return carrier.AccessStatus switch
+        return ending switch
         {
             CarrierAccessStatus.CarrierComplete => (Standing.Satisfied, string.Empty),
 
@@ -534,8 +546,39 @@ public sealed class ControlJobCarrierBridge
             CarrierAccessStatus.CarrierStopped
                 => (Standing.Stopped, $"carrier '{carrierId}' is {CarrierAccessStatus.CarrierStopped}, which is not a lot anybody finished."),
 
-            _ => (Standing.Unsettled, $"carrier '{carrierId}' is {carrier.AccessStatus}."),
+            _ => (Standing.Unsettled, $"carrier '{carrierId}' is {ending}."),
         };
+    }
+
+    private CarrierAccessStatus? EndingOf(ControlJob job, string carrierId)
+    {
+        lock (_gate)
+        {
+            return _goneFrom == job.ControlJobId && _gone.TryGetValue(carrierId, out var ending) ? ending : null;
+        }
+    }
+
+    /// <summary>Remembers how a carrier ended that a running job named and that is no longer here.</summary>
+    /// <remarks>One that ended nothing - taken away unread, or a bind that was cancelled - is still to come.</remarks>
+    private void OnCarrierRemoved(object? sender, CarrierEventArgs arguments)
+    {
+        if (_jobs.Current is not { } job
+            || !job.Carriers.Contains(arguments.Carrier.CarrierId)
+            || arguments.Carrier.AccessStatus is not (CarrierAccessStatus.CarrierComplete or CarrierAccessStatus.CarrierStopped))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_goneFrom != job.ControlJobId)
+            {
+                _gone.Clear();
+                _goneFrom = job.ControlJobId;
+            }
+
+            _gone[arguments.Carrier.CarrierId] = arguments.Carrier.AccessStatus;
+        }
     }
 
     private void OnCarrierStateChanged(object? sender, CarrierStateChangedEventArgs arguments)

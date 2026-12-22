@@ -48,7 +48,7 @@ One page per package, generated per release:
 | `Barbatos.SecsGem.ItemTransfer` | ItemTransfer | stream 21: the item directory, an item's attributes, the transfer request and grant, the data send, the abort and the delete - from **one end type**, because every row travels either way, and with the payload as the encoded item that carried it |
 | `Barbatos.SecsGem.Material` | Material | stream 3: material status, location, transfer, movement, both ends |
 | `Barbatos.SecsGem.Objects` | Objects | SEMI E39, both its streams: stream 14's GetAttr, SetAttr, namelists, create, delete and act - either direction - and S2F49, a remote command that carries an OBJSPEC |
-| `Barbatos.SecsGem.Carriers` | Carriers | SEMI E87: the carrier and load port objects, their seven state machines, the actions |
+| `Barbatos.SecsGem.Carriers` | Carriers | SEMI E87: carriers, load ports and the buffer, their state machines, the actions and the tags of stream 3 |
 | `Barbatos.SecsGem.Substrates` | Substrates | SEMI E90: the substrate and location objects and their state machines; no messages of its own |
 | `Barbatos.SecsGem.ControlJobs` | ControlJobs | SEMI E94: the control job object, its state machine, and S16F27, which commands it, at both ends |
 | `Barbatos.SecsGem.ProcessJobs` | ProcessJobs | SEMI E40: the process job, its nine-state machine, and stream 16 at both ends |

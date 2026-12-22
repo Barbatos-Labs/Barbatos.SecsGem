@@ -2446,8 +2446,8 @@ internal static class Program
     /// </summary>
     /// <remarks>
     /// Two things only a packaged assembly can check. One: registering the equipment declares both
-    /// halves of E87 - the five carrier primaries and the seven of object services - because a
-    /// machine that declared only the first five would answer every action and never give up a
+    /// halves of E87 - the six carrier primaries and the seven of object services - because a
+    /// machine that declared only the first six would answer every action and never give up a
     /// slot map. Two: the state machines actually refuse, which is the whole of what this package
     /// is for and would be a silent no-op if the build had dropped something.
     /// </remarks>
@@ -2461,33 +2461,23 @@ internal static class Program
             .AddCarrierEquipment(manager =>
             {
                 manager.AddPort(1);
-                manager.AddStorageLocation(101);
-                manager.AddStorageLocation(102);
+                manager.AddStorageLocation("BUFFER-1");
             });
 
         await using var provider = services.BuildServiceProvider();
 
-        var equipment = provider.GetRequiredService<CarrierEquipment>();
-
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // The four added in the chapters that read E87's remaining stream 3: declared out of the
-        // packed assembly, which is the only place a declaration list that did not travel shows
-        // up as a message nobody answers.
-        Assert(
-            router.TryGetHandler(3, 19, out _)
-                && router.TryGetHandler(3, 21, out _)
-                && router.TryGetHandler(3, 27, out _)
-                && router.TryGetHandler(3, 31, out _),
-            "S3F19, S3F21, S3F27 or S3F31 has no handler, so the equipment will answer S9F5 for a request it implements");
+        // Declared out of the packed assembly, which is the only place a declaration list that did not
+        // travel shows up as a message nobody answers.
+        foreach (var function in (byte[])[17, 19, 25, 27, 29, 31])
+        {
+            Assert(router.TryGetHandler(3, function, out _), $"S3F{function} has no handler");
+        }
 
         Assert(
-            CarrierEquipment.HandledMessages.Count == 9,
-            $"the packed equipment declares {CarrierEquipment.HandledMessages.Count} primaries, not all nine of E87's stream 3");
-
-        Assert(
-            router.TryGetHandler(3, 17, out _) && router.TryGetHandler(3, 33, out _),
-            "the router is missing a carrier primary, so AddCarrierEquipment did not declare them");
+            CarrierEquipment.HandledMessages.Count == 6,
+            $"the packed equipment declares {CarrierEquipment.HandledMessages.Count} primaries, not six");
 
         Assert(
             router.TryGetHandler(14, 1, out _) && router.TryGetHandler(14, 17, out _),
@@ -2497,8 +2487,7 @@ internal static class Program
             provider.GetRequiredService<IObjectProvider>() is CarrierObjectProvider,
             "stream 14 is not answered out of the carriers");
 
-        // The third object type, out of the packed assembly: a storage location is an object as
-        // well as an S3F31 row, and the objspec convention is public API that has to travel.
+        // The third object type, out of the packed assembly: only a machine with a buffer has it.
         var carrierObjects = (CarrierObjectProvider)provider.GetRequiredService<IObjectProvider>();
         var types = await carrierObjects.GetObjectTypesAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -2507,12 +2496,8 @@ internal static class Program
             $"the object types are [{string.Join(", ", types)}], with no storage location among them");
 
         Assert(
-            CarrierObjectProvider.StorageSpecification(101) == "StorageLocation101",
-            $"the objspec convention came out as '{CarrierObjectProvider.StorageSpecification(101)}'");
-
-        Assert(
-            CarrierObjectProvider.TryReadStorageSpecification("StorageLocation101") == 101,
-            "the objspec convention does not read its own output back");
+            CarrierObjectProvider.StorageSpecification("BUFFER-1") == "StorageLocation:BUFFER-1",
+            $"the objspec convention came out as '{CarrierObjectProvider.StorageSpecification("BUFFER-1")}'");
 
         // And the rules, through the packaged assembly: a carrier nobody has verified cannot be
         // accessed, and the refusal says which state refused it.
@@ -2520,7 +2505,16 @@ internal static class Program
 
         Assert(manager.SetServiceStatus(1, inService: true).IsAccepted, "the port refused to go in service");
         Assert(manager.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted, "the port refused to be ready to load");
-        Assert(manager.PlaceCarrier(1, "CAR-SMOKE").IsAccepted, "the port refused a carrier it was ready for");
+        Assert(
+            manager.Perform(new CarrierActionRequest
+            {
+                Action = CarrierActions.Bind,
+                CarrierId = "CAR-SMOKE",
+                PortId = 1,
+                Properties = new CarrierProperties { Capacity = 3, SlotMap = [CarrierSlotState.NotEmpty, CarrierSlotState.NotEmpty, CarrierSlotState.Empty] },
+            }).IsAccepted,
+            "the carrier could not be bound to its port");
+        Assert(manager.PlaceCarrier(1).IsAccepted, "the port refused the carrier it was held for");
 
         var tooEarly = manager.BeginAccess("CAR-SMOKE");
 
@@ -2529,10 +2523,15 @@ internal static class Program
             tooEarly.Acknowledgement == CarrierAcknowledgement.CannotPerformNow,
             $"the refusal came back as {tooEarly.Acknowledgement}");
 
-        Assert(tooEarly.ErrorText.Contains("not verified", StringComparison.Ordinal), $"the refusal said '{tooEarly.ErrorText}'");
+        Assert(
+            tooEarly.Errors is [{ Code: ServiceErrorCodes.CommandNotValidForState }]
+                && tooEarly.Errors[0].Text.Contains("not verified", StringComparison.Ordinal),
+            $"the refusal said '{tooEarly}'");
 
-        Assert(manager.ReadCarrierId("CAR-SMOKE", verified: true).IsAccepted, "the identifier was refused");
-        Assert(manager.ReadSlotMap("CAR-SMOKE", new byte[] { 1, 1, 0 }, verified: true).IsAccepted, "the slot map was refused");
+        Assert(manager.ReadCarrierId(1, "CAR-SMOKE").IsAccepted, "the identifier was refused");
+        Assert(
+            manager.ReadSlotMap("CAR-SMOKE", [CarrierSlotState.CorrectlyOccupied, CarrierSlotState.CorrectlyOccupied, CarrierSlotState.Empty]).IsAccepted,
+            "the slot map was refused");
         Assert(manager.BeginAccess("CAR-SMOKE").IsAccepted, "a verified carrier was not accessed");
 
         var carrier = manager.FindCarrier("CAR-SMOKE");
@@ -2541,41 +2540,20 @@ internal static class Program
         Assert(carrier!.AccessStatus == CarrierAccessStatus.InAccess, $"the carrier is {carrier.AccessStatus}");
         Assert(carrier.SubstrateCount == 2, $"the slot map counted {carrier.SubstrateCount} substrates, not two");
 
-        // And what S3F20 would say about it, out of the packed assembly: the default reading of
-        // CARRIERSTATUS is the access status by name, which is also what stream 14 serves.
+        // And the buffer: a carrier is in one place, and one that is wanted out is promised and waits.
         Assert(
-            equipment.StatusOf(carrier) == nameof(CarrierAccessStatus.InAccess),
-            $"CARRIERSTATUS would have said '{equipment.StatusOf(carrier)}'");
-
-        // And the storage locations, which are places rather than ports. Checked through the
-        // packaged assembly because a carrier in one answers S3F24 with the shelf, and that
-        // default is the line of this chapter nothing else would notice if it travelled wrong.
-        Assert(manager.SetStorageServiceStatus(101, inService: true).IsAccepted, "the shelf refused to go in service");
+            manager.Perform(new CarrierActionRequest { Action = CarrierActions.CarrierNotification, CarrierId = "CAR-STORED" }).IsAccepted,
+            "the machine could not be told of a carrier");
+        Assert(manager.StoreCarrier("BUFFER-1", "CAR-STORED").IsAccepted, "the buffer refused a carrier it had room for");
         Assert(
-            manager.SetStorageTransferState(101, PortTransferState.ReadyToLoad).IsAccepted,
-            "the shelf refused to be ready to load");
-        Assert(manager.StoreCarrier(101, "CAR-SHELF").IsAccepted, "the shelf refused a carrier it was ready for");
+            manager.FindCarrier("CAR-STORED") is { LocationId: "BUFFER-1", PortId: null },
+            "the carrier does not know where it is");
+        Assert(!manager.StoreCarrier("BUFFER-1", "CAR-SMOKE").IsAccepted, "two carriers were put in one place");
         Assert(
-            manager.FindCarrier("CAR-SHELF")?.StorageLocation == 101,
-            "the carrier does not know which shelf it is in");
-
-        var stranded = manager.SetStorageServiceStatus(101, inService: false);
-
-        Assert(!stranded.IsAccepted, "an occupied shelf went out of service, stranding the carrier in it");
-
-        // A carrier is in one place: CAR-SMOKE is on port 1, so a shelf that is ready for it still
-        // will not take it.
-        Assert(manager.SetStorageServiceStatus(102, inService: true).IsAccepted, "the second shelf refused to go in service");
-        Assert(
-            manager.SetStorageTransferState(102, PortTransferState.ReadyToLoad).IsAccepted,
-            "the second shelf refused to be ready to load");
-
-        var twoPlaces = manager.StoreCarrier(102, "CAR-SMOKE");
-
-        Assert(!twoPlaces.IsAccepted, "a carrier on a port was put on a shelf as well");
-        Assert(
-            twoPlaces.ErrorText.Contains("one place", StringComparison.Ordinal),
-            $"the refusal said '{twoPlaces.ErrorText}'");
+            manager.Perform(new CarrierActionRequest { Action = CarrierActions.CarrierOut, CarrierId = "CAR-STORED" }).Acknowledgement
+                == CarrierAcknowledgement.WillBePerformed,
+            "a carrier in the buffer could not be asked for");
+        Assert(manager.CarrierOutQueue.Count == 1, "the carrier that was asked for is not waiting");
     }
 
     /// <summary>
@@ -2837,14 +2815,22 @@ internal static class Program
         Assert(bridge.Options.SubstrateType == "300mm Si", "the registration's options did not reach the bridge");
 
         Assert(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted, "port 1 would not take a carrier");
-        Assert(carriers.PlaceCarrier(1, "CAR-001").IsAccepted, "the carrier could not be placed");
-        Assert(carriers.ReadCarrierId("CAR-001", verified: true).IsAccepted, "the identifier would not verify");
+        Assert(
+            carriers.Perform(new CarrierActionRequest
+            {
+                Action = CarrierActions.CarrierNotification,
+                CarrierId = "CAR-001",
+                Properties = new CarrierProperties { Capacity = 5, SlotMap = SmokeSlotMap(1, 1, 0, 1, 1) },
+            }).IsAccepted,
+            "the carrier could not be announced");
+        Assert(carriers.PlaceCarrier(1).IsAccepted, "the carrier could not be placed");
+        Assert(carriers.ReadCarrierId(1, "CAR-001").IsAccepted, "the identifier would not verify");
 
         // Not yet: an unread map is not a bill of materials.
         Assert(substrates.Substrates.Count == 0, "substrates appeared before the slot map was read");
 
         Assert(
-            carriers.ReadSlotMap("CAR-001", new byte[] { 1, 1, 0, 1, 1 }, verified: true).IsAccepted,
+            carriers.ReadSlotMap("CAR-001", SmokeSlotMap(1, 1, 0, 1, 1)).IsAccepted,
             "the slot map would not verify");
 
         // Four wafers out of five slots, and not a line of application code in between.
@@ -3242,8 +3228,6 @@ internal static class Program
         Assert(bridge.IsAttached, "the bridge resolved detached");
         Assert(jobs.Select(job).IsAccepted, "the job could not be selected");
 
-        byte[] slotMap = [1, 1, 0, 1];
-
         Arrive(1, left);
 
         // One box short, and this is the claim: a quorum, not the first carrier through the door.
@@ -3289,11 +3273,24 @@ internal static class Program
 
         void Arrive(byte portId, string carrierId)
         {
-            Assert(carriers.PlaceCarrier(portId, carrierId).IsAccepted, $"{carrierId} could not be placed");
-            Assert(carriers.ReadCarrierId(carrierId, verified: true).IsAccepted, $"{carrierId}'s label could not be read");
-            Assert(carriers.ReadSlotMap(carrierId, slotMap, verified: true).IsAccepted, $"{carrierId} could not be mapped");
+            Settle(carriers, portId, carrierId);
         }
     }
+
+    /// <summary>Puts a carrier on a port and has it agreed, the way a machine without a host does.</summary>
+    private static void Settle(CarrierManager carriers, byte portId, string carrierId)
+    {
+        var proceed = new CarrierActionRequest { Action = CarrierActions.ProceedWithCarrier, CarrierId = carrierId };
+
+        Assert(carriers.PlaceCarrier(portId).IsAccepted, $"{carrierId} could not be placed");
+        Assert(carriers.ReadCarrierId(portId, carrierId).IsAccepted, $"{carrierId}'s label could not be read");
+        Assert(carriers.Perform(proceed).IsAccepted, $"{carrierId}'s label could not be agreed");
+        Assert(carriers.ReadSlotMap(carrierId, SmokeSlotMap(1, 1, 0, 1)).IsAccepted, $"{carrierId} could not be mapped");
+        Assert(carriers.Perform(proceed).IsAccepted, $"{carrierId}'s slot map could not be agreed");
+    }
+
+    private static CarrierSlotState[] SmokeSlotMap(params int[] slots)
+        => [.. slots.Select(static slot => slot == 0 ? CarrierSlotState.Empty : CarrierSlotState.CorrectlyOccupied)];
 
     /// <summary>
     /// Every state machine written down and read back, out of the packed assemblies.
@@ -3313,11 +3310,7 @@ internal static class Program
         carriers.AddPort(1);
         Assert(carriers.SetServiceStatus(1, inService: true).IsAccepted, "port 1 could not be put in service");
         Assert(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted, "port 1 could not be readied");
-        Assert(carriers.PlaceCarrier(1, "CAR-001").IsAccepted, "CAR-001 could not be placed");
-        Assert(carriers.ReadCarrierId("CAR-001", verified: true).IsAccepted, "CAR-001's label could not be read");
-        Assert(
-            carriers.ReadSlotMap("CAR-001", new byte[] { 1, 1, 0, 1 }, verified: true).IsAccepted,
-            "CAR-001 could not be mapped");
+        Settle(carriers, 1, "CAR-001");
         Assert(carriers.BeginAccess("CAR-001").IsAccepted, "CAR-001 could not be accessed");
 
         var restartedCarriers = new CarrierManager();

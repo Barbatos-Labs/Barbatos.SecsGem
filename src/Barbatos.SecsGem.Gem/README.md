@@ -1411,11 +1411,8 @@ leave no sibling to read a reading off. True, and not a reason to leave the row 
 looked the item up. **Untabled is not undefined**, and carrying a field nobody wrote values for is
 what this repository does for every own gap.
 
-The second was that material transfer is a subject served properly in stream 3 and in E87. It is -
-on **worse** evidence. E87's storage port status, S3F21/F22, carries `PORTSTATUS`, which has no
-dictionary entry at all, and `Barbatos.SecsGem.Carriers` serves that row by choosing a meaning and
-saying so. Two rows, one job, and the firmer source wins: this one's items are defined where that
-one's is not, so the repository was serving the weaker of the pair and refusing the better.
+The second was that material transfer is a subject of stream 3 and of E87. It is, and a machine that
+has E87's ports says more there; that is no reason not to answer a host that asks here.
 
 With it, **stream 1 is served whole** - and so are all seven of the streams this reference leaves
 no gap in.

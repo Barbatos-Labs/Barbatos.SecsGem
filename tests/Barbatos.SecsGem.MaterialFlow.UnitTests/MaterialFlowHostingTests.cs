@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Carriers;
+using Barbatos.SecsGem.MaterialFlow.UnitTests.TestSupport;
 using Barbatos.SecsGem.ControlJobs;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
@@ -18,7 +19,7 @@ namespace Barbatos.SecsGem.MaterialFlow.UnitTests;
 /// </summary>
 public class MaterialFlowHostingTests
 {
-    private static readonly byte[] SlotMap = [1, 1, 0, 1];
+    private static readonly CarrierSlotState[] SlotMap = CarrierArrival.Slots(1, 1, 0, 1);
 
     private static ServiceProvider Build(Action<CarrierSubstrateOptions>? configure = null)
     {
@@ -55,9 +56,7 @@ public class MaterialFlowHostingTests
         var carriers = provider.GetRequiredService<CarrierManager>();
 
         Assert.True(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
-        Assert.True(carriers.PlaceCarrier(1, "CAR-001").IsAccepted);
-        Assert.True(carriers.ReadCarrierId("CAR-001", verified: true).IsAccepted);
-        Assert.True(carriers.ReadSlotMap("CAR-001", SlotMap, verified: true).IsAccepted);
+        carriers.Arrive(1, "CAR-001", SlotMap);
 
         // Three wafers out of a four-slot carrier, and not a line of application code between the
         // mapper and the tracker.
@@ -286,9 +285,7 @@ public class MaterialFlowHostingTests
         var carriers = provider.GetRequiredService<CarrierManager>();
 
         Assert.True(jobs.Select("CJ-1").IsAccepted);
-        Assert.True(carriers.PlaceCarrier(1, "CAR-001").IsAccepted);
-        Assert.True(carriers.ReadCarrierId("CAR-001", verified: true).IsAccepted);
-        Assert.True(carriers.ReadSlotMap("CAR-001", SlotMap, verified: true).IsAccepted);
+        carriers.Arrive(1, "CAR-001", SlotMap);
 
         // A carrier arrived, was agreed, and the lot is running - with no application code
         // between the two standards.

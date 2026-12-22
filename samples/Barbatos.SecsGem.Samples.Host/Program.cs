@@ -154,6 +154,29 @@ internal static class Program
     /// </param>
     private sealed record RecipeDemo(RecipeHost Host, RecipeInMemoryStore? Store);
 
+    /// <summary>A reader of carrier tags, for a machine that has one: this one makes up what they say.</summary>
+    private sealed class SampleTags : ICarrierTagAccess
+    {
+        private string _data = "LOT-7;25;PRODUCT";
+
+        public ValueTask<CarrierTagReadResult> ReadAsync(CarrierTagRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult(new CarrierTagReadResult
+            {
+                Result = new CarrierActionResult { Acknowledgement = CarrierAcknowledgement.Performed },
+                Data = _data,
+            });
+
+        public ValueTask<CarrierActionResult> WriteAsync(
+            CarrierTagRequest request,
+            string data,
+            CancellationToken cancellationToken)
+        {
+            _data = data;
+
+            return ValueTask.FromResult(new CarrierActionResult { Acknowledgement = CarrierAcknowledgement.Performed });
+        }
+    }
+
     /// <summary>
     /// A clock the sample moves by hand.
     /// </summary>
@@ -184,14 +207,11 @@ internal static class Program
     /// <summary>The carrier this sample walks through E87.</summary>
     private const string CarrierName = "CAR-001";
 
-    /// <summary>A second carrier, the one that sits on a shelf rather than on a port.</summary>
-    private const string ShelvedCarrier = "CAR-009";
+    /// <summary>A second carrier, the one that sits in the machine's buffer rather than on a port.</summary>
+    private const string StoredCarrier = "CAR-009";
 
-    /// <summary>A storage location: somewhere inside the machine that is not a port, addressed by <c>LOC</c>.</summary>
-    private const uint ShelfLocation = 101;
-
-    /// <summary>A second shelf, left empty, so that S3F31 has more than one thing to report.</summary>
-    private const uint SecondShelf = 102;
+    /// <summary>The one place in that buffer, as a <c>LOCID</c>.</summary>
+    private const string BufferLocation = "BUFFER-1";
 
     /// <summary>Where this machine processes a wafer, as E90 names the place.</summary>
     private const string ChuckLocation = "CHUCK";
@@ -217,15 +237,13 @@ internal static class Program
     /// </remarks>
     private static string SlotLocation(int slot) => $"{CarrierName}-SLOT-{slot:00}";
 
-    /// <summary>Twenty-five slots with two of them empty, as one byte each.</summary>
-    /// <remarks>
-    /// The codes are the machine's own: E87 leaves the vocabulary to the equipment and the
-    /// catalogue has no entry for <c>SLOTMAP</c> at all. Zero is empty here, which is the only
-    /// reading this stack takes.
-    /// </remarks>
-    private static readonly byte[] SlotMap =
+    /// <summary>Twenty-five slots with two of them empty, one state each.</summary>
+    /// <remarks>What the host says is in the carrier and what the machine then finds in it.</remarks>
+    private static readonly CarrierSlotState[] SlotMap =
     [
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1,
+        .. Enumerable.Range(1, 25).Select(static slot => slot is 13 or 24
+            ? CarrierSlotState.Empty
+            : CarrierSlotState.CorrectlyOccupied),
     ];
 
     /// <summary>The recipe this lot runs, as a <c>PPID</c>.</summary>
@@ -432,7 +450,7 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEnhanced!.HandleAsync(transaction, token));
         }
 
-        // And E87: five primaries on stream 3, with the carrier and load port attributes going out
+        // And E87: six primaries on stream 3, with the carrier and load port attributes going out
         // through the object services above.
         CarrierEquipment? pendingCarriers = null;
 
@@ -809,13 +827,9 @@ internal static class Program
         carrierManager.AddPort(1);
         carrierManager.SetServiceStatus(1, inService: true);
 
-        // And two storage locations, which are not ports: shelves inside the machine, addressed by
-        // LOC rather than by PTN. S3F21 asks about one port; S3F31 asks about all of these at once
-        // by naming nothing at all.
-        carrierManager.AddStorageLocation(ShelfLocation);
-        carrierManager.AddStorageLocation(SecondShelf);
-        carrierManager.SetStorageServiceStatus(ShelfLocation, inService: true);
-        carrierManager.SetStorageServiceStatus(SecondShelf, inService: true);
+        // And one place in a buffer of its own, which is what lets a host ask it to move carriers in
+        // and out. A machine without one refuses both.
+        carrierManager.AddStorageLocation(BufferLocation);
 
         // E90's state machines. The slots are locations, and so is the chuck the wafers are
         // processed on: anything that holds one substrate at a time is a location.
@@ -886,7 +900,7 @@ internal static class Program
         // The asking end of E39's enhanced stream 2. It declares nothing, because every primary in
         // that range travels host to equipment.
         var enhancedHost = new EnhancedServicesHost(hostLink);
-        var carrierEquipment = new CarrierEquipment(carrierManager);
+        var carrierEquipment = new CarrierEquipment(carrierManager, new SampleTags());
         var carrierHost = new CarrierHost(hostLink);
         var processEquipment = new ProcessJobEquipment(processJobs, equipmentLink);
         var processHost = new ProcessJobHost(hostLink);
@@ -3434,12 +3448,11 @@ internal static class Program
             var machine = flow.Machine;
 
             machine.SetTransferState(1, PortTransferState.ReadyToLoad);
-            machine.PlaceCarrier(1, CarrierName);
+            machine.PlaceCarrier(1);
 
-            // The identifier was read and this machine cannot vouch for it: nothing bound it to
-            // the port, so E87 leaves the carrier waiting rather than guessing.
-            machine.ReadCarrierId(CarrierName, verified: null);
-            machine.ReadSlotMap(CarrierName, SlotMap, verified: true);
+            // The label was read and nobody had announced this carrier, so E87 leaves it waiting
+            // rather than guessing.
+            machine.ReadCarrierId(1, CarrierName);
 
             var carrier = machine.FindCarrier(CarrierName);
 
@@ -3449,148 +3462,100 @@ internal static class Program
             // Which the machine refuses to work on, and says why.
             var tooEarly = machine.BeginAccess(CarrierName);
 
-            Console.WriteLine($"   [machine] access refused: {tooEarly.ErrorText}");
+            Console.WriteLine($"   [machine] access refused: {tooEarly}");
             ok &= !tooEarly.IsAccepted;
 
-            // So the host decides. This is the whole of E87 in one message.
-            var proceed = await flow.Host.ProceedWithCarrierAsync(CarrierName, cancellationToken);
+            // So the host decides, and says what is in the carrier while it is at it.
+            var contents = new CarrierProperties
+            {
+                SlotMap = SlotMap,
+                ContentMap =
+                [
+                    .. SlotMap.Select(static (state, index) => state is CarrierSlotState.Empty
+                        ? new CarrierContent(string.Empty, string.Empty)
+                        : new CarrierContent("LOT-7", $"WAFER-{index + 1:00}")),
+                ],
+                Usage = "PRODUCT",
+            };
+
+            var proceed = await flow.Host.ProceedWithCarrierAsync(
+                CarrierName,
+                properties: contents,
+                cancellationToken: cancellationToken);
 
             Console.WriteLine($"   S3F17  -> ProceedWithCarrier CAACK={proceed.Acknowledgement}");
             ok &= proceed.IsAccepted;
 
+            // The machine reads the slots, and because they are the ones the host gave there is
+            // nothing left to ask.
+            machine.ReadSlotMap(CarrierName, SlotMap);
+
+            Console.WriteLine($"   [machine] slot map {carrier?.SlotMapStatus} without asking again");
+            ok &= carrier?.SlotMapStatus == CarrierSlotMapStatus.SlotMapVerificationOk;
+
             Console.WriteLine($"   [machine] access {(machine.BeginAccess(CarrierName).IsAccepted ? "begun" : "still refused")}");
             ok &= machine.FindCarrier(CarrierName)?.AccessStatus == CarrierAccessStatus.InAccess;
 
-            // Asking again is refused, and the refusal names the state - which is what makes
+            // Proceeding again is refused, and the refusal names the states - which is what makes
             // CAACK 2 worth reading rather than guessing at.
-            var again = await flow.Host.ProceedWithCarrierAsync(CarrierName, cancellationToken);
+            var again = await flow.Host.ProceedWithCarrierAsync(CarrierName, cancellationToken: cancellationToken);
 
-            Console.WriteLine($"   S3F17  -> again: CAACK={again.Acknowledgement} ({again.ErrorText})");
+            Console.WriteLine($"   S3F17  -> again: CAACK={again}");
             ok &= again.Acknowledgement == CarrierAcknowledgement.CannotPerformNow;
 
-            // S3F20 carries CARRIERSTATUS, the third undefined item and the one with the least to
-            // go on: a carrier has three state machines and all three are called "carrier
-            // something status", so the item's name settles nothing. The default is the access
-            // status, because it is the only one of the three whose every state names itself -
-            // WaitingForHost belongs to the identifier and to the slot map both - and because
-            // stream 3 is Material Status. A fab with its own word sets StatusOf.
-            var carrierStatus = await flow.Host.ReadCarrierStatusAsync(CarrierName, cancellationToken);
+            // One error a port, and the ports that did change are not listed. This one is blocked.
+            var access = await flow.Host.ChangeAccessAsync(PortAccessMode.Auto, [], cancellationToken);
 
-            Console.WriteLine(
-                $"   S3F19  -> {carrierStatus}, read as "
-                + $"{carrierStatus?.AccessStatus?.ToString() ?? "a word this library did not write"}");
-            ok &= carrierStatus?.AccessStatus == CarrierAccessStatus.InAccess && carrierStatus.PortId == 1;
+            Console.WriteLine($"   S3F27  -> automatic access for every port: CAACK={access.Acknowledgement}, {string.Join("; ", access.Errors)}");
+            ok &= !access.IsAccepted && access.Errors.Single().PortId == 1;
 
-            Console.WriteLine($"   S3F23  -> {CarrierName} is at location {await flow.Host.FindCarrierAsync(CarrierName, cancellationToken)}");
-            Console.WriteLine($"   S3F25  -> port 1 holds {await flow.Host.ReadCarrierIdAsync(1, cancellationToken) ?? "nothing it will name"}");
+            // The memory some carriers have. What is in it is the fab's.
+            var tag = await flow.Host.ReadTagAsync(
+                new CarrierTagRequest { LocationId = "LP1", CarrierSpecification = $"Carrier:{CarrierName}" },
+                cancellationToken);
 
-            // S3F22 carries PORTSTATUS, which the catalogue defines nowhere. This library reads it
-            // as the transfer state - the one of a port's four states E87 calls what a material
-            // handler looks at - and keeps the text beside the reading, because another vendor's
-            // machine is entitled to a word of its own.
-            var portStatus = await flow.Host.ReadPortStatusAsync(1, cancellationToken);
+            Console.WriteLine($"   S3F29  -> the tag of {CarrierName} says '{tag.Data}'");
+            ok &= tag.Result.IsAccepted;
 
-            Console.WriteLine(
-                $"   S3F21  -> {portStatus}, read as {portStatus?.TransferState?.ToString() ?? "a word this library does not know"}");
-            ok &= portStatus?.TransferState == PortTransferState.TransferBlocked
-                && portStatus.CarrierId == CarrierName;
-
-            // And the slot map twice, which is the whole provenance argument in two lines: SLOTMAP
-            // is undefined too, so S3F28's bytes are only defensible because this same package
-            // already serves them as a stream 14 attribute. If the two ever disagreed, one of them
-            // would be wrong and a host would get a different answer depending on which it asked.
-            var overStream3 = await flow.Host.ReadSlotMapAsync(CarrierName, cancellationToken);
-
-            Console.WriteLine($"   S3F27  -> {overStream3?.Length ?? 0} slot(s), one byte each");
+            // And what the carrier is now, which a host reads over stream 14.
             if (objects is not null)
             {
                 await objects.GetAttributesAsync(
                     CarrierName,
-                    "Carrier",
-                    ["SlotMap", "SubstrateCount", "AccessStatus"],
+                    CarrierObjectProvider.CarrierType,
+                    ["SlotMap", "SubstrateCount", "CarrierAccessingStatus", "LocationID"],
                     values =>
                     {
-                        var slots = values.Attributes.First(attribute => attribute.Name == "SlotMap");
-                        var count = values.Attributes.First(attribute => attribute.Name == "SubstrateCount");
-                        var status = values.Attributes.First(attribute => attribute.Name == "AccessStatus");
+                        var slots = values.Attributes[0].Value;
+                        var count = values.Attributes[1].Value.FirstValueOrDefault<byte>();
+                        var status = (CarrierAccessStatus)values.Attributes[2].Value.FirstValueOrDefault<byte>();
 
                         Console.WriteLine(
-                            $"   S14F1  -> {CarrierName}: {slots.Value.Count} slots, "
-                            + $"{count.Value.FirstValueOrDefault<byte>()} substrates, {status.Value.GetString()}");
+                            $"   S14F1  -> {CarrierName}: {slots.Count} slots, {count} substrates, {status}, "
+                            + $"at {values.Attributes[3].Value.GetString()}");
 
-                        // The two routes, side by side. Asserted here rather than printed,
-                        // because the interesting thing is that there is nothing to see.
-                        ok &= overStream3 is { } bytes
-                            && bytes.Span.SequenceEqual(slots.Value.GetMemory<byte>().Span);
-                    },
-                    cancellationToken);
-
-                Console.WriteLine("   and S3F28 and the stream 14 attribute agree, byte for byte");
-            }
-
-            // S3F31 names nothing, which makes it the one request here whose empty answer would be
-            // an answer rather than a refusal. This machine has two shelves, so it lists two - and
-            // PORTSTATUS turns up a third time, this time with no stream 14 attribute to check it
-            // against. What it has instead is the word S3F22 already uses for the same state,
-            // printed above, which is why a shelf and a port must never disagree about it.
-            machine.SetStorageTransferState(ShelfLocation, PortTransferState.ReadyToLoad);
-            machine.StoreCarrier(ShelfLocation, ShelvedCarrier);
-
-            foreach (var shelf in await flow.Host.ReadStorageStatusAsync(cancellationToken))
-            {
-                Console.WriteLine($"   S3F31  -> {shelf}");
-            }
-
-            // The same box through S3F24, which has room for one number: one on a shelf reports the
-            // shelf. The default used to answer with the port alone, which would have made this
-            // nought - and nought is a location, so a box that is somewhere would have come back
-            // as being nowhere.
-            var shelved = await flow.Host.FindCarrierAsync(ShelvedCarrier, cancellationToken);
-
-            Console.WriteLine($"   S3F23  -> {ShelvedCarrier} is at location {shelved}");
-            ok &= shelved == ShelfLocation;
-
-            // And S3F19 for the one on the shelf: no PTN at all, because port 0 is a port and a
-            // box in storage is not on one. Where it is came from S3F23 above, which has a LOC.
-            var shelvedStatus = await flow.Host.ReadCarrierStatusAsync(ShelvedCarrier, cancellationToken);
-
-            Console.WriteLine($"   S3F19  -> {shelvedStatus}");
-            ok &= shelvedStatus is { PortId: null };
-
-            // And the same shelf as a stream 14 object, which is the other half of this: S3F32's
-            // three items are the object's three attributes, so the two routes have to agree. The
-            // direction is the reverse of S3F22's - there the attribute came first and the
-            // transaction had to agree with it; here the transaction defined the object.
-            if (objects is not null)
-            {
-                var shelfSpec = CarrierObjectProvider.StorageSpecification(ShelfLocation);
-
-                await objects.GetAttributesAsync(
-                    shelfSpec,
-                    CarrierObjectProvider.StorageLocationType,
-                    ["LocationID", "TransferState", "CarrierID"],
-                    values =>
-                    {
-                        var reported = values.Attributes[0].Value.FirstValueOrDefault<uint>();
-                        var state = values.Attributes[1].Value.GetString();
-                        var held = values.Attributes[2].Value.GetString();
-
-                        Console.WriteLine($"   S14F1  -> {shelfSpec}: {reported}, {state}, {held}");
-
-                        ok &= reported == ShelfLocation
-                            && held == ShelvedCarrier
-                            && state == machine.FindStorageLocation(ShelfLocation)?.TransferState.ToString();
+                        ok &= slots.Count == 25 && count == 23 && status == CarrierAccessStatus.InAccess;
                     },
                     cancellationToken);
             }
 
-            // And a carrier is in one place: the box on port 1 cannot also be put on a shelf.
-            machine.SetStorageTransferState(SecondShelf, PortTransferState.ReadyToLoad);
+            // A second carrier, which the host announces and the machine finds in its buffer. Having it
+            // brought out is a promise and not a fact: CAACK 4, and it waits its turn.
+            ok &= (await flow.Host.NotifyAsync(StoredCarrier, cancellationToken: cancellationToken)).IsAccepted;
+            ok &= machine.StoreCarrier(BufferLocation, StoredCarrier).IsAccepted;
 
-            var twoPlaces = machine.StoreCarrier(SecondShelf, CarrierName);
+            var carrierOut = await flow.Host.CarrierOutAsync(StoredCarrier, cancellationToken: cancellationToken);
 
-            Console.WriteLine($"   [machine] {CarrierName} onto a shelf as well: {twoPlaces.ErrorText}");
-            ok &= !twoPlaces.IsAccepted;
+            Console.WriteLine(
+                $"   S3F17  -> CarrierOut {StoredCarrier} from {BufferLocation}: CAACK={carrierOut.Acknowledgement}, "
+                + $"{machine.CarrierOutQueue.Count} waiting");
+            ok &= carrierOut.Acknowledgement == CarrierAcknowledgement.WillBePerformed
+                && machine.CarrierOutQueue.Count == 1;
+
+            var cancelled = await flow.Host.CancelAllCarrierOutAsync(cancellationToken);
+
+            Console.WriteLine($"   S3F19  -> all of them taken back: CAACK={cancelled.Acknowledgement}, {machine.CarrierOutQueue.Count} waiting");
+            ok &= cancelled.IsAccepted && machine.CarrierOutQueue.Count == 0;
 
             Console.WriteLine();
             Console.WriteLine("-- and the wafers inside it, one at a time --");
@@ -4135,6 +4100,15 @@ internal static class Program
                 machine.SetServiceStatus(3, inService: true);
                 machine.SetTransferState(3, PortTransferState.ReadyToLoad);
 
+                // One box is bound to its port and the other only announced. Either way the machine knows
+                // the name when it reads it and has nothing to ask.
+                var expected = new CarrierProperties { SlotMap = SlotMap };
+
+                ok &= (await flow.Host.BindAsync(LeftBox, 2, expected, cancellationToken)).IsAccepted;
+                ok &= (await flow.Host.NotifyAsync(RightBox, expected, cancellationToken)).IsAccepted;
+
+                Console.WriteLine($"   S3F17  -> {LeftBox} is bound to port 2, which is {machine.FindPort(2)?.ReservationState}");
+
                 ok &= flow.Jobs.Create(NextJob, [LeftBox, RightBox]).IsAccepted;
                 ok &= flow.Jobs.Select(NextJob).IsAccepted;
 
@@ -4145,17 +4119,17 @@ internal static class Program
                 ok &= !waiting.IsAccepted && waiting.Refused.Count == 2;
 
                 // One box up. Still one short, and the join says nothing: a quorum is the point.
-                machine.PlaceCarrier(2, LeftBox);
-                machine.ReadCarrierId(LeftBox, verified: true);
-                machine.ReadSlotMap(LeftBox, SlotMap, verified: true);
+                machine.PlaceCarrier(2);
+                machine.ReadCarrierId(2, LeftBox);
+                machine.ReadSlotMap(LeftBox, SlotMap);
 
                 Console.WriteLine($"   [cj] {LeftBox} in, and {NextJob} is {flow.Jobs.Find(NextJob)?.State} - one box short");
                 ok &= flow.Jobs.Find(NextJob)?.State == ControlJobState.Selected;
 
                 // And the second. This is the line the whole package is for.
-                machine.PlaceCarrier(3, RightBox);
-                machine.ReadCarrierId(RightBox, verified: true);
-                machine.ReadSlotMap(RightBox, SlotMap, verified: true);
+                machine.PlaceCarrier(3);
+                machine.ReadCarrierId(3, RightBox);
+                machine.ReadSlotMap(RightBox, SlotMap);
 
                 Console.WriteLine($"   [cj] {RightBox} in, and {NextJob} is {flow.Jobs.Find(NextJob)?.State} - nobody called E94");
                 ok &= flow.Jobs.Find(NextJob)?.State == ControlJobState.Executing;
@@ -4308,15 +4282,21 @@ internal static class Program
             Console.WriteLine("-- and then the carrier leaves --");
             Console.WriteLine();
 
-            // The lot is done, so the carrier leaves - and the port says so rather than the
-            // application having to remember.
+            // The lot is done. The machine says that it may be taken, the host has it let go, and once
+            // it is off the port there is no such carrier here.
             machine.EndAccess(CarrierName);
+            machine.SetTransferState(1, PortTransferState.ReadyToUnload);
 
-            var out01 = await flow.Host.CarrierOutAsync(CarrierName, cancellationToken);
+            var release = await flow.Host.PerformAsync(
+                new CarrierActionRequest { Action = CarrierActions.CarrierRelease, CarrierId = CarrierName, PortId = 1 },
+                cancellationToken);
 
-            Console.WriteLine($"   S3F33  -> CarrierOut ACKC3={out01}, port 1 is {machine.FindPort(1)?.TransferState}");
-            ok &= out01 == CarrierRequestAcknowledgement.Accepted
-                && machine.FindPort(1)?.TransferState == PortTransferState.ReadyToUnload;
+            machine.RemoveCarrier(1);
+
+            Console.WriteLine(
+                $"   S3F17  -> CarrierRelease CAACK={release.Acknowledgement}, and port 1 is "
+                + $"{machine.FindPort(1)?.AssociationState} and {machine.FindPort(1)?.TransferState}");
+            ok &= release.IsAccepted && machine.FindCarrier(CarrierName) is null;
         }
 
         Console.WriteLine();

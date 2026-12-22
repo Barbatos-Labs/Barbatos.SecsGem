@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Carriers;
+using Barbatos.SecsGem.MaterialFlow.UnitTests.TestSupport;
 using Barbatos.SecsGem.Substrates;
 
 namespace Barbatos.SecsGem.MaterialFlow.UnitTests;
@@ -32,10 +33,8 @@ public class CarrierSubstrateBridgeTests
     private const string Chuck = "CHUCK";
 
     /// <summary>Twenty-five slots with slots 13 and 24 empty, the sample's own map.</summary>
-    private static readonly byte[] SlotMap =
-    [
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1,
-    ];
+    private static readonly CarrierSlotState[] SlotMap = CarrierArrival.Slots(
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1);
 
     private sealed record Machine(
         CarrierManager Carriers,
@@ -46,8 +45,7 @@ public class CarrierSubstrateBridgeTests
         Action<CarrierSubstrateOptions>? configure = null,
         bool attach = false,
         bool verified = true,
-        string lotId = "LOT-7",
-        byte[]? slotMap = null)
+        CarrierSlotState[]? slotMap = null)
     {
         var carriers = new CarrierManager();
         var substrates = new SubstrateTracker();
@@ -70,18 +68,28 @@ public class CarrierSubstrateBridgeTests
         Assert.True(carriers.SetServiceStatus(1, inService: true).IsAccepted);
         Assert.True(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
 
-        // A host saying a carrier is coming, with its lot: the only way E87 lets a lot identifier
-        // onto a carrier without a stream 14 round trip.
-        Assert.True(carriers.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.CarrierNotification,
-            CarrierId = CarrierName,
-            Argument = lotId,
-        }).IsAccepted);
+        // The host says what is in the carrier along with whose it is. Two lots, because a carrier can
+        // hold two and a slot has one.
+        var map = slotMap ?? SlotMap;
 
-        Assert.True(carriers.PlaceCarrier(1, CarrierName).IsAccepted);
-        Assert.True(carriers.ReadCarrierId(CarrierName, verified: true).IsAccepted);
-        Assert.True(carriers.ReadSlotMap(CarrierName, slotMap ?? SlotMap, verified ? true : null).IsAccepted);
+        carriers.ArriveUnread(1, CarrierName, new CarrierProperties
+        {
+            Capacity = (byte)map.Length,
+            ContentMap =
+            [
+                .. map.Select(static (state, index) => state is CarrierSlotState.CorrectlyOccupied
+                    ? new CarrierContent(index < 20 ? "LOT-7" : "LOT-8", $"W-{index + 1}")
+                    : new CarrierContent(string.Empty, string.Empty)),
+            ],
+            Usage = "PRODUCT",
+        });
+
+        Assert.True(carriers.ReadSlotMap(CarrierName, map).IsAccepted);
+
+        if (verified)
+        {
+            Assert.True(carriers.Proceed(CarrierName).IsAccepted);
+        }
 
         return new Machine(carriers, substrates, bridge);
     }
@@ -254,7 +262,7 @@ public class CarrierSubstrateBridgeTests
     [Fact]
     public void A_map_with_nothing_in_it_opens_to_nothing_and_is_still_accepted()
     {
-        var machine = Build(slotMap: [0, 0, 0]);
+        var machine = Build(slotMap: CarrierArrival.Slots(0, 0, 0));
 
         var result = machine.Bridge.Open(CarrierName);
 
@@ -270,11 +278,17 @@ public class CarrierSubstrateBridgeTests
     [Fact]
     public void The_occupancy_rule_can_be_replaced()
     {
-        // A mapper that reports 2 for a wafer and 1 for an empty slot, which SLOTMAP having no
-        // dictionary entry makes perfectly legal.
+        // A machine that only tracks a wafer it has seen sitting where it should.
         var machine = Build(
-            options => options.IsOccupied = code => code == 2,
-            slotMap: [2, 1, 2, 1, 2]);
+            options => options.IsOccupied = state => state is CarrierSlotState.CorrectlyOccupied,
+            slotMap:
+            [
+                CarrierSlotState.CorrectlyOccupied,
+                CarrierSlotState.NotEmpty,
+                CarrierSlotState.CorrectlyOccupied,
+                CarrierSlotState.CrossSlotted,
+                CarrierSlotState.CorrectlyOccupied,
+            ]);
 
         var result = machine.Bridge.Open(CarrierName);
 
@@ -337,6 +351,10 @@ public class CarrierSubstrateBridgeTests
         Assert.True(copied.Bridge.Open(CarrierName).IsAccepted);
         Assert.Equal("LOT-7", copied.Substrates.FindSubstrate("CAR-001-03")?.LotId);
 
+        // The lot of its own slot, not of the carrier.
+        Assert.Equal("LOT-8", copied.Substrates.FindSubstrate("CAR-001-21")?.LotId);
+        Assert.Equal("PRODUCT", copied.Substrates.FindSubstrate("CAR-001-03")?.Usage);
+
         var kept = Build(options =>
         {
             options.CopiesLotId = false;
@@ -345,6 +363,7 @@ public class CarrierSubstrateBridgeTests
 
         Assert.True(kept.Bridge.Open(CarrierName).IsAccepted);
         Assert.Equal(string.Empty, kept.Substrates.FindSubstrate("CAR-001-03")?.LotId);
+        Assert.Equal(string.Empty, kept.Substrates.FindSubstrate("CAR-001-03")?.Usage);
     }
 
     [Fact]
@@ -489,12 +508,16 @@ public class CarrierSubstrateBridgeTests
         carriers.AddPort(1);
         Assert.True(carriers.SetServiceStatus(1, inService: true).IsAccepted);
         Assert.True(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
-        Assert.True(carriers.PlaceCarrier(1, CarrierName).IsAccepted);
-        Assert.True(carriers.ReadCarrierId(CarrierName, verified: true).IsAccepted);
+        carriers.ArriveUnread(1, CarrierName);
 
         Assert.Empty(substrates.Substrates);
 
-        Assert.True(carriers.ReadSlotMap(CarrierName, SlotMap, verified: true).IsAccepted);
+        Assert.True(carriers.ReadSlotMap(CarrierName, SlotMap).IsAccepted);
+
+        // Read is not agreed: nobody said what was in it, so it waits.
+        Assert.Empty(substrates.Substrates);
+
+        Assert.True(carriers.Proceed(CarrierName).IsAccepted);
 
         // Not a line of application code between the mapper and the tracker, which is the thing
         // this package exists to delete.
@@ -545,9 +568,7 @@ public class CarrierSubstrateBridgeTests
         carriers.AddPort(1);
         Assert.True(carriers.SetServiceStatus(1, inService: true).IsAccepted);
         Assert.True(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
-        Assert.True(carriers.PlaceCarrier(1, CarrierName).IsAccepted);
-        Assert.True(carriers.ReadCarrierId(CarrierName, verified: true).IsAccepted);
-        Assert.True(carriers.ReadSlotMap(CarrierName, SlotMap, verified: true).IsAccepted);
+        carriers.Arrive(1, CarrierName, SlotMap);
 
         Assert.Empty(substrates.Substrates);
 
@@ -622,6 +643,75 @@ public class CarrierSubstrateBridgeTests
         // E90's answer rather than this bridge's.
         Assert.Equal(CarrierAccessStatus.CarrierStopped, machine.Carriers.FindCarrier(CarrierName)?.AccessStatus);
         Assert.Empty(machine.Substrates.Substrates);
+    }
+
+    [Fact]
+    public void A_carrier_that_leaves_takes_its_wafers_with_it()
+    {
+        var machine = Build(attach: true);
+
+        PutThemThroughTheChuck(machine);
+        Leave(machine);
+
+        Assert.Empty(machine.Substrates.Substrates);
+        Assert.Empty(machine.Bridge.OpenCarriers);
+
+        // And comes back under the same name with other wafers in it, which is what carriers do.
+        Assert.True(machine.Carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted);
+        machine.Carriers.Arrive(1, CarrierName, CarrierArrival.Slots(1, 0));
+
+        Assert.Equal("CAR-001-01", Assert.Single(machine.Substrates.Substrates).SubstrateId);
+    }
+
+    [Fact]
+    public void A_wafer_E90_does_not_let_go_of_stays_when_its_carrier_has_left()
+    {
+        var machine = Build(attach: true, slotMap: CarrierArrival.Slots(1, 1));
+
+        Assert.True(machine.Substrates.MoveTo("CAR-001-01", Chuck).IsAccepted);
+        Assert.True(machine.Substrates.MoveTo("CAR-001-01", "CAR-001-SLOT-01").IsAccepted);
+        Assert.True(machine.Substrates.MoveTo("CAR-001-02", Chuck).IsAccepted);
+
+        Leave(machine);
+
+        // One on the chuck, and a carrier that left without it. That is worth keeping hold of.
+        Assert.Equal("CAR-001-02", Assert.Single(machine.Substrates.Substrates).SubstrateId);
+        Assert.Equal(CarrierName, Assert.Single(machine.Bridge.OpenCarriers));
+    }
+
+    [Fact]
+    public void A_carrier_may_leave_its_records_behind()
+    {
+        var machine = Build(options => options.ClosesWhenCarrierRemoved = false, attach: true);
+
+        PutThemThroughTheChuck(machine);
+        Leave(machine);
+
+        Assert.Equal(23, machine.Substrates.Substrates.Count);
+
+        // Which is also what a bridge that has stopped listening does.
+        var deaf = Build(attach: true);
+
+        PutThemThroughTheChuck(deaf);
+        deaf.Bridge.Detach();
+        Leave(deaf);
+
+        Assert.Equal(23, deaf.Substrates.Substrates.Count);
+    }
+
+    private static void PutThemThroughTheChuck(Machine machine)
+    {
+        foreach (var entry in machine.Bridge.SubstratesOf(CarrierName))
+        {
+            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
+            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+        }
+    }
+
+    private static void Leave(Machine machine)
+    {
+        Assert.True(machine.Carriers.SetTransferState(1, PortTransferState.ReadyToUnload).IsAccepted);
+        Assert.True(machine.Carriers.RemoveCarrier(1).IsAccepted);
     }
 
     // ----------------------------------------------------------------- the events
@@ -719,6 +809,7 @@ public class CarrierSubstrateBridgeTests
 
         Assert.True(bridge.Options.OpensWhenSlotMapVerified);
         Assert.False(bridge.Options.ClosesWhenCarrierFinished);
+        Assert.True(bridge.Options.ClosesWhenCarrierRemoved);
         Assert.True(bridge.Options.ReturnsToItsOwnSlot);
         Assert.True(bridge.Options.CopiesLotId);
         Assert.True(bridge.Options.CopiesUsage);
@@ -729,8 +820,8 @@ public class CarrierSubstrateBridgeTests
         // described in a comment.
         Assert.Equal("CAR-001-SLOT-03", bridge.Options.SlotLocationName(CarrierName, 3));
         Assert.Equal("CAR-001-03", bridge.Options.SubstrateName(CarrierName, 3));
-        Assert.True(bridge.Options.IsOccupied(1));
-        Assert.True(bridge.Options.IsOccupied(255));
-        Assert.False(bridge.Options.IsOccupied(0));
+        Assert.Equal(
+            [CarrierSlotState.NotEmpty, CarrierSlotState.CorrectlyOccupied, CarrierSlotState.DoubleSlotted, CarrierSlotState.CrossSlotted],
+            Enum.GetValues<CarrierSlotState>().Where(bridge.Options.IsOccupied));
     }
 }

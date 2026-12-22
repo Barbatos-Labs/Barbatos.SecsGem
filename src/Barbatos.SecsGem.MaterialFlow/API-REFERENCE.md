@@ -58,20 +58,22 @@ the work, which attached means inside that lock: queue the work.
 | --- | --- | --- |
 | `SlotLocationName` | `Func<string, byte, string>` | `(carrier, slot) => $"{carrier}-SLOT-{slot:00}"` |
 | `SubstrateName` | `Func<string, byte, string>` | `(carrier, slot) => $"{carrier}-{slot:00}"` |
-| `IsOccupied` | `Func<byte, bool>` | `code => code != 0` |
+| `IsOccupied` | `Func<CarrierSlotState, bool>` | anything but `Undefined` and `Empty` |
 | `ReturnsToItsOwnSlot` | `bool` | `true` |
-| `CopiesLotId` | `bool` | `true` |
+| `CopiesLotId` | `bool` | `true` - the lot of the slot, out of the carrier's content map |
 | `CopiesUsage` | `bool` | `true` |
 | `SubstrateType` | `string` | empty - not `"Wafer"` |
 | `OpensWhenSlotMapVerified` | `bool` | `true` |
 | `ClosesWhenCarrierFinished` | `bool` | `false` |
+| `ClosesWhenCarrierRemoved` | `bool` | `true` |
 
 A naming delegate that returns an empty string refuses that slot rather than inventing a name: a
 wafer the machine cannot name is a wafer nobody can ask about later.
 
 `ClosesWhenCarrierFinished` acts on both of E87's endings, `CarrierComplete` and `CarrierStopped` -
 both mean the machine has let go, and whether the wafers can be forgotten is E90's answer rather
-than this bridge's.
+than this bridge's. `ClosesWhenCarrierRemoved` acts when the carrier has left, and leaves behind
+what E90 does not let go of.
 
 ## `CarrierSubstrateResult`
 
@@ -187,6 +189,7 @@ See the README's lock section.
 | the last carrier of a `Selected` job is agreed | `MaterialReady`, so an automatic job runs and a host-initiated one waits |
 | the last carrier of an `Executing` job is `CarrierComplete` | `MaterialFinished`, completion `Completed` |
 | every carrier accounted for and one `CarrierStopped` | nothing, and `Stalled` says why - the host's `STOP` or `ABORT` is the honest ending |
+| a carrier of the current job is done and then removed | it is remembered, and counts as it ended |
 | a carrier arrives that the current job never named | nothing at all |
 | any of this while no job is selected or running | nothing at all |
 

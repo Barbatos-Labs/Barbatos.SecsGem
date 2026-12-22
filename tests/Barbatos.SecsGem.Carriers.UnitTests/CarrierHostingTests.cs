@@ -69,8 +69,8 @@ public class CarrierHostingTests
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // Nine carrier primaries and eleven of object services. A machine that registered only
-        // the actions would answer every S3F17 and never give up a slot map.
+        // A machine that registered only the actions would answer every S3F17 and never give up a
+        // slot map.
         foreach (var (stream, function) in CarrierEquipment.HandledMessages)
         {
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler");
@@ -81,8 +81,7 @@ public class CarrierHostingTests
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler");
         }
 
-        Assert.Equal(9, CarrierEquipment.HandledMessages.Count);
-        Assert.Equal(14, ObjectServices.HandledMessages.Count);
+        Assert.Equal([17, 19, 25, 27, 29, 31], CarrierEquipment.HandledMessages.Select(one => (int)one.Function));
     }
 
     [Fact]
@@ -116,15 +115,10 @@ public class CarrierHostingTests
 
         Assert.Empty(manager.Ports);
 
-        var refusal = manager.Perform(new CarrierActionRequest
-        {
-            Action = CarrierActions.ReserveAtPort,
-            CarrierId = "CAR-001",
-            PortId = 1,
-        });
+        var refusal = manager.Perform(new PortActionRequest { Action = PortActions.ReserveAtPort, PortId = 1 });
 
         // Ports are hardware: a host cannot invent one by naming it.
-        Assert.Equal(CarrierAcknowledgement.InvalidData, refusal.Acknowledgement);
+        Assert.Equal(ServiceErrorCodes.LoadPortDoesNotExist, Assert.Single(refusal.Errors).Code);
     }
 
     [Fact]
@@ -149,6 +143,40 @@ public class CarrierHostingTests
 
         Assert.False(objects.CanAnswer);
         Assert.False(router.TryGetHandler(14, 1, out _));
+    }
+
+    /// <summary>What reads the tags of carriers is the application's, and is found when there is one.</summary>
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_equipment_takes_the_tag_reader_that_is_registered(bool isRegistered)
+    {
+        var tags = new RecordingTags();
+        var services = new ServiceCollection();
+
+        if (isRegistered)
+        {
+            services.AddSingleton<ICarrierTagAccess>(tags);
+        }
+
+        services
+            .AddSecsGem(configure: link => link.Mode = HsmsConnectionMode.Passive)
+            .UseInMemoryTransport(isActive: false)
+            .AddCarrierEquipment();
+
+        await using var provider = services.BuildServiceProvider();
+
+        // Through the resolved equipment and not the container's connection, which nobody runs here.
+        var equipment = provider.GetRequiredService<CarrierEquipment>();
+        await using var pair = CarrierPair.Start(equipment: equipment);
+        await pair.OpenAsync();
+
+        var read = await pair.Host.ReadTagAsync(
+            new CarrierTagRequest { LocationId = "LP1" },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(isRegistered, read.Result.IsAccepted);
+        Assert.Equal(isRegistered ? 1 : 0, tags.Asked.Count);
     }
 
     [Fact]
@@ -184,9 +212,9 @@ public class CarrierHostingTests
 
     /// <summary>Registering the equipment twice declares both halves of E87 once.</summary>
     /// <remarks>
-    /// Both halves is what makes this worth a test here: the five carrier primaries are this
-    /// package's own set and the eleven of stream 14 are the object services package's, so a
-    /// second call has two chances to collide. The services were already idempotent through
+    /// Both halves is what makes this worth a test here: the carrier primaries are this package's own
+    /// set and stream 14 is the object services package's, so a second call has two chances to
+    /// collide. The services were already idempotent through
     /// <c>TryAdd</c>; <c>DeclareOnce</c> on the builder is where the routes caught up.
     /// </remarks>
     [Fact]

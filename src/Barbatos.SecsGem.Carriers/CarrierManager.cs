@@ -3,7 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Diagnostics.CodeAnalysis;
+using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.Carriers;
 
@@ -13,63 +13,67 @@ namespace Barbatos.SecsGem.Carriers;
 /// <remarks>
 /// <para>
 /// This is the package. Everything else - the message handlers, the object provider, the
-/// registration - is plumbing around this class, and this class has no connection, no transport
-/// and no dependency on anything that does. That is deliberate: a state machine is the one part of
-/// a protocol stack that can be tested exhaustively without a wire, and most of the tests for this
-/// package never open a link at all.
+/// registration - is plumbing around this class, and this class has no connection. A state machine is
+/// the one part of a protocol stack that can be tested exhaustively without a wire.
 /// </para>
 /// <para>
 /// <strong>What "enforced" means.</strong> Every method that would move a state checks whether E87
-/// allows that move from the state the thing is in, and refuses with the code the standard gives -
-/// <see cref="CarrierAcknowledgement.CannotPerformNow"/> - and an <c>ERRTEXT</c> that names the
-/// refusing state. A carrier cannot be accessed before its identifier is agreed; a port cannot
-/// change access mode mid-transfer; a finished carrier cannot be accessed again without being
-/// re-created. Those are the rules worth having a library for, because an application that
-/// implements them in its own event handlers implements them four times and differently.
+/// allows that move from the state the thing is in, and refuses with a code and a text that names the
+/// state that refused. A carrier cannot be accessed before its identifier and its slot map are agreed; a
+/// port cannot be bound while something is on it; a finished carrier cannot be accessed again.
 /// </para>
 /// <para>
-/// <strong>On provenance, and this matters more here than anywhere else in the repository.</strong>
-/// The SECS-II message set in this stack is checked against the catalogue, which is reference data
-/// somebody else published. E87 is not in the catalogue: it defines behaviour, not messages, and
-/// there is nothing in this repository to check these transitions against. They are E87 as this
-/// library understands it. The states and the transitions are in one place - here and
-/// <c>CarrierStates.cs</c> - so an integrator who finds a fab that disagrees has one file to
-/// change, and the tests name the rule they are checking rather than the line number.
+/// <strong>The machine says what happened, and not what it thinks of it.</strong> It places a carrier,
+/// reads the label and reads the slot map. Whether the label is the expected one is decided here, from
+/// what the host said before, and everything that is not expected waits for the host. A machine that
+/// runs without one gives the host's answer itself, with <see cref="Perform(CarrierActionRequest)"/>.
 /// </para>
 /// <para>
-/// Thread safety: one lock around every transition, because a state machine that can be observed
-/// half-moved is not one. The events are raised inside it, so a handler that calls back into the
-/// manager will deadlock - handlers should queue, not transact.
+/// <strong>On provenance.</strong> E87 defines behaviour, and the catalogue has only its messages. The
+/// states, what each action needs and which code refuses it follow a manufacturer's published manual for
+/// its own E87 software. Where that is silent the rule is this library's, and says so.
+/// </para>
+/// <para>
+/// Thread safety: one lock around every transition. The events are raised inside it, so a handler should
+/// queue work and not transact.
 /// </para>
 /// </remarks>
 public sealed class CarrierManager
 {
     private readonly Dictionary<string, Carrier> _carriers = new(StringComparer.Ordinal);
-    private readonly Dictionary<byte, LoadPort> _ports = [];
-    private readonly Dictionary<uint, CarrierStorageLocation> _storage = [];
+    private readonly SortedDictionary<byte, LoadPort> _ports = [];
+    private readonly SortedDictionary<string, CarrierStorageLocation> _storage = new(StringComparer.Ordinal);
+    private readonly List<CarrierOutRequest> _outQueue = [];
 #if NET9_0_OR_GREATER
     private readonly Lock _gate = new();
 #else
     private readonly object _gate = new();
 #endif
 
+    /// <summary>Raised when a carrier begins: announced, bound, read or named by the host.</summary>
+    /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
+    public event EventHandler<CarrierEventArgs>? CarrierCreated;
+
+    /// <summary>Raised when a carrier ends: gone from the machine, taken back or started over.</summary>
+    /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
+    public event EventHandler<CarrierEventArgs>? CarrierRemoved;
+
     /// <summary>Raised after one of a carrier's state machines moves.</summary>
     /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
     public event EventHandler<CarrierStateChangedEventArgs>? CarrierStateChanged;
 
     /// <summary>Raised after one of a load port's state machines moves.</summary>
-    /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
+    /// <remarks>
+    /// Raised inside the manager's lock. Queue the work; do not call back in. A port that gets another
+    /// carrier than the one it was bound to goes from associated to associated, which is a move too.
+    /// </remarks>
     public event EventHandler<PortStateChangedEventArgs>? PortStateChanged;
 
-    /// <summary>Raised after a storage location's transfer state moves.</summary>
-    /// <remarks>
-    /// Raised inside the manager's lock. Queue the work; do not call back in. One event rather
-    /// than four, because a storage location has one state machine - see
-    /// <see cref="CarrierStorageLocation"/>.
-    /// </remarks>
-    public event EventHandler<StorageStateChangedEventArgs>? StorageStateChanged;
+    /// <summary>Raised after a carrier action was accepted, with whatever the machine now has to do.</summary>
+    /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
+    public event EventHandler<CarrierActionEventArgs>? ActionAccepted;
 
-    /// <summary>Gets the carriers this machine knows about.</summary>
+    /// <summary>Gets the carriers this machine knows about, those that are only expected included.</summary>
     public IReadOnlyCollection<Carrier> Carriers
     {
         get
@@ -81,7 +85,7 @@ public sealed class CarrierManager
         }
     }
 
-    /// <summary>Gets the load ports.</summary>
+    /// <summary>Gets the load ports, by number.</summary>
     public IReadOnlyCollection<LoadPort> Ports
     {
         get
@@ -93,19 +97,30 @@ public sealed class CarrierManager
         }
     }
 
-    /// <summary>Gets the storage locations, ordered by <c>LOC</c>.</summary>
-    /// <remarks>
-    /// Ordered, where <see cref="Ports"/> is not, because this is what S3F32 reports: a host that
-    /// asks twice and gets the same shelves in a different order has to sort them itself to see
-    /// whether anything moved.
-    /// </remarks>
+    /// <summary>Gets the places in the machine's buffer, by name. Empty for a machine that has none.</summary>
     public IReadOnlyCollection<CarrierStorageLocation> StorageLocations
     {
         get
         {
             lock (_gate)
             {
-                return [.. _storage.Values.OrderBy(location => location.Location)];
+                return [.. _storage.Values];
+            }
+        }
+    }
+
+    /// <summary>Gets the carriers the host wants out of the buffer, in the order it asked.</summary>
+    /// <remarks>
+    /// One leaves the queue when <see cref="FetchCarrier"/> takes it to a port, or when the host changes
+    /// its mind.
+    /// </remarks>
+    public IReadOnlyList<CarrierOutRequest> CarrierOutQueue
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _outQueue];
             }
         }
     }
@@ -114,14 +129,16 @@ public sealed class CarrierManager
 
     /// <summary>Declares a load port. Out of service until something says otherwise.</summary>
     /// <param name="portId">Which port - <c>PTN</c>.</param>
-    /// <returns>The port.</returns>
+    /// <param name="locationId">What it is called as a place - <c>LOCID</c>. By default <c>LP</c> and the number.</param>
+    /// <returns>The port. The one already declared, when there is one.</returns>
+    /// <exception cref="ArgumentException"><paramref name="locationId"/> is empty, or another place has that name.</exception>
     /// <remarks>
-    /// Ports are the machine's own hardware, so they are declared rather than created by a
-    /// message: a host cannot invent a load port, and an action naming one that does not exist is
-    /// answered <see cref="CarrierAcknowledgement.InvalidData"/>.
+    /// Ports are the machine's own hardware, so they are declared rather than created by a message.
     /// </remarks>
-    public LoadPort AddPort(byte portId)
+    public LoadPort AddPort(byte portId, string? locationId = null)
     {
+        locationId ??= $"LP{portId}";
+
         lock (_gate)
         {
             if (_ports.TryGetValue(portId, out var existing))
@@ -129,49 +146,39 @@ public sealed class CarrierManager
                 return existing;
             }
 
-            var port = new LoadPort(portId);
+            ThrowIfTaken(locationId);
+
+            var port = new LoadPort(portId, locationId);
             _ports[portId] = port;
 
             return port;
         }
     }
 
-    /// <summary>Declares a storage location. Out of service until something says otherwise.</summary>
-    /// <param name="location">Which location - <c>LOC</c>.</param>
-    /// <returns>The location.</returns>
+    /// <summary>Declares a place in the machine's buffer.</summary>
+    /// <param name="locationId">What it is called - <c>LOCID</c>.</param>
+    /// <returns>The place. The one already declared, when there is one.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="locationId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="locationId"/> is empty, or a load port has that name.</exception>
     /// <remarks>
-    /// <para>
-    /// A shelf, a buffer, an internal station: somewhere inside the machine a carrier can sit that
-    /// is not a load port. Declared from configuration for the same reason ports are - a host
-    /// cannot invent one - and reported by S3F31, which asks for all of them at once and so has no
-    /// way of naming one that does not exist.
-    /// </para>
-    /// <para>
-    /// <strong>No host action reaches a storage location.</strong> Every carrier action E87 defines
-    /// names a <c>CARRIERID</c> or a <c>PTN</c>, never a <c>LOC</c>, so a host can read storage and
-    /// cannot drive it. The methods on this class are the machine's own hardware talking, which is
-    /// also why <see cref="SetStorageServiceStatus"/> has no action name in its refusals the way
-    /// <see cref="SetServiceStatus"/> has <c>ChangeServiceStatus</c>.
-    /// </para>
-    /// <para>
-    /// Nothing here stops a location being numbered like a port - <c>LOC</c> is a <c>U4</c> and
-    /// <c>PTN</c> a <c>U1</c>, and E87 says nothing about how a machine numbers its own places. It
-    /// matters only for S3F24, which answers with one <c>LOC</c> for either kind of place; see
-    /// <see cref="CarrierEquipment.LocationOf"/>, which is the hook for a machine whose numbering
-    /// overlaps.
-    /// </para>
+    /// A machine that has at least one is what E87 calls internal buffer equipment: a host may ask it to
+    /// move carriers out and in.
     /// </remarks>
-    public CarrierStorageLocation AddStorageLocation(uint location)
+    public CarrierStorageLocation AddStorageLocation(string locationId)
     {
+        ArgumentNullException.ThrowIfNull(locationId);
+
         lock (_gate)
         {
-            if (_storage.TryGetValue(location, out var existing))
+            if (_storage.TryGetValue(locationId, out var existing))
             {
                 return existing;
             }
 
-            var declared = new CarrierStorageLocation(location);
-            _storage[location] = declared;
+            ThrowIfTaken(locationId);
+
+            var declared = new CarrierStorageLocation(locationId);
+            _storage[locationId] = declared;
 
             return declared;
         }
@@ -192,7 +199,7 @@ public sealed class CarrierManager
         {
             return new CarrierManagerSnapshot
             {
-                Ports = [.. _ports.Values.OrderBy(port => port.PortId).Select(port => new LoadPortSnapshot
+                Ports = [.. _ports.Values.Select(port => new LoadPortSnapshot
                 {
                     PortId = port.PortId,
                     TransferState = port.TransferState,
@@ -200,13 +207,7 @@ public sealed class CarrierManager
                     AssociationState = port.AssociationState,
                     ReservationState = port.ReservationState,
                     AssociatedCarrierId = port.AssociatedCarrierId,
-                    ReservedForCarrierId = port.ReservedForCarrierId,
-                })],
-                StorageLocations = [.. _storage.Values.OrderBy(location => location.Location).Select(location => new CarrierStorageSnapshot
-                {
-                    Location = location.Location,
-                    TransferState = location.TransferState,
-                    CarrierId = location.CarrierId,
+                    IsOccupied = port.IsOccupied,
                 })],
                 Carriers = [.. _carriers.Values.Select(carrier => new CarrierSnapshot
                 {
@@ -214,13 +215,21 @@ public sealed class CarrierManager
                     IdStatus = carrier.IdStatus,
                     SlotMapStatus = carrier.SlotMapStatus,
                     AccessStatus = carrier.AccessStatus,
-                    PortId = carrier.PortId,
-                    StorageLocation = carrier.StorageLocation,
-                    SlotMap = [.. carrier.SlotMap.Span],
+                    LocationId = carrier.LocationId,
+                    SlotMap = carrier.SlotMap,
+                    ContentMap = [.. carrier.ContentMap.Select(content => new CarrierContentSnapshot
+                    {
+                        LotId = content.LotId,
+                        SubstrateId = content.SubstrateId,
+                    })],
                     Capacity = carrier.Capacity,
                     SubstrateCount = carrier.SubstrateCount,
-                    LotId = carrier.LotId,
                     Usage = carrier.Usage,
+                })],
+                CarrierOutQueue = [.. _outQueue.Select(wanted => new CarrierOutSnapshot
+                {
+                    CarrierId = wanted.CarrierId,
+                    PortId = wanted.PortId,
                 })],
             };
         }
@@ -237,49 +246,29 @@ public sealed class CarrierManager
     /// nothing at all about where the boxes are now.
     /// </para>
     /// <para>
-    /// So a port's access mode, whether it is in service, and any reservation a host placed all
-    /// come back. Its association with a carrier does not, and nor does its transfer state beyond
-    /// being in service: a port holding a carrier is a thing the machine senses, and after a
-    /// restart it has not sensed anything yet. Every port comes back
-    /// <see cref="PortTransferState.TransferBlocked"/> when it was in service, which is the
-    /// resting state in service and not an error.
+    /// So a port's access mode, whether it is in service, a reservation and a bind whose carrier had not
+    /// arrived all come back, and so do the carriers the host wants out. Which carrier was on a port, or in
+    /// the buffer, does not: that is sensed, and a machine that has just started has sensed nothing. Every
+    /// port that was in service comes back <see cref="PortTransferState.TransferBlocked"/>.
     /// </para>
     /// <para>
-    /// A storage location is a port's twin here: whether it is in service comes back, what it was
-    /// ready to do beyond that does not, and what was in it does not either - a shelf's contents
-    /// are sensed, so a machine that has just started has not sensed them. That is also why
-    /// <see cref="CarrierSnapshot.StorageLocation"/> is recorded and not restored, exactly like
-    /// <see cref="CarrierSnapshot.PortId"/>.
-    /// </para>
-    /// <para>
-    /// A carrier's identity, lot, usage and capacity come back - a host said those. Its
-    /// <see cref="CarrierIdStatus"/> and <see cref="CarrierSlotMapStatus"/> do not: they go back
-    /// to <see cref="CarrierIdStatus.IdNotRead"/> and
-    /// <see cref="CarrierSlotMapStatus.SlotMapNotRead"/>, with the slot map itself dropped,
-    /// because E87 wants a carrier re-read after a restart and a machine that claimed a
-    /// verification it did not perform would process a lot nobody confirmed. Which port it was at
-    /// goes too, for the same reason.
+    /// A carrier comes back as one the host has announced: unread, with what the host said about it. A
+    /// slot map comes back only if it was the host's own. So the machine reads the label again and agrees
+    /// it by itself, and asks the host about the slots again unless the host had given them.
     /// </para>
     /// <para>
     /// <strong>A carrier that was in access comes back
-    /// <see cref="CarrierAccessStatus.CarrierStopped"/>.</strong> Not
-    /// <see cref="CarrierAccessStatus.NotAccessed"/>, which would be a lie E87 names itself - the
-    /// substrates in it have been touched, and that is exactly why its access state machine has no
-    /// way back. Stopped is "finished early: a fault, or a host that said stop", and losing power
-    /// part way through a carrier is a fault. The two endings come back as themselves, because
-    /// they are history rather than a claim about now.
+    /// <see cref="CarrierAccessStatus.CarrierStopped"/>.</strong> The substrates in it have been touched,
+    /// and losing power part way through a carrier is a fault. The two endings come back as themselves,
+    /// because they are history rather than a claim about now.
     /// </para>
     /// <para>
-    /// <strong>A snapshot does not invent hardware.</strong> Ports are declared with
-    /// <see cref="AddPort"/> and storage locations with <see cref="AddStorageLocation"/>, both from
-    /// configuration, so one in the snapshot that this manager does not have is reported and
-    /// skipped rather than created: a machine that came back with a load port its configuration no
-    /// longer mentions would be a worse surprise than one that said so.
+    /// <strong>A snapshot does not invent hardware.</strong> A port that this manager was not given with
+    /// <see cref="AddPort"/> is reported and skipped.
     /// </para>
     /// <para>
     /// Refused outright for a manager that already has carriers, because merging two beliefs about
-    /// the same box has no right answer. Nothing is raised while restoring: these are not
-    /// transitions a host should hear about as though the machine had just made them.
+    /// the same box has no right answer. Nothing is raised while restoring.
     /// </para>
     /// </remarks>
     public CarrierRestoreReport Restore(CarrierManagerSnapshot snapshot)
@@ -297,105 +286,36 @@ public sealed class CarrierManager
             List<string> restored = [];
             Dictionary<string, string> adjusted = new(StringComparer.Ordinal);
 
+            foreach (var carrier in snapshot.Carriers)
+            {
+                if (carrier.CarrierId.Length > 0)
+                {
+                    Restore(carrier, adjusted);
+                    restored.Add(carrier.CarrierId);
+                }
+            }
+
             foreach (var port in snapshot.Ports)
             {
-                if (!_ports.TryGetValue(port.PortId, out var existing))
+                if (_ports.TryGetValue(port.PortId, out var existing))
+                {
+                    Restore(port, existing, adjusted);
+                    restored.Add($"port {port.PortId}");
+                }
+                else
                 {
                     adjusted[$"port {port.PortId}"] =
                         "the snapshot has this port and this manager does not; ports are declared from "
                         + "configuration, so it was skipped rather than invented.";
-                    continue;
                 }
-
-                existing.AccessMode = port.AccessMode;
-                existing.TransferState = port.TransferState is PortTransferState.OutOfService
-                    ? PortTransferState.OutOfService
-                    : PortTransferState.TransferBlocked;
-                existing.ReservationState = port.ReservationState;
-                existing.ReservedForCarrierId = port.ReservedForCarrierId;
-                existing.AssociationState = PortAssociationState.NotAssociated;
-                existing.AssociatedCarrierId = null;
-
-                if (port.TransferState is not (PortTransferState.OutOfService or PortTransferState.TransferBlocked))
-                {
-                    adjusted[$"port {port.PortId}"] =
-                        $"was {port.TransferState}; a restarted machine has sensed nothing, so it is "
-                        + $"{PortTransferState.TransferBlocked}.";
-                }
-                else if (port.AssociationState is PortAssociationState.Associated)
-                {
-                    adjusted[$"port {port.PortId}"] =
-                        $"was associated with '{port.AssociatedCarrierId}'; which box is on a port is sensed, not remembered.";
-                }
-
-                restored.Add($"port {port.PortId}");
             }
 
-            foreach (var location in snapshot.StorageLocations)
+            foreach (var wanted in snapshot.CarrierOutQueue)
             {
-                if (!_storage.TryGetValue(location.Location, out var shelf))
+                if (_carriers.ContainsKey(wanted.CarrierId))
                 {
-                    adjusted[$"location {location.Location}"] =
-                        "the snapshot has this storage location and this manager does not; locations are "
-                        + "declared from configuration, so it was skipped rather than invented.";
-                    continue;
+                    _outQueue.Add(new CarrierOutRequest(wanted.CarrierId, wanted.PortId));
                 }
-
-                shelf.TransferState = location.TransferState is PortTransferState.OutOfService
-                    ? PortTransferState.OutOfService
-                    : PortTransferState.TransferBlocked;
-                shelf.CarrierId = null;
-
-                if (location.TransferState is not (PortTransferState.OutOfService or PortTransferState.TransferBlocked))
-                {
-                    adjusted[$"location {location.Location}"] =
-                        $"was {location.TransferState}; a restarted machine has sensed nothing, so it is "
-                        + $"{PortTransferState.TransferBlocked}.";
-                }
-                else if (location.CarrierId is not null)
-                {
-                    adjusted[$"location {location.Location}"] =
-                        $"had '{location.CarrierId}' in it; what is in a storage location is sensed, not remembered.";
-                }
-
-                restored.Add($"location {location.Location}");
-            }
-
-            foreach (var carrier in snapshot.Carriers)
-            {
-                if (carrier.CarrierId.Length == 0)
-                {
-                    continue;
-                }
-
-                var access = carrier.AccessStatus is CarrierAccessStatus.InAccess
-                    ? CarrierAccessStatus.CarrierStopped
-                    : carrier.AccessStatus;
-
-                _carriers[carrier.CarrierId] = new Carrier(carrier.CarrierId)
-                {
-                    AccessStatus = access,
-                    Capacity = carrier.Capacity,
-                    LotId = carrier.LotId,
-                    Usage = carrier.Usage,
-                };
-
-                if (access != carrier.AccessStatus)
-                {
-                    adjusted[carrier.CarrierId] =
-                        $"was {carrier.AccessStatus} when the machine stopped, so it comes back "
-                        + $"{access}: losing power part way through a carrier is a fault, and E87 has no way "
-                        + "back to never-accessed once the substrates have been touched.";
-                }
-                else if (carrier.IdStatus is not CarrierIdStatus.IdNotRead
-                    || carrier.SlotMapStatus is not CarrierSlotMapStatus.SlotMapNotRead)
-                {
-                    adjusted[carrier.CarrierId] =
-                        $"was identifier {carrier.IdStatus}, slot map {carrier.SlotMapStatus}; both go back to "
-                        + "unread, because E87 wants a carrier re-read after a restart.";
-                }
-
-                restored.Add(carrier.CarrierId);
             }
 
             return new CarrierRestoreReport
@@ -404,6 +324,75 @@ public sealed class CarrierManager
                 Restored = restored,
                 Adjusted = adjusted,
             };
+        }
+    }
+
+    private void Restore(CarrierSnapshot carrier, Dictionary<string, string> adjusted)
+    {
+        var access = carrier.AccessStatus is CarrierAccessStatus.InAccess
+            ? CarrierAccessStatus.CarrierStopped
+            : carrier.AccessStatus;
+
+        // Until the machine reads a map, the one a carrier has is the host's.
+        var hostsMap = carrier.SlotMapStatus is CarrierSlotMapStatus.SlotMapNotRead;
+
+        _carriers[carrier.CarrierId] = new Carrier(carrier.CarrierId)
+        {
+            AccessStatus = access,
+            Capacity = carrier.Capacity,
+            SubstrateCount = hostsMap ? carrier.SubstrateCount : (byte)0,
+            SlotMap = hostsMap ? [.. carrier.SlotMap] : [],
+            ContentMap = [.. carrier.ContentMap.Select(content => new CarrierContent(content.LotId, content.SubstrateId))],
+            Usage = carrier.Usage,
+        };
+
+        if (access != carrier.AccessStatus)
+        {
+            adjusted[carrier.CarrierId] =
+                $"was {carrier.AccessStatus} when the machine stopped, so it comes back {access}: the "
+                + "substrates in it have been touched, and losing power part way through a carrier is a fault.";
+        }
+        else if (carrier.IdStatus is not CarrierIdStatus.IdNotRead || !hostsMap)
+        {
+            adjusted[carrier.CarrierId] =
+                $"was identifier {carrier.IdStatus}, slot map {carrier.SlotMapStatus}; both go back to "
+                + "unread, because a machine that has just started has read nothing.";
+        }
+        else if (carrier.LocationId.Length > 0)
+        {
+            adjusted[carrier.CarrierId] = $"was at '{carrier.LocationId}'; where a carrier is, is sensed and not remembered.";
+        }
+    }
+
+    private void Restore(LoadPortSnapshot port, LoadPort existing, Dictionary<string, string> adjusted)
+    {
+        existing.AccessMode = port.AccessMode;
+        existing.ReservationState = port.ReservationState;
+        existing.TransferState = port.TransferState is PortTransferState.OutOfService
+            ? PortTransferState.OutOfService
+            : PortTransferState.TransferBlocked;
+
+        // A bind is the host's word until the carrier is there. After that the association says what is
+        // on the port, and that is not remembered.
+        var bound = port.AssociationState is PortAssociationState.Associated
+            && !port.IsOccupied
+            && port.AssociatedCarrierId is { } carrierId
+            && _carriers.ContainsKey(carrierId);
+
+        existing.IsOccupied = false;
+        existing.AssociationState = bound ? PortAssociationState.Associated : PortAssociationState.NotAssociated;
+        existing.AssociatedCarrierId = bound ? port.AssociatedCarrierId : null;
+
+        if (port.IsOccupied)
+        {
+            adjusted[$"port {port.PortId}"] =
+                $"had '{port.AssociatedCarrierId}' on it; which carrier is on a port is sensed, not remembered.";
+        }
+        else if (port.TransferState != existing.TransferState)
+        {
+            adjusted[$"port {port.PortId}"] =
+                $"was {port.TransferState}; a restarted machine has sensed nothing, so it is "
+                + $"{PortTransferState.TransferBlocked}.";
         }
     }
 
@@ -432,449 +421,180 @@ public sealed class CarrierManager
         }
     }
 
-    /// <summary>Finds a storage location.</summary>
-    /// <param name="location">Which one - <c>LOC</c>.</param>
-    /// <returns>The location, or <see langword="null"/>.</returns>
-    public CarrierStorageLocation? FindStorageLocation(uint location)
+    /// <summary>Finds a place in the buffer.</summary>
+    /// <param name="locationId">Which one - <c>LOCID</c>.</param>
+    /// <returns>The place, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="locationId"/> is <see langword="null"/>.</exception>
+    public CarrierStorageLocation? FindStorageLocation(string locationId)
     {
+        ArgumentNullException.ThrowIfNull(locationId);
+
         lock (_gate)
         {
-            return _storage.GetValueOrDefault(location);
+            return _storage.GetValueOrDefault(locationId);
         }
     }
 
     // ------------------------------------------------- what the machine itself does
 
-    /// <summary>A carrier has been put on a port.</summary>
+    /// <summary>A carrier has been put on a port from outside.</summary>
     /// <param name="portId">Which port.</param>
-    /// <param name="carrierId">Which carrier, as far as the machine can tell. Empty when it has not read the label yet.</param>
-    /// <returns>The carrier, or a refusal when the port cannot take one.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> is <see langword="null"/>.</exception>
+    /// <returns>Whether the port could take one.</returns>
     /// <remarks>
     /// <para>
-    /// The transition a load port sensor drives. E87 allows it only from
-    /// <see cref="PortTransferState.ReadyToLoad"/>: a carrier appearing on a port that was not
-    /// ready for one is a material handling fault, and reporting it as normal would hide the
-    /// fault.
+    /// Which carrier it is comes next, with <see cref="ReadCarrierId"/>: until then the port is occupied
+    /// by something without a name, whoever it was reserved for. The reservation has served its purpose and
+    /// ends here.
     /// </para>
     /// <para>
-    /// A reserved port takes only the carrier it is reserved for. That is the rule reservations
-    /// exist for, and it is the one this package refuses most often in a fab that has its
-    /// scheduling slightly wrong.
+    /// Allowed only from <see cref="PortTransferState.ReadyToLoad"/>. A carrier appearing on a port that
+    /// was not ready for one is a material handling fault, and accepting it would hide the fault.
     /// </para>
     /// </remarks>
-    public CarrierActionResult PlaceCarrier(byte portId, string carrierId)
+    public CarrierActionResult PlaceCarrier(byte portId)
     {
-        ArgumentNullException.ThrowIfNull(carrierId);
-
         lock (_gate)
         {
             if (!_ports.TryGetValue(portId, out var port))
             {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
+                return NoPort(portId);
             }
 
             if (port.TransferState is not PortTransferState.ReadyToLoad)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is {port.TransferState} and a carrier may only be placed on one that is {PortTransferState.ReadyToLoad}.");
+                return NotNow($"port {portId} is {port.TransferState}, and a carrier is only placed on one that is {PortTransferState.ReadyToLoad}.");
             }
 
-            if (port.ReservationState is PortReservationState.Reserved
-                && !string.Equals(port.ReservedForCarrierId, carrierId, StringComparison.Ordinal))
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is reserved for '{port.ReservedForCarrierId}'.");
-            }
+            port.IsOccupied = true;
 
-            // A carrier is in one place. The mirror of the rule StoreCarrier keeps, and refused
-            // here rather than quietly moved: two answers to "where is CAR-001" is one more than
-            // S3F24 can give.
-            if (_carriers.TryGetValue(carrierId, out var stored) && stored.StorageLocation is { } held)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is in storage location {held}; a carrier is in one place.");
-            }
-
-            var carrier = GetOrCreate(carrierId);
-
-            carrier.PortId = portId;
-
-            MoveAssociation(port, PortAssociationState.Associated, carrierId);
+            MoveReservation(port, PortReservationState.NotReserved);
             MoveTransfer(port, PortTransferState.TransferBlocked);
 
             return CarrierActionResult.Ok;
         }
     }
 
-    /// <summary>The carrier has been taken off a port.</summary>
+    /// <summary>The machine has tried to read the label of the carrier on a port.</summary>
     /// <param name="portId">Which port.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <remarks>Allowed only from <see cref="PortTransferState.ReadyToUnload"/>, for the same reason placing is allowed only from ready to load.</remarks>
-    public CarrierActionResult RemoveCarrier(byte portId)
-    {
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (port.TransferState is not PortTransferState.ReadyToUnload)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is {port.TransferState} and a carrier may only be removed from one that is {PortTransferState.ReadyToUnload}.");
-            }
-
-            if (port.AssociatedCarrierId is { } carrierId && _carriers.TryGetValue(carrierId, out var carrier))
-            {
-                carrier.PortId = null;
-            }
-
-            MoveAssociation(port, PortAssociationState.NotAssociated, carrierId: null);
-            MoveTransfer(port, PortTransferState.TransferBlocked);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>Moves a port between the three in-service transfer states.</summary>
-    /// <param name="portId">Which port.</param>
-    /// <param name="state">What it is ready to do.</param>
-    /// <returns>Whether it was allowed.</returns>
+    /// <param name="carrierId">What it says, or <see langword="null"/> when it could not be read.</param>
+    /// <returns>Whether the reading was taken. What came of it is on the port and its carrier.</returns>
     /// <remarks>
-    /// <see cref="PortTransferState.OutOfService"/> is not reachable this way - that is a service
-    /// decision rather than a readiness one, and <see cref="SetServiceStatus"/> is where it lives.
-    /// A port that is out of service refuses all three.
+    /// <list type="bullet">
+    /// <item><description>The carrier the port was bound to, or on any other port one the host has
+    /// announced: <see cref="CarrierIdStatus.IdVerificationOk"/>.</description></item>
+    /// <item><description>Another than the port was bound to, or one nobody announced:
+    /// <see cref="CarrierIdStatus.WaitingForHost"/>. The carrier the port was bound to is not coming, and
+    /// ends.</description></item>
+    /// <item><description>Not readable, on a bound port: the carrier it was bound to is
+    /// <see cref="CarrierIdStatus.WaitingForHost"/>.</description></item>
+    /// <item><description>Not readable, on any other port: there is no carrier to be in a state, and
+    /// <see cref="LoadPort.AssociatedCarrierId"/> stays <see langword="null"/>. Tell the host, which
+    /// answers with <c>ProceedWithCarrier</c> or <c>CancelCarrier</c>, a name and the
+    /// port.</description></item>
+    /// </list>
+    /// <para>
+    /// A label that says the name of a carrier which is already somewhere in this machine is refused with
+    /// <see cref="ServiceErrorCodes.ObjectIdentifierInUse"/>, and nothing changes.
+    /// </para>
     /// </remarks>
-    public CarrierActionResult SetTransferState(byte portId, PortTransferState state)
+    public CarrierActionResult ReadCarrierId(byte portId, string? carrierId)
     {
         lock (_gate)
         {
             if (!_ports.TryGetValue(portId, out var port))
             {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
+                return NoPort(portId);
             }
 
-            if (state is PortTransferState.OutOfService)
+            if (carrierId is { Length: 0 })
             {
                 return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.InvalidData,
-                    $"{PortTransferState.OutOfService} is a service decision; use ChangeServiceStatus.");
+                    ServiceErrorCodes.InvalidParameter,
+                    "a carrier identifier is not empty; a label that could not be read is null.");
             }
 
-            if (!port.IsInService)
+            if (!port.IsOccupied)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is {PortTransferState.OutOfService}.");
+                return CarrierActionResult.Refused(ServiceErrorCodes.MissingCarrier, $"there is no carrier on port {portId}.");
             }
 
-            if (state is PortTransferState.ReadyToUnload && port.AssociationState is PortAssociationState.NotAssociated)
+            var expected = port.AssociatedCarrierId is { } name ? _carriers[name] : null;
+
+            if (expected is not null && expected.IdStatus is not CarrierIdStatus.IdNotRead)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} has no carrier on it to unload.");
+                return NotNow($"carrier '{expected.CarrierId}' on port {portId} is already {expected.IdStatus}.");
             }
 
-            if (state is PortTransferState.ReadyToLoad && port.AssociationState is PortAssociationState.Associated)
+            if (carrierId is null)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} already has carrier '{port.AssociatedCarrierId}' on it.");
-            }
+                if (expected is not null)
+                {
+                    Seat(expected, port);
+                    MoveId(expected, CarrierIdStatus.WaitingForHost);
+                }
 
-            MoveTransfer(port, state);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>Puts a port in or out of service.</summary>
-    /// <param name="portId">Which port.</param>
-    /// <param name="inService">Whether it is usable.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <remarks>A port holding a carrier cannot be taken out of service: the carrier would be stranded on a port nobody is allowed to touch.</remarks>
-    public CarrierActionResult SetServiceStatus(byte portId, bool inService)
-    {
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (!inService && port.AssociationState is PortAssociationState.Associated)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} still has carrier '{port.AssociatedCarrierId}' on it.");
-            }
-
-            var target = inService ? PortTransferState.TransferBlocked : PortTransferState.OutOfService;
-
-            if (port.TransferState == target)
-            {
                 return CarrierActionResult.Ok;
             }
 
-            MoveTransfer(port, target);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>A carrier has been put into a storage location.</summary>
-    /// <param name="location">Which location - <c>LOC</c>.</param>
-    /// <param name="carrierId">Which carrier.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <para>
-    /// The storage half of <see cref="PlaceCarrier"/>, and it keeps the same rule: allowed only
-    /// from <see cref="PortTransferState.ReadyToLoad"/>, because a carrier appearing somewhere
-    /// that was not ready for one is a material handling fault and accepting it quietly would
-    /// hide the fault.
-    /// </para>
-    /// <para>
-    /// <strong>A carrier is in one place.</strong> One that is on a load port, or already in
-    /// another location, is refused rather than moved: this manager would otherwise hold two
-    /// answers to "where is CAR-001" and S3F24 can give only one. The machine takes the carrier
-    /// off the port it is on - <see cref="RemoveCarrier"/> - and then stores it, which is also
-    /// the order the hardware does it in.
-    /// </para>
-    /// </remarks>
-    public CarrierActionResult StoreCarrier(uint location, string carrierId)
-    {
-        ArgumentNullException.ThrowIfNull(carrierId);
-
-        lock (_gate)
-        {
-            if (!_storage.TryGetValue(location, out var shelf))
+            if (string.Equals(expected?.CarrierId, carrierId, StringComparison.Ordinal))
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.InvalidData,
-                    $"there is no storage location {location}.");
-            }
+                Seat(expected!, port);
+                MoveId(expected!, CarrierIdStatus.IdVerificationOk);
 
-            if (shelf.TransferState is not PortTransferState.ReadyToLoad)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"storage location {location} is {shelf.TransferState} and a carrier may only be put into one that is {PortTransferState.ReadyToLoad}.");
-            }
-
-            // Looked up rather than created, because the refusals below must not leave a carrier
-            // behind that this manager did not have before the call.
-            if (_carriers.TryGetValue(carrierId, out var existing))
-            {
-                if (existing.PortId is { } port)
-                {
-                    return CarrierActionResult.Refused(
-                        CarrierAcknowledgement.CannotPerformNow,
-                        $"carrier '{carrierId}' is on port {port}; a carrier is in one place.");
-                }
-
-                if (existing.StorageLocation is { } held)
-                {
-                    return CarrierActionResult.Refused(
-                        CarrierAcknowledgement.CannotPerformNow,
-                        $"carrier '{carrierId}' is in storage location {held}; a carrier is in one place.");
-                }
-            }
-
-            var carrier = GetOrCreate(carrierId);
-
-            carrier.StorageLocation = location;
-            shelf.CarrierId = carrierId;
-
-            MoveStorage(shelf, PortTransferState.TransferBlocked);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>The carrier has been taken out of a storage location.</summary>
-    /// <param name="location">Which location - <c>LOC</c>.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <remarks>Allowed only from <see cref="PortTransferState.ReadyToUnload"/>, for the same reason storing is allowed only from ready to load.</remarks>
-    public CarrierActionResult FetchCarrier(uint location)
-    {
-        lock (_gate)
-        {
-            if (!_storage.TryGetValue(location, out var shelf))
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.InvalidData,
-                    $"there is no storage location {location}.");
-            }
-
-            if (shelf.TransferState is not PortTransferState.ReadyToUnload)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"storage location {location} is {shelf.TransferState} and a carrier may only be taken out of one that is {PortTransferState.ReadyToUnload}.");
-            }
-
-            if (shelf.CarrierId is { } carrierId && _carriers.TryGetValue(carrierId, out var carrier))
-            {
-                carrier.StorageLocation = null;
-            }
-
-            shelf.CarrierId = null;
-
-            MoveStorage(shelf, PortTransferState.TransferBlocked);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>Moves a storage location between the three in-service transfer states.</summary>
-    /// <param name="location">Which location - <c>LOC</c>.</param>
-    /// <param name="state">What it is ready to do.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <remarks>
-    /// The same three rules <see cref="SetTransferState"/> keeps for a port:
-    /// <see cref="PortTransferState.OutOfService"/> is a service decision and lives in
-    /// <see cref="SetStorageServiceStatus"/>, a location out of service refuses all three, and
-    /// ready to load and ready to unload each need the location to be in the matching condition -
-    /// there is nothing to take out of an empty shelf, and nowhere to put anything in a full one.
-    /// </remarks>
-    public CarrierActionResult SetStorageTransferState(uint location, PortTransferState state)
-    {
-        lock (_gate)
-        {
-            if (!_storage.TryGetValue(location, out var shelf))
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.InvalidData,
-                    $"there is no storage location {location}.");
-            }
-
-            if (state is PortTransferState.OutOfService)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.InvalidData,
-                    $"{PortTransferState.OutOfService} is a service decision; use {nameof(SetStorageServiceStatus)}.");
-            }
-
-            if (!shelf.IsInService)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"storage location {location} is {PortTransferState.OutOfService}.");
-            }
-
-            if (state is PortTransferState.ReadyToUnload && !shelf.IsOccupied)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"storage location {location} has nothing in it to unload.");
-            }
-
-            if (state is PortTransferState.ReadyToLoad && shelf.IsOccupied)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"storage location {location} already has carrier '{shelf.CarrierId}' in it.");
-            }
-
-            MoveStorage(shelf, state);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>Puts a storage location in or out of service.</summary>
-    /// <param name="location">Which location - <c>LOC</c>.</param>
-    /// <param name="inService">Whether it is usable.</param>
-    /// <returns>Whether it was allowed.</returns>
-    /// <remarks>
-    /// A location holding a carrier cannot be taken out of service, the same rule
-    /// <see cref="SetServiceStatus"/> keeps for a port: the carrier would be stranded somewhere
-    /// nobody is allowed to touch. Unlike a port's, this is not reachable by a host - no E87
-    /// carrier action names a <c>LOC</c>.
-    /// </remarks>
-    public CarrierActionResult SetStorageServiceStatus(uint location, bool inService)
-    {
-        lock (_gate)
-        {
-            if (!_storage.TryGetValue(location, out var shelf))
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.InvalidData,
-                    $"there is no storage location {location}.");
-            }
-
-            if (!inService && shelf.IsOccupied)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"storage location {location} still has carrier '{shelf.CarrierId}' in it.");
-            }
-
-            var target = inService ? PortTransferState.TransferBlocked : PortTransferState.OutOfService;
-
-            if (shelf.TransferState == target)
-            {
                 return CarrierActionResult.Ok;
             }
 
-            MoveStorage(shelf, target);
+            var announced = _carriers.GetValueOrDefault(carrierId);
 
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    /// <summary>The machine has read a carrier's label.</summary>
-    /// <param name="carrierId">What the label says.</param>
-    /// <param name="verified">
-    /// <see langword="true"/> when the machine can agree on its own - the identifier was bound to
-    /// the port, or this machine does not verify identifiers at all. <see langword="false"/> when
-    /// it cannot read it. <see langword="null"/> when only the host can say, which leaves the
-    /// carrier in <see cref="CarrierIdStatus.WaitingForHost"/>.
-    /// </param>
-    /// <returns>The outcome.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> is <see langword="null"/>.</exception>
-    public CarrierActionResult ReadCarrierId(string carrierId, bool? verified)
-    {
-        ArgumentNullException.ThrowIfNull(carrierId);
-
-        lock (_gate)
-        {
-            var carrier = GetOrCreate(carrierId);
-
-            if (carrier.IdStatus is not CarrierIdStatus.IdNotRead)
+            if (announced is not null
+                && (announced.IdStatus is not CarrierIdStatus.IdNotRead || announced.LocationId.Length > 0))
             {
                 return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is already {carrier.IdStatus}.");
+                    ServiceErrorCodes.ObjectIdentifierInUse,
+                    $"carrier '{carrierId}' is already here, {(announced.LocationId.Length > 0 ? $"at '{announced.LocationId}'" : $"{announced.IdStatus}")}.");
             }
 
-            var next = verified switch
+            if (expected is not null)
             {
-                true => CarrierIdStatus.IdVerificationOk,
-                false => CarrierIdStatus.IdVerificationFailed,
-                null => CarrierIdStatus.WaitingForHost,
-            };
+                End(expected);
+            }
 
-            MoveId(carrier, next);
+            if (announced is null)
+            {
+                Begin(new Carrier(carrierId) { IdStatus = CarrierIdStatus.WaitingForHost }, port);
+
+                return CarrierActionResult.Ok;
+            }
+
+            // Bound to another port, and here all the same: that port is free again.
+            if (BoundPort(carrierId) is { } other)
+            {
+                Release(other);
+            }
+
+            Associate(announced, port);
+            MoveId(announced, expected is null ? CarrierIdStatus.IdVerificationOk : CarrierIdStatus.WaitingForHost);
 
             return CarrierActionResult.Ok;
         }
     }
 
-    /// <summary>The machine has mapped a carrier.</summary>
+    /// <summary>The machine has tried to read which slots of a carrier have something in them.</summary>
     /// <param name="carrierId">Which carrier.</param>
-    /// <param name="slotMap">What is in each slot. The bytes are copied.</param>
-    /// <param name="verified">As <see cref="ReadCarrierId"/>: agree, refuse, or leave it to the host.</param>
-    /// <returns>The outcome.</returns>
+    /// <param name="slotMap">The state of each slot, the first slot first, or <see langword="null"/> when it could not be read.</param>
+    /// <returns>Whether the reading was taken.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> is <see langword="null"/>.</exception>
-    public CarrierActionResult ReadSlotMap(string carrierId, ReadOnlyMemory<byte> slotMap, bool? verified)
+    /// <remarks>
+    /// <para>
+    /// Agreed at once when the host gave a map and this one has something in the same slots. Everything else
+    /// waits for the host, with a <see cref="Carrier.SlotMapReason"/>.
+    /// </para>
+    /// <para>
+    /// Allowed only once the identifier is agreed: the slots of a carrier nobody has accepted are nobody's
+    /// business yet.
+    /// </para>
+    /// </remarks>
+    public CarrierActionResult ReadSlotMap(string carrierId, IReadOnlyList<CarrierSlotState>? slotMap)
     {
         ArgumentNullException.ThrowIfNull(carrierId);
 
@@ -882,34 +602,41 @@ public sealed class CarrierManager
         {
             if (!_carriers.TryGetValue(carrierId, out var carrier))
             {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no carrier '{carrierId}'.");
+                return NoCarrier(carrierId);
+            }
+
+            if (carrier.IdStatus is not CarrierIdStatus.IdVerificationOk)
+            {
+                return NotNow($"carrier '{carrierId}' is {carrier.IdStatus}, and its slots are read once that is {CarrierIdStatus.IdVerificationOk}.");
             }
 
             if (carrier.SlotMapStatus is not CarrierSlotMapStatus.SlotMapNotRead)
             {
+                return NotNow($"carrier '{carrierId}' is already {carrier.SlotMapStatus}.");
+            }
+
+            if (slotMap is not null
+                && (slotMap.Count is 0 or > byte.MaxValue || slotMap.Any(state => state > CarrierSlotState.CrossSlotted)))
+            {
                 return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is already {carrier.SlotMapStatus}.");
+                    ServiceErrorCodes.InvalidParameter,
+                    "a slot map has between 1 and 255 slots, each in one of the six states.");
             }
 
-            // Copied, because the caller's buffer is the caller's and this object outlives the
-            // call. The same rule every store in this stack follows.
-            carrier.SlotMap = slotMap.ToArray();
-            carrier.SubstrateCount = (byte)Math.Min(CountOccupied(carrier.SlotMap.Span), byte.MaxValue);
+            var reason = Judge(slotMap, carrier.SlotMap);
 
-            if (carrier.Capacity == 0)
+            if (slotMap is not null)
             {
-                carrier.Capacity = (byte)Math.Min(slotMap.Length, byte.MaxValue);
+                carrier.SlotMap = [.. slotMap];
+                carrier.Capacity = (byte)slotMap.Count;
+                carrier.SubstrateCount = CountOccupied(slotMap);
             }
 
-            var next = verified switch
-            {
-                true => CarrierSlotMapStatus.SlotMapVerificationOk,
-                false => CarrierSlotMapStatus.SlotMapVerificationFailed,
-                null => CarrierSlotMapStatus.WaitingForHost,
-            };
+            carrier.SlotMapReason = reason;
 
-            MoveSlotMap(carrier, next);
+            MoveSlotMap(
+                carrier,
+                reason is null ? CarrierSlotMapStatus.SlotMapVerificationOk : CarrierSlotMapStatus.WaitingForHost);
 
             return CarrierActionResult.Ok;
         }
@@ -921,8 +648,8 @@ public sealed class CarrierManager
     /// <exception cref="ArgumentNullException"><paramref name="carrierId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The rule this package exists for: a carrier whose identifier or slot map is not agreed
-    /// cannot be accessed. A machine that starts probing a carrier the host has not confirmed is
-    /// how a lot ends up processed against the wrong recipe.
+    /// cannot be accessed. A machine that starts on a carrier the host has not confirmed is
+    /// how a lot ends up processed with the wrong recipe.
     /// </remarks>
     public CarrierActionResult BeginAccess(string carrierId)
     {
@@ -932,21 +659,17 @@ public sealed class CarrierManager
         {
             if (!_carriers.TryGetValue(carrierId, out var carrier))
             {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no carrier '{carrierId}'.");
+                return NoCarrier(carrierId);
             }
 
             if (carrier.AccessStatus is not CarrierAccessStatus.NotAccessed)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is {carrier.AccessStatus}.");
+                return NotNow($"carrier '{carrierId}' is {carrier.AccessStatus}.");
             }
 
             if (!carrier.IsVerified)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is not verified: identifier {carrier.IdStatus}, slot map {carrier.SlotMapStatus}.");
+                return NotNow($"carrier '{carrierId}' is not verified: identifier {carrier.IdStatus}, slot map {carrier.SlotMapStatus}.");
             }
 
             MoveAccess(carrier, CarrierAccessStatus.InAccess);
@@ -968,14 +691,12 @@ public sealed class CarrierManager
         {
             if (!_carriers.TryGetValue(carrierId, out var carrier))
             {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no carrier '{carrierId}'.");
+                return NoCarrier(carrierId);
             }
 
             if (carrier.AccessStatus is not CarrierAccessStatus.InAccess)
             {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is {carrier.AccessStatus} and only one {CarrierAccessStatus.InAccess} can finish.");
+                return NotNow($"carrier '{carrierId}' is {carrier.AccessStatus} and only one {CarrierAccessStatus.InAccess} can finish.");
             }
 
             MoveAccess(carrier, stopped ? CarrierAccessStatus.CarrierStopped : CarrierAccessStatus.CarrierComplete);
@@ -984,466 +705,1048 @@ public sealed class CarrierManager
         }
     }
 
-    // --------------------------------------------------------- what the host asks for
-
-    /// <summary>Performs a carrier or port action - the S3F17 side of E87.</summary>
-    /// <param name="request">What the host asked for.</param>
-    /// <returns>The answer, with the refusing state named when it is a refusal.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+    /// <summary>The carrier has been taken off a port and out of the machine.</summary>
+    /// <param name="portId">Which port.</param>
+    /// <returns>Whether it was allowed.</returns>
     /// <remarks>
-    /// An action this method does not know is <see cref="CarrierAcknowledgement.InvalidCommand"/>
-    /// rather than an exception, because <c>CARRIERACTION</c> is free text and a host is entitled
-    /// to ask for something this library has never heard of. An application that knows better can
-    /// look at the request first and only hand over what it does not handle itself.
+    /// Allowed only from <see cref="PortTransferState.ReadyToUnload"/>. The carrier ends here. One that goes
+    /// into the machine's own buffer is <see cref="StoreCarrier"/> instead.
     /// </remarks>
-    public CarrierActionResult Perform(CarrierActionRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return request.Action switch
-        {
-            CarrierActions.ProceedWithCarrier => Settle(request.CarrierId, proceed: true),
-            CarrierActions.CancelCarrier => Settle(request.CarrierId, proceed: false),
-            CarrierActions.CarrierNotification => Notify(request),
-            CarrierActions.CancelCarrierNotification => Forget(request.CarrierId),
-            CarrierActions.BindCarrier => Bind(request),
-            CarrierActions.CancelBind => Unbind(request),
-            CarrierActions.CarrierOut => Out(request),
-            CarrierActions.CancelCarrierOut => Blocked(request, CarrierActions.CancelCarrierOut),
-            CarrierActions.CarrierIn => In(request),
-            CarrierActions.CancelCarrierIn => Blocked(request, CarrierActions.CancelCarrierIn),
-            CarrierActions.CarrierReCreate => ReCreate(request.CarrierId),
-            CarrierActions.ChangeAccess => ChangeAccess(request),
-            CarrierActions.ReserveAtPort => Reserve(request),
-            CarrierActions.CancelReservationAtPort => CancelReservation(request),
-            CarrierActions.ChangeServiceStatus => ChangeService(request),
-            _ => CarrierActionResult.Refused(
-                CarrierAcknowledgement.InvalidCommand,
-                $"'{request.Action}' is not an action this equipment knows."),
-        };
-    }
-
-    // ------------------------------------------------------------------ the actions
-
-    private CarrierActionResult Settle(string carrierId, bool proceed)
+    public CarrierActionResult RemoveCarrier(byte portId)
     {
         lock (_gate)
         {
-            if (!TryFind(carrierId, out var carrier, out var refusal))
+            if (!_ports.TryGetValue(portId, out var port))
+            {
+                return NoPort(portId);
+            }
+
+            if (port.TransferState is not PortTransferState.ReadyToUnload)
+            {
+                return NotNow($"port {portId} is {port.TransferState}, and a carrier is only taken from one that is {PortTransferState.ReadyToUnload}.");
+            }
+
+            var carrier = port.AssociatedCarrierId is { } carrierId ? _carriers[carrierId] : null;
+
+            Vacate(port);
+
+            if (carrier is not null)
+            {
+                End(carrier);
+            }
+
+            return CarrierActionResult.Ok;
+        }
+    }
+
+    /// <summary>A carrier has been put into the machine's buffer.</summary>
+    /// <param name="locationId">Where - <c>LOCID</c>.</param>
+    /// <param name="carrierId">Which carrier.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException">Either is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// From the port it is on, which is free again; from another place in the buffer; or from nowhere, for
+    /// a machine that finds after a restart what it already had. The carrier has to have a name by then.
+    /// </remarks>
+    public CarrierActionResult StoreCarrier(string locationId, string carrierId)
+    {
+        ArgumentNullException.ThrowIfNull(locationId);
+        ArgumentNullException.ThrowIfNull(carrierId);
+
+        lock (_gate)
+        {
+            if (!_storage.TryGetValue(locationId, out var place))
+            {
+                return NoPlace(locationId);
+            }
+
+            if (!_carriers.TryGetValue(carrierId, out var carrier))
+            {
+                return NoCarrier(carrierId);
+            }
+
+            if (place.IsOccupied)
+            {
+                return NotNow($"'{locationId}' already has carrier '{place.CarrierId}' in it.");
+            }
+
+            if (BoundPort(carrierId) is { } expecting)
+            {
+                return NotNow($"carrier '{carrierId}' is bound to port {expecting.PortId} and has not arrived there.");
+            }
+
+            if (carrier.PortId is { } portId)
+            {
+                Vacate(_ports[portId]);
+            }
+            else if (_storage.Values.FirstOrDefault(other => other.CarrierId == carrierId) is { } before)
+            {
+                before.CarrierId = null;
+            }
+
+            place.CarrierId = carrierId;
+            Locate(carrier, portId: null, locationId);
+
+            return CarrierActionResult.Ok;
+        }
+    }
+
+    /// <summary>A carrier has been moved from the machine's buffer to a load port.</summary>
+    /// <param name="locationId">Where it was - <c>LOCID</c>.</param>
+    /// <param name="portId">Where it is now.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="locationId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The machine knows which carrier it carried, so nothing is read again. It leaves
+    /// <see cref="CarrierOutQueue"/> if it was there.
+    /// </remarks>
+    public CarrierActionResult FetchCarrier(string locationId, byte portId)
+    {
+        ArgumentNullException.ThrowIfNull(locationId);
+
+        lock (_gate)
+        {
+            if (!_storage.TryGetValue(locationId, out var place))
+            {
+                return NoPlace(locationId);
+            }
+
+            if (!_ports.TryGetValue(portId, out var port))
+            {
+                return NoPort(portId);
+            }
+
+            if (place.CarrierId is not { } carrierId)
+            {
+                return CarrierActionResult.Refused(ServiceErrorCodes.MissingCarrier, $"there is no carrier in '{locationId}'.");
+            }
+
+            if (Unavailable(port) is { } refusal)
             {
                 return refusal;
             }
 
-            var waitingOnId = carrier.IdStatus is CarrierIdStatus.WaitingForHost;
-            var waitingOnMap = carrier.SlotMapStatus is CarrierSlotMapStatus.WaitingForHost;
+            var carrier = _carriers[carrierId];
 
-            if (!waitingOnId && !waitingOnMap)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is not waiting for the host: identifier {carrier.IdStatus}, slot map {carrier.SlotMapStatus}.");
-            }
+            place.CarrierId = null;
+            port.IsOccupied = true;
+            _outQueue.RemoveAll(wanted => wanted.CarrierId == carrierId);
 
-            // Both, when both are waiting. E87 has one action for the carrier rather than one per
-            // verification, so a host that proceeds is proceeding with everything outstanding.
-            if (waitingOnId)
-            {
-                MoveId(carrier, proceed ? CarrierIdStatus.IdVerificationOk : CarrierIdStatus.IdVerificationFailed);
-            }
-
-            if (waitingOnMap)
-            {
-                MoveSlotMap(
-                    carrier,
-                    proceed ? CarrierSlotMapStatus.SlotMapVerificationOk : CarrierSlotMapStatus.SlotMapVerificationFailed);
-            }
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult Notify(CarrierActionRequest request)
-    {
-        if (request.CarrierId.Length == 0)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, "a carrier notification needs a carrier identifier.");
-        }
-
-        lock (_gate)
-        {
-            if (_carriers.ContainsKey(request.CarrierId))
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{request.CarrierId}' is already known here.");
-            }
-
-            var carrier = GetOrCreate(request.CarrierId);
-
-            if (request.Argument.Length > 0)
-            {
-                carrier.LotId = request.Argument;
-            }
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult Forget(string carrierId)
-    {
-        lock (_gate)
-        {
-            if (!TryFind(carrierId, out var carrier, out var refusal))
-            {
-                return refusal;
-            }
-
-            if (carrier.PortId is not null)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is at port {carrier.PortId} and has arrived; a notification can only be cancelled before that.");
-            }
-
-            _carriers.Remove(carrierId);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult Bind(CarrierActionRequest request)
-    {
-        if (request.PortId is not { } portId)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, "a bind needs a port.");
-        }
-
-        if (request.CarrierId.Length == 0)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, "a bind needs a carrier identifier.");
-        }
-
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (port.AssociationState is PortAssociationState.Associated)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} already has carrier '{port.AssociatedCarrierId}' on it.");
-            }
-
-            // A bind is a reservation with an expectation attached: the port is held, and the
-            // carrier that turns up there is checked against the name rather than taken on trust.
-            _ = GetOrCreate(request.CarrierId);
-
-            MoveReservation(port, PortReservationState.Reserved, request.CarrierId);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult Unbind(CarrierActionRequest request)
-        => ReleaseReservation(request, CarrierActions.CancelBind);
-
-    private CarrierActionResult Reserve(CarrierActionRequest request)
-    {
-        if (request.PortId is not { } portId)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, "a reservation needs a port.");
-        }
-
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (port.ReservationState is PortReservationState.Reserved)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is already reserved for '{port.ReservedForCarrierId}'.");
-            }
-
-            if (port.AssociationState is PortAssociationState.Associated)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} already has carrier '{port.AssociatedCarrierId}' on it.");
-            }
-
-            MoveReservation(port, PortReservationState.Reserved, request.CarrierId.Length == 0 ? null : request.CarrierId);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult CancelReservation(CarrierActionRequest request)
-        => ReleaseReservation(request, CarrierActions.CancelReservationAtPort);
-
-    private CarrierActionResult ReleaseReservation(CarrierActionRequest request, string action)
-    {
-        if (request.PortId is not { } portId)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"{action} needs a port.");
-        }
-
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (port.ReservationState is PortReservationState.NotReserved)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is not reserved.");
-            }
-
-            MoveReservation(port, PortReservationState.NotReserved, carrierId: null);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult In(CarrierActionRequest request)
-    {
-        if (request.PortId is not { } portId)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"{CarrierActions.CarrierIn} needs a port.");
-        }
-
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (!port.IsInService)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is {PortTransferState.OutOfService}.");
-            }
-
-            if (port.AssociationState is PortAssociationState.Associated)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} already has carrier '{port.AssociatedCarrierId}' on it.");
-            }
-
-            // The host is telling the machine to expect a carrier in: the port becomes ready to
-            // load, and the carrier itself arrives later through PlaceCarrier.
-            MoveTransfer(port, PortTransferState.ReadyToLoad);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult Out(CarrierActionRequest request)
-    {
-        lock (_gate)
-        {
-            if (!TryFind(request.CarrierId, out var carrier, out var refusal))
-            {
-                return refusal;
-            }
-
-            if (carrier.PortId is not { } portId || !_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrier.CarrierId}' is not at a port.");
-            }
-
-            if (carrier.AccessStatus is CarrierAccessStatus.InAccess)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrier.CarrierId}' is {CarrierAccessStatus.InAccess}.");
-            }
-
-            MoveTransfer(port, PortTransferState.ReadyToUnload);
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult Blocked(CarrierActionRequest request, string action)
-    {
-        if (request.PortId is not { } portId)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"{action} needs a port.");
-        }
-
-        lock (_gate)
-        {
-            if (!_ports.TryGetValue(portId, out var port))
-            {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
-            }
-
-            if (port.TransferState is PortTransferState.TransferBlocked or PortTransferState.OutOfService)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is {port.TransferState} and there is no transfer to cancel.");
-            }
-
+            Associate(carrier, port);
             MoveTransfer(port, PortTransferState.TransferBlocked);
 
             return CarrierActionResult.Ok;
         }
     }
 
-    private CarrierActionResult ReCreate(string carrierId)
+    /// <summary>Moves a port between the three in-service transfer states.</summary>
+    /// <param name="portId">Which port.</param>
+    /// <param name="state">What it is ready to do.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <remarks>
+    /// <see cref="PortTransferState.OutOfService"/> is not reachable this way: that is
+    /// <see cref="SetServiceStatus"/>. A port that waits for the carrier it is bound to is ready to load
+    /// like any other empty one.
+    /// </remarks>
+    public CarrierActionResult SetTransferState(byte portId, PortTransferState state)
     {
-        lock (_gate)
-        {
-            if (!TryFind(carrierId, out var carrier, out var refusal))
-            {
-                return refusal;
-            }
-
-            if (carrier.AccessStatus is CarrierAccessStatus.InAccess)
-            {
-                return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"carrier '{carrierId}' is {CarrierAccessStatus.InAccess}; stop it before re-creating it.");
-            }
-
-            // Everything back to where a carrier starts, which is what makes this the only way out
-            // of a finished state: the substrates have been touched, so what is being created is a
-            // new carrier that happens to have the same name.
-            MoveAccess(carrier, CarrierAccessStatus.NotAccessed);
-            MoveId(carrier, CarrierIdStatus.IdNotRead);
-            MoveSlotMap(carrier, CarrierSlotMapStatus.SlotMapNotRead);
-
-            carrier.SlotMap = ReadOnlyMemory<byte>.Empty;
-            carrier.SubstrateCount = 0;
-
-            return CarrierActionResult.Ok;
-        }
-    }
-
-    private CarrierActionResult ChangeAccess(CarrierActionRequest request)
-    {
-        if (request.PortId is not { } portId)
-        {
-            return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"{CarrierActions.ChangeAccess} needs a port.");
-        }
-
-        // By name only, and the refusal above says which names. A number would be read against
-        // this library's own enum, and the catalogue's ACCESSMODE numbers it the other way round -
-        // 0 is automatic there and Manual here - so a host sending the dictionary's number would
-        // have got the opposite mode out of a reader that meant to be generous. See CarrierWords.
-        if (CarrierWords.ReadName<PortAccessMode>(request.Argument, ignoreCase: true) is not { } mode)
-        {
-            return CarrierActionResult.Refused(
-                CarrierAcknowledgement.InvalidData,
-                $"'{request.Argument}' is not an access mode; it is {PortAccessMode.Manual} or {PortAccessMode.Auto}.");
-        }
-
         lock (_gate)
         {
             if (!_ports.TryGetValue(portId, out var port))
             {
-                return CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no port {portId}.");
+                return NoPort(portId);
             }
 
-            // E87 does not allow the mode to change under a transfer: a handler that was told the
-            // port is automatic has started moving, and an operator taking it manual mid-move is
-            // how a carrier gets dropped.
-            if (port.TransferState is PortTransferState.ReadyToLoad or PortTransferState.ReadyToUnload)
+            if (state is PortTransferState.OutOfService)
             {
                 return CarrierActionResult.Refused(
-                    CarrierAcknowledgement.CannotPerformNow,
-                    $"port {portId} is {port.TransferState}, so a transfer is in progress.");
+                    ServiceErrorCodes.InvalidParameter,
+                    $"{PortTransferState.OutOfService} is a service decision; use {nameof(SetServiceStatus)}.");
             }
 
-            if (port.AccessMode == mode)
+            if (!port.IsInService)
             {
-                return CarrierActionResult.Ok;
+                return NotNow($"port {portId} is {PortTransferState.OutOfService}.");
             }
 
-            MoveAccessMode(port, mode);
+            if (state is PortTransferState.ReadyToUnload && !port.IsOccupied)
+            {
+                return CarrierActionResult.Refused(ServiceErrorCodes.MissingCarrier, $"port {portId} has no carrier on it to unload.");
+            }
+
+            if (state is PortTransferState.ReadyToLoad && port.IsOccupied)
+            {
+                return CarrierActionResult.Refused(ServiceErrorCodes.LoadPortInUse, $"port {portId} already has {Occupant(port)} on it.");
+            }
+
+            MoveTransfer(port, state);
 
             return CarrierActionResult.Ok;
         }
     }
 
-    private CarrierActionResult ChangeService(CarrierActionRequest request)
+    /// <summary>Puts a port in or out of service, for the machine or for a host's <c>ChangeServiceStatus</c>.</summary>
+    /// <param name="portId">Which port.</param>
+    /// <param name="inService">Whether it is usable.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <remarks>
+    /// A port with a carrier on it, or one that is held for a carrier on its way, is not taken out of
+    /// service. That rule is this library's: the carrier would be stranded on a port nobody may use.
+    /// </remarks>
+    public CarrierActionResult SetServiceStatus(byte portId, bool inService)
+    {
+        lock (_gate)
+        {
+            if (!_ports.TryGetValue(portId, out var port))
+            {
+                return NoPort(portId);
+            }
+
+            if (port.IsInService == inService)
+            {
+                return CarrierActionResult.Ok;
+            }
+
+            if (!inService && port.IsOccupied)
+            {
+                return NotNow($"port {portId} still has {Occupant(port)} on it.");
+            }
+
+            if (!inService && port.ReservationState is PortReservationState.Reserved)
+            {
+                return NotNow($"port {portId} is {PortReservationState.Reserved}, and a carrier may be on its way to it.");
+            }
+
+            MoveTransfer(port, inService ? PortTransferState.TransferBlocked : PortTransferState.OutOfService);
+
+            return CarrierActionResult.Ok;
+        }
+    }
+
+    // --------------------------------------------------------- what the host asks for
+
+    /// <summary>Performs a carrier action - S3F17.</summary>
+    /// <param name="request">What the host asked for.</param>
+    /// <returns>The answer, with the refusing state named when it is a refusal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// An action this method does not know is <see cref="CarrierAcknowledgement.InvalidCommand"/>
+    /// rather than an exception, because <c>CARRIERACTION</c> is free text.
+    /// </remarks>
+    public CarrierActionResult Perform(CarrierActionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        lock (_gate)
+        {
+            var (result, carrierId, portId) = request.Action switch
+            {
+                CarrierActions.Bind => Bind(request),
+                CarrierActions.CancelBind => CancelBind(request),
+                CarrierActions.CarrierNotification => Notify(request),
+                CarrierActions.CancelCarrierNotification => CancelNotification(request),
+                CarrierActions.ProceedWithCarrier => Settle(request, proceed: true),
+                CarrierActions.CancelCarrier => Settle(request, proceed: false),
+                CarrierActions.CancelCarrierAtPort => CancelAtPort(request),
+                CarrierActions.CarrierOut => Out(request),
+                CarrierActions.CancelCarrierOut => CancelOut(request),
+                CarrierActions.CarrierIn => In(request),
+                CarrierActions.CarrierReCreate => ReCreate(request),
+                CarrierActions.CarrierRelease => ReleaseCarrier(request),
+                _ => Refuse(ServiceErrorCodes.InvalidCommand, $"'{request.Action}' is not an action this equipment knows."),
+            };
+
+            if (result.IsAccepted)
+            {
+                Accepted(request.Action, carrierId, portId);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>Takes back every <c>CarrierOut</c> that has not happened yet - S3F19.</summary>
+    /// <returns>Refused by a machine without a buffer, and performed by any other, whatever is waiting.</returns>
+    public CarrierActionResult CancelAllCarrierOut()
+    {
+        lock (_gate)
+        {
+            if (_storage.Count == 0)
+            {
+                return NotNow(NoBuffer);
+            }
+
+            CarrierOutRequest[] waiting = [.. _outQueue];
+            _outQueue.Clear();
+
+            foreach (var wanted in waiting)
+            {
+                Accepted(CarrierActions.CancelCarrierOut, wanted.CarrierId, wanted.PortId);
+            }
+
+            return CarrierActionResult.Ok;
+        }
+    }
+
+    /// <summary>Performs a port action - S3F25.</summary>
+    /// <param name="request">What the host asked for.</param>
+    /// <returns>The answer, with the refusing state named when it is a refusal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+    public CarrierActionResult Perform(PortActionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        lock (_gate)
+        {
+            if (request.Action is not (PortActions.ChangeServiceStatus or PortActions.ReserveAtPort or PortActions.CancelReservationAtPort))
+            {
+                return CarrierActionResult.Refused(
+                    ServiceErrorCodes.InvalidCommand,
+                    $"'{request.Action}' is not a port action this equipment knows.");
+            }
+
+            if (request.OtherParameters.Count > 0)
+            {
+                return CarrierActionResult.Refused(
+                    CarrierAcknowledgement.InvalidData,
+                    [.. request.OtherParameters.Select(parameter => new ServiceError(
+                        ServiceErrorCodes.ParametersImproperlySpecified,
+                        $"{request.Action} has no parameter '{parameter.Name}'."))]);
+            }
+
+            if (request.PortId is not { } portId)
+            {
+                return CarrierActionResult.Refused(ServiceErrorCodes.InsufficientParameters, $"{request.Action} needs a port.");
+            }
+
+            if (request.Action is PortActions.ChangeServiceStatus)
+            {
+                return request.InService is { } inService
+                    ? SetServiceStatus(portId, inService)
+                    : CarrierActionResult.Refused(ServiceErrorCodes.InsufficientParameters, $"{request.Action} needs a ServiceStatus.");
+            }
+
+            if (!_ports.TryGetValue(portId, out var port))
+            {
+                return NoPort(portId);
+            }
+
+            if (request.Action is PortActions.ReserveAtPort)
+            {
+                if (Unavailable(port) is { } refusal)
+                {
+                    return refusal;
+                }
+
+                MoveReservation(port, PortReservationState.Reserved);
+
+                return CarrierActionResult.Ok;
+            }
+
+            // A port that is bound is reserved for a carrier by name, and CancelBind undoes that.
+            if (port.TransferState is not PortTransferState.ReadyToLoad
+                || port.AssociationState is PortAssociationState.Associated
+                || port.ReservationState is PortReservationState.NotReserved)
+            {
+                return NotNow(
+                    $"port {portId} is {port.TransferState}, {port.AssociationState} and {port.ReservationState}; there "
+                    + "is a reservation to cancel on one that is ready to load, not associated and reserved.");
+            }
+
+            MoveReservation(port, PortReservationState.NotReserved);
+
+            return CarrierActionResult.Ok;
+        }
+    }
+
+    /// <summary>Changes who drives a port - S3F27.</summary>
+    /// <param name="mode">Who is to.</param>
+    /// <param name="portIds">Which ports. <strong>None means all of them.</strong></param>
+    /// <returns>The answer, with an error for each port that did not change.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="portIds"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Refused for a port that is reserved, because somebody has set out for it in the mode it has, and for
+    /// one that is <see cref="PortTransferState.TransferBlocked"/>. A port that already has the mode is
+    /// refused in those two states as well: the answer is about whether a change is allowed.
+    /// </remarks>
+    public ChangeAccessResult ChangeAccess(PortAccessMode mode, IReadOnlyList<byte> portIds)
+    {
+        ArgumentNullException.ThrowIfNull(portIds);
+
+        lock (_gate)
+        {
+            IReadOnlyList<byte> wanted = portIds.Count == 0 ? [.. _ports.Keys] : portIds;
+            List<PortError> errors = [];
+
+            if (mode is not (PortAccessMode.Manual or PortAccessMode.Auto))
+            {
+                return new ChangeAccessResult
+                {
+                    Acknowledgement = CarrierAcknowledgement.InvalidData,
+                    Errors = [.. wanted.Select(portId => new PortError(portId, new ServiceError(
+                        ServiceErrorCodes.ParametersImproperlySpecified,
+                        $"{(byte)mode} is not an access mode.")))],
+                };
+            }
+
+            foreach (var portId in wanted)
+            {
+                if (!_ports.TryGetValue(portId, out var port))
+                {
+                    errors.Add(new PortError(portId, NoPort(portId).Errors[0]));
+                }
+                else if (port.ReservationState is PortReservationState.Reserved)
+                {
+                    errors.Add(new PortError(portId, NotNow($"port {portId} is {PortReservationState.Reserved}.").Errors[0]));
+                }
+                else if (port.TransferState is PortTransferState.TransferBlocked)
+                {
+                    errors.Add(new PortError(portId, NotNow($"port {portId} is {PortTransferState.TransferBlocked}.").Errors[0]));
+                }
+                else
+                {
+                    MoveAccessMode(port, mode);
+                }
+            }
+
+            return new ChangeAccessResult
+            {
+                Acknowledgement = errors.Count == 0
+                    ? CarrierAcknowledgement.Performed
+                    : errors.Count < wanted.Count
+                        ? CarrierAcknowledgement.PerformedWithErrors
+                        : errors.TrueForAll(one => one.Error.Code == ServiceErrorCodes.LoadPortDoesNotExist)
+                            ? CarrierAcknowledgement.Rejected
+                            : CarrierAcknowledgement.CannotPerformNow,
+                Errors = errors,
+            };
+        }
+    }
+
+    // ------------------------------------------------------------------ the actions
+
+    private const string NoBuffer = "this equipment has no buffer to move carriers out of or into.";
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) Bind(CarrierActionRequest request)
+    {
+        if (request.CarrierId.Length == 0 || request.PortId is not { } portId)
+        {
+            return Refuse(ServiceErrorCodes.InsufficientParameters, "a bind needs a carrier and a port.");
+        }
+
+        if (!_ports.TryGetValue(portId, out var port))
+        {
+            return Refuse(NoPort(portId));
+        }
+
+        if (_carriers.ContainsKey(request.CarrierId))
+        {
+            return Refuse(AlreadyKnown(request.CarrierId));
+        }
+
+        if (Unavailable(port) is { } refusal)
+        {
+            return Refuse(refusal);
+        }
+
+        var carrier = new Carrier(request.CarrierId);
+
+        if (Wrong(request, carrier) is { } wrong)
+        {
+            return Refuse(wrong);
+        }
+
+        Apply(request.Properties, carrier);
+        Begin(carrier, port: null);
+
+        MoveReservation(port, PortReservationState.Reserved);
+        MoveAssociation(port, PortAssociationState.Associated, carrier.CarrierId);
+
+        return (CarrierActionResult.Ok, carrier.CarrierId, portId);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) CancelBind(CarrierActionRequest request)
+    {
+        if (request.CarrierId.Length == 0 && request.PortId is null)
+        {
+            return Refuse(ServiceErrorCodes.InsufficientParameters, "cancelling a bind needs the carrier or the port.");
+        }
+
+        LoadPort? port;
+
+        // The carrier decides when both are given.
+        if (request.CarrierId.Length > 0)
+        {
+            if (!_carriers.ContainsKey(request.CarrierId))
+            {
+                return Refuse(NoCarrier(request.CarrierId));
+            }
+
+            port = BoundPort(request.CarrierId);
+
+            if (port is null)
+            {
+                return Refuse(NotNow($"carrier '{request.CarrierId}' is not bound to a port it has yet to arrive at."));
+            }
+        }
+        else if (!_ports.TryGetValue(request.PortId!.Value, out port))
+        {
+            return Refuse(NoPort(request.PortId.Value));
+        }
+
+        if (port.IsOccupied || port.AssociatedCarrierId is not { } carrierId)
+        {
+            return Refuse(NotNow($"port {port.PortId} is not waiting for a carrier that was bound to it."));
+        }
+
+        Release(port);
+        End(_carriers[carrierId]);
+
+        return (CarrierActionResult.Ok, carrierId, port.PortId);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) Notify(CarrierActionRequest request)
+    {
+        if (request.CarrierId.Length == 0)
+        {
+            return Refuse(ServiceErrorCodes.InsufficientParameters, "a notification needs a carrier.");
+        }
+
+        if (_carriers.ContainsKey(request.CarrierId))
+        {
+            return Refuse(AlreadyKnown(request.CarrierId));
+        }
+
+        var carrier = new Carrier(request.CarrierId);
+
+        if (Wrong(request, carrier) is { } wrong)
+        {
+            return Refuse(wrong);
+        }
+
+        Apply(request.Properties, carrier);
+        Begin(carrier, port: null);
+
+        return (CarrierActionResult.Ok, carrier.CarrierId, null);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) CancelNotification(CarrierActionRequest request)
+    {
+        if (!TryFind(request.CarrierId, out var carrier, out var refusal))
+        {
+            return Refuse(refusal);
+        }
+
+        if (carrier.LocationId.Length > 0)
+        {
+            return Refuse(NotNow($"carrier '{carrier.CarrierId}' has arrived and is at '{carrier.LocationId}'."));
+        }
+
+        if (BoundPort(carrier.CarrierId) is { } port)
+        {
+            return Refuse(NotNow($"carrier '{carrier.CarrierId}' is bound to port {port.PortId}; that is undone with {CarrierActions.CancelBind}."));
+        }
+
+        End(carrier);
+
+        return (CarrierActionResult.Ok, carrier.CarrierId, null);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) Settle(CarrierActionRequest request, bool proceed)
+    {
+        // Proceeding is over once it is said. A carrier that is cancelled still has to be unloaded.
+        var done = proceed ? CarrierActionResult.Ok : CarrierActionResult.Deferred;
+
+        if (request.CarrierId.Length == 0)
+        {
+            return Refuse(ServiceErrorCodes.InsufficientParameters, $"{request.Action} needs a carrier.");
+        }
+
+        if (!_carriers.TryGetValue(request.CarrierId, out var carrier))
+        {
+            return Name(request, proceed, done);
+        }
+
+        var waitsForId = carrier.IdStatus is CarrierIdStatus.WaitingForHost;
+
+        if (!waitsForId && carrier.SlotMapStatus is not CarrierSlotMapStatus.WaitingForHost)
+        {
+            // The host names a carrier nobody could read, and the name is taken by one that is expected.
+            return request.PortId is { } portId && _ports.TryGetValue(portId, out var port) && IsNameless(port)
+                ? Refuse(AlreadyKnown(carrier.CarrierId))
+                : Refuse(NotNow($"carrier '{carrier.CarrierId}' is not waiting for the host: identifier {carrier.IdStatus}, slot map {carrier.SlotMapStatus}."));
+        }
+
+        if (proceed)
+        {
+            if (Wrong(request, carrier) is { } wrong)
+            {
+                return Refuse(wrong);
+            }
+
+            Apply(request.Properties, carrier);
+        }
+
+        if (waitsForId)
+        {
+            MoveId(carrier, proceed ? CarrierIdStatus.IdVerificationOk : CarrierIdStatus.IdVerificationFailed);
+        }
+        else
+        {
+            MoveSlotMap(
+                carrier,
+                proceed ? CarrierSlotMapStatus.SlotMapVerificationOk : CarrierSlotMapStatus.SlotMapVerificationFailed);
+        }
+
+        return (done, carrier.CarrierId, carrier.PortId);
+    }
+
+    /// <summary>The host says what the carrier is that the machine could not read.</summary>
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) Name(
+        CarrierActionRequest request,
+        bool proceed,
+        CarrierActionResult done)
     {
         if (request.PortId is not { } portId)
         {
-            return CarrierActionResult.Refused(
-                CarrierAcknowledgement.InvalidData,
-                $"{CarrierActions.ChangeServiceStatus} needs a port.");
+            return Refuse(NoCarrier(request.CarrierId));
         }
 
-        if (!bool.TryParse(request.Argument, out var inService)
-            && !string.Equals(request.Argument, "InService", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(request.Argument, "OutOfService", StringComparison.OrdinalIgnoreCase))
+        if (!_ports.TryGetValue(portId, out var port))
         {
-            return CarrierActionResult.Refused(
-                CarrierAcknowledgement.InvalidData,
-                $"'{request.Argument}' is not a service status; it is InService or OutOfService.");
+            return Refuse(NoPort(portId));
         }
 
-        inService = inService || string.Equals(request.Argument, "InService", StringComparison.OrdinalIgnoreCase);
+        if (port.AssociatedCarrierId is { } other)
+        {
+            return Refuse(ServiceErrorCodes.LoadPortInUse, $"port {portId} is associated with carrier '{other}'.");
+        }
 
-        return SetServiceStatus(portId, inService);
+        if (!IsNameless(port) || port.TransferState is not PortTransferState.TransferBlocked)
+        {
+            return Refuse(NotNow($"port {portId} has no carrier on it that waits for a name."));
+        }
+
+        var carrier = new Carrier(request.CarrierId)
+        {
+            IdStatus = proceed ? CarrierIdStatus.IdVerificationOk : CarrierIdStatus.IdVerificationFailed,
+        };
+
+        if (proceed)
+        {
+            if (Wrong(request, carrier) is { } wrong)
+            {
+                return Refuse(wrong);
+            }
+
+            Apply(request.Properties, carrier);
+        }
+
+        Begin(carrier, port);
+
+        return (done, carrier.CarrierId, portId);
     }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) CancelAtPort(CarrierActionRequest request)
+    {
+        if (request.PortId is not { } portId)
+        {
+            return Refuse(ServiceErrorCodes.InsufficientParameters, $"{request.Action} needs a port.");
+        }
+
+        if (!_ports.TryGetValue(portId, out var port))
+        {
+            return Refuse(NoPort(portId));
+        }
+
+        if (port.TransferState is PortTransferState.OutOfService or PortTransferState.ReadyToUnload)
+        {
+            return Refuse(NotNow($"port {portId} is {port.TransferState}."));
+        }
+
+        if (!port.IsOccupied || port.AssociatedCarrierId is not { } carrierId)
+        {
+            return Refuse(ServiceErrorCodes.MissingCarrier, $"port {portId} has no carrier on it that has a name.");
+        }
+
+        return _carriers[carrierId].AccessStatus is CarrierAccessStatus.InAccess
+            ? Refuse(NotNow($"carrier '{carrierId}' is {CarrierAccessStatus.InAccess}."))
+            : (CarrierActionResult.Deferred, carrierId, portId);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) Out(CarrierActionRequest request)
+    {
+        if (_storage.Count == 0)
+        {
+            return Refuse(NotNow(NoBuffer));
+        }
+
+        if (!TryFind(request.CarrierId, out var carrier, out var refusal))
+        {
+            return Refuse(refusal);
+        }
+
+        if (carrier.PortId is not null || carrier.LocationId.Length == 0)
+        {
+            return Refuse(NotNow($"carrier '{carrier.CarrierId}' is not in the buffer."));
+        }
+
+        if (carrier.AccessStatus is CarrierAccessStatus.InAccess)
+        {
+            return Refuse(NotNow($"carrier '{carrier.CarrierId}' is {CarrierAccessStatus.InAccess}."));
+        }
+
+        if (_outQueue.Exists(wanted => wanted.CarrierId == carrier.CarrierId))
+        {
+            return Refuse(NotNow($"carrier '{carrier.CarrierId}' is already waiting to be moved out."));
+        }
+
+        if (request.PortId is { } portId)
+        {
+            if (!_ports.TryGetValue(portId, out var port))
+            {
+                return Refuse(NoPort(portId));
+            }
+
+            if (!port.IsInService)
+            {
+                return Refuse(NotNow($"port {portId} is {PortTransferState.OutOfService}."));
+            }
+        }
+
+        _outQueue.Add(new CarrierOutRequest(carrier.CarrierId, request.PortId));
+
+        return (CarrierActionResult.Deferred, carrier.CarrierId, request.PortId);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) CancelOut(CarrierActionRequest request)
+    {
+        if (_storage.Count == 0)
+        {
+            return Refuse(NotNow(NoBuffer));
+        }
+
+        if (!TryFind(request.CarrierId, out var carrier, out var refusal))
+        {
+            return Refuse(refusal);
+        }
+
+        if (_outQueue.Find(one => one.CarrierId == carrier.CarrierId) is not { } wanted)
+        {
+            return Refuse(NotNow($"carrier '{carrier.CarrierId}' is not waiting to be moved out."));
+        }
+
+        _outQueue.Remove(wanted);
+
+        return (CarrierActionResult.Ok, carrier.CarrierId, wanted.PortId);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) In(CarrierActionRequest request)
+    {
+        if (_storage.Count == 0)
+        {
+            return Refuse(NotNow(NoBuffer));
+        }
+
+        if (!TryFind(request.CarrierId, out var carrier, out var refusal))
+        {
+            return Refuse(refusal);
+        }
+
+        return carrier.PortId is { } portId && _ports[portId].TransferState is PortTransferState.ReadyToUnload
+            ? (CarrierActionResult.Deferred, carrier.CarrierId, portId)
+            : Refuse(NotNow($"carrier '{carrier.CarrierId}' is not on a port that is {PortTransferState.ReadyToUnload}."));
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) ReCreate(CarrierActionRequest request)
+    {
+        if (!TryFind(request.CarrierId, out var old, out var refusal))
+        {
+            return Refuse(refusal);
+        }
+
+        if (old.PortId is not { } portId || _ports[portId].TransferState is not PortTransferState.ReadyToUnload)
+        {
+            return Refuse(NotNow($"carrier '{old.CarrierId}' is not on a port that is {PortTransferState.ReadyToUnload}."));
+        }
+
+        var port = _ports[portId];
+
+        if (request.Properties is null && request.OtherAttributes.Count == 0)
+        {
+            // Nothing is said about it, so nothing is known: what is on the port is to be read again.
+            End(old);
+            MoveAssociation(port, PortAssociationState.NotAssociated, carrierId: null);
+            MoveTransfer(port, PortTransferState.TransferBlocked);
+
+            return (CarrierActionResult.Ok, old.CarrierId, portId);
+        }
+
+        var carrier = new Carrier(old.CarrierId);
+
+        if (Wrong(request, carrier) is { } wrong)
+        {
+            return Refuse(wrong);
+        }
+
+        Apply(request.Properties, carrier);
+        End(old);
+        Begin(carrier, port);
+        MoveTransfer(port, PortTransferState.TransferBlocked);
+
+        return (CarrierActionResult.Ok, carrier.CarrierId, portId);
+    }
+
+    private (CarrierActionResult Result, string CarrierId, byte? PortId) ReleaseCarrier(CarrierActionRequest request)
+    {
+        if (request.CarrierId.Length == 0 && request.PortId is null)
+        {
+            return Refuse(ServiceErrorCodes.InsufficientParameters, $"{request.Action} needs the carrier or the port.");
+        }
+
+        LoadPort? port = null;
+
+        if (request.PortId is { } portId && !_ports.TryGetValue(portId, out port))
+        {
+            return Refuse(NoPort(portId));
+        }
+
+        if (request.CarrierId.Length == 0)
+        {
+            return port!.IsOccupied
+                ? (CarrierActionResult.Ok, port.AssociatedCarrierId ?? string.Empty, port.PortId)
+                : Refuse(ServiceErrorCodes.MissingCarrier, $"there is no carrier on port {port.PortId}.");
+        }
+
+        if (!_carriers.TryGetValue(request.CarrierId, out var carrier))
+        {
+            return Refuse(NoCarrier(request.CarrierId));
+        }
+
+        return carrier.PortId is { } on && (port is null || port.PortId == on)
+            ? (CarrierActionResult.Ok, carrier.CarrierId, on)
+            : Refuse(NotNow($"carrier '{carrier.CarrierId}' is not on {(port is null ? "a port" : $"port {port.PortId}")}."));
+    }
+
+    // ------------------------------------------------------- what the host says of a carrier
+
+    /// <summary>What is wrong with what the host says about a carrier, or <see langword="null"/>.</summary>
+    /// <remarks>Everything that is wrong, and asked before anything has moved.</remarks>
+    private static CarrierActionResult? Wrong(CarrierActionRequest request, Carrier carrier)
+    {
+        List<ServiceError> errors = [.. request.OtherAttributes.Select(attribute => new ServiceError(
+            ServiceErrorCodes.UnknownAttributeName,
+            $"a carrier has no attribute '{attribute.Name}' that a host sets."))];
+
+        if (request.Properties is { } said)
+        {
+            var capacity = said.Capacity ?? carrier.Capacity;
+            var map = said.SlotMap ?? (carrier.SlotMap.Count > 0 ? carrier.SlotMap : null);
+            var contents = said.ContentMap ?? (carrier.ContentMap.Count > 0 ? carrier.ContentMap : null);
+
+            void Check(bool isRight, string text)
+            {
+                if (!isRight)
+                {
+                    errors.Add(new ServiceError(ServiceErrorCodes.InvalidAttributeValue, text));
+                }
+            }
+
+            Check(capacity > 0, "a carrier has at least one slot.");
+            Check(said.SubstrateCount is not { } count || count <= capacity, $"SubstrateCount is {said.SubstrateCount} and Capacity {capacity}.");
+            Check(map is null || map.Count == capacity, $"SlotMap has {map?.Count} slots and Capacity is {capacity}.");
+            Check(contents is null || contents.Count == capacity, $"ContentMap has {contents?.Count} slots and Capacity is {capacity}.");
+            Check(map is null || map.All(state => state <= CarrierSlotState.CrossSlotted), "SlotMap has a state that is not one of the six.");
+        }
+
+        return errors.Count == 0 ? null : CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, errors);
+    }
+
+    private static void Apply(CarrierProperties? said, Carrier carrier)
+    {
+        if (said is null)
+        {
+            return;
+        }
+
+        carrier.Capacity = said.Capacity ?? carrier.Capacity;
+        carrier.ContentMap = said.ContentMap is { } contents ? [.. contents] : carrier.ContentMap;
+        carrier.Usage = said.Usage ?? carrier.Usage;
+
+        if (said.SlotMap is { } map)
+        {
+            carrier.SlotMap = [.. map];
+            carrier.SubstrateCount = CountOccupied(map);
+        }
+
+        carrier.SubstrateCount = said.SubstrateCount ?? carrier.SubstrateCount;
+    }
+
+    /// <summary>Why a slot map waits for the host, or <see langword="null"/> when it does not.</summary>
+    private static CarrierSlotMapReason? Judge(IReadOnlyList<CarrierSlotState>? read, IReadOnlyList<CarrierSlotState> expected)
+    {
+        if (read is null)
+        {
+            return CarrierSlotMapReason.ReadFail;
+        }
+
+        if (read.Any(state => state is CarrierSlotState.DoubleSlotted or CarrierSlotState.CrossSlotted))
+        {
+            return CarrierSlotMapReason.ImproperSubstratePosition;
+        }
+
+        if (expected.Count == 0)
+        {
+            return CarrierSlotMapReason.VerificationNeeded;
+        }
+
+        // By whether there is something in the slot: a host says "not empty" of what a machine that has
+        // looked calls correctly occupied. A slot the machine cannot speak for is not the same as either.
+        return read.Contains(CarrierSlotState.Undefined) || !read.Select(IsOccupied).SequenceEqual(expected.Select(IsOccupied))
+            ? CarrierSlotMapReason.VerificationByEquipmentUnsuccessful
+            : null;
+    }
+
+    private static bool IsOccupied(CarrierSlotState state)
+        => state is not (CarrierSlotState.Undefined or CarrierSlotState.Empty);
+
+    private static byte CountOccupied(IReadOnlyList<CarrierSlotState> slotMap) => (byte)slotMap.Count(IsOccupied);
 
     // ------------------------------------------------------------------- the pieces
 
-    private Carrier GetOrCreate(string carrierId)
+    /// <summary>A carrier exists from here on, and when it is on a port it belongs to it.</summary>
+    private void Begin(Carrier carrier, LoadPort? port)
     {
-        if (_carriers.TryGetValue(carrierId, out var existing))
+        _carriers[carrier.CarrierId] = carrier;
+
+        if (port is not null)
         {
-            return existing;
+            // Set before it is announced: a handler of the creation sees a carrier that is somewhere.
+            carrier.PortId = port.PortId;
+            carrier.LocationId = port.LocationId;
         }
 
-        var carrier = new Carrier(carrierId);
-        _carriers[carrierId] = carrier;
+        CarrierCreated?.Invoke(this, new CarrierEventArgs { Carrier = carrier });
 
-        return carrier;
+        if (port is not null)
+        {
+            MoveAssociation(port, PortAssociationState.Associated, carrier.CarrierId);
+        }
     }
+
+    private void End(Carrier carrier)
+    {
+        _carriers.Remove(carrier.CarrierId);
+        _outQueue.RemoveAll(wanted => wanted.CarrierId == carrier.CarrierId);
+
+        carrier.PortId = null;
+        carrier.LocationId = string.Empty;
+
+        CarrierRemoved?.Invoke(this, new CarrierEventArgs { Carrier = carrier });
+    }
+
+    private static void Seat(Carrier carrier, LoadPort port) => Locate(carrier, port.PortId, port.LocationId);
+
+    private static void Locate(Carrier carrier, byte? portId, string locationId)
+    {
+        carrier.PortId = portId;
+        carrier.LocationId = locationId;
+    }
+
+    private void Associate(Carrier carrier, LoadPort port)
+    {
+        Seat(carrier, port);
+        MoveAssociation(port, PortAssociationState.Associated, carrier.CarrierId);
+    }
+
+    /// <summary>A port no longer waits for the carrier it was bound to.</summary>
+    private void Release(LoadPort port)
+    {
+        MoveReservation(port, PortReservationState.NotReserved);
+        MoveAssociation(port, PortAssociationState.NotAssociated, carrierId: null);
+    }
+
+    /// <summary>There is nothing on a port any more.</summary>
+    private void Vacate(LoadPort port)
+    {
+        port.IsOccupied = false;
+
+        MoveAssociation(port, PortAssociationState.NotAssociated, carrierId: null);
+        MoveTransfer(port, PortTransferState.TransferBlocked);
+    }
+
+    private LoadPort? BoundPort(string carrierId)
+        => _ports.Values.FirstOrDefault(port =>
+            !port.IsOccupied && string.Equals(port.AssociatedCarrierId, carrierId, StringComparison.Ordinal));
+
+    private static bool IsNameless(LoadPort port) => port.IsOccupied && port.AssociatedCarrierId is null;
+
+    private static string Occupant(LoadPort port)
+        => port.AssociatedCarrierId is { } carrierId ? $"carrier '{carrierId}'" : "a carrier without a name";
+
+    /// <summary>Why a port cannot be promised to a carrier, or <see langword="null"/> when it can.</summary>
+    private static CarrierActionResult? Unavailable(LoadPort port)
+        => port.TransferState switch
+        {
+            PortTransferState.OutOfService => NotNow($"port {port.PortId} is {PortTransferState.OutOfService}."),
+            PortTransferState.ReadyToLoad when port.AssociatedCarrierId is { } carrierId
+                => CarrierActionResult.Refused(ServiceErrorCodes.LoadPortInUse, $"port {port.PortId} is bound to carrier '{carrierId}'."),
+            PortTransferState.ReadyToLoad when port.ReservationState is PortReservationState.Reserved
+                => CarrierActionResult.Refused(ServiceErrorCodes.LoadPortInUse, $"port {port.PortId} is already {PortReservationState.Reserved}."),
+            PortTransferState.ReadyToLoad => null,
+            _ => CarrierActionResult.Refused(ServiceErrorCodes.LoadPortInUse, $"port {port.PortId} is {port.TransferState}."),
+        };
 
     private bool TryFind(
         string carrierId,
-        [NotNullWhen(true)] out Carrier? carrier,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Carrier? carrier,
         out CarrierActionResult refusal)
     {
-        if (carrierId.Length == 0)
-        {
-            carrier = null;
-            refusal = CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, "that action needs a carrier identifier.");
+        refusal = carrierId.Length == 0
+            ? CarrierActionResult.Refused(ServiceErrorCodes.InsufficientParameters, "that action needs a carrier.")
+            : NoCarrier(carrierId);
 
-            return false;
-        }
-
-        if (!_carriers.TryGetValue(carrierId, out carrier))
-        {
-            refusal = CarrierActionResult.Refused(CarrierAcknowledgement.InvalidData, $"there is no carrier '{carrierId}'.");
-
-            return false;
-        }
-
-        refusal = CarrierActionResult.Ok;
-
-        return true;
+        return _carriers.TryGetValue(carrierId, out carrier);
     }
+
+    private void ThrowIfTaken(string locationId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(locationId);
+
+        if (_storage.ContainsKey(locationId) || _ports.Values.Any(port => port.LocationId == locationId))
+        {
+            throw new ArgumentException($"There is already a place called '{locationId}'.", nameof(locationId));
+        }
+    }
+
+    private static (CarrierActionResult Result, string CarrierId, byte? PortId) Refuse(CarrierActionResult refusal)
+        => (refusal, string.Empty, null);
+
+    private static (CarrierActionResult Result, string CarrierId, byte? PortId) Refuse(uint code, string text)
+        => Refuse(CarrierActionResult.Refused(code, text));
+
+    private static CarrierActionResult NotNow(string text)
+        => CarrierActionResult.Refused(ServiceErrorCodes.CommandNotValidForState, text);
+
+    private static CarrierActionResult NoPort(byte portId)
+        => CarrierActionResult.Refused(ServiceErrorCodes.LoadPortDoesNotExist, $"there is no port {portId}.");
+
+    private static CarrierActionResult NoCarrier(string carrierId)
+        => CarrierActionResult.Refused(ServiceErrorCodes.UnknownObjectInstance, $"there is no carrier '{carrierId}'.");
+
+    private static CarrierActionResult NoPlace(string locationId)
+        => CarrierActionResult.Refused(ServiceErrorCodes.UnknownObjectInstance, $"there is no place '{locationId}' in the buffer.");
+
+    private static CarrierActionResult AlreadyKnown(string carrierId)
+        => CarrierActionResult.Refused(ServiceErrorCodes.ObjectIdentifierInUse, $"carrier '{carrierId}' is already known here.");
+
+    private void Accepted(string action, string carrierId, byte? portId)
+        => ActionAccepted?.Invoke(this, new CarrierActionEventArgs
+        {
+            Action = action,
+            CarrierId = carrierId,
+            PortId = portId,
+        });
 
     private void MoveId(Carrier carrier, CarrierIdStatus next)
     {
@@ -1526,30 +1829,30 @@ public sealed class CarrierManager
         port.AssociationState = next;
         port.AssociatedCarrierId = carrierId;
 
-        if (previous != next)
+        // From one carrier to another is a move, and so is from a carrier to the same one started over.
+        if (previous != next || next is PortAssociationState.Associated)
         {
             Raise(port, PortStateMachine.AssociationState, (int)previous, (int)next);
         }
     }
 
-    private void MoveReservation(LoadPort port, PortReservationState next, string? carrierId)
+    private void MoveReservation(LoadPort port, PortReservationState next)
     {
-        var previous = port.ReservationState;
-
-        port.ReservationState = next;
-        port.ReservedForCarrierId = carrierId;
-
-        if (previous != next)
+        if (port.ReservationState == next)
         {
-            Raise(port, PortStateMachine.ReservationState, (int)previous, (int)next);
+            return;
         }
+
+        var previous = port.ReservationState;
+        port.ReservationState = next;
+
+        Raise(port, PortStateMachine.ReservationState, (int)previous, (int)next);
     }
 
     /// <summary>Raises a port transition, after the port has already moved.</summary>
     /// <remarks>
-    /// After, and that is the whole reason these four methods exist rather than a line of
-    /// assignment beside a line of notification: a handler reading the port it was just told about
-    /// has to see the state the event is announcing. The same order the carrier transitions use.
+    /// After: a handler reading the port it was just told about has to see the state the event is
+    /// announcing. The same order the carrier transitions use.
     /// </remarks>
     private void Raise(LoadPort port, PortStateMachine machine, int previous, int current)
         => PortStateChanged?.Invoke(this, new PortStateChangedEventArgs
@@ -1559,49 +1862,4 @@ public sealed class CarrierManager
             Previous = previous,
             Current = current,
         });
-
-    /// <summary>Moves a storage location, and raises after it has moved.</summary>
-    /// <remarks>
-    /// The same order as the port and carrier transitions, for the same reason: a handler reading
-    /// the location it was just told about has to see the state the event is announcing.
-    /// </remarks>
-    private void MoveStorage(CarrierStorageLocation location, PortTransferState next)
-    {
-        if (location.TransferState == next)
-        {
-            return;
-        }
-
-        var previous = location.TransferState;
-        location.TransferState = next;
-
-        StorageStateChanged?.Invoke(this, new StorageStateChangedEventArgs
-        {
-            StorageLocation = location,
-            Previous = previous,
-            Current = next,
-        });
-    }
-
-    /// <summary>Counts the slots that hold something.</summary>
-    /// <remarks>
-    /// Zero means empty and anything else means occupied, which is the only reading available: the
-    /// codes in a slot map are the machine's own and the catalogue has no entry for
-    /// <c>SLOTMAP</c> at all. A machine whose vocabulary differs sets
-    /// <see cref="Carrier.SubstrateCount"/> through its own attribute instead.
-    /// </remarks>
-    private static int CountOccupied(ReadOnlySpan<byte> slotMap)
-    {
-        var count = 0;
-
-        foreach (var slot in slotMap)
-        {
-            if (slot != 0)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
 }

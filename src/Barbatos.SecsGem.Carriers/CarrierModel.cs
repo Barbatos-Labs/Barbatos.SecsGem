@@ -13,71 +13,74 @@ namespace Barbatos.SecsGem.Carriers;
 /// <strong>Every state here is read-only from outside.</strong> That is the point of the type: the
 /// setters are internal, so the only way a carrier changes state is through
 /// <see cref="CarrierManager"/>, which is where E87's rules about what may follow what are
-/// written. A property bag with public setters would let an application put a carrier into
-/// <see cref="CarrierAccessStatus.CarrierComplete"/> without ever accessing it, and then the state
-/// machine would be a diagram in a document rather than something the code keeps true.
+/// written.
 /// </para>
 /// <para>
-/// The attributes - slot map, lot, capacity - are the ones E87 names, and they travel to a host
-/// through stream 14 rather than through stream 3. See <see cref="CarrierObjectProvider"/>.
+/// A carrier begins when a host names it - a bind or a notification - or when the machine reads a label
+/// nobody announced, and it ends when it leaves the machine or the host takes it back. One that comes
+/// again later is a new carrier with the same name.
 /// </para>
 /// </remarks>
 public sealed class Carrier
 {
+    /// <summary>How many slots a carrier has when nobody has said - 25, a full FOUP.</summary>
+    public const byte DefaultCapacity = 25;
+
     internal Carrier(string carrierId) => CarrierId = carrierId;
 
-    /// <summary>What the carrier is called - <c>CARRIERID</c>.</summary>
+    /// <summary>Gets what the carrier is called - <c>CARRIERID</c>, and the object's <c>ObjID</c>.</summary>
     public string CarrierId { get; }
 
-    /// <summary>Whether the identifier has been read, and whether it is believed.</summary>
+    /// <summary>Gets whether the identifier has been read, and whether it is believed.</summary>
     public CarrierIdStatus IdStatus { get; internal set; }
 
-    /// <summary>Whether the slot map has been read, and whether it is believed.</summary>
+    /// <summary>Gets whether the slot map has been read, and whether it is believed.</summary>
     public CarrierSlotMapStatus SlotMapStatus { get; internal set; }
 
-    /// <summary>How far through the carrier the equipment has got.</summary>
+    /// <summary>Gets why the slot map waits for the host, or <see langword="null"/> when it never has.</summary>
+    public CarrierSlotMapReason? SlotMapReason { get; internal set; }
+
+    /// <summary>Gets how far through the carrier the equipment has got.</summary>
     public CarrierAccessStatus AccessStatus { get; internal set; }
 
-    /// <summary>Which load port it is at, or <see langword="null"/> when it is not at one.</summary>
-    /// <remarks>A carrier can exist without a port: that is what <c>CarrierNotification</c> creates, a carrier the host says is coming.</remarks>
+    /// <summary>Gets which load port it is on, or <see langword="null"/> when it is not on one.</summary>
+    /// <remarks>
+    /// <see langword="null"/> for a carrier that is only expected: a bound port has the carrier's name in
+    /// <see cref="LoadPort.AssociatedCarrierId"/> before there is anything on it.
+    /// </remarks>
     public byte? PortId { get; internal set; }
 
-    /// <summary>Which storage location it is in, or <see langword="null"/> when it is not in one.</summary>
+    /// <summary>Gets where in the machine it is - <c>LocationID</c>. Empty when it is nowhere in it.</summary>
     /// <remarks>
-    /// A carrier is in one place: this and <see cref="PortId"/> are never both set.
-    /// <see cref="CarrierManager.StoreCarrier"/> refuses a carrier that is on a port and
-    /// <see cref="CarrierManager.PlaceCarrier"/> refuses one that is in storage, so an application
-    /// reading both does not have to decide which of them to believe.
+    /// The <see cref="LoadPort.LocationId"/> of the port it is on, or the
+    /// <see cref="CarrierStorageLocation.LocationId"/> it is stored in. A carrier is in one place.
     /// </remarks>
-    public uint? StorageLocation { get; internal set; }
+    public string LocationId { get; internal set; } = string.Empty;
 
-    /// <summary>What is in each slot.</summary>
+    /// <summary>Gets the state of each slot. Empty when nobody has said and nobody has looked.</summary>
     /// <remarks>
-    /// One byte per slot, and the codes are the machine's: E87 leaves the vocabulary to the
-    /// equipment, and <c>SLOTMAP</c> has no entry in the catalogue at all, so nothing here reads
-    /// a meaning into a value. It reaches a host as a carrier attribute over stream 14, where an
-    /// attribute may be any item - which is how this package carries a slot map without inventing
-    /// a format for one.
+    /// The host's own map until the machine reads one, and what the machine read from then on.
+    /// <see cref="SlotMapStatus"/> says which.
     /// </remarks>
-    public ReadOnlyMemory<byte> SlotMap { get; internal set; }
+    public IReadOnlyList<CarrierSlotState> SlotMap { get; internal set; } = [];
 
-    /// <summary>How many slots the carrier has.</summary>
-    public byte Capacity { get; internal set; }
+    /// <summary>Gets what the host said is in each slot. Empty when it said nothing.</summary>
+    public IReadOnlyList<CarrierContent> ContentMap { get; internal set; } = [];
 
-    /// <summary>How many substrates are in it.</summary>
+    /// <summary>Gets how many slots the carrier has.</summary>
+    public byte Capacity { get; internal set; } = DefaultCapacity;
+
+    /// <summary>Gets how many substrates are in it, by the host's word or by the slot map.</summary>
     public byte SubstrateCount { get; internal set; }
 
-    /// <summary>The lot this carrier belongs to, when the host has said.</summary>
-    public string LotId { get; internal set; } = string.Empty;
-
-    /// <summary>What the carrier is for, in the fab's own words.</summary>
+    /// <summary>Gets what the carrier is for, in the fab's own words.</summary>
     public string Usage { get; internal set; } = string.Empty;
 
     /// <summary>Gets a value indicating whether both verifications have been settled in the carrier's favour.</summary>
     /// <remarks>
-    /// The one derived property worth having: E87 will not let a carrier be accessed until its
-    /// identifier and its slot map are both agreed, and an application that has to write that
-    /// condition out itself will eventually write it with an <c>or</c>.
+    /// The one derived property worth having: a carrier is not accessed until its identifier and its
+    /// slot map are both agreed, and an application that has to write that condition out itself will
+    /// eventually write it with an <c>or</c>.
     /// </remarks>
     public bool IsVerified
         => IdStatus is CarrierIdStatus.IdVerificationOk
@@ -88,100 +91,107 @@ public sealed class Carrier
 /// A load port, as E87 models one.
 /// </summary>
 /// <remarks>
-/// Four of E87's state machines live on a port rather than on a carrier, and three of them are
-/// about permission rather than progress: who may use the port, whether it is held for somebody,
-/// and whether a carrier belongs to it. As with <see cref="Carrier"/>, every state is read-only
-/// from outside and changes only through <see cref="CarrierManager"/>.
+/// Four of E87's state machines live on a port rather than on a carrier. As with
+/// <see cref="Carrier"/>, every state is read-only from outside and changes only through
+/// <see cref="CarrierManager"/>.
 /// </remarks>
 public sealed class LoadPort
 {
-    internal LoadPort(byte portId) => PortId = portId;
+    internal LoadPort(byte portId, string locationId)
+    {
+        PortId = portId;
+        LocationId = locationId;
+    }
 
-    /// <summary>Which port this is - <c>PTN</c>.</summary>
+    /// <summary>Gets which port this is - <c>PTN</c>.</summary>
     public byte PortId { get; }
 
-    /// <summary>What the port is ready to do.</summary>
+    /// <summary>Gets what the port is called as a place - <c>LOCID</c>, for example <c>LP1</c>.</summary>
+    public string LocationId { get; }
+
+    /// <summary>Gets what the port is ready to do.</summary>
     public PortTransferState TransferState { get; internal set; } = PortTransferState.OutOfService;
 
-    /// <summary>Who drives it.</summary>
+    /// <summary>Gets who drives it.</summary>
     public PortAccessMode AccessMode { get; internal set; } = PortAccessMode.Manual;
 
-    /// <summary>Whether a carrier belongs to it.</summary>
+    /// <summary>Gets whether a carrier belongs to it.</summary>
+    /// <remarks>Not whether one is there: a bound port is associated before its carrier arrives, and a port holding a carrier whose label nobody could read is not.</remarks>
     public PortAssociationState AssociationState { get; internal set; } = PortAssociationState.NotAssociated;
 
-    /// <summary>Whether it is held for a carrier that has not arrived.</summary>
+    /// <summary>Gets whether it is held for a carrier that has not arrived.</summary>
     public PortReservationState ReservationState { get; internal set; } = PortReservationState.NotReserved;
 
-    /// <summary>The carrier that belongs to it, or <see langword="null"/>.</summary>
+    /// <summary>Gets the carrier that belongs to it, or <see langword="null"/>.</summary>
     public string? AssociatedCarrierId { get; internal set; }
 
-    /// <summary>The carrier it is held for, or <see langword="null"/>.</summary>
-    public string? ReservedForCarrierId { get; internal set; }
+    /// <summary>Gets a value indicating whether there is a carrier on it, named or not.</summary>
+    public bool IsOccupied { get; internal set; }
 
     /// <summary>Gets a value indicating whether the port is in service at all.</summary>
     public bool IsInService => TransferState is not PortTransferState.OutOfService;
 }
 
 /// <summary>
-/// A place inside the equipment where a carrier may sit, addressed by <c>LOC</c> - E87.
+/// A place inside the equipment where a carrier may sit - E87's internal buffer.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Not a load port. A port is where a carrier crosses the boundary of the machine and is addressed
-/// by <c>PTN</c>; a storage location is somewhere inside it - a stocker shelf, a buffer, an
-/// internal station - and is addressed by <c>LOC</c>. Stream 3 keeps them apart the same way:
-/// S3F21 asks about a port by <c>PTN</c> and S3F31 asks about every storage location at once.
-/// </para>
-/// <para>
-/// <strong>One state machine, not four.</strong> A port has four; this has the transfer state and
-/// nothing else, because that is the only status S3F32 has room for and the only one E87 names for
-/// a location. There is no access mode (nobody is being told who may drive a shelf), no
-/// reservation (<c>ReserveAtPort</c> names a port), and no association state - what is in it is
-/// just <see cref="CarrierId"/>, since a second state machine saying the same thing could
-/// disagree with it.
-/// </para>
-/// <para>
-/// <strong>The transfer state is a <see cref="PortTransferState"/> on purpose.</strong> S3F32
-/// carries <c>PORTSTATUS</c>, the same item name S3F22 carries for a port, and an item means one
-/// thing in a message set. Giving a location a vocabulary of its own would be this library
-/// inventing a second meaning for an item that already has one here.
-/// </para>
-/// <para>
-/// As with <see cref="Carrier"/> and <see cref="LoadPort"/>, every state is read-only from outside
-/// and moves only through <see cref="CarrierManager"/>.
-/// </para>
+/// A machine that has one of these can be asked to move carriers out of its buffer and into it, with
+/// <c>CarrierOut</c> and <c>CarrierIn</c>. A machine that has none works on a carrier where it was put
+/// down, and refuses both.
 /// </remarks>
 public sealed class CarrierStorageLocation
 {
-    internal CarrierStorageLocation(uint location) => Location = location;
+    internal CarrierStorageLocation(string locationId) => LocationId = locationId;
 
-    /// <summary>Which location this is - <c>LOC</c>.</summary>
-    public uint Location { get; }
+    /// <summary>Gets what the location is called - <c>LOCID</c>.</summary>
+    public string LocationId { get; }
 
-    /// <summary>What the location is ready to do.</summary>
-    /// <remarks>
-    /// Read it as a port's: <see cref="PortTransferState.OutOfService"/> is a shelf nobody may
-    /// use, <see cref="PortTransferState.ReadyToLoad"/> one a carrier may be put into,
-    /// <see cref="PortTransferState.ReadyToUnload"/> one whose carrier may be taken, and
-    /// <see cref="PortTransferState.TransferBlocked"/> the resting state in service.
-    /// </remarks>
-    public PortTransferState TransferState { get; internal set; } = PortTransferState.OutOfService;
-
-    /// <summary>The carrier in it, or <see langword="null"/> when it is empty.</summary>
+    /// <summary>Gets the carrier in it, or <see langword="null"/> when it is empty.</summary>
     public string? CarrierId { get; internal set; }
-
-    /// <summary>Gets a value indicating whether the location is in service at all.</summary>
-    public bool IsInService => TransferState is not PortTransferState.OutOfService;
 
     /// <summary>Gets a value indicating whether there is a carrier in it.</summary>
     public bool IsOccupied => CarrierId is not null;
 
-    /// <summary>Returns the location, its state and what is in it.</summary>
-    /// <returns>For example <c>location 101 ReadyToUnload (CAR-001)</c>.</returns>
-    public override string ToString()
-        => CarrierId is null
-            ? $"location {Location} {TransferState}"
-            : $"location {Location} {TransferState} ({CarrierId})";
+    /// <summary>Returns the location and what is in it.</summary>
+    /// <returns>For example <c>BUFFER-3 (CAR-001)</c>.</returns>
+    public override string ToString() => CarrierId is null ? LocationId : $"{LocationId} ({CarrierId})";
+}
+
+/// <summary>A carrier began or ended - E87.</summary>
+/// <remarks>
+/// It begins <see cref="CarrierIdStatus.IdNotRead"/> when it was announced, and in the state the reading
+/// or the host's decision gave it when it was not. Neither is a
+/// <see cref="CarrierManager.CarrierStateChanged"/>, because there is no state it came from.
+/// </remarks>
+public sealed class CarrierEventArgs : EventArgs
+{
+    /// <summary>Gets the carrier.</summary>
+    public required Carrier Carrier { get; init; }
+}
+
+/// <summary>The host asked for something the machine has to do, or be told of.</summary>
+/// <remarks>
+/// <para>
+/// Raised for every carrier action that was accepted, after the states have moved. For most there is
+/// nothing left to do. For <c>CarrierOut</c>, <c>CarrierIn</c>, <c>CarrierRelease</c>,
+/// <c>CancelCarrier</c> and <c>CancelCarrierAtPort</c> there is: something has to move, and the host was
+/// told that it would.
+/// </para>
+/// <para>
+/// S3F19 raises one of these for each carrier it takes out of the queue, as a <c>CancelCarrierOut</c>.
+/// </para>
+/// </remarks>
+public sealed class CarrierActionEventArgs : EventArgs
+{
+    /// <summary>Gets what was asked for. See <see cref="CarrierActions"/>.</summary>
+    public required string Action { get; init; }
+
+    /// <summary>Gets which carrier, or an empty string when the action was about a port whose carrier has no name.</summary>
+    public required string CarrierId { get; init; }
+
+    /// <summary>Gets which port, or <see langword="null"/> when the action has none.</summary>
+    public required byte? PortId { get; init; }
 }
 
 /// <summary>A carrier changed state - E87.</summary>
@@ -229,32 +239,6 @@ public sealed class PortStateChangedEventArgs : EventArgs
 
     /// <summary>What it is.</summary>
     public required int Current { get; init; }
-}
-
-/// <summary>A storage location changed state - E87.</summary>
-/// <remarks>
-/// <para>
-/// Strongly typed, where <see cref="CarrierStateChangedEventArgs"/> and
-/// <see cref="PortStateChangedEventArgs"/> carry their states as <see cref="int"/>. Those two have
-/// to: three and four different enums cannot share one property. A storage location has one state
-/// machine, so there is nothing to cast.
-/// </para>
-/// <para>
-/// A carrier arriving in a location or leaving one is not an event of its own, for the same
-/// reason there is no association state machine: it moves the transfer state, and that is the
-/// transition a host hears. Read <see cref="CarrierStorageLocation.CarrierId"/> for what is in it.
-/// </para>
-/// </remarks>
-public sealed class StorageStateChangedEventArgs : EventArgs
-{
-    /// <summary>The location.</summary>
-    public required CarrierStorageLocation StorageLocation { get; init; }
-
-    /// <summary>What it was.</summary>
-    public required PortTransferState Previous { get; init; }
-
-    /// <summary>What it is.</summary>
-    public required PortTransferState Current { get; init; }
 }
 
 /// <summary>Which of a carrier's state machines an event is about.</summary>

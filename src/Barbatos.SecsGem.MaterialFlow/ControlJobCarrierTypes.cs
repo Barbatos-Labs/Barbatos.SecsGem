@@ -49,11 +49,9 @@ public sealed class ControlJobCarrierOptions
 
     /// <summary>Whether a carrier has to be at a load port before it counts as ready.</summary>
     /// <remarks>
-    /// Default <see langword="true"/>. A carrier can be verified without ever being at a port -
-    /// <c>CarrierNotification</c> creates one the host says is coming, and E87's identifier state
-    /// machine will settle it - so verified alone does not mean the material has arrived. A
-    /// machine whose carriers live somewhere other than a load port, an internal stocker say,
-    /// turns this off.
+    /// Default <see langword="true"/>. A carrier is read and agreed at a port, and a machine with a
+    /// buffer may then have moved it on. Such a machine, which works on carriers from its buffer, turns
+    /// this off.
     /// </remarks>
     public bool RequiresCarrierAtPort { get; set; } = true;
 

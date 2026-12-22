@@ -26,9 +26,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Carriers\Barbatos.SecsGem.Carriers.csproj" />
-    <!-- The catalogue, for the one test that records why this package's access mode is numbered
-         the opposite way round from the reference's ACCESSMODE - and why that is safe. -->
+    <!-- The catalogue, which everything both ends send is held against. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Catalog\Barbatos.SecsGem.Catalog.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
   </ItemGroup>
 
 </Project>

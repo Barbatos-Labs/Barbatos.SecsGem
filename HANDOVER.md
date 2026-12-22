@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 127. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 128. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -38,11 +38,14 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    served: no source prints their bodies. `ServiceError` in `Objects` and
    `src/Shared/ServiceReplyItems.cs` are the `ACKA`, `ERRCODE` and `ERRTEXT` that streams 3, 14, 15
    and 17 use as well.
-4. **`Carriers` and `Material`** (stream 3 from F9, and stream 4's job items), then **`Objects`**
-   (stream 14), where `ObjectAttributeError` becomes `ServiceError`.
-5. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.
-   The durable record directory and most of each store can stay. Decide then what to do about
-   streams 17, 19 and 20, which nothing serves properly.
+4. **`Carriers`** (stream 3 from F17) is done, in chapter 128. S3F21 to F24, port groups, are not
+   served: their bodies are printed twice and no source says what `PGRPACTION` may be or do. S3F33
+   to F36 are another standard's.
+5. **`Material`** (stream 3 to F16, and stream 4's job items), then **`Objects`** (stream 14), where
+   `ObjectAttributeError` becomes `ServiceError`.
+6. **`Recipes`5. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
+   the messages. The durable record directory and most of each store can stay. Decide then what to
+   do about streams 17, 19 and 20, which nothing serves properly.
 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Globalization;
+using Barbatos.SecsGem.Carriers;
 
 namespace Barbatos.SecsGem.MaterialFlow;
 
@@ -14,7 +15,7 @@ namespace Barbatos.SecsGem.MaterialFlow;
 /// <remarks>
 /// <para>
 /// E87 says what the machine read off a carrier. E90 says what the machine is tracking. Neither
-/// says how one becomes the other - not the names, not which byte means an occupied slot, not
+/// says how one becomes the other - not the names, not which slot states mean a wafer, not
 /// whether a wafer goes back where it came from. The E87 and E90 packages say so and leave the
 /// join to the application, which is correct and is also a loop every application then writes.
 /// </para>
@@ -37,21 +38,23 @@ public sealed class CarrierSubstrateOptions
 
     /// <summary>What the substrate in a slot is called.</summary>
     /// <remarks>
-    /// Default: <c>CAR-001-03</c>. A fab that scribes its wafers reads the identifier off the
+    /// Default: <c>CAR-001-03</c>, whatever the host said is in the slot. A host that names every wafer in
+    /// the content map is served by a delegate that reads <see cref="Carrier.ContentMap"/>. A fab that scribes its wafers reads the identifier off the
     /// wafer instead and sets it with <c>SubstrateTracker.Describe</c> as an acquired identifier -
     /// E90 keeps those two apart for a reason.
     /// </remarks>
     public Func<string, byte, string> SubstrateName { get; set; }
         = (carrierId, slot) => $"{carrierId}-{slot.ToString("00", CultureInfo.InvariantCulture)}";
 
-    /// <summary>Whether a slot map byte means there is a substrate in that slot.</summary>
+    /// <summary>Whether a slot in a state is one with a substrate to track.</summary>
     /// <remarks>
-    /// Default: anything but zero, which is what the E87 package itself counts when it works out
-    /// <c>SubstrateCount</c>, and the only reading this stack takes. <c>SLOTMAP</c> has no
-    /// dictionary entry at all, so the codes belong to the equipment - a fab whose mapper reports
-    /// zero for a present wafer changes this one line rather than its mapper.
+    /// Default: anything but <see cref="CarrierSlotState.Undefined"/> and
+    /// <see cref="CarrierSlotState.Empty"/>, which is how the E87 package counts
+    /// <c>SubstrateCount</c>. A double-slotted slot is one substrate by that reading, and a cross-slotted
+    /// wafer is two; a machine that goes on with either, because the host said to proceed, decides here.
     /// </remarks>
-    public Func<byte, bool> IsOccupied { get; set; } = code => code != 0;
+    public Func<CarrierSlotState, bool> IsOccupied { get; set; }
+        = state => state is not (CarrierSlotState.Undefined or CarrierSlotState.Empty);
 
     /// <summary>Whether a substrate's destination is set to the slot it came out of.</summary>
     /// <remarks>
@@ -69,8 +72,11 @@ public sealed class CarrierSubstrateOptions
     /// </remarks>
     public bool ReturnsToItsOwnSlot { get; set; } = true;
 
-    /// <summary>Whether the carrier's lot identifier is copied onto each substrate.</summary>
-    /// <remarks>Default <see langword="true"/>: E90 has a <c>LotID</c> per substrate and a carrier usually is one lot.</remarks>
+    /// <summary>Whether the lot the host gave for a slot is copied onto the substrate in it.</summary>
+    /// <remarks>
+    /// Default <see langword="true"/>. It comes from <see cref="Carrier.ContentMap"/>, which has a lot for
+    /// each slot. A carrier whose host sent none has substrates without one.
+    /// </remarks>
     public bool CopiesLotId { get; set; } = true;
 
     /// <summary>Whether the carrier's usage is copied onto each substrate.</summary>
@@ -100,6 +106,15 @@ public sealed class CarrierSubstrateOptions
     /// to be somewhere E90 allows forgetting from: at their destination, or lost.
     /// </remarks>
     public bool ClosesWhenCarrierFinished { get; set; }
+
+    /// <summary>Whether a carrier that leaves the machine takes its substrates with it.</summary>
+    /// <remarks>
+    /// Default <see langword="true"/>. They are not in the machine any more, and the carrier may come back
+    /// under the same name with other wafers in it. A substrate E90 does not let go of - one that is not at
+    /// its destination - stays, because it is somewhere, and until it is dealt with a carrier of that name
+    /// is not opened again.
+    /// </remarks>
+    public bool ClosesWhenCarrierRemoved { get; set; } = true;
 }
 
 /// <summary>What happened to one slot.</summary>

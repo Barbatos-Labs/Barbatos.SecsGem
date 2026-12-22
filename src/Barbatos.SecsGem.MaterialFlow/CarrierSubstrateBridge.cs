@@ -13,8 +13,8 @@ namespace Barbatos.SecsGem.MaterialFlow;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>What this is, and why it is not in either package.</strong> E87 reads a slot map: one
-/// byte a slot, the codes the machine's own, <c>SLOTMAP</c> with no dictionary entry anywhere.
+/// <strong>What this is, and why it is not in either package.</strong> E87 reads a slot map: one of six
+/// states a slot, and what the host said is in each.
 /// E90 tracks substrates: one object a wafer, at a location, with a state. The two standards do
 /// not refer to each other, and the E87 and E90 packages here do not either - neither depends on
 /// the other, which is what lets a machine implement one without the other.
@@ -22,7 +22,7 @@ namespace Barbatos.SecsGem.MaterialFlow;
 /// <para>
 /// So the join lives here, in the one package that depends on both. It is a convention rather than
 /// a rule, and the whole of it is in <see cref="CarrierSubstrateOptions"/>: what a slot and its
-/// wafer are called, which byte means occupied, whether the wafer goes back where it came from.
+/// wafer are called, which slot states mean a wafer, whether the wafer goes back where it came from.
 /// The E87 and E90 READMEs say correlating the two is the application's business, and that is
 /// still true - this package is one application's answer, written down and tested, for the many
 /// fabs whose answer is the same.
@@ -101,8 +101,9 @@ public sealed class CarrierSubstrateBridge
     /// <summary>Listens to the carrier manager, so a verified slot map creates substrates by itself.</summary>
     /// <remarks>
     /// Attaching twice does nothing the second time. What it listens for is in
-    /// <see cref="CarrierSubstrateOptions.OpensWhenSlotMapVerified"/> and
-    /// <see cref="CarrierSubstrateOptions.ClosesWhenCarrierFinished"/>; with both off it listens
+    /// <see cref="CarrierSubstrateOptions.OpensWhenSlotMapVerified"/>,
+    /// <see cref="CarrierSubstrateOptions.ClosesWhenCarrierFinished"/> and
+    /// <see cref="CarrierSubstrateOptions.ClosesWhenCarrierRemoved"/>; with all three off it listens
     /// and does nothing, which is a legitimate way to use <see cref="Open"/> by hand.
     /// </remarks>
     public void Attach()
@@ -116,6 +117,7 @@ public sealed class CarrierSubstrateBridge
 
             _handler = OnCarrierStateChanged;
             _carriers.CarrierStateChanged += _handler;
+            _carriers.CarrierRemoved += OnCarrierRemoved;
         }
     }
 
@@ -131,6 +133,7 @@ public sealed class CarrierSubstrateBridge
             }
 
             _carriers.CarrierStateChanged -= _handler;
+            _carriers.CarrierRemoved -= OnCarrierRemoved;
             _handler = null;
         }
     }
@@ -194,16 +197,16 @@ public sealed class CarrierSubstrateBridge
 
             List<CarrierSubstrateEntry> created = [];
             Dictionary<byte, string> refused = [];
-            var map = carrier.SlotMap.Span;
+            var map = carrier.SlotMap;
 
-            for (var index = 0; index < map.Length; index++)
+            for (var index = 0; index < map.Count; index++)
             {
                 if (!Options.IsOccupied(map[index]))
                 {
                     continue;
                 }
 
-                // Counting from one, because a slot map's first byte is slot one everywhere in
+                // Counting from one, because a slot map's first entry is slot one everywhere in
                 // E87 and in every fab that ever printed a carrier label.
                 var slot = (byte)Math.Min(index + 1, byte.MaxValue);
                 var locationId = Options.SlotLocationName(carrierId, slot);
@@ -225,7 +228,7 @@ public sealed class CarrierSubstrateBridge
                     continue;
                 }
 
-                var described = Describe(carrier, substrateId, locationId);
+                var described = Describe(carrier, index, substrateId, locationId);
 
                 if (!described.IsAccepted)
                 {
@@ -326,16 +329,30 @@ public sealed class CarrierSubstrateBridge
         }
     }
 
-    private SubstrateResult Describe(Carrier carrier, string substrateId, string locationId)
+    private SubstrateResult Describe(Carrier carrier, int index, string substrateId, string locationId)
         => _substrates.Describe(
             substrateId,
-            lotId: Options.CopiesLotId ? carrier.LotId : null,
+
+            // The lot of its own slot: a carrier has none, and may hold two. Nobody said is not the same
+            // as said to be empty, so an empty one is not copied either.
+            lotId: Options.CopiesLotId && index < carrier.ContentMap.Count && carrier.ContentMap[index].LotId is { Length: > 0 } lotId
+                ? lotId
+                : null,
             usage: Options.CopiesUsage ? carrier.Usage : null,
             substrateType: Options.SubstrateType.Length > 0 ? Options.SubstrateType : null,
 
             // Its own slot, which is where a wafer usually goes back to - and a destination is
             // where it is going, so this does not put it there.
             destinationLocationId: Options.ReturnsToItsOwnSlot ? locationId : null);
+
+    /// <summary>A carrier that has left took its wafers with it, as far as E90 lets them go.</summary>
+    private void OnCarrierRemoved(object? sender, CarrierEventArgs arguments)
+    {
+        if (Options.ClosesWhenCarrierRemoved)
+        {
+            Close(arguments.Carrier.CarrierId);
+        }
+    }
 
     private void OnCarrierStateChanged(object? sender, CarrierStateChangedEventArgs arguments)
     {

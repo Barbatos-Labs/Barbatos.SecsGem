@@ -150,6 +150,7 @@ was reworded.
 - 125. A wafer map that means what it says
 - 126. A job is what stream 16 says it is
 - 127. A fourth source reads every row
+- 128. A carrier the host can speak about
 
 ## 0. The repository and its build
 
@@ -4958,7 +4959,7 @@ caught the same thing, and two of those checks are gone while the third now logs
 
 ## 127. A fourth source reads every row
 
-feat - its hash is added by the next chapter
+`fea3c2c` - feat
 
 Hume Integration Software publishes the SECS-II messages and data items as tables generated from
 their own database. They have 512 of what are now 514 rows, with every layer, where the two sources
@@ -4985,3 +4986,37 @@ names a manufacturer's manual that describes the services of streams 3, 14 and 1
 is what the next chapter needs.
 
 All 26 negative controls were caught.
+
+## 128. A carrier the host can speak about
+
+feat! - its hash is added by the next chapter
+
+Stream 3 from S3F17 on was nine transactions of this library's own making under E87's numbers. Two
+sources print these rows the same way, and a manufacturer's manual says what each action needs, from
+which states it is allowed and which code refuses it. `Carriers` is written again on both.
+
+- S3F17 carries what the host knows of a carrier: capacity, count, usage, and for each slot whether
+  something is in it, of which lot and which substrate. S3F25 is what is asked of a port, S3F27 who
+  loads it, S3F19 takes back every carrier asked out of the buffer, S3F29 and F31 read and write a
+  tag. An answer has a CAACK and any number of errors, each with a standard code and a text that
+  names the state.
+- The machine says what it read, and the manager compares it with what the host said. It used to be
+  told by the application whether a label or a slot map was verified, so the comparison E87 is about
+  was nobody's. What was not expected waits for the host, with the reason.
+- A port can be reserved, and bound to a carrier by name before that carrier is there. A carrier
+  nobody could read has no name until the host gives it one. A carrier that has left is forgotten.
+- A slot is a CarrierSlotState and not a byte whose meaning is the machine's. The carrier no longer
+  has a lot: the content map has one for each slot, since a carrier may hold two.
+- After a restart, what a host said comes back and what the machine read does not.
+
+`MaterialFlow` takes the lot of each wafer from its slot, closes the substrates of a carrier that
+has left, and remembers how a carrier ended when it leaves before the lot is over.
+
+Not served: S3F21 to F24, port groups, because no public source says what their actions are; and
+S3F33 to F36, pods and reticles, which are another standard's.
+
+BREAKING CHANGE: every message type of `Carriers` and most methods of `CarrierManager` and
+`CarrierHost` are replaced. The states and the names of the actions stay.
+
+70 of 70 negative controls were caught. One got through at first, and the case it showed - a carrier
+that is stopped, leaves, and comes back to be finished for the same lot - has a test now.
