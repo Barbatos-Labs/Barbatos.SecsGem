@@ -10,8 +10,8 @@ driving it.
 
 **Not every row here is right yet.** The messages GEM requires are; some of the rest were written
 from a reference that turned out to be wrong. `GemAgainstTheCatalogueTests` lists the ones that
-still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): parts of streams 6 and 7.
-Ask for those only from this library's own other end.
+still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): most of stream 7 from S7F7
+on. Ask for those only from this library's own other end.
 
 ## Install
 
@@ -141,7 +141,7 @@ this end cannot read (a zero-length `U4`, text that is not digits, a number no `
 dropped to make the list shorter. A row that changes something refuses the message: DRACK and LRACK
 2, ERACK 1, ACKC7 `LengthError`, RSPACK 1, VLAACK 1. A row that answers keeps the element's place
 with the zero-length item an unknown identifier gets, so a positional reply stays positional. A row
-that takes one identifier - S6F7, S6F15, S6F17, S6F19, S6F27 - answers an unreadable one as an
+that takes one identifier - S6F7, S6F15, S6F17, S6F19, S6F21 - answers an unreadable one as an
 identifier it does not have, never as identifier zero, which a machine may well declare. Each of
 those used to do the most a host can ask for; none of them was tested, because no test had ever sent
 one.
@@ -287,24 +287,49 @@ back a `CMDA`, which is item for item what S7F37 already does. The same error `T
 stream 4: an argument about what an application must track, mistaken for one about what the row
 carries.
 
-## A report that says what its values are
+## The three forms of an event report
 
-S6F19 answers with a report's values in the order the report defines them, so a host has to have
-read a namelist already to know what the third number is. **S6F17 answers the same report with
-each value identified and its units attached**:
+`TriggerEventAsync` sends the reports a host linked to the event. Three messages carry them, and
+`GemOptions.EventReportForm` says which one this machine uses:
+
+| Form | Row | Beside each value |
+| --- | --- | --- |
+| `EventReport`, the default | S6F11 | nothing: a host knows the order, because it defined the report |
+| `AnnotatedEventReport` | S6F13 | its `VID` |
+| `DiscreteVariables` | S6F3 | its name |
+
+At the host, S6F11 and S6F13 are both `EventReportReceived`, and `GemReceivedReport.VariableIds` is
+what the second one adds. S6F3 is `DiscreteDataReceived`, because its groups are named and need not
+be reports at all.
+
+```csharp host.EventReportReceived += (_, e) => { foreach (var report in e.Reports) {
+Store(e.EventId, report.Id, report.VariableIds, report.Values);   // VariableIds: null for S6F11 }
+}; ```
+
+S2F43 selects by function, so a host that wants a machine's reports held while it is away names the
+function that machine uses.
+
+**A host can ask for the same thing.** S6F15 and S6F17 ask for an event's reports, without the
+`VID`s and with them; S6F19 and S6F21 ask for one report the same two ways:
 
 ```csharp
-using var reply = await host.RequestAnnotatedReportAsync(5_000);
+using var reply = await host.RequestAnnotatedEventReportAsync(1_001);   // S6F17
 
-foreach (var value in GemHost.ReadAnnotatedReport(reply))
+if (GemHost.ReadEventReport(reply) is { } data)                         // null: no such event
 {
-    Console.WriteLine($"{value.VariableId} = {value.Value} {value.Units}");
+    Console.WriteLine($"{data.EventId}: {data.Reports.Count} report(s)");
+}
+
+using var one = await host.RequestAnnotatedReportAsync(5_000);          // S6F21
+
+foreach (var value in GemHost.ReadAnnotatedReport(one))
+{
+    Console.WriteLine($"{value.VariableId} = {value.Value}");
 }
 ```
 
-The values are **views into the reply**, which the caller owns - the same contract an event
-report's values have, with the caller in the handler's place. `ReadAnnotatedReport` is static
-because a stored S6F18 can be read later without a link.
+The values are **views into the reply**, which the caller owns. The readers are static, so a stored
+reply can be read later without a link.
 
 ## Reading back what the host configured
 
@@ -342,82 +367,42 @@ host did not start, or one that was given other variables since, are divided rig
 S2F59 is answered only by a machine with a spool, and S2F61 and S2F63 only by one with traces. One
 source prints these fourteen rows and no second one confirms them.
 
-## Two ways to say that an event happened
+## Data the machine groups itself
 
-Stream 6 has two rows whose whole body is `DATAID` and `CEID` - S6F3 and **S6F25**, the
-notification report send - and on the wire they are the same two items in the same formats:
+A report carries variables. Results that are no variable of the machine go out in groups it makes up
+as it needs them, under an event the host has enabled:
 
 ```csharp
-await equipment.SendDiscreteVariableDataAsync(1_000);   // S6F3
-await equipment.SendNotificationReportAsync(1_000);     // S6F25
+await equipment.SendDiscreteVariableDataAsync(new GemDiscreteData(1_001,     // S6F3
+[
+    new GemDiscreteDataSet("Uniformity",
+    [
+        new GemDiscreteValue("Mean", SecsItem.F8(1.02)),
+        new GemDiscreteValue("Sigma", SecsItem.F8(0.03)),
+    ]),
+]));
 
-host.EventReportReceived += (_, args) =>
+host.DiscreteDataReceived += (_, e) =>
 {
-    // 11, 13, 3 or 25. Nothing in the body can tell the last two apart.
-    Console.WriteLine($"S6F{args.Function}: event {args.EventId}");
+    foreach (var set in e.Data.DataSets)
+    {
+        Archive(e.Data.EventId, set.Id, set.Values);              // views; read them here
+    }
 };
 ```
 
-**S6F25 was refused over a *shape* rather than a field** - one of only two rows here ever refused
-that way, S7F35 being the other, and both are served now. Its two items are both defined and both
-already read here; what
-was open is whether a report list follows them, because the reference records this row exactly as
-it records S6F16 - and S6F16 is served here carrying a whole event report. The tie-break is to ask
-*why* S6F16's body exceeds its record:
-**S6F15 is the Event Report _Request_**, and a reply to a request for a report has to carry one.
-Nothing asks an S6F25 for anything, and `RPTID` - the item that makes a report list a report list -
-is named by S6F11's row, by S6F13's and by S6F28's in this very family, but by none of the other
-three rows of that family.
+- **`SendFormattedVariableDataAsync` leaves the names out** and puts a form code in front - S6F9.
+  The two ends have to agree what each form means; `DiscreteDataReceived` hands over its `FormCode`,
+  and values whose `Name` is null.
+- **The values are consumed by the call**, sent or not. An event the host disabled with S2F37 is not
+  reported this way either, and one for a host that is away is held like any other report.
+- **S6F7 asks for such data by its `DATAID`.** Set `AnswerDataTransfer` to answer it; until then the
+  answer is an empty list, which is how S6F8 says "not here". The host reads it with
+  `RequestDataTransferAsync` and `ReadDiscreteData`.
 
-So what keeps the two rows apart is the reference and not their bytes: E5 gives the notification
-report its own request - S6F27, above - and its own enable, S6F29, **and both are here now**. The
-enable stayed out for several chapters because `NRED` is the flag that row exists to carry and
-nothing defines it, which is one true half and one that does not follow: S6F29 is S2F37 item for
-item, same order and same direction, so `NRED` stands where the defined `BOOLEAN CEED` stands, and
-a flag read as a boolean needs no code table to be told from its opposite.
-
-So **which form to announce with is no longer the application's to guess**: a host turns the
-notification form off for a CEID with `EnableNotificationReportAsync`, and
-`SendNotificationReportAsync` answers `false` for it while `SendDiscreteVariableDataAsync` keeps
-going. Three gates now rather than two - the event must be one the machine declares, the host must
-not have disabled it with S2F37, and the notification form must not be disabled for it with S6F29 -
-and both forms are held for a host that is away, unless it chose with S2F43 not to have them. Every
-declared event starts notifying, because the reference gives no default and starting empty would
-switch off a form this library already sent.
-
-## Data that is not an event
-
-Everything above hangs off a `CEID`. Two rows of stream 6 have no `CEID` anywhere in them, which
-is the whole reason they exist - a log an operator dumped, or a trace the machine gathered on its
-own, has nowhere else in the stream to go:
-
-```csharp
-// The machine, pushing. The item is consumed by the call.
-await equipment.SendUnformattedDataAsync(SecsItem.B(contents));
-
-// The host, pulling - by the identifier it saw go past.
-using var reply = await host.RequestDataTransferAsync(41);
-```
-
-```csharp
-// What the machine has filed under an identifier. Returns a fresh item, or null for nothing.
-equipment.AnswerDataTransfer = id => store.TryGet(id, out var bytes) ? SecsItem.B(bytes) : null;
-
-host.UnformattedDataReceived += (_, args) =>
-{
-    Archive(args.DataId, args.Data);        // a view; the handler is the whole of its life
-    args.Acknowledgement = GemReportAcknowledgement.Error;   // only if it could not be stored
-};
-```
-
-**`V` is carried exactly as it arrives**, because the reference defines no format for it. That is
-not a decision taken here: S6F11 carries `V` as well and is a row the reference illustrates in
-full, so the reading was already in the stream before these rows were served. A handler that sets
-nothing on the event args accepts.
-
-`AnswerDataTransfer` returns nothing by default, and a machine that answers nothing is answering
-honestly - S6F8 has no acknowledgement item, so an empty body is the only way the row can say "not
-here".
+Of these rows S6F7, S6F8, S6F11, S6F15, S6F16 and S6F19 to F22 are printed by two sources. S6F3,
+S6F9, S6F13, S6F17 and S6F18 are in one of the catalogue's, and an equipment maker's manual the
+catalogue was not built from prints S6F3 and S6F13 the same.
 
 ## A value every second, without asking every second
 
@@ -1216,7 +1201,7 @@ and a `U8` where no `U4` holds the value.
 
 **Tolerant of the format, and never of the value.** A clamp keeps order and loses identity, so a
 number this layer *matches* is read as itself or refused - the `DATAID` of S2F39, and at the host's
-end the `DATAID` of S6F3, S6F5, S6F9, S6F11, S6F13 and S6F25 and S6F1's `TRID` and `SMPLN`. Each
+end the `DATAID` of S6F3, S6F5, S6F9, S6F11 and S6F13 and S6F1's `TRID` and `SMPLN`. Each
 used to be clamped onto 4294967295, which named a message or a trace the far end never sent. A
 number that is only *ordered* against a store's room is refused when no store could be told it - an
 S2F1, S7F1 or S7F13 length no `int` holds, an S2F39 `DATALENGTH` no `U4` holds - which is `NoSpace`
@@ -1334,7 +1319,7 @@ from an operator is a prompt for a person at the host, and handing it over an ho
 of them have gone home is worse than saying it did not go. Reports and alarms are spooled because
 a host reads those as history.
 
-## Exceptions, bare notifications and two diagnostics
+## Exceptions, inquiries and two diagnostics
 
 The messages that are nobody's capability in particular.
 
@@ -1346,8 +1331,6 @@ The messages that are nobody's capability in particular.
 | S5F15 | ... and the recovery is over, and how it went | S5F16, a header |
 | S5F17 | A host asking that a recovery stop | S5F18 (ACKA, with a reason) |
 | S10F7 | A terminal nobody can reach | nothing - the row has no reply |
-| S6F3 | An event happened; no values attached | S6F4 (ACKC6) |
-| S6F25 | The same two items again, as a notification report | S6F26 (ACKC6) |
 | S6F5 | May I send something too big for one block? | S6F6 (GRANT6) |
 | S2F21 | A remote command with no parameters | S2F22 (CMDA) |
 | S2F25 | Send these bytes back to me | S2F26 (ABS) |
@@ -1424,21 +1407,6 @@ The machine sends it and does not answer it. The reference marks the row as trav
 and there is no host method here to send it: a host telling a machine that one of the *host's*
 terminals had gone would be a message nothing in this library answers, which is the one thing this
 README says a host method must not be.
-
-**S6F3 carries DATAID and CEID and nothing else**, which is what this reference's row names. E5 as
-it is usually quoted has the discrete variable data send carrying values, nested under `DSID`,
-`DVNAME` and `DVVAL` - and in the source behind
-[`Barbatos.SecsGem.Catalog`](../Barbatos.SecsGem.Catalog/README.md) the last two of those are
-defined and then named by **none** of its 524 rows. A gap the whole reference shares is a
-vocabulary it never wrote down, so the row is implemented as given rather than filled in from
-memory, and [a test pins the
-measurement](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream6Tests.cs). What it
-is good for is an event whose values are expensive to gather: the host hears that it happened and
-asks for what it wants with S6F15.
-
-Because the message is thinner, it is easy to confuse with an S6F11 for an event that has no
-reports linked to it - both arrive carrying nothing. `GemEventReportEventArgs.Function` is how a
-host tells them apart, and the reason that property exists.
 
 **S6F5 is a question, so it is never spooled.** Everything else the machine sends is news, and news
 keeps; permission nobody is there to give is not permission, and a grant delivered when the host
@@ -1570,14 +1538,14 @@ the recorded set has to cover `HandledMessages`, `ProcessProgramMessages`,
 | --- | --- |
 | An acknowledgement code | The enum - `GemDefineReportAcknowledgement`, `GemHostCommandAcknowledgement`, `ACKC7`, and the rest |
 | A shape E5 pins down | Decoded: `GemEquipmentIdentity`, `GemVariableDescription`, `GemConstantDescription`, `GemAlarmReport`, `GemFormattedProcessProgram`, a `DateTimeOffset`, a list of PPIDs |
-| Equipment data - S1F4, S2F14, S6F16, S6F20 | The `SecsMessage`, which **the caller disposes**. A typed wrapper over "whatever this machine calls a value" would be a guess with an API attached. S1F4 and S2F14 are positional, so one with another number of values than was asked for throws, except an empty one |
+| Equipment data - S1F4, S2F14, S6F8, S6F16, S6F18, S6F20, S6F22 | The `SecsMessage`, which **the caller disposes**, because a value is whatever this machine says it is. `ReadEventReport`, `ReadAnnotatedReport` and `ReadDiscreteData` read the shape around the values. S1F4 and S2F14 are positional, so one with another number of values than was asked for throws, except an empty one |
 
-What the machine says unprompted arrives as an event: `EventReportReceived` (S6F11, S6F13 and S6F3
-and S6F25), `AlarmReceived` (S5F1), `ExceptionReceived` (S5F9, S5F11 and S5F15), `TraceDataReceived`
-(S6F1), `MultiBlockInquired` (S6F5) and `ErrorReported` (stream 9). Each but two carries a settable
-acknowledgement, because whether a host could store what it was sent is the one decision about an
-inbound report that cannot be made for it. The two are `ErrorReported` and `ExceptionReceived`:
-neither message has an answer with a code in it.
+What the machine says unprompted arrives as an event: `EventReportReceived` (S6F11 and S6F13),
+`DiscreteDataReceived` (S6F3 and S6F9), `AlarmReceived` (S5F1), `ExceptionReceived` (S5F9, S5F11 and
+S5F15), `TraceDataReceived` (S6F1), `MultiBlockInquired` (S6F5) and `ErrorReported` (stream 9). Each
+but two carries a settable acknowledgement, because whether a host could store what it was sent is
+the one decision about an inbound report that cannot be made for it. The two are `ErrorReported` and
+`ExceptionReceived`: neither message has an answer with a code in it.
 
 One of those has a default worth knowing. `MultiBlockInquired` **grants** unless a handler says
 otherwise, because a handshake whose only purpose is to let a host refuse should not refuse by
@@ -1607,7 +1575,7 @@ is logged and nothing else, because the row has no reply to refuse with - it use
 terminal gone.
 
 **And a reply list is n entries or no answer.** Every listing this host reads - S1F12, S1F22, S1F24,
-S2F12, S2F30, S2F48, S5F6, S5F8, S6F18, S6F28, S7F8, S7F20 and S7F36 - throws `SecsException` for an
+S2F12, S2F30, S2F48, S5F6, S5F8, S6F22, S7F8, S7F20 and S7F36 - throws `SecsException` for an
 entry whose identifier it cannot read, where it used to skip it: a directory one entry short is a
 machine holding less than it does. An alarm needs its `ALCD` as well, because the top bit is whether
 it is set and one read as nought had cleared. What is left out is a zero-length entry where the host
@@ -1640,7 +1608,7 @@ not a wall in front of it.
 | --- | --- |
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
 | One pair of stream 7 | Twenty-one of its twenty-two primaries are here now, and **stream 7 is where the item list stopped discriminating**: nine of its rows carry `PPID, PPBODY` and every one of the nine is served, and seven of its primaries carry `PPID` alone with six of those served. So "every item in this row is defined" was true of all six of its refusals and said nothing about any of them - what decides is whether the row's *name* names an action on its fields. **The matrix family**, S7F11 to S7F16, was refused as write-only and is served now: a verify *is* a read, and the family has one. It is the third capability of stream 7, with its own store - which is what stops a matrix coming back from S7F5 as a plain program, the other half of that refusal. **S7F21/F22** is `PPID` answered by an `ACKC7`, which is the shape of six served rows - so the shape says nothing and what is left is the word "Reference". Its name has a verb; what it has no second instance of is its *object*: two of the reference's 524 row names say Reference and they are this row and its own acknowledgement, and the dictionary's own name for the idea - `PDEREF` - is carried by no message at all. **A row answered by nothing but an acknowledgement has to name what it does**, because the acknowledgement is the whole of what a host gets back: serving this one would answer "done" to an instruction nobody defined, where S9F5 says "I do not do that function" and is true. **S7F35/F36** was served the chapter before the matrix family: it was refused as a body whose two readings put different bytes on the wire, and what settles it is which item each row names - S7F8 and S7F20 name `PPID` alone where S7F36 names `PPBODY` too, and no row in this stream names `PPBODY` and carries nothing. The figures are pinned in [`SecsCatalogStream7Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7Tests.cs) and [`SecsCatalogStream7RefusalTests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7RefusalTests.cs) |
-| One pair of stream 6 | The rest of the stream is here. **S6F21/F22** is refused on the field the row turns on: `CELLNAME` is what makes a data cell report a *cell* report rather than the event report it is otherwise identical to, it is undefined, and it is named by one row. The sharp part is that its slot is **not** empty - S6F21 is S6F11 item for item, so the slot holds `RPTID`, a `U4`, and a `U4` is not what a thing called `CELLNAME` can be. A slot that contradicts the item's own name has told you nothing, which is the one place in this repository where the slot question answers against the row. **S6F29/F30 was the second and is served now**, on that same question answered the other way: S6F29 is S2F37 item for item, so `NRED` stands where the defined `BOOLEAN CEED` stands. **S6F25/F26 was the third and is served too**, on a *shape* rather than a field - S6F16's body exceeds its record because S6F15 is the Event Report *Request*, which is a thing no primary's record has to explain. [`SecsCatalogStream6Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream6Tests.cs) pins the refusal and the two measurements that overturned the others |
+| S6F25 to F30 | S6F25 reports a change to a recipe and belongs to recipe management, `Barbatos.SecsGem.Recipes`' subject. S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
 

@@ -86,9 +86,10 @@ public class GemAgainstTheCatalogueTests
         (await host.RequestEventReportAsync(1_000, token)).Dispose();
         (await host.RequestReportAsync(5_000, token)).Dispose();
         (await host.RequestAnnotatedReportAsync(5_000, token)).Dispose();
+        equipment.AnswerDataTransfer = static id => id == 41 ? Data() : null;
         (await host.RequestDataTransferAsync(41, token)).Dispose();
-        await host.RequestNotificationReportsAsync(1_000, token);
-        await host.EnableNotificationReportAsync(true, 1_000, token);
+        (await host.RequestAnnotatedEventReportAsync(1_000, token)).Dispose();
+        (await host.RequestDataTransferAsync(9_999, token)).Dispose();
         await host.RequestSpooledDataAsync(GemSpooledDataRequest.Purge, token);
         await host.InquireProcessProgramAsync("RECIPE-1", 3, token);
         await host.SendProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
@@ -155,8 +156,8 @@ public class GemAgainstTheCatalogueTests
         await equipment.TriggerEventAsync(1_000, token);
         await equipment.PostExceptionAsync("E-1", "ALARM", "text", ["VENT"], token);
         await equipment.SendDiscreteVariableDataAsync(1_000, token);
-        await equipment.SendNotificationReportAsync(1_000, token);
-        await equipment.SendUnformattedDataAsync(SecsItem.A("x"), token);
+        await equipment.SendDiscreteVariableDataAsync(Data(), token);
+        await equipment.SendFormattedVariableDataAsync(1, Data(), token);
         await equipment.ClearExceptionAsync("E-1", "ALARM", "gone", token);
         await equipment.NotifyExceptionRecoveryCompleteAsync("E-1", GemExceptionRecoveryResult.Refuse(4_000, "stuck"), token);
         await equipment.ReportTerminalNotAccessibleAsync(0, token);
@@ -179,7 +180,6 @@ public class GemAgainstTheCatalogueTests
         // chapter that corrects some takes them out; nothing may be added.
         string[] wrong =
         [
-            "S6F3", "S6F9", "S6F18", "S6F25", "S6F27", "S6F28", "S6F29", "S6F30",
             "S7F7", "S7F8", "S7F9", "S7F10", "S7F11", "S7F13", "S7F15", "S7F27", "S7F28", "S7F29", "S7F31",
             "S7F33", "S7F34", "S7F35", "S7F36", "S7F41", "S7F43",
         ];
@@ -207,4 +207,10 @@ public class GemAgainstTheCatalogueTests
             .Select(static one => (one.Stream, (byte)(one.Function + 1)))
             .Except(seen));
     }
+    private static GemDiscreteData Data() => new(
+        1_000,
+        [
+            new GemDiscreteDataSet("Chamber", [new GemDiscreteValue("Pressure", SecsItem.F8(1.5d))]),
+            new GemDiscreteDataSet(2, []),
+        ]);
 }

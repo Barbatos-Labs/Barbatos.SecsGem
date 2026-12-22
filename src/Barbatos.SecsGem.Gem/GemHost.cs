@@ -30,21 +30,22 @@ namespace Barbatos.SecsGem.Gem;
 /// typo away from treating a refusal as a success, and no test it writes will tell it so.
 /// </para>
 /// <para>
-/// <strong>What it covers.</strong> Every primary <see cref="GemEquipment"/> answers - the twenty
-/// in <see cref="GemEquipment.HandledMessages"/>, the five in
-/// <see cref="GemEquipment.ProcessProgramMessages"/>, the two in
-/// <see cref="GemEquipment.FormattedProcessProgramMessages"/> and the one in
-/// <see cref="GemEquipment.SpoolMessages"/> - has a method here, and a test asserts that rather
+/// <strong>What it covers.</strong> Every primary <see cref="GemEquipment"/> answers - those
+/// in <see cref="GemEquipment.HandledMessages"/>,
+/// <see cref="GemEquipment.ProcessProgramMessages"/>,
+/// <see cref="GemEquipment.FormattedProcessProgramMessages"/> and
+/// <see cref="GemEquipment.SpoolMessages"/> among them - has a method here, and a test asserts that rather
 /// than trusting it. The equipment's own primaries are answered by
-/// <see cref="HandleAsync"/>: S1F1, S1F13, S2F25, S5F1, S5F9, S6F1, S6F3, S6F5, S6F11, S6F13,
-/// S10F1 and stream 9.
+/// <see cref="HandleAsync"/>: S1F1, S1F13, S2F25, S5F1, S5F9, S6F1, S6F3, S6F5, S6F9,
+/// S6F11, S6F13, S10F1 and stream 9.
 /// </para>
 /// <para>
 /// <strong>Who owns the reply.</strong> Methods whose answer is an acknowledgement code, a list of
 /// names or any other shape E5 pins down return that, decoded, and dispose the reply themselves.
-/// The four whose answer is equipment data of a shape only the equipment knows - S1F4, S2F14,
-/// S6F16 and S6F20 - return the <see cref="SecsMessage"/> itself, and the caller disposes it. A
-/// typed wrapper over "whatever this machine calls a value" would be a guess with an API attached.
+/// Those whose answer is equipment data - S1F4 and S2F14, and S6F8, S6F16, S6F18, S6F20 and S6F22 -
+/// return the <see cref="SecsMessage"/> itself, and the caller disposes it: a value is whatever
+/// this machine says it is. <see cref="ReadEventReport"/>, <see cref="ReadAnnotatedReport"/> and
+/// <see cref="ReadDiscreteData"/> read the shape around the values.
 /// </para>
 /// <para>
 /// One instance sits on one <see cref="HsmsConnection"/>. It does not run the connection, it uses
@@ -121,10 +122,9 @@ public sealed class GemHost : IAsyncDisposable
         (6, 1),    // Trace Data Send
         (6, 3),    // Discrete Variable Data Send
         (6, 5),    // Multi-block Data Send Inquire
-        (6, 9),    // Unformatted Data Send
+        (6, 9),    // Formatted Variable Send
         (6, 11),   // Event Report Send
         (6, 13),   // Annotated Event Report Send
-        (6, 25),   // Notification Report Send
 
         // The only two things a machine says first in stream 7. Declared unconditionally, unlike
         // the equipment's stream 7, because a host has no process program capability to opt into -
@@ -245,20 +245,19 @@ public sealed class GemHost : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemMultiBlockInquiryEventArgs>? MultiBlockInquired;
 
-    /// <summary>Raised when the equipment sends unformatted data - S6F9.</summary>
+    /// <summary>Raised when the equipment reports an event in named groups of values - S6F3 or S6F9.</summary>
     /// <remarks>
     /// <para>
-    /// Separate from <see cref="EventReportReceived"/>, which S6F3 shares with S6F11 because both
-    /// of those say an event happened. This one says nothing happened: it carries a block of data
-    /// and the identifier the machine filed it under, with no <c>CEID</c> anywhere in the row. A
-    /// host folding it onto an event report would have to invent the event.
+    /// Separate from <see cref="EventReportReceived"/>, whose reports are numbered and were defined by
+    /// this host. A machine may report every event this way, so a host that has to work with any
+    /// machine listens to both.
     /// </para>
     /// <para>
-    /// A handler that sets nothing accepts. The data itself is a view into the inbound message and
-    /// does not outlive the handler.
+    /// A handler that sets nothing accepts. Raised only for a body this end could read whole;
+    /// anything less is answered <c>ACKC6</c> 1 and logged.
     /// </para>
     /// </remarks>
-    public event EventHandler<GemUnformattedDataEventArgs>? UnformattedDataReceived;
+    public event EventHandler<GemDiscreteDataEventArgs>? DiscreteDataReceived;
 
     /// <summary>Raised when the equipment reports an error in stream 9.</summary>
     public event EventHandler<GemHostErrorEventArgs>? ErrorReported;
@@ -331,12 +330,11 @@ public sealed class GemHost : IAsyncDisposable
             (5, 11) => OnExceptionNotice(transaction.Message, GemExceptionStage.Cleared),
             (5, 15) => OnExceptionNotice(transaction.Message, GemExceptionStage.RecoveryComplete),
             (6, 1) => OnTraceData(transaction.Message),
-            (6, 3) => OnBareEventReport(transaction.Message, 4),
+            (6, 3) => OnDiscreteData(transaction.Message),
             (6, 5) => OnMultiBlockInquire(transaction.Message),
-            (6, 9) => OnUnformattedData(transaction.Message),
+            (6, 9) => OnFormattedData(transaction.Message),
             (6, 11) => OnEventReport(transaction.Message, 12),
             (6, 13) => OnEventReport(transaction.Message, 14),
-            (6, 25) => OnBareEventReport(transaction.Message, 26),
             (7, 29) => OnProgramNotice(transaction.Message, 30),
             (7, 39) => OnProgramNotice(transaction.Message, 40),
             (10, 1) => OnTerminalRequest(transaction.Message),
@@ -1188,46 +1186,6 @@ public sealed class GemHost : IAsyncDisposable
         return (GemEnableEventAcknowledgement)ReadNamedCode(reply, 2, "ERACK");
     }
 
-    /// <summary>Enables or disables the notification form of one event - S6F29.</summary>
-    /// <param name="enable">NRED: whether the equipment may announce it with S6F25.</param>
-    /// <param name="ceid">The CEID. One per message, because the row carries one and not a list.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC6.</returns>
-    /// <remarks>
-    /// <para>
-    /// A different switch from <see cref="EnableEventsAsync"/>. S2F37 decides whether an event
-    /// reports at all; this decides whether the equipment may announce it as a <em>notification</em>
-    /// report rather than as S6F3 or S6F11. Both have to be on before an S6F25 arrives, and every
-    /// declared event starts notifying, so a host that never sends this sees exactly what it saw
-    /// before the row was served.
-    /// </para>
-    /// <para>
-    /// <strong>`ACKC6` has one refusal code</strong>, so a <see cref="GemReportAcknowledgement.Error"/>
-    /// does not say whether the CEID was unknown or the body unreadable. Four rows of this stream
-    /// answer with that item and it has named nothing but accepted since the reference was written,
-    /// which is the item's limit rather than a choice made here.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<GemReportAcknowledgement> EnableNotificationReportAsync(
-        bool enable,
-        ulong ceid,
-        CancellationToken cancellationToken = default)
-    {
-        using var reply = await RequestAsync(
-            new SecsMessage(6, 29, replyExpected: true)
-            {
-                Name = "EnableDisableNotificationReportSend",
-                Item = SecsItem.L(SecsItem.Boolean(enable).Named("NRED"), GemItems.IdItem(ceid).Named("CEID")),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        // ACKC6 names zero and reserves 1 to 63, so the fold boundary is 1 - which is where
-        // GemReportAcknowledgement.Error sits. A 2 here would return a value the enum has no
-        // member for, and this is the first site in the repository that READS this item: every
-        // other ACKC6 in this package writes one.
-        return (GemReportAcknowledgement)ReadNamedCode(reply, 1, "ACKC6");
-    }
-
     /// <summary>Sends a remote command - S2F41 - and returns HCACK alone.</summary>
     /// <param name="command">RCMD.</param>
     /// <param name="parameters">The CPNAME and CPVAL pairs, which may be empty.</param>
@@ -1397,7 +1355,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="eventId">CEID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>S6F16. <strong>The caller owns it</strong> and must dispose it.</returns>
-    /// <remarks>A zero-length body means the equipment does not have that event.</remarks>
+    /// <remarks>
+    /// A zero-length body means the equipment does not have that event. <see cref="ReadEventReport"/>
+    /// reads it.
+    /// </remarks>
     public ValueTask<SecsMessage> RequestEventReportAsync(
         ulong eventId,
         CancellationToken cancellationToken = default)
@@ -1408,6 +1369,58 @@ public sealed class GemHost : IAsyncDisposable
                 Item = GemItems.IdItem(eventId).Named("CEID"),
             },
             cancellationToken);
+
+    /// <summary>Asks for one collection event's reports, with each value's VID - S6F17.</summary>
+    /// <param name="eventId">CEID.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>S6F18. <strong>The caller owns it</strong> and must dispose it.</returns>
+    /// <remarks>
+    /// <see cref="RequestEventReportAsync"/> for a host that does not know how the reports were
+    /// defined. <see cref="ReadEventReport"/> reads it.
+    /// </remarks>
+    public ValueTask<SecsMessage> RequestAnnotatedEventReportAsync(
+        ulong eventId,
+        CancellationToken cancellationToken = default)
+        => RequestAsync(
+            new SecsMessage(6, 17, replyExpected: true)
+            {
+                Name = "AnnotatedEventReportRequest",
+                Item = GemItems.IdItem(eventId).Named("CEID"),
+            },
+            cancellationToken);
+
+    /// <summary>Reads what S6F16 or S6F18 carried.</summary>
+    /// <param name="reply">
+    /// The reply from <see cref="RequestEventReportAsync"/> or <see cref="RequestAnnotatedEventReportAsync"/>.
+    /// </param>
+    /// <returns>The event and its reports, or <see langword="null"/> for an event the equipment does not have.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reply"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="reply"/> is another message.</exception>
+    /// <exception cref="SecsException">The body, or a report in it, could not be read.</exception>
+    /// <remarks>
+    /// The values are views into <paramref name="reply"/>, valid for as long as it is held.
+    /// </remarks>
+    public static GemReceivedEventReport? ReadEventReport(SecsMessage reply)
+    {
+        ArgumentNullException.ThrowIfNull(reply);
+
+        if (reply is not { S: 6, F: 16 or 18 })
+        {
+            throw new ArgumentException($"S{reply.S}F{reply.F} is not S6F16 or S6F18.", nameof(reply));
+        }
+
+        if (reply.Item is not { Count: > 0 } body)
+        {
+            return null;
+        }
+
+        return body is { IsList: true, Count: 3 }
+            && GemItems.TryReadU4(body[0], out var dataId)
+            && GemItems.TryReadId(body[1], out var eventId)
+            && TryReadReports(body[2], annotated: reply.F == 18, out var reports)
+                ? new GemReceivedEventReport(dataId, eventId, reports)
+                : throw Unlisted(reply, "a DATAID, a CEID and its reports");
+    }
 
     /// <summary>Asks for one report - S6F19.</summary>
     /// <param name="reportId">RPTID.</param>
@@ -1425,44 +1438,36 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken);
 
-    /// <summary>Asks for one report with its names and units beside the values - S6F17.</summary>
+    /// <summary>Asks for one report with each value's VID - S6F21.</summary>
     /// <param name="reportId">RPTID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>S6F18. <strong>The caller owns it</strong> and must dispose it.</returns>
+    /// <returns>S6F22. <strong>The caller owns it</strong> and must dispose it.</returns>
     /// <remarks>
-    /// <para>
-    /// The annotated twin of <see cref="RequestReportAsync"/>, and the difference is worth the
-    /// extra row: S6F20 answers with values in the order the report defines them, so a host has to
-    /// have read S2F11 or S1F12 already to know what the third number means. S6F18 answers with
-    /// each value identified and its units attached, which is enough on its own.
-    /// </para>
-    /// <para>
-    /// Pass the reply to <see cref="ReadAnnotatedReport"/> while you still hold it. A zero-length
-    /// body means that report is not defined, exactly as it does for S6F19.
-    /// </para>
+    /// <see cref="RequestReportAsync"/> for a host that does not know how the report was defined.
+    /// Pass the reply to <see cref="ReadAnnotatedReport"/> while you still hold it. A zero-length body
+    /// means that report is not defined, as it does for S6F19.
     /// </remarks>
     public ValueTask<SecsMessage> RequestAnnotatedReportAsync(
         ulong reportId,
         CancellationToken cancellationToken = default)
         => RequestAsync(
-            new SecsMessage(6, 17, replyExpected: true)
+            new SecsMessage(6, 21, replyExpected: true)
             {
                 Name = "AnnotatedIndividualReportRequest",
                 Item = GemItems.IdItem(reportId).Named("RPTID"),
             },
             cancellationToken);
 
-    /// <summary>Reads an S6F18 body into its annotated values.</summary>
-    /// <param name="reply">The S6F18 from <see cref="RequestAnnotatedReportAsync"/>.</param>
+    /// <summary>Reads an S6F22 body into its values.</summary>
+    /// <param name="reply">The S6F22 from <see cref="RequestAnnotatedReportAsync"/>.</param>
     /// <returns>One entry per value, or an empty list for a report the equipment does not define.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reply"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">
-    /// The body was not a list, or an entry in it was not a <c>VID</c>, a <c>V</c> and <c>UNITS</c>.
+    /// The body was not a list, or an entry in it was not a <c>VID</c> and a <c>V</c>.
     /// </exception>
     /// <remarks>
     /// <strong>Each value is a view into <paramref name="reply"/></strong>, which the caller owns:
-    /// the entries are valid for as long as that message is held. A static method rather than
-    /// something that hands back owned data, because <c>V</c> has no format in the reference and
-    /// this library will not invent one in order to copy it - the same decision S6F11 made.
+    /// the entries are valid for as long as that message is held.
     /// </remarks>
     public static IReadOnlyList<GemAnnotatedValue> ReadAnnotatedReport(SecsMessage reply)
     {
@@ -1472,33 +1477,24 @@ public sealed class GemHost : IAsyncDisposable
 
         foreach (var entry in Listing(reply))
         {
-            if (entry is not { IsList: true, Count: 3 } || !GemItems.TryReadId(entry[0], out var variableId))
+            if (entry is not { IsList: true, Count: 2 } || !GemItems.TryReadId(entry[0], out var variableId))
             {
-                throw Unlisted(reply, "a VID, a V and UNITS");
+                throw Unlisted(reply, "a VID and a V");
             }
 
-            values.Add(new GemAnnotatedValue(variableId, entry[1], GemItems.ReadText(entry[2])));
+            values.Add(new GemAnnotatedValue(variableId, entry[1]));
         }
 
         return values;
     }
 
-    /// <summary>Asks for the data the equipment filed under one identifier - S6F7.</summary>
-    /// <param name="dataId">DATAID.</param>
+    /// <summary>Asks for the data the equipment has under one identifier - S6F7.</summary>
+    /// <param name="dataId">DATAID, which this host saw go past - in an S6F5, or in an S6F3 it could not store.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>S6F8. <strong>The caller owns it</strong> and must dispose it.</returns>
     /// <remarks>
-    /// <para>
-    /// The pull half of the unformatted pair: S6F9 is the machine sending data it chose to send,
-    /// and this asks for data by the identifier it was sent under. A host knows such an identifier
-    /// because it saw one go past - in an S6F5 inquiry, or in an S6F9 it could not store at the
-    /// time - so this is how the second attempt gets made.
-    /// </para>
-    /// <para>
-    /// <c>DATAID</c> is defined and carried untouched; what it selects is between the host and the
-    /// machine, exactly as a <c>CEID</c> or an <c>RPTID</c> is. A zero-length body means the
-    /// equipment has nothing filed under it.
-    /// </para>
+    /// A zero-length body means the equipment has nothing under it. <see cref="ReadDiscreteData"/>
+    /// reads the rest.
     /// </remarks>
     public ValueTask<SecsMessage> RequestDataTransferAsync(
         ulong dataId,
@@ -1511,65 +1507,24 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken);
 
-    /// <summary>Asks which reports are linked to one collection event - S6F27.</summary>
-    /// <param name="eventId">CEID.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The linked report identifiers, empty for an event the equipment does not have.</returns>
-    /// <exception cref="SecsException">
-    /// S6F28 carried an <c>RPTID</c> this end could not read, or one no <c>U4</c> holds.
-    /// </exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>The read-back of S2F35</strong>, which this package has been able to write for as
-    /// long as it has existed and until now could not read. A host that restarts, or one that has
-    /// taken over from another, holds no record of what the last host linked - and S2F35 is no use
-    /// for probing, since sending it is what changes the table.
-    /// </para>
-    /// <para>
-    /// Report identifiers only. What each report contains is a question for S2F11, and what the
-    /// values are is one for <see cref="RequestReportAsync"/>.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<uint>> RequestNotificationReportsAsync(
-        ulong eventId,
-        CancellationToken cancellationToken = default)
+    /// <summary>Reads what S6F8 carried.</summary>
+    /// <param name="reply">The S6F8 from <see cref="RequestDataTransferAsync"/>.</param>
+    /// <returns>The data, or <see langword="null"/> when the equipment has nothing under that DATAID.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reply"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The body, or a value in it, could not be read.</exception>
+    /// <remarks>The values are views into <paramref name="reply"/>, valid for as long as it is held.</remarks>
+    public static GemDiscreteData? ReadDiscreteData(SecsMessage reply)
     {
-        using var reply = await RequestAsync(
-            new SecsMessage(6, 27, replyExpected: true)
-            {
-                Name = "NotificationReportRequest",
-                Item = GemItems.IdItem(eventId).Named("CEID"),
-            },
-            cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(reply);
 
-        List<uint> reports = [];
-
-        // A zero-length body is a machine with no such event, and any other shape that is not a CEID
-        // and its reports is not an answer about this one.
         if (reply.Item is not { Count: > 0 } body)
         {
-            return reports;
+            return null;
         }
 
-        if (body is not { IsList: true, Count: 2 })
-        {
-            throw Unlisted(reply, "a CEID and its reports");
-        }
-
-        foreach (var entry in Identifiers(body[1]))
-        {
-            // A list of n is n, and each entry names a report a host defined: skipped, the answer
-            // was a shorter list than the machine sent, and clamped onto 4294967295 it named a
-            // report nobody linked. Neither is an answer, so neither is returned.
-            if (!GemItems.TryReadU4(entry, out var reportId))
-            {
-                throw Unlisted(reply, "an RPTID that fits a U4");
-            }
-
-            reports.Add(reportId);
-        }
-
-        return reports;
+        return body is { IsList: true, Count: 3 } && GemDiscreteData.Read(body, 0, named: true) is { } data
+            ? data
+            : throw Unlisted(reply, "a DATAID, a CEID and data sets");
     }
 
     // ----------------------------------------------------------------- stream 2, service programs
@@ -3547,84 +3502,50 @@ public sealed class GemHost : IAsyncDisposable
         return new GemHostExceptionEventArgs(new GemExceptionPost(at, id, type, text, recoveries), stage, recovery: null);
     }
 
-    // S6F3 and S6F25, which carry the same two items. One handler rather than two because the
-    // bodies are identical and the reference says so: both rows are recorded as DATAID and CEID,
-    // and neither names RPTID. What differs is the family each belongs to, and the only thing this
-    // end does about that is report which function arrived.
-    private SecsMessage OnBareEventReport(SecsMessage request, byte replyFunction)
+    private SecsMessage OnDiscreteData(SecsMessage request) => DiscreteDataAcknowledge(
+        request.Item is { IsList: true, Count: 3 } body && GemDiscreteData.Read(body, 0, named: true) is { } data
+            ? new GemDiscreteDataEventArgs(data, null)
+            : null,
+        3);
+
+    // Without the form nobody can say which value is which, so a PFCD that cannot be read refuses
+    // the message like any other part of it.
+    private SecsMessage OnFormattedData(SecsMessage request) => DiscreteDataAcknowledge(
+        request.Item is { IsList: true, Count: 4 } body
+            && GemItems.TryReadCode(body[0], out var form)
+            && GemDiscreteData.Read(body, 1, named: false) is { } data
+                ? new GemDiscreteDataEventArgs(data, form)
+                : null,
+        9);
+
+    private SecsMessage DiscreteDataAcknowledge(GemDiscreteDataEventArgs? args, byte function)
     {
-        var acknowledgement = GemReportAcknowledgement.Error;
-
-        if (request.Item is { IsList: true, Count: 2 } body
-            && GemItems.TryReadU4(body[0], out var dataId)
-            && GemItems.TryReadId(body[1], out var eventId))
+        if (args is not null)
         {
-            // Raised on the same event S6F11 raises, with no reports, because a host watching for
-            // "event N happened" wants to hear it however the machine said so. What tells them
-            // apart is GemEventReportEventArgs.Function, which is why that property exists: an
-            // empty report list cannot, since S6F11 with nothing linked to it is also empty - and
-            // there are four rows to tell apart now, not three.
-            var args = new GemEventReportEventArgs(dataId, eventId, [], (byte)(replyFunction - 1));
-
-            EventReportReceived?.Invoke(this, args);
-            acknowledgement = args.Acknowledgement;
+            DiscreteDataReceived?.Invoke(this, args);
         }
         else
         {
-            WarnUnreadable(replyFunction - 1, "DATAID and CEID");
+            WarnUnreadable(function, function == 3 ? "DATAID, CEID and data sets" : "PFCD, DATAID, CEID and data sets");
         }
 
-        return new SecsMessage(6, replyFunction, replyExpected: false)
+        return new SecsMessage(6, (byte)(function + 1), replyExpected: false)
         {
-            Name = replyFunction == 4 ? "DiscreteVariableDataAcknowledge" : "NotificationReportAcknowledge",
-            Item = SecsItem.B((byte)acknowledgement).Named("ACKC6"),
+            Name = function == 3 ? "DiscreteVariableDataAcknowledge" : "FormattedVariableAcknowledge",
+            Item = SecsItem.B((byte)(args?.Acknowledgement ?? GemReportAcknowledgement.Error)).Named("ACKC6"),
         };
     }
 
-    // Refused and raised to nobody, which is OnUnformattedData's position and is now every stream 6
-    // primary's. The line is what the event arguments can say: an exception post that could not
-    // be read is still raised, because its identifier is a string that can be empty and its time
-    // a value that can be null, but a DATAID, a CEID, a TRID or a length is a number, and nought
-    // is a real one. Raised with the refusal, a handler that set its own answer - "accept what
-    // was stored", "grant what fits" - acted on numbers the machine never sent: a length of nought
-    // fits any room. So the refusal goes back on the wire and the log is where an unreadable body
-    // is told apart from one a handler refused.
+    // Refused and raised to nobody, which is every stream 6 primary's position. The line is what the
+    // event arguments can say: a DATAID, a CEID, a TRID or a length is a number, and nought is a
+    // real one. Raised with the refusal, a handler that set its own answer - "accept what was
+    // stored", "grant what fits" - acted on numbers the machine never sent: a length of nought fits
+    // any room. So the refusal goes back on the wire and the log is where an unreadable body is told
+    // apart from one a handler refused.
     private void WarnUnreadable(int function, string what) => _logger.LogWarning(
         "S6F{Function} arrived with a body this host could not read as {What}, so it was refused and nothing was raised.",
         function,
         what);
-
-    private SecsMessage OnUnformattedData(SecsMessage request)
-    {
-        var acknowledgement = GemReportAcknowledgement.Error;
-
-        // A DATAID no U4 holds is a body this end cannot read, where it used to be clamped onto
-        // 4294967295 and handed to the handler as another DATAID.
-        if (request.Item is { IsList: true, Count: 2 } body && GemItems.TryReadU4(body[0], out var data))
-        {
-            // The event args carry the acceptance as their own initialiser, so only a handler's
-            // refusal is read back here. Writing both ways round would make that documented
-            // default unreachable, which is a thing a control found in this very file once.
-            var args = new GemUnformattedDataEventArgs(data, body[1]);
-
-            UnformattedDataReceived?.Invoke(this, args);
-            acknowledgement = args.Acknowledgement;
-        }
-        else
-        {
-            // Nothing is raised, because there is no data to hand anybody - and ACKC6 1 is all the
-            // row can say, the same byte a handler uses to refuse data it understood. The log is
-            // the only place the two are told apart.
-            _logger.LogWarning(
-                "S6F9 arrived with a body this host could not read as DATAID and V, so it was refused.");
-        }
-
-        return new SecsMessage(6, 10, replyExpected: false)
-        {
-            Name = "UnformattedDataAcknowledge",
-            Item = SecsItem.B((byte)acknowledgement).Named("ACKC6"),
-        };
-    }
 
     /// <summary>Reads S10F7 and raises it. There is no reply, so this answers nothing.</summary>
     /// <remarks>
@@ -3730,7 +3651,7 @@ public sealed class GemHost : IAsyncDisposable
         if (request.Item is { IsList: true, Count: 3 } body
             && GemItems.TryReadU4(body[0], out var dataId)
             && GemItems.TryReadId(body[1], out var eventId)
-            && TryReadReports(body[2], out var reports))
+            && TryReadReports(body[2], annotated: replyFunction == 14, out var reports))
         {
             var args = new GemEventReportEventArgs(dataId, eventId, reports, (byte)(replyFunction - 1));
 
@@ -3751,7 +3672,7 @@ public sealed class GemHost : IAsyncDisposable
 
     // A list of n reports is n. An entry this end could not read used to be skipped and the rest
     // handed over as Accepted, so the machine was told a report had landed that nobody saw.
-    private static bool TryReadReports(SecsItem item, out List<GemReceivedReport> reports)
+    private static bool TryReadReports(SecsItem item, bool annotated, out List<GemReceivedReport> reports)
     {
         reports = [];
 
@@ -3762,14 +3683,36 @@ public sealed class GemHost : IAsyncDisposable
 
         foreach (var entry in item.Items)
         {
-            if (entry is not { IsList: true, Count: 2 } || !GemItems.TryReadId(entry[0], out var reportId))
+            if (entry is not { IsList: true, Count: 2 }
+                || !entry[1].IsList
+                || !GemItems.TryReadId(entry[0], out var reportId))
             {
                 return false;
             }
 
-            // The values item belongs to the inbound message, which is why the event args say so:
-            // this is a view, and the handler is the whole of its life.
-            reports.Add(new GemReceivedReport(reportId, entry[1]));
+            // The items belong to the inbound message, which is why the event args say so: these are
+            // views, and the handler is the whole of their life.
+            if (!annotated)
+            {
+                reports.Add(new GemReceivedReport(reportId, entry[1].Items.ToArray(), null));
+                continue;
+            }
+
+            List<SecsItem> values = [];
+            List<ulong> variables = [];
+
+            foreach (var value in entry[1].Items)
+            {
+                if (value is not { IsList: true, Count: 2 } || !GemItems.TryReadId(value[0], out var variableId))
+                {
+                    return false;
+                }
+
+                variables.Add(variableId);
+                values.Add(value[1]);
+            }
+
+            reports.Add(new GemReceivedReport(reportId, values, variables));
         }
 
         return true;

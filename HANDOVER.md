@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 121. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 122. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -24,9 +24,12 @@ public API included. In order:
 1. **`Gem`.** `GemAgainstTheCatalogueTests` drives everything both ends send, reads it off the wire
    through `tests/Shared/CatalogueWitness.cs`, and holds the list of functions that still do not
    fit. Chapter 118 did stream 5, 119 limits and spooling, 120 service programs, resets and S2F27,
-   and 121 S2F51 to F64 with `Objects`' S2F49 and F50. Left, a chapter each:
-   - Stream 6: S6F3, F8, F9, F13, F17, F18, F21 and F25 to F30.
-   - Stream 7: F7 to F16, F21, F22 and F27 to F44; and S10F7.
+   121 S2F51 to F64 with `Objects`' S2F49 and F50, and 122 stream 6. Left: stream 7 (F7 to F16,
+   F21, F22 and F27 to F44) and S10F7. S7F23 and F26 have the right shape, but `CCODE` is an `I2` or
+   `U2` and is written as a `U1`, and a `PPARM` may be a number or a boolean as well as text.
+
+   S6F25 (a recipe changed) goes with the rewrite of `Recipes`, and S6F27 to F30 (reports of traces
+   that stream 17 defines) with whatever is decided about stream 17.
 2. **`WaferMap`'s code tables**, `GRNT1` and `MAPER` first.
 3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and `Material`** (stream 3
    from F9), then **`Objects`** (stream 14).

@@ -236,63 +236,6 @@ public class GemNumberTests
     // ----------------------------------------------------------------- the host: replies
 
     [Fact(Timeout = 15_000)]
-    public async Task A_notification_report_reply_with_an_RPTID_this_host_cannot_read_is_not_an_answer()
-    {
-        var reports = SecsItem.L(SecsItem.U4(5_000u), SecsItem.U8(PastAnyU4));
-
-        await using var pair = GemPair.Start(
-            Model,
-            answerEquipment: transaction => transaction.Message is { S: 6, F: 27 }
-                ? new SecsMessage(6, 28, replyExpected: false) { Item = SecsItem.L(SecsItem.U4(1_000u), reports) }
-                : null);
-
-        await pair.OpenAsync();
-
-        // Clamped, this was [5000, 4294967295]: a report nobody linked.
-        await Assert.ThrowsAsync<SecsException>(
-            () => GemPair.SentAsync(pair.Host.RequestNotificationReportsAsync(1_000, GemPair.Token)));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_notification_report_reply_is_n_reports_or_no_answer()
-    {
-        await using var pair = GemPair.Start(
-            Model,
-            answerEquipment: transaction => transaction.Message is { S: 6, F: 27 }
-                ? new SecsMessage(6, 28, replyExpected: false)
-                {
-                    Item = SecsItem.L(SecsItem.U4(1_000u), SecsItem.L(SecsItem.U4(uint.MaxValue), SecsItem.A("x"))),
-                }
-                : null);
-
-        await pair.OpenAsync();
-
-        // Skipped, the entry made this a list of one - a machine with one report linked where it
-        // named two.
-        await Assert.ThrowsAsync<SecsException>(
-            () => GemPair.SentAsync(pair.Host.RequestNotificationReportsAsync(1_000, GemPair.Token)));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_notification_report_at_the_boundary_is_read_as_itself()
-    {
-        await using var pair = GemPair.Start(
-            Model,
-            answerEquipment: transaction => transaction.Message is { S: 6, F: 27 }
-                ? new SecsMessage(6, 28, replyExpected: false)
-                {
-                    Item = SecsItem.L(SecsItem.U4(1_000u), SecsItem.L(SecsItem.U8(uint.MaxValue))),
-                }
-                : null);
-
-        await pair.OpenAsync();
-
-        var reports = await GemPair.SentAsync(pair.Host.RequestNotificationReportsAsync(1_000, GemPair.Token));
-
-        Assert.Equal(uint.MaxValue, Assert.Single(reports));
-    }
-
-    [Fact(Timeout = 15_000)]
     public async Task A_service_program_directory_with_a_SPID_this_host_cannot_read_is_not_an_answer()
     {
         await using var pair = GemPair.Start(
@@ -311,76 +254,36 @@ public class GemNumberTests
 
     // ----------------------------------------------------------------- the host: primaries
 
-    [Theory(Timeout = 15_000)]
-    [InlineData(3)]
-    [InlineData(25)]
-    public async Task A_bare_event_report_with_a_DATAID_no_U4_holds_is_refused_and_raised_to_nobody(byte function)
-    {
-        var log = new RecordingLogger<GemHost>();
-
-        await using var pair = GemPair.Start(Model, hostLogger: log);
-        await pair.OpenAsync();
-
-        var raised = 0;
-        pair.Host.EventReportReceived += (_, _) => raised++;
-
-        using var primary = new SecsMessage(6, function, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.U8(PastAnyU4), SecsItem.U4(1_000u)),
-        };
-
-        using var reply = await pair.AskHostAsync(primary);
-
-        Assert.Equal(function + 1, reply.F);
-        Assert.Equal((byte)GemReportAcknowledgement.Error, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.Equal(0, raised);
-        Assert.Contains(
-            log.From(LogLevel.Warning),
-            message => message.Contains($"S6F{function} arrived with a body this host could not read", StringComparison.Ordinal));
-    }
-
     [Fact(Timeout = 15_000)]
-    public async Task A_bare_event_report_whose_CEID_is_not_a_number_is_refused_rather_than_raised_as_event_nought()
+    public async Task Discrete_data_at_the_boundary_is_raised_with_its_own_numbers()
     {
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        var raised = 0;
-        pair.Host.EventReportReceived += (_, _) => raised++;
+        (uint? DataId, ulong EventId)? seen = null;
+        pair.Host.DiscreteDataReceived += (_, e) => seen = (e.Data.DataId, e.Data.EventId);
 
-        using var primary = new SecsMessage(6, 3, replyExpected: true)
+        // The DATAID goes past a U4 by one and is refused, then fits exactly. A CEID is a ulong
+        // here, so one wider than a U4 is still read as itself.
+        foreach (var (dataId, answer) in new[]
         {
-            Item = SecsItem.L(SecsItem.U4(1u), SecsItem.A("start")),
-        };
-
-        using var reply = await pair.AskHostAsync(primary);
-
-        // Raised as Accepted with CEID nought, which a handler cannot tell from event nought.
-        Assert.Equal((byte)GemReportAcknowledgement.Error, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.Equal(0, raised);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_bare_event_report_at_the_boundary_is_raised_with_its_own_DATAID()
-    {
-        await using var pair = GemPair.Start(Model);
-        await pair.OpenAsync();
-
-        GemEventReportEventArgs? seen = null;
-        pair.Host.EventReportReceived += (_, e) => seen = e;
-
-        using var primary = new SecsMessage(6, 3, replyExpected: true)
+            (PastAnyU4, GemReportAcknowledgement.Error),
+            (uint.MaxValue, GemReportAcknowledgement.Accepted),
+        })
         {
-            Item = SecsItem.L(SecsItem.U8(uint.MaxValue), SecsItem.U8(PastAnyU4)),
-        };
+            Assert.Null(seen);
 
-        using var reply = await pair.AskHostAsync(primary);
+            using var primary = new SecsMessage(6, 3, replyExpected: true)
+            {
+                Item = SecsItem.L(SecsItem.U8(dataId), SecsItem.U8(PastAnyU4), SecsItem.L()),
+            };
 
-        // A CEID is a ulong here, so one wider than a U4 is still read as itself.
-        Assert.Equal((byte)GemReportAcknowledgement.Accepted, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.NotNull(seen);
-        Assert.Equal(uint.MaxValue, seen!.DataId);
-        Assert.Equal(PastAnyU4, seen.EventId);
+            using var reply = await pair.AskHostAsync(primary);
+
+            Assert.Equal((byte)answer, reply.Item!.FirstValueOrDefault<byte>());
+        }
+
+        Assert.Equal((uint.MaxValue, PastAnyU4), seen);
     }
 
     [Theory(Timeout = 15_000)]
@@ -439,7 +342,7 @@ public class GemNumberTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Unformatted_data_with_a_DATAID_no_U4_holds_is_refused_and_raised_to_nobody()
+    public async Task Formatted_data_with_a_DATAID_no_U4_holds_is_refused_and_raised_to_nobody()
     {
         var log = new RecordingLogger<GemHost>();
 
@@ -447,11 +350,11 @@ public class GemNumberTests
         await pair.OpenAsync();
 
         var raised = 0;
-        pair.Host.UnformattedDataReceived += (_, _) => raised++;
+        pair.Host.DiscreteDataReceived += (_, _) => raised++;
 
         using var primary = new SecsMessage(6, 9, replyExpected: true)
         {
-            Item = SecsItem.L(SecsItem.U8(PastAnyU4), SecsItem.B(1, 2, 3)),
+            Item = SecsItem.L(SecsItem.B(1), SecsItem.U8(PastAnyU4), SecsItem.U4(1_000u), SecsItem.L()),
         };
 
         using var reply = await pair.AskHostAsync(primary);

@@ -297,10 +297,8 @@ internal sealed class GemPair : IAsyncDisposable
     /// <returns>The equipment's reply. The caller disposes it.</returns>
     /// <remarks>
     /// <see cref="AskHostAsync"/> the other way round, and it carries the bound for the same
-    /// reason. Needed wherever a reply the public API flattens has to be read as a frame - S6F28
-    /// answers an event with nothing linked to it and an event that does not exist with two
-    /// different bodies, and <c>RequestNotificationReportsAsync</c> returns an empty list for
-    /// both, so only a frame can tell them apart.
+    /// reason. Needed wherever the public API flattens a reply and only the frame says which of two
+    /// answers it was.
     /// </remarks>
     public async Task<SecsMessage> AskEquipmentAsync(SecsMessage primary)
         => await HostLink
@@ -321,7 +319,7 @@ internal sealed class GemPair : IAsyncDisposable
     /// </para>
     /// <para>
     /// <strong>It is for host requests too</strong>, which the stream 6 chapter learned the hard
-    /// way: a control that removed S6F27 from the equipment's routing table made the machine answer
+    /// way: a control that removed a request from the equipment's routing table made the machine answer
     /// S9F5, left the host waiting on T3, and the whole run died on its own timeout with no
     /// summary - so the control reported "found nothing" when what it had found was a hang. Wrap
     /// any host call whose primary the equipment might not answer.

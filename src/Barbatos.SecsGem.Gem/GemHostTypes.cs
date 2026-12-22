@@ -389,78 +389,70 @@ public sealed class GemAlarmReport
 
 /// <summary>One report inside an event report the equipment sent.</summary>
 /// <remarks>
-/// <strong><see cref="Values"/> is alive only while the handler runs.</strong> It is a view into
-/// the message that arrived, and that message is disposed as soon as the event returns. Read what
-/// you need, or copy it - a reference kept past the handler is a reference into a pooled buffer
-/// somebody else now owns.
+/// <strong><see cref="Values"/> is alive only while the handler runs</strong>, or for as long as the
+/// reply given to <see cref="GemHost.ReadEventReport"/> is held. They are views into the message that
+/// arrived, and that message is disposed as soon as the event returns. Read what you need, or copy it:
+/// a reference kept past that is a reference into a pooled buffer that belongs to another message.
 /// </remarks>
 public sealed class GemReceivedReport
 {
-    internal GemReceivedReport(ulong id, SecsItem values)
+    internal GemReceivedReport(ulong id, IReadOnlyList<SecsItem> values, IReadOnlyList<ulong>? variableIds)
     {
         Id = id;
         Values = values;
+        VariableIds = variableIds;
     }
 
     /// <summary>Gets RPTID.</summary>
     public ulong Id { get; }
 
     /// <summary>Gets the values, in the order the report defines them. Valid only inside the handler.</summary>
-    public SecsItem Values { get; }
+    public IReadOnlyList<SecsItem> Values { get; }
+
+    /// <summary>
+    /// Gets which variable each value is of, or <see langword="null"/> when the message did not say:
+    /// S6F13 and S6F18 do, and S6F11 and S6F16 do not.
+    /// </summary>
+    public IReadOnlyList<ulong>? VariableIds { get; }
 
     /// <summary>Returns the identifier and how many values it carries.</summary>
     /// <returns>For example <c>6000 (2 values)</c>.</returns>
     public override string ToString() => $"{Id} ({Values.Count} values)";
 }
 
-/// <summary>S6F9 - unformatted data the equipment sent without being asked.</summary>
+/// <summary>What a host asked an event for - S6F16 or S6F18.</summary>
 /// <remarks>
-/// <para>
-/// <c>V</c> has no definition anywhere in the reference, so the data arrives as <strong>the item
-/// that was sent</strong> rather than as a shape this library picked for it. That is the same
-/// treatment <see cref="GemReceivedReport.Values"/> gets, and it is settled by precedent rather
-/// than by preference: S6F11 carries <c>V</c> too and is one of the rows E5 illustrates in full,
-/// so the reading that works there works here.
-/// </para>
-/// <para>
-/// <strong>The item is a view into the inbound message</strong> and the handler is the whole of its
-/// life. A handler that wants the bytes afterwards copies them before it returns.
-/// </para>
+/// The values are views into the reply, which the caller owns. <see cref="GemHost.ReadEventReport"/>
+/// reads it.
 /// </remarks>
-public sealed class GemUnformattedDataEventArgs : EventArgs
+public sealed class GemReceivedEventReport
 {
-    internal GemUnformattedDataEventArgs(uint dataId, SecsItem data)
+    internal GemReceivedEventReport(uint dataId, ulong eventId, IReadOnlyList<GemReceivedReport> reports)
     {
         DataId = dataId;
-        Data = data;
+        EventId = eventId;
+        Reports = reports;
     }
 
-    /// <summary>Gets DATAID, which the equipment chose.</summary>
+    /// <summary>Gets DATAID.</summary>
     public uint DataId { get; }
 
-    /// <summary>Gets V, as it arrived. Valid only inside the handler.</summary>
-    public SecsItem Data { get; }
+    /// <summary>Gets CEID.</summary>
+    public ulong EventId { get; }
 
-    /// <summary>Gets or sets the ACKC6 to answer with.</summary>
-    /// <remarks>
-    /// Accepted unless a handler says otherwise. Whether what arrived could be stored is the only
-    /// thing the host end knows and this layer does not, which is why the refusal is the handler's
-    /// to write and the acceptance is not.
-    /// </remarks>
-    public GemReportAcknowledgement Acknowledgement { get; set; } = GemReportAcknowledgement.Accepted;
+    /// <summary>Gets the reports linked to the event, in the order they are sent.</summary>
+    public IReadOnlyList<GemReceivedReport> Reports { get; }
 
-    /// <summary>Returns the identifier and the item's format.</summary>
-    /// <returns>For example <c>4 (Binary)</c>.</returns>
-    public override string ToString() => $"{DataId} ({Data.Format})";
+    /// <summary>Returns the event and how many reports there are.</summary>
+    /// <returns>For example <c>CEID 1000: 2 report(s)</c>.</returns>
+    public override string ToString() => $"CEID {EventId}: {Reports.Count} report(s)";
 }
 
-/// <summary>One value out of S6F18, with the two things the annotation adds.</summary>
+/// <summary>One value out of S6F22, with its VID.</summary>
 /// <remarks>
 /// <para>
-/// S6F20 answers a report with its values and nothing else, so a host has to have read the
-/// namelist already to know what it is looking at. S6F18 answers the same question with each
-/// value's <c>VID</c> and <c>UNITS</c> beside it, and that is the whole of the difference between
-/// the two rows - the same difference S6F13 makes to S6F11.
+/// S6F20 answers a report with its values and nothing else, so a host has to know how the report was
+/// defined. S6F22 says which variable each value is of.
 /// </para>
 /// <para>
 /// <strong><see cref="Value"/> is a view into the reply</strong>, and the caller owns that reply:
@@ -469,11 +461,10 @@ public sealed class GemUnformattedDataEventArgs : EventArgs
 /// </remarks>
 public sealed class GemAnnotatedValue
 {
-    internal GemAnnotatedValue(ulong variableId, SecsItem value, string units)
+    internal GemAnnotatedValue(ulong variableId, SecsItem value)
     {
         VariableId = variableId;
         Value = value;
-        Units = units;
     }
 
     /// <summary>Gets VID.</summary>
@@ -482,12 +473,9 @@ public sealed class GemAnnotatedValue
     /// <summary>Gets V, as it arrived.</summary>
     public SecsItem Value { get; }
 
-    /// <summary>Gets UNITS, or an empty string for a value that has none.</summary>
-    public string Units { get; }
-
-    /// <summary>Returns the identifier and the units.</summary>
-    /// <returns>For example <c>5001 degC</c>, or <c>5001</c> for a value carrying no units.</returns>
-    public override string ToString() => Units.Length == 0 ? $"{VariableId}" : $"{VariableId} {Units}";
+    /// <summary>Returns the identifier and the value.</summary>
+    /// <returns>For example <c>2 = 1013.25</c>.</returns>
+    public override string ToString() => $"{VariableId} = {Value}";
 }
 
 /// <summary>An event report the equipment sent - S6F11 or S6F13.</summary>
@@ -511,22 +499,10 @@ public sealed class GemEventReportEventArgs : EventArgs
     /// <summary>Gets CEID.</summary>
     public ulong EventId { get; }
 
-    /// <summary>Gets which stream 6 primary carried this - 11, 13, 3 or 25.</summary>
+    /// <summary>Gets which primary carried this - 11 or 13.</summary>
     /// <remarks>
-    /// <para>
-    /// One event for four messages, and this is how a handler tells them apart. It was added when
-    /// S6F3 arrived, because <see cref="Reports"/> cannot do it: an S6F3 carries no reports, and
-    /// neither does an S6F11 for an event with nothing linked to it. Before that the annotated
-    /// report was indistinguishable from the plain one too, which was a smaller version of the
-    /// same hole.
-    /// </para>
-    /// <para>
-    /// 11 is the plain event report, 13 the annotated one, and 3 and 25 the two rows whose body the
-    /// reference gives as <c>DATAID</c> and <c>CEID</c> and nothing else - the discrete variable
-    /// data send and the notification report send. <strong>Those two are the reason this property
-    /// cannot be replaced by anything read off the body</strong>: they are identical on the wire
-    /// down to the item formats, and the function number is the whole of the difference.
-    /// </para>
+    /// 13 says which variable each value is of, in <see cref="GemReceivedReport.VariableIds"/>. An
+    /// event reported with S6F3 is <see cref="GemHost.DiscreteDataReceived"/>.
     /// </remarks>
     public byte Function { get; }
 

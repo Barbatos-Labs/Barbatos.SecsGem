@@ -56,7 +56,14 @@ public sealed class GemOptions
     /// </remarks>
     public GemControlState DefaultControlState { get; set; } = GemControlState.OnlineRemote;
 
-    /// <summary>Gets or sets a value indicating whether S6F11 asks for an S6F12.</summary>
+    /// <summary>Gets or sets which message an event is reported with.</summary>
+    /// <remarks>
+    /// S6F11 unless a host wants one of the others. The reports are the ones it linked either way;
+    /// S6F13 adds each value's VID and S6F3 its name.
+    /// </remarks>
+    public GemEventReportForm EventReportForm { get; set; } = GemEventReportForm.EventReport;
+
+    /// <summary>Gets or sets a value indicating whether an event report asks for an answer.</summary>
     /// <remarks>
     /// With the W bit set, an event report occupies a transaction until the host answers or T3
     /// expires. Clearing it makes reporting fire-and-forget, which is the right trade for
@@ -228,6 +235,13 @@ public sealed class GemOptionsValidator : IValidateOptions<GemOptions>
                 $"{nameof(GemOptions.DefaultControlState)} must be a state the equipment can choose: "
                 + "EquipmentOffline, OnlineLocal or OnlineRemote. AttemptOnline is transient and "
                 + "HostOffline is the host's decision to make.");
+        }
+
+        if (!Enum.IsDefined(options.EventReportForm))
+        {
+            failures.Add(
+                $"{nameof(GemOptions.EventReportForm)} is {(byte)options.EventReportForm}, which is no form of "
+                + "event report. It is EventReport, AnnotatedEventReport or DiscreteVariables.");
         }
 
         return failures.Count == 0

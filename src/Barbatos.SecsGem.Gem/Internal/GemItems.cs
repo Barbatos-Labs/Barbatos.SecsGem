@@ -78,6 +78,24 @@ internal static class GemItems
         return item.Count == 0 || item.Format.IsText();
     }
 
+    /// <summary>Reads a name that may be text or a number, a number as its digits.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="name">The name.</param>
+    /// <returns><see langword="false"/> when the item is neither.</returns>
+    internal static bool TryReadName(SecsItem item, out string name)
+    {
+        if (item.Format.IsText())
+        {
+            name = ReadText(item);
+            return true;
+        }
+
+        name = !item.IsList && TryReadId(item, out var number)
+            ? number.ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+        return name.Length > 0;
+    }
+
     /// <summary>Reads an identifier in whatever numeric format the other side chose.</summary>
     /// <param name="item">The item.</param>
     /// <param name="value">The identifier.</param>

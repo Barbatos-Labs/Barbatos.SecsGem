@@ -378,10 +378,6 @@ internal static class Program
             router.TryGetHandler(1, 13, out _),
             "the router has no handler for S1F13, so the equipment's handled messages never reached the routing table");
 
-        // Stream 6, which the stream 6 chapter finished. A ProjectReference build resolves these
-        // from bin/ and cannot see a packaging mistake, and five chapters running this file is what
-        // caught a declaration that never left the package - so the three rows that went in are
-        // named, and so are the two refusals that are about a field the row turns on.
         Assert(
             GemEquipment.ProcessProgramMessages.Count == 11,
             $"the packed stream 7 declares {GemEquipment.ProcessProgramMessages.Count} primaries, not eleven - S7F43 is the eleventh");
@@ -392,7 +388,7 @@ internal static class Program
 
         // S1F9 is the last row of stream 1 and went in five chapters after the gapless sweep left
         // it out, so the packaged routing table is where its absence would show first.
-        foreach (var (stream, function) in new[] { ((byte)6, (byte)7), ((byte)6, (byte)17), ((byte)6, (byte)27), ((byte)1, (byte)9) })
+        foreach (var (stream, function) in new[] { ((byte)6, (byte)7), ((byte)6, (byte)17), ((byte)6, (byte)21), ((byte)1, (byte)9) })
         {
             Assert(
                 GemEquipment.HandledMessages.Contains((stream, function)),
@@ -405,14 +401,30 @@ internal static class Program
 
         Assert(
             GemHost.HandledMessages.Contains(((byte)6, (byte)9)),
-            "the host does not declare S6F9, the one stream 6 row the machine pushes without a CEID");
+            "the host does not declare S6F9, the event report with a form code");
 
-        // S6F25 is the newest of the four rows that reach EventReportReceived, and the only one
-        // whose refusal was about a shape. A packaged host that does not declare it answers S9F5
-        // for a row E5 defines.
-        Assert(
-            GemHost.HandledMessages.Contains(((byte)6, (byte)25)),
-            "the host does not declare S6F25, the notification report send");
+        // What this library used to call S6F25, S6F27 and S6F29 were other messages, so neither end
+        // answers them.
+        foreach (var function in new byte[] { 25, 27, 29 })
+        {
+            Assert(
+                !GemEquipment.HandledMessages.Contains(((byte)6, function))
+                    && !GemHost.HandledMessages.Contains(((byte)6, function)),
+                $"S6F{function} is declared, and this library does not serve it");
+        }
+
+        using (var filed = new SecsMessage(6, 8, replyExpected: false)
+        {
+            Item = SecsItem.L(
+                SecsItem.U4(41),
+                SecsItem.U4(1_000),
+                SecsItem.L(SecsItem.L(SecsItem.A("Chamber"), SecsItem.L(SecsItem.L(SecsItem.A("Pressure"), SecsItem.U1(5)))))),
+        })
+        {
+            Assert(
+                GemHost.ReadDiscreteData(filed) is { DataId: 41, DataSets: [{ Id: "Chamber", Values: [{ Name: "Pressure" }] }] },
+                "the packed host does not read S6F8");
+        }
 
         // S7F35 is the formatted half's own directory and the fifth message of that capability, so
         // a packaging mistake would show as a list that is one short.
@@ -505,20 +517,6 @@ internal static class Program
             Assert(
                 router.TryGetHandler(stream, function, out _),
                 $"S{stream}F{function} is declared and never reached the routing table");
-        }
-
-        // The one row of these streams that stays out, on the field its row turns on: S6F21's
-        // CELLNAME stands in the slot S6F11 gives RPTID, a U4 - a slot that contradicts the item's
-        // own name has told you nothing. Checked against BOTH ends, because S6F21 travels from the
-        // equipment and it is the host that would answer it; the list this used to check could not
-        // see that, and went on passing for two chapters after S6F25 and S6F29 were served. S2F19
-        // stood beside it until chapter 87, and is checked above as a row that is declared.
-        foreach (var (stream, function) in new (byte Stream, byte Function)[] { (6, 21) })
-        {
-            Assert(
-                !GemEquipment.HandledMessages.Contains((stream, function))
-                    && !GemHost.HandledMessages.Contains((stream, function)),
-                $"S{stream}F{function} is declared, and it is refused with a reason recorded");
         }
 
         Assert(

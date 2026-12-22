@@ -106,7 +106,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemEquipment(GemOptions options, GemEquipmentModel model, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemEquipment>? logger = null, IGemProcessProgramStore? processPrograms = null, IGemSpool? spool = null, IGemFormattedProcessProgramStore? formattedProcessPrograms = null)` | `null` provider means `TimeProvider.System`; `null` logger discards diagnostics. The last three are the opt-in capabilities, and `null` in each leaves its messages undeclared rather than declared and refused. |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **forty** core pairs, a figure `GemHostTests` asserts. Registering them is how the equipment declares its capability - see below. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **thirty-nine** core pairs, a figure `GemHostTests` asserts. Registering them is how the equipment declares its capability - see below. |
 | `ProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The eleven unformatted stream 7 pairs - S7F1, S7F3, S7F5, S7F7, S7F9, S7F31, S7F37, S7F41, S7F43, and the S7F17/S7F19 that every half of stream 7 shares - registered only when a store is configured. Kept separate so equipment with no recipes answers S9F3 for stream 7 rather than refusing each message in turn, which is also why the two program-related remote commands are here rather than with the core set that owns their command table. |
 | `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23, S7F25, S7F27, S7F33 and S7F35, registered only when a formatted store is configured. Independent of `ProcessProgramMessages`, and disjoint from it: a stream and function may be declared only once. |
 | `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F31** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
@@ -141,8 +141,10 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `SelectSpooledMessages` | `void SelectSpooledMessages(IEnumerable<(byte Stream, byte Function)> messages)` | The machine's own selection, for a starting point or for putting back what a host chose before a restart. Replaces the whole of it. Throws `ArgumentException` for one that is not in `SpoolableMessages`. |
 | `LimitsCrossed` | `event EventHandler<GemLimitsCrossedEventArgs>` | Raised before the crossing is reported, whether or not a host is there. For setting the data values a report on the event carries. |
 | `ReportTerminalNotAccessibleAsync` | `ValueTask<bool> ReportTerminalNotAccessibleAsync(byte terminalId = 0, CancellationToken cancellationToken = default)` | S10F7, which has no reply at all. **Not `ACKC10` 2 by another route**: that code answers a display request, where this is volunteered before anybody asks. Needs no `IGemTerminal`, and is **not spooled** - which terminals were unreachable an hour ago is not news anybody can act on. |
-| `SendDiscreteVariableDataAsync` | `ValueTask<bool> SendDiscreteVariableDataAsync(uint eventId, CancellationToken cancellationToken = default)` | S6F3: DATAID and CEID, which is all this reference's row names - **no values**, since the items that would carry them, `DVNAME` and `DVVAL`, are named by none of its 524 rows. Gated on the same two conditions as `TriggerEventAsync`, because S2F37 disables a CEID and this message names one. |
-| `SendNotificationReportAsync` | `ValueTask<bool> SendNotificationReportAsync(uint eventId, CancellationToken cancellationToken = default)` | S6F25: the same two items `SendDiscreteVariableDataAsync` sends, under the same two gates, spooled the same way. **Served on a shape measurement rather than an item one** - the reference records this row exactly as it records S6F16, which is served here carrying a whole event report, and what settles it is that S6F16's excess is explained by its primary being the Event Report *Request*. Nothing asks an S6F25 for anything, and `RPTID` is named by S6F28's row in this very family but not by this one. The row is its own because E5 gives the notification report its own request and its own enable; which form a machine announces with is the application's, since S6F29 is the one message of the family this library cannot carry. |
+| `SendDiscreteVariableDataAsync` | `ValueTask<bool> SendDiscreteVariableDataAsync(uint eventId, CancellationToken cancellationToken = default)` | S6F3 with the event's linked reports: each `RPTID` is a `DSID`, and each value stands beside its variable's name. Under the conditions `TriggerEventAsync` has. |
+| `SendDiscreteVariableDataAsync` | `ValueTask<bool> SendDiscreteVariableDataAsync(GemDiscreteData data, CancellationToken cancellationToken = default)` | S6F3 with groups the machine makes up. **Consumes the values**, sent or not. |
+| `SendFormattedVariableDataAsync` | `ValueTask<bool> SendFormattedVariableDataAsync(byte formCode, GemDiscreteData data, CancellationToken cancellationToken = default)` | S6F9: the same without the names, and `PFCD` in front to say which value is which. **Consumes the values**. |
+| `AnswerDataTransfer` | `Func<uint, GemDiscreteData?> { get; set; }` | What S6F8 answers for a `DATAID`. `null`, the default, is a list of nothing. Return fresh items: the reply consumes them. |
 | `InquireMultiBlockAsync` | `ValueTask<GemMultiBlockGrant> InquireMultiBlockAsync(uint length, CancellationToken cancellationToken = default)` | S6F5, answered by S6F6's `GRANT6`. **Never spooled**: a question, not news. With no link it answers `NoSpace`, the table having no code for "nobody was listening" and `Busy` inviting a pointless retry. Sends nothing afterwards and measures nothing - how much fits in a block is the link's business and whether a report is worth the round trip is the application's. `DATALENGTH` is passed through as given; the reference records no units for it. |
 | `NotifyProgramChangedAsync` | `ValueTask<GemProcessProgramAcknowledgement?> NotifyProgramChangedAsync(string programId, CancellationToken cancellationToken = default)` | S7F29 - one of only two things a machine says first in stream 7. Returns the host's ACKC7, or `null` when there was nobody to tell; an answer that carried no code is `Other`. **Not spooled**: a held notice would reach a host that can get something fresher by asking S7F7, so a stale prompt is worse than none. |
 | `NotifyProgramSelectedAsync` | `ValueTask<GemProcessProgramAcknowledgement?> NotifyProgramSelectedAsync(string programId, CancellationToken cancellationToken = default)` | S7F39, the other. The same body and the same acknowledgement as S7F29, and not its synonym: a program changing is about the store, and a program being selected is about what the machine will run next. |
@@ -192,15 +194,12 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S5F17 | Exception Recovery Abort Request | S5F18, the same body, answered through `AnswerExceptionAbort`, which **refuses by default** |
 | S6F15 | Event Report Request | S6F16 - the event's reports, **even when the event is disabled** |
 | S6F19 | Individual Report Request | S6F20 - one report's values |
-| S6F7 | Data Transfer Request | S6F8 - `DATAID` and the data it names |
-| S6F17 | Annotated Individual Report Request | S6F18 - one report's values, each beside its `VID` and `UNITS` |
-| S6F27 | Notification Report Request | S6F28 - `CEID` and the identifiers of its linked reports |
-| S6F29 | Enable/Disable Notification Report Send | S6F30 (`ACKC6`) |
+| S6F7 | Data Transfer Request | S6F8 - `DATAID`, `CEID` and named groups of values, from `AnswerDataTransfer` |
+| S6F17 | Annotated Event Report Request | S6F18 - what S6F16 carries, each value beside its `VID` |
+| S6F21 | Annotated Individual Report Request | S6F22 - one report's values, each beside its `VID` |
 
-Six of those rows - S2F27, S2F39, S6F7, S6F17, S6F27 and S6F29 - were served chapters before they
-reached this table, and the count above it was right the whole time. A list nobody asserts goes
-stale while the figure beside it is being checked, which is why `GemHostTests` asserts the count
-and nothing asserts this table: read it against `HandledMessages` itself.
+`GemHostTests` asserts the count and nothing asserts this table: read it against `HandledMessages`
+itself.
 
 Four details in the discovery messages are decisions rather than transcription:
 
@@ -214,7 +213,7 @@ Four details in the discovery messages are decisions rather than transcription:
   that reads a list keeps its length now: S1F3, S1F11, S1F21, S1F23, S2F13, S2F29, S2F47 and S5F5
   answer it in place, and S2F33, S2F35, S2F37, S2F43 and S7F17 refuse it, because each of those
   reads the empty list as "delete" or "all of them". The single-identifier rows - S6F7, S6F15,
-  S6F17, S6F19, S6F27 - answer an unreadable one as an identifier the machine does not have, and
+  S6F17, S6F19, S6F21 - answer an unreadable one as an identifier the machine does not have, and
   never as zero. `GemListPositionTests` sends each shape.
 - **An undocumented bound is a zero-length item, not a zero.** `ECMIN`, `ECMAX` and `ECDEF` come
   from optional delegates on `GemEquipmentConstant`; where there is none, S2F30 says so. "No
@@ -236,9 +235,9 @@ known stream and S9F3 for a stream that is not there at all.
 | S/F | When | Waits for |
 | --- | --- | --- |
 | S1F13 | The link reaches Selected, and on each retry | S1F14, under T3 |
-| S6F11 | `TriggerEventAsync`, when the event is enabled | S6F12, when `EventReportsExpectReply` |
+| S6F11, S6F13 or S6F3 | `TriggerEventAsync`, when the event is enabled: `EventReportForm` says which | S6F12, S6F14 or S6F4, when `EventReportsExpectReply` |
 | S6F3 | `SendDiscreteVariableDataAsync`, under the same two gates | S6F4, when `EventReportsExpectReply` |
-| S6F25 | `SendNotificationReportAsync`, under the same two gates | S6F26, when `EventReportsExpectReply` |
+| S6F9 | `SendFormattedVariableDataAsync`, under the same two gates | S6F10, when `EventReportsExpectReply` |
 | S6F5 | `InquireMultiBlockAsync` | S6F6, always - the answer is the point |
 | S5F1 | `SetAlarmAsync` / `ClearAlarmAsync`, when the alarm is enabled | S5F2, when `AlarmReportsExpectReply` |
 | S5F9 | `PostExceptionAsync` | S5F10, a header, when `ExceptionPostsExpectReply` |
@@ -321,13 +320,11 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `VariablesForReport` | `IReadOnlyList<uint> VariablesForReport(uint reportId)` | Empty when not defined. |
 | `ReportsForEvent` | `IReadOnlyList<uint> ReportsForEvent(uint eventId)` | Empty when nothing is linked. |
 | `IsEventEnabled` | `bool IsEventEnabled(uint eventId)` | |
-| `IsEventNotifying` | `bool IsEventNotifying(uint eventId)` | S6F29's switch, and a different question: S2F37 says whether the event reports, this says whether it may be announced with S6F25. Every declared event starts notifying |
 | `IsAlarmEnabled` | `bool IsAlarmEnabled(ulong alarmId)` | |
 | `Reset` | `void Reset()` | Back to what the model was built with. Called when communication is re-established. |
 | `DefineReports` | `GemDefineReportAcknowledgement DefineReports(IReadOnlyList<(uint ReportId, IReadOnlyList<uint> VariableIds)> definitions)` | S2F33. Empty list deletes every report **and** every link; an entry with no variables deletes that one - so the wire refuses an S2F33 whose `VID` list holds an element it cannot read (DRACK 2) or a number no `U4` holds (DRACK 4) before it gets here, rather than handing this an empty list. |
 | `LinkEventReports` | `GemLinkReportAcknowledgement LinkEventReports(IReadOnlyList<(uint EventId, IReadOnlyList<uint> ReportIds)> links)` | S2F35. Empty list deletes every link; an entry with no reports deletes that event's. The same guard on the wire: LRACK 2 or 5. |
 | `SetEventsEnabled` | `GemEnableEventAcknowledgement SetEventsEnabled(IReadOnlyList<uint> eventIds, bool enabled)` | S2F37. Empty list means every event - and only the host's own empty list reaches it that way: an unreadable `CEID` is ERACK 1 on the wire. |
-| `SetEventNotifying` | `GemReportAcknowledgement SetEventNotifying(uint eventId, bool notifying)` | S6F29. One event, because the row carries one `CEID` and not a list - and zero is an identifier here rather than "every event", because nothing says otherwise. An undeclared event gets `Error`, the only refusal `ACKC6` has |
 | `SetAlarmEnabled` | `GemAlarmAcknowledgement SetAlarmEnabled(ulong alarmId, bool enabled)` | S5F3. Zero means every alarm. |
 
 Reads are lock-free: the mutable state is one immutable value, replaced rather than edited, so an
@@ -1472,16 +1469,10 @@ non-zero member already covered the whole range:
 | `ACKC6` | 0 | 1-63 | `GemReportAcknowledgement.Error` |
 
 `ACKC7` is read at **seven** sites now, `PPGNT` at **four**, `CMDA` at **five**, `GRANT` at
-**two**, `ACKC6` at **one** and `CPACK` at **one** - inside S2F42's list, so it is driven in
+**two** and `CPACK` at **one** - inside S2F42's list, so it is driven in
 `GemHostCommandResultTests` rather than beside the others, and the counts matter more than the table above: the stream 7 sweep
 added two `CMDA` readers, a control moved the boundary at one of them, and the whole suite stayed
 green. The same hole `ACKC7` had when one of its three sites was driven.
-
-`ACKC6`'s single site arrived with S6F29 and is the first time this package has **read** that item:
-every other `ACKC6` here writes one, because the host is the end that acknowledges a report. It was
-written with a boundary of 2 - a value the enum has no member for - and corrected to 1 before the
-drive was added, which is the per-site rule paying for itself on a brand new reader rather than on
-an old one.
 
 **The matrix chapter counted them again and found four readers that had never been driven at
 all** - the plain verify, the formatted verify, the availability question and the formatted load
@@ -1532,17 +1523,17 @@ established.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemHost(GemHostOptions options, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemHost>? logger = null)` | |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S5F11, S5F15, S6F1, S6F3, S6F5, S6F11, S6F13, S6F25, S10F1 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S5F11, S5F15, S6F1, S6F3, S6F5, S6F9, S6F11, S6F13, S10F1 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
 | `IsCommunicating` | `bool { get; }` | Set by an accepted S1F13 in either direction, cleared when the link leaves Selected. **Not** the same question as `HsmsConnection.IsSelected`: that is a socket, this is an agreement. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Handles one inbound primary. Wired to every pair in `HandledMessages`. |
-| `EventReportReceived` | `event EventHandler<GemEventReportEventArgs>?` | S6F11, S6F13 **and the two bare rows, S6F3 and S6F25**, before the acknowledgement. `GemEventReportEventArgs.Function` says which, and for the last two it is the only thing that can: they are identical on the wire down to the item formats. An S6F11 for an event with no linked reports arrives carrying nothing either. **Not raised** for a body this end cannot read whole - a `DATAID` no `U4` holds, a `CEID` that is not a number, one report without a readable `RPTID`: answered `ACKC6` 1 and logged, because the arguments hold numbers and nought is a real one. |
+| `EventReportReceived` | `event EventHandler<GemEventReportEventArgs>?` | S6F11 and S6F13, before the acknowledgement. `GemEventReportEventArgs.Function` says which. **Not raised** for a body this end cannot read whole - a `DATAID` no `U4` holds, a `CEID` that is not a number, one report without a readable `RPTID`, one value of an S6F13 without its `VID`: answered `ACKC6` 1 and logged, because the arguments hold numbers and nought is a real one. |
 | `AlarmReceived` | `event EventHandler<GemHostAlarmEventArgs>?` | S5F1, before the acknowledgement. **Not raised** for a body that is not an `ALCD` fitting a byte, an `ALID` that is a number and an `ALTX` - answered `ACKC5` 1 and logged. |
 | `ExceptionReceived` | `event EventHandler<GemHostExceptionEventArgs>?` | S5F9, S5F11 and S5F15, with `GemExceptionStage` saying which. Separate from `AlarmReceived`: an alarm has a number and a state a host can read back, and an exception is named by text and can offer recoveries. **Not raised** for a body this end cannot read, which is confirmed - the confirmation is a header and cannot refuse - and logged. A `TIMESTAMP` that will not parse is the exception to that: `PostedAt` is null. |
 | `TerminalNotAccessible` | `event EventHandler<GemTerminalUnavailableEventArgs>?` | S10F7. No acknowledgement to set, because the row has no reply - the same position stream 9 is in. The machine sends it and does not answer it, so there is no host method to match. **Not raised** for a `TID` that does not fit a byte, which is only logged: terminal nought is the main console. |
 | `MultiBlockInquired` | `event EventHandler<GemMultiBlockInquiryEventArgs>?` | S6F5, before the grant. **Grants by default**, so a host with no handler says yes - a handshake whose only purpose is to let a host refuse should not refuse by silence. **Not raised** for an inquire this end cannot read - a body of the wrong shape, a `DATAID` no `U4` holds, a `DATALENGTH` that is not a number or that no `U4` holds - which is answered `NoSpace` and logged; it used to be raised with nought for the length. |
 | `ProcessProgramNoticeReceived` | `event EventHandler<GemProcessProgramNoticeEventArgs>?` | S7F29 and S7F39, the only two things a machine says first in stream 7, with `Function` saying which. Neither is spooled by the machine, so a host that was away asks `ReadProcessProgramDirectoryAsync` instead - treat the event as a prompt to look, not as a log. |
 | `TraceDataReceived` | `event EventHandler<GemTraceDataEventArgs>?` | S6F1. The samples are a view into the arriving message and die with the handler. **Not raised** when `TRID` or `SMPLN` is not a number a `U4` holds, the samples are not a list, or that list is not whole samples of the variables this host's `StartTraceAsync` named - `ACKC6` 1 and a log line - but raised with `SampledAt` null for a time that will not parse. |
-| `UnformattedDataReceived` | `event EventHandler<GemUnformattedDataEventArgs>?` | S6F9. **Not folded onto `EventReportReceived`** the way S6F3 is, because the row carries no `CEID` at all - a host folding it would have to invent the event. `Data` is a view that dies with the handler, and a handler that sets nothing accepts. A `DATAID` no `U4` holds is a body it cannot read, refused and not raised. |
+| `DiscreteDataReceived` | `event EventHandler<GemDiscreteDataEventArgs>?` | S6F3 and S6F9. A machine may report every event with S6F3, so a host that has to work with any machine listens to this and to `EventReportReceived`. A handler that sets nothing accepts. **Not raised** for a body this end cannot read whole: answered `ACKC6` 1 and logged. |
 | `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. A list of blocks where S10F1 carries one is raised with every line, joined by a newline. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
 | `ErrorReported` | `event EventHandler<GemHostErrorEventArgs>?` | Stream 9. No reply exists to send. |
 | `CommunicationStateChanged` | `event EventHandler<GemHostCommunicationStateChangedEventArgs>?` | |
@@ -1573,7 +1564,6 @@ table claiming it.
 | `DeleteAllReportsAsync` | S2F33, empty | `GemDefineReportAcknowledgement`. Worth doing before defining a set, so a host inherits nothing from whoever had the link last |
 | `LinkEventsAsync(links)` | S2F35 | `GemLinkReportAcknowledgement` |
 | `EnableEventsAsync(enable, ceids)` | S2F37 | `GemEnableEventAcknowledgement`. Empty list means every event |
-| `EnableNotificationReportAsync(enable, ceid)` | S6F29 | `GemReportAcknowledgement`. One event per message. The only site in this package that **reads** `ACKC6` - every other one writes it - so its fold boundary is 1, where `Error` is both the single refusal and the whole reserved range |
 | `SendCommandAsync(command, parameters)` | S2F41 | `GemHostCommandAcknowledgement`. **`CompletionLater` (4) is a success**. Drops the parameters S2F42 names; see the next row |
 | `SendHostCommandAsync(command, parameters)` | S2F41 | `GemHostCommandResult` - `HCACK` and every `CPNAME`/`CPACK` entry of S2F42's list, in order. A `CPACK` outside the table (zero included) or missing reads as `Other`, never dropped; a reserved one is logged. A name echoed as a number reads as its digits. Throws `SecsException` when S2F42 carried no `HCACK` |
 | `SendRemoteCommandAsync(command)` | S2F21 | `GemRemoteCommandAcknowledgement`. The same command table, the same control-state rule, and three codes instead of seven - so "will complete later" arrives as `CannotPerformNow`. A host that needs the distinction sends S2F41 with an empty parameter list |
@@ -1600,12 +1590,14 @@ table claiming it.
 | `ListEnabledAlarmsAsync` | S5F7 | `IReadOnlyList<GemAlarmReport>` - which the host has asked to hear about. A different question, read the same way |
 | `RecoverExceptionAsync(exceptionId, action)` | S5F13 | `GemExceptionRecoveryResult`. Accepted is not recovered: S5F15 says how it ended. Throws `SecsException` when the reply carried no `ACKA` or named another exception |
 | `AbortExceptionRecoveryAsync(exceptionId)` | S5F17 | `GemExceptionRecoveryResult`, and throws for the same two |
-| `RequestEventReportAsync(ceid)` | S6F15 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such event |
+| `RequestEventReportAsync(ceid)` | S6F15 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such event. `ReadEventReport` reads it |
+| `RequestAnnotatedEventReportAsync(ceid)` | S6F17 | `SecsMessage` - **the caller disposes it**. The same with each value's `VID` |
+| `ReadEventReport(reply)` | - | `GemReceivedEventReport?`, out of an S6F16 or S6F18: `null` for an event the machine does not have. **Static.** The values are views into `reply`. **Throws `SecsException`** for a body it cannot read whole, and `ArgumentException` for another message |
 | `RequestReportAsync(rptid)` | S6F19 | `SecsMessage` - **the caller disposes it** |
-| `RequestAnnotatedReportAsync(rptid)` | S6F17 | `SecsMessage` - **the caller disposes it**. The annotated twin of S6F19: each value arrives with its `VID` and `UNITS`, so a host needs no namelist to read it. Pass it to `ReadAnnotatedReport` while you hold it |
-| `ReadAnnotatedReport(reply)` | - | `IReadOnlyList<GemAnnotatedValue>`. **Static**, so a stored S6F18 can be read later without a link. Each `Value` is a view into `reply`, which the caller owns. **Throws `SecsException`** for an entry that is not three items, rather than guess at it or leave it out |
-| `RequestDataTransferAsync(dataid)` | S6F7 | `SecsMessage` - **the caller disposes it**. The data the machine filed under one identifier; a zero-length body means it has none. `DATAID` is carried untouched and what it selects is between the two ends |
-| `RequestNotificationReportsAsync(ceid)` | S6F27 | `IReadOnlyList<uint>` - **the read-back of S2F35**, which nothing else here can do: a host that restarts has no record of what was linked, and sending S2F35 again changes the table rather than reporting it. An event the machine does not have and an event with nothing linked both come back empty, because S6F28 carries no acknowledgement. **Throws `SecsException`** for an `RPTID` it cannot read as a `U4`, which it used to skip or clamp |
+| `RequestAnnotatedReportAsync(rptid)` | S6F21 | `SecsMessage` - **the caller disposes it**. S6F19 with each value's `VID`. A zero-length body means no such report |
+| `ReadAnnotatedReport(reply)` | - | `IReadOnlyList<GemAnnotatedValue>` - `VariableId` and `Value`, out of an S6F22. **Static.** Each `Value` is a view into `reply`. **Throws `SecsException`** for an entry that is not a `VID` and a value |
+| `RequestDataTransferAsync(dataid)` | S6F7 | `SecsMessage` - **the caller disposes it**. A zero-length body means the machine has nothing under that number |
+| `ReadDiscreteData(reply)` | - | `GemDiscreteData?`, out of an S6F8: `null` for nothing. **Static.** The values are views into `reply`. **Throws `SecsException`** for a body it cannot read whole |
 | `RequestSpooledDataAsync(request)` | S6F23 | `GemSpooledDataAcknowledgement`. Accepted means the equipment agreed, not that the messages have arrived |
 | `InquireProcessProgramAsync(id, length)` | S7F1 | `GemProcessProgramGrant` |
 | `SendProcessProgramAsync(id, body)` | S7F3 | `GemProcessProgramAcknowledgement` |
@@ -1716,16 +1708,32 @@ function.
 
 ### `GemReceivedReport`
 
-`public sealed class GemReceivedReport` - `Id` (RPTID) and `Values`.
+`public sealed class GemReceivedReport` - `Id` (RPTID), `Values`, an `IReadOnlyList<SecsItem>`, and
+`VariableIds`, which has the `VID` of each value for S6F13 and S6F18 and is null for S6F11 and
+S6F16, which do not say.
 
 **`Values` is alive only while the handler runs.** It is a view into the message that arrived, and
 that message is disposed as soon as the event returns. Read what you need, or copy it.
+
+`GemReceivedEventReport` is what `ReadEventReport` returns: `DataId`, `EventId` and `Reports`. Its
+values live as long as the reply it was read from.
+
+### `GemDiscreteData`
+
+What S6F3, S6F8 and S6F9 carry. All three types are sealed, and a machine builds what a host reads.
+
+| Type | Members |
+| --- | --- |
+| `GemDiscreteData` | `new(ulong eventId, IReadOnlyList<GemDiscreteDataSet> dataSets)`. `DataId` (null until it has been sent), `EventId`, `DataSets` |
+| `GemDiscreteDataSet` | `new(string id, values)` or `new(uint id, values)`: a `DSID` is text or a number, and is written as the one it was given. `Id` is text, a number as its digits. `Values` |
+| `GemDiscreteValue` | `new(string name, SecsItem value)`. `Name` (DVNAME), null in what an S6F9 brought; `Value` (DVVAL) |
 
 ### Event arguments
 
 | Type | Carries | Settable |
 | --- | --- | --- |
-| `GemEventReportEventArgs` | `DataId`, `EventId`, `Reports`, `Function` - 11, 13, 3 or 25, since 3 and 25 are the same two items on the wire and an S6F11 with nothing linked also arrives carrying no reports | `Acknowledgement` (ACKC6) |
+| `GemEventReportEventArgs` | `DataId`, `EventId`, `Reports`, `Function` - 11 or 13 | `Acknowledgement` (ACKC6) |
+| `GemDiscreteDataEventArgs` | `Data`, a `GemDiscreteData` valid only inside the handler, `FormCode` (PFCD, null for S6F3) and `Function` - 3 or 9 | `Acknowledgement` (ACKC6) |
 | `GemHostAlarmEventArgs` | `Alarm` | `Acknowledgement` (ACKC5) |
 | `GemMultiBlockInquiryEventArgs` | `DataId`, `Length` - DATALENGTH as the machine sent it, in whatever it and the host have agreed it counts; the reference records no units | `Grant` (GRANT6), **defaulting to `Ok`** |
 | `GemProcessProgramNoticeEventArgs` | `ProgramId`, `Function` - 29 for a change and 39 for a selection, the bodies being identical - and `IsChange` | `Acknowledgement` (ACKC7), arriving as `NotFound` when the machine named no program |
@@ -1784,7 +1792,8 @@ truthiness rather than for zero has it exactly backwards.
 | `CommunicationEnabled` | `bool { get; set; }` | `true` | `false` is E30's DISABLED state. |
 | `EstablishCommunicationsRetryInterval` | `TimeSpan { get; set; }` | 30 s | E30's WAIT DELAY. Runs on `TimeProvider`. |
 | `DefaultControlState` | `GemControlState { get; set; }` | `OnlineRemote` | Must be a state the equipment can choose. |
-| `EventReportsExpectReply` | `bool { get; set; }` | `true` | Clearing it makes reporting fire-and-forget. |
+| `EventReportForm` | `GemEventReportForm { get; set; }` | `EventReport` | Which message an event is reported with: `EventReport` S6F11, `AnnotatedEventReport` S6F13, `DiscreteVariables` S6F3. Anything else is refused at start. |
+| `EventReportsExpectReply` | `bool { get; set; }` | `true` | Clearing it makes every form of event report fire-and-forget. |
 | `AlarmReportsExpectReply` | `bool { get; set; }` | `true` | |
 | `ExceptionPostsExpectReply` | `bool { get; set; }` | `true` | The W bit of S5F9, S5F11 and S5F15, separate from the alarm one. A host can ask about an alarm again with S5F5; nothing in stream 5 will repeat an exception, so a machine may reasonably insist on hearing that one arrived and not the other. |
 | `AcceptHostClockSet` | `bool { get; set; }` | `true` | Moves an internal offset, never the operating system clock. |

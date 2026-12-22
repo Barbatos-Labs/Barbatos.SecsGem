@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
-/// <summary>The discrete variable data send and the multi-block inquire.</summary>
+/// <summary>The multi-block inquire. <c>GemStream6Tests</c> has the rest of stream 6.</summary>
 public class GemExceptionAndBlockTests
 {
     private static void Model(GemEquipmentModelBuilder builder)
@@ -25,91 +25,6 @@ public class GemExceptionAndBlockTests
                 Id = 9_000,
                 Text = "Chamber pressure out of range",
             });
-
-    // ----------------------------------------------------- S6F3, the discrete variable data send
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_discrete_variable_data_send_names_an_event_and_carries_no_values()
-    {
-        await using var link = GemLink.Start(Model);
-        await link.OpenAsync();
-
-        var sent = link.Equipment.SendDiscreteVariableDataAsync(1_000, GemLink.Token);
-        using var message = await link.ReceiveAsync();
-
-        Assert.True(await sent);
-        Assert.Equal(6, message.S);
-        Assert.Equal(3, message.F);
-
-        // Two items, DATAID and CEID, which is what the reference's row names. Not three - an
-        // S6F11 for the same event carries a report list as its third, and this is the message
-        // that does not.
-        Assert.True(message.Item!.IsList);
-        Assert.Equal(2, message.Item.Count);
-        Assert.Equal(1_000u, message.Item[1].FirstValueOrDefault<uint>());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task It_arrives_on_the_event_report_event_and_says_which_message_brought_it()
-    {
-        await using var pair = GemPair.Start(Model);
-        await pair.OpenAsync();
-
-        List<(byte Function, ulong Event, int Reports)> seen = [];
-        pair.Host.EventReportReceived += (_, e) => seen.Add((e.Function, e.EventId, e.Reports.Count));
-
-        // An S6F11 for an event with nothing linked to it, then an S6F3 for the same event. Both
-        // arrive with no reports, so the report list cannot tell them apart - which is the whole
-        // reason GemEventReportEventArgs.Function exists.
-        Assert.True(await pair.Equipment.TriggerEventAsync(1_000, GemPair.Token));
-        await GemPair.WaitUntilAsync(() => seen.Count == 1, "the event report to reach the host");
-
-        Assert.True(await pair.Equipment.SendDiscreteVariableDataAsync(1_000, GemPair.Token));
-        await GemPair.WaitUntilAsync(() => seen.Count == 2, "the discrete send to reach the host");
-
-        Assert.Equal((11, 1_000UL, 0), seen[0]);
-        Assert.Equal((3, 1_000UL, 0), seen[1]);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task It_obeys_the_same_two_gates_the_event_report_obeys()
-    {
-        await using var pair = GemPair.Start(Model);
-        await pair.OpenAsync();
-
-        // An event this machine does not declare.
-        Assert.False(await pair.Equipment.SendDiscreteVariableDataAsync(4_242, GemPair.Token));
-
-        // And one the host has switched off. S2F37 disables a CEID, and this message names one -
-        // so the shorter primary must not be a way around the host's own instruction.
-        Assert.Equal(
-            GemEnableEventAcknowledgement.Accepted,
-            await pair.Host.EnableEventsAsync(false, [1_000UL], GemPair.Token));
-
-        Assert.False(await pair.Equipment.SendDiscreteVariableDataAsync(1_000, GemPair.Token));
-
-        // The other event is untouched, which is what makes the refusal above the host's doing
-        // rather than a broken send.
-        Assert.True(await pair.Equipment.SendDiscreteVariableDataAsync(2_000, GemPair.Token));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_discrete_send_of_the_wrong_shape_is_refused_with_ACKC6_one()
-    {
-        await using var pair = GemPair.Start(Model);
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(6, 3, replyExpected: true)
-        {
-            Name = "DiscreteVariableDataSend",
-            Item = SecsItem.U4(1_000).Named("CEID"),
-        };
-
-        using var reply = await pair.AskHostAsync(primary);
-
-        Assert.Equal(4, reply.F);
-        Assert.Equal((byte)GemReportAcknowledgement.Error, reply.Item!.FirstValueOrDefault<byte>());
-    }
 
     // ---------------------------------------------------------- S6F5, the multi-block inquire
 

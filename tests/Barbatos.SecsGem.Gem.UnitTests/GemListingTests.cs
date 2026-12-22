@@ -50,7 +50,6 @@ public sealed class GemListingTests
             "S2F48" => AskAsync(2, 47, body, async host => (await host.ReadVariableLimitsAsync(ids, token)).Count),
             "S5F6" => AskAsync(5, 5, body, async host => (await host.ListAlarmsAsync(ids, token)).Count),
             "S5F8" => AskAsync(5, 7, body, async host => (await host.ListEnabledAlarmsAsync(token)).Count),
-            "S6F28" => AskAsync(6, 27, body, async host => (await host.RequestNotificationReportsAsync(1_000, token)).Count),
             "S7F8" => AskAsync(7, 7, body, async host => (await host.ReadProcessProgramDirectoryAsync(token)).Count),
             "S7F20" => AskAsync(7, 19, body, async host => (await host.ListProcessProgramsAsync(token)).Count),
             _ => throw new ArgumentOutOfRangeException(nameof(row), row, "No such listing."),
@@ -78,12 +77,8 @@ public sealed class GemListingTests
 
     private static bool IsText(string row) => row is "S2F12" or "S7F8" or "S7F20";
 
-    /// <summary>Wraps a listing in what the row carries around it, which only S6F28 does.</summary>
-    private static SecsItem Body(string row, params SecsItem[] entries)
-        => row == "S6F28" ? SecsItem.L(SecsItem.U4(1_000), SecsItem.L(entries)) : SecsItem.L(entries);
-
     public static TheoryData<string> Rows =>
-        ["S1F12", "S1F22", "S1F24", "S2F12", "S2F30", "S2F48", "S5F6", "S5F8", "S6F28", "S7F8", "S7F20"];
+        ["S1F12", "S1F22", "S1F24", "S2F12", "S2F30", "S2F48", "S5F6", "S5F8", "S7F8", "S7F20"];
 
     [Theory(Timeout = 15_000)]
     [MemberData(nameof(Rows))]
@@ -102,12 +97,12 @@ public sealed class GemListingTests
         })
         {
             var thrown = await Assert.ThrowsAsync<SecsException>(
-                () => CountAsync(row, () => Body(row, Entry(row, Good(row)), bad(), Entry(row, Good(row)))));
+                () => CountAsync(row, () => SecsItem.L(Entry(row, Good(row)), bad(), Entry(row, Good(row)))));
 
             Assert.Contains(row, thrown.Message, StringComparison.Ordinal);
         }
 
-        Assert.Equal(2, await CountAsync(row, () => Body(row, Entry(row, Good(row)), Entry(row, Good(row)))));
+        Assert.Equal(2, await CountAsync(row, () => SecsItem.L(Entry(row, Good(row)), Entry(row, Good(row)))));
     }
 
     [Theory(Timeout = 15_000)]
@@ -142,7 +137,7 @@ public sealed class GemListingTests
     {
         _ = TestContext.Current.CancellationToken;
 
-        SecsItem Reply() => Body(row, SecsItem.L(), Entry(row, Good(row)));
+        SecsItem Reply() => SecsItem.L(SecsItem.L(), Entry(row, Good(row)));
 
         // The machine's own way of saying it has no such thing, and leaving it out says the same.
         Assert.Equal(1, await CountAsync(row, Reply));
@@ -154,7 +149,6 @@ public sealed class GemListingTests
     [Theory(Timeout = 15_000)]
     [InlineData("S2F12")]
     [InlineData("S5F8")]
-    [InlineData("S6F28")]
     [InlineData("S7F8")]
     [InlineData("S7F20")]
     public async Task A_zero_length_entry_names_nothing_where_the_host_named_nothing(string row)
@@ -162,7 +156,7 @@ public sealed class GemListingTests
         _ = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<SecsException>(
-            () => CountAsync(row, () => Body(row, SecsItem.L(), Entry(row, Good(row)))));
+            () => CountAsync(row, () => SecsItem.L(SecsItem.L(), Entry(row, Good(row)))));
     }
 
     [Fact(Timeout = 15_000)]
@@ -216,28 +210,13 @@ public sealed class GemListingTests
 
     [Theory(Timeout = 15_000)]
     [InlineData("S2F12")]
-    [InlineData("S6F28")]
     [InlineData("S7F8")]
     [InlineData("S7F20")]
     public async Task One_identifier_sent_without_its_list_is_a_list_of_one(string row)
     {
         _ = TestContext.Current.CancellationToken;
 
-        Assert.Equal(1, await CountAsync(
-            row,
-            () => row == "S6F28" ? SecsItem.L(SecsItem.U4(1_000), Good(row)) : Good(row)));
-    }
-
-    [Theory(Timeout = 15_000)]
-    [InlineData("three items")]
-    [InlineData("the reports without their event")]
-    public async Task A_notification_reply_that_is_not_an_event_and_its_reports_is_not_an_event_with_none(string shape)
-    {
-        _ = TestContext.Current.CancellationToken;
-
-        await Assert.ThrowsAsync<SecsException>(() => CountAsync("S6F28", () => shape == "three items"
-            ? SecsItem.L(SecsItem.U4(1_000), SecsItem.L(SecsItem.U4(5)), SecsItem.L())
-            : SecsItem.L(SecsItem.L(SecsItem.U4(5)))));
+        Assert.Equal(1, await CountAsync(row, () => Good(row)));
     }
 
     // ------------------------------------------------------------------ the limits

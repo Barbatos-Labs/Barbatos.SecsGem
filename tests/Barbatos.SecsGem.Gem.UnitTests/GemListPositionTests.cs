@@ -390,19 +390,19 @@ public class GemListPositionTests
         using var individual = await link.RequestAsync(new SecsMessage(6, 19, replyExpected: true) { Item = SingleIdShape(shape) });
         Assert.Equal(0, individual.Item!.Count);
 
-        using var annotated = await link.RequestAsync(new SecsMessage(6, 17, replyExpected: true) { Item = SingleIdShape(shape) });
+        using var annotated = await link.RequestAsync(new SecsMessage(6, 21, replyExpected: true) { Item = SingleIdShape(shape) });
         Assert.Equal(0, annotated.Item!.Count);
     }
 
     [Theory(Timeout = 15_000)]
     [InlineData("no body")]
     [InlineData("zero-length")]
-    public async Task A_notification_report_request_naming_no_readable_event_is_not_event_zeros(string shape)
+    public async Task An_annotated_event_request_naming_no_readable_event_is_not_event_zeros(string shape)
     {
         await using var link = GemLink.Start(ModelWithZeros);
         await link.OpenAsync();
 
-        using var reply = await link.RequestAsync(new SecsMessage(6, 27, replyExpected: true) { Item = SingleIdShape(shape) });
+        using var reply = await link.RequestAsync(new SecsMessage(6, 17, replyExpected: true) { Item = SingleIdShape(shape) });
 
         Assert.Equal(0, reply.Item!.Count);
     }
@@ -418,7 +418,7 @@ public class GemListPositionTests
         link.Equipment.AnswerDataTransfer = id =>
         {
             asked.Add(id);
-            return SecsItem.A("filed");
+            return new GemDiscreteData(1_000, []);
         };
 
         using var reply = await link.RequestAsync(new SecsMessage(6, 7, replyExpected: true) { Item = SecsItem.U4() });
@@ -429,7 +429,7 @@ public class GemListPositionTests
         using var named = await link.RequestAsync(new SecsMessage(6, 7, replyExpected: true) { Item = SecsItem.U4(0u) });
 
         // Zero itself is an identifier and is asked about - the fix is about absence, not zero.
-        Assert.Equal(2, named.Item!.Count);
+        Assert.Equal(3, named.Item!.Count);
         Assert.Equal<uint[]>([0], [.. asked]);
     }
 

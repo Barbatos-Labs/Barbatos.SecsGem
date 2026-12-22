@@ -138,6 +138,17 @@ public class GemHostingTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task A_form_of_event_report_there_is_not_is_refused_at_start()
+    {
+        await using var provider = Build(configure: options => options.EventReportForm = (GemEventReportForm)12);
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<GemOptions>>().Value);
+
+        Assert.Contains("12, which is no form of event report", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task A_transient_control_state_cannot_be_the_default_one()
     {
         await using var provider = Build(configure: options => options.DefaultControlState = GemControlState.AttemptOnline);

@@ -1497,17 +1497,10 @@ internal static class Program
                 ["VENT", "PUMP-DOWN-AGAIN"],
                 cancellationToken);
 
-            // S6F3: the event happened, no values attached. What this reference's row names is
-            // DATAID and CEID and nothing else - the items that would carry values, DVNAME and
-            // DVVAL, are named by none of its 524 rows. The host tells it from an S6F11 by
-            // GemEventReportEventArgs.Function, since both can arrive carrying no reports.
+            // S6F3: the event again, with each value named instead of numbered by position. The
+            // reports are the ones this host linked, and GemOptions.EventReportForm makes it, or
+            // S6F13, the form of every event.
             ok &= await equipment.SendDiscreteVariableDataAsync(ProcessEndEvent, cancellationToken);
-
-            // S6F25: the same two items again. The reference gives the notification report its own
-            // request and its own enable, so the row is its own even though the announcement is
-            // byte for byte an S6F3 - and the function is the only thing that separates them,
-            // which is what the handler below prints rather than hard-coding an 11.
-            ok &= await equipment.SendNotificationReportAsync(ProcessEndEvent, cancellationToken);
 
             // And the handshake in front of a send too big for one block. A question rather than
             // news, so it is never spooled: permission nobody is there to give is not permission.
@@ -1559,66 +1552,55 @@ internal static class Program
 
             ok &= !selection.IsAccepted && equipment.SpooledMessages.Count == 5;
 
-            // S6F17: the same report S6F19 reads, with every value identified and its units
-            // attached - so this needs no namelist to make sense of, where S6F20 does.
+            // S6F17: the event report S6F15 reads, with each value's VID in front of it.
+            using (var annotated = await host.RequestAnnotatedEventReportAsync(ProcessEndEvent, cancellationToken))
+            {
+                var read = GemHost.ReadEventReport(annotated);
+
+                foreach (var report in read?.Reports ?? [])
+                {
+                    Console.WriteLine(
+                        $"   S6F17 -> CEID {read!.EventId}, report {report.Id} of VID(s) {string.Join(", ", report.VariableIds!)}");
+                }
+
+                ok &= read is { Reports: [{ Values.Count: 2, VariableIds.Count: 2 }] };
+            }
+
+            // S6F21: and one report by its own number.
             using (var annotated = await host.RequestAnnotatedReportAsync(HostReport, cancellationToken))
             {
                 foreach (var value in GemHost.ReadAnnotatedReport(annotated))
                 {
-                    Console.WriteLine($"   S6F17 -> VID {value}");
+                    Console.WriteLine($"   S6F21 -> VID {value}");
                 }
 
                 ok &= GemHost.ReadAnnotatedReport(annotated).Count == 2;
             }
 
-            // S6F27, which this library still writes as another message. S2F55 further up is the
-            // read-back.
-            var linked = await host.RequestNotificationReportsAsync(ProcessEndEvent, cancellationToken);
+            // S6F9: groups the machine makes up, under a form that says which value is which.
+            GemDiscreteData Uniformity() => new(
+                ProcessEndEvent,
+                [new GemDiscreteDataSet("Uniformity", [
+                    new GemDiscreteValue("Mean", SecsItem.F8(1.02d)),
+                    new GemDiscreteValue("Sigma", SecsItem.F8(0.03d))])]);
 
-            Console.WriteLine($"   S6F27 -> CEID {ProcessEndEvent} has report(s) {string.Join(", ", linked)}");
-            ok &= linked.Contains(HostReport);
+            ok &= await equipment.SendFormattedVariableDataAsync(1, Uniformity(), cancellationToken);
 
-            // S6F29: the family's own enable, and a different switch from the S2F37 further up.
-            // That one says whether the event reports at all; this says whether the machine may
-            // announce it as a notification report rather than as S6F3 or S6F11. The row was
-            // refused here for chapters over NRED, which nothing defines - and it stands where
-            // S2F37 puts a defined BOOLEAN, so a boolean is what it is.
-            var off = await host.EnableNotificationReportAsync(false, ProcessEndEvent, cancellationToken);
-            var suppressed = await equipment.SendNotificationReportAsync(ProcessEndEvent, cancellationToken);
-            var on = await host.EnableNotificationReportAsync(true, ProcessEndEvent, cancellationToken);
-
-            Console.WriteLine(
-                $"   S6F29 -> disabled {off}, the machine then sent {suppressed}, re-enabled {on}");
-
-            ok &= off == GemReportAcknowledgement.Accepted;
-            ok &= !suppressed;
-            ok &= on == GemReportAcknowledgement.Accepted;
-
-            // S6F9 and S6F7, the two rows of stream 6 with no CEID in them at all: a block of data
-            // and the number the machine filed it under. V has no definition in the reference, so
-            // the item travels exactly as it is given - the reading S6F11 already uses.
-            equipment.AnswerDataTransfer = id => id == 41 ? SecsItem.B(0xDE, 0xAD) : null;
-
-            // A separate event from EventReportReceived, because the row carries no CEID: a host
-            // folding it onto an event report would have to invent the event. Setting nothing on
-            // the args accepts, which is the default being used rather than described.
-            host.UnformattedDataReceived += (_, e)
-                => Console.WriteLine($"   S6F9  -> DATAID {e.DataId}, {e.Data.Count} byte(s), accepted");
-
-            ok &= await equipment.SendUnformattedDataAsync(SecsItem.B(1, 2, 3, 4), cancellationToken);
+            // S6F7: the same groups, asked for by the DATAID the machine has them under.
+            equipment.AnswerDataTransfer = id => id == 41 ? Uniformity() : null;
 
             using (var filed = await host.RequestDataTransferAsync(41, cancellationToken))
             {
-                Console.WriteLine($"   S6F7  -> {filed.Item!.Count} item(s) for DATAID 41");
-                ok &= filed.Item.Count == 2;
+                var groups = GemHost.ReadDiscreteData(filed);
+
+                Console.WriteLine($"   S6F7  -> DATAID 41 is {groups}: {string.Join(", ", groups!.DataSets[0].Values)}");
+                ok &= groups.DataSets[0].Values.Count == 2;
             }
 
             using (var absent = await host.RequestDataTransferAsync(42, cancellationToken))
             {
-                // S6F8 has no acknowledgement item, so an empty body is the only refusal the row
-                // can carry.
-                Console.WriteLine($"   S6F7  -> nothing filed under 42: {absent.Item!.Count == 0}");
-                ok &= absent.Item.Count == 0;
+                Console.WriteLine($"   S6F7  -> nothing under 42: {GemHost.ReadDiscreteData(absent) is null}");
+                ok &= GemHost.ReadDiscreteData(absent) is null;
             }
 
             await WaitUntilAsync(() => !Reports.IsEmpty, "the exception post to arrive at the host");
@@ -4404,13 +4386,15 @@ internal static class Program
                 values += report.Values.Count;
             }
 
-            // e.Function, not a hard-coded 11. One event serves S6F11, S6F13, S6F3 and S6F25, and
-            // the report list cannot tell them apart: an S6F3 and an S6F25 carry no reports, and
-            // neither does an S6F11 for an event with nothing linked to it. The last two are the
-            // same two items on the wire, so for those the function is all there is.
+            // e.Function, not a hard-coded 11: an S6F13 arrives here too.
             Reports.Enqueue(
                 $"S6F{e.Function} arrived: CEID={e.EventId}, {e.Reports.Count} report(s), {values} value(s)");
         };
+
+        // S6F3 and S6F9, whose groups name themselves.
+        host.DiscreteDataReceived += (_, e) => Reports.Enqueue(
+            $"S6F{e.Function} arrived: {e.Data}"
+            + string.Concat(e.Data.DataSets.Select(static set => $", {set.Id} [{string.Join(", ", set.Values)}]")));
 
         host.AlarmReceived += (_, e) => Reports.Enqueue($"S5F1 arrived: {e.Alarm}");
 

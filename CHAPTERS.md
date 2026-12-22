@@ -144,6 +144,7 @@ was reworded.
 - 119. Limits and spooling, the right way round
 - 120. Service programs, resets and S2F27
 - 121. Reading back what a host configured
+- 122. An event report in each of its three forms
 
 ## 0. The repository and its build
 
@@ -4723,7 +4724,7 @@ message had gone, and nothing changed a program after the store had taken it. Bo
 
 ## 121. Reading back what a host configured
 
-feat! - its hash is added by the next chapter
+`765113a` - feat!
 
 A host that restarts, or one that takes over from another, had no way to ask a machine what is
 defined except by defining it again. S2F51 to S2F64 are that question, seven times: which reports
@@ -4761,3 +4762,38 @@ Three of forty-six controls were missed. The digits of DSPER were tried with a s
 whole period negative, which was refused for another reason, and nothing sent the host a running
 trace with no period; both are asked now. The third changed a name that is shown in a log and never
 crosses the wire.
+
+## 122. An event report in each of its three forms
+
+feat! - its hash is added by the next chapter
+
+An event report has three forms: S6F11 has the values alone, S6F13 puts each one's VID in front of
+it, and S6F3 puts its name. A machine chooses one with GemOptions.EventReportForm and every event it
+reports goes out that way, disabled and spooled as before. S6F13 could only be received until now,
+and its pairs were handed over unread.
+
+S6F3 had been a notification without data, on the strength of a catalogue row that named two items.
+It carries named groups of values, and so do S6F8 and S6F9. Besides the linked reports a machine can
+send groups it makes up, for results that are no variable of its own, and a host asks for them again
+by DATAID. S6F9 is the same without the names and with a form code in front. This library had no
+event in it at all.
+
+S6F17 asks for an event's reports with their VIDs, and S6F21 for one report. The second had been
+sent as the first, with units that neither row has, and S6F21 was refused as unreadable.
+
+S6F25, F27 and F29 are gone with the switch they worked. S6F25 says that a recipe changed, and S6F27
+to F30 report traces that stream 17 defines; both wait for the packages they belong to. What S6F27
+was used for, reading back S2F35's links, is S2F55 since the last chapter.
+
+A host reads S6F16 and S6F18 with ReadEventReport and S6F8 with ReadDiscreteData, which tell an
+event or a number the machine does not have from a body nobody can read. A report whose values are
+not a list is refused now rather than handed over as one value.
+
+S6F7, F8, F11, F15, F16 and F19 to F22 have two sources. S6F3, F9, F13, F17 and F18 have one, and an
+equipment maker's manual the catalogue was not built from prints S6F3 and F13 the same.
+
+This breaks the public API: GemReceivedReport.Values is a list, GemAnnotatedValue has no units, and
+the methods and events of the removed messages are deleted rather than obsolete.
+
+Fifty-two of fifty-three controls were caught. The other let S6F9 carry an item more than it has;
+both messages are sent that way now, and it is caught too.

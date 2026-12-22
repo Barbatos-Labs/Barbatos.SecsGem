@@ -248,9 +248,8 @@ public sealed class GemEquipment : IAsyncDisposable
         (6, 15),   // Event Report Request
         (6, 19),   // Individual Report Request
         (6, 7),    // Data Transfer Request
-        (6, 17),   // Annotated Individual Report Request
-        (6, 27),   // Notification Report Request
-        (6, 29),   // Enable/Disable Notification Report Send
+        (6, 17),   // Annotated Event Report Request
+        (6, 21),   // Annotated Individual Report Request
         (2, 27),   // Initiate Processing Request
         (2, 39),   // Multi-block Inquire - the host asking this end, where S6F5 is the reverse
         (2, 51),   // Request List of Report Identifiers
@@ -396,8 +395,7 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <para>
     /// Everything here is news rather than a question, which is the rule that decides membership:
     /// a report, an alarm or an exception notice is worth hearing late, where a grant nobody is
-    /// there to give is not permission and is never held. That is why S6F5 is absent and S6F9 is
-    /// present even though both carry data.
+    /// there to give is not permission and is never held. That is why S6F5 is absent.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> SpoolableMessages { get; } =
@@ -408,9 +406,9 @@ public sealed class GemEquipment : IAsyncDisposable
         (5, 15),   // Exception Recovery Complete Notify
         (6, 1),    // Trace Data Send
         (6, 3),    // Discrete Variable Data Send
-        (6, 9),    // Unformatted Data Send
+        (6, 9),    // Formatted Variable Send
         (6, 11),   // Event Report Send
-        (6, 25),   // Notification Report Send
+        (6, 13),   // Annotated Event Report Send
     ];
 
     /// <summary>Gets the messages held for a host that is away: every spoolable one, until something chooses.</summary>
@@ -699,12 +697,18 @@ public sealed class GemEquipment : IAsyncDisposable
     /// would be a lie. <see cref="SpoolCountActual"/> is what distinguishes kept from dropped. An
     /// event the host disabled is never spooled, because holding it would only deliver it later.
     /// </para>
+    /// <para>
+    /// The reports go out in S6F11, S6F13 or S6F3, as <see cref="GemOptions.EventReportForm"/> says.
+    /// </para>
     /// </remarks>
-    public async ValueTask<bool> TriggerEventAsync(uint eventId, CancellationToken cancellationToken = default)
+    public ValueTask<bool> TriggerEventAsync(uint eventId, CancellationToken cancellationToken = default)
+        => ReportEventAsync(eventId, _options.EventReportForm, cancellationToken);
+
+    private async ValueTask<bool> ReportEventAsync(uint eventId, GemEventReportForm form, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!Model.Events.ContainsKey(eventId) || !Model.IsEventEnabled(eventId))
+        if (!Model.IsEventEnabled(eventId))
         {
             // Unknown, or the host has said it does not want it. Never spooled either way: holding
             // a report the host disabled would only deliver it later.
@@ -719,8 +723,13 @@ public sealed class GemEquipment : IAsyncDisposable
         // Built now whichever way this goes, because the values belong to the moment the event
         // happened. A spool that read them when a host finally came back would report the chamber
         // as it is now and date it an hour ago.
-        using var message = BuildEventReport(eventId);
+        using var message = BuildEventReport(eventId, form);
 
+        return await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> SendOrSpoolAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
         if (!IsCommunicating)
         {
             await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
@@ -813,230 +822,78 @@ public sealed class GemEquipment : IAsyncDisposable
             cancellationToken);
     }
 
-    /// <summary>Reports that an event happened, with no values attached - S6F3, answered by S6F4.</summary>
+    /// <summary>Reports an event with every value named - S6F3, answered by S6F4.</summary>
     /// <param name="eventId">The CEID.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns><see langword="true"/> when a report went out.</returns>
     /// <remarks>
     /// <para>
-    /// <strong>What the reference says this row carries is <c>DATAID</c> and <c>CEID</c>.</strong>
-    /// Nothing else - no report list, no values. That is worth stating plainly, because E5 as it
-    /// is usually quoted has S6F3 carrying data values under <c>DVNAME</c> and <c>DVVAL</c>, and
-    /// building that body here would be writing a message this reference does not describe. The
-    /// check is not an opinion: the source behind the catalogue defines both of those items and
-    /// then names neither of them in any of its 524 rows, so there is no row anywhere in it to
-    /// read their nesting off. A gap the whole reference shares is a vocabulary it never wrote
-    /// down, and those rows are left alone. <c>SecsCatalogStream6Tests</c> pins the measurement.
+    /// The reports a host linked, as <see cref="TriggerEventAsync"/> sends them, with each one's
+    /// <c>RPTID</c> as the <c>DSID</c> and each variable's name beside its value. A host can read it
+    /// without knowing how the report was defined.
     /// </para>
     /// <para>
-    /// So this is the bare notification: the host learns that event <paramref name="eventId"/>
-    /// occurred and asks for what it wants with S6F15 or S6F19. Useful for an event whose values
-    /// are expensive to gather, or one a host has linked no report to - which is also the thing it
-    /// is most easily confused with, since <see cref="TriggerEventAsync"/> on an event with no
-    /// linked reports sends an S6F11 whose report list is empty. The difference is the message,
-    /// and a host reads it from <c>GemEventReportEventArgs.Function</c>.
-    /// </para>
-    /// <para>
-    /// Gated on the same two conditions as <see cref="TriggerEventAsync"/> - the event has to be
-    /// one this machine declares, and the host must not have disabled it. S2F37 disables a
-    /// <em>CEID</em>, and this message names one, so routing around it with the shorter message
-    /// would make the host's own instruction depend on which primary the machine happened to pick.
+    /// Under the conditions <see cref="TriggerEventAsync"/> has: an event the host disabled is not
+    /// reported in any form. <see cref="GemOptions.EventReportForm"/> makes this the form of every
+    /// event.
     /// </para>
     /// </remarks>
-    public async ValueTask<bool> SendDiscreteVariableDataAsync(
+    public ValueTask<bool> SendDiscreteVariableDataAsync(
         uint eventId,
         CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        => ReportEventAsync(eventId, GemEventReportForm.DiscreteVariables, cancellationToken);
 
-        if (!Model.Events.ContainsKey(eventId) || !Model.IsEventEnabled(eventId))
-        {
-            return false;
-        }
-
-        if (!IsCommunicating && !IsSpooling)
-        {
-            return false;
-        }
-
-        var delivered = IsCommunicating;
-
-        using var message = new SecsMessage(6, 3, replyExpected: _options.EventReportsExpectReply)
-        {
-            Name = "DiscreteVariableDataSend",
-            Item = SecsItem.L(
-                SecsItem.U4((uint)Interlocked.Increment(ref _dataId)).Named("DATAID"),
-                SecsItem.U4(eventId).Named("CEID")),
-        };
-
-        if (delivered)
-        {
-            await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-
-        return delivered;
-    }
-
-    /// <summary>Reports that an event happened, as a notification report - S6F25, answered by S6F26.</summary>
-    /// <param name="eventId">The CEID.</param>
+    /// <summary>Reports an event with groups of values the machine makes up - S6F3, answered by S6F4.</summary>
+    /// <param name="data">The event and its values. <strong>Consumed by this call.</strong></param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when a report went out, <see langword="false"/> when it was spooled or dropped.</returns>
+    /// <returns><see langword="true"/> when a report went out.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para>
-    /// <strong>The same two items S6F3 carries</strong> - <c>DATAID</c> and <c>CEID</c>, and
-    /// nothing else. That was the whole question about this row, and it is one of only two this
-    /// repository ever refused over a <em>shape</em> rather than a field: the reference records it
-    /// exactly as it records S6F16, and S6F16 is served here carrying a whole event report, so the
-    /// two siblings that could settle whether a report list follows appeared to disagree.
-    /// </para>
-    /// <para>
-    /// What breaks the tie is asking <em>why</em> S6F16's body exceeds its record. S6F15 is the
-    /// Event Report <strong>Request</strong>, and a reply to a request for a report has to carry
-    /// one; S6F16 is the only row of this stream served carrying an <c>RPTID</c> its own record
-    /// does not name. Nothing asks an S6F25 for anything. And <c>RPTID</c> - the item that makes a
-    /// report
-    /// list a report list - is named by S6F11's row, by S6F13's, and by S6F28's in this very
-    /// family, but not by this one. <c>SecsCatalogStream6Tests</c> pins both measurements.
-    /// </para>
-    /// <para>
-    /// So the bytes are <see cref="SendDiscreteVariableDataAsync"/>'s and the row is still its own:
-    /// E5 gives the notification report its own request - S6F27 - and its own enable, S6F29, and
-    /// <strong>both are served here now</strong>. The enable was refused for several chapters
-    /// because <c>NRED</c> is the flag the row exists to carry and nothing defines it, which is one
-    /// true half and one that does not follow: <c>NRED</c> stands where S2F37's <c>CEED</c> stands,
-    /// same two items, same order, same direction, and <c>CEED</c> is a defined <c>BOOLEAN</c>. So
-    /// which form to announce with is no longer the application's to guess - a host disables the
-    /// notification form for a CEID and this method answers <see langword="false"/> for it. A host
-    /// still reads which form arrived from <c>GemEventReportEventArgs.Function</c>, the property
-    /// S6F3 added for exactly this reason.
-    /// </para>
-    /// <para>
-    /// Gated and spooled as <see cref="SendDiscreteVariableDataAsync"/> is, with one gate more: the
-    /// event has to be one this machine declares, the host must not have disabled it with S2F37,
-    /// and the notification form must not be disabled for it with S6F29. S2F43 chooses whether it
-    /// is held, like any other report.
-    /// </para>
-    /// <para>
-    /// <strong>Those three conditions are two tests here</strong>, which is worth a line because
-    /// the sibling spells its two as two and the first of them is dead: an event the model does not
-    /// hold can never be in the enabled set, since <c>GemEquipmentModel</c> answers S2F37 with
-    /// <c>UnknownEvent</c> rather than enabling an identifier it does not know. A control removed
-    /// the declared-event half and the whole suite stayed green, which is what a condition that
-    /// cannot change the answer looks like from the outside - the same finding, in the same class,
-    /// that <c>OnAnnotatedIndividualReportRequest</c> records about its own sibling. The notifying
-    /// half is the same shape and is <em>not</em> dead: the initial set is every declared event, so
-    /// it only ever differs from the enabled set once a host has sent S6F29.
-    /// </para>
+    /// For values that are no variable of this machine, so that no report could carry them. Under the
+    /// conditions <see cref="TriggerEventAsync"/> has, and held for a host that is away like it.
     /// </remarks>
-    public async ValueTask<bool> SendNotificationReportAsync(
-        uint eventId,
+    public ValueTask<bool> SendDiscreteVariableDataAsync(
+        GemDiscreteData data,
         CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        => SendDiscreteAsync(data, null, cancellationToken);
 
-        // Two switches now, and they are different questions. S2F37 says whether the event reports
-        // at all; S6F29 says whether this machine may announce it in the notification form rather
-        // than with S6F3 or S6F11. The second one arrived when S6F29's refusal was re-read.
-        if (!Model.IsEventEnabled(eventId) || !Model.IsEventNotifying(eventId))
-        {
-            return false;
-        }
-
-        if (!IsCommunicating && !IsSpooling)
-        {
-            return false;
-        }
-
-        var delivered = IsCommunicating;
-
-        using var message = new SecsMessage(6, 25, replyExpected: _options.EventReportsExpectReply)
-        {
-            Name = "NotificationReportSend",
-            Item = SecsItem.L(
-                SecsItem.U4((uint)Interlocked.Increment(ref _dataId)).Named("DATAID"),
-                SecsItem.U4(eventId).Named("CEID")),
-        };
-
-        if (delivered)
-        {
-            await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-
-        return delivered;
-    }
-
-    /// <summary>Sends a block of data the host did not ask for - S6F9, answered by S6F10.</summary>
-    /// <param name="data">V, as this machine wants it carried. <strong>Consumed by this call.</strong></param>
+    /// <summary>Reports an event with values a predefined form gives their names - S6F9, answered by S6F10.</summary>
+    /// <param name="formCode">PFCD: the form, which the machine and the host agreed on beforehand.</param>
+    /// <param name="data">
+    /// The event and its values. <strong>Consumed by this call</strong>, and the names are not sent.
+    /// </param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when it went out, <see langword="false"/> when it was spooled or dropped.</returns>
+    /// <returns><see langword="true"/> when a report went out.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para>
-    /// <strong>Not an event report</strong>, and that is the whole reason the row exists: there is
-    /// no <c>CEID</c> anywhere in it. S6F3 and S6F11 both say "event N happened"; this says "here
-    /// is a block of data, filed under this number". Equipment with something to hand over that no
-    /// collection event describes - a log an operator dumped, a trace the machine gathered on its
-    /// own - has nowhere else in stream 6 to put it.
-    /// </para>
-    /// <para>
-    /// <c>V</c> has no definition in the reference, so the item is carried exactly as it is given.
-    /// That reading is not an invention here: S6F11 carries <c>V</c> as well and is one of the rows
-    /// E5 illustrates in full, so the precedent is inside this very stream.
-    /// </para>
-    /// <para>
-    /// <strong>Spooled like a report</strong>, because that is what it is to a host that was away:
-    /// data it would have been given. The host answers with an <c>ACKC6</c> which goes to the log
-    /// rather than to the caller, the same as every other report this machine sends - a spooled
-    /// message has no answer yet, so a return value that sometimes carried one would be worse than
-    /// none.
-    /// </para>
-    /// <para>
-    /// The identifier is this machine's own counter, the one S6F3, S6F5 and S6F11 share. A host
-    /// that wants the same block again asks for that number with S6F7.
-    /// </para>
+    /// <see cref="SendDiscreteVariableDataAsync(GemDiscreteData, CancellationToken)"/> without the
+    /// names, for a machine that sends the same groups often.
     /// </remarks>
-    public async ValueTask<bool> SendUnformattedDataAsync(
-        SecsItem data,
+    public ValueTask<bool> SendFormattedVariableDataAsync(
+        byte formCode,
+        GemDiscreteData data,
         CancellationToken cancellationToken = default)
+        => SendDiscreteAsync(data, formCode, cancellationToken);
+
+    private async ValueTask<bool> SendDiscreteAsync(GemDiscreteData data, byte? formCode, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(data);
 
-        if (!IsCommunicating && !IsSpooling)
+        // Built before anything is asked, so that the values are disposed whichever way this goes:
+        // the caller was told they would be.
+        using var message = new SecsMessage(6, formCode is null ? (byte)3 : (byte)9, replyExpected: _options.EventReportsExpectReply)
         {
-            // Consumed either way, because the caller was told it would be. Leaving it alive on
-            // this one path would make the contract depend on the link state.
-            data.Dispose();
+            Name = formCode is null ? "DiscreteVariableDataSend" : "FormattedVariableSend",
+            Item = data.ToItem((uint)Interlocked.Increment(ref _dataId), formCode),
+        };
+
+        if (data.EventId > uint.MaxValue || !Model.IsEventEnabled((uint)data.EventId) || (!IsCommunicating && !IsSpooling))
+        {
             return false;
         }
 
-        var delivered = IsCommunicating;
-
-        using var message = new SecsMessage(6, 9, replyExpected: true)
-        {
-            Name = "UnformattedDataSend",
-            Item = SecsItem.L(
-                SecsItem.U4((uint)Interlocked.Increment(ref _dataId)).Named("DATAID"),
-                data),
-        };
-
-        if (delivered)
-        {
-            await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-
-        return delivered;
+        return await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1072,25 +929,18 @@ public sealed class GemEquipment : IAsyncDisposable
             NoActiveRecovery,
             "this equipment has no handler for aborting an exception recovery");
 
-    /// <summary>Answers S6F7 - the data this machine has filed under one DATAID, or nothing.</summary>
+    /// <summary>Answers S6F7 - the data this machine has under one DATAID, or nothing.</summary>
     /// <remarks>
     /// <para>
-    /// <strong>A delegate rather than a member on the model</strong>, for the reason
-    /// <see cref="AnswerExceptionAbort"/> gives: a <c>DATAID</c> names a thing that existed for one
-    /// transaction, so there is nothing in the model for it to point into. What the machine filed
-    /// under 41 a minute ago is a fact about right now.
+    /// <strong>Returns nothing by default</strong>, and S6F8 is then a list of nothing: the row has no
+    /// code to say "not here" with.
     /// </para>
     /// <para>
-    /// <strong>Returns nothing by default</strong>, and a machine that answers nothing is answering
-    /// honestly - S6F8 has no acknowledgement item, so an empty body is the only way the row can
-    /// say "not here" and it is what a machine with no handler should say.
-    /// </para>
-    /// <para>
-    /// <strong>The item returned is consumed</strong>: it goes into the reply, and the reply
-    /// disposes it. Return a fresh item each time, the way <c>GemVariable.Read</c> does.
+    /// <strong>The values returned are consumed</strong> by the reply. Return fresh items each time,
+    /// the way <c>GemVariable.Read</c> does.
     /// </para>
     /// </remarks>
-    public Func<uint, SecsItem?> AnswerDataTransfer { get; set; } = static _ => null;
+    public Func<uint, GemDiscreteData?> AnswerDataTransfer { get; set; } = static _ => null;
 
     /// <summary>Answers S2F27 - whether this machine will start processing.</summary>
     /// <remarks>
@@ -1719,12 +1569,11 @@ public sealed class GemEquipment : IAsyncDisposable
             (5, 17) => OnExceptionAbort(transaction.Message),
             (5, 5) => OnListAlarms(transaction.Message),
             (5, 7) => OnListEnabledAlarms(),
-            (6, 15) => OnEventReportRequest(transaction.Message),
+            (6, 15) => OnEventReportRequest(transaction.Message, annotated: false),
             (6, 19) => OnIndividualReportRequest(transaction.Message),
             (6, 7) => OnDataTransferRequest(transaction.Message),
-            (6, 17) => OnAnnotatedIndividualReportRequest(transaction.Message),
-            (6, 27) => OnNotificationReportRequest(transaction.Message),
-            (6, 29) => OnEnableNotificationReport(transaction.Message),
+            (6, 17) => OnEventReportRequest(transaction.Message, annotated: true),
+            (6, 21) => OnAnnotatedIndividualReportRequest(transaction.Message),
             (2, 27) => OnInitiateProcessing(transaction.Message),
             (2, 39) => OnMultiBlockInquireRequest(transaction.Message),
             (2, 43) => OnSpoolSelection(transaction.Message),
@@ -2316,49 +2165,6 @@ public sealed class GemEquipment : IAsyncDisposable
         {
             Name = "LinkEventReportAcknowledge",
             Item = SecsItem.B((byte)lrack).Named("LRACK"),
-        };
-    }
-
-    /// <summary>Answers S6F29 by turning the notification form on or off for one event.</summary>
-    /// <param name="request">S6F29: NRED and a CEID.</param>
-    /// <returns>S6F30 carrying ACKC6.</returns>
-    /// <remarks>
-    /// <para>
-    /// The row this library refused for several chapters, and the reason it gave was that
-    /// <c>NRED</c> is undefined and is the flag the row exists to carry. The second half is true
-    /// and the first does not follow: <c>NRED</c> stands where <c>CEED</c> stands at S6F29's
-    /// sibling S2F37 - the same two items in the same order, travelling the same way, and S2F37 is
-    /// served here - and <c>CEED</c> is a defined <c>BOOLEAN</c>. So the format comes off the row,
-    /// which is what stream 8 did for <c>CPBODY</c>, and a boolean needs no code table to be told
-    /// from its opposite.
-    /// </para>
-    /// <para>
-    /// <strong>One event, and an undeclared one is refused.</strong> <c>ACKC6</c> has a single
-    /// refusal code, so S6F30 cannot say which of the two things went wrong - a body that made no
-    /// sense or a CEID this machine does not hold - and both arrive as
-    /// <see cref="GemReportAcknowledgement.Error"/>. That is the item's limit and not a choice
-    /// here: four rows of this stream answer with it and it has named nothing but accepted since
-    /// the reference was written.
-    /// </para>
-    /// </remarks>
-    private SecsMessage OnEnableNotificationReport(SecsMessage request)
-    {
-        var ackc6 = GemReportAcknowledgement.Error;
-
-        if (request.Item is { IsList: true, Count: 2 } body)
-        {
-            var notifying = body[0].FirstValueOrDefault<bool>();
-
-            if (TryReadSingleId(body[1], out var eventId))
-            {
-                ackc6 = Model.SetEventNotifying(eventId, notifying);
-            }
-        }
-
-        return new SecsMessage(6, 30, replyExpected: false)
-        {
-            Name = "EnableDisableNotificationReportAcknowledge",
-            Item = SecsItem.B((byte)ackc6).Named("ACKC6"),
         };
     }
 
@@ -4703,7 +4509,7 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
-    private SecsMessage OnEventReportRequest(SecsMessage request)
+    private SecsMessage OnEventReportRequest(SecsMessage request, bool annotated)
     {
         // An identifier that cannot be read is one this machine does not have - never event zero,
         // which is what it used to default to and which a machine may well declare.
@@ -4711,10 +4517,10 @@ public sealed class GemEquipment : IAsyncDisposable
 
         // Answered even when the event is disabled. S2F37 governs what the equipment sends on its
         // own; a host asking directly has already said it wants this one now.
-        return new SecsMessage(6, 16, replyExpected: false)
+        return new SecsMessage(6, annotated ? (byte)18 : (byte)16, replyExpected: false)
         {
-            Name = "EventReportData",
-            Item = known ? EventReportBody(eventId) : SecsItem.L(),
+            Name = annotated ? "AnnotatedEventReportData" : "EventReportData",
+            Item = known ? EventReportBody(eventId, annotated) : SecsItem.L(),
         };
     }
 
@@ -4731,17 +4537,11 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnAnnotatedIndividualReportRequest(SecsMessage request)
     {
+        // An RPTID that cannot be read is no report, never report zero, and one that is not defined
+        // has no variables. Both are an empty list, which is all S6F22 can say.
         var readable = TryReadSingleId(request.Item, out var reportId);
 
-        // No "is this report defined" branch, which is worth a line because the sibling handler
-        // above has one and it is dead there too: a report the machine does not define has no
-        // variables, so the body comes out as the same empty list either way. A control removed
-        // the branch and the whole suite stayed green, which is what a conditional that cannot
-        // change the answer looks like from the outside - and leaving it would imply a distinction
-        // S6F18 has no way to make, since the row carries no acknowledgement. The readable branch
-        // is not that one: an RPTID that cannot be read used to become report zero, which a
-        // machine may define, and then the body was report zero's.
-        return new SecsMessage(6, 18, replyExpected: false)
+        return new SecsMessage(6, 22, replyExpected: false)
         {
             Name = "AnnotatedIndividualReportData",
             Item = readable ? SecsItem.L(AnnotatedReportValues(reportId)) : SecsItem.L(),
@@ -4756,42 +4556,9 @@ public sealed class GemEquipment : IAsyncDisposable
         return new SecsMessage(6, 8, replyExpected: false)
         {
             Name = "DataTransferData",
-            // An empty list for an identifier this machine has nothing filed under, which is the
-            // shape S6F16 and S6F20 already use for the same answer. The row carries no
-            // acknowledgement to put a reason in.
-            Item = data is null
-                ? SecsItem.L()
-                : SecsItem.L(SecsItem.U4(dataId).Named("DATAID"), data),
-        };
-    }
-
-    private SecsMessage OnNotificationReportRequest(SecsMessage request)
-    {
-        if (!TryReadSingleId(request.Item, out var eventId) || !Model.Events.ContainsKey(eventId))
-        {
-            return new SecsMessage(6, 28, replyExpected: false)
-            {
-                Name = "NotificationReportData",
-                Item = SecsItem.L(),
-            };
-        }
-
-        var reports = new List<SecsItem>();
-
-        foreach (var reportId in Model.ReportsForEvent(eventId))
-        {
-            reports.Add(SecsItem.U4(reportId).Named("RPTID"));
-        }
-
-        // Answered for an event with nothing linked to it, and the empty inner list is the answer:
-        // "this event exists and no report is attached" is a different fact from "no such event",
-        // and the two shapes keep them apart without an acknowledgement item.
-        return new SecsMessage(6, 28, replyExpected: false)
-        {
-            Name = "NotificationReportData",
-            Item = SecsItem.L(
-                SecsItem.U4(eventId).Named("CEID"),
-                SecsItem.L(reports)),
+            // An empty list for an identifier this machine has nothing under, as S6F16 and S6F20
+            // answer. The row carries no acknowledgement to put a reason in.
+            Item = data is null ? SecsItem.L() : data.ToItem(dataId, null),
         };
     }
 
@@ -5484,15 +5251,31 @@ public sealed class GemEquipment : IAsyncDisposable
         return delivered;
     }
 
-    private SecsMessage BuildEventReport(uint eventId)
-        => new(6, 11, replyExpected: _options.EventReportsExpectReply)
+    private SecsMessage BuildEventReport(uint eventId, GemEventReportForm form)
+        => new(6, (byte)form, replyExpected: _options.EventReportsExpectReply)
         {
-            Name = "EventReportSend",
-            Item = EventReportBody(eventId),
+            Name = form switch
+            {
+                GemEventReportForm.DiscreteVariables => "DiscreteVariableDataSend",
+                GemEventReportForm.AnnotatedEventReport => "AnnotatedEventReportSend",
+                _ => "EventReportSend",
+            },
+            Item = form is GemEventReportForm.DiscreteVariables
+                ? LinkedData(eventId).ToItem((uint)Interlocked.Increment(ref _dataId), null)
+                : EventReportBody(eventId, annotated: form is GemEventReportForm.AnnotatedEventReport),
         };
 
-    /// <summary>The body S6F11 and S6F16 share: DATAID, CEID and the linked reports.</summary>
-    private SecsItem EventReportBody(uint eventId)
+    /// <summary>The reports linked to an event as data sets, each value under its variable's name.</summary>
+    private GemDiscreteData LinkedData(uint eventId) => new(
+        eventId,
+        [.. Model.ReportsForEvent(eventId).Select(reportId => new GemDiscreteDataSet(
+            reportId,
+            [.. Model.VariablesForReport(reportId).Select(variableId => Model.Variables.TryGetValue(variableId, out var variable)
+                ? new GemDiscreteValue(variable.Name, variable.Read())
+                : new GemDiscreteValue(string.Empty, SecsItem.L()))]))]);
+
+    /// <summary>The body S6F11 and S6F16 share, and with each value's VID the one S6F13 and S6F18 share.</summary>
+    private SecsItem EventReportBody(uint eventId, bool annotated)
     {
         var reports = new List<SecsItem>();
 
@@ -5500,7 +5283,7 @@ public sealed class GemEquipment : IAsyncDisposable
         {
             reports.Add(SecsItem.L(
                 SecsItem.U4(reportId).Named("RPTID"),
-                SecsItem.L(ReportValues(reportId))));
+                SecsItem.L(annotated ? AnnotatedReportValues(reportId) : ReportValues(reportId))));
         }
 
         return SecsItem.L(
@@ -5523,44 +5306,13 @@ public sealed class GemEquipment : IAsyncDisposable
         return values;
     }
 
-    /// <summary>The S6F18 body: every value of a report with its identifier and units attached.</summary>
-    /// <remarks>
-    /// <para>
-    /// The same values <see cref="ReportValues"/> gathers, wrapped one level deeper.
-    /// </para>
-    /// <para>
-    /// <strong>The empty-list fallback is unreachable through this library</strong> and is kept as
-    /// defence rather than as behaviour, which is worth saying because the obvious reading is that
-    /// it is a live path. <c>GemEquipmentModelBuilder.Build</c> refuses a report that names a
-    /// variable the model does not hold, so there is no way to reach a machine where one is
-    /// missing. <see cref="ReportValues"/> has carried the same unreachable fallback since it was
-    /// written. <c>GemStream6Tests</c> asserts the refusal, so the claim is checked rather than
-    /// assumed.
-    /// </para>
-    /// </remarks>
-    private List<SecsItem> AnnotatedReportValues(uint reportId)
-    {
-        var values = new List<SecsItem>();
-
-        foreach (var variableId in Model.VariablesForReport(reportId))
-        {
-            var value = SecsItem.L();
-            var units = string.Empty;
-
-            if (Model.Variables.TryGetValue(variableId, out var variable))
-            {
-                value = variable.Read().Named(variable.Name);
-                units = variable.Units;
-            }
-
-            values.Add(SecsItem.L(
-                SecsItem.U4(variableId).Named("VID"),
-                value,
-                SecsItem.A(units).Named("UNITS")));
-        }
-
-        return values;
-    }
+    /// <summary>The values <see cref="ReportValues"/> gathers, each after its VID.</summary>
+    private List<SecsItem> AnnotatedReportValues(uint reportId) =>
+    [
+        .. Model.VariablesForReport(reportId).Zip(
+            ReportValues(reportId),
+            static (variableId, value) => SecsItem.L(SecsItem.U4(variableId).Named("VID"), value)),
+    ];
 
     private async ValueTask SendReportAsync(SecsMessage message, CancellationToken cancellationToken)
     {

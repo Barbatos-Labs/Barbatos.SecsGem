@@ -166,7 +166,7 @@ numbers, and which do not:
 | Packages | Against the catalogue |
 | --- | --- |
 | `Core`, `Hsms`, `Serialization.*`, `Mapper` | Not affected: they carry any message. |
-| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. S6F9, F17, F21, F27 and F29, most of S7F7 to F43 and S10F7 are another message, and three code tables are wrong. Being corrected. |
+| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6). Most of S7F7 to F43 and S10F7 are another message. Being corrected. |
 | `WaferMap` | The messages are right. Two code tables are to be corrected. |
 | `Material` | Stream 4's handoff and S3F1 to F7 and F15 are right. S3F9 to F13 are another message. |
 | `Substrates`, `PerformanceTracking`, `Productivity`, the two join packages | The state machines do not depend on message numbers; what they put on stream 14 follows `Objects`. |
@@ -232,6 +232,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 119 | **Limits and spooling, the right way round.** S2F43 chooses what is held for a host that is away, where this library read it as what not to hold; a limit is one threshold with a deadband rather than a window; and one fault in either message refuses all of it. An equipment maker's GEM manual, a source the catalogue was not built from, prints the same bodies and says what they mean. |
 | 120 | **Service programs are bytes with a name.** `SPID` is text and `SPD` binary, where this library had a number and a string; the send and the run answer with an item each, and results come back in the format they were produced in. S2F27 asks for a program, a place and the material rather than a program alone, a reset code and `CMDA` are numbers, and every acknowledgement a host reads keeps its reserved range. |
 | 121 | **A host can read back what it configured.** S2F51 to F64 ask a machine for its reports, event links, enabled events, spooling and traces, and `Gem` answers all seven. `Objects` had been sending those functions as per-object reads that no other implementation knows; they are gone, and its S2F50 answers with `CEPACK`, the item the row has. | Done |
+| 122 | **An event report in each of its three forms.** S6F3 names each value, S6F13 numbers it, S6F11 has the values alone, and a machine chooses one. S6F3 had been a bare notification with no data in it, and S6F9, F17 and F18 were other messages. S6F25, F27 and F29 are gone: they belong to recipes and to stream 17's traces. | Done |
 | next | **The packages, against the new catalogue**: `Gem` first, then `ProcessJobs`, `Carriers` and `Objects`, then the five whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
