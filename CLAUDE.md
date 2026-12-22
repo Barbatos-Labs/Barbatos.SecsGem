@@ -1474,8 +1474,7 @@ about", was copied from package to package and defeats itself there: **the clamp
 data set, it names a different one**, and a refusal is what leaves the sender's number in the trace.
 So a matched number is read as itself or the row refuses with the code it already has for a body it
 cannot read; a field that is there and unreadable refuses, and only one that is absent keeps its
-documented default. HANDOVER carries the classification and the two packages' worth of sites still
-to do.
+documented default. HANDOVER carries the classification, and the fourteen clamps still there.
 
 **And a reported number is a third case**, which is why some of the sixty-eight are left alone on
 purpose: a directory's length column, handed to the caller and never acted on, is neither ordered
@@ -1504,6 +1503,18 @@ serves it. Two corollaries came with it. **The refusal is the one code that clai
 `Accepted` by default, where `Other` says only that it was not taken. And **a primary that has a
 reply gets one even when nothing in it can be read**: S4F1 and S4F17 with no readable port were
 logged and dropped like the seven posted handoff steps, and the sender sat out its T3.
+
+**Ask what nought means before letting it mean unreadable.** Chapter 105 did the last three
+packages, and the clamp was the smaller half of each: the reader that clamped a wide number gave
+nought for a word, a list or a negative one. In stream 12 nought is *map correctly received*, in
+stream 16 it is accepted, performed, `Queued` and "not waiting", and in `Carriers` the absent value
+did the same work - an unread port was "on no port", an unread location "no such carrier". So a
+reader has three answers and not two: the value, **absent**, and **unreadable**, and only the caller
+knows which of the first two an absence is. The reason the first clamp was written with went with
+it: WaferMap's README said a clamped count "is visible in the data", and a clamped count is a number
+the field holds, which is exactly what makes it invisible. **And a name is not a number spelled
+out**: `Enum.TryParse` reads the text "77" as a state no member of the enum is, so read digits as a
+code first and match names against the names.
 
 **Rebuild after a control run before trusting the suite.** A runner restores the *sources* it
 mutated and leaves the build output of its last control behind, and the catalogue's data file is

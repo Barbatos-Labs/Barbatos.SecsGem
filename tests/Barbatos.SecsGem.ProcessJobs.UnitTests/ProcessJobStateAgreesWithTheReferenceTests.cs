@@ -189,10 +189,14 @@ public class ProcessJobStateAgreesWithTheReferenceTests
         Assert.Equal((byte)5, (byte)ProcessJobQueueAcknowledgement.AlreadyInDesiredCondition);
         Assert.Equal((byte)6, (byte)ProcessJobQueueAcknowledgement.NoSuchObject);
 
-        // Seven members for seven named codes, and the reserved range folded onto
-        // CannotPerformNow by the reader with the arriving code logged - again not an Other, and
-        // again on purpose.
-        Assert.Equal(7, Enum.GetValues<ProcessJobQueueAcknowledgement>().Length);
+        Assert.Equal((byte)7, (byte)ProcessJobQueueAcknowledgement.Other);
+
+        // Eight members for seven named codes and the reserved row. This said seven, "again not an
+        // Other, and again on purpose", for as long as CMDA above said three - and it lost the same
+        // argument one item later: a reserved code read as CannotPerformNow is a refusal the
+        // machine had not made, and the other three packages that read HCACK had each stopped
+        // doing it.
+        Assert.Equal(8, Enum.GetValues<ProcessJobQueueAcknowledgement>().Length);
     }
 
     [Fact]
@@ -220,9 +224,12 @@ public class ProcessJobStateAgreesWithTheReferenceTests
 
         // And four is the first code the reference leaves to the equipment, which an equipment is
         // entitled to use: emitting one is allowed where reading somebody else's as this meaning
-        // would not be. The reader folds everything from four upwards onto it.
+        // would not be. The reader did exactly that for every code from four upwards while this
+        // comment said so, and for a code it could not read at all; five upwards is Other now, and
+        // four alone is still read as the four this package writes.
         Assert.Equal("4-63", cpack.Codes[^1].Value);
         Assert.Equal((byte)4, (byte)ProcessJobParameterAcknowledgement.CannotChangeNow);
+        Assert.Equal((byte)5, (byte)ProcessJobParameterAcknowledgement.Other);
     }
 
     [Fact]

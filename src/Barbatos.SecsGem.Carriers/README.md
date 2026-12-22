@@ -106,6 +106,13 @@ the machine does not have *and* for one whose slot map nobody has agreed - E87 g
 state machine precisely so those are distinguishable - and an agreed map that is genuinely empty
 comes back as zero bytes. So `null` means "will not say" and an empty value means "nothing in it".
 
+**And a field this end could not read is neither.** Every absent value here means something - no
+port, no such carrier, no carrier in particular, no slots - and a value that was there and could not
+be read used to be given that meaning, or a port past 255 the meaning of port 255. So S3F20 could
+put a carrier on no port that the machine had said was on one, and S3F17 acted without the port it
+had been given. The equipment answers `InvalidData` at S3F18 and `Denied` at S3F30, and does
+nothing; the host throws a `SecsException`, for one shelf of S3F32 as for the whole of it.
+
 **S3F32 is one hop further from firm ground, and says so.** S3F22's reading is checked against a
 stream 14 attribute; a storage location has no stream 14 attribute to check against, because this
 package does not claim an E87 object type for one. What it has instead is the item name:

@@ -181,8 +181,8 @@ if (acknowledgement is ProcessJobCommandAcknowledgement.DoesNotExist)
 | --- | --- | --- |
 | S16F2, F10, F16, F26, F12, F30 | `PJACK` | accepted, rejected. That is all. |
 | S16F4, S16F24 | `CMDA` | performed, **no such command**, cannot perform now, and `Other` for the range 3 to 63 that E5 reserves |
-| S16F18 | `CPACK` | accepted, no such parameter, illegal value, illegal format, cannot change now |
-| S16F22 | `HCACK` | done, bad parameter, **no such object**, and four more E5 defines |
+| S16F18 | `CPACK` | accepted, no such parameter, illegal value, illegal format, cannot change now, and `Other` for anything above |
+| S16F22 | `HCACK` | done, bad parameter, **no such object**, four more E5 defines, and `Other` for the range 7 to 63 that E5 reserves |
 
 `CMDA`, `CPACK` and `HCACK` are all defined in the catalogue *with their meanings*, which makes
 E40's refusals the most informative in these four standards: E94's every no arrives as one
@@ -207,6 +207,15 @@ named. The rows that change something refuse the message - `PJACK` 1 at S16F2, S
 `HCACK` 3 at S16F22, an empty S16F24 - and S16F27 answers with no parameters at all. A blank job
 identifier in S16F23 is kept and answered as a job the machine does not have, because that reply
 is positional and a blank names nothing it could have done.
+
+**And the host reads an answer whole, or says it could not.** Its readers dropped what they could
+not read too: a job missing from S16F8, a command result missing from S16F24, a parameter from
+S16F28. Each is a `SecsException` now, and S16F29 is answered `PJACK` 1 with nothing raised. In the
+two answers that are a code per entry the entry stays and its code reads as `Other`. And nought was
+the reading of everything unreadable, where nought is `Accepted`, `Performed`, `Queued` and "not
+waiting": a machine that answered S16F2 with a word was reported to have created the job. A code
+that is not one is a reply with no code; a state that is not one is a `null` `State`; a `QPOSN`
+that is not one is an exception.
 
 ## Stream 14 describes what stream 16 drives
 

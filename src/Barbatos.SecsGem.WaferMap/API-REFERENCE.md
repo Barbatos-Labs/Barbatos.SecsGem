@@ -42,7 +42,7 @@ disposable - it holds nothing that needs releasing.
 | --- | --- | --- |
 | constructor | `WaferMapEquipment(HsmsConnection connection, ILogger<WaferMapEquipment>? logger = null)` | Does not run the connection; uses it. |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | One pair: S12F19. |
-| `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19, `ReceivedCorrectly` included. |
+| `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19, `ReceivedCorrectly` included. One whose code or location cannot be read is logged and not raised. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | Answers S12F19 by raising the event. Sends nothing back; E5 defines no reply. |
 | `SendSetupAsync` | `ValueTask<WaferMapSetupAcknowledgement> SendSetupAsync(WaferMapSetup, CancellationToken = default)` | S12F1. Throws `SecsException` if S12F2 carried no `SDACK`. |
 | `RequestSetupAsync` | `ValueTask<WaferMapSetup?> RequestSetupAsync(WaferMapSetupRequest, CancellationToken = default)` | S12F3. `null` means the host has no setup for that material. |
@@ -68,12 +68,12 @@ start column or increment outside `I2`. A reply that is not the shape E5 defines
 | --- | --- | --- |
 | constructor | `WaferMapHost(IWaferMapStore store, HsmsConnection connection, ILogger<WaferMapHost>? logger = null)` | The connection is for S12F19, the only primary this end sends. |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | Ten pairs: S12F1, F3, F5, F7, F9, F11, F13, F15, F17, F19. |
-| `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19. |
+| `ErrorReported` | `event EventHandler<WaferMapErrorEventArgs>?` | Raised for an arriving S12F19, on the same terms as the equipment's. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | Asks the store, then replies. The store is asked before the reply bit is looked at, so a map sent without it is still stored. |
 | `ReportErrorAsync` | `ValueTask ReportErrorAsync(WaferMapError, byte location = 0, CancellationToken = default)` | S12F19. The only way to report what an acknowledgement code cannot say. |
 
 A body this end cannot read is answered `Rejected` on S12F2, S12F8, S12F10 and S12F12,
-`InvalidMaterial` on S12F6, and a zero-length list on S12F4, S12F14, S12F16 and S12F18 - those four
+`InvalidMaterial` on S12F6 - `Other` where it was the format or the size - and a zero-length list on S12F4, S12F14, S12F16 and S12F18 - those four
 replies carry data and nothing else, so E5 leaves no code in them for a refusal.
 
 ## The store

@@ -239,6 +239,15 @@ public enum ProcessJobQueueAcknowledgement : byte
 
     /// <summary>No such object exists.</summary>
     NoSuchObject = 6,
+
+    /// <summary>Something else: E5 reserves 7 to 63 and names none of them.</summary>
+    /// <remarks>
+    /// Every code from 7 upwards reads as this one, and the arriving code is logged. It used to read
+    /// as <see cref="CannotPerformNow"/>, which is an answer the machine had not given - the
+    /// argument <see cref="ProcessJobCommandAcknowledgement.Other"/> had already won for
+    /// <c>CMDA</c>, and every other package that reads <c>HCACK</c> for this one.
+    /// </remarks>
+    Other = 7,
 }
 
 /// <summary>The answer to one parameter of a change - <c>CPACK</c>.</summary>
@@ -265,6 +274,13 @@ public enum ProcessJobParameterAcknowledgement : byte
 
     /// <summary>Equipment specific: not from the state the job is in.</summary>
     CannotChangeNow = 4,
+
+    /// <summary>Something else: a code above 4, or an entry with no code this end could read.</summary>
+    /// <remarks>
+    /// A refusal, and one that says no more than that. It keeps the parameter's place in S16F18,
+    /// which is answered in the order the parameters were sent.
+    /// </remarks>
+    Other = 5,
 }
 
 /// <summary>

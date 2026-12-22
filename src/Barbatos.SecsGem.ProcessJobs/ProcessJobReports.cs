@@ -11,6 +11,8 @@ namespace Barbatos.SecsGem.ProcessJobs;
 /// entry; what this library reads it as comes from <c>PRSTATE</c>, which defines ten codes. A
 /// machine that sends an eleventh is not lying, it is using a state this library has no name for -
 /// so <see cref="State"/> is <see langword="null"/> and <see cref="StateCode"/> is what arrived.
+/// A state that could not be read at all is <see langword="null"/> with a code of nought, which
+/// nothing readable gives: nought itself has a name, <see cref="ProcessJobState.Queued"/>.
 /// Reading an unnamed code as <see cref="ProcessJobState.Queued"/>, the zero value, would tell a
 /// host the job has not started.
 /// </remarks>

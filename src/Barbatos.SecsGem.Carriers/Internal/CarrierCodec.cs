@@ -46,6 +46,14 @@ namespace Barbatos.SecsGem.Carriers;
 /// read "no port" as "port 0" would reserve the wrong hardware. The reader turns a zero-length
 /// item back into no port.
 /// </para>
+/// <para>
+/// <strong>And only a zero-length one.</strong> A port that is there and cannot be read used to be
+/// no port as well, and one past 255 used to be port 255 - so S3F20 put a carrier on no port that
+/// the machine had said was on one, and S3F17 went on to act without the port it had been given. A
+/// port names a piece of hardware: it is read as itself, or the body is one this end cannot read.
+/// The same goes for the carrier beside it, whose empty string means <em>no carrier in
+/// particular</em> to a reservation.
+/// </para>
 /// </remarks>
 internal static class CarrierCodec
 {
@@ -73,12 +81,15 @@ internal static class CarrierCodec
             return false;
         }
 
-        request = new CarrierActionRequest
+        byte? portId = null;
+
+        if (!TryReadIdentifier(body.Items[1], out var carrierId)
+            || (body.Count > 2 && !TryReadOptionalPort(body.Items[2], out portId)))
         {
-            Action = action,
-            CarrierId = Text(body.Items[1]),
-            PortId = body.Count > 2 ? Byte(body.Items[2]) : null,
-        };
+            return false;
+        }
+
+        request = new CarrierActionRequest { Action = action, CarrierId = carrierId, PortId = portId };
 
         return true;
     }
@@ -148,9 +159,7 @@ internal static class CarrierCodec
             return false;
         }
 
-        carrierId = Text(body.Items[0]);
-
-        if (Byte(body.Items[1]) is not { } port)
+        if (!TryReadIdentifier(body.Items[0], out carrierId) || Byte(body.Items[1]) is not { } port)
         {
             return false;
         }
@@ -190,7 +199,9 @@ internal static class CarrierCodec
         carrierId = Text(body.Items[0]);
         location = UInt32(body.Items[1]);
 
-        return true;
+        // No location is what the zero-length list says, and it says the machine does not have the
+        // carrier. A body with one in it that cannot be read is about a carrier it does have.
+        return location is not null;
     }
 
     /// <summary>S3F20 - Carrier Status Data.</summary>
@@ -255,11 +266,9 @@ internal static class CarrierCodec
             return false;
         }
 
-        carrierId = Text(body.Items[0]);
-        portId = Byte(body.Items[1]);
         status = Text(body.Items[2]);
 
-        return true;
+        return TryReadIdentifier(body.Items[0], out carrierId) && TryReadOptionalPort(body.Items[1], out portId);
     }
 
     /// <summary>S3F22 - Storage Port Status Data.</summary>
@@ -325,11 +334,16 @@ internal static class CarrierCodec
             return false;
         }
 
-        portId = TryReadPort(body.Items[0]) ?? 0;
-        status = Text(body.Items[1]);
-        carrierId = Text(body.Items[2]);
+        if (TryReadPort(body.Items[0]) is not { } port)
+        {
+            return false;
+        }
 
-        return true;
+        portId = port;
+        status = Text(body.Items[1]);
+
+        // Empty is a port with nothing on it, so a name this end cannot read is not that.
+        return TryReadIdentifier(body.Items[2], out carrierId);
     }
 
     /// <summary>S3F28 - Slot Map Data.</summary>
@@ -381,14 +395,29 @@ internal static class CarrierCodec
             return false;
         }
 
-        carrierId = Text(body.Items[0]);
+        if (!TryReadIdentifier(body.Items[0], out carrierId))
+        {
+            return false;
+        }
 
         // Copied out rather than handed on: the item's memory may be pooled and is gone when the
         // reply is disposed, and every other reader in this package hands back a value the caller
         // can keep.
-        slotMap = body.Items[1].Format is SecsFormat.Binary
-            ? (ReadOnlyMemory<byte>)body.Items[1].GetMemory<byte>().ToArray()
-            : default;
+        var slots = body.Items[1];
+
+        if (slots is { IsList: false, Count: 0 })
+        {
+            return true;
+        }
+
+        // A map in a format this end does not read is not a map of no slots, which is what E87 has
+        // a whole state machine to keep apart from one nobody has read.
+        if (slots.Format is not (SecsFormat.Binary or SecsFormat.U1))
+        {
+            return false;
+        }
+
+        slotMap = slots.GetMemory<byte>().ToArray();
 
         return true;
     }
@@ -445,7 +474,8 @@ internal static class CarrierCodec
     /// The status text comes back as it arrived as well as read into an enum, for the reason
     /// <see cref="TryReadPortStatus"/> gives: an undefined item must not turn another vendor's
     /// vocabulary into <see cref="PortTransferState.OutOfService"/> just because that is the zero
-    /// of the enum.
+    /// of the enum. The location has no such second reading: it is a number that names a shelf, so
+    /// one that cannot be read refuses the reply, where it used to put a carrier on shelf nought.
     /// </remarks>
     internal static bool TryReadStorageStatus(SecsItem? body, out List<CarrierStorageStatus> locations)
     {
@@ -456,16 +486,26 @@ internal static class CarrierCodec
             return false;
         }
 
-        foreach (var entry in Entries(body, 3))
+        if (Entries(body, 3) is not { } entries)
         {
+            return false;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (UInt32(entry[0]) is not { } location || !TryReadIdentifier(entry[2], out var carrierId))
+            {
+                return false;
+            }
+
             var status = Text(entry[1]);
 
             locations.Add(new CarrierStorageStatus
             {
-                Location = UInt32(entry[0]) ?? 0,
+                Location = location,
                 Status = status,
                 TransferState = CarrierWords.ReadName<PortTransferState>(status),
-                CarrierId = Text(entry[2]),
+                CarrierId = carrierId,
             });
         }
 
@@ -491,12 +531,8 @@ internal static class CarrierCodec
 
         acknowledgement = code == 0 ? CarrierRequestAcknowledgement.Accepted : CarrierRequestAcknowledgement.Denied;
 
-        if (body.Count > 1)
-        {
-            carrierId = Text(body.Items[1]);
-        }
-
-        return true;
+        // A label the machine read and this end cannot is not a machine that will not say.
+        return body.Count < 2 || TryReadIdentifier(body.Items[1], out carrierId);
     }
 
     /// <summary>S3F30 and S3F34 - one bare <c>ACKC3</c>.</summary>
@@ -616,7 +652,11 @@ internal static class CarrierCodec
     /// <summary>Splits a plural body into fixed-width entries, three ways.</summary>
     /// <param name="body">The list.</param>
     /// <param name="width">How many items an entry has.</param>
-    /// <returns>One array of <paramref name="width"/> items per entry.</returns>
+    /// <returns>
+    /// One array of <paramref name="width"/> items per entry, or <see langword="null"/> when an
+    /// entry is short of that or a flat run has items left over - which used to be dropped, and a
+    /// storage location left out of the answer is one a host believes the machine does not have.
+    /// </returns>
     /// <remarks>
     /// A list of lists is what this package writes; a flat run of fields repeated and a single
     /// bare entry are both things a machine may send instead, and an item list cannot say which
@@ -625,7 +665,7 @@ internal static class CarrierCodec
     /// shared helper would be the first thread of a dependency between two standards that have
     /// nothing else to say to one another.
     /// </remarks>
-    private static List<SecsItem[]> Entries(SecsItem body, int width)
+    private static List<SecsItem[]>? Entries(SecsItem body, int width)
     {
         List<SecsItem[]> entries = [];
 
@@ -638,16 +678,23 @@ internal static class CarrierCodec
         {
             foreach (var entry in body.Items)
             {
-                if (entry.IsList && entry.Count >= width)
+                if (!entry.IsList || entry.Count < width)
                 {
-                    entries.Add([.. entry.Items[..width]]);
+                    return null;
                 }
+
+                entries.Add([.. entry.Items[..width]]);
             }
 
             return entries;
         }
 
-        for (var i = 0; i + width <= body.Count; i += width)
+        if (body.Count % width != 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < body.Count; i += width)
         {
             entries.Add([.. body.Items[i..(i + width)]]);
         }
@@ -658,11 +705,28 @@ internal static class CarrierCodec
     private static string Text(SecsItem item)
         => item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
 
-    /// <summary>Reads a port number, where a zero-length item means there is no port.</summary>
+    /// <summary>Reads an identifier that may be left empty, and refuses one that is not text.</summary>
+    private static bool TryReadIdentifier(SecsItem item, out string identifier)
+    {
+        identifier = Text(item);
+
+        return !item.IsList && (item.Count == 0 || item.Format.IsText());
+    }
+
+    /// <summary>Reads a port number, or <see langword="null"/> when there is none or it is not one.</summary>
     private static byte? Byte(SecsItem item)
-        => item.IsList || item.Count == 0
-            ? null
-            : UInt32(item) is { } value ? (byte)Math.Min(value, byte.MaxValue) : null;
+        => UInt32(item) is { } value && value <= byte.MaxValue ? (byte)value : null;
+
+    /// <summary>Reads a port that may be left out, telling one that was from one that cannot be read.</summary>
+    /// <param name="item">The field.</param>
+    /// <param name="portId">The port, or <see langword="null"/> for a zero-length item, which names none.</param>
+    /// <returns><see langword="false"/> when something is there and it is not a port.</returns>
+    private static bool TryReadOptionalPort(SecsItem item, out byte? portId)
+    {
+        portId = Byte(item);
+
+        return portId is not null || item is { IsList: false, Count: 0 };
+    }
 
     private static byte? ReadCode(SecsItem? item)
     {

@@ -85,11 +85,11 @@ the manager.
 | `ProcessJobMaterialOrder : byte` | `ArrivalSequence = 1`, `MaximizeThroughput = 2`, `ListedSequence = 3` - `PRMTRLORDER` |
 | `ProcessJobAcknowledgement : byte` | `Accepted = 0`, `Rejected = 1` - `PJACK`, which is undefined; the values are `PREACK`'s |
 | `ProcessJobCommandAcknowledgement : byte` | `Performed = 0`, `DoesNotExist = 1`, `CannotPerformNow = 2`, `Other = 3` - `CMDA`, defined, with 3 to 63 reserved. The four names are `Barbatos.SecsGem.Gem`'s four for the same item |
-| `ProcessJobParameterAcknowledgement : byte` | `Accepted = 0`, `NameDoesNotExist = 1`, `IllegalValue = 2`, `IllegalFormat = 3`, `CannotChangeNow = 4` - `CPACK`, defined for 1 to 3 |
-| `ProcessJobQueueAcknowledgement : byte` | `Acknowledged = 0` … `NoSuchObject = 6` - `HCACK`, defined; a reorder uses four of the seven |
+| `ProcessJobParameterAcknowledgement : byte` | `Accepted = 0`, `NameDoesNotExist = 1`, `IllegalValue = 2`, `IllegalFormat = 3`, `CannotChangeNow = 4`, `Other = 5` - `CPACK`, defined for 1 to 3; 4 is this package's own and everything above reads as `Other` |
+| `ProcessJobQueueAcknowledgement : byte` | `Acknowledged = 0` … `NoSuchObject = 6`, `Other = 7` - `HCACK`, defined, with 7 to 63 reserved; a reorder uses four of the seven named |
 
 An acknowledgement code E5 does not define never reads as success: a `CMDA` in the range the table
-reserves reads as `Other`, and an unknown `PJACK` as `Rejected`.
+reserves reads as `Other`, as does an `HCACK` in its own, and an unknown `PJACK` as `Rejected`.
 
 **`Other` was not here at first**, and the reasoning for leaving it out was written down: a
 reserved code was folded onto `CannotPerformNow`, since a machine answering something unreadable
@@ -151,14 +151,14 @@ throwing - a handler that threw would leave the host waiting out T3.
 | `CreateAsync` | `ValueTask<ProcessJobAcknowledgement> CreateAsync(string processJobId, string recipeId, IReadOnlyList<string>? material = null, CancellationToken = default)` | S16F1 |
 | `CommandAsync` | `ValueTask<ProcessJobCommandAcknowledgement> CommandAsync(string processJobId, string command, CancellationToken = default)` | S16F3 |
 | `CommandAsync` | `ValueTask<IReadOnlyList<ProcessJobCommandResult>> CommandAsync(IReadOnlyList<string> processJobIds, string command, CancellationToken = default)` | S16F23. Partial success is normal. |
-| `GetStatusAsync` | `ValueTask<ProcessJobStatus?> GetStatusAsync(string processJobId, CancellationToken = default)` | S16F5. `null` means no such job. |
-| `ListAsync` | `ValueTask<IReadOnlyList<ProcessJobStatus>> ListAsync(CancellationToken = default)` | S16F7 |
+| `GetStatusAsync` | `ValueTask<ProcessJobStatus?> GetStatusAsync(string processJobId, CancellationToken = default)` | S16F5. `null` means no such job, and only the empty list says so; a body that cannot be read is a `SecsException`. |
+| `ListAsync` | `ValueTask<IReadOnlyList<ProcessJobStatus>> ListAsync(CancellationToken = default)` | S16F7. Every job in the answer, or a `SecsException`. |
 | `DeselectAsync` | `ValueTask<ProcessJobAcknowledgement> DeselectAsync(string processJobId, CancellationToken = default)` | S16F9 |
 | `AddMaterialAsync` | `ValueTask<ProcessJobAcknowledgement> AddMaterialAsync(string processJobId, IReadOnlyList<string> material, CancellationToken = default)` | S16F15 |
 | `BindMaterialAsync` | `ValueTask<ProcessJobAcknowledgement> BindMaterialAsync(string processJobId, IReadOnlyList<string> material, CancellationToken = default)` | S16F25 |
 | `ChangeParametersAsync` | `ValueTask<IReadOnlyList<ProcessJobParameterResult>> ChangeParametersAsync(string processJobId, IReadOnlyList<ProcessJobParameter> parameters, CancellationToken = default)` | S16F17. One code per entry the host sent - an entry the equipment cannot read is answered `IllegalFormat` or `NameDoesNotExist` where it stood, and not applied. |
 | `GetParametersAsync` | `ValueTask<IReadOnlyList<ProcessJobParameter>> GetParametersAsync(string processJobId, IReadOnlyList<string>? names = null, CancellationToken = default)` | S16F27. Empty names asks for all; a name the job lacks is absent from the answer. A list with an element the equipment cannot read - a number, a nested list - is answered with no parameters, never as the empty list that asks for all. |
-| `GetQueuePositionAsync` | `ValueTask<ProcessJobQueuePosition?> GetQueuePositionAsync(string processJobId, CancellationToken = default)` | S16F19 |
+| `GetQueuePositionAsync` | `ValueTask<ProcessJobQueuePosition?> GetQueuePositionAsync(string processJobId, CancellationToken = default)` | S16F19. `null` as above. A position that cannot be read, or that no `U2` holds, is a `SecsException`: 0 means "not waiting". |
 | `ReorderAsync` | `ValueTask<ProcessJobQueueAcknowledgement> ReorderAsync(IReadOnlyList<string> processJobIds, CancellationToken = default)` | S16F21 |
 | `JobStateReported` | `event EventHandler<ProcessJobStateReportEventArgs>?` | S16F11 arriving |
 | `QueueReported` | `event EventHandler<ProcessJobQueueReportEventArgs>?` | S16F29 arriving |
@@ -172,7 +172,9 @@ subscribes to neither event still answers both reports correctly.
 each carry **two properties for the state**: `State` (`ProcessJobState?`) and `StateCode`
 (`byte`). A machine that sends a code outside `PRSTATE`'s ten is not lying, it is using a state
 this library has no name for - so the name is `null` and the code is what arrived. Reading an
-unnamed code as `Queued`, the zero value, would tell a host the job has not started.
+unnamed code as `Queued`, the zero value, would tell a host the job has not started. A state that
+cannot be read at all - a list, a negative number, one past 255, a word that is not one of the ten -
+is a `null` `State` with a `StateCode` of 0, a pair nothing readable gives.
 
 `ProcessJobStateReport.At` is `null` when the timestamp was absent or unreadable; the report is
 still delivered, because which job it is about matters more than when.

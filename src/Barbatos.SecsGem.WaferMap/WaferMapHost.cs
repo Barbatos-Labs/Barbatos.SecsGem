@@ -199,9 +199,9 @@ public sealed class WaferMapHost
 
     private async ValueTask<SecsMessage> OnTransmitInquiryAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!WaferMapCodec.TryReadTransmitInquiry(message.Item, out var inquiry) || inquiry is null)
+        if (!WaferMapCodec.TryReadTransmitInquiry(message.Item, out var inquiry, out var refusal) || inquiry is null)
         {
-            return Refuse(6, "MapTransmitGrant", "GRNT1", (byte)WaferMapTransmitGrant.InvalidMaterial, "S12F5");
+            return Refuse(6, "MapTransmitGrant", "GRNT1", (byte)refusal, "S12F5");
         }
 
         var grant = await _store.InquireTransmitAsync(inquiry, cancellationToken).ConfigureAwait(false);
@@ -251,7 +251,7 @@ public sealed class WaferMapHost
 
     private async ValueTask<SecsMessage> OnRowDataRequestAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!WaferMapCodec.TryReadDataRequest(message.Item, out var request) || request is null)
+        if (!WaferMapCodec.TryReadDataRequest(message.Item, withBinSelection: false, out var request) || request is null)
         {
             return Empty(14, "MapDataType1", "S12F13");
         }
@@ -263,7 +263,7 @@ public sealed class WaferMapHost
 
     private async ValueTask<SecsMessage> OnArrayDataRequestAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!WaferMapCodec.TryReadDataRequest(message.Item, out var request) || request is null)
+        if (!WaferMapCodec.TryReadDataRequest(message.Item, withBinSelection: false, out var request) || request is null)
         {
             return Empty(16, "MapDataType2", "S12F15");
         }
@@ -275,7 +275,7 @@ public sealed class WaferMapHost
 
     private async ValueTask<SecsMessage> OnPointDataRequestAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!WaferMapCodec.TryReadDataRequest(message.Item, out var request) || request is null)
+        if (!WaferMapCodec.TryReadDataRequest(message.Item, withBinSelection: true, out var request) || request is null)
         {
             return Empty(18, "MapDataType3", "S12F17");
         }

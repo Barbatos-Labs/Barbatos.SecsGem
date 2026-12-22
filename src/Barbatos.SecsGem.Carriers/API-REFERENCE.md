@@ -157,7 +157,9 @@ say why.
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | |
 
 A body it cannot read is `InvalidData` on S3F18, `Denied` on S3F26/F30/F34, and a zero-length list
-on S3F24 - which carries a carrier and a location and has no code to refuse with.
+on S3F24 - which carries a carrier and a location and has no code to refuse with. A port that is
+there and is not a number from 0 to 255, or a `CARRIERID` that is not text, is such a body; a
+zero-length one of either is the "none" it says it is.
 
 ### `CarrierHost`
 
@@ -182,7 +184,9 @@ on S3F24 - which carries a carrier and a location and has no code to refuse with
 | `ReserveAsync` | `ValueTask<CarrierRequestAcknowledgement> ReserveAsync(string carrierId, byte portId, CancellationToken = default)` | S3F29; cannot say why |
 | `CarrierOutAsync` | `ValueTask<CarrierRequestAcknowledgement> CarrierOutAsync(string carrierId, CancellationToken = default)` | S3F33 |
 
-A reply with no acknowledgement code throws `SecsException`, never `Accepted`.
+A reply with no acknowledgement code throws `SecsException`, never `Accepted`. So does one with a
+port, a location, a carrier or a slot map this end cannot read, and an S3F32 with any entry like
+that: `null` and "no port" are answers a machine gives, not what is left when its answer is unread.
 
 ## `CarrierStatus`
 

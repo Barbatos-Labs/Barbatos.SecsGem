@@ -190,10 +190,13 @@ public sealed class ProcessJobHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its status, or <see langword="null"/> when the machine has no such job.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply was neither a job's status nor the empty list.</exception>
     /// <remarks>
-    /// <see langword="null"/> rather than an exception: S16F6 has no acknowledgement code, so an
-    /// empty body is how the reply says there is no such job, and that is an answer rather than a
-    /// failure.
+    /// <see langword="null"/> rather than an exception for the empty list: S16F6 has no
+    /// acknowledgement code, so an empty body is how the reply says there is no such job, and that
+    /// is an answer rather than a failure. A body that is not empty and cannot be read is the
+    /// failure, and it used to come back as the same <see langword="null"/> - a job the machine was
+    /// describing, reported as one it does not have.
     /// </remarks>
     public async ValueTask<ProcessJobStatus?> GetStatusAsync(
         string processJobId,
@@ -209,7 +212,10 @@ public sealed class ProcessJobHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ProcessJobCodec.TryReadStatus(reply.Item);
+        return IsNoSuchJob(reply)
+            ? null
+            : ProcessJobCodec.TryReadStatus(reply.Item)
+                ?? throw new SecsException("S16F6 did not carry a process job's status.");
     }
 
     /// <summary>Asks for every job the machine has - S16F7, answered by S16F8.</summary>
@@ -333,7 +339,7 @@ public sealed class ProcessJobHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ProcessJobCodec.TryReadParameterChange(reply.Item, out _, out var parameters)
+        return ProcessJobCodec.TryReadParameterReport(reply.Item, out _, out var parameters)
             ? parameters
             : throw new SecsException("S16F28 could not be read.");
     }
@@ -343,6 +349,12 @@ public sealed class ProcessJobHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its place, or <see langword="null"/> when the machine has no such job.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply was neither a queue position nor the empty list.</exception>
+    /// <remarks>
+    /// <see langword="null"/> only for the empty list, as at <see cref="GetStatusAsync"/>. A
+    /// <c>QPOSN</c> this end cannot read, or that no <c>U2</c> holds, is an exception: nought is a
+    /// job that is not waiting and 65535 is a place in a queue, and neither is what was sent.
+    /// </remarks>
     public async ValueTask<ProcessJobQueuePosition?> GetQueuePositionAsync(
         string processJobId,
         CancellationToken cancellationToken = default)
@@ -357,7 +369,10 @@ public sealed class ProcessJobHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ProcessJobCodec.TryReadQueuePosition(reply.Item);
+        return IsNoSuchJob(reply)
+            ? null
+            : ProcessJobCodec.TryReadQueuePosition(reply.Item)
+                ?? throw new SecsException("S16F20 did not carry a queue position.");
     }
 
     /// <summary>Puts the queue in a different order - S16F21, answered by S16F22.</summary>
@@ -389,10 +404,10 @@ public sealed class ProcessJobHost
         }
 
         _logger.LogInformation(
-            "S16F22 answered HCACK {Code}, which E5 reserves and does not name; reading it as a refusal.",
+            "S16F22 answered HCACK {Code}, which E5 reserves and does not name; reading it as Other.",
             code);
 
-        return ProcessJobQueueAcknowledgement.CannotPerformNow;
+        return ProcessJobQueueAcknowledgement.Other;
     }
 
     // --------------------------------------------------------------- the replies
@@ -460,6 +475,9 @@ public sealed class ProcessJobHost
         return ProcessJobCodec.TryReadAcknowledge(reply.Item)
             ?? throw new SecsException($"S16F{replyFunction} carried no PJACK.");
     }
+
+    /// <summary>Whether a reply with no code in it is saying there is no such job.</summary>
+    private static bool IsNoSuchJob(SecsMessage reply) => reply.Item is null or { IsList: true, Count: 0 };
 
     private async ValueTask<SecsMessage> RequestAsync(SecsMessage primary, CancellationToken cancellationToken)
     {

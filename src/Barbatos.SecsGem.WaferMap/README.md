@@ -234,9 +234,26 @@ Either end may send it, so both `WaferMapEquipment` and `WaferMapHost` have the 
 rather than wrapping a die round to the other side of the wafer. That is the kind of bug that turns
 up in a bin summary a week later, so it is a throw and not a clamp.
 
-Counts read the other way: `ROWCT` arriving as a `U4` with four billion in it is a bug a refused
-map will not help anybody find, so a count is clamped and carries on. The clamp is visible in the
-data; a thrown exception in the middle of a map transfer is not.
+**And an arriving number is read as itself, or the body is refused.** This section used to say
+counts read the other way - that a `ROWCT` of four billion was clamped to 65535 and carried on,
+because a refused map would not help anybody find the bug and "the clamp is visible in the data".
+It is not: 65535 is a row count a machine may send, so what the data showed was a different wafer.
+The same readers turned anything unreadable into nought, and nought means something in this stream -
+S12F19's `MAPER` 0 is *map correctly received*, so a complaint this end could not read was raised
+as a confirmation. Now a field that is there and cannot be read refuses the body:
+
+| Arriving | Answer |
+| --- | --- |
+| S12F1, S12F7, S12F9, S12F11 | `Rejected`, and nothing is saved |
+| S12F3, S12F13, S12F15, S12F17 | the empty list, and the store is not asked |
+| S12F5 | `InvalidMaterial` for `MID` or `IDTYP`, `Other` for the format or the size |
+| S12F19 | logged, not raised - the function has no reply |
+| the replies, S12F4, S12F14, S12F16, S12F18 | a `SecsException` at the equipment |
+
+A field sent as a zero-length item is a different thing: the sender gave none, and it keeps its
+default - `null` for `FlatRotation` and `ProcessAxis`, which can say so. One number is still
+clamped, S12F5's `MLCL`, because nothing is done with it but compare it with the room a host has,
+and a size past a `U4` is past that room either way.
 
 ## What came from the standard and what did not
 
@@ -246,7 +263,8 @@ cannot express is nesting, and four bodies need it - S12F7, S12F11, S12F14 and S
 repeating pair, and a body with one `RSINF` beside one `BINLT` could describe exactly one row,
 which is not a map. So this library writes them as a list of two-element entries, and reads three
 shapes: that one, a flattened list of alternating descriptors and bins, and the two items left
-bare in the body. If a vendor nests differently again,
+bare in the body - every pair of them, where only the first used to be read. If a vendor nests
+differently again,
 [`Internal/WaferMapCodec.cs`](Internal/WaferMapCodec.cs) is the only file to change.
 
 **Tolerant about the shape, never about the count.** An element that fits none of the three - a

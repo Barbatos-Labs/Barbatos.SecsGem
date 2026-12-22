@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 104. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 105. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **3852 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4006 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -451,7 +451,7 @@ filed and written as itself (a `U8`), where two of them replaced each other unde
 entry whose `ALID` or `ALCD` cannot be read fails the reply instead of reading as alarm nought or a
 cleared alarm. 36 tests in two new files and 33 controls.
 
-### 17. The clamp onto a type's maximum - done in chapters 102 to 104, all but three packages
+### 17. The clamp onto a type's maximum - done in chapters 102 to 105, all but the reported numbers
 
 **A clamp keeps order and loses identity**, and that one sentence sorts all sixty-eight sites a grep
 for `Math.Min(..., MaxValue)` finds under `src/`. A number this end only *orders* - a namespace's
@@ -529,14 +529,22 @@ it rather than from the grep:
   the main console gone, found through S18F13, which is S5F1 re-addressed. 85 tests in three
   new files, four older ones restated, 51 controls.
 
-- **Chapter 105: the last three packages.** ProcessJobs' S16F20 queue position and two codes;
-  Carriers' port byte; and WaferMap's three helpers and its signed reader, about thirty callers.
-  **WaferMap is where the rule started** - its README says counts are clamped deliberately, and
-  Material's "would hide which material" was the sentence every other codec copied - so that chapter
-  re-reads the original reason before it touches a site: a row count is ordered against a map's
-  size, and may be one of the few that keeps its clamp. Ask each host primary there the chapter 103
-  question too - can the event arguments say "not read"? - because chapter 104 found the rule had
-  stopped one stream short.
+- **Fixed in chapter 105: WaferMap, ProcessJobs and Carriers, both ends.** WaferMap is where the
+  rule started, so its reason was re-read first: "the clamp is visible in the data" is false of a
+  count, because 65535 is a count a machine may send. Every field of stream 12 is read as itself or
+  its body refused; the one clamp kept is S12F5's `MLCL`, only ever compared with a host's room.
+  The larger half was nought, which those readers gave for anything unreadable: S12F19's *map
+  correctly received*, `PJACK`, `CMDA` and `HCACK` accepted, `JOBSTATE` `Queued`, `QPOSN` not
+  waiting - and in Carriers the absent value, "on no port" and "no such carrier". ProcessJobs' five
+  list readers dropped entries too, and are n or an exception now; its `HCACK` and `CPACK` enums
+  gained the `Other` that CMDA's had.
+  154 tests in three new files, one older one restated, 130 controls.
+
+- **What is left: fourteen sites, found by grepping `Math.Min(.*MaxValue)` under `src/`.** Six only
+  order - `ATTRRELN` twice in Objects, S15F40's space twice in Recipes, `MLCL` in WaferMap, and
+  ItemTransfer's `BLKSIZE`, whose helper S21F2's length column shares. Three are numbers this end
+  computed, two in Carriers and one in MaterialFlow. Five only report, in Gem, DataSets, Recipes and
+  Material's two - which with that shared column are the deferred numbers above.
 
 ### 18. What the next chapter would be
 
@@ -557,13 +565,12 @@ and since chapter 97 the checksum four have been asked every question below and 
 partition has now had a chapter that moved nothing, which is a signal worth taking: what is left
 in it is mostly what this library cannot honestly put on a wire.
 
-So the lead for the next chapter is **the clamp's last three packages**, section 17's last bullet,
-which starts from the classification there and not from a fresh grep, and asks each number the one
-question that sorted the others: does this end match it, or only order it? Chapter 103 adds a second
-question for every primary a host end answers - **can the event arguments say "not read"?** - and a
-third for every reply list: is it n entries, or no answer? After it, the **reported numbers** (three
-length columns, S5F18's and stream 4's `ERRCODE`, `QUA` and `TTC`) are one chapter's public-type
-decision, best taken together. If a partition chapter is wanted instead, the measure
+So the lead for the next chapter is **the reported numbers**: three length columns, S5F18's and
+stream 4's `ERRCODE`, `QUA` and `TTC`, each handed to a caller as a `uint` or a `byte` that cannot
+say it was not read. Section 17 lists them with the member each fills. It is a public-type decision -
+a nullable property is a breaking change, a second property beside the first is not, and the
+repository's rule is that a renamed member stays as `[Obsolete]` - so it is one chapter's decision,
+best taken together. If a partition chapter is wanted instead, the measure
 with the least reading behind it is **"a name with no second instance"** (S7F21, S14F23). S7F21 has
 had question 3 in effect - its object is written down, as `PDEREF`, one of the 213 definitions
 nothing names, and that is the refusal - but S14F23 has not: does the dictionary write an attribute

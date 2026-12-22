@@ -274,12 +274,21 @@ internal static class ProcessJobCodec
             return false;
         }
 
-        foreach (var fields in Entries(body, 2))
+        if (Entries(body, 2) is not { } entries)
         {
+            return false;
+        }
+
+        foreach (var fields in entries)
+        {
+            // An answer this end cannot read keeps its place as Other: the job it is about was
+            // named, and "cannot perform now" is something the machine did not say.
             results.Add(new ProcessJobCommandResult
             {
                 ProcessJobId = Text(fields[0]),
-                Acknowledgement = CommandAcknowledgement(Code(fields[1]) ?? 2),
+                Acknowledgement = Code(fields[1]) is { } code
+                    ? CommandAcknowledgement(code)
+                    : ProcessJobCommandAcknowledgement.Other,
             });
         }
 
@@ -343,13 +352,18 @@ internal static class ProcessJobCodec
             return false;
         }
 
-        foreach (var fields in Entries(body, 3))
+        if (Entries(body, 3) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var fields in entries)
         {
             var processJobId = Text(fields[0]);
 
             if (processJobId.Length == 0)
             {
-                continue;
+                return false;
             }
 
             var (state, code) = ReadState(fields[2]);
@@ -426,13 +440,18 @@ internal static class ProcessJobCodec
             return false;
         }
 
-        foreach (var fields in Entries(body, 2))
+        if (Entries(body, 2) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var fields in entries)
         {
             var processJobId = Text(fields[0]);
 
             if (processJobId.Length == 0)
             {
-                continue;
+                return false;
             }
 
             var (state, code) = ReadState(fields[1]);
@@ -499,7 +518,11 @@ internal static class ProcessJobCodec
 
         var processJobId = Text(body.Items[0]);
 
-        if (processJobId.Length == 0)
+        // The position is the whole of what this reply is for, and nought is one of its answers - a
+        // job that is not waiting - so a place that cannot be read is not reported as that one.
+        if (processJobId.Length == 0
+            || !TryReadUnsigned(body.Items[1], out var position)
+            || position > ushort.MaxValue)
         {
             return null;
         }
@@ -509,7 +532,7 @@ internal static class ProcessJobCodec
         return new ProcessJobQueuePosition
         {
             ProcessJobId = processJobId,
-            Position = (ushort)Math.Min(Unsigned(body.Items[1]), ushort.MaxValue),
+            Position = (ushort)position,
             State = state,
             StateCode = code,
         };
@@ -550,8 +573,12 @@ internal static class ProcessJobCodec
         return SecsItem.L(SecsItem.A(processJobId).Named("PRJOBID"), SecsItem.L(entries));
     }
 
-    /// <summary>Reads S16F17 and S16F28.</summary>
-    internal static bool TryReadParameterChange(
+    /// <summary>Reads S16F28.</summary>
+    /// <remarks>
+    /// Every parameter the machine reported or none of them. An entry that was not a name and a
+    /// value used to be left out, so a host read a job as having no such parameter.
+    /// </remarks>
+    internal static bool TryReadParameterReport(
         SecsItem? body,
         out string processJobId,
         out List<ProcessJobParameter> parameters)
@@ -566,13 +593,18 @@ internal static class ProcessJobCodec
 
         processJobId = Text(body.Items[0]);
 
-        foreach (var fields in Entries(body.Items[1], 2))
+        if (Entries(body.Items[1], 2) is not { } entries)
+        {
+            return false;
+        }
+
+        foreach (var fields in entries)
         {
             var name = Text(fields[0]);
 
-            if (name.Length == 0)
+            if (name.Length == 0 || fields[1].IsList)
             {
-                continue;
+                return false;
             }
 
             parameters.Add(new ProcessJobParameter { Name = name, Value = Value(fields[1]) });
@@ -592,10 +624,9 @@ internal static class ProcessJobCodec
     /// <returns><see langword="false"/> when there is no job or no list of entries to read.</returns>
     /// <remarks>
     /// <strong>A list of n parameters is n, and S16F18 answers n codes.</strong>
-    /// <see cref="TryReadParameterChange"/>, which the host reads S16F28 with, drops what it cannot
-    /// read; this end used to read the change the same way, so an entry it could not read was
-    /// neither changed nor answered - a host that sent three saw two codes and nothing about the
-    /// third. A blank name is passed on, and the job answers it as a name it does not have.
+    /// This end used to drop an entry it could not read, so it was neither changed nor answered - a
+    /// host that sent three saw two codes and nothing about the third. A blank name is passed on,
+    /// and the job answers it as a name it does not have.
     /// </remarks>
     internal static bool TryReadParameterChangeRequest(
         SecsItem? body,
@@ -680,19 +711,21 @@ internal static class ProcessJobCodec
             return false;
         }
 
-        foreach (var fields in Entries(body.Items[1], 2))
+        if (Entries(body.Items[1], 2) is not { } entries)
         {
-            var name = Text(fields[0]);
+            return false;
+        }
 
-            if (name.Length == 0)
-            {
-                continue;
-            }
-
+        foreach (var fields in entries)
+        {
+            // A name this end cannot read is kept, blank: the codes are in the order the parameters
+            // were sent, so an entry left out moved every code after it onto the wrong parameter.
             results.Add(new ProcessJobParameterResult
             {
-                Name = name,
-                Acknowledgement = ParameterAcknowledgement(Code(fields[1]) ?? 4),
+                Name = Text(fields[0]),
+                Acknowledgement = Code(fields[1]) is { } code
+                    ? ParameterAcknowledgement(code)
+                    : ProcessJobParameterAcknowledgement.Other,
             });
         }
 
@@ -806,31 +839,44 @@ internal static class ProcessJobCodec
 
     /// <summary>Reads a <c>JOBSTATE</c>, and says what arrived when it cannot name it.</summary>
     /// <remarks>
+    /// <para>
     /// Any numeric format, and text too: a machine that sends <c>Processing</c> where this library
     /// writes 3 is understood, because the names are <c>PRSTATE</c>'s own and a machine using them
     /// is not guessing. A code outside the ten the catalogue defines gives a null state and the
     /// byte it arrived as - reading an unnamed code as zero would say the job is queued.
+    /// </para>
+    /// <para>
+    /// <strong>Which is what an unreadable one used to be read as.</strong> A list, a negative
+    /// number or a zero-length item came out as code nought, and nought has a name. Nothing arrived
+    /// that a byte could hold, so there is no state and no code: a null state with a code of nought
+    /// is the one pair that no readable <c>JOBSTATE</c> gives, and it is what a word this library
+    /// does not know already came back as. A code past 255 reads the same way, where it used to be
+    /// reported as the 255 nobody sent.
+    /// </para>
     /// </remarks>
     private static (ProcessJobState? State, byte Code) ReadState(SecsItem item)
     {
-        if (item.Format.IsText() && item.Count > 0)
+        // The number first, digits in a text item included, because Enum.TryParse takes a number
+        // for a name: it read "5" as a state PRSTATE reserves and "77" as one nobody has.
+        if (Code(item) is { } code)
+        {
+            return (Named(code), code);
+        }
+
+        if (item.Format.IsText())
         {
             var text = Text(item);
 
-            if (Enum.TryParse<ProcessJobState>(text, ignoreCase: true, out var named))
+            foreach (var state in Enum.GetValues<ProcessJobState>())
             {
-                return (named, (byte)named);
+                if (string.Equals(state.ToString(), text, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (state, (byte)state);
+                }
             }
-
-            // Digits in a text item: a machine writing the code the slow way.
-            return byte.TryParse(text, CultureInfo.InvariantCulture, out var parsed)
-                ? (Named(parsed), parsed)
-                : (null, 0);
         }
 
-        var code = (byte)Math.Min(Unsigned(item), byte.MaxValue);
-
-        return (Named(code), code);
+        return (null, 0);
     }
 
     private static ProcessJobState? Named(byte code) => code switch
@@ -894,14 +940,31 @@ internal static class ProcessJobCodec
         1 => ProcessJobParameterAcknowledgement.NameDoesNotExist,
         2 => ProcessJobParameterAcknowledgement.IllegalValue,
         3 => ProcessJobParameterAcknowledgement.IllegalFormat,
-        _ => ProcessJobParameterAcknowledgement.CannotChangeNow,
+        4 => ProcessJobParameterAcknowledgement.CannotChangeNow,
+        _ => ProcessJobParameterAcknowledgement.Other,
     };
 
-    private static List<SecsItem[]> Entries(SecsItem body, int width)
+    /// <summary>Splits a plural body into fixed-width entries, nested or laid out flat.</summary>
+    /// <returns>
+    /// One array per entry that arrived, or <see langword="null"/> when one of them is not that
+    /// many items wide.
+    /// </returns>
+    /// <remarks>
+    /// <strong>A reply's list of n is n.</strong> An entry too short, or a flat run with items left
+    /// over, used to be dropped: a job missing from S16F8 is a job a host believes the machine does
+    /// not have, and one missing from S16F24 is a command it never learns the fate of. A list that
+    /// is not one at all read as the list of none, for the same reason and with the same result.
+    /// </remarks>
+    private static List<SecsItem[]>? Entries(SecsItem body, int width)
     {
         List<SecsItem[]> entries = [];
 
-        if (!body.IsList || body.Count == 0)
+        if (!body.IsList)
+        {
+            return null;
+        }
+
+        if (body.Count == 0)
         {
             return entries;
         }
@@ -910,16 +973,23 @@ internal static class ProcessJobCodec
         {
             foreach (var entry in body.Items)
             {
-                if (entry.IsList && entry.Count >= width)
+                if (!entry.IsList || entry.Count < width)
                 {
-                    entries.Add([.. entry.Items[..width]]);
+                    return null;
                 }
+
+                entries.Add([.. entry.Items[..width]]);
             }
 
             return entries;
         }
 
-        for (var i = 0; i + width <= body.Count; i += width)
+        if (body.Count % width != 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < body.Count; i += width)
         {
             entries.Add([.. body.Items[i..(i + width)]]);
         }
@@ -960,33 +1030,60 @@ internal static class ProcessJobCodec
         };
     }
 
+    /// <summary>Reads a code, or <see langword="null"/> when what arrived is not one a byte holds.</summary>
+    /// <remarks>
+    /// <strong>Nought is success in every acknowledgement this stream carries</strong>, and it is
+    /// what text, a negative number and a code past 255 used to be read as or clamped beside: a
+    /// machine that answered S16F2 with a word was reported to the host as having created the job.
+    /// </remarks>
     private static byte? Code(SecsItem item)
-        => item.IsList || item.Count == 0 ? null : (byte)Math.Min(Unsigned(item), byte.MaxValue);
+        => TryReadUnsigned(item, out var value) && value <= byte.MaxValue ? (byte)value : null;
 
-    private static ulong Unsigned(SecsItem item)
+    /// <summary>Reads an unsigned number in whatever format arrived, digits in a text item included.</summary>
+    private static bool TryReadUnsigned(SecsItem item, out ulong value)
     {
+        value = 0;
+
         if (item.IsList || item.Count == 0)
         {
-            return 0;
+            return false;
         }
 
-        return item.Format switch
-        {
-            SecsFormat.Binary or SecsFormat.U1 => item.FirstValueOrDefault<byte>(),
-            SecsFormat.U2 => item.FirstValueOrDefault<ushort>(),
-            SecsFormat.U4 => item.FirstValueOrDefault<uint>(),
-            SecsFormat.U8 => item.FirstValueOrDefault<ulong>(),
-            SecsFormat.I1 => NonNegative(item.FirstValueOrDefault<sbyte>()),
-            SecsFormat.I2 => NonNegative(item.FirstValueOrDefault<short>()),
-            SecsFormat.I4 => NonNegative(item.FirstValueOrDefault<int>()),
-            SecsFormat.I8 => NonNegative(item.FirstValueOrDefault<long>()),
-            SecsFormat.ASCII or SecsFormat.JIS8 => ulong.TryParse(
-                Text(item),
-                CultureInfo.InvariantCulture,
-                out var parsed) ? parsed : 0,
-            _ => 0,
-        };
-    }
+        long signed;
 
-    private static ulong NonNegative(long value) => value < 0 ? 0 : (ulong)value;
+        switch (item.Format)
+        {
+            case SecsFormat.Binary or SecsFormat.U1:
+                value = item.FirstValueOrDefault<byte>();
+                return true;
+            case SecsFormat.U2:
+                value = item.FirstValueOrDefault<ushort>();
+                return true;
+            case SecsFormat.U4:
+                value = item.FirstValueOrDefault<uint>();
+                return true;
+            case SecsFormat.U8:
+                value = item.FirstValueOrDefault<ulong>();
+                return true;
+            case SecsFormat.I1:
+                signed = item.FirstValueOrDefault<sbyte>();
+                break;
+            case SecsFormat.I2:
+                signed = item.FirstValueOrDefault<short>();
+                break;
+            case SecsFormat.I4:
+                signed = item.FirstValueOrDefault<int>();
+                break;
+            case SecsFormat.I8:
+                signed = item.FirstValueOrDefault<long>();
+                break;
+            case SecsFormat.ASCII or SecsFormat.JIS8:
+                return ulong.TryParse(Text(item), CultureInfo.InvariantCulture, out value);
+            default:
+                return false;
+        }
+
+        value = signed < 0 ? 0 : (ulong)signed;
+        return signed >= 0;
+    }
 }

@@ -4135,7 +4135,7 @@ three.
 
 ## 104. Streams 3, 4 and 18 read a number as itself, and the event rule reaches streams 5 and 10
 
-fix(material) - its hash is added by the next chapter
+`550b3a5` - fix(material)
 
 Chapter 102 classified sixty-eight clamps onto a type's maximum and chapter 103 fixed Gem's; this
 chapter is Subsystems' and Material's, at both ends. Reading the sites found five defects the plan
@@ -4190,3 +4190,53 @@ Subsystems, Material, Gem and Catalog pass on net8.0, net9.0 and net10.0; the wh
 net10.0, 3852 tests with one skipped as root; the solution builds with no warnings; the host sample
 prints OK in one process and over TCP against the equipment sample; the package smoke test passes on
 all three.
+
+## 105. Streams 12, 16 and 3 read a number as itself, and nought stops meaning unreadable
+
+fix(wafermap) - its hash is added by the next chapter
+
+The clamp's last three packages, WaferMap, ProcessJobs and Carriers, at both ends. WaferMap is where
+the clamp was first argued for, and the argument did not hold: its README said a ROWCT of four
+billion is clamped because "the clamp is visible in the data". What the data showed was 65535, which
+is a row count a machine may send.
+
+The clamp was the smaller half. The same readers gave nought for anything they could not read, and
+nought means something in all three streams. S12F19's MAPER 0 is "map correctly received", so a
+complaint this end could not read was raised as a confirmation. S16F2's PJACK 0 is a job created,
+S16F4's CMDA 0 a command performed and S16F22's HCACK 0 a queue reordered, each on the word of a
+machine that had answered in text. JOBSTATE 0 is Queued and QPOSN 0 is not waiting. In Carriers the
+absent value played nought's part: a port S3F20 carried and the host could not read was a carrier on
+no port, an S3F24 location that could not be read was a carrier the machine does not have, and a
+slot map in another format was a map of no slots.
+
+WaferMap: every field of S12F1, F3, F4, F5, F7, F9, F11 and F13 to F18 is read as itself or the body
+is refused with the answer it already had. A zero-length field is absent and keeps its default. The
+one clamp kept is MLCL at S12F5, which is only ever compared with the room a host has. An unreadable
+size there is GRNT1 Other, where it used to be nought and fit anywhere. SDBIN is read only at the
+row that carries it. An S12F19 whose code or location cannot be read is logged and not raised. A
+body with its pairs left bare is every pair, where only the first was read.
+
+ProcessJobs: the reply lists are n or a SecsException, which is chapter 100's rule at the last host
+that had not heard it. S16F8 dropped jobs, S16F24 and S16F18 results, S16F28 parameters, and S16F29
+raised a queue one job short and accepted it. In S16F18 and S16F24 an entry with no readable code
+keeps its place as Other, because those replies are positional. GetStatusAsync and
+GetQueuePositionAsync return null for the empty list alone. HCACK 7 to 63 and CPACK above 4 read as
+new members named Other; the queue enum had none "on purpose", for the reason CMDA had and lost. A
+JOBSTATE sent as the text "77" was a state no member of the enum is, because Enum.TryParse takes a
+number for a name.
+
+Carriers: a port, a location, a slot map and a CARRIERID are read or the body is refused, with
+InvalidData at S3F18 and Denied at S3F30 and nothing done. A reservation whose carrier was sent as a
+number used to hold the port for nobody in particular. S3F32 is every shelf or no answer. A slot map
+sent as U1 is read, being the same bytes.
+
+Fourteen clamp sites are left of the sixty-eight: six only order, three are numbers this end
+computed, and five only report, which waits on a public type.
+
+154 tests in three new files, one older one restated, and 130 controls, each caught. One control had
+found a gap, bare pairs with a descriptor left over, which has a test now.
+
+WaferMap, ProcessJobs, Carriers, MaterialFlow and Catalog pass on net8.0, net9.0 and net10.0; the
+whole suite passes on net10.0, 4006 tests with one skipped as root; the solution builds with no
+warnings; the host sample prints OK in one process and over TCP against the equipment sample; the
+package smoke test passes on all three.
