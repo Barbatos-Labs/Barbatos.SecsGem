@@ -138,12 +138,13 @@ Seven bodies were wrong here until the second source was read. `S3F9`, `S13F2`, 
 each had one wrong item, against the first source's own index of which message carries which;
 `S13F1` and `S13F7` were lists of any number and are lists of one; and `S4F27` was an entry short.
 
-**109 of the items have a table of values, and 85 of those tables are confirmed**
+**137 of the items have a table of values, and 85 of those tables are confirmed**
 (`SecsDataItemInfo.AreCodesConfirmed`). Check the others with the standard first. The commonest
 reason for a table to be among them is that the first source gives nought and "an error", and only
 the second says which error: `RMACK`, `RPMACK`, `SVCACK`, `ITEMACK` and `ACKC15` are the ones that
 matter. Where the second names a code the first calls reserved - `ACKC7` 7, `PPGNT` 6, `RSACK` and
-`RRACK` 4 - it stays reserved here.
+`RRACK` 4 - it stays reserved here. 28 tables are in that second source alone, most of them of
+streams 15, 19 and 20.
 
 ### What it replaced
 

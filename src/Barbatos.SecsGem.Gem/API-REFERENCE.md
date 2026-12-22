@@ -153,7 +153,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `AnswerExceptionAbort` | `Func<string, GemExceptionRecoveryResult> { get; set; }` | What S5F18 says. **Refuses by default** with `ERRCODE` 40: this one stops something the machine is in the middle of, so a machine nobody told how to abort a recovery cannot abort one. |
 | `AnswerInitiateProcessing` | `Func<GemProcessingRequest, GemRemoteCommandAcknowledgement> { get; set; }` | What S2F28 says, given the place, the program and the material. Never called for a request with a field this end cannot read. **Refuses by default**, with `CannotPerformNow`, for `AnswerExceptionAbort`'s reason: starting processing is the machine doing something, and answering nought would tell a host material was being processed when nothing was. |
 | `AnswerMultiBlockInquiry` | `Func<uint, uint, GemGrant> { get; set; }` | What S2F40 says, given `DATAID` and `DATALENGTH`. **Grants by default**, the opposite way round and deliberately: a handshake whose only purpose is to let this end refuse should not refuse by silence. **Not asked** about a `DATAID` no `U4` holds (`DuplicateOrInvalid`) or a `DATALENGTH` no `U4` holds (`NoSpace`): neither is clamped onto 4294967295 any more. |
-| `AnswerMaterialTransferStatus` | `Func<GemMaterialTransferStatus> { get; set; }` | What S1F10 reports. **Both strings empty by default**, which is a machine saying it has nothing to report rather than refusing - the row carries no acknowledgement code, so that is the only answer available. A delegate rather than a model entry because `TSIP` and `TSOP` are not variables: no `SVID` names them, S1F11 does not list them and S2F33 cannot report them. |
+| `AnswerMaterialTransferStatus` | `Func<GemMaterialTransferStatus> { get; set; }` | What S1F10 reports. **A machine without material ports by default**, which goes out as an empty list; the row has no acknowledgement code. A delegate rather than a model entry because `TSIP` and `TSOP` are not variables: no `SVID` names them, S1F11 does not list them and S2F33 cannot report them. |
 | `ProcessCapabilities` | `GemProcessCapabilities? { get; }` | What S7F22 answers with, or `null` when this machine does not say. Given to the constructor. |
 | `SpooledMessages` | `IReadOnlyCollection<(byte Stream, byte Function)> { get; }` | What is held for a host that is away: every spoolable message until a host sends S2F43 or the machine chooses. A message that is not in it is dropped, and the drop is logged. |
 | `SelectSpooledMessages` | `void SelectSpooledMessages(IEnumerable<(byte Stream, byte Function)> messages)` | The machine's own selection, for a starting point or for putting back what a host chose before a restart. Replaces the whole of it. Throws `ArgumentException` for one that is not in `SpoolableMessages`. |
@@ -180,7 +180,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S1F3 | Selected Equipment Status Request | S1F4 |
 | S1F5 | Formatted Status Request | S1F6 - the form's `SV` values, or a zero-length list for no such form |
 | S1F7 | Fixed Form Request | S1F8 - an `SVNAME` beside every `SV`, nested per entry |
-| S1F9 | Material Transfer Status Request | S1F10 - `TSIP` and `TSOP`, carried untouched. The last row of this stream to be served, and the only one with no body at all besides S1F1 |
+| S1F9 | Material Transfer Status Request | S1F10 - `TSIP` and `TSOP`, a byte each, or an empty list for a machine without material ports |
 | S1F11 | Status Variable Namelist Request | S1F12 - SVID, SVNAME, UNITS |
 | S1F13 | Establish Communications Request | S1F14 (COMMACK) |
 | S1F15 | Request Off-Line | S1F16 (OFLACK) |
@@ -233,7 +233,7 @@ Four details in the discovery messages are decisions rather than transcription:
   reads the empty list as "delete" or "all of them". The single-identifier rows - S6F7, S6F15,
   S6F17, S6F19, S6F21 - answer an unreadable one as an identifier the machine does not have, and
   never as zero. `GemListPositionTests` sends each shape.
-- **An undocumented bound is a zero-length item, not a zero.** `ECMIN`, `ECMAX` and `ECDEF` come
+- **An undocumented bound is empty text, not a zero.** `ECMIN`, `ECMAX` and `ECDEF` come
   from optional delegates on `GemEquipmentConstant`; where there is none, S2F30 says so. "No
   documented bound" and "the bound is zero" are different answers, and a host acting on the second
   would refuse values the machine accepts.
@@ -407,7 +407,7 @@ zero-length item for a data variable; a report may name either.
 | `Units` | `string { get; init; }` | |
 | `Read` | `required Func<SecsItem> { get; init; }` | The caller disposes what it returns. |
 | `Write` | `Func<SecsItem, bool>? { get; init; }` | `null` is read-only. Return `false` to reject as out of range. The item passed in belongs to the incoming message: read it, do not keep it, do not dispose it. |
-| `Minimum` | `Func<SecsItem>? { get; init; }` | For S2F30 only. `null` reports a zero-length item. |
+| `Minimum` | `Func<SecsItem>? { get; init; }` | For S2F30 only. `null` reports empty text. |
 | `Maximum` | `Func<SecsItem>? { get; init; }` | As above. |
 | `Default` | `Func<SecsItem>? { get; init; }` | The factory default, for S2F30. |
 | `IsWritable` | `bool { get; }` | |
@@ -434,18 +434,21 @@ library carries the byte.
 
 ### `GemMaterialTransferStatus`
 
-`public readonly record struct GemMaterialTransferStatus(string InputPort, string OutputPort)`
+`public readonly record struct GemMaterialTransferStatus(GemInputPortStatus? InputPort, GemOutputPortStatus? OutputPort)`
 
-What S1F10 reports: `TSIP` and `TSOP`, **carried untouched**. `IsEmpty` is true when the machine
-named neither, which is the default and the only "no" the row has - S1F10 has no acknowledgement
-code, so an equipment with no transfer ports cannot be told apart from one whose ports are
-genuinely unnamed.
+What S1F10 reports: `TSIP` and `TSOP`. `null` is a port the machine does not have, and goes out as an
+empty item; `IsEmpty` is true when it has neither, and that goes out as an empty list.
 
-**Both items are defined and untabled**, which is why they are carried rather than kept off the
-wire: the reference gives the format and leaves the values to the machine. The row was refused for
-five chapters on the ground that there is no sibling to read a reading off - which is `TRACK`'s
-position exactly, and untabled is not undefined. The other ground was that E87 serves this subject
-properly, and it does, on worse evidence: `PORTSTATUS` has no dictionary entry at all.
+| `GemInputPortStatus` | | `GemOutputPortStatus` | |
+| --- | --- | --- | --- |
+| `Idle` | 1 | `Idle` | 1 |
+| `Preparing` | 2 | `Preparing` | 2 |
+| `TrackOn` | 3 | `TrackOn` | 3 |
+| `StuckInReceiver` | 4 | `StuckInSender` | 4 |
+| | | `Complete` | 5 |
+
+One source of the catalogue's four prints these values. A byte that is no member is handed over as it
+arrived.
 
 ---
 
@@ -1660,7 +1663,7 @@ table claiming it.
 | `ReadStatusAsync(svids)` | S1F3 | `SecsMessage` - **the caller disposes it**. Empty list asks for every status variable. Throws `SecsException` when another number of values came back than was asked for, except none at all: they carry no identifiers, so none could be told apart |
 | `ReadFormattedStatusAsync(formCode)` | S1F5 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such form. Which form a code selects is the machine's to document; `SFCD` has no table |
 | `ReadFixedFormAsync(formCode)` | S1F7 | `SecsMessage` - **the caller disposes it**. S1F5's twin with an `SVNAME` beside every value, for a host meeting a machine for the first time |
-| `RequestMaterialTransferStatusAsync()` | S1F9 | `GemMaterialTransferStatus` - what the machine calls the state of its input port and of its output port, carried untouched. A reply with nothing in it reads as both strings empty. **Throws `SecsException`** for one that carries something else, a status that is not text included |
+| `RequestMaterialTransferStatusAsync()` | S1F9 | `GemMaterialTransferStatus` - what its input port and its output port are doing. A reply with nothing in it is a machine without material ports. **Throws `SecsException`** for one that carries something else, a status that is not one byte included |
 | `ReadStatusNamelistAsync(svids)` | S1F11 | `IReadOnlyList<GemVariableDescription>`. Read whole or not at all - see below the table |
 | `ReadDataVariableNamelistAsync(vids)` | S1F21 | `IReadOnlyList<GemVariableDescription>` - data variables only. A status variable asked for here comes back with `Exists` false, like an identifier the machine has not got, which is what lets a host read the two lists side by side. Read whole or not at all |
 | `ReadCollectionEventNamelistAsync(ceids)` | S1F23 | `IReadOnlyList<GemEventDescription>` - the name and the variables each event is about. The machine's own account, not the reports the host has linked. Read whole or not at all, each event's variables included |

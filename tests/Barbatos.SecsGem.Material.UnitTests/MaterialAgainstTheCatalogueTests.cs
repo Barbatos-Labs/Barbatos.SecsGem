@@ -22,7 +22,7 @@ public sealed class MaterialAgainstTheCatalogueTests
 
         pair.Source.AddPort(1, 11);
         pair.Source.Load(11, string.Empty, 25, timeToCompletion: 90);
-        pair.Source.Load(12, "LOT-2");
+        pair.Source.Load(12, "LOT-2", 5, timeToCompletion: 30);
         await pair.Host.RequestStatusAsync(token);
         await pair.Host.RequestTimeToCompletionAsync(token);
         pair.Source.Units = "trays";
@@ -46,6 +46,7 @@ public sealed class MaterialAgainstTheCatalogueTests
 
         await pair.HostHandoff.OfferAsync(1, "LOT-1", token);
         await pair.HostHandoff.RequestMaterialAsync(1, string.Empty, token);
+        await pair.HostHandoff.RequestMaterialAsync(1, "LOT-9", token);
 
         foreach (var step in Enum.GetValues<MaterialHandoffStep>().Where(step => step is not (MaterialHandoffStep.ReadyToSend or MaterialHandoffStep.RequestToReceive)))
         {
@@ -90,6 +91,8 @@ public sealed class MaterialAgainstTheCatalogueTests
         }
 
         Assert.Empty(pair.Witness.Mismatches);
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
 
         // F28 to F42 are not there: nothing is replied to between two machines.
         Assert.Equal(

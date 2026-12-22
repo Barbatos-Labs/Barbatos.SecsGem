@@ -781,52 +781,68 @@ public sealed class GemHostErrorEventArgs : EventArgs
         : $"S9F{Function} (header {Convert.ToHexString(OffendingHeader.Span)})";
 }
 
+/// <summary>What a machine's input port is doing, <c>TSIP</c> in S1F10.</summary>
+/// <remarks>
+/// One source of the four in <c>Barbatos.SecsGem.Catalog</c> prints these values, so check them with
+/// the standard. A byte that is no member is handed over as it arrived.
+/// </remarks>
+public enum GemInputPortStatus : byte
+{
+    /// <summary>Nothing is happening at the port.</summary>
+    Idle = 1,
+
+    /// <summary>The port is getting ready for material.</summary>
+    Preparing = 2,
+
+    /// <summary>The track is on.</summary>
+    TrackOn = 3,
+
+    /// <summary>Material is stuck in the receiver.</summary>
+    StuckInReceiver = 4,
+}
+
+/// <summary>What a machine's output port is doing, <c>TSOP</c> in S1F10.</summary>
+/// <remarks>
+/// Not <see cref="GemInputPortStatus"/>: 4 is the other end of the transfer, and only an output port
+/// has 5. One source of the four prints these values, so check them with the standard. A byte that is no
+/// member is handed over as it arrived.
+/// </remarks>
+public enum GemOutputPortStatus : byte
+{
+    /// <summary>Nothing is happening at the port.</summary>
+    Idle = 1,
+
+    /// <summary>The port is getting material ready.</summary>
+    Preparing = 2,
+
+    /// <summary>The track is on.</summary>
+    TrackOn = 3,
+
+    /// <summary>Material is stuck in the sender.</summary>
+    StuckInSender = 4,
+
+    /// <summary>The transfer is complete.</summary>
+    Complete = 5,
+}
+
 /// <summary>
 /// What S1F10 reports: the transfer status of the machine's input port and of its output port.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <strong>Two strings carried untouched</strong>, because <c>TSIP</c> and <c>TSOP</c> are
-/// <em>defined</em> - both <c>A[n]</c> - and <strong>untabled</strong>. The reference says what
-/// format they take and never what values, and this row was refused for that: two items of text
-/// with no table, named by stream 1 alone, so there is no sibling anywhere to read a reading off.
-/// That is exactly where <c>TRACK</c> stood when stream 4's job half was refused for nine
-/// chapters. <strong>Untabled is not undefined</strong>, and a field nobody wrote values for is
-/// carried as it arrived rather than kept off the wire - which is what this repository already
-/// does for every own gap.
-/// </para>
-/// <para>
-/// <strong>And this row is better documented than the one already served for the same
-/// subject.</strong> The second half of the refusal said the subject is material transfer, which
-/// <c>Barbatos.SecsGem.Material</c> and <c>Barbatos.SecsGem.Carriers</c> serve properly. They do -
-/// and E87's storage port status, S3F21/F22, carries <c>PORTSTATUS</c>, which has <em>no
-/// dictionary entry at all</em>. Two rows, one job, and the firmer source wins: here that is this
-/// one, and the repository was serving the weaker. So the vocabulary is the machine's, as it is
-/// there.
-/// </para>
-/// <para>
-/// What a status <em>means</em> is therefore between the two ends, and nothing here interprets it.
-/// An equipment that has no transfer ports answers with both strings empty, which
-/// <see cref="IsEmpty"/> reports - not with a zero-length list, the way S1F2 and S1F6 say "nothing
-/// to tell you". Those two rows are selectors and this one is not: S1F10 has an input port and an
-/// output port whatever the machine has to say about them, so the arity never moves.
-/// </para>
+/// One byte each. A machine without a port has no status for it, which is <see langword="null"/> and
+/// not <c>Idle</c>: nothing can be sent to a port that is not there.
 /// </remarks>
-/// <param name="InputPort"><c>TSIP</c> - what the machine calls the state of its input port.</param>
-/// <param name="OutputPort"><c>TSOP</c> - and of its output port.</param>
-public readonly record struct GemMaterialTransferStatus(string InputPort, string OutputPort)
+/// <param name="InputPort"><c>TSIP</c>, or <see langword="null"/> when the machine gives none.</param>
+/// <param name="OutputPort"><c>TSOP</c>, or <see langword="null"/> when the machine gives none.</param>
+public readonly record struct GemMaterialTransferStatus(GemInputPortStatus? InputPort, GemOutputPortStatus? OutputPort)
 {
-    /// <summary>Gets whether the machine named no status at all.</summary>
-    /// <remarks>
-    /// True for two empty strings, which is the default and what an equipment with no transfer
-    /// ports answers. There is no code anywhere in the row to say "I do not do this", so an empty
-    /// pair is the only thing a machine can send and the only thing a host can read it as.
-    /// </remarks>
-    public bool IsEmpty => string.IsNullOrEmpty(InputPort) && string.IsNullOrEmpty(OutputPort);
+    /// <summary>Gets whether the machine has no material port at all.</summary>
+    /// <remarks>What the default answers, as an empty list.</remarks>
+    public bool IsEmpty => InputPort is null && OutputPort is null;
 
     /// <summary>Gets a short description, for logs.</summary>
-    /// <returns>The two items with their names, since neither has a meaning this library could print instead.</returns>
-    public override string ToString() => $"TSIP={InputPort} TSOP={OutputPort}";
+    /// <returns>The two items with their names, and <c>-</c> for one that was not given.</returns>
+    public override string ToString() => $"TSIP={InputPort?.ToString() ?? "-"} TSOP={OutputPort?.ToString() ?? "-"}";
 }
 
 /// <summary>The host's communication state changed.</summary>

@@ -637,14 +637,10 @@ internal static class Program
             // What this machine takes in a formatted recipe, and a check of recipes against it.
             processProgramVerifier: new GemCapabilityVerifier(RecipeCapabilities()),
             processCapabilities: RecipeCapabilities());
-        // What S1F10 reports. Two strings with no vocabulary anywhere in the reference, so these
-        // are this machine's own words - the same freedom E87 gives CARRIERSTATUS, on an item that
-        // at least has a format. Set here rather than beside the other delegates further down,
-        // because the conversation reads stream 1 before it reaches them: a delegate assigned
-        // after the question has been asked is a delegate the sample reports as empty, which is
-        // how this line found its first home wrong.
+        // What S1F10 reports, a code for each port. Set here rather than beside the other delegates
+        // further down, because the conversation reads stream 1 before it reaches them.
         equipment.AnswerMaterialTransferStatus =
-            () => new GemMaterialTransferStatus("READY", "IDLE");
+            () => new GemMaterialTransferStatus(GemInputPortStatus.Preparing, GemOutputPortStatus.Idle);
 
         await using var host = new GemHost(hostOptions, hostLink);
 
@@ -1411,14 +1407,12 @@ internal static class Program
             ok &= missing.Item.Count == 0;
         }
 
-        // And the last row of stream 1, which was refused for five chapters on TRACK's mistake:
-        // TSIP and TSOP are defined and untabled, so what they contain is the machine's and this
-        // library carries the two strings. In memory the machine answers from a delegate this
-        // sample sets; over a socket the equipment sample sets its own.
+        // And what the machine's two material ports are doing. In memory the machine answers from a
+        // delegate this sample sets; over a socket the equipment sample sets its own.
         var transfer = await host.RequestMaterialTransferStatusAsync(cancellationToken);
 
         Console.WriteLine($"   S1F9  -> {transfer}");
-        ok &= !transfer.IsEmpty;
+        ok &= transfer is { InputPort: GemInputPortStatus.Preparing, OutputPort: GemOutputPortStatus.Idle };
 
         // And S1F23 asks what collection events there are and what each one is about. The variable
         // list is the machine's description, declared beside the event in the model.

@@ -70,121 +70,64 @@ public class GemGaplessSweepTests
 
     // ------------------------------------------------ stream 1, the material transfer status
 
-    [Fact(Timeout = 15_000)]
-    public async Task The_material_transfer_status_comes_back_as_the_two_strings_the_machine_named()
+    [Theory(Timeout = 15_000)]
+    [InlineData(GemInputPortStatus.TrackOn, GemOutputPortStatus.Complete, "TSIP=TrackOn TSOP=Complete")]
+    [InlineData(GemInputPortStatus.StuckInReceiver, GemOutputPortStatus.StuckInSender, "TSIP=StuckInReceiver TSOP=StuckInSender")]
+    [InlineData((GemInputPortStatus)9, null, "TSIP=9 TSOP=-")]
+    [InlineData(null, GemOutputPortStatus.Idle, "TSIP=- TSOP=Idle")]
+    public async Task The_material_transfer_status_comes_back_as_the_machine_gave_it(
+        GemInputPortStatus? input,
+        GemOutputPortStatus? output,
+        string described)
     {
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        pair.Equipment.AnswerMaterialTransferStatus =
-            () => new GemMaterialTransferStatus("READY", "BLOCKED");
+        pair.Equipment.AnswerMaterialTransferStatus = () => new GemMaterialTransferStatus(input, output);
 
         var status = await pair.Host.RequestMaterialTransferStatusAsync(GemPair.Token);
 
-        // Carried untouched, which is the whole point: TSIP and TSOP are A[n] with no table, so
-        // what "READY" means is between the two ends and nothing here interprets it. The same
-        // thing Barbatos.SecsGem.Carriers does with CARRIERSTATUS, on an item that has no
-        // definition at all.
-        Assert.Equal("READY", status.InputPort);
-        Assert.Equal("BLOCKED", status.OutputPort);
+        Assert.Equal((input, output), (status.InputPort, status.OutputPort));
         Assert.False(status.IsEmpty);
-        Assert.Equal("TSIP=READY TSOP=BLOCKED", status.ToString());
+        Assert.Equal(described, status.ToString());
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_machine_with_no_transfer_ports_answers_with_both_strings_empty()
-    {
-        await using var pair = GemPair.Start(Model);
-        await pair.OpenAsync();
-
-        // The delegate's own default, left alone. S1F10 carries no acknowledgement code, so there
-        // is nowhere to put "I do not do this" - an empty pair is the only answer available, and a
-        // host cannot tell it from a machine whose ports are genuinely unnamed.
-        var status = await pair.Host.RequestMaterialTransferStatusAsync(GemPair.Token);
-
-        Assert.True(status.IsEmpty);
-        Assert.Equal(string.Empty, status.InputPort);
-        Assert.Equal(string.Empty, status.OutputPort);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_machine_that_names_one_port_and_not_the_other_is_not_empty()
-    {
-        await using var pair = GemPair.Start(Model);
-        await pair.OpenAsync();
-
-        pair.Equipment.AnswerMaterialTransferStatus =
-            () => new GemMaterialTransferStatus("READY", string.Empty);
-
-        // IsEmpty is about the whole answer and not about either field, because the row has no
-        // code to say which half a machine meant: one port named is a machine that said something,
-        // and a host that read this as nothing would discard it.
-        var status = await pair.Host.RequestMaterialTransferStatusAsync(GemPair.Token);
-
-        Assert.False(status.IsEmpty);
-        Assert.Equal("READY", status.InputPort);
-        Assert.Equal(string.Empty, status.OutputPort);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_two_items_go_out_as_text_in_the_rows_order()
+    public async Task The_two_statuses_go_out_as_a_byte_each_in_the_rows_order()
     {
         await using var link = GemLink.Start(Model);
         await link.OpenAsync();
 
-        link.Equipment.AnswerMaterialTransferStatus =
-            () => new GemMaterialTransferStatus("IN", "OUT");
+        // Off the wire: this library's own reader takes a number as well, so it could not tell.
+        link.Equipment.AnswerMaterialTransferStatus = static () => new(GemInputPortStatus.Preparing, GemOutputPortStatus.Complete);
 
+        using (var both = await link.RequestAsync(new SecsMessage(1, 9, replyExpected: true)))
+        {
+            Assert.Equal(SecsItem.L(SecsItem.B(2), SecsItem.B(5)), both.Item);
+        }
+
+        link.Equipment.AnswerMaterialTransferStatus = static () => new(null, GemOutputPortStatus.Idle);
+
+        using (var one = await link.RequestAsync(new SecsMessage(1, 9, replyExpected: true)))
+        {
+            Assert.Equal(SecsItem.L(SecsItem.B(), SecsItem.B(1)), one.Item);
+        }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_with_no_material_ports_answers_with_an_empty_list()
+    {
+        await using var pair = GemPair.Start(Model);
+        await pair.OpenAsync();
+
+        // The delegate's own default, left alone.
+        Assert.True((await pair.Host.RequestMaterialTransferStatusAsync(GemPair.Token)).IsEmpty);
+
+        await using var link = GemLink.Start(Model);
+        await link.OpenAsync();
         using var reply = await link.RequestAsync(new SecsMessage(1, 9, replyExpected: true));
 
-        // Pinned on the wire rather than through a round trip, because the reader takes a number
-        // as its digits - so a round trip could not tell an A from a U4. TSIP first and TSOP
-        // second, which is the row's order and the only thing in it that is not the machine's
-        // choice.
-        Assert.Equal(10, reply.F);
-        Assert.Equal(2, reply.Item!.Count);
-        Assert.Equal(SecsFormat.ASCII, reply.Item[0].Format);
-        Assert.Equal(SecsFormat.ASCII, reply.Item[1].Format);
-        Assert.Equal("IN", reply.Item[0].GetString());
-        Assert.Equal("OUT", reply.Item[1].GetString());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_status_wrapped_in_a_list_of_one_is_read_too()
-    {
-        // The tolerance every reader here has: a machine that wrapped each item in a list of one
-        // is writing the same thing. The machine is played by hand because this library does not
-        // write that shape, so two real ends could never exercise the reader that accepts it.
-        await using var pair = GemPair.Start(
-            Model,
-            answerEquipment: _ => new SecsMessage(1, 10, replyExpected: false)
-            {
-                Item = SecsItem.L(
-                    SecsItem.L(SecsItem.A("READY").Named("TSIP")),
-                    SecsItem.L(SecsItem.A("IDLE").Named("TSOP"))),
-            });
-
-        await pair.OpenAsync();
-
-        var status = await pair.Host.RequestMaterialTransferStatusAsync(GemPair.Token);
-
-        Assert.Equal("READY", status.InputPort);
-        Assert.Equal("IDLE", status.OutputPort);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_reply_short_of_two_items_reads_as_nothing_rather_than_throwing()
-    {
-        // There is no acknowledgement code in the row, so a body this end cannot read has to come
-        // back as the same empty pair a machine with nothing to say sends. Throwing would be
-        // inventing a distinction the row cannot carry.
-        await using var pair = GemPair.Start(
-            Model,
-            answerEquipment: _ => new SecsMessage(1, 10, replyExpected: false) { Item = SecsItem.L() });
-
-        await pair.OpenAsync();
-
-        Assert.True((await pair.Host.RequestMaterialTransferStatusAsync(GemPair.Token)).IsEmpty);
+        Assert.Equal(SecsItem.L(), reply.Item);
     }
 
     // --------------------------------------------------------- stream 1, the two status forms

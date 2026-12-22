@@ -77,6 +77,8 @@ public sealed class CarrierAgainstTheCatalogueTests
         }
 
         Assert.Empty(pair.Witness.Mismatches);
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
         Assert.Equal(
             Enumerable.Range(17, 16).Where(function => function is < 21 or > 24),
             pair.Witness.Seen.Select(one => (int)one.Function).Distinct().Order());

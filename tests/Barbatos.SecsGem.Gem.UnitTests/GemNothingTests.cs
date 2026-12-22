@@ -157,19 +157,25 @@ public sealed class GemNothingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task One_port_status_that_is_not_text_is_not_a_port_with_nothing_to_report()
+    public async Task One_port_status_that_is_no_byte_is_not_a_port_that_is_not_there()
     {
         _ = TestContext.Current.CancellationToken;
 
-        await Assert.ThrowsAsync<SecsException>(
-            () => FetchAsync("S1F10", SecsItem.L(SecsItem.U1(3), SecsItem.A("Idle"))));
+        foreach (var status in new Func<SecsItem>[]
+        {
+            () => SecsItem.A("Idle"), () => SecsItem.U4(300), () => SecsItem.B(1, 2), () => SecsItem.L(SecsItem.B(1)),
+        })
+        {
+            await Assert.ThrowsAsync<SecsException>(() => FetchAsync("S1F10", SecsItem.L(status(), SecsItem.B(1))));
+            await Assert.ThrowsAsync<SecsException>(() => FetchAsync("S1F10", SecsItem.L(SecsItem.B(1), status())));
+        }
 
         await Assert.ThrowsAsync<SecsException>(
-            () => FetchAsync("S1F10", SecsItem.L(SecsItem.A("Idle"), SecsItem.L(SecsItem.U1(3)))));
+            () => FetchAsync("S1F10", SecsItem.L(SecsItem.B(1), SecsItem.B(1), SecsItem.B(1))));
 
-        // Zero-length, either way round, is a port with nothing to report.
+        // Zero-length is a port that the machine does not have, and U1 is a sender that is not strict.
         Assert.Equal(
-            new GemMaterialTransferStatus(string.Empty, "Idle"),
-            await FetchAsync("S1F10", SecsItem.L(SecsItem.L(), SecsItem.L(SecsItem.A("Idle")))));
+            new GemMaterialTransferStatus(null, GemOutputPortStatus.Idle),
+            await FetchAsync("S1F10", SecsItem.L(SecsItem.L(), SecsItem.U1(1))));
     }
 }

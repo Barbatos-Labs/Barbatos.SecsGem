@@ -81,7 +81,8 @@ public sealed class SecsBodyStructure
     /// <para>
     /// A zero-length item or list is accepted in any position. That is E5's own way of saying
     /// "nothing here", and it is used throughout: the identifier the machine does not have, the
-    /// host's S1F13, the request that means every one of them.
+    /// host's S1F13, the request that means every one of them. So a field that is empty in the message
+    /// has not been checked, not even its format: fill every field of the message you hold against this.
     /// </para>
     /// <para>
     /// Formats are checked where the dictionary gives them, and JIS-8 is accepted wherever ASCII

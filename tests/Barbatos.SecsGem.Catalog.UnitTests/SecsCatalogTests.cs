@@ -25,7 +25,7 @@ public class SecsCatalogTests
         Assert.Equal(20, SecsCatalog.Streams.Count);
         Assert.Equal(514, SecsCatalog.Messages.Count);
         Assert.Equal(388, SecsCatalog.DataItems.Count);
-        Assert.Equal(109, SecsCatalog.DataItems.Count(item => item.IsCoded));
+        Assert.Equal(137, SecsCatalog.DataItems.Count(item => item.IsCoded));
         Assert.Equal(85, SecsCatalog.DataItems.Count(item => item.AreCodesConfirmed));
     }
 

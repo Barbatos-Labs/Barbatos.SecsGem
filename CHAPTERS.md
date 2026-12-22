@@ -152,6 +152,7 @@ was reworded.
 - 127. A fourth source reads every row
 - 128. A carrier the host can speak about
 - 129. Material is found, lost and handed over
+- 130. A field that is always empty was never checked
 
 ## 0. The repository and its build
 
@@ -5024,7 +5025,7 @@ that is stopped, leaves, and comes back to be finished for the same lot - has a 
 
 ## 129. Material is found, lost and handed over
 
-feat! - its hash is added by the next chapter
+`100f76a` - feat!
 
 Stream 3 from F9 on was another protocol. The rows say that one piece of material has two names
 (S3F9), ask what is at a port (S3F11) and tell it (S3F13); this library had used those numbers to
@@ -5059,3 +5060,33 @@ name sent beside a refusal was hidden by the reader that ignores it. Both are re
 now.
 
 Also: the note at the top of Carriers' README had lost its line starts.
+
+## 130. A field that is always empty was never checked
+
+feat! - its hash is added by the next chapter
+
+S1F10 carries TSIP and TSOP, what a machine's input port and output port are doing. The catalogue
+has had them as binary since chapter 117, and this library sent two strings of the application's
+own words. The test that holds everything Gem sends against its row passed it, because the test
+left both strings empty and an empty item fits any row. So "every message Gem sends now fits its
+row", which chapter 124 wrote, was not true of this one.
+
+They are GemInputPortStatus and GemOutputPortStatus now, a byte each. A port that is not there is
+null and an empty item; a machine without either, which is the default, answers with an empty
+list. One source of the four prints the values, and the enums say so. A string from the far end
+throws.
+
+The witness names what it could not check. NeverFilled lists each field that was empty every time
+it crossed, and EmptyInAnotherFormat each that was empty in a format its item does not have. Asked
+of the six packages rewritten so far, it named thirteen fields. Two were the ones above. The
+bounds of S2F30 that a machine does not document went out as an empty list, and no list is a
+format of ECMIN, ECMAX or ECDEF: they are empty text now, and the host reads an empty item of any
+format as no bound. The other eight were right and had never been filled; every test fills them
+now and asserts that both lists are empty.
+
+The same look at the sources found that the second one prints values for 28 items whose rows here
+had no table. The catalogue has them, unconfirmed, which makes 137 tables with 85 confirmed. Most
+belong to streams 15, 19 and 20, whose packages come next.
+
+17 controls, each caught. The first run of them printed "missed or broken: 0" having run none,
+since the list had not been exported; the runner now counts its results.

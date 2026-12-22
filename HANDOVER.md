@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 129. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 130. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -53,7 +53,8 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared
 file, wrap both transports, drive everything, and compare `Mismatches` with the list of what is
-left. Take the warning off its README last.
+left. `NeverFilled` and `EmptyInAnotherFormat` have to be empty too: an empty item fits every row, and
+S1F10 was text for a hundred chapters behind one. Take the warning off its README last.
 
 Prose in a package that has not been rewritten still argues from the old catalogue, and some of it
 names tests that are gone (`SecsCatalogStream*Tests`, `SecsCatalogRefusalPartitionTests`). It goes

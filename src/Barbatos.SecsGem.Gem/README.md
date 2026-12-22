@@ -230,9 +230,9 @@ Three of the namelists carry a decision worth knowing about:
 })
 ```
 
-**A bound nobody documented is a zero-length item, not a zero.** Leave `Minimum` off and S2F30 says
-so. The two are different answers, and a host acting on the second would refuse values the machine
-would have taken. The bounds are for the namelist and nothing else - a setpoint may be limited by
+**A bound nobody documented is empty text, not a zero.** Leave `Minimum` off and S2F30 says so. The
+two are different answers, and a host acting on the second would refuse values the machine would have
+taken. The bounds are for the namelist and nothing else - a setpoint may be limited by
 what the chamber is doing right now, which no static minimum can express, so `Write` remains the
 authority.
 
@@ -1387,35 +1387,29 @@ await host.LoopbackAsync([0x00, 0x7F, 0xFF]);     // true when the echo matched 
 await host.LoopbackDataAsync([0x00, 0x7F, 0xFF]); // the bytes, for a caller that wants to look
 ```
 
-## Where the material is, which is two strings and no vocabulary
+## What the material ports are doing
 
 ```csharp
-equipment.AnswerMaterialTransferStatus = () => new GemMaterialTransferStatus("READY", "BLOCKED");
+equipment.AnswerMaterialTransferStatus =
+    () => new GemMaterialTransferStatus(GemInputPortStatus.TrackOn, GemOutputPortStatus.Idle);
 ```
 
 ```csharp
 var status = await host.RequestMaterialTransferStatusAsync();   // S1F9
 
-Console.WriteLine(status);          // TSIP=READY TSOP=BLOCKED
-Console.WriteLine(status.IsEmpty);  // false
+Console.WriteLine(status);          // TSIP=TrackOn TSOP=Idle
 ```
 
-**`TSIP` and `TSOP` are carried untouched**, because the reference defines them - both `A[n]` - and
-never says what values they take. A machine with no transfer ports answers with both strings
-empty, which is the only "no" the row has: S1F10 carries no acknowledgement code.
+`TSIP` and `TSOP` are one byte each, and 4 is not the same thing in both: material is stuck in the
+receiver, or in the sender. **One source of the four prints these values**, so check the two enums with
+the standard before you depend on them. A byte that is no member is handed over as it arrived.
 
-**This row was refused for five chapters and the sweep that re-read every refusal found both of its
-reasons wrong.** The first was that two items of text with no table and named by stream 1 alone
-leave no sibling to read a reading off. True, and not a reason to leave the row out - it is
-`TRACK`'s position exactly, which kept stream 4's job half out for nine chapters until somebody
-looked the item up. **Untabled is not undefined**, and carrying a field nobody wrote values for is
-what this repository does for every own gap.
+**A port that is not there is `null`, not `Idle`.** A machine with neither, which is the default,
+answers with an empty list and `IsEmpty` is true. One with an input port alone sends its status and an
+empty item. S1F10 has no acknowledgement code, so there is nothing else to say no with.
 
-The second was that material transfer is a subject of stream 3 and of E87. It is, and a machine that
-has E87's ports says more there; that is no reason not to answer a host that asks here.
-
-With it, **stream 1 is served whole** - and so are all seven of the streams this reference leaves
-no gap in.
+This is the machine's own two ports. Load ports and carriers are `Barbatos.SecsGem.Carriers`, and the
+handshake that hands a piece of material over is in `Barbatos.SecsGem.Material`.
 
 ## The other end of the conversation
 

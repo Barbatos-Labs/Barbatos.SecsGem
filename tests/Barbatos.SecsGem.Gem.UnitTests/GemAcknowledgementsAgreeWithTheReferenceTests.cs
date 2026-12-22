@@ -287,6 +287,31 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         }
     }
 
+    [Fact]
+    public void The_two_port_statuses_are_the_items_codes_and_nobody_confirms_them()
+    {
+        Assert.Equal(["Idle", "Preparing", "Track on", "Stuck in receiver"], Compare<GemInputPortStatus>("TSIP"));
+        Assert.Equal(["Idle", "Preparing", "Track on", "Stuck in sender", "Complete"], Compare<GemOutputPortStatus>("TSOP"));
+
+        static string[] Compare<T>(string item)
+            where T : struct, Enum
+        {
+            var meanings = Meanings(item);
+
+            Assert.True(SecsCatalog.TryGetDataItem(item, out var defined));
+            Assert.False(defined!.AreCodesConfirmed, item);
+            Assert.Equal(
+                defined.Codes.Select(code => byte.Parse(code.Value, CultureInfo.InvariantCulture)),
+                Enum.GetValues<T>().Select(value => Convert.ToByte(value, CultureInfo.InvariantCulture)));
+            Assert.Equal(
+                meanings.Select(meaning => meaning.Replace(" ", string.Empty, StringComparison.Ordinal)),
+                Enum.GetNames<T>(),
+                StringComparer.OrdinalIgnoreCase);
+
+            return meanings;
+        }
+    }
+
     private static string[] Meanings(string item)
     {
         Assert.True(SecsCatalog.TryGetDataItem(item, out var defined), item);

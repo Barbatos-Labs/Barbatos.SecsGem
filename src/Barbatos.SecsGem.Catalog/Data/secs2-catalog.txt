@@ -552,7 +552,7 @@ ALCD|B|c|bit 8 = 1	Alarm set|bit 8 = 0	Alarm cleared|bits 7-1 = 1	Personal safet
 ALED|B|c|0-127	Disable alarm|128-255	Enable alarm
 ALID|I1,I2,I4,I8,U1,U2,U4,U8|-
 ALTX|A|-
-ASSGNID|U1|-
+ASSGNID|U1|u|0	Assigned by the recipe manager|1	Assigned by the equipment
 ATTRDATA|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 ATTRID|A,U1,U2,U4,U8|-
 ATTRRELN|U1|c|0	Equal to|1	Not equal to|2	Less than|3	Less than or equal to|4	Greater than|5	Greater than or equal to|6	Present in the set|7	Not present in the set|8-63	Reserved
@@ -562,7 +562,7 @@ AUTOPOST|U1|-
 BCDS|I2,U2|-
 BCEQU|A,U1|-
 BINLT|A,U1|-
-BLKDEF|I1,U1|-
+BLKDEF|I1,U1|u|0	Inside a block body|1	Starts a block
 BPD|B|-
 BYTMAX|I1,I2,I4,I8,U1,U2,U4,U8|-
 CAACK|U1|c|0	Performed|1	Invalid command|2	Cannot perform now|3	Invalid data or argument|4	Will be performed, completion signalled later|5	Rejected, invalid state|6	Performed with errors|7-63	Reserved
@@ -604,8 +604,8 @@ DATALENGTH|I1,I2,I4,I8,U1,U2,U4,U8|-
 DATASEG|A|-
 DATASRC|A|-
 DATLC|U1|-
-DELRSPSTAT|U1|-
-DIRRSPSTAT|U1|-
+DELRSPSTAT|U1|u|0	Deleted|1	Not found|2	Locked|255	Other error
+DIRRSPSTAT|U1|u|0	Listed|1	Bad filter|2	Bad attribute|255	Other error
 DRACK|B|c|0	Accepted|1	Denied, insufficient space|2	Denied, invalid format|3	Denied, at least one RPTID already defined|4	Denied, at least one VID does not exist|5-63	Reserved
 DRRACK|B,U1|c|0	Accepted|1-63	Error, not accepted
 DSID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
@@ -643,7 +643,7 @@ FFROT|U2|-
 FILDAT|B,A|-
 FNLOC|U2|-
 FRMLEN|I1,I2,I4,I8,U1,U2,U4,U8|-
-GETRSPSTAT|U1|-
+GETRSPSTAT|U1|u|0	Fetched|1	Not found|2	Locked|3	Not allowed|255	Other error
 GOILACK|U1|c|0	Accepted|1-63	Error, not accepted
 GRANT|B|c|0	Permission granted|1	Busy, try again|2	No space available|3	Duplicate DATAID|4-63	Reserved
 GRANT6|B|c|0	Permission granted|1	Busy, try again|2	Not interested|3-63	Reserved
@@ -698,12 +698,12 @@ MID|B,A|-
 MIDAC|B|u|0	Accepted|1	Invalid port|2	Material not present
 MIDRA|B|c|0	Accepted, MID follows|1	Rejected, no MID|2	Wait, MID will be sent in S3F13|3-63	Reserved
 MLCL|U1,U2,U4,U8|-
-MMODE|B|-
+MMODE|B|u|1	Host source|2	Local source|3	Host, immediate
 NACDS|I2,U2|-
 NBCDS|I2,U2|-
 NULBC|A,U1|-
 OBJACK|U1|c|0	Successful|1	Error|2-63	Reserved
-OBJCMD|U1|-
+OBJCMD|U1|u|1	Attach to the requestor|2	Detach from the requestor|3	Attach to the requestor again|4	Set attributes
 OBJID|A,U1,U2,U4,U8|-
 OBJSPEC|A|-
 OBJTOKEN|U4|-
@@ -712,14 +712,14 @@ OCEACK|B,U1|u|0	Performed|1	OK|2	Not good|3	Error
 OFLACK|B|c|0	Accepted|1-63	Reserved
 ONLACK|B|c|0	Accepted|1	Not allowed|2	Already on-line|3-63	Reserved
 OPEID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
-OPETYPE|B,U1|-
+OPETYPE|B,U1|u|0	COP|1	EOP|2	FOP|3	ROP|4	POP
 OPID|U1,U2,U4,U8|-
 ORLOC|B|c|0	Center die of wafer|1	Upper right|2	Upper left|3	Lower left|4	Lower right|5-63	Reserved
 OUTPTN|B,U1|-
 PARAMNAME|A|-
 PARAMVAL|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
-PDEATTRIBUTE|U1|-
-PDEATTRIBUTENAME|U1|-
+PDEATTRIBUTE|U1|u|0	Reserved|1	name|2	gid|3	groupName|4	description|5	type|6	executable|7	maxAntecedents|8	createDate|9	createNode|10	author|11	userInfo|12	supplierInfo|13	checksum
+PDEATTRIBUTENAME|U1|u|0	Reserved|1	name|2	gid|3	groupName|4	description|5	type|6	executable|7	Reserved|8	createDate|9	createNode|10	author|11	userInfo|12	supplierInfo
 PDEATTRIBUTEVALUE|L,J,I1,U4|-
 PDEREF|A|-
 PDFLT|BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
@@ -738,7 +738,7 @@ PPGNT|B|c|0	OK|1	Already have|2	No space|3	Invalid PPID|4	Busy, try later|5	Will
 PPID|B,A|-
 PRAXI|B|c|0	Rows, top, increasing|1	Rows, top, decreasing|2	Rows, bottom, increasing|3	Rows, bottom, decreasing|4	Columns, left, increasing|5	Columns, left, decreasing|6	Columns, right, increasing|7	Columns, right, decreasing|8-63	Reserved
 PRCMDNAME|A|c|ABORT	Abort the job|STOP	Stop the job|CANCEL	Cancel a job not yet started|PAUSE	Pause the job|RESUME	Resume a paused job|START	Start a job waiting for one
-PRCPREEXECHK|B,U1|-
+PRCPREEXECHK|B,U1|u|0	Disabled|1	Enabled
 PRDCT|U1,U2,U4,U8|-
 PREACK|B,U1|c|0	Accepted|1-63	Error, not accepted
 PREVENTID|U1,U2,U4,U8|c|1	Waiting for material|2	Job state change
@@ -777,10 +777,10 @@ RCPPARNM|A|-
 RCPPARRULE|A|-
 RCPPARVAL|B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 RCPRENAME|BOOLEAN|c|TRUE	Rename|FALSE	Copy
-RCPSECCODE|B|-
+RCPSECCODE|B|u|1	Generic attributes|3	Generic attributes and body|4	Every agent specific data set|7	Generic attributes, body and every agent specific data set|8	One agent specific data set|11	Generic attributes, body and one agent specific data set
 RCPSECNM|A|-
 RCPSPEC|A|-
-RCPSTAT|U1|-
+RCPSTAT|U1|u|0	Does not exist|8	Exists, not protected|9	Exists, protected
 RCPUPDT|BOOLEAN|c|TRUE	Update an existing recipe|FALSE	Create a new recipe
 RCPVERS|A|-
 READLN|I1,I2,I4,I8,U1,U2,U4,U8|-
@@ -790,22 +790,22 @@ REFP|I1,I2,I4,I8|-
 REPGSZ|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 RESC|I1,U1|-
 RESOLUTION|A|-
-RESPDESTAT|U1|-
+RESPDESTAT|U1|u|0	Resolved|1	Invalid input map|2	Map not found|3	PDE reference resolution denied|4	PDE reference not found|5	PDE not found|255	Other error
 RESPEC|A|-
 RESV|I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 RETAINRECIPE|U1|-
 RETICLEID|A|-
-RETPLACEINSTR|U1|-
-RETREMOVEINSTR|U1|-
+RETPLACEINSTR|U1|u|0	Place|1	Skip|2	Occupied
+RETREMOVEINSTR|U1|u|0	Remove|1	Skip
 REVID|A|-
 RIC|I1,U1|u|0	Not used|1	Power up reset|2-63	Reserved
 RMACK|U1|u|0	Successful|1	Cannot perform the action|2	Performed with errors|3	Will be performed, completion signalled later|4	No request exists for the action
-RMCHGSTAT|U1,U2,U4,U8|-
-RMCHGTYPE|U1,U2,U4,U8|-
+RMCHGSTAT|U1,U2,U4,U8|u|0	No change|1	Created|2	Updated|3	Stored, new|4	Replaced|5	Deleted|6	Copied, a new object|7	Renamed|8	Unprotected|9	Protected|10	Verified|11	Linked|12	Unlinked|13	Certified|14	De-certified|15	Selected|16	Deselected
+RMCHGTYPE|U1,U2,U4,U8|u|0	No change|1	Create|2	Update|5	Delete|6	Copy, a new object|7	Rename|8	Unprotect|9	Protect|10	Verify|11	Link|12	Unlink|13	Certify|14	De-certify|15	Change a generic attribute|16	Change an agent specific attribute|17	Change generic and agent specific attributes
 RMDATASIZE|U1,U2,U4,U8|-
 RMGRNT|B|u|0	Permission granted|1	Not now|2	No space|3	Request on hold
 RMNEWNS|A|-
-RMNSCMD|U1|-
+RMNSCMD|U1|u|1	Create|5	Delete
 RMNSSPEC|A|-
 RMRECSPEC|A|-
 RMREQUESTOR|BOOLEAN|-
@@ -829,12 +829,12 @@ RSDA|B|c|0	Accepted|1	Denied, busy try later|2	Denied, spooled data does not exi
 RSDC|U1|c|0	Transmit spooled messages|1	Purge spooled messages|2-63	Reserved
 RSINF|I1,I2,I4,I8|-
 RSPACK|B|c|0	Accepted|1	Rejected|2-63	Reserved
-RTSRSPSTAT|U1|-
-RTYPE|I1,I2,I4,I8,U1,U2,U4,U8|-
+RTSRSPSTAT|U1|u|0	Ready|1	Insufficient resources|2	Container too large|3	Insufficient storage|255	Other denial
+RTYPE|I1,I2,I4,I8,U1,U2,U4,U8|u|0	Stream|1	Discrete
 SDACK|B|c|0	Received|1-63	Error
 SDBIN|B|c|0	Send bin information|1	Do not send bin information|2-63	Reserved
 SENDRESULT|U1|-
-SENDRSPSTAT|U1|-
+SENDRSPSTAT|U1|u|0	Taken|1	Insufficient resources|2	No match for the execution target|3	Exists, and cannot be overwritten now|4	Failed verification|5	Transfer not allowed|255	Other error
 SEQNUM|I1,I2,I4,I8,U1,U2,U4,U8|-
 SFCD|B|-
 SHEAD|B|-
@@ -867,7 +867,7 @@ TARGETID|A|-
 TARGETPDE|A|-
 TARGETSPEC|A|-
 TBLACK|U1|u|0	Successful|1	Failure
-TBLCMD|U1|-
+TBLCMD|U1|u|0	Complete table|1	Add rows|2	Append columns|3	Replace rows|4	Replace columns
 TBLELT|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 TBLID|A|-
 TBLTYP|A|-
@@ -902,8 +902,8 @@ TRRCP|A|-
 TRROLE|U1|c|1	Primary|2	Secondary
 TRSPER|F4,F8|-
 TRTYPE|U1|c|1	Active|2	Passive
-TSIP|B|-
-TSOP|B|-
+TSIP|B|u|1	Idle|2	Preparing|3	Track on|4	Stuck in receiver
+TSOP|B|u|1	Idle|2	Preparing|3	Track on|4	Stuck in sender|5	Complete
 TTC|I1,I2,I4,I8,U1,U2,U4,U8|-
 TYPEID|U1|u|0	Not used|1	Process link|2	Process main|3	Process unit|4	Activity|5	Recipe job
 UID|A|-
@@ -913,10 +913,10 @@ UNITS|A|-
 UPPERDB|BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 V|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 VERID|A|-
-VERIFYDEPTH|U1|-
-VERIFYRSPSTAT|U1|-
+VERIFYDEPTH|U1|u|0	The target alone|1	The target and everything it refers to
+VERIFYRSPSTAT|U1|u|0	Verified|1	Invalid input map|2	PDE reference not found|3	PDE reference resolution denied|4	PDE reference not found|5	PDE not found|6	Checksum error|7	Syntax error|8	Content error|9	Execution target not matched|10	Output parameter error|11	Not verified|255	Other error
 VERIFYSUCCESS|BOOLEAN|c|TRUE	Verified|FALSE	Not verified
-VERIFYTYPE|U1|-
+VERIFYTYPE|U1|u|0	Checksum|1	Complete
 VID|A,I1,I2,I4,I8,U1,U2,U4,U8|-
 VLAACK|B|c|0	Will be performed|1	Limit attribute definition error|2	Cannot perform now|3-63	Reserved
 WRACK|B,U1|u|0	Accepted|1	Full|2	Error

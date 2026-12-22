@@ -978,16 +978,12 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <summary>Gets or sets what this machine reports as its material transfer status - S1F10.</summary>
     /// <remarks>
     /// <para>
-    /// <strong>Both strings empty by default</strong>, which is a machine saying it has nothing to
-    /// report rather than refusing: S1F10 carries no acknowledgement code, so there is nowhere to
-    /// put a refusal and an empty pair is the only answer available. See
-    /// <see cref="GemMaterialTransferStatus"/> for why the row is served at all, and why the
-    /// vocabulary is this machine's.
+    /// <strong>A machine without material ports by default</strong>, which S1F10 says with an empty
+    /// list. The row has no acknowledgement code, so there is nowhere to put a refusal.
     /// </para>
     /// <para>
     /// A delegate rather than a model entry, because <c>TSIP</c> and <c>TSOP</c> are not variables:
-    /// no <c>SVID</c> names them, S1F11 does not list them and S2F33 cannot report them. They are
-    /// two fields of one row, and nothing else in E5 asks for them.
+    /// no <c>SVID</c> names them, S1F11 does not list them and S2F33 cannot report them.
     /// </para>
     /// </remarks>
     public Func<GemMaterialTransferStatus> AnswerMaterialTransferStatus { get; set; }
@@ -1824,16 +1820,19 @@ public sealed class GemEquipment : IAsyncDisposable
     {
         var status = AnswerMaterialTransferStatus();
 
-        // Exactly two items, always, and in the row's order. A null from a delegate somebody wrote
-        // badly becomes an empty string rather than an exception: the reply has to go out, because
-        // S1F9 expects one and there is no code in S1F10 to carry a complaint.
+        // An empty list is a machine without material ports. One port alone is still two entries, and
+        // the one that is not there is empty: a list of one could not say which it was about.
         return new SecsMessage(1, 10, replyExpected: false)
         {
             Name = "MaterialTransferStatusData",
-            Item = SecsItem.L(
-                SecsItem.A(status.InputPort ?? string.Empty).Named("TSIP"),
-                SecsItem.A(status.OutputPort ?? string.Empty).Named("TSOP")),
+            Item = status.IsEmpty
+                ? SecsItem.L()
+                : SecsItem.L(
+                    Port((byte?)status.InputPort).Named("TSIP"),
+                    Port((byte?)status.OutputPort).Named("TSOP")),
         };
+
+        static SecsItem Port(byte? code) => code is { } known ? SecsItem.B(known) : SecsItem.B();
     }
 
     private SecsMessage OnEstablishCommunications()
@@ -4235,7 +4234,8 @@ public sealed class GemEquipment : IAsyncDisposable
         SecsItem.A(AlarmText(alarm)).Named("ALTX"));
 
     /// <summary>A documented bound, or a zero-length item meaning there is not one.</summary>
-    private static SecsItem Bound(Func<SecsItem>? read) => read is null ? SecsItem.L() : read();
+    /// <remarks>Empty text and not an empty list: no list is a format of ECMIN, ECMAX or ECDEF.</remarks>
+    private static SecsItem Bound(Func<SecsItem>? read) => read is null ? SecsItem.A(string.Empty) : read();
 
     private static string AlarmText(GemAlarm alarm) => alarm.Text.Length > GemOptions.MaxAlarmTextLength
         ? alarm.Text[..GemOptions.MaxAlarmTextLength]

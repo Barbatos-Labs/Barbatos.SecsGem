@@ -63,6 +63,8 @@ public sealed class ProcessJobAgainstTheCatalogueTests
             token);
 
         Assert.Empty(pair.Witness.Mismatches);
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
 
         // Every message of the stream but three pairs: the duplicate create, whose body nobody has
         // published, and the control job's command, which another package answers.

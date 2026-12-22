@@ -70,6 +70,8 @@ public sealed class ControlJobCommandTests
         Assert.False((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Cancel, new("ACTION", one), token)).IsAccepted);
 
         Assert.Empty(pair.Witness.Mismatches);
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
         Assert.Equal([27, 28], pair.Witness.Seen.Select(seen => (int)seen.Function).Distinct().Order());
     }
 

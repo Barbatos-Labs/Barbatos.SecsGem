@@ -60,7 +60,9 @@ one prints the same layers, which is all but fourteen. It is not SEMI E5.
   `row.Body` and `row.IsConfirmed`. If nobody confirms it, the package's README says so.
 - **Two ends of one library agree with each other whatever they write.** A round trip through this
   repository's own host and equipment proves nothing about the nesting. Hold every message a package
-  sends against its row, in a test: `row.FindMismatch(message)`.
+  sends against its row, in a test: `row.FindMismatch(message)`. **An empty item fits every row**, so
+  fill every field at least once: the witness's `NeverFilled` and `EmptyInAnotherFormat` are empty in
+  a test that did.
 - **One source agreeing with itself is not evidence.** For 116 chapters this repository measured one
   web page against itself, and that page was wrong about 289 of its 383 illustrated rows. When a row
   is served or refused, ask what a second source prints.

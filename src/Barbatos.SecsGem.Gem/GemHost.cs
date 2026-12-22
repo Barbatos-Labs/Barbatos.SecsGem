@@ -2309,24 +2309,15 @@ public sealed class GemHost : IAsyncDisposable
 
     /// <summary>Asks for the material transfer status - S1F9, answered by S1F10.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>What the machine calls the state of its input port and of its output port.</returns>
+    /// <returns>The status of its input port and of its output port.</returns>
     /// <exception cref="SecsException">
     /// The connection is not selected, or S1F10 carried something that is not two statuses.
     /// </exception>
     /// <remarks>
-    /// <para>
-    /// <strong>The one primary in stream 1 with no body at all</strong> besides S1F1, and the last
-    /// row of this stream to be served. Both of its fields come back as they arrived, because
-    /// <c>TSIP</c> and <c>TSOP</c> are defined and untabled - see
-    /// <see cref="GemMaterialTransferStatus"/> for why that is a reason to carry them rather than
-    /// to leave the row out, and for the row this repository already serves on worse evidence.
-    /// </para>
-    /// <para>
-    /// A machine with nothing to report answers with both strings empty, which
-    /// <see cref="GemMaterialTransferStatus.IsEmpty"/> reports. There is no acknowledgement code in
-    /// the row, so that is the only "no" available and it cannot be told apart from a machine whose
-    /// ports are genuinely unnamed.
-    /// </para>
+    /// A machine without material ports answers with an empty list, which
+    /// <see cref="GemMaterialTransferStatus.IsEmpty"/> reports, and one that has only one of the two
+    /// leaves the other empty. A port whose status is there and is not one byte throws: handed over as
+    /// empty, it would be a port the machine does not have.
     /// </remarks>
     public async ValueTask<GemMaterialTransferStatus> RequestMaterialTransferStatusAsync(
         CancellationToken cancellationToken = default)
@@ -2335,28 +2326,24 @@ public sealed class GemHost : IAsyncDisposable
             new SecsMessage(1, 9, replyExpected: true) { Name = "MaterialTransferStatusRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        // Two items in the row's order, and a bare pair is the only reading that leaves the
-        // message answerable: there is no port identifier anywhere in it, so a machine that sent a
-        // list of statuses per side would be handing a host values it could not attribute to a
-        // port. A list of one around either item is descended into, which is the tolerance every
-        // reader here has.
-        // A status that is there and is not text throws, because empty is what a machine with
-        // nothing to report sends.
         if (IsNothing(reply))
         {
-            return new GemMaterialTransferStatus(string.Empty, string.Empty);
+            return default;
         }
 
-        return reply.Item is { IsList: true, Count: >= 2 } body
-            ? new GemMaterialTransferStatus(Only(body[0]), Only(body[1]))
+        return reply.Item is { IsList: true, Count: 2 } body
+            ? new GemMaterialTransferStatus((GemInputPortStatus?)Port(body[0]), (GemOutputPortStatus?)Port(body[1]))
             : throw Unlisted(reply, "a TSIP and a TSOP");
 
-        string Only(SecsItem item)
+        byte? Port(SecsItem item)
         {
-            var word = item is { IsList: true, Count: 1 } ? item[0] : item;
+            if (item.Count == 0)
+            {
+                return null;
+            }
 
-            return word.Count == 0 || word.Format.IsText()
-                ? GemItems.ReadText(word)
+            return item.Count == 1 && GemItems.TryReadCode(item, out var code)
+                ? code
                 : throw Unlisted(reply, "a TSIP and a TSOP");
         }
     }
@@ -2911,10 +2898,10 @@ public sealed class GemHost : IAsyncDisposable
 
     private static ReadOnlyMemory<byte> Encode(SecsItem item)
     {
-        // A zero-length list is how E5 says "there is no bound documented for this one", and an
-        // empty memory is how this says the same thing without making a caller decode two bytes to
-        // find out.
-        if (item is { IsList: true, Count: 0 })
+        // A zero-length item, whatever its format, is how E5 says "there is no bound documented for this
+        // one", and an empty memory is how this says the same thing without making a caller decode two
+        // bytes to find out.
+        if (item.Count == 0)
         {
             return ReadOnlyMemory<byte>.Empty;
         }

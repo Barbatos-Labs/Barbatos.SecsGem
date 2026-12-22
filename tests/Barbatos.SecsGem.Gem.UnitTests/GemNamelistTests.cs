@@ -138,6 +138,9 @@ public class GemNamelistTests
         Assert.Equal(0, entry[2].Count);
         Assert.Equal(0, entry[3].Count);
         Assert.Equal(0, entry[4].Count);
+
+        // Empty text, because no list is a format of the three.
+        Assert.All([entry[2], entry[3], entry[4]], static bound => Assert.Equal(SecsFormat.ASCII, bound.Format));
     }
 
     [Fact(Timeout = 15_000)]

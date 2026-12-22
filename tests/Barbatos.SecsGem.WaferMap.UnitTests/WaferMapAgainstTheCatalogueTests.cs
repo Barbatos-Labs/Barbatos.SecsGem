@@ -32,27 +32,10 @@ public sealed class WaferMapAgainstTheCatalogueTests
         // Once with nothing kept, and once with the map the machine sent.
         await AskAsync();
 
-        await pair.Equipment.SendSetupAsync(
-            new WaferMapSetup
-            {
-                MaterialId = "W01",
-                IdType = WaferMapIdType.FilmFrameId,
-                FlatNotchLocation = 180,
-                FilmFrameRotation = 90,
-                Origin = WaferMapOrigin.UpperLeft,
-                ReferencePointSelection = 1,
-                ReferencePoints = [new(-1, 2), new(3, 4)],
-                DieUnits = "mm",
-                DieSizeX = 5,
-                DieSizeY = 5.5,
-                RowCount = 41,
-                ColumnCount = 37,
-                NullBinCode = (byte)' ',
-                ProcessDieCount = 1_290,
-                ProcessAxis = WaferMapProcessAxis.RowsFromTopIncreasing,
-                BinFormat = format,
-            },
-            token);
+        await pair.Equipment.SendSetupAsync(Setup(), token);
+
+        // S12F1 has no room for these two, and the host adds what it knows to what it answers.
+        await pair.Store.SaveSetupAsync(Setup(bins, 400), token);
 
         await pair.Equipment.SendRowDataAsync(
             new WaferMapRowData
@@ -82,11 +65,35 @@ public sealed class WaferMapAgainstTheCatalogueTests
             "both error reports to be written");
 
         Assert.Empty(pair.Witness.Mismatches);
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
         Assert.True(SecsCatalog.TryGetStream(12, out var rows));
         Assert.NotNull(rows);
         Assert.Equal(
             rows.Messages.Select(row => row.Function).Order(),
             pair.Witness.Seen.Select(one => one.Function).Distinct().Order());
+
+        WaferMapSetup Setup(ReadOnlyMemory<byte> equivalents = default, uint? length = null) => new()
+        {
+            MaterialId = "W01",
+            IdType = WaferMapIdType.FilmFrameId,
+            FlatNotchLocation = 180,
+            FilmFrameRotation = 90,
+            Origin = WaferMapOrigin.UpperLeft,
+            ReferencePointSelection = 1,
+            ReferencePoints = [new(-1, 2), new(3, 4)],
+            DieUnits = "mm",
+            DieSizeX = 5,
+            DieSizeY = 5.5,
+            RowCount = 41,
+            ColumnCount = 37,
+            NullBinCode = (byte)' ',
+            ProcessDieCount = 1_290,
+            ProcessAxis = WaferMapProcessAxis.RowsFromTopIncreasing,
+            BinFormat = format,
+            BinCodeEquivalents = equivalents,
+            MessageLength = length,
+        };
 
         async Task AskAsync()
         {
@@ -94,6 +101,7 @@ public sealed class WaferMapAgainstTheCatalogueTests
                 new WaferMapSetupRequest
                 {
                     MaterialId = "W01",
+                    IdType = WaferMapIdType.FilmFrameId,
                     MapFormat = WaferMapFormat.Rows,
                     FlatNotchLocation = 0,
                     FilmFrameRotation = 0,

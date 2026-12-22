@@ -23,10 +23,18 @@ namespace Barbatos.SecsGem.Testing;
 /// It records and does not assert, because plenty of tests write a wrong body on purpose. One test
 /// a package drives everything the package sends and asserts then.
 /// </para>
+/// <para>
+/// <strong>An empty item fits every row</strong>, because empty is how E5 says that there is nothing. So
+/// a field that a test never fills is a field nobody has checked: S1F10 went out as text for a hundred
+/// chapters where its two items are bytes, and this passed it because both were empty.
+/// <see cref="NeverFilled"/> names those.
+/// </para>
 /// </remarks>
 internal sealed class CatalogueWitness
 {
     private readonly ConcurrentQueue<Sighting> _seen = new();
+    private readonly ConcurrentDictionary<string, bool> _fields = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _foreign = new(StringComparer.Ordinal);
 
     /// <summary>Gets every data message either end has written, in the order each end wrote them.</summary>
     public IReadOnlyCollection<Sighting> Seen => _seen;
@@ -34,6 +42,13 @@ internal sealed class CatalogueWitness
     /// <summary>Gets the messages that do not have the body the catalogue prints, once each.</summary>
     public IReadOnlyList<string> Mismatches
         => [.. _seen.Where(one => one.Mismatch is not null).Select(one => one.ToString()).Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>Gets the fields that crossed and were empty each time, as <c>S1F10 TSIP</c>.</summary>
+    public IReadOnlyList<string> NeverFilled
+        => [.. _fields.Where(one => !one.Value).Select(one => one.Key).Order(StringComparer.Ordinal)];
+
+    /// <summary>Gets the fields that were empty in a format their item does not have, as <c>S1F10 TSIP (A)</c>.</summary>
+    public IReadOnlyList<string> EmptyInAnotherFormat => [.. _foreign.Keys.Order(StringComparer.Ordinal)];
 
     /// <summary>Puts the witness on one end of a link.</summary>
     /// <param name="inner">The transport that end would otherwise use.</param>
@@ -54,10 +69,45 @@ internal sealed class CatalogueWitness
 
         var row = message.Catalogued();
 
+        if (row is not null && message.Item is { } item && row.FindMismatch(message) is null)
+        {
+            Fill($"S{stream}F{function}", row.Body, item);
+        }
+
         _seen.Enqueue(new Sighting(
             stream,
             function,
             row is null ? "the catalogue has no such message" : row.FindMismatch(message)));
+    }
+
+    private void Fill(string message, SecsBodyStructure node, SecsItem item)
+    {
+        switch (node.Kind)
+        {
+            case SecsBodyNodeKind.Item:
+                var name = $"{message} {node.ItemName}";
+
+                _fields.AddOrUpdate(name, item.Count > 0, (_, filled) => filled || item.Count > 0);
+
+                if (item.Count == 0 && SecsCatalog.TryGetDataItem(node.ItemName!, out var defined) && !defined!.Formats.Contains(item.Format))
+                {
+                    _foreign.TryAdd($"{name} ({item.Format.ToSmlToken()})", 0);
+                }
+
+                break;
+
+            case SecsBodyNodeKind.Choice:
+                Fill(message, node.Children.First(child => child.FindMismatch(item) is null), item);
+                break;
+
+            case SecsBodyNodeKind.List or SecsBodyNodeKind.Repeat when item.IsList:
+                for (var i = 0; i < item.Count; i++)
+                {
+                    Fill(message, node.Children[Math.Min(i, node.Children.Count - 1)], item[i]);
+                }
+
+                break;
+        }
     }
 
     /// <summary>One data message that crossed.</summary>

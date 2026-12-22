@@ -30,6 +30,19 @@ public class GemAgainstTheCatalogueTests
                         Kind = GemVariableKind.Status,
                         Read = () => SecsItem.F8(20d),
                         LimitEventId = 1_001,
+                        LimitMinimum = 0d,
+                        LimitMaximum = 100d,
+                    })
+                    .AddDataVariable(11, "Thickness", () => SecsItem.F8(1.5d), "um")
+                    .AddConstant(new GemEquipmentConstant
+                    {
+                        Id = 101,
+                        Name = "Setpoint",
+                        Units = "mbar",
+                        Read = () => SecsItem.F8(5d),
+                        Minimum = () => SecsItem.F8(1d),
+                        Maximum = () => SecsItem.F8(9d),
+                        Default = () => SecsItem.F8(5d),
                     })
                     .AddRemoteCommand("START", (_, _) => ValueTask.FromResult(GemHostCommandAcknowledgement.Accepted));
             },
@@ -68,8 +81,8 @@ public class GemAgainstTheCatalogueTests
         await host.RequestOnlineAsync(token);
         (await host.ReadConstantsAsync([100], token)).Dispose();
         await host.WriteConstantsAsync([(100UL, SecsItem.U4(50u))], token);
-        await host.ReadConstantNamelistAsync([100], token);
-        await host.ReadDataVariableNamelistAsync([10], token);
+        await host.ReadConstantNamelistAsync([100, 101], token);
+        await host.ReadDataVariableNamelistAsync([10, 11], token);
         await host.ReadCollectionEventNamelistAsync([1_000], token);
         await host.SendRemoteCommandAsync("START", token);
         await host.LoopbackAsync(new byte[] { 1, 2, 3 }, token);
@@ -136,6 +149,10 @@ public class GemAgainstTheCatalogueTests
         await host.ReadEnabledEventsAsync(token);
         await host.ReadSpoolingAsync(token);
         await host.RequestMaterialTransferStatusAsync(token);
+        equipment.AnswerMaterialTransferStatus = static () => new(GemInputPortStatus.TrackOn, null);
+        await host.RequestMaterialTransferStatusAsync(token);
+        equipment.AnswerMaterialTransferStatus = static () => new(GemInputPortStatus.StuckInReceiver, GemOutputPortStatus.Complete);
+        await host.RequestMaterialTransferStatusAsync(token);
         await host.ResetAsync(1, token);
         await host.DefineVariableLimitsAsync(
             [
@@ -181,6 +198,11 @@ public class GemAgainstTheCatalogueTests
         using var answered = await pair.AskHostAsync(annotated);
 
         Assert.Empty(pair.Witness.Mismatches);
+
+        // An empty item fits any row, so an item that was empty each time was not checked by the line
+        // above: S1F10 went out as text for as long as this test sent it empty.
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
 
         // And nothing got past by not being sent: every primary either end answers was asked here,
         // and every one that was asked was answered.
