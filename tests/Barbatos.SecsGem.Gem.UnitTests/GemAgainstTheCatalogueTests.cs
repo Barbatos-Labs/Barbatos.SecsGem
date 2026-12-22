@@ -47,7 +47,9 @@ public class GemAgainstTheCatalogueTests
                     return GemServiceProgramRun.Completed(results);
                 },
             },
-            matrices: new GemInMemoryProcessProgramMatrixStore());
+            matrices: new GemInMemoryProcessProgramMatrixStore(),
+            verifier: new GemCapabilityVerifier(GemProcessProgramVerificationTests.Capabilities()),
+            capabilities: GemProcessProgramVerificationTests.Capabilities());
 
         await pair.OpenAsync();
         var token = GemPair.Token;
@@ -94,21 +96,18 @@ public class GemAgainstTheCatalogueTests
         await host.InquireProcessProgramAsync("RECIPE-1", 3, token);
         await host.SendProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
         await host.RequestProcessProgramAsync("RECIPE-1", token);
-        await host.ReadProcessProgramDirectoryAsync(token);
-        await host.VerifyProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
-        await host.IsProcessProgramAvailableAsync("RECIPE-1", token);
-        await host.SendProgramCommandAsync("RECIPE-1", "START", [("LOTID", "LOT-1")], token);
-        await host.CancelProgramCommandAsync("RECIPE-1", "START", token);
         await host.ListProcessProgramsAsync(token);
         await host.DeleteProcessProgramsAsync(["RECIPE-1"], token);
         await host.SendFormattedProcessProgramAsync(new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", []), token);
         await host.RequestFormattedProcessProgramAsync("SHAPED", token);
-        await host.RequestFormattedProcessProgramDirectoryAsync(token);
+        await host.ReadProcessProgramAvailabilityAsync("SHAPED", token);
+        await host.ReadProcessCapabilitiesAsync(token);
+        await host.VerifyProcessProgramAsync(
+            new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", [new GemProcessProgramCommand(12, [350.5, "RAMP", true])]),
+            token);
         await host.InquireProcessProgramMatrixAsync("MATRIX-1", 2, token);
         await host.SendProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
         await host.VerifyProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
-        await host.InquireFormattedProcessProgramAsync("SHAPED", 3, token);
-        await host.VerifyFormattedProcessProgramAsync(new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", []), token);
         await host.DisplayTerminalMessageAsync("one block", 0, token);
         await host.DisplayTerminalMessageAsync(["two", "blocks"], 0, token);
         await host.BroadcastAsync("everybody", token);
@@ -161,8 +160,8 @@ public class GemAgainstTheCatalogueTests
         await equipment.ClearExceptionAsync("E-1", "ALARM", "gone", token);
         await equipment.NotifyExceptionRecoveryCompleteAsync("E-1", GemExceptionRecoveryResult.Refuse(4_000, "stuck"), token);
         await equipment.ReportTerminalNotAccessibleAsync(0, token);
-        await equipment.NotifyProgramChangedAsync("RECIPE-1", token);
-        await equipment.NotifyProgramSelectedAsync("RECIPE-1", token);
+        await equipment.InquireProcessProgramVerificationAsync(900, token);
+        await equipment.ReportProcessProgramVerificationAsync(new GemProcessProgramVerification("RECIPE-1", []), token);
         await equipment.InquireMultiBlockAsync(1_000, token);
         await equipment.SendTerminalRequestAsync("hi", 0, token);
 
@@ -180,8 +179,7 @@ public class GemAgainstTheCatalogueTests
         // chapter that corrects some takes them out; nothing may be added.
         string[] wrong =
         [
-            "S7F7", "S7F8", "S7F9", "S7F10", "S7F11", "S7F13", "S7F15", "S7F27", "S7F28", "S7F29", "S7F31",
-            "S7F33", "S7F34", "S7F35", "S7F36", "S7F41", "S7F43",
+            "S7F11", "S7F13", "S7F15",
         ];
 
         Assert.Equal(
@@ -198,6 +196,11 @@ public class GemAgainstTheCatalogueTests
             .Concat(GemEquipment.SpoolMessages)
             .Concat(GemEquipment.TraceMessages)
             .Concat(GemEquipment.LimitMessages)
+            .Concat(GemEquipment.ProcessProgramMessages)
+            .Concat(GemEquipment.SharedProcessProgramMessages)
+            .Concat(GemEquipment.FormattedProcessProgramMessages)
+            .Concat(GemEquipment.ProcessProgramVerificationMessages)
+            .Concat(GemEquipment.ProcessCapabilitiesMessages)
             .Concat(GemHost.HandledMessages)
             .Where(static one => one.Stream != 9)
             .Except(seen));

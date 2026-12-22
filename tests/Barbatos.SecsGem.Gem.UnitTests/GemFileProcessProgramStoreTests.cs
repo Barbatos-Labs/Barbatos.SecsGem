@@ -551,7 +551,7 @@ public class GemFileProcessProgramStoreTests
         // process program. So a single answer shows both stores having adopted their directories.
         Assert.Equal(
             ["RECIPE-7", "RECIPE-9"],
-            await restarted.Host.ReadProcessProgramDirectoryAsync(GemPair.Token));
+            await restarted.Host.ListProcessProgramsAsync(GemPair.Token));
 
         var fetched = await restarted.Host.RequestProcessProgramAsync("RECIPE-7", GemPair.Token);
 

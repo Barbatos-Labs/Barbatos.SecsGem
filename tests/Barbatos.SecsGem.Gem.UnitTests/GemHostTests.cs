@@ -85,7 +85,9 @@ public class GemHostTests
             spool: new GemInMemorySpool(),
             terminal: new GemInMemoryTerminal(),
             servicePrograms: new GemInMemoryServiceProgramStore(),
-            matrices: new GemInMemoryProcessProgramMatrixStore());
+            matrices: new GemInMemoryProcessProgramMatrixStore(),
+            verifier: new GemCapabilityVerifier(GemProcessProgramVerificationTests.Capabilities()),
+            capabilities: GemProcessProgramVerificationTests.Capabilities());
 
         await pair.OpenAsync();
 
@@ -132,26 +134,20 @@ public class GemHostTests
         await host.InquireProcessProgramAsync("RECIPE-1", 3, token);
         await host.SendProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
         await host.RequestProcessProgramAsync("RECIPE-1", token);
-        await host.ReadProcessProgramDirectoryAsync(token);
-        await host.VerifyProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
-        await host.IsProcessProgramAvailableAsync("RECIPE-1", token);
-        await host.SendProgramCommandAsync("RECIPE-1", "START", [], token);
-        await host.SendProgramCommandAsync("RECIPE-1", "START", [("LOTID", "LOT-1")], token);
-        await GemPair.SentAsync(host.CancelProgramCommandAsync("RECIPE-1", "START", token));
         await host.ListProcessProgramsAsync(token);
         await host.DeleteProcessProgramsAsync(["RECIPE-1"], token);
         await host.SendFormattedProcessProgramAsync(
             new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", []),
             token);
         await host.RequestFormattedProcessProgramAsync("SHAPED", token);
-        await host.RequestFormattedProcessProgramDirectoryAsync(token);
+        await host.ReadProcessProgramAvailabilityAsync("SHAPED", token);
+        await host.ReadProcessCapabilitiesAsync(token);
+        await host.VerifyProcessProgramAsync(
+            new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", [new GemProcessProgramCommand(12, [350.5, "RAMP", true])]),
+            token);
         await host.InquireProcessProgramMatrixAsync("MATRIX-1", 2, token);
         await host.SendProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
         await host.VerifyProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
-        await host.InquireFormattedProcessProgramAsync("SHAPED", 3, token);
-        await host.VerifyFormattedProcessProgramAsync(
-            new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", []),
-            token);
         await host.DisplayTerminalMessageAsync("one block", 0, token);
         await host.DisplayTerminalMessageAsync(["two", "blocks"], 0, token);
         await host.BroadcastAsync("everybody", token);
@@ -174,9 +170,9 @@ public class GemHostTests
         await host.ReadSpoolingAsync(token);
 
         // And the last row of stream 1, in five chapters after the gapless sweep left it out: this
-        // test is what caught its absence from the host the moment the equipment declared it. It
-        // did the same for S7F35 two chapters later, which is the whole value of a sweep written
-        // against the declaration rather than against a list somebody maintains.
+        // test is what caught its absence from the host the moment the equipment declared it, which
+        // is the whole value of a sweep written against the declaration rather than against a list
+        // somebody maintains.
         await host.RequestMaterialTransferStatusAsync(token);
 
         // And the reset, the last row of stream 2, served once the dictionary's own RIC and RAC
@@ -188,7 +184,10 @@ public class GemHostTests
         [
             .. GemEquipment.HandledMessages,
             .. GemEquipment.ProcessProgramMessages,
+            .. GemEquipment.SharedProcessProgramMessages,
             .. GemEquipment.FormattedProcessProgramMessages,
+            .. GemEquipment.ProcessProgramVerificationMessages,
+            .. GemEquipment.ProcessCapabilitiesMessages,
             .. GemEquipment.ProcessProgramMatrixMessages,
             .. GemEquipment.SpoolMessages,
             .. GemEquipment.TerminalMessages,

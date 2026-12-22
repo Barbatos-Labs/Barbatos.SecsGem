@@ -145,6 +145,7 @@ was reworded.
 - 120. Service programs, resets and S2F27
 - 121. Reading back what a host configured
 - 122. An event report in each of its three forms
+- 123. A machine says what it takes in a recipe, and checks one
 
 ## 0. The repository and its build
 
@@ -4765,7 +4766,7 @@ crosses the wire.
 
 ## 122. An event report in each of its three forms
 
-feat! - its hash is added by the next chapter
+`7805f3f` - feat!
 
 An event report has three forms: S6F11 has the values alone, S6F13 puts each one's VID in front of
 it, and S6F3 puts its name. A machine chooses one with GemOptions.EventReportForm and every event it
@@ -4797,3 +4798,51 @@ the methods and events of the removed messages are deleted rather than obsolete.
 
 Fifty-two of fifty-three controls were caught. The other let S6F9 carry an item more than it has;
 both messages are sent that way now, and it is caught too.
+
+## 123. A machine says what it takes in a recipe, and checks one
+
+feat! - its hash is added by the next chapter
+
+Stream 7 has a part that asks whether a machine will take a formatted recipe. This library had used
+those function numbers for other messages, taken from the old catalogue:
+
+- S7F21 asks what the machine takes. S7F22 answers with its command codes, the parameters of each
+  with their limits, and how long a recipe may be. Nothing here had served it.
+- S7F31 has a recipe checked without the machine keeping it. It had been "do you have this one?".
+- S7F27 is sent by the machine and says what the check found, one entry for each error. It had been
+  a comparison a host asked for.
+- S7F29 is sent by the machine too, and asks whether a long S7F27 may follow. It had been "this
+  recipe changed".
+- S7F33 asks in which forms a recipe is held, and S7F34 gives a length for each. It had been a load
+  inquire.
+
+A machine describes itself with GemProcessCapabilities, and AddGemProcessCapabilities answers S7F21
+and has every formatted recipe checked, one that S7F23 stored included. GemCapabilityVerifier is the
+check and works at either end, so a host can read S7F22 and check a recipe before it sends it. A
+machine with rules of its own implements IGemProcessProgramVerifier. The check runs in the
+equipment's own loop after the acknowledgement has gone, so a long one does not hold up the link. A
+verifier that throws is reported as an error, because an empty S7F27 would call the recipe good.
+
+The order of the commands and their blocks are carried in S7F22 and not checked.
+
+A formatted recipe changed as well. CCODE is an I2 or a U2 and was written as a U1, so a code above
+255 was refused. A parameter may be text, a flag or a number, where only text was taken;
+GemProcessParameter keeps the format it came in, and writes the same item back. A list or binary is
+still refused, and so is a code no U2 holds.
+
+S7F17, S7F19 and S7F33 are about a recipe of either kind and are declared with either store, so a
+machine with formatted recipes alone answers them. They used to come with the unformatted half only.
+
+Removed, with the methods, the events and the handler's ProcessProgramId that belonged to them: the
+readings of S7F7, F9, F27, F29, F31, F33, F35, F37, F39, F41 and F43. The catalogue has a matrix
+request, large recipes moved as data sets, and other things at those numbers. Selecting a recipe is
+the remote command PP-SELECT.
+
+S7F21, S7F22 and S7F27 to F34 are printed by one public source. The README says so.
+
+The Gem README also had one code example whose lines had run together, from chapter 122. It is
+repaired.
+
+In the host sample over TCP, the old S7F41 had been restarting the lot that an S2F19 abandons, and
+the wait for a wafer map depended on it. The sample now sends S2F41 again.
+

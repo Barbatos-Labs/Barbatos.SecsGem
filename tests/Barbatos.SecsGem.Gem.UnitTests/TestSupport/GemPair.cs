@@ -116,7 +116,9 @@ internal sealed class GemPair : IAsyncDisposable
         RecordingLogger<GemHost>? hostLogger = null,
         IGemServiceProgramStore? servicePrograms = null,
         Func<SecsTransaction, SecsMessage?>? answerEquipment = null,
-        IGemProcessProgramMatrixStore? matrices = null)
+        IGemProcessProgramMatrixStore? matrices = null,
+        IGemProcessProgramVerifier? verifier = null,
+        GemProcessCapabilities? capabilities = null)
     {
         var options = new SecsGemOptions
         {
@@ -180,6 +182,21 @@ internal sealed class GemPair : IAsyncDisposable
         if (servicePrograms is not null)
         {
             declared.AddRange(GemEquipment.ServiceProgramMessages);
+        }
+
+        if (programs is not null || formatted is not null)
+        {
+            declared.AddRange(GemEquipment.SharedProcessProgramMessages);
+        }
+
+        if (verifier is not null)
+        {
+            declared.AddRange(GemEquipment.ProcessProgramVerificationMessages);
+        }
+
+        if (capabilities is not null)
+        {
+            declared.AddRange(GemEquipment.ProcessCapabilitiesMessages);
         }
 
         if (matrices is not null)
@@ -253,7 +270,9 @@ internal sealed class GemPair : IAsyncDisposable
             formatted,
             terminal,
             servicePrograms,
-            matrices);
+            matrices,
+            verifier,
+            capabilities);
 
         pendingHost = new GemHost(hostOptions, hostLink, clock, hostLogger);
 

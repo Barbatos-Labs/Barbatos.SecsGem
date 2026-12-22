@@ -6,6 +6,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using System.Threading.Channels;
 using Barbatos.SecsGem;
 using Barbatos.SecsGem.Carriers;
 using Barbatos.SecsGem.ControlJobs;
@@ -336,24 +337,24 @@ internal static class Program
         // holds no recipes leaves both out and answers S9F3 for stream 7, which is the honest
         // answer.
         //
-        // Both and not just the formatted one, because four of the rows are about a *program*
-        // rather than about a flavour: the directory, the availability question and the two
-        // program-related remote commands consult whichever stores are configured, and a stream and
-        // function may be declared only once - so they live with the unformatted capability. A
-        // machine that offers only formatted recipes and wants them registers both lists, which is
-        // the same rule S7F17 and S7F19 have always had.
+        // Three rows are about a program rather than about its form - the delete, the directory and
+        // the question which forms it is held in - and have a list of their own, which goes with
+        // either half. Checking a program and describing what the machine takes are two more.
         foreach (var (stream, function) in GemEquipment.ProcessProgramMessages)
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
         }
 
-        foreach (var (stream, function) in GemEquipment.FormattedProcessProgramMessages)
+        foreach (var (stream, function) in GemEquipment.FormattedProcessProgramMessages
+            .Concat(GemEquipment.SharedProcessProgramMessages)
+            .Concat(GemEquipment.ProcessProgramVerificationMessages)
+            .Concat(GemEquipment.ProcessCapabilitiesMessages))
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
         }
 
         // And the matrix, stream 7's third capability: three rows, its own store, and no place in
-        // S7F17, S7F19 or S7F31 - which is what keeps a matrix from coming back out of S7F5 as a
+        // S7F17, S7F19 or S7F33 - which is what keeps a matrix from coming back out of S7F5 as a
         // plain program.
         foreach (var (stream, function) in GemEquipment.ProcessProgramMatrixMessages)
         {
@@ -593,7 +594,11 @@ internal static class Program
                     return GemServiceProgramRun.Completed(results);
                 },
             },
-            processProgramMatrices: new GemInMemoryProcessProgramMatrixStore());
+            processProgramMatrices: new GemInMemoryProcessProgramMatrixStore(),
+
+            // What this machine takes in a formatted recipe, and a check of recipes against it.
+            processProgramVerifier: new GemCapabilityVerifier(RecipeCapabilities()),
+            processCapabilities: RecipeCapabilities());
         // What S1F10 reports. Two strings with no vocabulary anywhere in the reference, so these
         // are this machine's own words - the same freedom E87 gives CARRIERSTATUS, on an item that
         // at least has a format. Set here rather than beside the other delegates further down,
@@ -1219,14 +1224,20 @@ internal static class Program
                 cts.Token);
 
             // And then wait for the prober to send a map, which is the half of stream 12 this mode
-            // can take part in. The equipment sample sends one when a lot finishes, and the lot the
-            // remote command above started takes a tick or two to run - so without this wait the
-            // host would hang up a quarter of a second after asking for the work.
+            // can take part in. The equipment sample sends one when a lot finishes. The lot started
+            // earlier was abandoned by the S2F19 above, which is what a reset means on that machine,
+            // so the host starts it again, and the machine takes a tick or two to run it.
             var maps = (WaferMapInMemoryStore)provider.GetRequiredService<IWaferMapStore>();
 
             Console.WriteLine();
             Console.WriteLine("-- and waits for the prober to map the wafer it was given --");
             Console.WriteLine();
+
+            var again = await provider.GetRequiredService<GemHost>()
+                .SendHostCommandAsync("START", [("LOTID", StartedLot)], cts.Token);
+
+            Console.WriteLine($"   S2F41 -> HCACK={again}");
+            ok &= again.IsAccepted;
 
             await WaitUntilAsync(() => maps.Count > 0, "a wafer map to arrive from the equipment");
 
@@ -1658,9 +1669,17 @@ internal static class Program
             "BRBTOS-1",
             "0.1.0",
             [
-                new(12, ["SETPOINT", "350.0"]),
-                new(13, ["RAMP", "5.0"]),
+                // A parameter is text, a flag or a number, and it comes back as the one it was.
+                new(12, ["ZONE-1", 350.0]),
+                new(13, [5, true]),
             ]);
+
+        // The machine checks what it stores, and says what it found once it has answered S7F23.
+        var checks = Channel.CreateUnbounded<GemProcessProgramVerification>();
+
+        void OnChecked(object? sender, GemProcessProgramVerificationEventArgs e) => checks.Writer.TryWrite(e.Verification);
+
+        host.ProcessProgramVerified += OnChecked;
 
         var ackc7 = await host.SendFormattedProcessProgramAsync(recipe, cancellationToken);
         Console.WriteLine($"   S7F23 -> ACKC7={ackc7}");
@@ -1670,42 +1689,44 @@ internal static class Program
         Console.WriteLine($"   S7F25 -> {back?.ToString() ?? "no such program"}");
         ok &= back?.Commands.Count == 2;
 
-        // And the five rows the stream 7 sweep added, which are what a host actually does with a
-        // recipe once it has sent one.
+        var afterSending = await checks.Reader.ReadAsync(cancellationToken);
+        Console.WriteLine($"   S7F27 <- {afterSending}");
+        ok &= afterSending is { ProgramId: "RECIPE-7", IsAccepted: true };
 
-        // Is it there at all? Two of PPGNT's six codes answer this: AlreadyHave is yes, InvalidId
-        // is no. Ok would mean "go ahead and send", which answers S7F1 and not this.
-        var available = await host.IsProcessProgramAvailableAsync("RECIPE-7", cancellationToken);
-        Console.WriteLine($"   S7F31 -> PPGNT={available}");
-        ok &= available == GemProcessProgramGrant.AlreadyHave;
+        // What does the machine take? Its command codes, each with the parameters it has and the
+        // limits on them - enough for a host to check a recipe before it sends one.
+        var capabilities = await host.ReadProcessCapabilitiesAsync(cancellationToken);
+        Console.WriteLine($"   S7F21 -> {capabilities}: {string.Join("; ", capabilities.Commands)}");
+        ok &= new GemCapabilityVerifier(capabilities).Verify(recipe).IsAccepted;
 
-        // Is it the one I sent? ACKC7 has no code for "those bytes are not these bytes", so only
-        // Accepted means yes - read anything else as "not verified" rather than as a reason.
-        var verified = await host.VerifyFormattedProcessProgramAsync(recipe, cancellationToken);
-        Console.WriteLine($"   S7F27 -> ACKC7={verified}");
-        ok &= verified == GemProcessProgramAcknowledgement.Accepted;
+        // Or the machine checks it, and keeps nothing. S7F32 says only that it took the recipe to
+        // check; what is wrong with it comes in S7F27, one entry for each error.
+        var tooHot = new GemFormattedProcessProgram("RECIPE-8", "BRBTOS-1", "9.9.9", [new(12, ["ZONE-1", 900.0]), new(14, [])]);
+        var tookIt = await host.VerifyProcessProgramAsync(tooHot, cancellationToken);
+        Console.WriteLine($"   S7F31 -> ACKC7={tookIt}");
+        ok &= tookIt == GemProcessProgramAcknowledgement.Accepted;
 
-        // The same question with one field changed. The commands match and it is still not the same
-        // program, because it was written for another software revision - which is the whole reason
-        // MDLN and SOFTREV are in the body.
-        var elsewhere = new GemFormattedProcessProgram("RECIPE-7", "BRBTOS-1", "9.9.9", recipe.Commands);
-        var mismatch = await host.VerifyFormattedProcessProgramAsync(elsewhere, cancellationToken);
-        Console.WriteLine($"   S7F27 -> ACKC7={mismatch} for a revision nobody stored");
-        ok &= mismatch != GemProcessProgramAcknowledgement.Accepted;
+        var afterCheck = await checks.Reader.ReadAsync(cancellationToken);
 
-        // The directory, by the other function number the reference gives it. S7F8 and S7F20 carry
-        // one item each and the same one, so a host sends whichever the machine understands.
-        var programDirectory = await host.ReadProcessProgramDirectoryAsync(cancellationToken);
-        Console.WriteLine($"   S7F7  -> {string.Join(", ", programDirectory)}");
-        ok &= programDirectory.Contains("RECIPE-7");
+        foreach (var error in afterCheck.Errors)
+        {
+            Console.WriteLine($"   S7F27 <- {afterCheck.ProgramId}: {error}");
+        }
 
-        // And the one directory that is per-format, which answers with the programs rather than
-        // their names: the reference records this reply with PPBODY where it records S7F8's and
-        // S7F20's with PPID alone. Nothing else here lets a host ask which programs are structured.
-        var formattedDirectory = await host.RequestFormattedProcessProgramDirectoryAsync(cancellationToken);
+        ok &= afterCheck.Errors.Count == 3;
+        host.ProcessProgramVerified -= OnChecked;
 
-        Console.WriteLine($"   S7F35 -> {string.Join("; ", formattedDirectory)}");
-        ok &= formattedDirectory.Any(program => program.Id == "RECIPE-7" && program.Commands.Count == 2);
+        // In which forms is a recipe there? A length for each, and nought for one that is not.
+        var available = await host.ReadProcessProgramAvailabilityAsync("RECIPE-7", cancellationToken);
+        Console.WriteLine($"   S7F33 -> {available}");
+        ok &= available is { UnformattedLength: 0, FormattedLength: > 0 };
+
+        ok &= !(await host.ReadProcessProgramAvailabilityAsync("RECIPE-8", cancellationToken)).IsAvailable;
+
+        // The directory, which names the programs of both halves.
+        var programDirectory = await host.ListProcessProgramsAsync(cancellationToken);
+        Console.WriteLine($"   S7F19 -> {string.Join(", ", programDirectory)}");
+        ok &= programDirectory.Contains("RECIPE-7") && programDirectory.Contains("RECIPE-PLAIN");
 
         // And stream 7's third capability, refused for a dozen chapters as write-only. A verify is
         // a read - it is the only one a matrix has - and the matrix lives in a store of its own, so
@@ -1729,55 +1750,19 @@ internal static class Program
         Console.WriteLine($"   S7F15 -> ACKC7={matrixHeld}");
         ok &= matrixHeld == GemProcessProgramAcknowledgement.Accepted;
 
-        // The separation, on the wire: a matrix is not a process program, so S7F31 does not know it.
-        var matrixAsProgram = await host.IsProcessProgramAvailableAsync("MATRIX-1", cancellationToken);
-        Console.WriteLine($"   S7F31 -> PPGNT={matrixAsProgram} for the matrix, which is not a program");
-        ok &= matrixAsProgram == GemProcessProgramGrant.InvalidId;
-
-        // And a command about that program. S2F41 with a PPID in front, run from the same command
-        // table - the recipe reaches the handler as context.ProcessProgramId.
-        var programCmda = await host.SendProgramCommandAsync(
-            "RECIPE-7",
-            "START",
-            [("LOTID", StartedLot)],
-            cancellationToken);
-
-        Console.WriteLine($"   S7F41 -> CMDA={programCmda}");
-
-        // CannotPerformNow, because this machine's START answers HCACK 4 and CMDA has no code for
-        // "completion later" - the same narrowing S2F22 does, for the same reason.
-        ok &= programCmda == GemRemoteCommandAcknowledgement.CannotPerformNow;
-
-        // And cancelling it, which was refused for nine chapters because cancelling "needs a
-        // register of commands in flight". The library needs none: S7F43 carries the same PPID and
-        // RCMD that S7F37 does, and whether it can be stopped is the machine's to answer.
-        var cancelled = await host.CancelProgramCommandAsync("RECIPE-7", "START", cancellationToken);
-
-        Console.WriteLine($"   S7F43 -> CMDA={cancelled}");
-
-        // CannotPerformNow, and it is the delegate's own default left alone: a machine that tracks
-        // nothing in flight will not stop a command, which is not the same as the command never
-        // having existed. A sample that overrode it would hide which answer is the default.
-        ok &= cancelled == GemRemoteCommandAcknowledgement.CannotPerformNow;
+        // The separation, on the wire: a matrix is not a process program, so S7F33 does not know it.
+        var matrixAsProgram = await host.ReadProcessProgramAvailabilityAsync("MATRIX-1", cancellationToken);
+        Console.WriteLine($"   S7F33 -> {matrixAsProgram} - the matrix is not a program");
+        ok &= !matrixAsProgram.IsAvailable;
 
         if (equipment is not null)
         {
             Console.WriteLine();
-            Console.WriteLine("-- and the machine mentions a recipe nobody asked it about --");
+            Console.WriteLine("-- and the exception posted earlier is recovered from --");
             Console.WriteLine();
 
-            // The only two things a machine says first in stream 7. Without them an operator
-            // editing a recipe at the machine is invisible until somebody asks for the directory.
-            // Not spooled, deliberately: a held notice would reach a host that can get something
-            // fresher by asking.
-            Console.WriteLine(
-                $"   S7F29 -> ACKC7={await equipment.NotifyProgramChangedAsync("RECIPE-7", cancellationToken)}");
-
-            Console.WriteLine(
-                $"   S7F39 -> ACKC7={await equipment.NotifyProgramSelectedAsync("RECIPE-7", cancellationToken)}");
-
-            // The exception posted earlier, recovered from. The host picks one of the ways out it
-            // was offered; accepted says the machine has started, and S5F15 says how it ended.
+            // The host picks one of the ways out it was offered; accepted says the machine has
+            // started, and S5F15 says how it ended.
             equipment.AnswerExceptionRecovery = static (_, action) => action == "PUMP-DOWN-AGAIN"
                 ? GemExceptionRecoveryResult.Accept()
                 : GemExceptionRecoveryResult.Refuse(38, $"{action} is not on offer");
@@ -1804,14 +1789,7 @@ internal static class Program
             // answers a display request, where this is volunteered before anybody asks.
             await equipment.ReportTerminalNotAccessibleAsync(2, cancellationToken);
 
-            await WaitUntilAsync(() => !Reports.IsEmpty, "the stream 5 and 10 notices to arrive");
-
-            while (Reports.TryDequeue(out var report))
-            {
-                Console.WriteLine($"   {report}");
-            }
-
-            await WaitUntilAsync(() => !Reports.IsEmpty, "the program notices to arrive at the host");
+            await WaitUntilAsync(() => Reports.Count >= 3, "the stream 5 and 10 notices to arrive");
 
             while (Reports.TryDequeue(out var report))
             {
@@ -4405,11 +4383,6 @@ internal static class Program
             + (e.Exception.Recoveries.Count > 0 ? $" [{string.Join(", ", e.Exception.Recoveries)}]" : string.Empty)
             + (e.Recovery is { } recovery ? $" - {recovery}" : string.Empty));
 
-        // One event for S7F29 and S7F39, because the bodies are identical - e.Function is the only
-        // thing that separates a recipe changing from a recipe being selected.
-        host.ProcessProgramNoticeReceived += (_, e) =>
-            Reports.Enqueue($"{e} arrived: {(e.IsChange ? "changed" : "selected")}");
-
         // S10F7 has no reply at all, so these arguments carry no code to set - the same position
         // stream 9 is in. A host acts on it or it does not.
         host.TerminalNotAccessible += (_, e) => Reports.Enqueue($"S10F7 arrived: {e}");
@@ -4502,6 +4475,30 @@ internal static class Program
 
         throw new TimeoutException($"Timed out waiting for {what}.");
     }
+
+    /// <summary>What this machine's recipes are made of: two commands and their parameters.</summary>
+    private static GemProcessCapabilities RecipeCapabilities() => new(
+        "BRBTOS-1",
+        "0.1.0",
+        [
+            new GemProcessCommandSpecification(
+                12,
+                "SETPOINT",
+                [
+                    new("ZONE", GemProcessParameterKind.Text) { IsRequired = true, Templates = ["ZONE-"] },
+                    new("LEVEL", GemProcessParameterKind.Numeric) { IsRequired = true, LowerLimit = 0, UpperLimit = 400, Units = "degC" },
+                ]),
+            new GemProcessCommandSpecification(
+                13,
+                "RAMP",
+                [
+                    new("RATE", GemProcessParameterKind.Numeric) { IsRequired = true, LowerLimit = 0, UpperLimit = 25 },
+                    new("WAIT", GemProcessParameterKind.Boolean) { Default = false },
+                ]),
+        ])
+    {
+        MaximumCommands = 100,
+    };
 
     private static async Task Quietly(Task task)
     {

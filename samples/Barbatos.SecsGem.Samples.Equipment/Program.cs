@@ -177,10 +177,9 @@ internal static class Program
                             ClearEventId = AlarmClearedEvent,
                         })
 
-                        // context.ProcessProgramId is empty for S2F21 and S2F41 and set for S7F37 and S7F41:
-            // one command table for all four, because a machine that can be told to START has one
-            // START whether or not the host named a recipe.
-            .AddRemoteCommand("START", (context, _) =>
+                        // One command table for S2F21 and S2F41, because a machine that can be told
+                        // to START has one START whichever of them the host sends.
+                        .AddRemoteCommand("START", (context, _) =>
                         {
                             var lot = context.GetText("LOTID");
 
@@ -253,6 +252,37 @@ internal static class Program
             // Equipment may offer either half, both, or neither. Written down as the body S7F23
             // carries, so what is on the disk is what the wire said.
             .AddGemFileFormattedProcessPrograms(Path.Combine(AppContext.BaseDirectory, "programs-formatted"))
+
+            // What a formatted recipe may hold here. A host reads it with S7F21, and every recipe
+            // S7F23 stores or S7F31 asks about is checked against it, with the result in S7F27.
+            .AddGemProcessCapabilities(new GemProcessCapabilities(
+                "BRBTOS-1",
+                "0.1.0",
+                [
+                    new GemProcessCommandSpecification(
+                        12,
+                        "SETPOINT",
+                        [
+                            new("ZONE", GemProcessParameterKind.Text) { IsRequired = true, Templates = ["ZONE-"] },
+                            new("LEVEL", GemProcessParameterKind.Numeric)
+                            {
+                                IsRequired = true,
+                                LowerLimit = 0,
+                                UpperLimit = 400,
+                                Units = "degC",
+                            },
+                        ]),
+                    new GemProcessCommandSpecification(
+                        13,
+                        "RAMP",
+                        [
+                            new("RATE", GemProcessParameterKind.Numeric) { IsRequired = true, LowerLimit = 0, UpperLimit = 25 },
+                            new("WAIT", GemProcessParameterKind.Boolean) { Default = false },
+                        ]),
+                ])
+            {
+                MaximumCommands = 100,
+            })
 
             // And stream 2's service programs, which are not recipes: a host tells this machine to
             // RUN one and reads back what it produced. To a directory like everything else, and what

@@ -55,9 +55,9 @@ public class GemFormattedProcessProgramTests
             Assert.DoesNotContain(pair, GemEquipment.ProcessProgramMessages);
         }
 
-        // Five: the two the reference documents, plus the verify, the load inquire and the
-        // directory it illustrates - S7F9's, S7F1's and S7F19's twins for this half of the stream.
-        Assert.Equal(5, GemEquipment.FormattedProcessProgramMessages.Count);
+        // The send and the request. What is about a program of either kind is in a list of its own.
+        Assert.Equal(2, GemEquipment.FormattedProcessProgramMessages.Count);
+        Assert.Equal<(byte, byte)[]>([(7, 17), (7, 19), (7, 33)], [.. GemEquipment.SharedProcessProgramMessages]);
         Assert.All(GemEquipment.FormattedProcessProgramMessages, p => Assert.Equal(7, p.Stream));
         Assert.All(GemEquipment.FormattedProcessProgramMessages, p => Assert.True(p.Function % 2 == 1));
     }
@@ -90,7 +90,8 @@ public class GemFormattedProcessProgramTests
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler.");
         }
 
-        foreach (var (stream, function) in GemEquipment.FormattedProcessProgramMessages)
+        foreach (var (stream, function) in GemEquipment.FormattedProcessProgramMessages
+            .Concat(GemEquipment.SharedProcessProgramMessages))
         {
             Assert.True(router.TryGetHandler(stream, function, out _), $"S{stream}F{function} should have a handler.");
         }
@@ -115,6 +116,12 @@ public class GemFormattedProcessProgramTests
 
         Assert.True(router.TryGetHandler(7, 23, out _));
         Assert.True(router.TryGetHandler(7, 25, out _));
+
+        // Deleting, listing and asking after a program are not about the form it came in, so they
+        // come with this half as they do with the other.
+        Assert.True(router.TryGetHandler(7, 17, out _));
+        Assert.True(router.TryGetHandler(7, 19, out _));
+        Assert.True(router.TryGetHandler(7, 33, out _));
 
         // And the unformatted half stays undeclared, which is what makes S7F3 answer S9F5 rather
         // than an acknowledgement code meaning no.
@@ -154,14 +161,14 @@ public class GemFormattedProcessProgramTests
         Assert.Equal(2, read.Item[3].Count);
 
         var first = read.Item[3][0];
-        Assert.Equal(SecsFormat.U1, first[0].Format);
-        Assert.Equal((byte)12, first[0].FirstValueOrDefault<byte>());
+        Assert.Equal(SecsFormat.U2, first[0].Format);
+        Assert.Equal((ushort)12, first[0].FirstValueOrDefault<ushort>());
         Assert.Equal(2, first[1].Count);
         Assert.Equal("SETPOINT", first[1][0].GetString());
         Assert.Equal("350.0", first[1][1].GetString());
 
         var second = read.Item[3][1];
-        Assert.Equal((byte)13, second[0].FirstValueOrDefault<byte>());
+        Assert.Equal((ushort)13, second[0].FirstValueOrDefault<ushort>());
         Assert.Equal(1, second[1].Count);
         Assert.Equal("RAMP", second[1][0].GetString());
     }
@@ -308,21 +315,71 @@ public class GemFormattedProcessProgramTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_parameter_this_stack_cannot_carry_is_mode_unsupported()
+    public async Task A_parameter_goes_back_in_the_format_it_came_in()
+    {
+        await using var link = GemLink.Start(Model, formatted: new GemInMemoryFormattedProcessProgramStore());
+        await link.OpenAsync();
+
+        SecsItem Parameters() => SecsItem.L(
+            SecsItem.A("350.0"),
+            SecsItem.J("350.0"),
+            SecsItem.Boolean(true, false),
+            SecsItem.U1(1),
+            SecsItem.U2(2),
+            SecsItem.U4(3u),
+            SecsItem.U8(ulong.MaxValue),
+            SecsItem.I1(-1),
+            SecsItem.I2(-2),
+            SecsItem.I4(-3),
+            SecsItem.I8(long.MinValue),
+            SecsItem.F4(1.5f, 2.5f),
+            SecsItem.F8(350d),
+            SecsItem.U4());
+
+        using var sent = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
+        {
+            Item = Program("RECIPE-7", SecsItem.L(SecsItem.U2(1), Parameters())),
+        });
+
+        Assert.Equal((byte)GemProcessProgramAcknowledgement.Accepted, sent.Item!.FirstValueOrDefault<byte>());
+
+        using var read = await link.RequestAsync(new SecsMessage(7, 25, replyExpected: true)
+        {
+            Item = SecsItem.A("RECIPE-7"),
+        });
+
+        // 350 as text and 350 as an F8 are two programs, so the format is part of the value.
+        using var expected = Parameters();
+        Assert.Equal(expected, read.Item![3][0][1]);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("a parameter that is a list")]
+    [InlineData("a parameter that is binary")]
+    [InlineData("a code no U2 holds")]
+    [InlineData("a negative code")]
+    [InlineData("two codes")]
+    [InlineData("a code that is a word")]
+    public async Task A_command_in_a_form_nobody_defines_is_mode_unsupported_and_stores_nothing(string shape)
     {
         await using var link = GemLink.Start(Model, formatted: new GemInMemoryFormattedProcessProgramStore());
         await link.OpenAsync();
 
         using var reply = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
         {
-            Item = Program(
-                "RECIPE-7",
-                SecsItem.L(SecsItem.U1(1), SecsItem.L(SecsItem.U4(350u)))),
+            Item = Program("RECIPE-7", shape switch
+            {
+                "a parameter that is a list" => SecsItem.L(SecsItem.U2(1), SecsItem.L(SecsItem.L(SecsItem.A("P")))),
+                "a parameter that is binary" => SecsItem.L(SecsItem.U2(1), SecsItem.L(SecsItem.B(1))),
+                "a code no U2 holds" => SecsItem.L(SecsItem.U4(65_536u), Text("A")),
+                "a negative code" => SecsItem.L(SecsItem.I2(-1), Text("A")),
+                "two codes" => SecsItem.L(SecsItem.U2(1, 2), Text("A")),
+                _ => SecsItem.L(SecsItem.A("PUMP"), Text("A")),
+            }),
         });
 
-        // The body is the shape E5 defines, so this is not a length error: the equipment does
-        // formatted process programs, just not ones whose parameters are numbers. A host told
-        // "length error" would go looking for the wrong thing.
+        // Not a length error: the body has the shape of one. A code cut down to fit would store a
+        // different command and tell the host its recipe landed.
         Assert.Equal((byte)GemProcessProgramAcknowledgement.ModeUnsupported, reply.Item!.FirstValueOrDefault<byte>());
 
         using var read = await link.RequestAsync(new SecsMessage(7, 25, replyExpected: true)
@@ -330,42 +387,35 @@ public class GemFormattedProcessProgramTests
             Item = SecsItem.A("RECIPE-7"),
         });
 
-        // And nothing was stored. A refusal that half-stored the program would be worse than either
-        // answer on its own.
         Assert.Equal(0, read.Item!.Count);
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_command_code_in_a_wider_format_is_read_when_it_fits_and_refused_when_it_does_not()
+    public async Task A_command_code_is_read_in_any_width_that_holds_it()
     {
         await using var link = GemLink.Start(Model, formatted: new GemInMemoryFormattedProcessProgramStore());
         await link.OpenAsync();
 
-        using var fits = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
+        using var sent = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
         {
-            Item = Program("FITS", SecsItem.L(SecsItem.U4(12u), Text("A"))),
+            Item = Program(
+                "FITS",
+                SecsItem.L(SecsItem.U1(12), Text("A")),
+                SecsItem.L(SecsItem.I2(300), Text("A")),
+                SecsItem.L(SecsItem.U4(65_535u), Text("A"))),
         });
 
-        // Identifiers in this layer are read in whatever numeric format the host chose, and a U4
-        // carrying 12 is the same command as a U1 carrying 12.
-        Assert.Equal((byte)GemProcessProgramAcknowledgement.Accepted, fits.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal((byte)GemProcessProgramAcknowledgement.Accepted, sent.Item!.FirstValueOrDefault<byte>());
 
         using var read = await link.RequestAsync(new SecsMessage(7, 25, replyExpected: true)
         {
             Item = SecsItem.A("FITS"),
         });
 
-        Assert.Equal(SecsFormat.U1, read.Item![3][0][0].Format);
-        Assert.Equal((byte)12, read.Item[3][0][0].FirstValueOrDefault<byte>());
-
-        using var overflows = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
-        {
-            Item = Program("WIDE", SecsItem.L(SecsItem.U4(300u), Text("A"))),
-        });
-
-        // E5 types CCODE U1[1]. Truncating 300 would store a different command and tell the host
-        // its recipe landed.
-        Assert.Equal((byte)GemProcessProgramAcknowledgement.ModeUnsupported, overflows.Item!.FirstValueOrDefault<byte>());
+        Assert.Equal<ushort[]>(
+            [12, 300, 65_535],
+            [.. read.Item![3].Items.ToArray().Select(static one => one[0].FirstValueOrDefault<ushort>())]);
+        Assert.All(read.Item[3].Items.ToArray(), static one => Assert.Equal(SecsFormat.U2, one[0].Format));
     }
 
     // ----------------------------------------------------------------- S7F17 and S7F19, both halves
@@ -533,241 +583,6 @@ public class GemFormattedProcessProgramTests
 
     // ----------------------------------------------------------------- the types on their own
 
-    // ----------------------------------------------------------------- S7F35 and S7F36
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_formatted_directory_carries_every_program_whole()
-    {
-        await using var link = GemLink.Start(Model, formatted: new GemInMemoryFormattedProcessProgramStore());
-        await link.OpenAsync();
-
-        foreach (var id in new[] { "RECIPE-1", "RECIPE-2" })
-        {
-            using var sent = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
-            {
-                Item = Program(id, Command(12, "SETPOINT", "350.0")),
-            });
-
-            Assert.Equal((byte)GemProcessProgramAcknowledgement.Accepted, sent.Item!.FirstValueOrDefault<byte>());
-        }
-
-        using var listed = await link.RequestAsync(new SecsMessage(7, 35, replyExpected: true));
-
-        // The whole question this row was refused over, and the only place the answer is visible.
-        // Each entry is what S7F26 carries one program in, because the reference records this row
-        // with PPBODY where it records S7F8 and S7F20 with PPID alone.
-        Assert.Equal(36, listed.F);
-        Assert.Equal(2, listed.Item!.Count);
-
-        foreach (var entry in listed.Item.Items)
-        {
-            Assert.Equal(4, entry.Count);
-            Assert.StartsWith("RECIPE-", entry[0].GetString(), StringComparison.Ordinal);
-            Assert.Equal("BRBTOS", entry[1].GetString());
-            Assert.Equal("1.0.0", entry[2].GetString());
-            Assert.Equal(1, entry[3].Count);
-            Assert.Equal((byte)12, entry[3][0][0].FirstValueOrDefault<byte>());
-        }
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_formatted_directory_is_the_formatted_half_alone()
-    {
-        await using var link = GemLink.Start(
-            Model,
-            programs: new GemInMemoryProcessProgramStore(),
-            formatted: new GemInMemoryFormattedProcessProgramStore());
-
-        await link.OpenAsync();
-
-        using var plain = await link.RequestAsync(new SecsMessage(7, 3, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.A("PLAIN"), SecsItem.B(1, 2, 3)),
-        });
-
-        Assert.Equal((byte)GemProcessProgramAcknowledgement.Accepted, plain.Item!.FirstValueOrDefault<byte>());
-
-        using var shaped = await link.RequestAsync(new SecsMessage(7, 23, replyExpected: true)
-        {
-            Item = Program("SHAPED", Command(1, "A")),
-        });
-
-        Assert.Equal((byte)GemProcessProgramAcknowledgement.Accepted, shaped.Item!.FirstValueOrDefault<byte>());
-
-        // S7F19 is not per-format and answers for both halves. This row is per-format, which is
-        // the whole reason it is worth serving: nothing else here lets a host ask which of a
-        // machine's programs are structured.
-        using var both = await link.RequestAsync(new SecsMessage(7, 19, replyExpected: true));
-
-        Assert.Equal(2, both.Item!.Count);
-
-        using var formattedOnly = await link.RequestAsync(new SecsMessage(7, 35, replyExpected: true));
-
-        Assert.Equal(1, formattedOnly.Item!.Count);
-        Assert.Equal("SHAPED", formattedOnly.Item[0][0].GetString());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_machine_holding_no_formatted_programs_answers_an_empty_directory()
-    {
-        await using var link = GemLink.Start(Model, formatted: new GemInMemoryFormattedProcessProgramStore());
-        await link.OpenAsync();
-
-        using var listed = await link.RequestAsync(new SecsMessage(7, 35, replyExpected: true));
-
-        // An empty directory is a true answer and the row has no acknowledgement to say anything
-        // else with - the same position S7F8 and S7F20 are in. What it must not be is absent: a
-        // machine with a formatted store declares the row whether or not anything is in it.
-        Assert.Equal(36, listed.F);
-        Assert.True(listed.Item!.IsList);
-        Assert.Equal(0, listed.Item.Count);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task An_identifier_the_store_loses_between_the_list_and_the_load_is_left_out()
-    {
-        await using var link = GemLink.Start(Model, formatted: new ForgetfulStore());
-        await link.OpenAsync();
-
-        using var listed = await link.RequestAsync(new SecsMessage(7, 35, replyExpected: true));
-
-        // A directory is what is there now. The alternative would be an entry with no commands,
-        // which is a real answer for a real program - A_program_with_no_commands_is_still_a_program
-        // above - so it must not also mean "this one went away".
-        Assert.Equal(1, listed.Item!.Count);
-        Assert.Equal("HERE", listed.Item[0][0].GetString());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_host_reads_the_directory_as_programs()
-    {
-        await using var pair = GemPair.Start(formatted: new GemInMemoryFormattedProcessProgramStore());
-        await pair.OpenAsync();
-
-        foreach (var id in new[] { "RECIPE-1", "RECIPE-2" })
-        {
-            Assert.Equal(
-                GemProcessProgramAcknowledgement.Accepted,
-                await pair.Host.SendFormattedProcessProgramAsync(
-                    new GemFormattedProcessProgram(id, "BRBTOS", "1.0.0", [new GemProcessProgramCommand(12, ["SETPOINT"])]),
-                    GemPair.Token));
-        }
-
-        var directory = await pair.Host.RequestFormattedProcessProgramDirectoryAsync(GemPair.Token);
-
-        Assert.Equal(2, directory.Count);
-        Assert.Equal<string[]>(["RECIPE-1", "RECIPE-2"], [.. directory.Select(program => program.Id).Order()]);
-        Assert.All(directory, program => Assert.Equal("SETPOINT", Assert.Single(Assert.Single(program.Commands).Parameters)));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task One_unwrapped_program_is_read_too_and_four_wrapped_ones_are_not_mistaken_for_one()
-    {
-        // The nesting here is an inference - the reference records an item list and no shape - so
-        // this end writes one reading and reads two. The four-program case is the one that could
-        // go wrong, because a single program is also a list of four: what separates them is that a
-        // program's first item is text where a directory's is a list.
-        var single = GemPair.Start(
-            formatted: new GemInMemoryFormattedProcessProgramStore(),
-            answerEquipment: transaction => transaction.Message is { S: 7, F: 35 }
-                ? new SecsMessage(7, 36, replyExpected: false)
-                {
-                    Item = Program("ALONE", Command(1, "A")),
-                }
-                : null);
-
-        await using (single)
-        {
-            await single.OpenAsync();
-
-            var one = await single.Host.RequestFormattedProcessProgramDirectoryAsync(GemPair.Token);
-
-            Assert.Equal("ALONE", Assert.Single(one).Id);
-        }
-
-        var four = GemPair.Start(
-            formatted: new GemInMemoryFormattedProcessProgramStore(),
-            answerEquipment: transaction => transaction.Message is { S: 7, F: 35 }
-                ? new SecsMessage(7, 36, replyExpected: false)
-                {
-                    Item = SecsItem.L(
-                        Program("A", Command(1, "P")),
-                        Program("B", Command(1, "P")),
-                        Program("C", Command(1, "P")),
-                        Program("D", Command(1, "P"))),
-                }
-                : null);
-
-        await using (four)
-        {
-            await four.OpenAsync();
-
-            var all = await four.Host.RequestFormattedProcessProgramDirectoryAsync(GemPair.Token);
-
-            Assert.Equal<string[]>(["A", "B", "C", "D"], [.. all.Select(program => program.Id)]);
-        }
-    }
-
-    [Theory(Timeout = 15_000)]
-    [InlineData("identifiers")]
-    [InlineData("one with no name")]
-    [InlineData("one in a flavour this end does not represent")]
-    [InlineData("one with no name, unwrapped")]
-    [InlineData("a word")]
-    public async Task A_directory_this_end_cannot_read_whole_is_no_answer(string shape)
-    {
-        await using var pair = GemPair.Start(
-            formatted: new GemInMemoryFormattedProcessProgramStore(),
-            answerEquipment: transaction => transaction.Message is { S: 7, F: 35 }
-                ? new SecsMessage(7, 36, replyExpected: false)
-                {
-                    Item = shape switch
-                    {
-                        "identifiers" => Text("RECIPE-1", "RECIPE-2"),
-                        "one with no name" => SecsItem.L(Program("A", Command(1, "P")), Program("  ", Command(1, "P"))),
-                        "one in a flavour this end does not represent" => SecsItem.L(
-                            Program("A", Command(1, "P")),
-                            Program("B", SecsItem.L(SecsItem.U4(70_000u), SecsItem.L()))),
-                        "one with no name, unwrapped" => Program(string.Empty, Command(1, "P")),
-                        _ => SecsItem.A("RECIPE-1"),
-                    },
-                }
-                : null);
-
-        await pair.OpenAsync();
-
-        // Both used to be counted in a warning and left out, so a machine holding two recipes was
-        // one holding one - and a directory of identifiers was a machine holding none.
-        var thrown = await Assert.ThrowsAsync<SecsException>(() => GemPair.SentAsync(
-            pair.Host.RequestFormattedProcessProgramDirectoryAsync(TestContext.Current.CancellationToken)));
-
-        Assert.Contains("S7F36", thrown.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>A store that lists an identifier it will not load, which is a delete racing a directory.</summary>
-    private sealed class ForgetfulStore : IGemFormattedProcessProgramStore
-    {
-        public ValueTask<GemProcessProgramAcknowledgement> SaveAsync(
-            GemFormattedProcessProgram program,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult(GemProcessProgramAcknowledgement.Accepted);
-
-        public ValueTask<GemFormattedProcessProgram?> LoadAsync(string id, CancellationToken cancellationToken)
-            => ValueTask.FromResult<GemFormattedProcessProgram?>(
-                id == "HERE"
-                    ? new GemFormattedProcessProgram("HERE", "BRBTOS", "1.0.0", [])
-                    : null);
-
-        public ValueTask<GemProcessProgramAcknowledgement> DeleteAsync(string id, CancellationToken cancellationToken)
-            => ValueTask.FromResult(GemProcessProgramAcknowledgement.Accepted);
-
-        public ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)
-            => ValueTask.FromResult(GemProcessProgramAcknowledgement.Accepted);
-
-        public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<string>>(["HERE", "GONE"]);
-    }
-
     [Fact(Timeout = 15_000)]
     public void A_program_owns_its_commands()
     {
@@ -786,7 +601,7 @@ public class GemFormattedProcessProgramTests
     [Fact(Timeout = 15_000)]
     public void A_command_owns_its_parameters_and_refuses_a_hole()
     {
-        List<string> parameters = ["A", "B"];
+        List<GemProcessParameter> parameters = ["A", "B"];
         var command = new GemProcessProgramCommand(7, parameters);
 
         parameters.Clear();

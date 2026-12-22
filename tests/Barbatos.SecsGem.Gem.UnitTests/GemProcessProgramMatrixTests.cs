@@ -282,13 +282,8 @@ public class GemProcessProgramMatrixTests
         // S7F5 has nothing to hand back under its name.
         Assert.Equal<string[]>(["PLAIN"], [.. await pair.Host.ListProcessProgramsAsync(GemPair.Token)]);
 
-        Assert.Equal(
-            GemProcessProgramGrant.AlreadyHave,
-            await pair.Host.IsProcessProgramAvailableAsync("PLAIN", GemPair.Token));
-
-        Assert.Equal(
-            GemProcessProgramGrant.InvalidId,
-            await pair.Host.IsProcessProgramAvailableAsync("MATRIX-1", GemPair.Token));
+        Assert.True((await pair.Host.ReadProcessProgramAvailabilityAsync("PLAIN", GemPair.Token)).IsAvailable);
+        Assert.False((await pair.Host.ReadProcessProgramAvailabilityAsync("MATRIX-1", GemPair.Token)).IsAvailable);
 
         Assert.Null(await pair.Host.RequestProcessProgramAsync("MATRIX-1", GemPair.Token));
 

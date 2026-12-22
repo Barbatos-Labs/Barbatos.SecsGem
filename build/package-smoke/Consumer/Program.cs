@@ -348,10 +348,15 @@ internal static class Program
                 runAsHostedService: false)
 
             // Both halves of stream 7, which is also the check that the two opt-in capabilities
-            // can be registered together: they share S7F17 and S7F19, and a stream and function
-            // may be declared only once, so an overlap would throw while the router was built.
+            // can be registered together: they share S7F17, S7F19 and S7F33, and a stream and
+            // function may be declared only once, so an overlap would throw while the router was
+            // built.
             .AddGemProcessPrograms()
             .AddGemFormattedProcessPrograms()
+            .AddGemProcessCapabilities(new GemProcessCapabilities(
+                "M",
+                "1",
+                [new GemProcessCommandSpecification(12, "SETPOINT", [new("LEVEL", GemProcessParameterKind.Numeric) { UpperLimit = 400 }])]))
             .AddGemProcessProgramMatrices()
             .AddGemTerminal()
             .AddGemTraces()
@@ -378,13 +383,26 @@ internal static class Program
             router.TryGetHandler(1, 13, out _),
             "the router has no handler for S1F13, so the equipment's handled messages never reached the routing table");
 
-        Assert(
-            GemEquipment.ProcessProgramMessages.Count == 11,
-            $"the packed stream 7 declares {GemEquipment.ProcessProgramMessages.Count} primaries, not eleven - S7F43 is the eleventh");
+        // Every list of stream 7, and nothing served that this library had wrong before.
+        foreach (var (stream, function) in GemEquipment.ProcessProgramMessages
+            .Concat(GemEquipment.SharedProcessProgramMessages)
+            .Concat(GemEquipment.FormattedProcessProgramMessages)
+            .Concat(GemEquipment.ProcessProgramVerificationMessages)
+            .Concat(GemEquipment.ProcessCapabilitiesMessages))
+        {
+            Assert(
+                router.TryGetHandler(stream, function, out _),
+                $"S{stream}F{function} is declared and never reached the routing table");
+        }
+
+        Assert(!router.TryGetHandler(7, 41, out _), "S7F41 is declared, and this library does not serve it");
 
         Assert(
-            GemEquipment.ProcessProgramMessages.Contains(((byte)7, (byte)43)),
-            "the packed stream 7 is missing the command cancel");
+            provider.GetRequiredService<IGemProcessProgramVerifier>() is GemCapabilityVerifier verifier
+                && verifier.Verify(new GemFormattedProcessProgram("R", "M", "1", [new(12, [350.5])])).IsAccepted
+                && verifier.Verify(new GemFormattedProcessProgram("R", "M", "1", [new(12, [401])])).Errors
+                    is [{ Code: GemProcessProgramErrorCode.InvalidParameter, CommandNumber: 1 }],
+            "the packed verifier does not hold a program against the capabilities");
 
         // S1F9 is the last row of stream 1 and went in five chapters after the gapless sweep left
         // it out, so the packaged routing table is where its absence would show first.
@@ -425,16 +443,6 @@ internal static class Program
                 GemHost.ReadDiscreteData(filed) is { DataId: 41, DataSets: [{ Id: "Chamber", Values: [{ Name: "Pressure" }] }] },
                 "the packed host does not read S6F8");
         }
-
-        // S7F35 is the formatted half's own directory and the fifth message of that capability, so
-        // a packaging mistake would show as a list that is one short.
-        Assert(
-            GemEquipment.FormattedProcessProgramMessages.Count == 5,
-            $"the packed formatted half declares {GemEquipment.FormattedProcessProgramMessages.Count} primaries, not five");
-
-        Assert(
-            GemEquipment.FormattedProcessProgramMessages.Contains(((byte)7, (byte)35)),
-            "the formatted half does not declare S7F35, its own directory");
 
         // And stream 7's third capability, which is the newest list in the package: three rows and
         // a store of its own. A packaging mistake here would leave a resolved matrix store with

@@ -172,20 +172,4 @@ public sealed class GemNothingTests
             new GemMaterialTransferStatus(string.Empty, "Idle"),
             await FetchAsync("S1F10", SecsItem.L(SecsItem.L(), SecsItem.L(SecsItem.A("Idle")))));
     }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_notice_answered_without_a_code_was_answered()
-    {
-        var token = TestContext.Current.CancellationToken;
-
-        await using var link = GemLink.Start(programs: new GemInMemoryProcessProgramStore());
-        await link.OpenAsync();
-
-        var sent = link.Equipment.NotifyProgramChangedAsync("RECIPE-7", token).AsTask();
-
-        using var notice = await link.ReceiveAsync(body: SecsItem.L());
-
-        // Null is "there was nobody to tell", and somebody answered this one.
-        Assert.Equal(GemProcessProgramAcknowledgement.Other, await sent.WaitAsync(TimeSpan.FromSeconds(5), token));
-    }
 }

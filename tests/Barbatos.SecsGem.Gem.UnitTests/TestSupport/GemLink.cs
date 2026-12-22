@@ -4,7 +4,9 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Hsms;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
@@ -102,7 +104,9 @@ internal sealed class GemLink : IAsyncDisposable
         OutputGate? outputGate = null,
         ILogger<GemEquipment>? logger = null,
         IGemServiceProgramStore? servicePrograms = null,
-        IGemProcessProgramMatrixStore? matrices = null)
+        IGemProcessProgramMatrixStore? matrices = null,
+        IGemProcessProgramVerifier? verifier = null,
+        GemProcessCapabilities? capabilities = null)
     {
         var linkOptions = new SecsGemOptions
         {
@@ -166,6 +170,21 @@ internal sealed class GemLink : IAsyncDisposable
             declared.AddRange(GemEquipment.ServiceProgramMessages);
         }
 
+        if (programs is not null || formatted is not null)
+        {
+            declared.AddRange(GemEquipment.SharedProcessProgramMessages);
+        }
+
+        if (verifier is not null)
+        {
+            declared.AddRange(GemEquipment.ProcessProgramVerificationMessages);
+        }
+
+        if (capabilities is not null)
+        {
+            declared.AddRange(GemEquipment.ProcessCapabilitiesMessages);
+        }
+
         if (matrices is not null)
         {
             declared.AddRange(GemEquipment.ProcessProgramMatrixMessages);
@@ -204,10 +223,24 @@ internal sealed class GemLink : IAsyncDisposable
             formatted,
             terminal,
             servicePrograms,
-            matrices);
+            matrices,
+            verifier,
+            capabilities);
 
         return new GemLink(transport, connection, equipment, linkOptions, gemOptions, clock);
     }
+
+    /// <summary>Starts the equipment a service provider built, over the in-memory transport it registered.</summary>
+    /// <param name="provider">The provider, which stays the caller's.</param>
+    /// <returns>The link.</returns>
+    /// <remarks>What <see cref="Start"/> wires by hand and an application wires with the extensions.</remarks>
+    public static GemLink From(IServiceProvider provider) => new(
+        (InMemorySecsTransport)provider.GetRequiredService<ISecsTransport>(),
+        provider.GetRequiredService<HsmsConnection>(),
+        provider.GetRequiredService<GemEquipment>(),
+        provider.GetRequiredService<IOptions<SecsGemOptions>>().Value,
+        provider.GetRequiredService<IOptions<GemOptions>>().Value,
+        new FakeTimeProvider());
 
     /// <summary>A small model with one of everything the tests need.</summary>
     public static void DefaultModel(GemEquipmentModelBuilder builder)

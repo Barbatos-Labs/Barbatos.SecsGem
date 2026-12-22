@@ -10,8 +10,8 @@ driving it.
 
 **Not every row here is right yet.** The messages GEM requires are; some of the rest were written
 from a reference that turned out to be wrong. `GemAgainstTheCatalogueTests` lists the ones that
-still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): most of stream 7 from S7F7
-on. Ask for those only from this library's own other end.
+still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): the process program
+matrix, S7F11, S7F13 and S7F15. Ask for those only from this library's own other end.
 
 ## Install
 
@@ -153,8 +153,7 @@ parameters and answered `Accepted`. Now the command is refused with HCACK 3 and 
 names each parameter it could not take, with the `CPACK` the reference gives for it: 1 for a name
 that is not text (echoed as it arrived), 3 for a pair with no value or more than one. **A name given
 twice is refused too**, `CPACK` 2, because the handler is given one value per name and keeping the
-last would be choosing for the host. A blank name is a name, and the handler sees it. S7F41 carries
-the same list and its `CMDA` has no parameter code, so it answers `CannotPerformNow`. The handler is
+last would be choosing for the host. A blank name is a name, and the handler sees it. The handler is
 never run with a list the host did not send. A host built on this package reads the list back with
 `GemHost.SendHostCommandAsync`, below.
 
@@ -254,39 +253,6 @@ while the chamber was out of range.
 **S6F15 answers a disabled event.** S2F37 governs what the equipment sends on its own; a host
 asking directly has already said it wants this one now.
 
-## Cancelling a command the machine is already running
-
-```csharp
-await host.SendProgramCommandAsync("RECIPE-7", "START", []);
-
-// ... and then changing your mind.
-var cmda = await host.CancelProgramCommandAsync("RECIPE-7", "START");
-```
-
-```csharp
-equipment.AnswerProgramCommandCancel = (programId, command) => running.TryStop(programId, command)
-    ? GemRemoteCommandAcknowledgement.Performed
-    : GemRemoteCommandAcknowledgement.CannotPerformNow;
-```
-
-**S7F43 names the command by the same two items that started it**, because there is no command
-identifier anywhere in stream 7. So a host that sent one command for a program can cancel it, and a
-host that sent the same command twice has said nothing the reference can tell apart.
-
-**It refuses by default**, with `CannotPerformNow` rather than `DoesNotExist` - a machine that
-tracks nothing in flight is not saying the command never existed, it is saying it will not stop it,
-and a host deciding whether to wait or to give up needs those apart. The cancel also does **not**
-check the command against the model, which is the one place it differs from S7F37: a command may
-have been withdrawn since it was started, and a host that could not then cancel it would be stuck
-with something running that nothing can stop.
-
-This row was refused for nine chapters on the ground that cancelling "needs a register of commands
-in flight that neither this library nor the reference has". The second half is true; the first is a
-confusion, because *this library* needs no register - it carries a `PPID` and an `RCMD` and hands
-back a `CMDA`, which is item for item what S7F37 already does. The same error `TRJOBMS` exposed in
-stream 4: an argument about what an application must track, mistaken for one about what the row
-carries.
-
 ## The three forms of an event report
 
 `TriggerEventAsync` sends the reports a host linked to the event. Three messages carry them, and
@@ -302,9 +268,16 @@ At the host, S6F11 and S6F13 are both `EventReportReceived`, and `GemReceivedRep
 what the second one adds. S6F3 is `DiscreteDataReceived`, because its groups are named and need not
 be reports at all.
 
-```csharp host.EventReportReceived += (_, e) => { foreach (var report in e.Reports) {
-Store(e.EventId, report.Id, report.VariableIds, report.Values);   // VariableIds: null for S6F11 }
-}; ```
+```csharp
+host.EventReportReceived += (_, e) =>
+{
+    foreach (var report in e.Reports)
+    {
+        // VariableIds is null for an S6F11.
+        Store(e.EventId, report.Id, report.VariableIds, report.Values);
+    }
+};
+```
 
 S2F43 selects by function, so a host that wants a machine's reports held while it is away names the
 function that machine uses.
@@ -879,80 +852,26 @@ services.AddSecsGem(builder.Configuration)
 | S7F1 | May I send you this program, this many bytes? | S7F2 (PPGNT) |
 | S7F3 | Here it is | S7F4 (ACKC7) |
 | S7F5 | Send me this one back | S7F6 - PPID and PPBODY, or a zero-length list |
-| S7F7 | What do you have? | S7F8 - the PPID list |
-| S7F9 | Is this body the one you hold? | S7F10 (ACKC7) |
 | S7F17 | Delete these - or all of them, with an empty list | S7F18 (ACKC7) |
 | S7F19 | What do you have? | S7F20 - the PPID list |
-| S7F31 | Do you have this one at all? | S7F32 (PPGNT) |
-| S7F37 | Run this command, about this program | S7F38 (CMDA) |
-| S7F41 | ... and with these parameters | S7F42 (CMDA) |
+| S7F33 | In which forms do you have this one? | S7F34 - PPID and two lengths |
 
-Five of those are rows the reference **illustrates** rather than defines, and they are here because
-the measurement said so rather than because the table looked copyable. The argument is in
-[`SecsCatalogStream7Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream7Tests.cs),
-and it comes to this: **stream 7 has no gaps at all.** Every name it uses is defined, and two of
-them - `PPGNT` and `ACKC7` - are named by no other stream in the whole reference, so its firm
-ground is its own vocabulary. That is the inverse of the four streams this repository has refused,
-every one of which has gaps *and* nothing of its own. Six of the nine pairs added read their body
-off a documented row in stream 7 itself; the three command pairs borrow `RCMD`, `CPNAME`, `CPVAL`
-and `CMDA` from stream 2, where this library already serves them.
+Selecting a program is not here. That is the remote command `PP-SELECT`, sent in S2F41, and S7F1
+does not do it: S7F1 only asks for room.
 
-**S7F7 and S7F19 are the same question.** The reference names S7F8 "Process Program Directory Data"
-and S7F20 "Current EPPD Data", and gives both bodies one item: a list of `PPID`. Nothing in it
-tells them apart, so answering them differently would be inventing a distinction - one handler
-serves both, and a host calls whichever the machine on the other end understands.
-
-**S7F9 is the one message in stream 7 that cannot report its own finding.** A verify exists to
-discover that the body you hold is not the body here, and `ACKC7` has no code for that: its seven
-names are acceptance, permission not granted, a length error, matrix overflow, PPID not found, mode
-unsupported and performed later. So equipment written to this library answers `NotFound` for an
-unknown identifier, `LengthError` for a body of the wrong length - which is exactly what it says -
-and `PermissionNotGranted` for one of the right length and the wrong contents, the table's nearest
-word for "I will not confirm that". The comparison is logged, because the code cannot carry it.
-**Treat anything but `Accepted` as "not verified"** rather than reading the reason out of the code:
-another machine may well choose differently.
-
-**S7F31 uses two of `PPGNT`'s six codes and the other four answer S7F1.** The item exists for a
-load grant, so `AlreadyHave` is yes and `InvalidId` is no, while `Ok` means "go ahead and send" -
-an answer to a question nobody asked here. Compare on `AlreadyHave`, not on "anything but a
-refusal". It is also far cheaper than the directory for one identifier: a machine holding several
-hundred recipes answers this with one byte.
-
-**S7F37 and S7F41 are S2F21 and S2F41 with a program named**, and they run the same command table
-for that reason - a machine that can be told to START has one START whether or not the host
-mentioned a recipe. The program reaches a handler as `GemRemoteCommandContext.ProcessProgramId`:
+**S7F34 gives a length for each form, and nought for a form that is not there.** A machine may hold
+one recipe as bytes and as structure, so a host that reads S7F33 knows whether to ask for it with
+S7F5 or with S7F25:
 
 ```csharp
-.AddRemoteCommand("START", (context, _) =>
+var held = await host.ReadProcessProgramAvailabilityAsync("RECIPE-7");
+
+// RECIPE-7: unformatted 0, formatted 74
+if (held.FormattedLength > 0)
 {
-    // Empty for S2F21 and S2F41, set for the stream 7 pair. A command naming a program the
-    // machine has not got never reaches here - it is refused as CannotPerformNow, because
-    // CMDA 1 would claim the *command* does not exist.
-    var recipe = context.ProcessProgramId;
-
-    return ValueTask.FromResult(GemHostCommandAcknowledgement.Accepted);
-})
+    var recipe = await host.RequestFormattedProcessProgramAsync("RECIPE-7");
+}
 ```
-
-Both are declared with the process program capability and not with the core set, although the
-command table they use is the core set's: stream 7 is declared by equipment that manages programs,
-so a machine with no recipes answers S9F3 for the whole stream rather than refusing one function
-of it.
-
-**And two things the machine says first.** Everything else in stream 7 is the host asking, which
-means an operator editing a recipe at the machine is invisible until somebody asks for the
-directory:
-
-```csharp
-await equipment.NotifyProgramChangedAsync("RECIPE-7");    // S7F29
-await equipment.NotifyProgramSelectedAsync("RECIPE-7");   // S7F39
-```
-
-Both return the host's `ACKC7`, or `null` when there was nobody to tell. **Neither is spooled**, and
-that is deliberate: a held "RECIPE-7 changed" would reach a host that can get something strictly
-better by asking, since S7F7 answers with the directory as it is *now*. Reports and alarms are
-spooled because a host reads those as history; these are prompts to look, and a stale prompt is
-worse than none.
 
 **Equipment that calls neither `AddGemProcessPrograms` nor `AddGemFormattedProcessPrograms` does
 not answer stream 7 at all.** The routing table is the declaration of what an entity understands,
@@ -960,12 +879,11 @@ so leaving both out means the connection reports S9F3 - "I do not do stream 7" -
 useful. Declaring the messages and then refusing every one with an acknowledgement code would be
 neither. That is why `ProcessProgramMessages` is a separate list from `HandledMessages`.
 
-**Four of the rows above are about a program rather than a flavour**, and a stream and function may
-be declared only once - so S7F7, S7F17, S7F19, S7F31, S7F37 and S7F41 live in
-`ProcessProgramMessages` and their handlers consult whichever stores are configured. **A machine
-that offers only formatted recipes and wants them calls both methods.** The sample does, and says
-so; getting this wrong is a T3 timeout rather than an error, because an undeclared function is
-answered with an S9F5 that arrives as a new primary while the host is still waiting for a reply.
+**Three of the rows above are about a program rather than about its form**: S7F17, S7F19 and S7F33.
+They are in `SharedProcessProgramMessages`, either method declares them, and their handlers look in
+whichever stores there are. A formatted program appears in S7F20 beside the unformatted ones, an
+identifier in both is listed once, and an S7F17 naming a program only one store has is still
+ACKC7 0.
 
 **S7F1 exists so a refusal is cheap.** A recipe can be megabytes. The host names the identifier and
 the length first, and the equipment answers on the strength of that:
@@ -995,8 +913,8 @@ commands each with its own parameters. It is a capability of its own:
 services.AddSecsGem(builder.Configuration)
     .UseTcp()
     .AddGemEquipment(model => { /* ... */ })
-    .AddGemProcessPrograms()                     // the unformatted half, and S7F17/S7F19 with it
-    .AddGemFormattedProcessPrograms()            // S7F23, S7F25, the verify, the inquire, the directory
+    .AddGemFormattedProcessPrograms()            // S7F23 and S7F25, with S7F17, S7F19 and S7F33
+    .AddGemProcessCapabilities(capabilities)     // S7F21 and S7F31, and the check they bring
     .RunAsHostedService();
 ```
 
@@ -1004,9 +922,94 @@ services.AddSecsGem(builder.Configuration)
 | --- | --- | --- |
 | S7F23 | Here is a structured recipe | S7F24 (ACKC7) |
 | S7F25 | Send that one back | S7F26 - the same four items, or a zero-length list |
-| S7F27 | Is this structure the one you hold? | S7F28 (ACKC7) |
-| S7F33 | May I send you this one? | S7F34 (PPGNT) |
-| S7F35 | What structured recipes do you hold? | S7F36 - every one of them, whole |
+| S7F21 | What may a recipe for you be made of? | S7F22 - the commands, their parameters, the limits |
+| S7F31 | Would you take this one? Do not keep it | S7F32 (ACKC7), and then S7F27 |
+
+| Message | The machine is saying | Answered with |
+| --- | --- | --- |
+| S7F27 | This is what I found in that recipe | S7F28 - nothing |
+| S7F29 | What I found is long. May I send it? | S7F30 (PPGNT) |
+
+A command is a `CCODE`, a number of two bytes, and its parameters. Each parameter is text, a flag or
+a number, and it goes back in the format it came in, because 350 as text and 350 as an `F8` are two
+different recipes:
+
+```csharp
+var recipe = new GemFormattedProcessProgram(
+    "RECIPE-7", "BRBTOS-1", "0.1.0",
+    [
+        new(12, ["ZONE-1", 350.0]),
+        new(13, [5, true]),
+    ]);
+```
+
+Text, `bool`, `int` and `double` convert by themselves, to `A`, `Boolean`, `I4` and `F8`. For
+another format, or for a parameter of several values, use `GemProcessParameter.From(item)`.
+
+### Whether the machine will take a recipe
+
+`GemProcessCapabilities` describes what this machine takes: its command codes, which of them a
+recipe must have, the parameters of each with their limits, and how long a recipe may be.
+
+```csharp
+var capabilities = new GemProcessCapabilities("BRBTOS-1", "0.1.0",
+[
+    new GemProcessCommandSpecification(12, "SETPOINT",
+    [
+        new("ZONE", GemProcessParameterKind.Text) { IsRequired = true, Templates = ["ZONE-"] },
+        new("LEVEL", GemProcessParameterKind.Numeric)
+        {
+            IsRequired = true,
+            LowerLimit = 0,
+            UpperLimit = 400,
+        },
+    ]),
+]);
+```
+
+`AddGemProcessCapabilities` answers S7F21 with it and has every formatted recipe checked against it.
+**The check comes after the acknowledgement.** S7F24 says the recipe is stored, S7F32 that it was
+taken to be checked, and S7F27 follows with what was found, one entry for each error and none for a
+good recipe:
+
+```csharp
+host.ProcessProgramVerified += (_, e) =>
+{
+    // RECIPE-8: InvalidParameter at command 1: LEVEL is 900, more than 400
+    foreach (var error in e.Verification.Errors)
+    {
+        Console.WriteLine($"{e.Verification.ProgramId}: {error}");
+    }
+};
+
+await host.VerifyProcessProgramAsync(recipe);
+```
+
+A recipe that S7F23 stored stays stored whatever the check finds: S7F24 has said so already. A
+machine that will not store a bad one refuses it in its store.
+
+`GemCapabilityVerifier` checks the model and the revision, the number of commands and the length, a
+command that must be there, and each command's code and parameters. It does not check the order of
+the commands or their blocks, `BLKDEF` and the six lists of codes, which a host reads and this
+library only carries. A machine that knows more has its own check, `IGemProcessProgramVerifier`,
+registered with `AddGemProcessProgramVerifier`. A verifier that throws is reported as an error too,
+because an empty S7F27 would call the recipe good.
+
+A host can check a recipe before it sends it:
+
+```csharp
+var capabilities = await host.ReadProcessCapabilitiesAsync();
+var found = new GemCapabilityVerifier(capabilities).Verify(recipe);
+```
+
+**S7F27 is not spooled.** After an outage it would describe a recipe that may have been replaced, so
+a host asks again with S7F31. A machine with a long result asks first, with
+`InquireProcessProgramVerificationAsync`; a host grants it unless it handles
+`ProcessProgramVerificationInquired`.
+
+**What S7F23 to F26 have two sources for, the rest of this has one.** S7F21, S7F22 and S7F27 to F34
+are printed by a single public source, and the three layouts of a parameter in S7F22 are too. Hold
+them against your copy of SEMI E5 before you rely on them.
 
 ### The matrix, stream 7's third capability
 
@@ -1035,68 +1038,16 @@ var held = await host.VerifyProcessProgramMatrixAsync("MATRIX-1", matrix);
 decision.** The first was that a matrix "could be written and never read" - which had searched the
 family for a row whose name says Request or Directory and found neither. **S7F15 is the read**: the
 host holds the bytes, so what it needs is not a copy but an answer to "do you hold these", and this
-library serves exactly that row for the plain half at S7F9 and the formatted half at S7F27. A
-capability with no read-back at all is already here too, and has been since stream 10 - `IGemTerminal`
-has one method and nothing reads a terminal.
+library serves exactly that. A capability with no read-back at all is already here too, and has been
+since stream 10 - `IGemTerminal` has one method and nothing reads a terminal.
 
 The second was that the matrix rows are item for item the plain ones, so a matrix would be stored
 under a `PPID` that S7F5 hands back as a plain program. True of a shared store, and this one is not
 shared: **the matrix is its own capability with its own store and its own opt-in list**, and S7F5,
-S7F19 and S7F31 have never seen it. There is no delete either, because the reference gives the
+S7F19 and S7F33 have never seen it. There is no delete either, because the reference gives the
 family none - a host that wants a matrix gone sends another one.
 
-The second pair are S7F9's and S7F1's twins for this half, and each has a difference worth
-knowing. **The verify compares the whole structure** - the model name and the software revision as
-well as the commands - because a program whose commands match but which was written for another
-machine is not the same program, which is the entire reason `MDLN` and `SOFTREV` are in the body.
-And **the inquire cannot refuse on capacity.** `IGemProcessProgramStore` has an `InquireAsync`
-whose purpose is exactly that refusal; `IGemFormattedProcessProgramStore` has none, and adding a
-method would break every store anybody has already written. So `NoSpace`, `Busy` and
-`WillNotAccept` are unreachable at S7F33, a `PPGNT` of `Ok` is not a promise that S7F23 will be
-accepted, and the acknowledgement to *that* message remains the one that decides. `LENGTH` is read
-and discarded: read, because a body that does not carry it is not this message; discarded, because
-acting on it would mean inventing a capacity the store never declared.
-
-The two program halves are independent: equipment may offer either, both, or neither - and the
-matrix below is a third, independent of them again. **S7F17 and S7F19 come with the unformatted
-half**, because a stream and function may be declared only once and deleting or listing a program
-is not per-format. Register both and those two handlers cover both
-stores: a formatted program appears in S7F20 beside the unformatted ones, an identifier that exists
-in both is listed once, and an S7F17 naming a program only one store has is still ACKC7 0 - saying
-"no such program" because the other half had not heard of it would be refusing something that just
-happened.
-
-**S7F35 is the one directory that is per-format**, which is why it belongs to this half and why it
-is worth having at all: nothing else here lets a host ask which of a machine's programs are
-structured, let alone fetch them in one message.
-
-```csharp
-foreach (var program in await host.RequestFormattedProcessProgramDirectoryAsync())
-{
-    Console.WriteLine(program);        // RECIPE-7 (BRBTOS-1 0.1.0, 2 commands)
-}
-```
-
-**It answers with the programs and not with their names**, and that was refused for a dozen chapters
-as a body whose readings disagree - the reference's other two directory requests, S7F7 and S7F19,
-are answered with a list of `PPID` and nothing else. What settles it is *which* item each row
-names: S7F8 and S7F20 name `PPID` alone, S7F36 names `PPID` **and** `PPBODY`, and `PPBODY` is named
-by nine rows of this stream of which seven are served - in every one of the seven it is the program
-itself. Three of the seven are unformatted rows carrying bytes and four are formatted ones carrying
-the structure, this row among them. The silence of the other two directories is evidence about
-them, not about a row that speaks.
-
-And the other reading would have refused the row rather than shaped it: a formatted directory
-returning identifiers alone does the job S7F20 does, S7F20 is one of the reference's definitions
-where this row is one of its illustrations, and the firmer source wins. **A reading that makes a
-row redundant is a reading to doubt**, because the reference wrote the row anyway.
-
-A host reads both shapes even though this end writes one, since the nesting is an inference: a
-single unwrapped program is understood too, and cannot be confused with a directory of four
-because a program's first item is text where a directory's is a list. An entry that reads as neither
-throws `SecsException`, one in a flavour this end does not represent included: S7F36 has no
-acknowledgement item to tell the machine with, and a directory without the program would tell the
-host the machine does not hold it. `ListProcessProgramsAsync` asks for the names alone.
+### A formatted recipe in the store
 
 A formatted program arrives as data rather than as a window onto the message, so
 `IGemFormattedProcessProgramStore` has nothing to say about copying:
@@ -1114,13 +1065,11 @@ public ValueTask<GemProcessProgramAcknowledgement> SaveAsync(
 }
 ```
 
-**A body this stack cannot represent is refused, not reshaped.** E5 types CCODE `U1[1]`, and a
-PPARM here is text, so a command code that will not fit in a byte or a parameter that arrived as a
-number is answered with ACKC7 5, `ModeUnsupported` - *I do formatted process programs, just not
-that flavour of one*. The alternative is telling a host its recipe landed when what landed was
-something else. A body that is not the shape E5 defines at all is ACKC7 2, the `LengthError` S7F3
-already uses for a body it could not read; a host told "length error" for a numeric PPARM would go
-looking for the wrong thing.
+**A body this stack cannot represent is refused, not reshaped.** A command code no `U2` holds, or a
+parameter that is a list or binary, is answered with ACKC7 5, `ModeUnsupported` - *I do formatted
+process programs, just not that flavour of one*. The alternative is telling a host its recipe landed
+when what landed was something else. A body that is not the shape E5 defines at all is ACKC7 2, the
+`LengthError` S7F3 already uses for a body it could not read.
 
 Nothing is trimmed on the way back out except PPID, MDLN and SOFTREV, which are fixed-width fields
 in E5. A PPARM that arrived space-padded is returned padded, because S7F26 has to give back what

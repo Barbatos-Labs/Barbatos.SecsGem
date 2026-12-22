@@ -61,17 +61,10 @@ public class GemReservedAcknowledgementTests
             host => host.DeleteProcessProgramsAsync(["PP-1"], GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
-        // ACKC7 is read at SEVEN sites and the first version of this test drove one of them, so a
-        // control that moved the boundary at another found nothing. The rule is per site and not
-        // per item, and counting them is how this file earns its keep: when the matrix chapter
-        // added two readers it also found two that had never been driven at all - the plain verify
-        // and the formatted one, both written chapters earlier, both passing every comparison.
+        // Every site that reads ACKC7 and not one that stands for them: a boundary moved at a site
+        // nobody drives is found by nothing.
         await DriveAsync(7, 3, 4, "ACKC7",
             host => host.SendProcessProgramAsync("PP-1", new byte[] { 1, 2 }, GemPair.Token),
-            (byte)GemProcessProgramAcknowledgement.Other);
-
-        await DriveAsync(7, 9, 10, "ACKC7",
-            host => host.VerifyProcessProgramAsync("PP-1", new byte[] { 1, 2 }, GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
         await DriveAsync(7, 23, 24, "ACKC7",
@@ -80,13 +73,12 @@ public class GemReservedAcknowledgementTests
                 GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
-        await DriveAsync(7, 27, 28, "ACKC7",
-            host => host.VerifyFormattedProcessProgramAsync(
+        await DriveAsync(7, 31, 32, "ACKC7",
+            host => host.VerifyProcessProgramAsync(
                 new GemFormattedProcessProgram("PP-1", "BRBTOS", "1.0", []),
                 GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
-        // The matrix family's two, which is what brought the count to seven.
         await DriveAsync(7, 11, 12, "ACKC7",
             host => host.SendProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
@@ -95,20 +87,8 @@ public class GemReservedAcknowledgementTests
             host => host.VerifyProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, GemPair.Token),
             (byte)GemProcessProgramAcknowledgement.Other);
 
-        // And PPGNT's four, which were in the same state: one driven, three not. S7F31 and S7F33
-        // read the item for a question it was not written for - availability, and a formatted
-        // load - so a reserved code reaching either of them is exactly as unnamed as it is at
-        // S7F1, and nothing was checking.
         await DriveAsync(7, 13, 14, "PPGNT",
             host => host.InquireProcessProgramMatrixAsync("MATRIX-1", 16, GemPair.Token),
-            (byte)GemProcessProgramGrant.Other);
-
-        await DriveAsync(7, 31, 32, "PPGNT",
-            host => host.IsProcessProgramAvailableAsync("PP-1", GemPair.Token),
-            (byte)GemProcessProgramGrant.Other);
-
-        await DriveAsync(7, 33, 34, "PPGNT",
-            host => host.InquireFormattedProcessProgramAsync("PP-1", 16, GemPair.Token),
             (byte)GemProcessProgramGrant.Other);
 
         // And the rest, so every reader with a reserved range is exercised at least once. ACKC10
@@ -162,25 +142,6 @@ public class GemReservedAcknowledgementTests
         await DriveAsync(2, 23, 24, "TIAACK",
             host => host.StopTraceAsync(1, GemPair.Token),
             (byte)GemTraceAcknowledgement.Other);
-
-        // And CMDA is read at three sites now, which the stream 7 sweep discovered the way this
-        // file was built to discover things: a control moved the boundary at one of the two new
-        // ones and the whole suite stayed green. The same hole ACKC7 had, in the same shape - one
-        // site driven, three sites written - so all three are here.
-        await DriveAsync(7, 37, 38, "CMDA",
-            host => host.SendProgramCommandAsync("RECIPE-1", "START", [], GemPair.Token),
-            (byte)GemRemoteCommandAcknowledgement.Other);
-
-        await DriveAsync(7, 41, 42, "CMDA",
-            host => host.SendProgramCommandAsync("RECIPE-1", "START", [("LOTID", "LOT-1")], GemPair.Token),
-            (byte)GemRemoteCommandAcknowledgement.Other);
-
-        // The fourth CMDA site, added by the chapter that served S7F43. The rule is per site and
-        // not per item, so a fourth reader needs a fourth line here however many times the enum
-        // and the table have been compared.
-        await DriveAsync(7, 43, 44, "CMDA",
-            host => host.CancelProgramCommandAsync("RECIPE-1", "START", GemPair.Token),
-            (byte)GemRemoteCommandAcknowledgement.Other);
 
         // The spool reply, which was undriven until the stream 6 chapter went looking - and the
         // rule that predicted the hole is the one above: a site is driven, not an item. The fold

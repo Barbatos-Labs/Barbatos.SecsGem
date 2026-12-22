@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 122. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 123. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -24,12 +24,14 @@ public API included. In order:
 1. **`Gem`.** `GemAgainstTheCatalogueTests` drives everything both ends send, reads it off the wire
    through `tests/Shared/CatalogueWitness.cs`, and holds the list of functions that still do not
    fit. Chapter 118 did stream 5, 119 limits and spooling, 120 service programs, resets and S2F27,
-   121 S2F51 to F64 with `Objects`' S2F49 and F50, and 122 stream 6. Left: stream 7 (F7 to F16,
-   F21, F22 and F27 to F44) and S10F7. S7F23 and F26 have the right shape, but `CCODE` is an `I2` or
-   `U2` and is written as a `U1`, and a `PPARM` may be a number or a boolean as well as text.
+   121 S2F51 to F64 with `Objects`' S2F49 and F50, 122 stream 6, and 123 S7F17 to F34. Left: the
+   matrix, which says which program goes with which material (S7F7 to F16, S7F35 and F36), and
+   S10F7, which says that a terminal cannot take a message of several blocks.
 
    S6F25 (a recipe changed) goes with the rewrite of `Recipes`, and S6F27 to F30 (reports of traces
-   that stream 17 defines) with whatever is decided about stream 17.
+   that stream 17 defines) with whatever is decided about stream 17. S7F37 to F44 move large
+   programs as data sets, so they come after `DataSets`. The catalogue lets either end send S7F1,
+   F3, F5, F23, F25 and F33; here only the host does.
 2. **`WaferMap`'s code tables**, `GRNT1` and `MAPER` first.
 3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and `Material`** (stream 3
    from F9), then **`Objects`** (stream 14).
@@ -38,8 +40,9 @@ public API included. In order:
    streams 17, 19 and 20, which nothing serves properly.
 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
-the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared file, wrap both
-transports, drive everything, and compare `Mismatches` with the list of what is left. Take the warning off its README last.
+the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared
+file, wrap both transports, drive everything, and compare `Mismatches` with the list of what is
+left. Take the warning off its README last.
 
 Prose in a package that has not been rewritten still argues from the old catalogue, and some of it
 names tests that are gone (`SecsCatalogStream*Tests`, `SecsCatalogRefusalPartitionTests`). It goes

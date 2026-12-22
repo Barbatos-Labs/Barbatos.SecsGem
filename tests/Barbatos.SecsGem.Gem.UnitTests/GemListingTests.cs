@@ -50,7 +50,6 @@ public sealed class GemListingTests
             "S2F48" => AskAsync(2, 47, body, async host => (await host.ReadVariableLimitsAsync(ids, token)).Count),
             "S5F6" => AskAsync(5, 5, body, async host => (await host.ListAlarmsAsync(ids, token)).Count),
             "S5F8" => AskAsync(5, 7, body, async host => (await host.ListEnabledAlarmsAsync(token)).Count),
-            "S7F8" => AskAsync(7, 7, body, async host => (await host.ReadProcessProgramDirectoryAsync(token)).Count),
             "S7F20" => AskAsync(7, 19, body, async host => (await host.ListProcessProgramsAsync(token)).Count),
             _ => throw new ArgumentOutOfRangeException(nameof(row), row, "No such listing."),
         };
@@ -75,10 +74,10 @@ public sealed class GemListingTests
 
     private static SecsItem Good(string row) => IsText(row) ? SecsItem.A("RECIPE") : SecsItem.U4(1);
 
-    private static bool IsText(string row) => row is "S2F12" or "S7F8" or "S7F20";
+    private static bool IsText(string row) => row is "S2F12" or "S7F20";
 
     public static TheoryData<string> Rows =>
-        ["S1F12", "S1F22", "S1F24", "S2F12", "S2F30", "S2F48", "S5F6", "S5F8", "S7F8", "S7F20"];
+        ["S1F12", "S1F22", "S1F24", "S2F12", "S2F30", "S2F48", "S5F6", "S5F8", "S7F20"];
 
     [Theory(Timeout = 15_000)]
     [MemberData(nameof(Rows))]
@@ -91,7 +90,7 @@ public sealed class GemListingTests
         {
             () => Entry(row, IsText(row) ? SecsItem.U4(7) : SecsItem.A("seven")),
             // Blank is no PPID. It is a SPID, because nothing says a program may not have that name.
-            () => Entry(row, row is "S7F8" or "S7F20" ? SecsItem.A("   ") : SecsItem.I4(-1)),
+            () => Entry(row, row is "S7F20" ? SecsItem.A("   ") : SecsItem.I4(-1)),
             () => Entry(row, SecsItem.L(SecsItem.U4(1))),
             () => SecsItem.F8(1.5d),
         })
@@ -149,7 +148,6 @@ public sealed class GemListingTests
     [Theory(Timeout = 15_000)]
     [InlineData("S2F12")]
     [InlineData("S5F8")]
-    [InlineData("S7F8")]
     [InlineData("S7F20")]
     public async Task A_zero_length_entry_names_nothing_where_the_host_named_nothing(string row)
     {
@@ -210,7 +208,6 @@ public sealed class GemListingTests
 
     [Theory(Timeout = 15_000)]
     [InlineData("S2F12")]
-    [InlineData("S7F8")]
     [InlineData("S7F20")]
     public async Task One_identifier_sent_without_its_list_is_a_list_of_one(string row)
     {

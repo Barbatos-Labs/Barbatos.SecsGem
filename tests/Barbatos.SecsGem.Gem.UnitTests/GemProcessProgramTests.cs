@@ -33,26 +33,11 @@ public class GemProcessProgramTests
             Assert.DoesNotContain(pair, GemEquipment.HandledMessages);
         }
 
-        // Eleven: the five rows the reference documents, five it illustrates that the stream 7
-        // sweep measured and implemented - the directory, the verify, the availability question and
-        // the two program-related remote commands - and the command cancel, which the sweep refused
-        // and a later re-read overturned. The first three name only items the documented five
-        // already carry; the commands borrow RCMD, CPNAME and CPVAL from stream 2, where this
-        // library already serves them. Either way nothing is inferred, in a stream with no gaps.
-        //
-        // The cancel was refused on the ground that it "needs a register of commands in flight
-        // that neither this library nor the reference has" - which is what an application must
-        // track, not what the row carries. S7F43 is item for item S7F37.
-        Assert.Equal(11, GemEquipment.ProcessProgramMessages.Count);
+        // The inquire, the send and the request. The rest of the stream is about programs of either
+        // kind, or is a capability of its own.
+        Assert.Equal<(byte, byte)[]>([(7, 1), (7, 3), (7, 5)], [.. GemEquipment.ProcessProgramMessages]);
         Assert.All(GemEquipment.ProcessProgramMessages, p => Assert.Equal(7, p.Stream));
         Assert.All(GemEquipment.ProcessProgramMessages, p => Assert.True(p.Function % 2 == 1));
-
-        // The program-related commands are here and not in the core set, although the command table
-        // they use is the core set's. Stream 7 is declared by equipment that manages programs: a
-        // machine with no recipes should answer S9F3 for the whole stream rather than refuse one
-        // function of it.
-        Assert.Contains(((byte)7, (byte)37), GemEquipment.ProcessProgramMessages);
-        Assert.Contains(((byte)7, (byte)41), GemEquipment.ProcessProgramMessages);
     }
 
     // ----------------------------------------------------------------- S7F1

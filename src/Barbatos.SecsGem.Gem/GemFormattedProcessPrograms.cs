@@ -10,15 +10,14 @@ namespace Barbatos.SecsGem.Gem;
 /// <summary>One command inside a formatted process program: a CCODE and the PPARMs it takes.</summary>
 /// <remarks>
 /// <para>
-/// E5 types CCODE as <c>U1[1]</c>, which is why <see cref="Code"/> is a byte. A host that sends the
-/// code in a wider unsigned format is still understood as long as the value fits; one that does not
-/// fit is answered with <see cref="GemProcessProgramAcknowledgement.ModeUnsupported"/> rather than
-/// truncated into a different command.
+/// CCODE is an <c>I2</c> or a <c>U2</c>, and is written here as a <c>U2</c>. One in any other whole
+/// number format is still understood as long as the value fits; one that does not fit, a negative
+/// one included, is answered with <see cref="GemProcessProgramAcknowledgement.ModeUnsupported"/>
+/// rather than cut down into a different command.
 /// </para>
 /// <para>
-/// A PPARM is a string here. E5 lets one be any item at all, and this stack carries the text case
-/// and refuses the rest - see <see cref="IGemFormattedProcessProgramStore"/> for why that is a
-/// refusal rather than a best effort.
+/// A <see cref="GemProcessParameter"/> keeps the format it arrived in: text, a boolean, or a number
+/// of any width.
 /// </para>
 /// </remarks>
 public sealed class GemProcessProgramCommand
@@ -27,11 +26,11 @@ public sealed class GemProcessProgramCommand
     /// <param name="code">CCODE.</param>
     /// <param name="parameters">The PPARMs, in order. Copied.</param>
     /// <exception cref="ArgumentNullException"><paramref name="parameters"/>, or one of them, is <see langword="null"/>.</exception>
-    public GemProcessProgramCommand(byte code, IReadOnlyList<string> parameters)
+    public GemProcessProgramCommand(ushort code, IReadOnlyList<GemProcessParameter> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
 
-        var copy = new string[parameters.Count];
+        var copy = new GemProcessParameter[parameters.Count];
 
         for (var i = 0; i < parameters.Count; i++)
         {
@@ -45,14 +44,14 @@ public sealed class GemProcessProgramCommand
     }
 
     /// <summary>Gets the command code.</summary>
-    public byte Code { get; }
+    public ushort Code { get; }
 
     /// <summary>Gets the parameters, in the order they appeared.</summary>
     /// <remarks>
-    /// Not trimmed. A fixed-width PPARM that arrived space-padded goes back to the host padded the
-    /// same way, because S7F26 has to return what S7F23 sent and a trim is not reversible.
+    /// S7F26 has to return what S7F23 sent, so nothing about one is changed: not its format, and
+    /// not the padding of a fixed-width text.
     /// </remarks>
-    public IReadOnlyList<string> Parameters { get; }
+    public IReadOnlyList<GemProcessParameter> Parameters { get; }
 
     /// <summary>Returns the code and how many parameters it carries.</summary>
     /// <returns>For example <c>CCODE 12 (3 parameters)</c>.</returns>
@@ -143,21 +142,15 @@ public sealed class GemFormattedProcessProgram
 /// and a store for structured recipes rarely wants to be the same code as a store for opaque ones.
 /// </para>
 /// <para>
-/// There is no <c>InquireAsync</c>, and the row that would want one is served without it. S7F33,
-/// the formatted load inquire, is answered from <see cref="LoadAsync"/> - it asks whether an
-/// identifier may be sent, which is a question about what is already stored, and a new method here
-/// would break every store anybody has written. The reason recorded in this paragraph used to be
-/// that the reference flags S7F33 as representative: that is true, and it is no veto. Saying so is
-/// the finding of the chapter that served S7F33, and of the one that served S7F35 after it.
+/// There is no <c>InquireAsync</c>: S7F1 asks whether a program of either kind may be sent, and
+/// <see cref="IGemProcessProgramStore.InquireAsync"/> answers it. A store that has no room says so in
+/// the acknowledgement to S7F23.
 /// </para>
 /// <para>
 /// <see cref="DeleteAsync"/>, <see cref="DeleteAllAsync"/> and <see cref="ListAsync"/> exist
 /// because S7F17 and S7F19 are not per-format: a host deleting <c>RECIPE-7</c> or asking what is
 /// stored means both halves. The equipment merges whichever stores it has, so a formatted program
-/// appears in S7F20 beside the unformatted ones. <see cref="ListAsync"/> has a second reader that
-/// <em>is</em> per-format - S7F35, the formatted directory - and there it is paired with
-/// <see cref="LoadAsync"/>, because that row answers with the programs themselves rather than with
-/// their names.
+/// appears in S7F20 beside the unformatted ones, and S7F34 says in which forms a program is held.
 /// </para>
 /// <para>
 /// Every method may be called from the connection's dispatch loop, so a slow one holds up every

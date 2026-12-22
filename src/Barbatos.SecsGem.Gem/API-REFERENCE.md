@@ -66,6 +66,15 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemInMemoryFormattedProcessProgramStore`](#geminmemoryformattedprocessprogramstore)
   - [`GemFormattedProcessProgram`](#gemformattedprocessprogram)
   - [`GemProcessProgramCommand`](#gemprocessprogramcommand)
+  - [`GemProcessParameter`](#gemprocessparameter)
+  - [`GemProcessCapabilities`](#gemprocesscapabilities)
+  - [`GemProcessCommandSpecification`](#gemprocesscommandspecification)
+  - [`GemProcessParameterSpecification`](#gemprocessparameterspecification)
+  - [`IGemProcessProgramVerifier`](#igemprocessprogramverifier)
+  - [`GemCapabilityVerifier`](#gemcapabilityverifier)
+  - [`GemProcessProgramVerification`](#gemprocessprogramverification)
+  - [`GemProcessProgramErrorCode`](#gemprocessprogramerrorcode)
+  - [`GemProcessProgramAvailability`](#gemprocessprogramavailability)
   - [`GemProcessProgramGrant`](#gemprocessprogramgrant)
   - [`GemProcessProgramAcknowledgement`](#gemprocessprogramacknowledgement)
 - [The host side](#the-host-side)
@@ -90,6 +99,8 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`AddGemServicePrograms`](#addgemserviceprograms)
   - [`AddGemFileServicePrograms`](#addgemfileserviceprograms)
   - [`AddGemFormattedProcessPrograms`](#addgemformattedprocessprograms)
+  - [`AddGemProcessCapabilities`](#addgemprocesscapabilities)
+  - [`AddGemProcessProgramVerifier`](#addgemprocessprogramverifier)
   - [`AddGemHost`](#addgemhost)
 
 ---
@@ -105,11 +116,14 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| ctor | `GemEquipment(GemOptions options, GemEquipmentModel model, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemEquipment>? logger = null, IGemProcessProgramStore? processPrograms = null, IGemSpool? spool = null, IGemFormattedProcessProgramStore? formattedProcessPrograms = null)` | `null` provider means `TimeProvider.System`; `null` logger discards diagnostics. The last three are the opt-in capabilities, and `null` in each leaves its messages undeclared rather than declared and refused. |
+| ctor | `GemEquipment(GemOptions options, GemEquipmentModel model, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemEquipment>? logger = null, IGemProcessProgramStore? processPrograms = null, IGemSpool? spool = null, IGemFormattedProcessProgramStore? formattedProcessPrograms = null, IGemTerminal? terminal = null, IGemServiceProgramStore? servicePrograms = null, IGemProcessProgramMatrixStore? processProgramMatrices = null, IGemProcessProgramVerifier? processProgramVerifier = null, GemProcessCapabilities? processCapabilities = null)` | `null` provider means `TimeProvider.System`; `null` logger discards diagnostics. The rest are the opt-in capabilities, and `null` in each leaves its messages undeclared rather than declared and refused. |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **thirty-nine** core pairs, a figure `GemHostTests` asserts. Registering them is how the equipment declares its capability - see below. |
-| `ProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The eleven unformatted stream 7 pairs - S7F1, S7F3, S7F5, S7F7, S7F9, S7F31, S7F37, S7F41, S7F43, and the S7F17/S7F19 that every half of stream 7 shares - registered only when a store is configured. Kept separate so equipment with no recipes answers S9F3 for stream 7 rather than refusing each message in turn, which is also why the two program-related remote commands are here rather than with the core set that owns their command table. |
-| `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23, S7F25, S7F27, S7F33 and S7F35, registered only when a formatted store is configured. Independent of `ProcessProgramMessages`, and disjoint from it: a stream and function may be declared only once. |
-| `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F31** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
+| `ProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F1, S7F3 and S7F5, the messages of an unformatted program, registered only when a store for them is configured. Kept separate so that equipment with no recipes answers S9F3 for stream 7 rather than refusing each message in turn. |
+| `SharedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F17, S7F19 and S7F33, about a program of either kind. Registered with either store, and the handlers look in both. |
+| `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23 and S7F25, registered only when a formatted store is configured. |
+| `ProcessProgramVerificationMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F31, registered only with an `IGemProcessProgramVerifier`. Needs no store: the program is checked and not kept. |
+| `ProcessCapabilitiesMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F21, registered only with a `GemProcessCapabilities`. |
+| `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F33** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
 | `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23, S2F43 and S2F59, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
 | `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The nine messages that *get* spooled, where `SpoolMessages` is the three a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
 | `ServiceProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F1 to S2F11, registered only when a service program store is configured. **S9F5 and not S9F3**, which is how this differs from stream 7: stream 2 is understood by every piece of GEM equipment, so the refusal names the function rather than the stream. |
@@ -136,7 +150,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `AnswerInitiateProcessing` | `Func<GemProcessingRequest, GemRemoteCommandAcknowledgement> { get; set; }` | What S2F28 says, given the place, the program and the material. Never called for a request with a field this end cannot read. **Refuses by default**, with `CannotPerformNow`, for `AnswerExceptionAbort`'s reason: starting processing is the machine doing something, and answering nought would tell a host material was being processed when nothing was. |
 | `AnswerMultiBlockInquiry` | `Func<uint, uint, GemGrant> { get; set; }` | What S2F40 says, given `DATAID` and `DATALENGTH`. **Grants by default**, the opposite way round and deliberately: a handshake whose only purpose is to let this end refuse should not refuse by silence. **Not asked** about a `DATAID` no `U4` holds (`DuplicateOrInvalid`) or a `DATALENGTH` no `U4` holds (`NoSpace`): neither is clamped onto 4294967295 any more. |
 | `AnswerMaterialTransferStatus` | `Func<GemMaterialTransferStatus> { get; set; }` | What S1F10 reports. **Both strings empty by default**, which is a machine saying it has nothing to report rather than refusing - the row carries no acknowledgement code, so that is the only answer available. A delegate rather than a model entry because `TSIP` and `TSOP` are not variables: no `SVID` names them, S1F11 does not list them and S2F33 cannot report them. |
-| `AnswerProgramCommandCancel` | `Func<string, string, GemRemoteCommandAcknowledgement> { get; set; }` | What S7F44 says, given the `PPID` and the `RCMD` the command was sent with. **Refuses with `CannotPerformNow`** by default - a machine tracking nothing in flight will not stop a command, which is a different answer from the command never having existed. Does not check the command against the model, unlike S7F37's path: a command withdrawn since it started still has to be cancellable. |
+| `ProcessCapabilities` | `GemProcessCapabilities? { get; }` | What S7F22 answers with, or `null` when this machine does not say. Given to the constructor. |
 | `SpooledMessages` | `IReadOnlyCollection<(byte Stream, byte Function)> { get; }` | What is held for a host that is away: every spoolable message until a host sends S2F43 or the machine chooses. A message that is not in it is dropped, and the drop is logged. |
 | `SelectSpooledMessages` | `void SelectSpooledMessages(IEnumerable<(byte Stream, byte Function)> messages)` | The machine's own selection, for a starting point or for putting back what a host chose before a restart. Replaces the whole of it. Throws `ArgumentException` for one that is not in `SpoolableMessages`. |
 | `LimitsCrossed` | `event EventHandler<GemLimitsCrossedEventArgs>` | Raised before the crossing is reported, whether or not a host is there. For setting the data values a report on the event carries. |
@@ -146,8 +160,8 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `SendFormattedVariableDataAsync` | `ValueTask<bool> SendFormattedVariableDataAsync(byte formCode, GemDiscreteData data, CancellationToken cancellationToken = default)` | S6F9: the same without the names, and `PFCD` in front to say which value is which. **Consumes the values**. |
 | `AnswerDataTransfer` | `Func<uint, GemDiscreteData?> { get; set; }` | What S6F8 answers for a `DATAID`. `null`, the default, is a list of nothing. Return fresh items: the reply consumes them. |
 | `InquireMultiBlockAsync` | `ValueTask<GemMultiBlockGrant> InquireMultiBlockAsync(uint length, CancellationToken cancellationToken = default)` | S6F5, answered by S6F6's `GRANT6`. **Never spooled**: a question, not news. With no link it answers `NoSpace`, the table having no code for "nobody was listening" and `Busy` inviting a pointless retry. Sends nothing afterwards and measures nothing - how much fits in a block is the link's business and whether a report is worth the round trip is the application's. `DATALENGTH` is passed through as given; the reference records no units for it. |
-| `NotifyProgramChangedAsync` | `ValueTask<GemProcessProgramAcknowledgement?> NotifyProgramChangedAsync(string programId, CancellationToken cancellationToken = default)` | S7F29 - one of only two things a machine says first in stream 7. Returns the host's ACKC7, or `null` when there was nobody to tell; an answer that carried no code is `Other`. **Not spooled**: a held notice would reach a host that can get something fresher by asking S7F7, so a stale prompt is worse than none. |
-| `NotifyProgramSelectedAsync` | `ValueTask<GemProcessProgramAcknowledgement?> NotifyProgramSelectedAsync(string programId, CancellationToken cancellationToken = default)` | S7F39, the other. The same body and the same acknowledgement as S7F29, and not its synonym: a program changing is about the store, and a program being selected is about what the machine will run next. |
+| `ReportProcessProgramVerificationAsync` | `ValueTask<bool> ReportProcessProgramVerificationAsync(GemProcessProgramVerification verification, CancellationToken cancellationToken = default)` | S7F27, for something found at another time than after an S7F23 or an S7F31, which are reported by themselves. `true` when the host confirmed it. **Not spooled**: a held result is about a program that may have been replaced since. |
+| `InquireProcessProgramVerificationAsync` | `ValueTask<GemProcessProgramGrant> InquireProcessProgramVerificationAsync(uint length, CancellationToken cancellationToken = default)` | S7F29, whether a long S7F27 may be sent. `Busy` when the link is down, `WillNotAccept` for an answer without a code. HSMS has no blocks, so the report above does not ask first. |
 | `GoOnline` | `bool GoOnline(bool remote = true)` | The equipment's own decision. Refused - returns `false` - unless communication is established. |
 | `GoOffline` | `bool GoOffline()` | The equipment's own decision. |
 | `CommunicationStateChanged` | `event EventHandler<GemCommunicationStateChangedEventArgs>?` | Raised on the thread that made the transition. Keep handlers short. |
@@ -243,8 +257,8 @@ known stream and S9F3 for a stream that is not there at all.
 | S5F9 | `PostExceptionAsync` | S5F10, a header, when `ExceptionPostsExpectReply` |
 | S5F11 | `ClearExceptionAsync` | S5F12, a header, under the same option |
 | S5F15 | `NotifyExceptionRecoveryCompleteAsync` | S5F16, a header, under the same option |
-| S7F29 | `NotifyProgramChangedAsync` | S7F30, always - the host's ACKC7 is the return value |
-| S7F39 | `NotifyProgramSelectedAsync` | S7F40, always |
+| S7F27 | After each S7F23 stored and each S7F31 accepted, when there is a verifier; or `ReportProcessProgramVerificationAsync` | S7F28, always - a header |
+| S7F29 | `InquireProcessProgramVerificationAsync` | S7F30, always |
 
 ---
 
@@ -688,20 +702,15 @@ and therefore every other message on the link. A handler that throws is logged a
 | --- | --- | --- |
 | ctor | `GemRemoteCommandContext(string command, IReadOnlyDictionary<string, SecsItem> parameters)` | |
 | `Command` | `string { get; }` | RCMD. |
-| `Parameters` | `IReadOnlyDictionary<string, SecsItem> { get; }` | Keyed by CPNAME, ordinal. Every pair the host sent, one value per name: a command whose list has a pair the equipment cannot read, or a name given twice, is refused before any handler runs - HCACK 3 at S2F41, `CannotPerformNow` at S7F41. A blank name is a key like any other. |
-| `ProcessProgramId` | `string { get; init; }` | PPID, for S7F37 and S7F41. Empty for S2F21 and S2F41, which name no program - and empty means "the host did not say", not a program called the empty string. |
+| `Parameters` | `IReadOnlyDictionary<string, SecsItem> { get; }` | Keyed by CPNAME, ordinal. Every pair the host sent, one value per name: a command whose list has a pair the equipment cannot read, or a name given twice, is refused before any handler runs, with HCACK 3. A blank name is a key like any other. |
 | `GetText` | `string? GetText(string name)` | The value when present and a text item. |
 | `GetValue<T>` | `T? GetValue<T>(string name) where T : unmanaged, IEquatable<T>` | The first element when present and the width matches. |
 
 The parameter items belong to the incoming S2F41 and are disposed with it. Read them inside the
 handler; do not keep one past the call, and do not dispose one.
 
-**One command table serves four messages** - S2F21, S2F41, S7F37 and S7F41 - because a machine that
-can be told to START has one START whether or not the host mentioned a recipe. Two tables would have
-made the same command name mean two things depending on which stream carried it. A handler that
-does not care about the program may ignore `ProcessProgramId`; the equipment refuses a stream 7
-command naming a program it has not got before any handler runs, so it is never a program the
-machine lacks.
+**One command table serves S2F21 and S2F41**, because a machine that can be told to START has one
+START whichever of them the host sends.
 
 ### `GemRemoteCommand`
 
@@ -1180,10 +1189,10 @@ the builder's `DeclareOnce`.
 
 ## Process programs
 
-Everything here is opt-in, and in three capabilities. Without `AddGemProcessPrograms` the
-unformatted messages are not in the routing table; without `AddGemFormattedProcessPrograms` the
-formatted ones are not; without `AddGemProcessProgramMatrices` the matrix rows are not; without any
-of the three, stream 7 is unknown and the connection answers S9F3 for all of it.
+Everything here is opt-in, and in five capabilities: the unformatted programs, the formatted ones,
+the check of a formatted program, what the machine takes in one, and the matrix. The messages of a
+capability nobody registered are not in the routing table, and without any of them stream 7 is
+unknown and the connection answers S9F3 for all of it.
 
 ### `IGemProcessProgramStore`
 
@@ -1193,16 +1202,10 @@ of the three, stream 7 is unknown and the connection answers S9F3 for all of it.
 | --- | --- | --- |
 | `InquireAsync` | `ValueTask<GemProcessProgramGrant> InquireAsync(string id, int length, CancellationToken cancellationToken)` | S7F2 (PPGNT) |
 | `SaveAsync` | `ValueTask<GemProcessProgramAcknowledgement> SaveAsync(string id, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)` | S7F4 (ACKC7) |
-| `LoadAsync` | `ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken)` | S7F6, and **S7F10, S7F32 and the stream 7 commands**; `null` means no such program |
+| `LoadAsync` | `ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken)` | S7F6, and the length in S7F34; `null` means no such program |
 | `DeleteAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAsync(string id, CancellationToken cancellationToken)` | S7F18 |
 | `DeleteAllAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)` | S7F18, for an S7F17 carrying an empty list - the host's own zero-length list and nothing else: a list holding an empty `PPID` names a program nobody has, and one holding something that is not text, or no body at all, is `LengthError` before a store is asked |
-| `ListAsync` | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)` | S7F20 and S7F8 |
-
-**The stream 7 sweep added five messages and not one method here**, which was a constraint on the
-design rather than a happy accident: this interface is public, so a new member breaks every store
-anybody has written. S7F9 compares with `LoadAsync` and the equipment does the comparing; S7F31 and
-the program-related commands ask `LoadAsync` whether a program exists, rather than scanning
-`ListAsync` - a store over a filesystem answers the first for one identifier far more cheaply.
+| `ListAsync` | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)` | S7F20 |
 
 **The body passed to `SaveAsync` is only valid for the length of the call.** It is a window onto the
 message that arrived, and that message is disposed as soon as the handler returns. Copy what you
@@ -1302,8 +1305,7 @@ The structured half of stream 7, opt-in separately from the unformatted one.
 | `DeleteAllAsync` | `ValueTask<GemProcessProgramAcknowledgement> DeleteAllAsync(CancellationToken cancellationToken)` | S7F18, for an S7F17 carrying an empty list - the host's own zero-length list and nothing else: a list holding an empty `PPID` names a program nobody has, and one holding something that is not text, or no body at all, is `LengthError` before a store is asked |
 | `ListAsync` | `ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)` | S7F20 |
 
-There is no `InquireAsync`. The formatted load inquire is S7F33, which the catalogue flags as a
-representative entry rather than a definition - so it is not implemented rather than guessed at.
+There is no `InquireAsync`: E5 has no load inquire of its own for a formatted program.
 
 `DeleteAsync`, `DeleteAllAsync` and `ListAsync` are here because S7F17 and S7F19 are not
 per-format. With both stores registered the equipment merges them: one directory with no identifier
@@ -1312,7 +1314,7 @@ than `Accepted` or `NotFound` - `Busy`, `PerformedLater` - wins the merge, becau
 `Accepted` while one store is still working would have it believe the identifier is free.
 
 Unlike the unformatted `SaveAsync`, nothing borrows the inbound message: the program was read out
-of it into strings before the call, so there is no copy to remember to make.
+of it before the call, so there is no copy to remember to make.
 
 ### `GemInMemoryFormattedProcessProgramStore`
 
@@ -1340,7 +1342,7 @@ Where the equipment keeps its process program matrices - stream 7's third capabi
 
 **Three methods, because the reference gives the matrix three transactions.** There is no
 `ListAsync` and no `DeleteAsync`: E5 has no matrix request, no matrix directory and no matrix
-delete, and S7F17, S7F19 and S7F31 say *process program* - so they do not reach this store, which
+delete, and S7F17, S7F19 and S7F33 say *process program* - so they do not reach this store, which
 is what keeps a matrix from coming back out of S7F5 as a plain program. That was half of the
 refusal these rows carried for a dozen chapters; the other half was that they can be "written and
 never read", which missed S7F15 - a verify is a read, and it is the only one a matrix has.
@@ -1387,14 +1389,109 @@ S7F23's body as data: the four items E5 defines, in order.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| ctor | `GemProcessProgramCommand(byte code, IReadOnlyList<string> parameters)` | Copies `parameters`. Throws `ArgumentNullException` for a null list or a null parameter. |
-| `Code` | `byte { get; }` | CCODE, which E5 types `U1[1]`. A wider unsigned item is read when the value fits; one that does not is ACKC7 5. |
-| `Parameters` | `IReadOnlyList<string> { get; }` | PPARM, **not trimmed**: S7F26 has to give back what S7F23 sent, and a trim is not reversible. |
+| ctor | `GemProcessProgramCommand(ushort code, IReadOnlyList<GemProcessParameter> parameters)` | Copies `parameters`. Throws `ArgumentNullException` for a null list or a null parameter. |
+| `Code` | `ushort { get; }` | CCODE, written as a `U2`. Any integer that fits is read; one that does not is ACKC7 5. |
+| `Parameters` | `IReadOnlyList<GemProcessParameter> { get; }` | PPARM, each in the format it came in and text **not trimmed**: S7F26 has to give back what S7F23 sent. |
 | `ToString` | `override string ToString()` | For example `CCODE 12 (3 parameters)`. |
 
-A PPARM is text here. E5 lets one be any item at all, and a body that is the right shape but
-carries a numeric or binary parameter is answered `ModeUnsupported` rather than reshaped into
-something storable - the equipment does formatted process programs, just not that flavour of one.
+### `GemProcessParameter`
+
+`public sealed class GemProcessParameter : IEquatable<GemProcessParameter>`
+
+One PPARM: text, a flag or a number, or several of one of them. It keeps its own copy of the item,
+so it outlives the message. The format is part of the value, so 350 as text, as an `I4` and as an
+`F8` are three different parameters.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| implicit | from `string`, `bool`, `int`, `double` | `A`, `Boolean`, `I4`, `F8`. |
+| `From` | `static GemProcessParameter From(SecsItem value)` | Any other format, or several values. Throws `ArgumentException` for a list or for binary, which no PPARM is. The item stays the caller's. |
+| `ToItem` | `SecsItem ToItem()` | A new item each time, the caller's to dispose. |
+| `Format` | `SecsFormat { get; }` | |
+| `Count` | `int { get; }` | How many values, or characters of text. |
+| `Text` | `string? { get; }` | `null` for a parameter that is not text. |
+| `Flag` | `bool? { get; }` | The first value; `null` for one that is not a flag, or has none. |
+| `Number` | `double? { get; }` | The first value; `null` for one that is not a number, or has none. An integer past 2^53 is rounded here and not in `ToItem`. |
+
+### `GemProcessCapabilities`
+
+`public sealed class GemProcessCapabilities` - S7F22's body: what a machine takes in a formatted
+program.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `GemProcessCapabilities(string modelName, string softwareRevision, IReadOnlyList<GemProcessCommandSpecification> commands)` | Throws `ArgumentException` for one CCODE twice. |
+| `ModelName`, `SoftwareRevision` | `string { get; }` | MDLN and SOFTREV, which a program is written for. |
+| `MaximumCommands` | `uint { get; init; }` | CMDMAX. Nought sets no limit. |
+| `MaximumBytes` | `uint { get; init; }` | BYTMAX. Nought sets no limit. |
+| `Commands` | `IReadOnlyList<GemProcessCommandSpecification> { get; }` | |
+| `Find` | `GemProcessCommandSpecification? Find(ushort code)` | |
+
+### `GemProcessCommandSpecification`
+
+`public sealed class GemProcessCommandSpecification` - one command code.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `GemProcessCommandSpecification(ushort code, string name, IReadOnlyList<GemProcessParameterSpecification> parameters)` | CCODE, CNAME, and the parameters in their order. |
+| `IsRequired` | `bool { get; init; }` | RQCMD: a program without the command is not accepted. |
+| `BlockDefinition` | `sbyte { get; init; }` | BLKDEF: whether the command starts or ends a block. Carried, and not checked. |
+| `Before`, `ImmediatelyBefore`, `NotBefore`, `After`, `ImmediatelyAfter`, `NotAfter` | `IReadOnlyList<ushort> { get; init; }` | BCDS, IBCDS, NBCDS, ACDS, IACDS and NACDS: which commands may stand around this one. Carried, and not checked. |
+
+### `GemProcessParameterSpecification`
+
+`public sealed class GemProcessParameterSpecification` - one parameter of a command.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `GemProcessParameterSpecification(string name, GemProcessParameterKind kind)` | PNAME, and `Numeric`, `Text` or `Boolean`. The kind decides which items follow in S7F22. |
+| `IsRequired` | `bool { get; init; }` | RQPAR. |
+| `Default` | `GemProcessParameter? { get; init; }` | PDFLT. |
+| `MaximumCount` | `uint { get; init; }` | PMAX: how many values, or characters of text. Nought sets no limit. |
+| `LowerLimit`, `UpperLimit` | `GemProcessParameter? { get; init; }` | LLIM and ULIM, for a number. Both ends are allowed. |
+| `Units`, `ResolutionCode`, `Resolution` | `string`, `sbyte`, `GemProcessParameter?` `{ get; init; }` | UNITS, RESC and RESV, for a number. Carried, and not checked. |
+| `Templates` | `IReadOnlyList<string> { get; init; }` | STEMP, for text. A text is right when it begins with one of them. None allows any text. |
+
+### `IGemProcessProgramVerifier`
+
+`public interface IGemProcessProgramVerifier`
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `VerifyAsync` | `ValueTask<GemProcessProgramVerification> VerifyAsync(GemFormattedProcessProgram program, CancellationToken cancellationToken)` | Called from `GemEquipment.RunAsync`'s loop, after the acknowledgement went out, for each S7F31 accepted and each S7F23 stored. One that throws is reported as `Described`. |
+
+### `GemCapabilityVerifier`
+
+`public sealed class GemCapabilityVerifier : IGemProcessProgramVerifier`
+
+Holds a program against a `GemProcessCapabilities`, on either end: `Verify(program)` is the same
+check without waiting. It does not check the order of the commands or their blocks.
+
+### `GemProcessProgramVerification`
+
+`public sealed class GemProcessProgramVerification` - S7F27's body.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `GemProcessProgramVerification(string programId, IReadOnlyList<GemProcessProgramError> errors)` | |
+| `ProgramId` | `string { get; }` | PPID. |
+| `Errors` | `IReadOnlyList<GemProcessProgramError> { get; }` | None for a good program. |
+| `IsAccepted` | `bool { get; }` | Whether there is no error in the list. An entry with the code `Accepted` is not one. |
+
+`GemProcessProgramError` is one entry: `Code`, a `GemProcessProgramErrorCode`; `CommandNumber`,
+SEQNUM, the first command being 1 and nought being the program as a whole; and `Text`, ERRW7.
+
+### `GemProcessProgramErrorCode`
+
+`public enum GemProcessProgramErrorCode : byte` - ACKC7A: `Accepted` 0, `ModelInconsistent` 1,
+`SoftwareRevisionInconsistent` 2, `InvalidCommandCode` 3, `InvalidParameter` 4, `Described` 5 (the
+text says what) and `Other`, 6 to 63, which the table reserves.
+
+### `GemProcessProgramAvailability`
+
+`public sealed class GemProcessProgramAvailability` - S7F34's body: `ProgramId`,
+`UnformattedLength` and `FormattedLength`, each nought when the machine does not have that form, and
+`IsAvailable`.
 
 ### `GemProcessProgramGrant`
 
@@ -1450,6 +1547,7 @@ non-zero member already covered the whole range:
 | `RSDA` | 0-2 | 3-63 | `GemSpooledDataAcknowledgement.Other` |
 | `ACKC10` | 0-2 | 3-63 | `GemTerminalAcknowledgement.Other` |
 | `PPGNT` | 0-5 | 6-63 | `GemProcessProgramGrant.Other` |
+| `ACKC7A` | 0-5 | 6-63 | `GemProcessProgramErrorCode.Other` |
 | `ACKC7` | 0-6 | 7-63 | `GemProcessProgramAcknowledgement.Other` |
 | `HCACK` | 0-6 | 7-63 | `GemHostCommandAcknowledgement.Other` |
 | `CPACK` | 1-3 | 4-63, and 0 | `GemCommandParameterAcknowledgement.Other` |
@@ -1523,7 +1621,7 @@ established.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemHost(GemHostOptions options, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemHost>? logger = null)` | |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S5F11, S5F15, S6F1, S6F3, S6F5, S6F9, S6F11, S6F13, S10F1 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S5F11, S5F15, S6F1, S6F3, S6F5, S6F9, S6F11, S6F13, S7F27, S7F29, S10F1, S10F7 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
 | `IsCommunicating` | `bool { get; }` | Set by an accepted S1F13 in either direction, cleared when the link leaves Selected. **Not** the same question as `HsmsConnection.IsSelected`: that is a socket, this is an agreement. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Handles one inbound primary. Wired to every pair in `HandledMessages`. |
 | `EventReportReceived` | `event EventHandler<GemEventReportEventArgs>?` | S6F11 and S6F13, before the acknowledgement. `GemEventReportEventArgs.Function` says which. **Not raised** for a body this end cannot read whole - a `DATAID` no `U4` holds, a `CEID` that is not a number, one report without a readable `RPTID`, one value of an S6F13 without its `VID`: answered `ACKC6` 1 and logged, because the arguments hold numbers and nought is a real one. |
@@ -1531,7 +1629,8 @@ established.
 | `ExceptionReceived` | `event EventHandler<GemHostExceptionEventArgs>?` | S5F9, S5F11 and S5F15, with `GemExceptionStage` saying which. Separate from `AlarmReceived`: an alarm has a number and a state a host can read back, and an exception is named by text and can offer recoveries. **Not raised** for a body this end cannot read, which is confirmed - the confirmation is a header and cannot refuse - and logged. A `TIMESTAMP` that will not parse is the exception to that: `PostedAt` is null. |
 | `TerminalNotAccessible` | `event EventHandler<GemTerminalUnavailableEventArgs>?` | S10F7. No acknowledgement to set, because the row has no reply - the same position stream 9 is in. The machine sends it and does not answer it, so there is no host method to match. **Not raised** for a `TID` that does not fit a byte, which is only logged: terminal nought is the main console. |
 | `MultiBlockInquired` | `event EventHandler<GemMultiBlockInquiryEventArgs>?` | S6F5, before the grant. **Grants by default**, so a host with no handler says yes - a handshake whose only purpose is to let a host refuse should not refuse by silence. **Not raised** for an inquire this end cannot read - a body of the wrong shape, a `DATAID` no `U4` holds, a `DATALENGTH` that is not a number or that no `U4` holds - which is answered `NoSpace` and logged; it used to be raised with nought for the length. |
-| `ProcessProgramNoticeReceived` | `event EventHandler<GemProcessProgramNoticeEventArgs>?` | S7F29 and S7F39, the only two things a machine says first in stream 7, with `Function` saying which. Neither is spooled by the machine, so a host that was away asks `ReadProcessProgramDirectoryAsync` instead - treat the event as a prompt to look, not as a log. |
+| `ProcessProgramVerified` | `event EventHandler<GemProcessProgramVerificationEventArgs>?` | S7F27, what a check of a program found. **Not raised** for a body this end cannot read whole, which is confirmed - S7F28 is a header and cannot refuse - and logged: a result with an entry missing could pass for a good program. |
+| `ProcessProgramVerificationInquired` | `event EventHandler<GemProcessProgramVerificationInquiryEventArgs>?` | S7F29. **Grants by default**, like S6F5. **Not raised** for a `LENGTH` this end cannot read, answered `WillNotAccept`, or one no `U4` holds, answered `NoSpace`. |
 | `TraceDataReceived` | `event EventHandler<GemTraceDataEventArgs>?` | S6F1. The samples are a view into the arriving message and die with the handler. **Not raised** when `TRID` or `SMPLN` is not a number a `U4` holds, the samples are not a list, or that list is not whole samples of the variables this host's `StartTraceAsync` named - `ACKC6` 1 and a log line - but raised with `SampledAt` null for a time that will not parse. |
 | `DiscreteDataReceived` | `event EventHandler<GemDiscreteDataEventArgs>?` | S6F3 and S6F9. A machine may report every event with S6F3, so a host that has to work with any machine listens to this and to `EventReportReceived`. A handler that sets nothing accepts. **Not raised** for a body this end cannot read whole: answered `ACKC6` 1 and logged. |
 | `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. A list of blocks where S10F1 carries one is raised with every line, joined by a newline. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
@@ -1602,13 +1701,7 @@ table claiming it.
 | `InquireProcessProgramAsync(id, length)` | S7F1 | `GemProcessProgramGrant` |
 | `SendProcessProgramAsync(id, body)` | S7F3 | `GemProcessProgramAcknowledgement` |
 | `RequestProcessProgramAsync(id)` | S7F5 | `ReadOnlyMemory<byte>?` - `null` is the zero-length refusal S7F6 uses, because it has no code for one. **Throws `SecsException`** for a `PPBODY` that is there and is not a `B`: the machine has the program. **And for one under another `PPID`**, because the bytes come back alone; an empty `PPID` is a machine that did not say |
-| `ReadProcessProgramDirectoryAsync` | S7F7 | `IReadOnlyList<string>`. The same question `ListProcessProgramsAsync` asks, by the other function number the reference gives it - for a machine that answers S9F5 to S7F19. Read whole or not at all |
-| `VerifyProcessProgramAsync(id, body)` | S7F9 | `GemProcessProgramAcknowledgement`. **Only `Accepted` means yes**: `ACKC7` has no code for a mismatch, so read anything else as "not verified" rather than as a reason |
-| `IsProcessProgramAvailableAsync(id)` | S7F31 | `GemProcessProgramGrant`. Compare on `AlreadyHave` - `Ok` means "go ahead and send", which answers S7F1 and not this |
-| `SendProgramCommandAsync(programId, command, parameters)` | S7F37, or S7F41 when `parameters` is non-empty | `GemRemoteCommandAcknowledgement`. S2F21 and S2F41 with a program named, narrowed the same way |
-| `CancelProgramCommandAsync(programId, command)` | S7F43 | `GemRemoteCommandAcknowledgement`. **The command is named by the two items that started it**, because stream 7 has no command identifier - so a host that sent the same command twice has said nothing the reference can tell apart. `CannotPerformNow` is the refusal to expect from a machine that tracks nothing in flight, and it is the default at the other end; `DoesNotExist` would mean the program or the command is unknown |
-| `VerifyFormattedProcessProgramAsync(program)` | S7F27 | `GemProcessProgramAcknowledgement`. Compares the structure, model name and revision included |
-| `InquireFormattedProcessProgramAsync(id, length)` | S7F33 | `GemProcessProgramGrant`. Cannot answer `NoSpace`: the formatted store declares no capacity |
+| `ReadProcessProgramAvailabilityAsync(id)` | S7F33 | `GemProcessProgramAvailability`, a length for each form. **Throws `SecsException`** for a reply this end cannot read, or one naming another program |
 | `DeleteProcessProgramsAsync(ids)` | S7F17 | `GemProcessProgramAcknowledgement`. Empty list means every program |
 | `ListProcessProgramsAsync` | S7F19 | `IReadOnlyList<string>`. **Throws `SecsException`** for a `PPID` that is not text or is blank |
 | `SendFormattedProcessProgramAsync(program)` | S7F23 | `GemProcessProgramAcknowledgement` |
@@ -1616,7 +1709,8 @@ table claiming it.
 | `InquireProcessProgramMatrixAsync(id, length)` | S7F13 | `GemProcessProgramGrant`. **S7F1's question asked of a different store**: the matrix is stream 7's third capability and is declared separately, so a machine that answers S7F1 may answer S9F5 to this and mean it |
 | `SendProcessProgramMatrixAsync(id, body)` | S7F11 | `GemProcessProgramAcknowledgement` |
 | `VerifyProcessProgramMatrixAsync(id, body)` | S7F15 | `GemProcessProgramAcknowledgement`. **The matrix family's read-back, and the row that got the family served.** There is no matrix request anywhere in the reference, so what goes up comes back only as an answer to "do you hold these" - which is a read, and is what the refusal missed by searching the family for a name containing Request or Directory. Only `Accepted` means yes; `ACKC7` has no code for a mismatch, so one of equal length comes back `PermissionNotGranted` |
-| `RequestFormattedProcessProgramDirectoryAsync()` | S7F35 | `IReadOnlyList<GemFormattedProcessProgram>` - the formatted half's own directory, **with the programs in it**. Not `ListProcessProgramsAsync` plus the bodies: S7F19 is not per-format and answers for both halves at once, so this is the only way a host can tell which of a machine's programs are structured. The reference records this reply with `PPID` *and* `PPBODY` where it records the other two directories with `PPID` alone, which is why each entry is a whole program. **This end writes one reading and reads two**: a single unwrapped program is understood as well, and cannot be confused with a directory of four because a program's first item is text where a directory's is a list. **Throws `SecsException`** for an entry that reads as neither, a program in a flavour this end does not represent included - `ListProcessProgramsAsync` asks for the names alone |
+| `ReadProcessCapabilitiesAsync()` | S7F21 | `GemProcessCapabilities`. Read whole or not at all: **throws `SecsException`** rather than leaving a command out |
+| `VerifyProcessProgramAsync(program)` | S7F31 | `GemProcessProgramAcknowledgement`, which says whether the machine took the program to check. What it found comes in `ProcessProgramVerified` |
 | `DefineVariableLimitsAsync(definitions)` | S2F45 | `GemVariableLimitReply`: VLAACK, and what was wrong. All or nothing. An empty list deletes every limit on the machine. Throws `SecsException` when S2F46 was not an acknowledgement and a list |
 | `DeleteAllVariableLimitsAsync` | S2F45, empty | `GemVariableLimitReply` |
 | `ReadVariableLimitsAsync(variableIds)` | S2F47 | `IReadOnlyList<GemVariableLimitAttributes>`. Empty list asks about every variable that can have limits, whether or not it has any. Read whole or not at all: a limit left out is one the host thinks is not being watched |
@@ -1736,7 +1830,8 @@ What S6F3, S6F8 and S6F9 carry. All three types are sealed, and a machine builds
 | `GemDiscreteDataEventArgs` | `Data`, a `GemDiscreteData` valid only inside the handler, `FormCode` (PFCD, null for S6F3) and `Function` - 3 or 9 | `Acknowledgement` (ACKC6) |
 | `GemHostAlarmEventArgs` | `Alarm` | `Acknowledgement` (ACKC5) |
 | `GemMultiBlockInquiryEventArgs` | `DataId`, `Length` - DATALENGTH as the machine sent it, in whatever it and the host have agreed it counts; the reference records no units | `Grant` (GRANT6), **defaulting to `Ok`** |
-| `GemProcessProgramNoticeEventArgs` | `ProgramId`, `Function` - 29 for a change and 39 for a selection, the bodies being identical - and `IsChange` | `Acknowledgement` (ACKC7), arriving as `NotFound` when the machine named no program |
+| `GemProcessProgramVerificationEventArgs` | `Verification` | - S7F28 is a header |
+| `GemProcessProgramVerificationInquiryEventArgs` | `Length` | `Grant` (PPGNT), **defaulting to `Ok`** |
 | `GemHostExceptionEventArgs` | `Exception` - a `GemExceptionPost` of `PostedAt` (null when TIMESTAMP would not parse), `Id`, `Type`, `Message` and `Recoveries` -, `Stage` (`GemExceptionStage`: `Posted` 9, `Cleared` 11, `RecoveryComplete` 15) and `Recovery`, a `GemExceptionRecoveryResult?` that is null unless the stage is the last. A completed recovery carries no type and no message | - the confirmations are headers |
 | `GemTerminalUnavailableEventArgs` | `TerminalId` | - the row has no reply |
 | `GemTraceDataEventArgs` | `TraceId`, `SampleNumber` and `SampledAt` (both describing the **last** sample in the group), `Values` - every value of the group in one list, as S6F1 carries it - and `Samples`, the same values divided by the number of variables, an `IReadOnlyList<IReadOnlyList<SecsItem>>?` that is **null** for a trace this host did not start. Both are live views, valid only inside the handler | `Acknowledgement` (ACKC6) |
@@ -1861,13 +1956,11 @@ public static ISecsGemBuilder AddGemProcessPrograms<TStore>(this ISecsGemBuilder
 public static ISecsGemBuilder AddGemProcessPrograms(this ISecsGemBuilder builder, IGemProcessProgramStore store)
 ```
 
-Registers the store and, with it, the eleven pairs in `GemEquipment.ProcessProgramMessages` - S7F1,
-S7F3, S7F5, S7F7, S7F9 and S7F31, the three program-related remote commands, and the S7F17 and
-S7F19 that every capability of stream 7 shares. The parameterless overload uses
-`GemInMemoryProcessProgramStore`.
+Registers the store and, with it, S7F1, S7F3 and S7F5, and the S7F17, S7F19 and S7F33 that both
+kinds of program share. The parameterless overload uses `GemInMemoryProcessProgramStore`.
 
-Omit it and the connection reports S9F3 for anything in stream 7, unless
-`AddGemFormattedProcessPrograms` or `AddGemProcessProgramMatrices` declared one of the other two.
+Omit it and the connection reports S9F3 for anything in stream 7, unless another method here
+declared some of it.
 Calling it twice is harmless: the pairs go in through the builder's `DeclareOnce`, which declares a
 set once however many times it is asked for.
 
@@ -1892,7 +1985,7 @@ program, which is half of what these rows were refused over for a dozen chapters
 was that the family has no request and no directory, which is true and is not the same as having no
 read-back - S7F15 is the read, in the only form E5 offers one.
 
-So S7F17, S7F19 and S7F31 do **not** reach this store. The reference gives the matrix no delete and
+So S7F17, S7F19 and S7F33 do **not** reach this store. The reference gives the matrix no delete and
 no directory, and those three rows say *process program*: a host that wants a matrix gone sends
 another one.
 
@@ -1967,13 +2060,33 @@ public static ISecsGemBuilder AddGemFormattedProcessPrograms<TStore>(this ISecsG
 public static ISecsGemBuilder AddGemFormattedProcessPrograms(this ISecsGemBuilder builder, IGemFormattedProcessProgramStore store)
 ```
 
-Registers the formatted store and, with it, S7F23 and S7F25. The parameterless overload uses
+Registers the formatted store and, with it, S7F23 and S7F25, and the S7F17, S7F19 and S7F33 that
+both kinds of program share. The parameterless overload uses
 `GemInMemoryFormattedProcessProgramStore`.
 
-Independent of `AddGemProcessPrograms` - equipment may call either, both, or neither, and calling
-both is safe because the two message lists are disjoint. **S7F17 and S7F19 come with the
-unformatted half**: a stream and function may be declared only once, so equipment that wants the
-delete and directory messages registers that half as well, and the handlers then cover both stores.
+Independent of `AddGemProcessPrograms` - equipment may call either, both, or neither. With both, the
+shared messages are declared once and their handlers cover both stores.
+
+### `AddGemProcessCapabilities`
+
+```csharp
+public static ISecsGemBuilder AddGemProcessCapabilities(
+    this ISecsGemBuilder builder, GemProcessCapabilities capabilities, bool verify = true)
+```
+
+Declares S7F21 and answers it with `capabilities`. With `verify` it also registers a
+`GemCapabilityVerifier` over them and declares S7F31, unless a verifier is there already.
+
+### `AddGemProcessProgramVerifier`
+
+```csharp
+public static ISecsGemBuilder AddGemProcessProgramVerifier<TVerifier>(this ISecsGemBuilder builder)
+    where TVerifier : class, IGemProcessProgramVerifier
+public static ISecsGemBuilder AddGemProcessProgramVerifier(
+    this ISecsGemBuilder builder, IGemProcessProgramVerifier verifier)
+```
+
+A check of the machine's own. Declares S7F31, and has every program S7F23 stores checked too.
 
 **Two loops, two hosted services.** The connection still needs its own `RunAsHostedService()`. The
 GEM loop is registered here by default because it is what establishes communications: equipment

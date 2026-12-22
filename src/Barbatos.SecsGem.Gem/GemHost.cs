@@ -126,11 +126,9 @@ public sealed class GemHost : IAsyncDisposable
         (6, 11),   // Event Report Send
         (6, 13),   // Annotated Event Report Send
 
-        // The only two things a machine says first in stream 7. Declared unconditionally, unlike
-        // the equipment's stream 7, because a host has no process program capability to opt into -
-        // it either hears about a recipe changing or it does not.
-        (7, 29),   // Process Program Change Notify
-        (7, 39),   // Process Program Selected Notify
+        // Declared whatever the machine keeps: it is the machine that decides to check a program.
+        (7, 27),   // Process Program Verification Send
+        (7, 29),   // Process Program Verification Inquire
         (10, 1),   // Terminal Request
         (10, 7),   // Terminal Not Accessible
         (9, 1),    // Unrecognized Device ID
@@ -210,22 +208,27 @@ public sealed class GemHost : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemTerminalUnavailableEventArgs>? TerminalNotAccessible;
 
-    /// <summary>Raised when the equipment says a process program changed - S7F29, or was selected - S7F39.</summary>
+    /// <summary>Raised when the equipment says what a check of a process program found - S7F27.</summary>
     /// <remarks>
     /// <para>
-    /// One event for two messages, with <see cref="GemProcessProgramNoticeEventArgs.Function"/>
-    /// saying which: a program changing is about the store and a program being selected is about
-    /// what the machine will run next, and the bodies are identical, so the message number is the
-    /// only thing that separates them.
+    /// It follows <see cref="VerifyProcessProgramAsync"/>, and on a machine that checks what it
+    /// stores it follows <see cref="SendFormattedProcessProgramAsync"/> too. Either way the
+    /// acknowledgement has come back by then, or is about to.
     /// </para>
     /// <para>
-    /// <strong>Neither is spooled by the machine</strong>, so a host that was away does not get
-    /// these on reconnecting - it asks <see cref="ReadProcessProgramDirectoryAsync"/> instead,
-    /// which answers with the directory as it is now rather than with news from an hour ago.
-    /// Treat the event as a prompt to look, not as a log.
+    /// Not raised for a body this end cannot read, which is logged. A result with an entry missing
+    /// could pass for a good program.
     /// </para>
     /// </remarks>
-    public event EventHandler<GemProcessProgramNoticeEventArgs>? ProcessProgramNoticeReceived;
+    public event EventHandler<GemProcessProgramVerificationEventArgs>? ProcessProgramVerified;
+
+    /// <summary>Raised when the equipment asks whether it may send a long S7F27 - S7F29.</summary>
+    /// <remarks>
+    /// The handler sets <see cref="GemProcessProgramVerificationInquiryEventArgs.Grant"/>, and the
+    /// default grants it. A LENGTH this end cannot read is refused without raising this, and so is
+    /// one no <c>U4</c> holds.
+    /// </remarks>
+    public event EventHandler<GemProcessProgramVerificationInquiryEventArgs>? ProcessProgramVerificationInquired;
 
     /// <summary>Raised when the equipment asks permission to send something large - S6F5.</summary>
     /// <remarks>
@@ -335,8 +338,8 @@ public sealed class GemHost : IAsyncDisposable
             (6, 9) => OnFormattedData(transaction.Message),
             (6, 11) => OnEventReport(transaction.Message, 12),
             (6, 13) => OnEventReport(transaction.Message, 14),
-            (7, 29) => OnProgramNotice(transaction.Message, 30),
-            (7, 39) => OnProgramNotice(transaction.Message, 40),
+            (7, 27) => OnProgramVerification(transaction.Message),
+            (7, 29) => OnProgramVerificationInquire(transaction.Message),
             (10, 1) => OnTerminalRequest(transaction.Message),
             (10, 7) => OnTerminalNotAccessible(transaction.Message),
             _ => null,
@@ -2471,47 +2474,6 @@ public sealed class GemHost : IAsyncDisposable
                 $"S{reply.S}F{reply.F} answered for exception '{GemItems.ReadText(body[0])}' and not for '{exceptionId}'.");
     }
 
-    /// <summary>Asks whether a body is the one the machine holds - S7F9, answered by S7F10.</summary>
-    /// <param name="id">PPID.</param>
-    /// <param name="body">PPBODY, the bytes to compare against.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC7.</returns>
-    /// <remarks>
-    /// <para>
-    /// <strong><c>Accepted</c> is the only answer that means "yes".</strong> <c>ACKC7</c> has no
-    /// code for "those bytes are not these bytes", so a machine written to this library answers
-    /// <c>NotFound</c> for an identifier it has not got, <c>LengthError</c> for a body of the wrong
-    /// length, and <c>PermissionNotGranted</c> for one of the right length and the wrong contents -
-    /// the table's nearest word for "I will not confirm that". Another machine may choose
-    /// differently, so treat anything but <c>Accepted</c> as "not verified" rather than reading the
-    /// reason out of the code.
-    /// </para>
-    /// <para>
-    /// Worth sending after <see cref="SendProcessProgramAsync"/> on a link that has been
-    /// misbehaving, which is the only use the message really has: it is the one transaction in
-    /// stream 7 that reads the store without moving a body back.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<GemProcessProgramAcknowledgement> VerifyProcessProgramAsync(
-        string id,
-        ReadOnlyMemory<byte> body,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 9, replyExpected: true)
-            {
-                Name = "ProcessProgramVerifySend",
-                Item = SecsItem.L(
-                    SecsItem.A(id).Named("PPID"),
-                    SecsItem.B(body.ToArray()).Named("PPBODY")),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
-    }
-
     /// <summary>Asks whether the equipment will accept a process program matrix - S7F13.</summary>
     /// <param name="id">PPID.</param>
     /// <param name="length">How many bytes the body will be.</param>
@@ -2587,7 +2549,7 @@ public sealed class GemHost : IAsyncDisposable
     /// <para>
     /// <c>ACKC7</c> has no code for "those bytes are not these bytes", so a mismatch of equal
     /// length comes back as <c>PermissionNotGranted</c> - the table's nearest word for "I will not
-    /// confirm that", the same reading <see cref="VerifyProcessProgramAsync"/> documents. Treat
+    /// confirm that", so treat
     /// anything but <c>Accepted</c> as "not verified" rather than reading a reason out of the code.
     /// </para>
     /// </remarks>
@@ -2611,201 +2573,82 @@ public sealed class GemHost : IAsyncDisposable
         return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
     }
 
-    /// <summary>Asks whether a program is on the machine at all - S7F31, answered by S7F32.</summary>
+    /// <summary>Asks in which forms the machine holds a program - S7F33, answered by S7F34.</summary>
     /// <param name="id">PPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>PPGNT.</returns>
-    /// <remarks>
-    /// <para>
-    /// <strong>Two of <c>PPGNT</c>'s codes answer this and the rest answer S7F1.</strong> The item
-    /// exists for a load grant, so <c>AlreadyHave</c> is yes and <c>InvalidId</c> is no, while
-    /// <c>Ok</c> means "go ahead and send" - which is a reply to a question nobody asked here.
-    /// Compare on <c>AlreadyHave</c>, not on "anything but a refusal".
-    /// </para>
-    /// <para>
-    /// Cheaper than <see cref="ReadProcessProgramDirectoryAsync"/> for one identifier, and the
-    /// difference is not academic: a machine holding several hundred recipes answers this with one
-    /// byte.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<GemProcessProgramGrant> IsProcessProgramAvailableAsync(
+    /// <returns>The length of each form, nought for one the machine does not have.</returns>
+    /// <exception cref="SecsException">
+    /// S7F34 could not be read, or answered for another program.
+    /// </exception>
+    public async ValueTask<GemProcessProgramAvailability> ReadProcessProgramAvailabilityAsync(
         string id,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
 
         using var reply = await RequestAsync(
-            new SecsMessage(7, 31, replyExpected: true)
+            new SecsMessage(7, 33, replyExpected: true)
             {
                 Name = "ProcessProgramAvailableRequest",
                 Item = SecsItem.A(id).Named("PPID"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        return (GemProcessProgramGrant)ReadNamedCode(reply, 6, "PPGNT");
+        if (reply.Item is not { IsList: true, Count: 3 } body
+            || !GemItems.TryReadText(body[0], out var named)
+            || !GemItems.TryReadId(body[1], out var unformatted)
+            || !GemItems.TryReadId(body[2], out var formatted))
+        {
+            throw Unlisted(reply, "a PPID, an UNFLEN and a FRMLEN");
+        }
+
+        return GemItems.IsNamed(body[0], id)
+            ? new GemProcessProgramAvailability(named, unformatted, formatted)
+            : throw new SecsException($"S7F34 answered for process program '{named}' and not for '{id}'.");
     }
 
-    /// <summary>Asks permission to send a formatted program - S7F33, answered by S7F34.</summary>
-    /// <param name="id">PPID.</param>
-    /// <param name="length">LENGTH.</param>
+    /// <summary>Asks what the machine takes in a formatted process program - S7F21, answered by S7F22.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>PPGNT.</returns>
+    /// <returns>The commands, their parameters and the limits.</returns>
+    /// <exception cref="SecsException">
+    /// S7F22 could not be read whole. A command left out would look like one the machine lacks.
+    /// </exception>
     /// <remarks>
-    /// S7F1's twin for the formatted half of the stream. Equipment written to this library cannot
-    /// answer <c>NoSpace</c> here, because its formatted store exposes no capacity - so a
-    /// <c>PPGNT</c> of <c>Ok</c> is not a promise that S7F23 will be accepted, and the
-    /// acknowledgement to that message remains the one that decides.
+    /// <see cref="GemCapabilityVerifier"/> checks a program against the answer before it is sent.
     /// </remarks>
-    public async ValueTask<GemProcessProgramGrant> InquireFormattedProcessProgramAsync(
-        string id,
-        int length,
+    public async ValueTask<GemProcessCapabilities> ReadProcessCapabilitiesAsync(
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(id);
-        ArgumentOutOfRangeException.ThrowIfNegative(length);
-
         using var reply = await RequestAsync(
-            new SecsMessage(7, 33, replyExpected: true)
-            {
-                Name = "FormattedProcessProgramLoadInquire",
-                Item = SecsItem.L(SecsItem.A(id).Named("PPID"), SecsItem.U4((uint)length).Named("LENGTH")),
-            },
+            new SecsMessage(7, 21, replyExpected: true) { Name = "EquipmentProcessCapabilitiesRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        return (GemProcessProgramGrant)ReadNamedCode(reply, 6, "PPGNT");
+        return GemProcessCapabilitiesCodec.Read(reply.Item)
+            ?? throw Unlisted(reply, "the equipment process capabilities");
     }
 
-    /// <summary>Asks whether a formatted program is the one the machine holds - S7F27, answered by S7F28.</summary>
-    /// <param name="program">The program to compare against.</param>
+    /// <summary>Has the machine check a formatted program without storing it - S7F31, answered by S7F32.</summary>
+    /// <param name="program">The program.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC7.</returns>
-    /// <remarks>
-    /// S7F9's twin, with the same shortage in <c>ACKC7</c> - and one difference worth knowing: the
-    /// comparison is over structure, so equipment written to this library compares the model name
-    /// and the software revision as well as the commands. A program whose commands match but which
-    /// was written for another machine is not the same program.
-    /// </remarks>
-    public async ValueTask<GemProcessProgramAcknowledgement> VerifyFormattedProcessProgramAsync(
+    /// <returns>
+    /// ACKC7, which says whether the machine took the program to check. What it found comes later,
+    /// in <see cref="ProcessProgramVerified"/>.
+    /// </returns>
+    public async ValueTask<GemProcessProgramAcknowledgement> VerifyProcessProgramAsync(
         GemFormattedProcessProgram program,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(program);
 
         using var reply = await RequestAsync(
-            new SecsMessage(7, 27, replyExpected: true)
+            new SecsMessage(7, 31, replyExpected: true)
             {
-                Name = "FormattedProcessProgramVerifySend",
+                Name = "VerificationRequestSend",
                 Item = GemFormattedProcessProgramCodec.Write(program),
             },
             cancellationToken).ConfigureAwait(false);
 
         return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
-    }
-
-    /// <summary>Sends a remote command about one process program - S7F37, or S7F41 with parameters.</summary>
-    /// <param name="programId">PPID - which program the command is about.</param>
-    /// <param name="command">RCMD.</param>
-    /// <param name="parameters">The CPNAME and CPVAL pairs. Empty sends S7F37, which carries none.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>CMDA.</returns>
-    /// <remarks>
-    /// <para>
-    /// <strong>S2F21 and S2F41 with a program named.</strong> The same command table on the other
-    /// end, the same control-state rule, and the same three <c>CMDA</c> codes - so "will complete
-    /// later" arrives as <c>CannotPerformNow</c> here as it does for S2F22.
-    /// </para>
-    /// <para>
-    /// Which function goes out is decided by <paramref name="parameters"/>, because the reference
-    /// gives S7F37 two items and S7F41 three: an empty list is the message that carries no list
-    /// rather than the message carrying an empty one. A machine that has the program but not the
-    /// command answers <c>DoesNotExist</c>; one that has the command but not the program answers
-    /// <c>CannotPerformNow</c>, since <c>CMDA</c> has no code for a missing program.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<GemRemoteCommandAcknowledgement> SendProgramCommandAsync(
-        string programId,
-        string command,
-        IReadOnlyList<(string Name, string Value)> parameters,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(programId);
-        ArgumentNullException.ThrowIfNull(command);
-        ArgumentNullException.ThrowIfNull(parameters);
-
-        var withParameters = parameters.Count > 0;
-        var items = new List<SecsItem>(parameters.Count);
-
-        foreach (var (name, value) in parameters)
-        {
-            items.Add(SecsItem.L(
-                SecsItem.A(name).Named("CPNAME"),
-                SecsItem.A(value).Named("CPVAL")));
-        }
-
-        var body = withParameters
-            ? SecsItem.L(
-                SecsItem.A(programId).Named("PPID"),
-                SecsItem.A(command).Named("RCMD"),
-                SecsItem.L(items))
-            : SecsItem.L(
-                SecsItem.A(programId).Named("PPID"),
-                SecsItem.A(command).Named("RCMD"));
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, withParameters ? (byte)41 : (byte)37, replyExpected: true)
-            {
-                Name = withParameters
-                    ? "ProcessProgramRelatedRemoteCommandWithParametersSend"
-                    : "ProcessProgramRelatedRemoteCommandSend",
-                Item = body,
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return (GemRemoteCommandAcknowledgement)ReadNamedCode(reply, 3, "CMDA");
-    }
-
-    /// <summary>Asks the equipment to cancel a program command sent earlier - S7F43.</summary>
-    /// <param name="programId">PPID, as the command named it.</param>
-    /// <param name="command">RCMD, as the command named it.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>CMDA.</returns>
-    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>The command is named by the same two items that started it</strong>, because that is
-    /// all S7F43 carries - there is no command identifier anywhere in stream 7. So a host that sent
-    /// one command for a program can cancel it, and a host that sent the same command twice has
-    /// said nothing the reference can tell apart.
-    /// </para>
-    /// <para>
-    /// <strong><see cref="GemRemoteCommandAcknowledgement.CannotPerformNow"/> is the refusal to
-    /// expect</strong> from a machine that does not track commands in flight - which is the
-    /// default at the other end. It means "I will not stop it", where <c>DoesNotExist</c> would
-    /// mean the program or the command is unknown.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<GemRemoteCommandAcknowledgement> CancelProgramCommandAsync(
-        string programId,
-        string command,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(programId);
-        ArgumentNullException.ThrowIfNull(command);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 43, replyExpected: true)
-            {
-                Name = "ProcessProgramRelatedRemoteCommandCancelSend",
-                Item = SecsItem.L(
-                    SecsItem.A(programId).Named("PPID"),
-                    SecsItem.A(command).Named("RCMD")),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        // CMDA's fourth reader in this package, which is a line in GemReservedAcknowledgementTests
-        // rather than a comment: a boundary that is right in the enum and unused at one site passes
-        // every comparison and fails a fab.
-        return (GemRemoteCommandAcknowledgement)ReadNamedCode(reply, 3, "CMDA");
     }
 
     /// <summary>Sends a process program - S7F3.</summary>
@@ -2921,42 +2764,10 @@ public sealed class GemHost : IAsyncDisposable
     /// The reply carried an entry that is not text, or is blank. A directory without it would say the
     /// machine does not hold that program.
     /// </exception>
-    public ValueTask<IReadOnlyList<string>> ListProcessProgramsAsync(CancellationToken cancellationToken = default)
-        => ReadProgramDirectoryAsync(19, cancellationToken);
-
-    /// <summary>Asks for the process program directory - S7F7, answered by S7F8.</summary>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Every PPID the machine holds.</returns>
-    /// <exception cref="SecsException">
-    /// The reply carried an entry that is not text, or is blank. A directory without it would say the
-    /// machine does not hold that program.
-    /// </exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>The same question <see cref="ListProcessProgramsAsync"/> asks</strong>, by the other
-    /// function number the reference gives it. S7F8 is "Process Program Directory Data" and S7F20
-    /// is "Current EPPD Data" - the equipment process program directory - and the reference gives
-    /// both bodies one item, a list of <c>PPID</c>. Nothing in it distinguishes them.
-    /// </para>
-    /// <para>
-    /// Both are here because a host does not choose which function the machine on the other end
-    /// understands. S7F19/F20 is the pair the reference documents and the one to prefer; this is
-    /// for a machine that answers S9F5 to it.
-    /// </para>
-    /// </remarks>
-    public ValueTask<IReadOnlyList<string>> ReadProcessProgramDirectoryAsync(
-        CancellationToken cancellationToken = default)
-        => ReadProgramDirectoryAsync(7, cancellationToken);
-
-    private async ValueTask<IReadOnlyList<string>> ReadProgramDirectoryAsync(
-        byte function,
-        CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<string>> ListProcessProgramsAsync(CancellationToken cancellationToken = default)
     {
         using var reply = await RequestAsync(
-            new SecsMessage(7, function, replyExpected: true)
-            {
-                Name = function == 19 ? "CurrentEppdRequest" : "ProcessProgramDirectoryRequest",
-            },
+            new SecsMessage(7, 19, replyExpected: true) { Name = "CurrentEppdRequest" },
             cancellationToken).ConfigureAwait(false);
 
         List<string> ids = [];
@@ -2981,7 +2792,8 @@ public sealed class GemHost : IAsyncDisposable
     /// <remarks>
     /// <see cref="GemProcessProgramAcknowledgement.ModeUnsupported"/> here means the equipment does
     /// formatted process programs but not this flavour of one - a command code or a parameter in a
-    /// form it does not carry - rather than that it does not do them at all.
+    /// form it does not carry - rather than that it does not do them at all. A machine that checks
+    /// what it stores says what it found in <see cref="ProcessProgramVerified"/>.
     /// </remarks>
     public async ValueTask<GemProcessProgramAcknowledgement> SendFormattedProcessProgramAsync(
         GemFormattedProcessProgram program,
@@ -3005,8 +2817,7 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The program, or <see langword="null"/> when the equipment has no such program.</returns>
     /// <exception cref="SecsException">
-    /// S7F26 carried something this end could not read as a formatted process program, one in a
-    /// flavour it does not represent included. S7F36 throws for the same program.
+    /// S7F26 carried something this end could not read as a formatted process program.
     /// </exception>
     public async ValueTask<GemFormattedProcessProgram?> RequestFormattedProcessProgramAsync(
         string id,
@@ -3022,8 +2833,8 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        // A zero-length body is the refusal. The same codec the equipment reads S7F23 with reads
-        // everything else, a flavour it does not represent included.
+        // A zero-length body is the refusal. The codec the equipment reads S7F23 with reads
+        // everything else.
         if (IsNothing(reply))
         {
             return null;
@@ -3032,65 +2843,6 @@ public sealed class GemHost : IAsyncDisposable
         GemFormattedProcessProgramCodec.TryRead(reply.Item, out var program);
 
         return program ?? throw Unlisted(reply, "a formatted process program");
-    }
-
-    /// <summary>Asks for every formatted process program the equipment holds - S7F35.</summary>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The programs, in the order the equipment gave them. Empty when it holds none.</returns>
-    /// <exception cref="SecsException">
-    /// S7F36 carried an entry this end could not read as a formatted process program, one in a flavour it
-    /// does not represent included. <see cref="ListProcessProgramsAsync"/> asks for the names alone.
-    /// </exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>Not <see cref="ListProcessProgramsAsync"/> with the bodies attached.</strong> S7F19
-    /// asks what a machine holds and is answered for both halves of stream 7 at once; this asks the
-    /// formatted half alone, and is the only way a host can tell which of a machine's programs are
-    /// structured. The reference records this reply with <c>PPID</c> <em>and</em> <c>PPBODY</c>
-    /// where it records the other two directories with <c>PPID</c> alone, which is why each entry
-    /// is a whole program rather than a name.
-    /// </para>
-    /// <para>
-    /// <strong>This end writes one reading and reads two.</strong> The nesting is an inference -
-    /// the reference records an item list and no shape - so a machine that answers with a single
-    /// unwrapped program is understood as well, and that cannot be confused with a directory of
-    /// four: a program's first item is text where a directory's is a list. A machine answering this
-    /// row with identifiers alone reads as neither, and throws.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<GemFormattedProcessProgram>> RequestFormattedProcessProgramDirectoryAsync(
-        CancellationToken cancellationToken = default)
-    {
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 35, replyExpected: true)
-            {
-                Name = "FormattedProcessProgramDirectoryRequest",
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (GemFormattedProcessProgramCodec.TryRead(reply.Item, out var single) is GemProcessProgramAcknowledgement.Accepted
-            && single is { Id.Length: > 0 })
-        {
-            return [single];
-        }
-
-        List<GemFormattedProcessProgram> programs = [];
-
-        foreach (var entry in Listing(reply))
-        {
-            GemFormattedProcessProgramCodec.TryRead(entry, out var program);
-
-            // A program in a flavour this end does not represent is not returned without its
-            // contents either. ReadProcessProgramDirectoryAsync asks for the names alone.
-            if (program is not { Id.Length: > 0 })
-            {
-                throw Unlisted(reply, "a formatted process program with a PPID");
-            }
-
-            programs.Add(program);
-        }
-
-        return programs;
     }
 
     /// <summary>Stops listening to the connection.</summary>
@@ -3571,31 +3323,55 @@ public sealed class GemHost : IAsyncDisposable
         return new SecsMessage(10, 8, replyExpected: false) { Name = "TerminalNotAccessibleIgnored" };
     }
 
-    private SecsMessage OnProgramNotice(SecsMessage request, byte replyFunction)
+    private SecsMessage OnProgramVerification(SecsMessage request)
     {
-        var id = request.Item is { } item && item.Format.IsText() ? GemItems.ReadText(item) : string.Empty;
-
-        var args = new GemProcessProgramNoticeEventArgs(id, (byte)(replyFunction - 1))
+        if (GemProcessProgramVerificationCodec.Read(request.Item, out var reserved) is { } verification)
         {
-            // NotFound when the machine named nothing, which is the table's nearest word for a
-            // notice about no program - and not Accepted, because accepting one would tell the
-            // machine its notice landed when there is nothing a host could act on.
-            Acknowledgement = id.Length == 0
-                ? GemProcessProgramAcknowledgement.NotFound
-                : GemProcessProgramAcknowledgement.Accepted,
-        };
+            if (reserved is { } code)
+            {
+                _logger.LogInformation("S7F27 carried ACKC7A {Code}, which the table reserves and does not name.", code);
+            }
 
-        _logger.LogInformation(
-            "S7F{Function} from the equipment: process program '{Program}'.",
-            args.Function,
-            id);
-
-        ProcessProgramNoticeReceived?.Invoke(this, args);
-
-        return new SecsMessage(7, replyFunction, replyExpected: false)
+            ProcessProgramVerified?.Invoke(this, new GemProcessProgramVerificationEventArgs(verification));
+        }
+        else
         {
-            Name = replyFunction == 30 ? "ProcessProgramChangeAcknowledge" : "ProcessProgramSelectedAcknowledge",
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC7"),
+            _logger.LogWarning(
+                "S7F27 did not carry a PPID and a list of errors this end can read, so nothing was raised.");
+        }
+
+        // Header only, whatever was read: the row has no code to refuse with.
+        return new SecsMessage(7, 28, replyExpected: false) { Name = "ProcessProgramVerificationAcknowledge" };
+    }
+
+    private SecsMessage OnProgramVerificationInquire(SecsMessage request)
+    {
+        var grant = GemProcessProgramGrant.WillNotAccept;
+
+        if (request.Item is not { } item || !GemItems.TryReadId(item, out var length))
+        {
+            _logger.LogWarning("S7F29 did not carry a LENGTH this end can read, so it was refused and nothing was raised.");
+        }
+        else if (length > uint.MaxValue)
+        {
+            _logger.LogWarning(
+                "S7F29 declared a LENGTH of {Length}, which no U4 holds, so it was refused and nothing was raised.",
+                length);
+
+            grant = GemProcessProgramGrant.NoSpace;
+        }
+        else
+        {
+            var args = new GemProcessProgramVerificationInquiryEventArgs((uint)length);
+
+            ProcessProgramVerificationInquired?.Invoke(this, args);
+            grant = args.Grant;
+        }
+
+        return new SecsMessage(7, 30, replyExpected: false)
+        {
+            Name = "ProcessProgramVerificationGrant",
+            Item = SecsItem.B((byte)grant).Named("PPGNT"),
         };
     }
 

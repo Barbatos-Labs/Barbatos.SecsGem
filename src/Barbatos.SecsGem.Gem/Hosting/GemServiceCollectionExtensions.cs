@@ -133,7 +133,11 @@ public static class GemServiceCollectionExtensions
             // Stream 7's third capability, opt-in independently of the other two and sharing
             // nothing with them: a matrix that lived in the plain store would come back from S7F5
             // as a plain program, which is what these rows were refused over.
-            provider.GetService<IGemProcessProgramMatrixStore>()));
+            provider.GetService<IGemProcessProgramMatrixStore>(),
+
+            // What checks a formatted program, and what the machine says one may hold.
+            provider.GetService<IGemProcessProgramVerifier>(),
+            provider.GetService<GemProcessCapabilities>()));
 
         // Every GEM message, registered as a factory - and the equipment is resolved inside the
         // handler rather than inside the factory. That distinction is the whole game.
@@ -269,7 +273,7 @@ public static class GemServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// This is what declares the unformatted half of stream 7 - S7F1, S7F3 and S7F5 - along with
-    /// the delete and directory messages, S7F17 and S7F19, which both halves share. Equipment that
+    /// S7F17, S7F19 and S7F33, which both halves share. Equipment that
     /// does not call it answers none of those, and the connection reports S9F3 - which is the
     /// honest answer rather than an acknowledgement code meaning "no". For the structured half, see
     /// <see cref="AddGemFormattedProcessPrograms(ISecsGemBuilder)"/>.
@@ -314,10 +318,9 @@ public static class GemServiceCollectionExtensions
     /// offer either half, both, or neither.
     /// </para>
     /// <para>
-    /// S7F17 and S7F19 come with the unformatted half, because a pair may be declared only once and
-    /// deleting or listing a program is not per-format. Call both methods to answer them, and the
-    /// delete and directory handlers then cover both stores; a formatted program appears in S7F20
-    /// beside the unformatted ones.
+    /// S7F17, S7F19 and S7F33 come with either half, since deleting a program, listing what is there
+    /// and asking whether one is available are not per-format. With both halves they cover both
+    /// stores: a formatted program appears in S7F20 beside the unformatted ones.
     /// </para>
     /// </remarks>
     public static ISecsGemBuilder AddGemFormattedProcessPrograms(this ISecsGemBuilder builder)
@@ -382,6 +385,68 @@ public static class GemServiceCollectionExtensions
         return DeclareFormattedProcessPrograms(builder);
     }
 
+    /// <summary>Says what the machine takes in a formatted process program, and checks programs against it.</summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="capabilities">What the machine takes.</param>
+    /// <param name="verify">
+    /// Whether to check programs with a <see cref="GemCapabilityVerifier"/>. A verifier registered
+    /// before this call is kept.
+    /// </param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// It declares S7F21, and with <paramref name="verify"/> S7F31 as well. Programs that S7F23
+    /// stores are then checked too, and what the check finds goes to the host in S7F27.
+    /// </remarks>
+    public static ISecsGemBuilder AddGemProcessCapabilities(
+        this ISecsGemBuilder builder,
+        GemProcessCapabilities capabilities,
+        bool verify = true)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(capabilities);
+
+        builder.Services.TryAddSingleton(capabilities);
+        Declare(builder, GemEquipment.ProcessCapabilitiesMessages);
+
+        return verify ? builder.AddGemProcessProgramVerifier(new GemCapabilityVerifier(capabilities)) : builder;
+    }
+
+    /// <summary>Has formatted process programs checked by a verifier of your own.</summary>
+    /// <typeparam name="TVerifier">The verifier.</typeparam>
+    /// <param name="builder">The builder.</param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <remarks>
+    /// It declares S7F31. Programs that S7F23 stores are checked too, and what the check finds goes
+    /// to the host in S7F27.
+    /// </remarks>
+    public static ISecsGemBuilder AddGemProcessProgramVerifier<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TVerifier>(
+        this ISecsGemBuilder builder)
+        where TVerifier : class, IGemProcessProgramVerifier
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton<IGemProcessProgramVerifier, TVerifier>();
+        return Declare(builder, GemEquipment.ProcessProgramVerificationMessages);
+    }
+
+    /// <summary>Has formatted process programs checked by a verifier you have already built.</summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="verifier">The verifier.</param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ISecsGemBuilder AddGemProcessProgramVerifier(
+        this ISecsGemBuilder builder,
+        IGemProcessProgramVerifier verifier)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(verifier);
+
+        builder.Services.TryAddSingleton(verifier);
+        return Declare(builder, GemEquipment.ProcessProgramVerificationMessages);
+    }
+
     /// <summary>Adds process program matrix management, backed by the in-memory store.</summary>
     /// <param name="builder">The builder.</param>
     /// <returns>The builder, for chaining.</returns>
@@ -394,7 +459,7 @@ public static class GemServiceCollectionExtensions
     /// the three, all of them, or none.
     /// </para>
     /// <para>
-    /// <strong>Unlike the formatted half, this one is not covered by S7F17, S7F19 or S7F31.</strong>
+    /// <strong>Unlike the formatted half, this one is not covered by S7F17, S7F19 or S7F33.</strong>
     /// Those rows say <em>process program</em>, and the reference gives the matrix neither a delete
     /// nor a directory - so a matrix stays out of the directory a host reads and out of the
     /// availability question it asks. Mixing them is exactly what these rows were refused over.
@@ -682,12 +747,7 @@ public static class GemServiceCollectionExtensions
     }
 
     private static ISecsGemBuilder DeclareProcessPrograms(ISecsGemBuilder builder)
-    {
-        builder.DeclareOnce(GemEquipment.ProcessProgramMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<GemEquipment>().HandleAsync(transaction, token));
-
-        return builder;
-    }
+        => Declare(Declare(builder, GemEquipment.ProcessProgramMessages), GemEquipment.SharedProcessProgramMessages);
 
     /// <summary>Adds service program management, kept in memory.</summary>
     /// <param name="builder">The builder.</param>
@@ -787,12 +847,13 @@ public static class GemServiceCollectionExtensions
     }
 
     private static ISecsGemBuilder DeclareFormattedProcessPrograms(ISecsGemBuilder builder)
-    {
-        builder.DeclareOnce(GemEquipment.FormattedProcessProgramMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<GemEquipment>().HandleAsync(transaction, token));
+        => Declare(Declare(builder, GemEquipment.FormattedProcessProgramMessages), GemEquipment.SharedProcessProgramMessages);
 
-        return builder;
-    }
+    private static ISecsGemBuilder Declare(
+        ISecsGemBuilder builder,
+        IReadOnlyList<(byte Stream, byte Function)> messages)
+        => builder.DeclareOnce(messages, static provider =>
+            (transaction, token) => provider.GetRequiredService<GemEquipment>().HandleAsync(transaction, token));
 
     private static ISecsGemBuilder DeclareProcessProgramMatrices(ISecsGemBuilder builder)
     {

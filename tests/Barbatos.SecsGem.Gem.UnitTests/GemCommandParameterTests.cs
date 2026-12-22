@@ -118,39 +118,6 @@ public class GemCommandParameterTests
         Assert.Equal(["", "LOTID"], _seen!.Keys.Order(StringComparer.Ordinal));
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_program_related_command_with_a_parameter_it_cannot_read_runs_nothing()
-    {
-        var programs = new GemInMemoryProcessProgramStore();
-        await programs.SaveAsync("RECIPE-7", new byte[] { 1, 2, 3 }, GemLink.Token);
-
-        await using var link = Started(programs);
-        await link.OpenAsync();
-
-        using var reply = await link.RequestAsync(new SecsMessage(7, 41, replyExpected: true)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("RECIPE-7"),
-                SecsItem.A("START"),
-                SecsItem.L(SecsItem.L(SecsItem.A("LOTID"), SecsItem.A("LOT-42")), Malformed("a name with no value"))),
-        });
-
-        // CMDA has no code for a bad parameter, so the one for a command not being performed.
-        Assert.Equal((byte)GemRemoteCommandAcknowledgement.CannotPerformNow, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.Equal(0, _runs);
-
-        using var control = await link.RequestAsync(new SecsMessage(7, 41, replyExpected: true)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("RECIPE-7"),
-                SecsItem.A("START"),
-                SecsItem.L(SecsItem.L(SecsItem.A("LOTID"), SecsItem.A("LOT-42")))),
-        });
-
-        Assert.Equal((byte)GemRemoteCommandAcknowledgement.Performed, control.Item!.FirstValueOrDefault<byte>());
-        Assert.Equal(1, _runs);
-    }
-
     private static SecsItem Malformed(string shape) => shape switch
     {
         "a name with no value" => SecsItem.L(SecsItem.A("SLOT")),

@@ -60,6 +60,7 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         { "ACKC10", 3, 4 },
         { "PPGNT", 6, 7 },
         { "ACKC7", 7, 8 },
+        { "ACKC7A", 6, 7 },
         { "HCACK", 7, 8 },
         { "CMDA", 3, 4 },
         { "GRANT6", 3, 4 },
@@ -106,6 +107,7 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         Assert.Equal((byte)3, (byte)GemTerminalAcknowledgement.Other);
         Assert.Equal((byte)6, (byte)GemProcessProgramGrant.Other);
         Assert.Equal((byte)7, (byte)GemProcessProgramAcknowledgement.Other);
+        Assert.Equal((byte)6, (byte)GemProcessProgramErrorCode.Other);
         Assert.Equal((byte)7, (byte)GemHostCommandAcknowledgement.Other);
         Assert.Equal((byte)3, (byte)GemRemoteCommandAcknowledgement.Other);
         Assert.Equal((byte)3, (byte)GemMultiBlockGrant.Other);
@@ -163,6 +165,7 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         AssertHighest<GemTerminalAcknowledgement>(3);
         AssertHighest<GemProcessProgramGrant>(6);
         AssertHighest<GemProcessProgramAcknowledgement>(7);
+        AssertHighest<GemProcessProgramErrorCode>(6);
         AssertHighest<GemHostCommandAcknowledgement>(7);
         AssertHighest<GemCommandParameterAcknowledgement>(4);
         AssertHighest<GemRemoteCommandAcknowledgement>(3);
