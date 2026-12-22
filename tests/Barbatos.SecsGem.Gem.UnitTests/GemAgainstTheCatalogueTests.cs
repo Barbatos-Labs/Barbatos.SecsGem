@@ -39,7 +39,14 @@ public class GemAgainstTheCatalogueTests
             terminal: new GemInMemoryTerminal(),
             traces: true,
             limits: true,
-            servicePrograms: new GemInMemoryServiceProgramStore(),
+            servicePrograms: new GemInMemoryServiceProgramStore
+            {
+                Run = (_, _) =>
+                {
+                    using var results = SecsItem.F8(0.5d);
+                    return GemServiceProgramRun.Completed(results);
+                },
+            },
             matrices: new GemInMemoryProcessProgramMatrixStore());
 
         await pair.OpenAsync();
@@ -104,13 +111,16 @@ public class GemAgainstTheCatalogueTests
         await host.DisplayTerminalMessageAsync("one block", 0, token);
         await host.DisplayTerminalMessageAsync(["two", "blocks"], 0, token);
         await host.BroadcastAsync("everybody", token);
-        await host.InquireServiceProgramAsync(7, 11, token);
-        await host.SendServiceProgramAsync("PRINT 1", token);
-        await host.RequestServiceProgramAsync(7, token);
-        await host.RunServiceProgramAsync(7, token);
-        await host.ReadServiceProgramResultsAsync(7, token);
+        await host.InquireServiceProgramAsync("SP-7", 2, token);
+        await host.SendServiceProgramAsync(new byte[] { 1, 2 }, token);
+        await host.RequestServiceProgramAsync("SP-7", token);
+        await host.RequestServiceProgramAsync("NOT-HERE", token);
+        await host.RunServiceProgramAsync("SP-7", token);
+        (await host.ReadServiceProgramResultsAsync("SP-7", token))?.Dispose();
+        await host.ReadServiceProgramResultsAsync("NOT-HERE", token);
         await host.ListServiceProgramsAsync(token);
-        await host.InitiateProcessingAsync("RECIPE-1", token);
+        await host.InitiateProcessingAsync("RECIPE-1", 1, ["LOT-1.01"], token);
+        await host.InitiateProcessingAsync("RECIPE-1", cancellationToken: token);
         await host.InquireMultiBlockAsync(41, 70_000, token);
         await host.SelectSpoolingAsync([new GemSpoolSelection(6, [11, 12]), new GemSpoolSelection(77, [1])], token);
         await host.RequestMaterialTransferStatusAsync(token);
@@ -159,7 +169,6 @@ public class GemAgainstTheCatalogueTests
         // chapter that corrects some takes them out; nothing may be added.
         string[] wrong =
         [
-            "S2F1", "S2F3", "S2F5", "S2F6", "S2F7", "S2F9", "S2F12", "S2F19", "S2F22", "S2F27", "S2F28",
             "S6F3", "S6F9", "S6F18", "S6F25", "S6F27", "S6F28", "S6F29", "S6F30",
             "S7F7", "S7F8", "S7F9", "S7F10", "S7F11", "S7F13", "S7F15", "S7F27", "S7F28", "S7F29", "S7F31",
             "S7F33", "S7F34", "S7F35", "S7F36", "S7F41", "S7F43",

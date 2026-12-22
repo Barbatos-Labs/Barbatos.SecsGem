@@ -20,6 +20,9 @@ public enum GemCommunicationAcknowledgement : byte
 
     /// <summary>Denied. The requester should wait out its retry interval and ask again.</summary>
     Denied = 1,
+
+    /// <summary>A code from 2 up, which is reserved. Not an acceptance.</summary>
+    Other = 2,
 }
 
 /// <summary>S1F16 OFLACK - the answer to a host request to go off-line.</summary>
@@ -82,7 +85,7 @@ public enum GemEquipmentConstantAcknowledgement : byte
     Other = 4,
 }
 
-/// <summary>S2F22 CMDA - the answer to the remote command that carries no parameters.</summary>
+/// <summary><c>CMDA</c> - the answer to the remote command with no parameters, S2F22, and to a request to start processing, S2F28.</summary>
 /// <remarks>
 /// <para>
 /// <strong>Three codes, not <c>HCACK</c>'s seven.</strong> S2F21 is the simple remote command and
@@ -394,52 +397,7 @@ public enum GemVariableKind
     Data,
 }
 
-/// <summary><c>PRACK</c> - the answer to a request to start processing, S2F28.</summary>
-/// <remarks>
-/// <para>
-/// <strong><c>PRACK</c> is not in the reference's dictionary</strong>, so this is an inference, and
-/// the siblings it is read off are the two commands this package already serves: <c>CMDA</c> at
-/// S2F22 and <c>HCACK</c> at S2F42, both <c>B[1]</c> whose zero means the command was taken. The
-/// same route <c>ACKC2</c> takes and the same two-member result, because what the siblings agree
-/// on is the zero and nothing else - <c>CMDA</c> names three codes and <c>HCACK</c> names seven.
-/// </para>
-/// <para>
-/// <strong>The gap is in the reply, not in the row.</strong> S2F27 carries a <c>PPID</c>, which is
-/// defined, capped at 120 characters and served at twenty-eight rows of this reference - so what
-/// the message asks is never in doubt. An own gap is carried untouched unless it is the field the
-/// message turns on, and an acknowledgement is not that field.
-/// </para>
-/// </remarks>
-public enum GemInitiateProcessingAcknowledgement : byte
-{
-    /// <summary>The machine will start processing.</summary>
-    Accepted = 0,
-
-    /// <summary>It will not, with no reason the reference can carry.</summary>
-    Error = 1,
-}
-
-/// <summary>S2F20's acknowledgement - whether the machine accepted a reset.</summary>
-/// <remarks>
-/// <para>
-/// <strong>The row calls this item <c>RIACK</c> and the reference defines nothing by that name.</strong>
-/// It does define <c>RAC</c> - a <c>U1</c> with two codes, 0 OK and 1 Denied - and names it from no
-/// row. Three things put it here. It is an acknowledgement code in the <c>*AC</c> family, as
-/// <c>EAC</c> is the one S2F16 carries for a constant. Every other reset or initialize row in the
-/// reference - S2F23, S2F43, S17F13 - carries a defined acknowledgement of its own, so this is the
-/// only row it could belong to. And it agrees with the reading the row would get without it: an
-/// untabled <c>*ACK</c> reads zero as acceptance off its forty-one tabled siblings, which is how
-/// <c>ACKC8</c> and <c>ACKC2</c> are read here. Two witnesses for the zero, and the definition
-/// for the format - which is why <see cref="GemEquipment"/> writes it as a <c>U1</c> and
-/// <c>GemHost</c> reads a <c>B</c> just as well.
-/// </para>
-/// <para>
-/// <strong>No reserved range, so no member for one</strong> - the position
-/// <see cref="GemCommunicationAcknowledgement"/> is in. <c>RAC</c> names both its codes and
-/// reserves nothing, so <c>GemHost</c> reads it with the plain cast, and a machine answering 2 is
-/// answering outside the table: the value comes back as it arrived, and never as <see cref="Ok"/>.
-/// </para>
-/// </remarks>
+/// <summary><c>RAC</c> - whether the machine accepted a reset, S2F20.</summary>
 public enum GemResetAcknowledgement : byte
 {
     /// <summary>The machine accepted the reset.</summary>
@@ -456,4 +414,7 @@ public enum GemResetAcknowledgement : byte
     /// and no way to say which, so the equipment's log does.
     /// </remarks>
     Denied = 1,
+
+    /// <summary>A code from 2 up, which is reserved.</summary>
+    Other = 2,
 }

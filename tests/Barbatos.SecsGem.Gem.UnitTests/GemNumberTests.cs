@@ -42,29 +42,7 @@ public class GemNumberTests
 
     private static void Model(GemEquipmentModelBuilder builder) => GemLink.DefaultModel(builder);
 
-    // ----------------------------------------------------------------- the equipment: SPID
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_service_program_inquire_for_a_SPID_no_U4_holds_is_refused_and_the_send_after_it_files_nothing()
-    {
-        var store = new GemInMemoryServiceProgramStore();
-
-        await using var link = GemLink.Start(servicePrograms: store);
-        await link.OpenAsync();
-
-        using (var refused = await link.RequestAsync(Inquire(SecsItem.U8(PastAnyU4), SecsItem.U4(4u))))
-        {
-            Assert.Equal((byte)GemGrant.DuplicateOrInvalid, refused.Item!.FirstValueOrDefault<byte>());
-        }
-
-        using (var sent = await link.RequestAsync(new SecsMessage(2, 3, replyExpected: true) { Item = SecsItem.A("TEXT") }))
-        {
-            Assert.Equal((byte)GemServiceProgramAcknowledgement.Error, sent.Item!.FirstValueOrDefault<byte>());
-        }
-
-        // Clamped, the inquire was granted for 4294967295 and the text was filed there.
-        Assert.Empty(await store.ListAsync(TestContext.Current.CancellationToken));
-    }
+    // ----------------------------------------------------------------- the equipment: service programs
 
     [Fact(Timeout = 15_000)]
     public async Task An_inquire_this_end_cannot_read_takes_back_the_grant_an_earlier_one_was_given()
@@ -74,24 +52,24 @@ public class GemNumberTests
         await using var link = GemLink.Start(servicePrograms: store);
         await link.OpenAsync();
 
-        using (var granted = await link.RequestAsync(Inquire(SecsItem.U4(5u), SecsItem.U4(4u))))
+        using (var granted = await link.RequestAsync(Inquire(SecsItem.A("FIVE"), SecsItem.U4(4u))))
         {
             Assert.Equal((byte)GemGrant.Accepted, granted.Item!.FirstValueOrDefault<byte>());
         }
 
-        // The send after this answers THIS inquire, which was refused. It used to leave program 5
-        // granted, so the text below was stored as program 5 - a program the host had not named.
-        using (var refused = await link.RequestAsync(Inquire(SecsItem.A("five"), SecsItem.U4(4u))))
+        // The send after this answers THIS inquire, which was refused. It used to leave the
+        // first granted, so what is sent below was stored as a program the host had not named.
+        using (var refused = await link.RequestAsync(Inquire(SecsItem.U4(6u), SecsItem.U4(4u))))
         {
             Assert.Equal((byte)GemGrant.DuplicateOrInvalid, refused.Item!.FirstValueOrDefault<byte>());
         }
 
-        using (var sent = await link.RequestAsync(new SecsMessage(2, 3, replyExpected: true) { Item = SecsItem.A("TEXT") }))
+        using (var sent = await link.RequestAsync(new SecsMessage(2, 3, replyExpected: true) { Item = SecsItem.B(1, 2) }))
         {
             Assert.Equal((byte)GemServiceProgramAcknowledgement.Error, sent.Item!.FirstValueOrDefault<byte>());
         }
 
-        Assert.Null(await store.LoadAsync(5u, TestContext.Current.CancellationToken));
+        Assert.Null(await store.LoadAsync("FIVE", TestContext.Current.CancellationToken));
     }
 
     [Fact(Timeout = 15_000)]
@@ -102,59 +80,54 @@ public class GemNumberTests
         await using var link = GemLink.Start(servicePrograms: store);
         await link.OpenAsync();
 
-        using (var past = await link.RequestAsync(Inquire(SecsItem.U4(6u), SecsItem.U8(PastAnyInt))))
+        using (var past = await link.RequestAsync(Inquire(SecsItem.A("SIX"), SecsItem.U8(PastAnyInt))))
         {
             Assert.Equal((byte)GemGrant.NoSpace, past.Item!.FirstValueOrDefault<byte>());
         }
 
         // The boundary is the store's to judge, and it holds exactly that many.
-        using var at = await link.RequestAsync(Inquire(SecsItem.U4(6u), SecsItem.U4((uint)int.MaxValue)));
+        using var at = await link.RequestAsync(Inquire(SecsItem.A("SIX"), SecsItem.U4((uint)int.MaxValue)));
 
         Assert.Equal((byte)GemGrant.Accepted, at.Item!.FirstValueOrDefault<byte>());
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_SPID_no_U4_holds_fetches_runs_and_reads_nothing_where_it_used_to_reach_program_4294967295()
+    public async Task A_SPID_that_is_not_text_fetches_runs_and_reads_nothing()
     {
         var token = TestContext.Current.CancellationToken;
-        List<uint> ran = [];
+        List<string> ran = [];
         var store = new GemInMemoryServiceProgramStore
         {
             Run = (id, _) =>
             {
                 ran.Add(id);
-                return "RESULTS";
+                return GemServiceProgramRun.Completed();
             },
         };
 
-        Assert.Equal(GemServiceProgramAcknowledgement.Accepted, await store.SaveAsync(uint.MaxValue, "PROGRAM", token));
-        Assert.Equal(GemServiceProgramAcknowledgement.Accepted, await store.RunAsync(uint.MaxValue, token));
-        ran.Clear();
+        // Under the name a careless reader would give the number, and under the empty one.
+        await store.SaveAsync("7", new byte[] { 1 }, token);
+        await store.SaveAsync(string.Empty, new byte[] { 1 }, token);
 
         await using var link = GemLink.Start(servicePrograms: store);
         await link.OpenAsync();
 
-        using (var program = await link.RequestAsync(new SecsMessage(2, 5, replyExpected: true) { Item = SecsItem.U8(PastAnyU4) }))
+        using (var program = await link.RequestAsync(new SecsMessage(2, 5, replyExpected: true) { Item = SecsItem.U4(7) }))
         {
-            Assert.Equal(string.Empty, program.Item!.GetString());
+            Assert.Equal(SecsItem.B(), program.Item);
         }
 
-        using (var run = await link.RequestAsync(new SecsMessage(2, 7, replyExpected: true) { Item = SecsItem.U8(PastAnyU4) }))
+        using (var run = await link.RequestAsync(new SecsMessage(2, 7, replyExpected: true) { Item = SecsItem.U4(7) }))
         {
-            Assert.Equal((byte)GemServiceProgramAcknowledgement.Error, run.Item!.FirstValueOrDefault<byte>());
+            Assert.Equal((byte)GemServiceProgramRunAcknowledgement.InvalidData, run.Item!.FirstValueOrDefault<byte>());
         }
 
-        using (var results = await link.RequestAsync(new SecsMessage(2, 9, replyExpected: true) { Item = SecsItem.U8(PastAnyU4) }))
+        using (var results = await link.RequestAsync(new SecsMessage(2, 9, replyExpected: true) { Item = SecsItem.U4(7) }))
         {
-            Assert.Equal(string.Empty, results.Item!.GetString());
+            Assert.Equal(SecsItem.A(string.Empty), results.Item);
         }
 
         Assert.Empty(ran);
-
-        // And the program at the boundary is still reached by its own number.
-        using var own = await link.RequestAsync(new SecsMessage(2, 5, replyExpected: true) { Item = SecsItem.U4(uint.MaxValue) });
-
-        Assert.Equal("PROGRAM", own.Item!.GetString());
     }
 
     // ----------------------------------------------------------------- the equipment: S2F39
@@ -319,23 +292,19 @@ public class GemNumberTests
         Assert.Equal(uint.MaxValue, Assert.Single(reports));
     }
 
-    [Theory(Timeout = 15_000)]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_service_program_directory_with_a_SPID_this_host_cannot_read_is_not_an_answer(bool wide)
+    [Fact(Timeout = 15_000)]
+    public async Task A_service_program_directory_with_a_SPID_this_host_cannot_read_is_not_an_answer()
     {
-        var entry = wide ? SecsItem.U8(PastAnyU4) : SecsItem.A("seven");
-
         await using var pair = GemPair.Start(
             Model,
             servicePrograms: new GemInMemoryServiceProgramStore(),
             answerEquipment: transaction => transaction.Message is { S: 2, F: 11 }
-                ? new SecsMessage(2, 12, replyExpected: false) { Item = SecsItem.L(SecsItem.U4(1u), entry) }
+                ? new SecsMessage(2, 12, replyExpected: false) { Item = SecsItem.L(SecsItem.A("ONE"), SecsItem.U4(2)) }
                 : null);
 
         await pair.OpenAsync();
 
-        // A clamped SPID is one S2F5, S2F7 and S2F9 would then fetch, run and read.
+        // One entry short is a machine that holds less than it does.
         await Assert.ThrowsAsync<SecsException>(
             () => GemPair.SentAsync(pair.Host.ListServiceProgramsAsync(GemPair.Token)));
     }

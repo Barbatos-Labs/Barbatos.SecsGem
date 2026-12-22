@@ -214,9 +214,9 @@ internal static class Program
                         })
 
                         // What reset 1 means on this machine: abandon the lot and go idle. S2F19's
-                        // code is the machine's own vocabulary, as a status form's is - the
-                        // reference defines it as RIC, a byte with no table - so a host learns it
-                        // from this machine's documentation. Decided in the handler, performed
+                        // code is mostly the machine's own vocabulary, as a status form's is, so a
+                        // host learns it from this machine's documentation. RIC calls 1 a power up
+                        // reset, which is near enough. Decided in the handler, performed
                         // once S2F20 has gone out: a reset that dropped the link first would lose
                         // the answer the host is waiting for.
                         .AddReset(new GemReset
@@ -254,10 +254,9 @@ internal static class Program
             // carries, so what is on the disk is what the wire said.
             .AddGemFileFormattedProcessPrograms(Path.Combine(AppContext.BaseDirectory, "programs-formatted"))
 
-            // And stream 2's service programs, which are not recipes: text this machine RUNS,
-            // where a recipe is bytes it executes later - SPD is an A[n] and PPBODY is a B. To a
-            // directory like everything else, and what runs a program is set by the runner below
-            // rather than here, because that delegate is the machine's own wiring and not
+            // And stream 2's service programs, which are not recipes: a host tells this machine to
+            // RUN one and reads back what it produced. To a directory like everything else, and what
+            // runs a program is set by the runner below rather than here, because that delegate is the machine's own wiring and not
             // something a container can supply - a store nobody told how to run one refuses every
             // S2F7, which is the honest default.
             //
@@ -564,11 +563,15 @@ internal sealed class ChamberRunner(
 
         // What running a service program means on this machine, set here because it is the one
         // thing about the store that a directory cannot hold: a run is what the machine DOES, and
-        // the store keeps the text rather than the behaviour. A real machine would hand the text
-        // to whatever interprets it; this one reports what it was given.
+        // the store keeps the bytes rather than the behaviour. A real machine would hand them
+        // to whatever interprets them; this one reports what it was given.
         if (servicePrograms is GemFileServiceProgramStore runnable)
         {
-            runnable.Run = (id, text) => $"SPID {id}: {text.Length} characters, exit 0";
+            runnable.Run = (id, program) =>
+            {
+                using var results = SecsItem.A($"{id}: {program.Length} bytes, exit 0");
+                return GemServiceProgramRun.Completed(results);
+            };
         }
 
         // And the empty one, which the host sample deletes and this puts back - a namespace with

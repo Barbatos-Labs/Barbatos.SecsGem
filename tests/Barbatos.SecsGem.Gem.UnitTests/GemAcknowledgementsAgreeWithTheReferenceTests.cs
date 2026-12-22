@@ -68,6 +68,8 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         { "COMMACK", 2, 3 },
         { "TIAACK", 6, 7 },
         { "RAC", 2, 3 },
+        { "SPAACK", 1, 2 },
+        { "CSAACK", 4, 5 },
     };
 
     [Theory(Timeout = 15_000)]
@@ -185,9 +187,11 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
             ],
             [.. tiaack.Codes.Select(code => code.Meaning)]);
 
-        Assert.Equal(6, Enum.GetValues<GemTraceAcknowledgement>().Length);
+        Assert.Equal(7, Enum.GetValues<GemTraceAcknowledgement>().Length);
         Assert.Equal((byte)1, (byte)GemTraceAcknowledgement.TooManyVariables);
-        Assert.Equal((byte)5, (byte)Enum.GetValues<GemTraceAcknowledgement>().Max());
+        Assert.Equal((byte)6, (byte)GemTraceAcknowledgement.Other);
+        Assert.Equal<string[]>(["Accepted", "Denied", "Other"], Enum.GetNames<GemCommunicationAcknowledgement>());
+        Assert.Equal((byte)2, (byte)GemCommunicationAcknowledgement.Other);
     }
 
     [Fact(Timeout = 15_000)]
@@ -223,8 +227,18 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
             Meanings("EAC"));
 
         // No second source gives RAC's numbers, so this pair is the library's reading of both.
-        Assert.Equal<string[]>(["Ok", "Denied"], Enum.GetNames<GemResetAcknowledgement>());
+        Assert.Equal<string[]>(["Ok", "Denied", "Other"], Enum.GetNames<GemResetAcknowledgement>());
         Assert.Equal<string[]>(["Reset to be done", "Reset denied", "Reserved"], Meanings("RAC"));
+
+        Assert.Equal<string[]>(["Accepted", "Error"], Enum.GetNames<GemServiceProgramAcknowledgement>());
+        Assert.Equal<string[]>(["Everything correct", "Error"], Meanings("SPAACK"));
+
+        Assert.Equal<string[]>(
+            ["Accepted", "Busy", "NoSuchProgram", "InvalidData", "Other"],
+            Enum.GetNames<GemServiceProgramRunAcknowledgement>());
+        Assert.Equal<string[]>(
+            ["Everything correct", "Busy", "SPID does not exist", "Invalid data", "Reserved"],
+            Meanings("CSAACK"));
     }
 
     [Fact(Timeout = 15_000)]

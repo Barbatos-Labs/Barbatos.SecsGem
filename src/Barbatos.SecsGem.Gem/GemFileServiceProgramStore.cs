@@ -4,7 +4,6 @@
 // All Rights Reserved.
 
 using System.Collections.Concurrent;
-using System.Text;
 using Barbatos.SecsGem.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,18 +15,15 @@ namespace Barbatos.SecsGem.Gem;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The last store in this repository that kept what a host sent and lost it on a restart. A service
-/// program is text the host wrote and asked this machine to hold and run - <c>SPD</c>, which the
-/// reference <em>does</em> define as an <c>A[n]</c>, which is why a service program is text here
-/// where a control program is bytes - so it belongs on a disk for the same reason a recipe does.
+/// A service program is something the host wrote and asked this machine to hold and run, so it
+/// belongs on a disk for the same reason a recipe does.
 /// </para>
 /// <para>
 /// <strong>The mechanism is <c>DurableRecordDirectory</c>'s</strong>, shared as source with the four
 /// transfer packages and the three stream 7 stores: one file per program, written through, committed
-/// with a rename, and a file name that is a sequence number and nothing else. Here the identifier is
-/// a number and would have made a perfectly good file name, so what the shared layout buys is the
-/// other half of the rule - the identifier is <em>inside</em> the record, so replacing a program is
-/// one atomic rewrite of one file and a program never has two records.
+/// with a rename, and a file name that is a sequence number and nothing else. The identifier is
+/// <em>inside</em> the record, so no name a host chose is part of a path, replacing a program is one
+/// atomic rewrite of one file, and a program never has two records.
 /// </para>
 /// <para>
 /// <strong>The results of a run are not written down, and that is the whole judgement this store
@@ -46,20 +42,20 @@ namespace Barbatos.SecsGem.Gem;
 /// configuration rather than anything a host said.
 /// </para>
 /// <para>
-/// Records are <c>.serviceprogram</c>. One store per directory.
+/// Records are <c>.spd</c>. One store per directory.
 /// </para>
 /// </remarks>
 public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
 {
     /// <summary>The extension a finished program record carries.</summary>
-    public const string RecordExtension = ".serviceprogram";
+    public const string RecordExtension = ".spd";
 
     /// <summary>The extension appended to any file while it is being written.</summary>
     public const string PartialExtension = DurableRecordDirectory.PartialExtension;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly ConcurrentDictionary<uint, long> _programs = new();
-    private readonly ConcurrentDictionary<uint, string> _results = new();
+    private readonly ConcurrentDictionary<string, long> _programs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, GemServiceProgramRun> _runs = new(StringComparer.Ordinal);
     private readonly DurableRecordDirectory _records;
     private readonly ILogger _logger;
 
@@ -133,41 +129,40 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
     /// <summary>Gets or sets how many programs may be stored at once. Default 64.</summary>
     public int Capacity { get; set; } = 64;
 
-    /// <summary>Gets or sets how many characters a program may be. Default 65536.</summary>
+    /// <summary>Gets or sets how many bytes a program may be. Default 65536.</summary>
     /// <remarks>
-    /// E5 puts no cap on <c>SPD</c>, so this is a store's own limit rather than the reference's -
-    /// and it is what lets <see cref="InquireAsync"/> answer <see cref="GemGrant.NoSpace"/> before
-    /// the text arrives, which is the entire point of the inquire. Counted in characters, as the
-    /// in-memory store counts it, where the record holds the UTF-8 those characters encode to.
+    /// The store's own limit, and what lets <see cref="InquireAsync"/> answer
+    /// <see cref="GemGrant.NoSpace"/> before the program arrives, which is the point of the inquire.
     /// </remarks>
     public int MaxLength { get; set; } = 64 * 1024;
 
-    /// <summary>Gets or sets what runs a program, given its identifier and its text.</summary>
+    /// <summary>Gets or sets what runs a program, given its identifier and its bytes.</summary>
     /// <remarks>
-    /// Returns the results text, or <see langword="null"/> for a program that would not run - which
-    /// is the default, because a directory cannot run anything either. <strong>Not durable, and not
+    /// Refuses with <see cref="GemServiceProgramRunAcknowledgement.InvalidData"/> by default, because
+    /// a directory cannot run anything. <strong>Not durable, and not
     /// state</strong>: this is the machine's own wiring, supplied on every start the way the
     /// directory is.
     /// </remarks>
-    public Func<uint, string, string?> Run { get; set; } = static (_, _) => null;
+    public Func<string, ReadOnlyMemory<byte>, GemServiceProgramRun> Run { get; set; }
+        = static (_, _) => GemServiceProgramRun.Refuse(GemServiceProgramRunAcknowledgement.InvalidData);
 
     /// <summary>Gets how many programs are stored.</summary>
     public int Count => _programs.Count;
 
     /// <summary>Gets how many programs have results from a run in this process.</summary>
     /// <remarks>Zero on every open: a result is something the machine produced, and after a restart it has produced nothing.</remarks>
-    public int ResultCount => _results.Count;
+    public int ResultCount => _runs.Count;
 
     /// <summary>Gets whether a program is held.</summary>
     /// <param name="id">Which program.</param>
     /// <returns>Whether it is.</returns>
     /// <remarks>The cheap question, where <see cref="LoadAsync"/> reads a file.</remarks>
-    public bool Has(uint id) => _programs.ContainsKey(id);
+    public bool Has(string id) => _programs.ContainsKey(id);
 
     /// <summary>Gets whether a program has results from a run in this process.</summary>
     /// <param name="id">Which program.</param>
     /// <returns>Whether it has.</returns>
-    public bool HasResults(uint id) => _results.ContainsKey(id);
+    public bool HasResults(string id) => _runs.ContainsKey(id);
 
     /// <inheritdoc />
     /// <remarks>
@@ -177,8 +172,9 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
     /// remembered between the inquire and the send - like stream 7 and unlike streams 8, 13, 15 and
     /// 21, there is no grant here to end the way an interruption ends.
     /// </remarks>
-    public ValueTask<GemGrant> InquireAsync(uint id, int length, CancellationToken cancellationToken)
+    public ValueTask<GemGrant> InquireAsync(string id, int length, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
         if (length < 0 || length > MaxLength)
@@ -199,17 +195,17 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
     /// and will send it again, onto the same record.
     /// </remarks>
     public async ValueTask<GemServiceProgramAcknowledgement> SaveAsync(
-        uint id,
-        string text,
+        string id,
+        ReadOnlyMemory<byte> program,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(id);
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            if (text.Length > MaxLength || (!_programs.ContainsKey(id) && _programs.Count >= Capacity))
+            if (program.Length > MaxLength || (!_programs.ContainsKey(id) && _programs.Count >= Capacity))
             {
                 return GemServiceProgramAcknowledgement.Error;
             }
@@ -219,7 +215,7 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
             await _records.WriteRecordAsync(
                 sequence,
                 [DurableRecordDirectory.Bytes(id)],
-                Encoding.UTF8.GetBytes(text),
+                program,
                 cancellationToken).ConfigureAwait(false);
 
             _next = Math.Max(_next, sequence + 1);
@@ -228,7 +224,7 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
             // Whatever the old program produced is not this one's results, and leaving them would
             // answer S2F9 with the output of code that is no longer here - the in-memory store's
             // rule, and the smaller version of the reason a restart keeps no results at all.
-            _results.TryRemove(id, out _);
+            _runs.TryRemove(id, out _);
 
             return GemServiceProgramAcknowledgement.Accepted;
         }
@@ -239,8 +235,10 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
     }
 
     /// <inheritdoc />
-    public async ValueTask<string?> LoadAsync(uint id, CancellationToken cancellationToken)
+    public async ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -253,17 +251,17 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
             if (Read(_records.PathFor(sequence)) is not { } record)
             {
                 // The index says it is here and the file says otherwise, so somebody has been in the
-                // directory. S2F6 carries the text and no acknowledgement, so an empty one is the
+                // directory. S2F6 carries the program and no acknowledgement, so an empty one is the
                 // whole of the refusal and the log is the only place this differs from a program a
-                // host asked for by the wrong number.
+                // host asked for by the wrong name.
                 _logger.LogWarning(
-                    "The record for service program {Id} could not be read, so there is no text to send.",
+                    "The record for service program {Id} could not be read, so there is no program to send.",
                     id);
 
                 return null;
             }
 
-            return record.Text;
+            return record.Program;
         }
         finally
         {
@@ -273,29 +271,26 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
 
     /// <inheritdoc />
     /// <remarks>
-    /// Reads the text off the disk and hands it to <see cref="Run"/>, so a machine that was
+    /// Reads the program off the disk and hands it to <see cref="Run"/>, so a machine that was
     /// restarted runs the program it actually holds rather than one it remembers. The results stay
     /// in memory.
     /// </remarks>
-    public async ValueTask<GemServiceProgramAcknowledgement> RunAsync(uint id, CancellationToken cancellationToken)
+    public async ValueTask<GemServiceProgramRunAcknowledgement> RunAsync(string id, CancellationToken cancellationToken)
     {
-        var text = await LoadAsync(id, cancellationToken).ConfigureAwait(false);
-
-        if (text is null)
+        if (await LoadAsync(id, cancellationToken).ConfigureAwait(false) is not { } program)
         {
-            return GemServiceProgramAcknowledgement.Error;
+            // Not there, or there and unreadable: LoadAsync has logged the second.
+            return GemServiceProgramRunAcknowledgement.NoSuchProgram;
         }
 
-        var results = Run(id, text);
+        var run = Run(id, program);
 
-        if (results is null)
+        if (run.IsAccepted)
         {
-            return GemServiceProgramAcknowledgement.Error;
+            _runs[id] = run;
         }
 
-        _results[id] = results;
-
-        return GemServiceProgramAcknowledgement.Accepted;
+        return run.Acknowledgement;
     }
 
     /// <inheritdoc />
@@ -304,40 +299,29 @@ public sealed class GemFileServiceProgramStore : IGemServiceProgramStore
     /// a result it reported would be the output of a run that never happened. A host that wants
     /// results after a restart sends S2F7 again.
     /// </remarks>
-    public ValueTask<string?> ResultsAsync(uint id, CancellationToken cancellationToken)
+    public ValueTask<SecsItem?> ResultsAsync(string id, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_results.TryGetValue(id, out var results) ? results : null);
+        return ValueTask.FromResult(_runs.TryGetValue(id, out var run) ? run.ReadResults() : null);
     }
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         // Ordered, so a host can diff two answers to S2F11. No gate: the questions that only read
         // cost nothing here.
-        return ValueTask.FromResult<IReadOnlyList<uint>>([.. _programs.Keys.Order()]);
+        return ValueTask.FromResult<IReadOnlyList<string>>([.. _programs.Keys.Order(StringComparer.Ordinal)]);
     }
 
     // ---------------------------------------------------------------- the files
 
     /// <summary>Reads one program's record.</summary>
-    /// <remarks>
-    /// The text is the record's payload decoded as UTF-8. <c>SPD</c> is an <c>A[n]</c> on the wire,
-    /// which is one byte a character, so for anything a host can actually send the two are the same
-    /// bytes - and a store handed a <see cref="string"/> by an application keeps whatever was in it.
-    /// </remarks>
-    private (uint Id, string Text)? Read(string path)
-    {
-        if (_records.TryReadRecord(path) is not { Fields.Count: 1, Tail: { } text } record)
-        {
-            return null;
-        }
-
-        return DurableRecordDirectory.Number(record.Fields[0]) is { } id
-            ? (id, Encoding.UTF8.GetString(text.Span))
+    private (string Id, ReadOnlyMemory<byte> Program)? Read(string path)
+        => _records.TryReadRecord(path) is { Fields.Count: 1, Tail: { } program } record
+            ? (DurableRecordDirectory.Text(record.Fields[0]), program)
             : null;
-    }
 }

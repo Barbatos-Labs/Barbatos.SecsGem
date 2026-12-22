@@ -141,6 +141,28 @@ public class GemReservedAcknowledgementTests
             host => host.SendRemoteCommandAsync("START", GemPair.Token),
             (byte)GemRemoteCommandAcknowledgement.Other);
 
+        // Three that arrived with the rest of stream 2. S2F28 answers with CMDA as S2F22 does, and
+        // the service programs have an item each for the send and the run.
+        await DriveAsync(2, 27, 28, "CMDA",
+            host => host.InitiateProcessingAsync("RECIPE-1", cancellationToken: GemPair.Token),
+            (byte)GemRemoteCommandAcknowledgement.Other);
+
+        await DriveAsync(2, 3, 4, "SPAACK",
+            host => host.SendServiceProgramAsync(new byte[] { 1 }, GemPair.Token),
+            (byte)GemServiceProgramAcknowledgement.Error);
+
+        await DriveAsync(2, 7, 8, "CSAACK",
+            host => host.RunServiceProgramAsync("SP-7", GemPair.Token),
+            (byte)GemServiceProgramRunAcknowledgement.Other);
+
+        await DriveAsync(2, 19, 20, "RAC",
+            host => host.ResetAsync(1, GemPair.Token),
+            (byte)GemResetAcknowledgement.Other);
+
+        await DriveAsync(2, 23, 24, "TIAACK",
+            host => host.StopTraceAsync(1, GemPair.Token),
+            (byte)GemTraceAcknowledgement.Other);
+
         // And CMDA is read at three sites now, which the stream 7 sweep discovered the way this
         // file was built to discover things: a control moved the boundary at one of the two new
         // ones and the whole suite stayed green. The same hole ACKC7 had, in the same shape - one
@@ -178,7 +200,7 @@ public class GemReservedAcknowledgementTests
         // repository - and at two sites in one chapter, which is the shape the per-site rule warns
         // about: one drive would have left the other free to move its boundary.
         await DriveAsync(2, 1, 2, "GRANT",
-            host => host.InquireServiceProgramAsync(7, 7, GemPair.Token),
+            host => host.InquireServiceProgramAsync("SP-7", 7, GemPair.Token),
             (byte)GemGrant.Other);
 
         await DriveAsync(2, 39, 40, "GRANT",
@@ -205,6 +227,32 @@ public class GemReservedAcknowledgementTests
         // refused parameter, and SendHostCommandAsync returns a result rather than an enum. It is
         // driven in GemHostCommandResultTests, with a reserved 40 and the zero CPACK's table does
         // not name, both of which must read as Other and be logged.
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_COMMACK_from_the_reserved_range_is_not_an_acceptance()
+    {
+        var log = new RecordingLogger<GemHost>();
+
+        // On its own because S1F14 carries the code inside a list.
+        await using var pair = GemPair.Start(
+            hostLogger: log,
+            answerEquipment: transaction => transaction.Message is { S: 1, F: 13 }
+                ? new SecsMessage(1, 14, replyExpected: false)
+                {
+                    Item = SecsItem.L(SecsItem.B(Reserved), SecsItem.L(SecsItem.A("BRBTOS-1"), SecsItem.A("0.1.0"))),
+                }
+                : null);
+
+        await pair.OpenAsync();
+
+        Assert.Equal(
+            GemCommunicationAcknowledgement.Other,
+            await GemPair.SentAsync(pair.Host.EstablishCommunicationsAsync(GemPair.Token)));
+
+        Assert.Contains(
+            log.From(LogLevel.Information),
+            message => message.Contains($"COMMACK {Reserved}", StringComparison.Ordinal));
     }
 
     /// <summary>Drives one reader against a machine that answers <see cref="Reserved"/>.</summary>

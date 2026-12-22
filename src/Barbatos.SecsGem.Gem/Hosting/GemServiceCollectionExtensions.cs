@@ -693,7 +693,7 @@ public static class GemServiceCollectionExtensions
     /// <param name="builder">The builder.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>
-    /// E5's own stream 2 capability, and nothing to do with E30: a service program is text the host
+    /// E5's own stream 2 capability, and nothing to do with E30: a service program is something the host
     /// sends, the machine runs, and the host reads the results of. See
     /// <see cref="IGemServiceProgramStore"/> for why that makes it a capability of its own rather
     /// than a second flavour of stream 7.
@@ -709,14 +709,14 @@ public static class GemServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// <see cref="GemFileServiceProgramStore"/>, which adopts what is still in the directory. A
-    /// service program is text a host wrote and asked this machine to keep - <c>SPD</c> is an
-    /// <c>A[n]</c> - so losing it on a restart means asking for it again.
+    /// service program is something a host wrote and asked this machine to keep, so losing it on a
+    /// restart means asking for it again.
     /// </para>
     /// <para>
     /// <strong>What this overload cannot give it is a way to run anything.</strong>
     /// <see cref="GemFileServiceProgramStore.Run"/> defaults to refusing, exactly as the in-memory
     /// store's does, so a machine wired this way holds programs, hands them back and lists them,
-    /// and answers S2F7 with an error. A machine that really runs service programs builds the store
+    /// and answers S2F7 with <c>CSAACK</c> 3. A machine that really runs service programs builds the store
     /// with its own delegate and calls
     /// <see cref="AddGemServicePrograms(ISecsGemBuilder, IGemServiceProgramStore)"/> - the run is
     /// the machine's own wiring, which is why it is a property and not a durable fact.

@@ -583,12 +583,16 @@ internal static class Program
             terminal: new GemInMemoryTerminal(),
             spool: new GemInMemorySpool(),
 
-            // A service program is text this machine runs, where a recipe is bytes it executes
-            // later: SPD is an A[n] and PPBODY is a B. The run delegate is what makes it a service
-            // program at all - an in-memory store cannot run anything, so it refuses by default.
+            // A service program is one the host tells this machine to run, and then asks what it
+            // produced. The run delegate is what makes it a service program at all - an in-memory
+            // store cannot run anything, so it refuses by default.
             servicePrograms: new GemInMemoryServiceProgramStore
             {
-                Run = (id, text) => $"SPID {id}: {text.Length} characters, exit 0",
+                Run = (id, program) =>
+                {
+                    using var results = SecsItem.A($"{id}: {program.Length} bytes, exit 0");
+                    return GemServiceProgramRun.Completed(results);
+                },
             },
             processProgramMatrices: new GemInMemoryProcessProgramMatrixStore());
         // What S1F10 reports. Two strings with no vocabulary anywhere in the reference, so these
@@ -1466,8 +1470,8 @@ internal static class Program
         Console.WriteLine($"   S2F21 -> CMDA={cmda} (HCACK {GemHostCommandAcknowledgement.CompletionLater} has nowhere to go)");
         ok &= cmda == GemRemoteCommandAcknowledgement.CannotPerformNow;
 
-        // S2F19, the last row of stream 2. The code is the machine's vocabulary - this one
-        // documents reset 1 - and Ok means accepted, not done: the machine answers before it
+        // S2F19. What a code does is in the machine's documentation - this one documents reset 1 -
+        // and Ok means accepted, not done: the machine answers before it
         // resets, because a reset that dropped the link first would lose this answer.
         var rac = await host.ResetAsync(1, cancellationToken);
         Console.WriteLine($"   S2F19 -> RAC={rac} (accepted; performed once the answer had gone)");
@@ -1510,7 +1514,7 @@ internal static class Program
             // S2F27, refused because nothing has told this machine how to start processing. The
             // default is the refusal, and a sample that overrode it would hide that.
             Console.WriteLine(
-                $"   S2F27 -> PRACK={await host.InitiateProcessingAsync("RECIPE-1", cancellationToken)}");
+                $"   S2F27 -> CMDA={await host.InitiateProcessingAsync("RECIPE-1", location: 1, ["LOT-1.01"], cancellationToken)}");
 
             // S2F39 is S6F5 the other way round - a host asking the machine - and granted unless
             // the machine says otherwise.
@@ -2520,28 +2524,37 @@ internal static class Program
             //
             // The inquire is not optional: S2F3 carries no SPID, so the identifier a program is
             // filed under is the one granted here.
-            var loadGrant = await host.InquireServiceProgramAsync(7, "PRINT 1".Length, cancellationToken);
+            var program = "PRINT 1"u8.ToArray();
+            var loadGrant = await host.InquireServiceProgramAsync("LEAK-CHECK", program.Length, cancellationToken);
 
             Console.WriteLine($"   S2F1  -> GRANT={loadGrant}");
             ok &= loadGrant == GemGrant.Accepted;
 
-            var stored = await host.SendServiceProgramAsync("PRINT 1", cancellationToken);
+            var stored = await host.SendServiceProgramAsync(program, cancellationToken);
 
-            Console.WriteLine($"   S2F3  -> ACKC2={stored.Code} ({stored.Acknowledgement})");
-            ok &= stored.IsAccepted;
+            Console.WriteLine($"   S2F3  -> SPAACK={stored}");
+            ok &= stored == GemServiceProgramAcknowledgement.Accepted;
 
             // And it runs, which is the whole difference from a recipe: S2F7 and S2F9 have no
             // stream 7 equivalent.
-            ok &= (await host.RunServiceProgramAsync(7, cancellationToken)).IsAccepted;
+            ok &= await host.RunServiceProgramAsync("LEAK-CHECK", cancellationToken)
+                == GemServiceProgramRunAcknowledgement.Accepted;
 
-            Console.WriteLine($"   S2F9  -> {await host.ReadServiceProgramResultsAsync(7, cancellationToken) ?? "no results"}");
+            // One item in whatever format the machine writes its results, and this host's to dispose.
+            using (var results = await host.ReadServiceProgramResultsAsync("LEAK-CHECK", cancellationToken))
+            {
+                Console.WriteLine($"   S2F9  -> {results?.GetString() ?? "no results"}");
+                ok &= results is not null;
+            }
+
             Console.WriteLine($"   S2F11 -> {string.Join(", ", await host.ListServiceProgramsAsync(cancellationToken))}");
 
-            ok &= (await host.ListServiceProgramsAsync(cancellationToken)).Contains(7u);
+            ok &= (await host.ListServiceProgramsAsync(cancellationToken)).Contains("LEAK-CHECK");
 
             // A send with nothing granted behind it, which is refused because there is no SPID to
             // file it under. The grant above was consumed by the send above.
-            ok &= !(await host.SendServiceProgramAsync("PRINT 2", cancellationToken)).IsAccepted;
+            ok &= await host.SendServiceProgramAsync("PRINT 2"u8.ToArray(), cancellationToken)
+                == GemServiceProgramAcknowledgement.Error;
 
             Console.WriteLine();
             Console.WriteLine("-- and moves firmware, which is stream 8 --");

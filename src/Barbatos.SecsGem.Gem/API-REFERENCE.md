@@ -133,7 +133,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `NotifyExceptionRecoveryCompleteAsync` | `ValueTask<bool> NotifyExceptionRecoveryCompleteAsync(string exceptionId, GemExceptionRecoveryResult result, CancellationToken cancellationToken = default)` | S5F15: a recovery is over, and how it went. Over is not gone: a recovery that failed leaves the exception standing. Spooled. |
 | `AnswerExceptionRecovery` | `Func<string, string, GemExceptionRecoveryResult> { get; set; }` | What S5F14 says to a host asking for a recovery, given the `EXID` and the `EXRECVRA`. Start it and answer; S5F15 says how it ended. **Refuses by default** with `ERRCODE` 38. Not asked about a request that names nothing (13), and a handler that throws is a refusal (32770). |
 | `AnswerExceptionAbort` | `Func<string, GemExceptionRecoveryResult> { get; set; }` | What S5F18 says. **Refuses by default** with `ERRCODE` 40: this one stops something the machine is in the middle of, so a machine nobody told how to abort a recovery cannot abort one. |
-| `AnswerInitiateProcessing` | `Func<string, GemInitiateProcessingAcknowledgement> { get; set; }` | What S2F28 says, given the trimmed `PPID`. **Refuses by default**, for `AnswerExceptionAbort`'s reason: starting processing is the machine doing something, and answering nought would tell a host material was being processed when nothing was. |
+| `AnswerInitiateProcessing` | `Func<GemProcessingRequest, GemRemoteCommandAcknowledgement> { get; set; }` | What S2F28 says, given the place, the program and the material. Never called for a request with a field this end cannot read. **Refuses by default**, with `CannotPerformNow`, for `AnswerExceptionAbort`'s reason: starting processing is the machine doing something, and answering nought would tell a host material was being processed when nothing was. |
 | `AnswerMultiBlockInquiry` | `Func<uint, uint, GemGrant> { get; set; }` | What S2F40 says, given `DATAID` and `DATALENGTH`. **Grants by default**, the opposite way round and deliberately: a handshake whose only purpose is to let this end refuse should not refuse by silence. **Not asked** about a `DATAID` no `U4` holds (`DuplicateOrInvalid`) or a `DATALENGTH` no `U4` holds (`NoSpace`): neither is clamped onto 4294967295 any more. |
 | `AnswerMaterialTransferStatus` | `Func<GemMaterialTransferStatus> { get; set; }` | What S1F10 reports. **Both strings empty by default**, which is a machine saying it has nothing to report rather than refusing - the row carries no acknowledgement code, so that is the only answer available. A delegate rather than a model entry because `TSIP` and `TSOP` are not variables: no `SVID` names them, S1F11 does not list them and S2F33 cannot report them. |
 | `AnswerProgramCommandCancel` | `Func<string, string, GemRemoteCommandAcknowledgement> { get; set; }` | What S7F44 says, given the `PPID` and the `RCMD` the command was sent with. **Refuses with `CannotPerformNow`** by default - a machine tracking nothing in flight will not stop a command, which is a different answer from the command never having existed. Does not check the command against the model, unlike S7F37's path: a command withdrawn since it started still has to be cancellable. |
@@ -170,14 +170,14 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S2F13 | Equipment Constant Request | S2F14 |
 | S2F15 | New Equipment Constant Send | S2F16 (EAC) |
 | S2F17 | Date and Time Request | S2F18 |
-| S2F19 | Reset/Initialize Send | S2F20 - `RIACK`, written as `RAC`'s `U1`. Denied unless the code was declared with `AddReset`, and an accepted reset is performed only once the reply has gone out |
+| S2F19 | Reset/Initialize Send | S2F20 (`RAC`). Denied unless the code was declared with `AddReset`, and an accepted reset is performed only once the reply has gone out |
 | S2F29 | Equipment Constant Namelist Request | S2F30 - ECID, ECNAME, ECMIN, ECMAX, ECDEF, UNITS |
 | S2F31 | Date and Time Set Request | S2F32 (TIACK) |
 | S2F33 | Define Report | S2F34 (DRACK) |
 | S2F35 | Link Event Report | S2F36 (LRACK) |
 | S2F37 | Enable/Disable Event Report | S2F38 (ERACK) |
 | S2F21 | Remote Command - the one with no parameters | S2F22 (CMDA). Same command table and same control-state rule as S2F41; seven codes narrowed onto three |
-| S2F27 | Initiate Processing Request | S2F28 (`PRACK`) - through `AnswerInitiateProcessing`, which refuses by default |
+| S2F27 | Initiate Processing Request | S2F28 (`CMDA`) - through `AnswerInitiateProcessing`, which refuses by default |
 | S2F39 | Multi-block Inquire | S2F40 (`GRANT`) - through `AnswerMultiBlockInquiry`, which grants by default; a number no `U4` holds is refused without asking it |
 | S2F25 | Loopback Diagnostic Request | S2F26 - the body echoed. Answered **off-line as well as on**, since it changes nothing and refusing it would make the link untestable where a host most wants to test it |
 | S2F41 | Host Command Send | S2F42 (HCACK, and the parameters refused). A pair that cannot be read - no value, more than one, a name that is not text, a name given twice - refuses the command with HCACK 3 and a `CPNAME`/`CPACK` entry for it (3, 3, 1 with the name echoed, 2); the handler is never run with fewer parameters than the host sent |
@@ -349,7 +349,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | `AddReport` | `GemEquipmentModelBuilder AddReport(uint id, params uint[] variableIds)` | A default a host may replace with S2F33. |
 | `AddAlarm` | `GemEquipmentModelBuilder AddAlarm(GemAlarm alarm)` | Refuses identifier zero, which S5F3 reserves for "every alarm". |
 | `AddRemoteCommand` | `GemEquipmentModelBuilder AddRemoteCommand(string name, GemRemoteCommandHandler handler, bool requiresRemoteControl = true)` | |
-| `AddReset` | `GemEquipmentModelBuilder AddReset(GemReset reset)` | What a reset code selects in S2F19. Throws `ArgumentNullException` for a null reset, and `ArgumentException` for one with no handler or a code already declared. Zero is allowed: `RIC` has no table, so nothing reserves it. |
+| `AddReset` | `GemEquipmentModelBuilder AddReset(GemReset reset)` | What a reset code selects in S2F19. Throws `ArgumentNullException` for a null reset, and `ArgumentException` for one with no handler or a code already declared. Zero is allowed, although `RIC` calls it "not used". |
 | `Build` | `GemEquipmentModel Build()` | Throws `InvalidOperationException` when a default report names a variable that does not exist. |
 
 Every `Add` throws `ArgumentException` on a duplicate identifier rather than overwriting. Two
@@ -447,72 +447,72 @@ is being named - and it is what this package answers an S2F39 whose body it coul
 
 ### `GemServiceProgramAcknowledgement`
 
-`enum : byte` - `ACKC2`, at S2F4 and S2F8. `Accepted = 0`, `Error = 1`.
-
-**`ACKC2` is not in the reference's dictionary at all**, so this is an inference, and the route is
-`Barbatos.SecsGem.ControlPrograms`' for `ACKC8`: read as a `B[1]` whose nought is acceptance, off
-the eight `ACKCn` items the reference *does* define - `ACKC3`, `ACKC5`, `ACKC6`, `ACKC7`,
-`ACKC7A`, `ACKC10`, `ACKC13` and `ACKC15`. Two members and no more, because what those eight agree
-on is the zero: `ACKC5` and `ACKC6` reserve the whole non-zero range while `ACKC7` names six
-refusals, so inventing a vocabulary here would be picking one sibling over the others.
+`enum : byte` - `SPAACK`, at S2F4. `Accepted = 0`, `Error = 1`, which is also the whole range from 1
+to 63.
 
 ---
 
-### `GemServiceProgramResult`
+### `GemServiceProgramRunAcknowledgement`
 
-`public readonly record struct` - `Acknowledgement` (`GemServiceProgramAcknowledgement`), `Code`
-(`byte`) and `IsAccepted` (`bool`).
-
-The pair exists because `ACKC2` is undefined: this library reads nought as acceptance and
-everything else as a refusal, and a fab whose machine distinguishes its refusals needs the byte
-that actually arrived. Branch on `Acknowledgement`; log `Code`.
+`enum : byte` - `CSAACK`, at S2F8. `Accepted = 0`, `Busy = 1`, `NoSuchProgram = 2`,
+`InvalidData = 3`, `Other = 4`.
 
 ---
 
-### `GemInitiateProcessingAcknowledgement`
+### `GemServiceProgramRun`
 
-`enum : byte` - `PRACK`, at S2F28. `Accepted = 0`, `Error = 1`.
+`public sealed class` - what running a program came to.
 
-Undefined too, read off `CMDA` and `HCACK` - the two commands this package already serves, both a
-`B[1]` whose zero means the command was taken. **The gap is in the reply, not in the row**: S2F27
-carries a `PPID`, which is defined, capped at 120 characters and named by twenty-eight rows of the
-reference, so what the message asks is never in doubt. An own gap is carried untouched unless it is
-the field the message turns on, and an acknowledgement is not that field.
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `Completed` | `static GemServiceProgramRun Completed(SecsItem? results = null)` | It ran. `SPR` is one item in any format but a list, and a list throws `ArgumentException`. The item is copied and stays the caller's. |
+| `Refuse` | `static GemServiceProgramRun Refuse(GemServiceProgramRunAcknowledgement)` | It did not. Throws `ArgumentOutOfRangeException` for `Accepted`. |
+| `Acknowledgement`, `IsAccepted` | | |
+| `ReadResults` | `SecsItem? ReadResults()` | A new item each time, the caller's to dispose. `null` for nothing. |
+
+---
+
+### `GemProcessingRequest`
+
+`public sealed record GemProcessingRequest(byte? Location, string ProgramId, IReadOnlyList<string>
+Materials)`
+
+What S2F27 asks for: `LOC`, `PPID` and each `MID`. A `null` location is an empty `LOC`, which leaves
+the place to the machine.
 
 ---
 
 ### `IGemServiceProgramStore`
 
-`public interface` - `InquireAsync(uint, int)`, `SaveAsync(uint, string)`, `LoadAsync(uint)`,
-`RunAsync(uint)`, `ResultsAsync(uint)`, `ListAsync()`.
+`public interface` - `InquireAsync(string, int)`, `SaveAsync(string, ReadOnlyMemory<byte>)`,
+`LoadAsync(string)`, `RunAsync(string)`, `ResultsAsync(string)`, `ListAsync()`.
 
-**A service program is not a recipe**, and two item formats decide it: `SPD` is an `A[n]` where
-stream 7's `PPBODY` is a `B`, so the body is *text* and this takes a `string`; and `SPID` is a
-`U4` where `PPID` is an `A[120]`, so it is identified by a number and there is no identifier length
-to validate. **And it runs** - S2F7 and S2F9 have no stream 7 equivalent at all, which is why this
-is a capability of its own rather than a second flavour of `IGemProcessProgramStore`.
+**A service program is not a recipe, because it runs**: S2F7 and S2F9 have no stream 7 equivalent,
+which is why this is a capability of its own rather than a second flavour of
+`IGemProcessProgramStore`.
+
+The bytes given to `SaveAsync` are valid only until it returns. The item `ResultsAsync` returns goes
+into the reply, which disposes it, so return a fresh one each time.
 
 `SaveAsync` takes the `SPID` from the S2F1 that preceded the send, because S2F3 carries none.
 **An S2F1 that is refused, or that this end cannot read, leaves nothing granted** - including a
 program an earlier inquire was granted - because the send after it answers that inquire. A `SPID`
-no `U4` holds is refused at S2F1 (`DuplicateOrInvalid`) and answered as a program this machine
-does not have at S2F5, S2F7 and S2F9; a `LENGTH` no `int` holds is `NoSpace` without asking the
-store, as it is at S7F1 and S7F13. Each used to be clamped, and S2F5 then answered with program
-4294967295.
+that is not text is refused at S2F1 (`DuplicateOrInvalid`) and at S2F7 (`InvalidData`), and answered
+as a program this machine does not have at S2F5 and S2F9. An `SPD` that is empty or not binary never
+reaches the store. A `LENGTH` no `int` holds is `NoSpace` without asking it, as at S7F1 and S7F13.
 
 ---
 
 ### `GemInMemoryServiceProgramStore`
 
 `public sealed class ... : IGemServiceProgramStore` - `Capacity` (64), `MaxLength` (64 KiB) and
-`Run` (`Func<uint, string, string?>`).
+`Run` (`Func<string, ReadOnlyMemory<byte>, GemServiceProgramRun>`).
 
-**It cannot run anything**, so `Run` returns `null` by default and `RunAsync` refuses - the same
-way round as `GemEquipment.AnswerExceptionAbort` and for the same reason: running a service program
-is something the machine does, and a store nobody told how to run one would be claiming a program
-had started when nothing started. `MaxLength` is a store's own limit rather than the reference's,
-and it is what lets `InquireAsync` answer `NoSpace` before the text arrives - which is the entire
-point of the inquire. Saving a program discards the results of the one it replaced.
+**It cannot run anything**, so `Run` refuses with `InvalidData` by default: a store nobody told how
+to run a program would be claiming one had started, and a host told `Busy` would keep asking. A
+program it does not hold is `NoSuchProgram`. `MaxLength` lets `InquireAsync` answer `NoSpace` before
+the program arrives, which is the point of the inquire. Saving a program discards the results of the
+one it replaced.
 
 ---
 
@@ -522,22 +522,23 @@ point of the inquire. Saving a program discards the results of the one it replac
 
 One file per program, written through and renamed into place, adopting whatever is in the directory
 when it is constructed. The mechanism is `DurableRecordDirectory`, shared with four packages. **One
-store per directory**, and records carry `.serviceprogram`.
+store per directory**, and records carry `.spd`. The `.serviceprogram` files of earlier versions
+named programs by number, and are left alone.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemFileServiceProgramStore(string directory, ILogger<GemFileServiceProgramStore>? logger = null)` | Creates and scans the directory **here** rather than on first use. Neither limit is enforced on what is adopted. |
 | `Directory` | `string { get; }` | Where the records live, as a full path. |
 | `Capacity`, `MaxLength` | `int { get; set; }` | `64` and 64 KiB, as the in-memory store's, and **not durable**: configuration, not anything a host said. |
-| `Run` | `Func<uint, string, string?> { get; set; }` | As the in-memory store's, and **not durable either** - not state but the machine's own wiring, supplied on every start like the directory. Defaults to refusing. |
+| `Run` | `Func<string, ReadOnlyMemory<byte>, GemServiceProgramRun> { get; set; }` | As the in-memory store's, and **not durable either** - not state but the machine's own wiring, supplied on every start like the directory. Defaults to refusing. |
 | `Count` | `int { get; }` | |
 | `ResultCount` | `int { get; }` | How many programs have results from a run **in this process**. Zero on every open. |
-| `Has`, `HasResults` | `bool Has(uint id)`, `bool HasResults(uint id)` | The cheap questions, where `LoadAsync` reads a file. |
+| `Has`, `HasResults` | `bool Has(string id)`, `bool HasResults(string id)` | The cheap questions, where `LoadAsync` reads a file. |
 
 **The results of a run are not written down.** Everything else here is what a host told the machine
 and comes back; a result is what the machine produced, and a restarted machine has produced nothing,
 so answering S2F9 out of a file would be claiming a run that never happened. `RunAsync` reads the
-text off the disk, so a restarted machine runs the program it actually holds. Replacing a program
+program off the disk, so a restarted machine runs the program it actually holds. Replacing a program
 still discards its results, which is the in-memory store's rule and the smaller version of the same
 argument.
 
@@ -715,10 +716,9 @@ machine lacks.
 
 ## Resets
 
-S2F19's one item is called `RSTC` and S2F20's `RIACK`, and the reference defines neither. It
-defines `RIC`, a `B[1]` with no table, and `RAC`, a `U1` reading 0 OK and 1 Denied, and names both
-from no row - so the formats are read off those two definitions and the codes are the machine's to
-declare, the way S1F5's `SFCD` is.
+S2F19 carries `RIC` and S2F20 answers with `RAC`. `RIC` names 1 as a power up reset, calls 0 "not
+used" and reserves the rest; one source prints that and nobody confirms it, so the codes are the
+machine's to declare, the way S1F5's `SFCD` is.
 
 ### `GemResetHandler`
 
@@ -1071,10 +1071,7 @@ asks again.
 | `InvalidPeriod` | 3 | DSPER was not a period this equipment can sample on. |
 | `UnknownVariable` | 4 | Not a variable it has - or a *data* variable, which only has a value inside the event it belongs to. |
 | `InvalidGroupSize` | 5 | REPGSZ does not fit the samples asked for. |
-
-E5's own table is these six codes; `Barbatos.SecsGem.Catalog` flags S2F24 as a representative entry
-and lists only 0 and 1. Both agree that zero is accepted, so a host that tests for zero is safe
-against either reading.
+| `Other` | 6 | A code from the reserved range. |
 
 A body that is not the five items E5 defines has no field to blame, and TIAACK has no code for
 "that made no sense", so the code for one is a best effort - what a host must read from it is that
@@ -1458,6 +1455,11 @@ non-zero member already covered the whole range:
 | `CMDA` | 0-2 | 3-63 | `GemRemoteCommandAcknowledgement.Other` |
 | `GRANT6` | 0-2 | 3-63 | `GemMultiBlockGrant.Other` |
 | `GRANT` | 0-3 | 4-63 | `GemGrant.Other` |
+| `SPAACK` | 0 | 1-63 | `GemServiceProgramAcknowledgement.Error` |
+| `CSAACK` | 0-3 | 4-63 | `GemServiceProgramRunAcknowledgement.Other` |
+| `RAC` | 0-1 | 2-63 | `GemResetAcknowledgement.Other` |
+| `COMMACK` | 0-1 | 2-63 | `GemCommunicationAcknowledgement.Other` |
+| `TIAACK` | 0-5 | 6-63 | `GemTraceAcknowledgement.Other` |
 | `RSPACK` | 0-1 | 2-63 | `GemSpoolSelectionAcknowledgement.Other` |
 | `STRACK` | 1-4 | 5-63, and 0 | `GemSpoolStreamAcknowledgement.Other` |
 | `VLAACK` | 0-2 | 3-63 | `GemLimitDefinitionAcknowledgement.Other` |
@@ -1465,7 +1467,7 @@ non-zero member already covered the whole range:
 | `LIMITACK` | 0-7 | 8-63 | `GemVariableLimitAcknowledgement.Other` |
 | `ACKC6` | 0 | 1-63 | `GemReportAcknowledgement.Error` |
 
-`ACKC7` is read at **seven** sites now, `PPGNT` at **four**, `CMDA` at **four**, `GRANT` at
+`ACKC7` is read at **seven** sites now, `PPGNT` at **four**, `CMDA` at **five**, `GRANT` at
 **two**, `ACKC6` at **one** and `CPACK` at **one** - inside S2F42's list, so it is driven in
 `GemHostCommandResultTests` rather than beside the others, and the counts matter more than the table above: the stream 7 sweep
 added two `CMDA` readers, a control moved the boundary at one of them, and the whole suite stayed
@@ -1503,22 +1505,8 @@ eyes, and the item's table is the only second pair there is.
 `GRANT`, which names four codes and reserves from 4. One code's difference, so a catch-all copied
 across would read a machine's reserved 3 as a refusal it never made.
 
-**Three acknowledgements are read without that fold, and deliberately.** `COMMACK` names both its
-codes and reserves nothing, and so does `RAC`, which S2F20 carries under the undefined name
-`RIACK` - so `ResetAsync` hands a 2 back as the value it is, never as `Ok`. S2F24's `TIAACK` names two, accepted and denied, and reserves nothing
-either - so `GemTraceAcknowledgement`'s six members are a **disagreement** with the dictionary
-rather than a gap in it, taken from E30's prose, and there is no reserved range to fold. The audit
-of the whole reference showed which side of that disagreement is better founded: the note on the
-`TIAACK` entry says its meaning was *inferred from the item's name*, and inferred as "Track-In
-Acknowledge", where S2F24 is Trace Initialize Acknowledge. A placeholder, not a rival reading.
-A machine built to the dictionary answers 1 for every denial, which this package would report as
-`TooManyVariables`: the six names are trustworthy only from a machine built to E30, and what is
-safe either way is that non-zero means denied.
-
-That paragraph used to name `TRACK`, which is a different item - an `A[n]` in streams 4 and 17,
-where it is a *transfer* acknowledgement. Everything the paragraph said was true of `TRACK` and
-none of it was about S2F24, and the test asserting it passed for four chapters because the wrong
-item exists. The stream 4 sweep found it by asking which streams name `TRACK`.
+**Every one is read with that fold now.** `COMMACK`, `TIAACK` and `RAC` were cast as they arrived,
+because the catalogue this package was written from had no reserved range for them.
 
 Both halves are tested: one file compares each enum's boundary with its item's table, and another
 makes a machine answer 40 and drives every reader that can meet one. The comparison alone would
@@ -1574,7 +1562,7 @@ table claiming it.
 | `ReadConstantsAsync(ecids)` | S2F13 | `SecsMessage` - **the caller disposes it**. Throws as `ReadStatusAsync` does |
 | `WriteConstantsAsync(values)` | S2F15 | `GemEquipmentConstantAcknowledgement`. The value items are placed in the request and disposed with it |
 | `ReadClockAsync` | S2F17 | `DateTimeOffset?` in UTC; `null` when TIME was none of E5's three formats |
-| `ResetAsync(code)` | S2F19 | `GemResetAcknowledgement`. **Accepted, not done**: the machine answers before it resets, so `Ok` can be followed by the link going away. Sends `RIC`'s `B[1]` and reads a `U1` or a `B` alike; a code outside `RAC`'s two comes back as itself, never as `Ok`. Throws `SecsException` when S2F20 carried no code |
+| `ResetAsync(code)` | S2F19 | `GemResetAcknowledgement`. **Accepted, not done**: the machine answers before it resets, so `Ok` can be followed by the link going away. Sends `RIC` as a `U1` and reads a `U1` or a `B` alike |
 | `SetClockAsync(when)` | S2F31 | `GemTimeAcknowledgement`. `null` sends this host's current time |
 | `ReadConstantNamelistAsync(ecids)` | S2F29 | `IReadOnlyList<GemConstantDescription>`. Read whole or not at all |
 | `DefineReportsAsync(reports)` | S2F33 | `GemDefineReportAcknowledgement` |
@@ -1585,13 +1573,13 @@ table claiming it.
 | `SendCommandAsync(command, parameters)` | S2F41 | `GemHostCommandAcknowledgement`. **`CompletionLater` (4) is a success**. Drops the parameters S2F42 names; see the next row |
 | `SendHostCommandAsync(command, parameters)` | S2F41 | `GemHostCommandResult` - `HCACK` and every `CPNAME`/`CPACK` entry of S2F42's list, in order. A `CPACK` outside the table (zero included) or missing reads as `Other`, never dropped; a reserved one is logged. A name echoed as a number reads as its digits. Throws `SecsException` when S2F42 carried no `HCACK` |
 | `SendRemoteCommandAsync(command)` | S2F21 | `GemRemoteCommandAcknowledgement`. The same command table, the same control-state rule, and three codes instead of seven - so "will complete later" arrives as `CannotPerformNow`. A host that needs the distinction sends S2F41 with an empty parameter list |
-| `InquireServiceProgramAsync(spid, length)` | S2F1 | `GemGrant`. **Not optional before a send**: S2F3 carries no `SPID`, so this is where the identifier comes from. The grant is consumed by one send |
-| `SendServiceProgramAsync(text)` | S2F3 | `GemServiceProgramResult` - the verdict and the `ACKC2` byte, because that item is undefined. The text travels exactly as given, not trimmed |
-| `RequestServiceProgramAsync(spid)` | S2F5 | `string?`. A zero-length `SPD` reads as null; the row carries no acknowledgement to put a refusal in. **Throws `SecsException`** for a body that is there and is not text |
-| `RunServiceProgramAsync(spid)` | S2F7 | `GemServiceProgramResult`. Accepted means it started, not that it finished |
-| `ReadServiceProgramResultsAsync(spid)` | S2F9 | `string?` - `SPR`, or null for a program that has not run. **Throws `SecsException`** for a body that is there and is not text |
-| `ListServiceProgramsAsync` | S2F11 | `IReadOnlyList<uint>`. One of three rows in this package with no request body at all. **Throws `SecsException`** for an entry it cannot read as a `U4`, which it used to skip or clamp |
-| `InitiateProcessingAsync(ppid)` | S2F27 | `GemInitiateProcessingAcknowledgement`. **Refused by default** at the other end - starting processing is the machine doing something |
+| `InquireServiceProgramAsync(id, length)` | S2F1 | `GemGrant`. **Not optional before a send**: S2F3 carries no `SPID`, so this is where the identifier comes from. The grant is consumed by one send |
+| `SendServiceProgramAsync(program)` | S2F3 | `GemServiceProgramAcknowledgement`. Bytes, exactly as given |
+| `RequestServiceProgramAsync(id)` | S2F5 | `ReadOnlyMemory<byte>?`. A zero-length `SPD` reads as null; the row carries no acknowledgement to put a refusal in. **Throws `SecsException`** for a body that is there and is not binary |
+| `RunServiceProgramAsync(id)` | S2F7 | `GemServiceProgramRunAcknowledgement`. Accepted means it started, not that it finished |
+| `ReadServiceProgramResultsAsync(id)` | S2F9 | `SecsItem?` - `SPR`, **the caller's to dispose**, or null for a program that has not run or produced nothing. **Throws `SecsException`** for a list |
+| `ListServiceProgramsAsync` | S2F11 | `IReadOnlyList<string>`. **Throws `SecsException`** for an entry that is not text |
+| `InitiateProcessingAsync(programId, location, materials)` | S2F27 | `GemRemoteCommandAcknowledgement`. **Refused by default** at the other end - starting processing is the machine doing something |
 | `InquireMultiBlockAsync(dataId, length)` | S2F39 | `GemGrant`. **S6F5 the other way round**: a host asking the machine, where S6F5 is the machine asking a host. **Granted by default** |
 | `SelectSpoolingAsync(streams)` | S2F43 | `GemSpoolSelectionReply`. **Says what is spooled, not what is not**: the message is the whole selection, a stream with no functions means all of it, and an empty request turns spooling off. One stream in error and nothing changes. Throws `SecsException` when S2F44 was not an acknowledgement and a list |
 | `LoopbackAsync(body)` | S2F25 | `bool` - whether the machine echoed exactly what it was sent. A loopback whose answer you have to compare yourself is a loopback half done |
@@ -1737,7 +1725,7 @@ truthiness rather than for zero has it exactly backwards.
 
 | Enum | Message | Members |
 | --- | --- | --- |
-| `GemCommunicationAcknowledgement` | S1F14 COMMACK | `Accepted` 0, `Denied` 1 |
+| `GemCommunicationAcknowledgement` | S1F14 COMMACK | `Accepted` 0, `Denied` 1, `Other` 2 |
 | `GemOfflineAcknowledgement` | S1F16 OFLACK | `Acknowledged` 0 |
 | `GemOnlineAcknowledgement` | S1F18 ONLACK | `Accepted` 0, `Refused` 1, `AlreadyOnline` 2 |
 | `GemEquipmentConstantAcknowledgement` | S2F16 EAC | `Accepted` 0, `UnknownConstant` 1, `Busy` 2, `OutOfRange` 3 |
@@ -1747,11 +1735,11 @@ truthiness rather than for zero has it exactly backwards.
 | `GemEnableEventAcknowledgement` | S2F38 ERACK | `Accepted` 0, `UnknownEvent` 1 |
 | `GemHostCommandAcknowledgement` | S2F42 HCACK | `Accepted` 0, `InvalidCommand` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `AlreadyInDesiredCondition` 5, `NoSuchObject` 6, `Other` 7 - E5's reserved range 7 to 63, added once `Barbatos.SecsGem.Subsystems` served the same item for S18F2 |
 | `GemCommandParameterAcknowledgement` | S2F42 CPACK | `UnknownName` 1, `IllegalValue` 2, `IllegalFormat` 3, `Other` 4 - **no member at zero**, because the table has none: the list carries the parameters that were wrong. `Barbatos.SecsGem.Subsystems`' S18F2 enum, name for name; `Barbatos.SecsGem.ProcessJobs` reads the same item with a zero for S16F18, on purpose. The equipment writes 1 for a name that is not text, 2 for a name given twice, 3 for a pair with no value or more than one |
-| `GemRemoteCommandAcknowledgement` | S2F22 CMDA | `Performed` 0, `DoesNotExist` 1, `CannotPerformNow` 2, `Other` 3 - and the three are what a handler's seven `HCACK` codes narrow onto. Also `Barbatos.SecsGem.ProcessJobs`' item for S16F4 and S16F24, member for member |
+| `GemRemoteCommandAcknowledgement` | S2F22 and S2F28 CMDA | `Performed` 0, `DoesNotExist` 1, `CannotPerformNow` 2, `Other` 3 - and the three are what a handler's seven `HCACK` codes narrow onto. Also `Barbatos.SecsGem.ProcessJobs`' item for S16F4 and S16F24, member for member |
 | `GemMultiBlockGrant` | S6F6 GRANT6 | `Ok` 0, `Busy` 1, `NoSpace` 2, `Other` 3 - the same four names `Barbatos.SecsGem.DataSets` gives the same item. Not `GRANT`, which has five |
 | `GemAlarmAcknowledgement` | ACKC5 | `Accepted` 0, `Error` 1 |
 | `GemReportAcknowledgement` | ACKC6 | `Accepted` 0, `Error` 1 |
-| `GemResetAcknowledgement` | S2F20 RIACK, read as `RAC` | `Ok` 0, `Denied` 1 - `RAC`'s two codes and names. Every refusal is the one code, so the equipment's log is where a refusal says why |
+| `GemResetAcknowledgement` | S2F20 `RAC` | `Ok` 0, `Denied` 1, `Other` 2. Every refusal is the one code, so the equipment's log is where a refusal says why |
 
 ---
 
@@ -1882,7 +1870,7 @@ public static ISecsGemBuilder AddGemFileServicePrograms(this ISecsGemBuilder bui
 
 The same registration over `GemFileServiceProgramStore`, which outlives the process. It leaves `Run`
 at its default, so a machine wired this way holds programs, hands them back and lists them, and
-answers S2F7 with an error - one that really runs service programs builds the store with its own
+answers S2F7 with `CSAACK` 3 - one that really runs service programs builds the store with its own
 delegate and uses the instance overload above.
 
 ---

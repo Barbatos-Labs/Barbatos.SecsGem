@@ -407,7 +407,7 @@ public sealed class GemHost : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
 
         // S1F14 is L[2]{COMMACK, identity}, so the code is inside the list rather than the body.
-        var commack = (GemCommunicationAcknowledgement)ReadCode(reply, 0);
+        var commack = (GemCommunicationAcknowledgement)ReadNamedCode(reply, 2, "COMMACK", 0);
 
         if (commack == GemCommunicationAcknowledgement.Accepted)
         {
@@ -662,10 +662,9 @@ public sealed class GemHost : IAsyncDisposable
     /// asked for has been told the truth twice.
     /// </para>
     /// <para>
-    /// <strong>The code is the machine's vocabulary, not this library's.</strong> The row names it
-    /// <c>RSTC</c>, which the reference never defines; it defines <c>RIC</c>, a <c>B[1]</c> with no
-    /// table that no row names, and this sends that. One refusal code covers every reason, so a
-    /// Denied says only that the machine will not - the equipment's log says why.
+    /// <strong>Which code does what is in the machine's documentation.</strong> <c>RIC</c> names 1 as
+    /// a power up reset and reserves the rest. One refusal code covers every reason, so a Denied says
+    /// only that the machine will not - the equipment's log says why.
     /// </para>
     /// </remarks>
     public async ValueTask<GemResetAcknowledgement> ResetAsync(
@@ -676,13 +675,11 @@ public sealed class GemHost : IAsyncDisposable
             new SecsMessage(2, 19, replyExpected: true)
             {
                 Name = "ResetInitializeSend",
-                Item = SecsItem.B(code).Named("RSTC"),
+                Item = SecsItem.U1(code).Named("RIC"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        // The plain cast, as COMMACK's: RAC names both its codes and reserves nothing, so there is
-        // no range to fold - and a code outside the table comes back as itself, never as Ok.
-        return (GemResetAcknowledgement)ReadCode(reply);
+        return (GemResetAcknowledgement)ReadNamedCode(reply, 2, "RAC");
     }
 
     /// <summary>Sends bytes and checks the same ones come back - S2F25, answered by S2F26.</summary>
@@ -1568,32 +1565,28 @@ public sealed class GemHost : IAsyncDisposable
 
     /// <summary>Asks whether a service program may be sent - S2F1.</summary>
     /// <param name="id">SPID.</param>
-    /// <param name="length">LENGTH, in characters.</param>
+    /// <param name="length">LENGTH, in bytes.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>GRANT.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para>
-    /// <strong>Send this before <see cref="SendServiceProgramAsync"/>, always.</strong> S2F3
-    /// carries only the text - no <c>SPID</c> at all - so the identifier a program is filed under
-    /// is the one from the inquire that preceded it. An S2F3 with no granted inquire behind it is
-    /// refused, because there is nothing to file it under.
-    /// </para>
-    /// <para>
-    /// A service program is identified by a number: <c>SPID</c> is a <c>U4</c> where stream 7's
-    /// <c>PPID</c> is an <c>A[120]</c>.
-    /// </para>
+    /// <strong>Send this before <see cref="SendServiceProgramAsync"/>, always.</strong> S2F3 carries
+    /// only the program - no <c>SPID</c> at all - so the identifier it is filed under is the one from
+    /// the inquire that preceded it. An S2F3 with no granted inquire behind it is refused.
     /// </remarks>
     public async ValueTask<GemGrant> InquireServiceProgramAsync(
-        ulong id,
+        string id,
         int length,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(id);
+
         using var reply = await RequestAsync(
             new SecsMessage(2, 1, replyExpected: true)
             {
                 Name = "ServiceProgramLoadInquire",
                 Item = SecsItem.L(
-                    GemItems.IdItem(id).Named("SPID"),
+                    SecsItem.A(id).Named("SPID"),
                     SecsItem.U4((uint)Math.Max(length, 0)).Named("LENGTH")),
             },
             cancellationToken).ConfigureAwait(false);
@@ -1602,184 +1595,168 @@ public sealed class GemHost : IAsyncDisposable
     }
 
     /// <summary>Sends the service program the last inquire was granted for - S2F3.</summary>
-    /// <param name="text">SPD.</param>
+    /// <param name="program">SPD. This library's equipment refuses an empty one.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC2, and the byte it arrived as.</returns>
+    /// <returns>SPAACK.</returns>
     /// <remarks>
-    /// <para>
-    /// <strong>A service program is text.</strong> The reference types <c>SPD</c> as <c>A[n]</c>
-    /// where stream 7's <c>PPBODY</c> and stream 8's <c>CPBODY</c> are both <c>B</c> - so this
-    /// takes a string, and the text travels exactly as given rather than trimmed. A program whose
-    /// last line ends in a space keeps it.
-    /// </para>
-    /// <para>
     /// There is no identifier in this row. See <see cref="InquireServiceProgramAsync"/>.
-    /// </para>
     /// </remarks>
-    public async ValueTask<GemServiceProgramResult> SendServiceProgramAsync(
-        string text,
+    public async ValueTask<GemServiceProgramAcknowledgement> SendServiceProgramAsync(
+        ReadOnlyMemory<byte> program,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(text);
-
         using var reply = await RequestAsync(
             new SecsMessage(2, 3, replyExpected: true)
             {
                 Name = "ServiceProgramSend",
-                Item = SecsItem.A(text).Named("SPD"),
+                Item = SecsItem.B(program.ToArray()).Named("SPD"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ReadServiceProgramAcknowledgement(reply);
+        return (GemServiceProgramAcknowledgement)ReadNamedCode(reply, 1, "SPAACK");
     }
 
     /// <summary>Asks for a service program back - S2F5.</summary>
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>SPD, or <see langword="null"/> for a program the equipment does not have.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">
-    /// S2F6 carried something that is not text. The machine has the program, and this end cannot
+    /// S2F6 carried something that is not binary. The machine has the program, and this end cannot
     /// read what it sent.
     /// </exception>
     /// <remarks>
     /// A zero-length <c>SPD</c> is read as "no such program", because the row carries no
-    /// acknowledgement to put a refusal in - and a service program with no text is not a program,
-    /// so nothing is lost by the ambiguity.
+    /// acknowledgement to put a refusal in.
     /// </remarks>
-    public async ValueTask<string?> RequestServiceProgramAsync(
-        ulong id,
+    public async ValueTask<ReadOnlyMemory<byte>?> RequestServiceProgramAsync(
+        string id,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(id);
+
         using var reply = await RequestAsync(
             new SecsMessage(2, 5, replyExpected: true)
             {
-                Name = "ServiceProgramRequest",
-                Item = GemItems.IdItem(id).Named("SPID"),
+                Name = "ServiceProgramLoadRequest",
+                Item = SecsItem.A(id).Named("SPID"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ReadProse(reply, "an SPD");
+        if (IsNothing(reply))
+        {
+            return null;
+        }
+
+        return reply.Item!.Format == SecsFormat.Binary
+            ? reply.Item.GetMemory<byte>().ToArray()
+            : throw Unlisted(reply, "an SPD");
     }
 
     /// <summary>Tells the equipment to run a service program - S2F7.</summary>
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC2, and the byte it arrived as.</returns>
+    /// <returns>CSAACK.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Accepted means it started, not that it finished - nothing in the row carries a duration.
-    /// <see cref="ReadServiceProgramResultsAsync"/> is how a host asks what it produced, and S2F7
-    /// and S2F9 together are the reason this capability is not a second flavour of stream 7: a
-    /// recipe can be sent, fetched, verified and deleted, and only a service program runs.
+    /// <see cref="ReadServiceProgramResultsAsync"/> is how a host asks what it produced.
     /// </remarks>
-    public async ValueTask<GemServiceProgramResult> RunServiceProgramAsync(
-        ulong id,
+    public async ValueTask<GemServiceProgramRunAcknowledgement> RunServiceProgramAsync(
+        string id,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(id);
+
         using var reply = await RequestAsync(
             new SecsMessage(2, 7, replyExpected: true)
             {
                 Name = "ServiceProgramRunSend",
-                Item = GemItems.IdItem(id).Named("SPID"),
+                Item = SecsItem.A(id).Named("SPID"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ReadServiceProgramAcknowledgement(reply);
+        return (GemServiceProgramRunAcknowledgement)ReadNamedCode(reply, 4, "CSAACK");
     }
 
     /// <summary>Asks what a service program produced - S2F9.</summary>
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>SPR, or <see langword="null"/> for a program that has not run.</returns>
-    /// <exception cref="SecsException">
-    /// S2F10 carried something that is not text, which a program that never ran does not.
-    /// </exception>
-    public async ValueTask<string?> ReadServiceProgramResultsAsync(
-        ulong id,
+    /// <returns>
+    /// SPR, in whatever format the machine writes its results. <strong>The caller owns it</strong> and
+    /// must dispose it. <see langword="null"/> for a program that has not run or produced nothing: the
+    /// row does not tell the two apart.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">S2F10 carried a list, which an SPR never is.</exception>
+    public async ValueTask<SecsItem?> ReadServiceProgramResultsAsync(
+        string id,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(id);
+
         using var reply = await RequestAsync(
             new SecsMessage(2, 9, replyExpected: true)
             {
                 Name = "ServiceProgramResultsRequest",
-                Item = GemItems.IdItem(id).Named("SPID"),
+                Item = SecsItem.A(id).Named("SPID"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        return ReadProse(reply, "an SPR");
+        if (IsNothing(reply))
+        {
+            return null;
+        }
+
+        // A copy, because the item belongs to the reply and the reply ends here.
+        return reply.Item!.IsList ? throw Unlisted(reply, "an SPR") : SecsItem.Decode(reply.Item.ToByteArray());
     }
 
     /// <summary>Asks which service programs the equipment holds - S2F11.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Every SPID.</returns>
-    /// <exception cref="SecsException">
-    /// S2F12 carried a <c>SPID</c> this end could not read, or one no <c>U4</c> holds.
-    /// </exception>
-    /// <remarks>
-    /// The one row of this family with no body at all, which it shares with S2F17 and S7F19.
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<uint>> ListServiceProgramsAsync(
+    /// <exception cref="SecsException">S2F12 carried a <c>SPID</c> that is not text.</exception>
+    public async ValueTask<IReadOnlyList<string>> ListServiceProgramsAsync(
         CancellationToken cancellationToken = default)
     {
         using var reply = await RequestAsync(
             new SecsMessage(2, 11, replyExpected: true) { Name = "ServiceProgramDirectoryRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        List<uint> ids = [];
+        List<string> ids = [];
 
         foreach (var entry in reply.Item is { } body ? Identifiers(body) : [])
         {
-            // Thrown rather than skipped or clamped, for S6F28's reason: a directory one entry short
-            // is a machine that holds less than it does, and a clamped SPID names another program -
-            // which S2F5, S2F7 and S2F9 would then fetch, run and read.
-            if (!GemItems.TryReadU4(entry, out var id))
-            {
-                throw Unlisted(reply, "a SPID that fits a U4");
-            }
-
-            ids.Add(id);
+            // Thrown rather than skipped: a directory one entry short is a machine that holds less
+            // than it does. An empty name is a name, and an empty list is not one.
+            ids.Add(entry.Format.IsText() ? GemItems.ReadText(entry) : throw Unlisted(reply, "a SPID"));
         }
 
         return ids;
     }
 
-    /// <summary>Reads an ACKC2, which the reference does not define, and keeps the byte.</summary>
-    /// <remarks>
-    /// <strong>Not <c>ReadNamedCode</c></strong>, deliberately. That helper logs the arriving code
-    /// as one E5 reserves, and <c>ACKC2</c> has no table at all - so there is no reserved range to
-    /// report and saying there was would be inventing a fact about the reference. Nought is
-    /// acceptance, read off the eight <c>ACKCn</c> items the reference does define; everything
-    /// else is a refusal, and the caller gets the byte.
-    /// </remarks>
-    private static GemServiceProgramResult ReadServiceProgramAcknowledgement(SecsMessage reply)
-    {
-        var code = ReadCode(reply);
-
-        return new GemServiceProgramResult(
-            code == 0
-                ? GemServiceProgramAcknowledgement.Accepted
-                : GemServiceProgramAcknowledgement.Error,
-            code);
-    }
-
     // ----------------------------------------------------------------- stream 2, the three singles
 
-    /// <summary>Tells the equipment to start processing a program - S2F27.</summary>
+    /// <summary>Tells the equipment to start processing - S2F27.</summary>
     /// <param name="programId">PPID.</param>
+    /// <param name="location">LOC, or <see langword="null"/> to leave the place to the machine.</param>
+    /// <param name="materials">MID, each piece of material, or <see langword="null"/> to name none.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>PRACK.</returns>
+    /// <returns>CMDA.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="programId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// The same <c>PPID</c> stream 7 files recipes under, and that is all the row carries - so
-    /// what this asks is never in doubt even though <c>PRACK</c> is undefined. An own gap in the
-    /// acknowledgement is carried; an own gap in the field the message turns on would not be.
+    /// The row predates E40's process jobs, and a machine that has those is better asked with one.
     /// </para>
     /// <para>
     /// <strong>Refused by default</strong> at the other end, because starting processing is the
     /// machine doing something - see <c>GemEquipment.AnswerInitiateProcessing</c>.
     /// </para>
     /// </remarks>
-    public async ValueTask<GemInitiateProcessingAcknowledgement> InitiateProcessingAsync(
+    public async ValueTask<GemRemoteCommandAcknowledgement> InitiateProcessingAsync(
         string programId,
+        byte? location = null,
+        IReadOnlyList<string>? materials = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(programId);
@@ -1788,15 +1765,14 @@ public sealed class GemHost : IAsyncDisposable
             new SecsMessage(2, 27, replyExpected: true)
             {
                 Name = "InitiateProcessingRequest",
-                Item = SecsItem.A(programId).Named("PPID"),
+                Item = SecsItem.L(
+                    (location is { } place ? SecsItem.B(place) : SecsItem.B()).Named("LOC"),
+                    SecsItem.A(programId).Named("PPID"),
+                    SecsItem.L([.. (materials ?? []).Select(static id => SecsItem.A(id).Named("MID"))])),
             },
             cancellationToken).ConfigureAwait(false);
 
-        // Read as ACKC2 is and for the same reason: PRACK has no table, so there is no reserved
-        // range to report.
-        return ReadCode(reply) == 0
-            ? GemInitiateProcessingAcknowledgement.Accepted
-            : GemInitiateProcessingAcknowledgement.Error;
+        return (GemRemoteCommandAcknowledgement)ReadNamedCode(reply, 3, "CMDA");
     }
 
     /// <summary>Asks permission to send a message too big for one block - S2F39.</summary>
@@ -2939,12 +2915,6 @@ public sealed class GemHost : IAsyncDisposable
     /// </remarks>
     private static bool IsNothing(SecsMessage reply) => reply.Item is null or { Count: 0 };
 
-    /// <summary>Reads a reply that is one text item, or <see langword="null"/> for one with nothing in it.</summary>
-    private static string? ReadProse(SecsMessage reply, string expected)
-        => IsNothing(reply)
-            ? null
-            : reply.Item!.Format.IsText() ? reply.Item.GetString() : throw Unlisted(reply, expected);
-
     /// <summary>Asks for values that come back by position, and refuses a list that cannot be lined up.</summary>
     private async ValueTask<SecsMessage> RequestValuesAsync(
         SecsMessage primary,
@@ -2977,24 +2947,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="index">Which item of a list body, or -1 for the whole body.</param>
     /// <returns>The code, or <paramref name="reserved"/> when the arriving one is in the reserved range.</returns>
     /// <remarks>
-    /// <para>
-    /// <strong>Twelve of this class's acknowledgements used to cast a code straight to its enum</strong>,
-    /// and every one of their items reserves a range the enum cannot express - so an equipment
-    /// answering S1F18 with 40 produced an <c>ONLACK</c> value with no name, and a caller
-    /// switching on it fell through every case.
-    /// </para>
-    /// <para>
-    /// The thirteenth, <c>HCACK</c>, was fixed on its own two chapters earlier. This helper is that
-    /// fix applied to the rest, after the catalogue's fourth provenance measure turned the whole
-    /// set up at once. A test drives every one of them with a reserved code, and another asserts
-    /// against the catalogue that each enum's boundary is the one its item names - so the
-    /// fourteenth cannot be forgotten the way the twelve were.
-    /// </para>
-    /// <para>
-    /// <c>COMMACK</c> is the one acknowledgement here with no reserved range, so it is read without
-    /// this. <c>TIAACK</c> names two codes where this package has six, which is a different problem and is
-    /// documented where that enum is.
-    /// </para>
+    /// Every acknowledgement this class reads goes through here. A cast alone gives an equipment that
+    /// answers S1F18 with 40 an <c>ONLACK</c> with no name, and a caller switching on it falls through
+    /// every case. One test drives each reader with a reserved code and another holds each enum's
+    /// boundary against its item's table.
     /// </remarks>
     private byte ReadNamedCode(SecsMessage reply, byte reserved, string item, int index = -1)
     {
@@ -3551,7 +3507,7 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        return (GemTraceAcknowledgement)ReadCode(reply);
+        return (GemTraceAcknowledgement)ReadNamedCode(reply, 6, "TIAACK");
     }
 
     private SecsMessage OnTraceData(SecsMessage request)

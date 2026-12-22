@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 118. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 120. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -23,9 +23,9 @@ public API included. In order:
 
 1. **`Gem`.** `GemAgainstTheCatalogueTests` drives everything both ends send, reads it off the wire
    through `tests/Shared/CatalogueWitness.cs`, and holds the list of functions that still do not
-   fit. Chapter 118 did stream 5 and 119 limits and spooling. Left, a chapter each:
-   - The rest of stream 2: service programs (`SPID` is text, `SPD` bytes), `RIC`, `RAC` and `CMDA`
-     as numbers, S2F27, and S2F51 to F64, which are requests for definitions.
+   fit. Chapter 118 did stream 5, 119 limits and spooling, and 120 service programs, resets and
+   S2F27. Left, a chapter each:
+   - S2F51 to F64, seven requests for definitions a host made earlier, which nothing serves yet.
    - Stream 6: S6F3, F8, F9, F13, F17, F18, F21 and F25 to F30.
    - Stream 7: F7 to F16, F21, F22 and F27 to F44; and S10F7.
 2. **`WaferMap`'s code tables**, `GRNT1` and `MAPER` first.

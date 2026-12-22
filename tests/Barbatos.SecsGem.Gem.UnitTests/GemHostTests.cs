@@ -167,13 +167,13 @@ public class GemHostTests
 
         // Stream 2's three capabilities the stream 2 chapter added: the service program family,
         // which has to be inquired before it can be sent, and the three singles.
-        await host.InquireServiceProgramAsync(7, 11, token);
-        await host.SendServiceProgramAsync("PRINT 1", token);
-        await host.RequestServiceProgramAsync(7, token);
-        await host.RunServiceProgramAsync(7, token);
-        await host.ReadServiceProgramResultsAsync(7, token);
+        await host.InquireServiceProgramAsync("SP-7", 11, token);
+        await host.SendServiceProgramAsync(new byte[] { 1 }, token);
+        await host.RequestServiceProgramAsync("SP-7", token);
+        await host.RunServiceProgramAsync("SP-7", token);
+        await host.ReadServiceProgramResultsAsync("SP-7", token);
         await host.ListServiceProgramsAsync(token);
-        await host.InitiateProcessingAsync("RECIPE-1", token);
+        await host.InitiateProcessingAsync("RECIPE-1", cancellationToken: token);
         await host.InquireMultiBlockAsync(41, 70_000, token);
         await host.SelectSpoolingAsync([new GemSpoolSelection(6, [11])], token);
 

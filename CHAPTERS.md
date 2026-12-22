@@ -142,6 +142,7 @@ was reworded.
 - 117. The catalogue rebuilt on three sources, and a check for the nesting
 - 118. A witness on the wire, and the exceptions of stream 5
 - 119. Limits and spooling, the right way round
+- 120. Service programs, resets and S2F27
 
 ## 0. The repository and its build
 
@@ -4653,7 +4654,7 @@ S1F11 echoes the identifier it was asked about, and a test asks it now.
 
 ## 119. Limits and spooling, the right way round
 
-feat! - its hash is added by the next chapter
+`acc86d8` - feat!
 
 S2F43 chooses what is held for a host that is away. This library read it as the list of what not to
 hold, both ends of it, so nothing here noticed: a host that asked for its event reports to be kept
@@ -4686,3 +4687,35 @@ the opposite, or something else.
 
 One of thirty-nine controls was missed: the test of that list compared it with itself, because what
 is not in it is not held. It names the messages now.
+
+## 120. Service programs, resets and S2F27
+
+feat! - its hash is added by the next chapter
+
+The six service program rows were other messages. SPID is a name and this library sent a number; SPD
+is binary and it sent text; the send answers with SPAACK and the run with CSAACK, and both went out
+as an item no source has. The store takes text and bytes now, a run answers with why it did not
+happen - busy, no such program, not one this machine can run - and what it produced is one item in
+the format it was produced in, held encoded, so everybody who asks gets one of their own.
+
+An empty program is refused at S2F3. A zero-length SPD is the only way S2F6 has to say it has no
+such program, so one that was stored could never be fetched.
+
+The file store writes .spd. The records of the old one named programs by number, and reading four
+bytes of number as a name would have made up a program, so those files are left where they are.
+
+S2F27 asks for a program, a place and the material, where this library sent a program alone, and is
+answered with CMDA. All three reach the machine or nothing does: a MID that could not be read is a
+wafer the host would believe was in process. An empty LOC is no place and not place nought.
+
+RIC, RAC and CMDA are numbers and not binary. RAC, COMMACK and TIAACK have a reserved range each,
+which the old catalogue did not have, so a code from it came back as a value with no name. Every
+acknowledgement a host reads folds that range onto a member now.
+
+One source prints the service program rows, the reset and S2F27, and the README says so.
+
+This breaks the public API, and the old names are gone rather than obsolete, because the messages
+they sent were wrong.
+
+Two of forty-two controls were missed. The results a host is handed were never read after their
+message had gone, and nothing changed a program after the store had taken it. Both are asked now.

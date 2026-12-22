@@ -10,9 +10,8 @@ driving it.
 
 **Not every row here is right yet.** The messages GEM requires are; some of the rest were written
 from a reference that turned out to be wrong. `GemAgainstTheCatalogueTests` lists the ones that
-still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): the service programs,
-S2F19 to F28 in stream 2, and parts of streams 6 and 7. Ask for those only
-from this library's own other end.
+still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): parts of streams 6 and 7.
+Ask for those only from this library's own other end.
 
 ## Install
 
@@ -686,12 +685,12 @@ fight over the sequence numbers.
 ## Service programs, which are not recipes
 
 Stream 2's first twelve functions are E5's own capability and nothing to do with E30. They look
-like stream 7 until you read the item table, and then two differences decide everything:
+like stream 7 until you see what a host can do with one:
 
 | | A service program | A process program |
 | --- | --- | --- |
-| the body | `SPD`, an **`A[n]`** - source text | `PPBODY`, a `B` - opaque bytes |
-| the identifier | `SPID`, a **`U4`** - a number | `PPID`, an `A[120]` - a name |
+| the name | `SPID`, text | `PPID`, text |
+| the body | `SPD`, binary | `PPBODY`, binary here |
 | what you can do | send, fetch, **run**, read the **results** | send, fetch, verify, delete |
 
 **It runs.** S2F7 and S2F9 have no stream 7 equivalent at all, and that is why this is a capability
@@ -705,28 +704,41 @@ services.AddSecsGem(builder.Configuration)
 
 ```csharp
 // The host. The inquire is not optional - see below.
-await host.InquireServiceProgramAsync(7, program.Length);
-await host.SendServiceProgramAsync(program);
-await host.RunServiceProgramAsync(7);
+await host.InquireServiceProgramAsync("LEAK-CHECK", program.Length);
+await host.SendServiceProgramAsync(program);          // ReadOnlyMemory<byte>
+await host.RunServiceProgramAsync("LEAK-CHECK");
 
-Console.WriteLine(await host.ReadServiceProgramResultsAsync(7));
+using var results = await host.ReadServiceProgramResultsAsync("LEAK-CHECK");
 ```
 
-**S2F3 carries no identifier.** Only the text - so the `SPID` a program is filed under is the one
-from the S2F1 before it, and a send with no granted inquire behind it is refused because there is
-nothing to file it under. The grant is consumed, not held: one send per inquire, because the
-handshake is per transfer. That correlation is the row's, not this library's invention, and
-[`SecsCatalogStream2Tests`](../../tests/Barbatos.SecsGem.Catalog.UnitTests/SecsCatalogStream2Tests.cs)
-pins it against stream 7's send, which does carry its identifier.
+**S2F3 carries no identifier.** Only the program - so the `SPID` it is filed under is the one from
+the S2F1 before it, and a send with no granted inquire behind it is refused because there is nothing
+to file it under. The grant is consumed, not held: one send per inquire.
 
-The text travels **exactly as given** - not trimmed, unlike a `PPID`. A `PPID` is an `A[120]` that
-arrives padded; `SPD` is an `A[n]` exactly as long as the program, so trimming would quietly edit a
-program whose last line ends in a space.
+**An empty program is refused.** A zero-length `SPD` is the only way S2F6 has to say "no such
+program", so one that was stored could never be fetched.
 
-`ACKC2`, which answers the send and the run, **is not in the reference at all**. Nought is read as
-acceptance off the eight `ACKCn` items that *are* defined, and everything else as a refusal with no
-reason - so `GemServiceProgramResult` hands back the byte as well as the verdict, for a fab whose
-machine means something by it.
+**The send and the run answer with different items.** `SPAACK` is accepted or an error. `CSAACK`
+says why: busy, no such program, or a program this machine cannot run.
+
+**Results are one item in any format but a list**, so `ReadServiceProgramResultsAsync` hands back a
+`SecsItem`, which is the caller's to dispose. On the machine, `Run` answers with a
+`GemServiceProgramRun`:
+
+```csharp
+Run = (id, program) =>
+{
+    if (interpreter.IsBusy)
+    {
+        return GemServiceProgramRun.Refuse(GemServiceProgramRunAcknowledgement.Busy);
+    }
+
+    using var readings = SecsItem.F8(interpreter.Execute(program));
+    return GemServiceProgramRun.Completed(readings);     // copied
+},
+```
+
+One source prints these six rows and nobody confirms them.
 
 ### Service programs that outlive the process, and results that do not
 
@@ -737,7 +749,7 @@ services.AddSecsGem(builder.Configuration)
     .AddGemServicePrograms(new GemFileServiceProgramStore(
         Path.Combine(AppContext.BaseDirectory, "service-programs"))
     {
-        Run = (id, text) => RunOnTheMachine(id, text),
+        Run = (id, program) => RunOnTheMachine(id, program),
     })
     .RunAsHostedService();
 ```
@@ -758,22 +770,28 @@ there.
 
 | | survives | why |
 | --- | --- | --- |
-| the programs | yes | `SPD` is text a host wrote and asked this machine to keep |
+| the programs | yes | a host wrote them and asked this machine to keep them |
 | the results of a run | **no** | what the machine produced, and after a restart it has produced nothing |
 | `Run` | no | not state: the machine's own wiring, supplied on every start |
 | `Capacity`, `MaxLength` | no | configuration, not anything a host said |
 
 A host reading S2F10 after a restart gets a **zero-length** item, which `GemHost` hands back as
-`null` rather than as an empty string - the distinction being that a program which ran and printed
-nothing answers with an empty one.
+`null`. So does one asking about a program that ran and produced nothing: the row cannot tell them
+apart.
+
+Records carry `.spd`. The store this one replaces named programs by number and wrote
+`.serviceprogram`; those files are left where they are and not read.
 
 ## Three more rows of stream 2
 
 ```csharp
-// S2F27 - start processing a recipe. Refused unless the machine says otherwise.
-equipment.AnswerInitiateProcessing = ppid => store.Has(ppid)
-    ? GemInitiateProcessingAcknowledgement.Accepted
-    : GemInitiateProcessingAcknowledgement.Error;
+// S2F27 - start processing: this program, here, on this material. Refused unless the machine says
+// otherwise. An empty LOC is null, and leaves the place to the machine.
+equipment.AnswerInitiateProcessing = asked => store.Has(asked.ProgramId)
+    ? chamber.TryStart(asked.Location, asked.ProgramId, asked.Materials)
+        ? GemRemoteCommandAcknowledgement.Performed
+        : GemRemoteCommandAcknowledgement.CannotPerformNow
+    : GemRemoteCommandAcknowledgement.DoesNotExist;
 
 // S2F39 - may the host send something too big for one block? Granted unless it says otherwise.
 equipment.AnswerMultiBlockInquiry = (dataId, length) => length > Capacity
@@ -786,6 +804,10 @@ var reply = await host.SelectSpoolingAsync([
     new GemSpoolSelection(5, []),     // every message of stream 5
 ]);
 ```
+
+**S2F27 is read whole or refused.** A `MID` that cannot be read is a wafer the host would believe
+was being processed, so the machine is not asked. `MID` and `PPID` may also be binary, and this
+library's names are text, so those are refused too.
 
 **S2F39 is S6F5 the other way round**, and the two grants differ by exactly one code: `GRANT` has a
 duplicate-identifier refusal that `GRANT6` has not, because a stream 6 inquire names nothing that
@@ -819,14 +841,9 @@ A report that is not selected is **dropped and logged**. `SpooledMessages` is wh
 var answer = await host.ResetAsync(1);
 ```
 
-**A reset code is the machine's own vocabulary**, the way a status form's `SFCD` is. S2F19's row
-calls its one item `RSTC` and S2F20's calls its reply `RIACK`, and the reference defines neither -
-it defines `RIC`, a `B[1]` with no table, and `RAC`, a `U1` reading OK or Denied, and names them
-from no row at all. Every other reset or initialize row in the reference carries defined items of
-its own, so the format is read off those two definitions and the meanings are declared in the
-model, as S1F5's forms are. That was refused for chapters as the clearest case in the reference -
-a body that is nothing but a gap - and it was a gap only until somebody looked for the definition
-no row was using.
+**What a code does is for the machine to document.** `RIC` names 1 as a power up reset, calls 0 "not
+used" and reserves the rest. One source prints that table and nobody confirms it, so any code can be
+declared.
 
 **Decide in `Handler`; reset in `AfterReply`.** The handler's answer goes back as S2F20, and
 `AfterReply` runs only on `Ok` and only once that reply has been flushed - the order S6F23 keeps
@@ -834,12 +851,11 @@ between its answer and the spool it then sends, for the same reason: a reset tha
 controller or drops the link before then loses the answer the host is waiting for. A host that
 sends S2F19 with the wait bit clear gets no answer, and an accepted reset is still performed.
 
-**Every refusal is one code.** `RAC` has OK and Denied and nothing else, so a code the machine does
-not declare, a reset needing remote control while the host is not in charge - true by default, as
-for a remote command - a body that is not a code, and a handler that threw all answer Denied, and
-the equipment's log says which. `GemResetAcknowledgement` has no member for a reserved range because
-`RAC` reserves nothing: a machine answering 2 is answering outside the table, and `ResetAsync`
-hands back the value as it arrived rather than reading it as `Ok`.
+**Every refusal is one code.** `RAC` has done and denied and reserves the rest, so a code the
+machine does not declare, a reset needing remote control while the host is not in charge - true by
+default, as for a remote command - a body that is not a code, and a handler that threw all answer
+Denied, and the equipment's log says which. A host that gets a code from the reserved range reads
+`GemResetAcknowledgement.Other`, never `Ok`.
 
 ## Recipes, if the machine has any
 
@@ -1180,14 +1196,13 @@ Every identifier this layer reads goes through one tolerant reader; the ones it 
 and a `U8` where no `U4` holds the value.
 
 **Tolerant of the format, and never of the value.** A clamp keeps order and loses identity, so a
-number this layer *matches* is read as itself or refused - a `SPID` at S2F1, S2F5, S2F7 and S2F9,
-the `DATAID` of S2F39, and at the host's end the `DATAID` of S6F3, S6F5, S6F9, S6F11, S6F13 and
-S6F25 and S6F1's `TRID` and `SMPLN`. Each used to be clamped onto 4294967295, which named a program, a
-message or a trace the far end never sent: S2F5 handed back program 4294967295's text. A number
-that is only *ordered* against a store's room is refused when no store could be told it - an S2F1,
-S7F1 or S7F13 length no `int` holds, an S2F39 `DATALENGTH` no `U4` holds - which is `NoSpace` and
-not the smaller length a clamp made of it. And a name-list (S1F12, S1F22, S1F24, S2F30) echoes the
-identifier it was asked about as itself. **An S2F1 this end cannot read takes back the grant an
+number this layer *matches* is read as itself or refused - the `DATAID` of S2F39, and at the host's
+end the `DATAID` of S6F3, S6F5, S6F9, S6F11, S6F13 and S6F25 and S6F1's `TRID` and `SMPLN`. Each
+used to be clamped onto 4294967295, which named a message or a trace the far end never sent. A
+number that is only *ordered* against a store's room is refused when no store could be told it - an
+S2F1, S7F1 or S7F13 length no `int` holds, an S2F39 `DATALENGTH` no `U4` holds - which is `NoSpace`
+and not the smaller length a clamp made of it. And a name-list (S1F12, S1F22, S1F24, S2F30) echoes
+the identifier it was asked about as itself. **An S2F1 this end cannot read takes back the grant an
 earlier one was given**, because the S2F3 after it answers this inquire and not the last one.
 
 And one number is only **reported**: the `ERRCODE` in S5F14, S5F15 and S5F18, which this end hands

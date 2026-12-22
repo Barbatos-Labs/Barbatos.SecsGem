@@ -332,24 +332,16 @@ public delegate ValueTask<GemResetAcknowledgement> GemResetHandler(byte code, Ca
 /// <summary>One reset the equipment accepts - what the code in S2F19 selects.</summary>
 /// <remarks>
 /// <para>
-/// <strong>The code is the machine's own vocabulary</strong>, the way a status form's
-/// <c>SFCD</c> is. S2F19's row calls it <c>RSTC</c>, which the reference never defines; it does
-/// define <c>RIC</c>, the reset/initialize code - a <c>B[1]</c> no row names, with no table of
-/// values - so the format is read off that definition and the meanings are the equipment's to
-/// declare, exactly as S1F5's forms are. A host learns them from the machine's documentation, as
-/// it learns remote command names.
-/// </para>
-/// <para>
-/// That is also why this library does not tell one reset from another: it never needs to. It reads
-/// the byte, finds the reset declared under it, and hands the deciding and the doing to the
-/// application - which is what the refusal this row carried for several chapters said could not be
-/// done, on the ground that the code had no format.
+/// <strong>The code is mostly the machine's own vocabulary</strong>, the way a status form's
+/// <c>SFCD</c> is. The item is <c>RIC</c>, and its table has 0 as "not used", 1 as a power up reset
+/// and 2 to 63 reserved. One source prints that table and nobody confirms it, so the builder takes
+/// any code and a host learns from the machine's documentation what each one does.
 /// </para>
 /// </remarks>
 public sealed class GemReset
 {
     /// <summary>Gets the code that selects this reset.</summary>
-    /// <remarks>Zero is allowed: <c>RIC</c> has no table, so nothing reserves it.</remarks>
+    /// <remarks><c>RIC</c> calls 1 a power up reset, and 0 "not used" - which is allowed, and best left alone.</remarks>
     public required byte Code { get; init; }
 
     /// <summary>Gets what decides whether the reset is accepted.</summary>
@@ -383,3 +375,12 @@ public sealed class GemReset
     /// </remarks>
     public bool RequiresRemoteControl { get; init; } = true;
 }
+
+/// <summary>What S2F27 asks for: a program to run, where, and on what.</summary>
+/// <param name="Location">
+/// <c>LOC</c>, or <see langword="null"/> when the host sent an empty one and left the place to the
+/// machine.
+/// </param>
+/// <param name="ProgramId"><c>PPID</c>, without the padding a fixed-width field carries. It may be empty.</param>
+/// <param name="Materials"><c>MID</c>, each piece of material the host named. It may be empty.</param>
+public sealed record GemProcessingRequest(byte? Location, string ProgramId, IReadOnlyList<string> Materials);

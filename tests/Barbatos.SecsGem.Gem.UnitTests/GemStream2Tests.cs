@@ -3,38 +3,35 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using Barbatos.SecsGem.Hsms;
+using System.Buffers;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
 /// <summary>
-/// The nine pairs of stream 2 the gap measurement let in, driven end to end.
+/// The rest of stream 2, driven end to end: service programs, a request to start processing, and the
+/// multi-block inquire.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Stream 2 has seven undefined names, more than any other stream in the reference, and three of
-/// them were already being carried before this chapter - so the question was never whether an
-/// undefined name can be served. Six of the ten remaining rows carry no gap at all, three carry
-/// one and it is the acknowledgement, and one is S2F19, whose entire body is a name nobody wrote
-/// down. <c>SecsCatalogStream2Tests</c> holds the measurements.
-/// </para>
-/// <para>
-/// That last one is served now too, a chapter that re-read it later: the reference defines both
-/// halves of the row under names no row uses, <c>RIC</c> and <c>RAC</c>, so a reset code is the
-/// machine's own vocabulary as a status form's is. <c>GemResetTests</c> drives it, and stream 2 is
-/// served whole.
-/// </para>
-/// <para>
-/// <strong>The service program family is not a second flavour of stream 7.</strong> A recipe can
-/// be sent, fetched, verified and deleted; a service program is text that can be <em>run</em>, and
-/// whose results a host reads back. S2F7 and S2F9 have no stream 7 equivalent.
-/// </para>
+/// <strong>The service program family is not a second flavour of stream 7.</strong> A recipe can be
+/// sent, fetched, verified and deleted; a service program can be <em>run</em>, and a host reads back
+/// what it produced. S2F7 and S2F9 have no stream 7 equivalent.
 /// </remarks>
 public class GemStream2Tests
 {
     private static void Model(GemEquipmentModelBuilder builder) => GemLink.DefaultModel(builder);
+
+    private static byte[] Spd(string program) => System.Text.Encoding.UTF8.GetBytes(program);
+
+    private static byte[]? Bytes(ReadOnlyMemory<byte>? program) => program?.ToArray();
+
+    private static GemServiceProgramRun Completed(SecsItem results)
+    {
+        using (results)
+        {
+            return GemServiceProgramRun.Completed(results);
+        }
+    }
 
     private static GemPair StartWithPrograms(
         out GemInMemoryServiceProgramStore store,
@@ -54,18 +51,17 @@ public class GemStream2Tests
 
         Assert.Equal(
             GemGrant.Accepted,
-            await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 7, GemPair.Token)));
+            await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 7, GemPair.Token)));
 
-        var sent = await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("PRINT 1", GemPair.Token));
+        var sent = await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("PRINT 1"), GemPair.Token));
 
-        Assert.True(sent.IsAccepted);
-        Assert.Equal((byte)0, sent.Code);
+        Assert.Equal(GemServiceProgramAcknowledgement.Accepted, sent);
 
-        // S2F3 carries no SPID, so this is the whole proof that the handshake correlated: the text
-        // came back under the identifier the inquire named.
+        // S2F3 carries no SPID, so this is the whole proof that the handshake correlated: the
+        // program came back under the identifier the inquire named.
         Assert.Equal(
-            "PRINT 1",
-            await GemPair.SentAsync(pair.Host.RequestServiceProgramAsync(7, GemPair.Token)));
+            Spd("PRINT 1"),
+            Bytes(await GemPair.SentAsync(pair.Host.RequestServiceProgramAsync("SP-7", GemPair.Token))));
     }
 
     [Fact(Timeout = 15_000)]
@@ -84,12 +80,12 @@ public class GemStream2Tests
         using var send = new SecsMessage(2, 3, replyExpected: true)
         {
             Name = "ServiceProgramSend",
-            Item = SecsItem.A("PRINT 1").Named("SPD"),
+            Item = SecsItem.B(Spd("PRINT 1")).Named("SPD"),
         };
 
         using var reply = await link.RequestAsync(send);
 
-        // ACKC2 1, and nothing stored. The refusal is the only thing the row can say, so the
+        // SPAACK 1, and nothing stored. The refusal is the only thing the row can say, so the
         // reason lives in the log - which is why this asserts the log and not only the byte.
         Assert.Equal(2, reply.S);
         Assert.Equal(4, reply.F);
@@ -108,15 +104,19 @@ public class GemStream2Tests
         await using var pair = StartWithPrograms(out var store);
         await pair.OpenAsync();
 
-        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 7, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 7, GemPair.Token));
 
-        Assert.True((await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("ONE", GemPair.Token))).IsAccepted);
+        Assert.Equal(
+            GemServiceProgramAcknowledgement.Accepted,
+            await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("ONE"), GemPair.Token)));
 
         // The grant is consumed, not held: the handshake is per transfer, so a second send with no
         // second inquire has nothing to file itself under.
-        Assert.False((await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("TWO", GemPair.Token))).IsAccepted);
+        Assert.Equal(
+            GemServiceProgramAcknowledgement.Error,
+            await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("TWO"), GemPair.Token)));
 
-        Assert.Equal("ONE", await store.LoadAsync(7, GemPair.Token));
+        Assert.Equal(Spd("ONE"), Bytes(await store.LoadAsync("SP-7", GemPair.Token)));
     }
 
     [Fact(Timeout = 15_000)]
@@ -134,9 +134,11 @@ public class GemStream2Tests
 
         Assert.Equal(
             GemGrant.NoSpace,
-            await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 9_000, GemPair.Token)));
+            await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 9_000, GemPair.Token)));
 
-        Assert.False((await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("LONGER", GemPair.Token))).IsAccepted);
+        Assert.Equal(
+            GemServiceProgramAcknowledgement.Error,
+            await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("LONGER"), GemPair.Token)));
 
         // The point: the equipment refused it on its own, without asking.
         Assert.Equal(0, store.Saves);
@@ -148,10 +150,9 @@ public class GemStream2Tests
         await using var pair = StartWithPrograms(out _);
         await pair.OpenAsync();
 
-        // A zero-length SPD, read as null. The row carries no acknowledgement to put a refusal in,
-        // and an empty service program is not a program - so nothing is lost by the ambiguity.
-        Assert.Null(await GemPair.SentAsync(pair.Host.RequestServiceProgramAsync(999, GemPair.Token)));
-        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync(999, GemPair.Token)));
+        // A zero-length SPD, read as null: the row carries no acknowledgement to put a refusal in.
+        Assert.Null(await GemPair.SentAsync(pair.Host.RequestServiceProgramAsync("NOT-HERE", GemPair.Token)));
+        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("NOT-HERE", GemPair.Token)));
     }
 
     [Fact(Timeout = 15_000)]
@@ -159,22 +160,33 @@ public class GemStream2Tests
     {
         var store = new GemInMemoryServiceProgramStore
         {
-            Run = (id, text) => $"ran {id}: {text.Length} chars",
+            Run = (id, program) =>
+            {
+                using var results = SecsItem.A($"ran {id}: {program.Length} bytes");
+                return GemServiceProgramRun.Completed(results);
+            },
         };
 
         await using var pair = GemPair.Start(Model, servicePrograms: store);
         await pair.OpenAsync();
 
-        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 7, GemPair.Token));
-        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("PRINT 1", GemPair.Token));
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 7, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("PRINT 1"), GemPair.Token));
 
-        Assert.True((await GemPair.SentAsync(pair.Host.RunServiceProgramAsync(7, GemPair.Token))).IsAccepted);
+        Assert.Equal(
+            GemServiceProgramRunAcknowledgement.Accepted,
+            await GemPair.SentAsync(pair.Host.RunServiceProgramAsync("SP-7", GemPair.Token)));
 
         // S2F7 and S2F9 are the two rows stream 7 has no equivalent of, and this is them working
-        // as a pair: accepted means it started, and the results are a separate question.
-        Assert.Equal(
-            "ran 7: 7 chars",
-            await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync(7, GemPair.Token)));
+        // as a pair: accepted means it started, and the results are a separate question. Asked
+        // twice, because a store that handed over the one item it kept would have nothing the
+        // second time.
+        for (var asked = 0; asked < 2; asked++)
+        {
+            using var results = await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("SP-7", GemPair.Token));
+
+            Assert.Equal(SecsItem.A("ran SP-7: 7 bytes"), results);
+        }
     }
 
     [Fact(Timeout = 15_000)]
@@ -183,36 +195,45 @@ public class GemStream2Tests
         await using var pair = StartWithPrograms(out _);
         await pair.OpenAsync();
 
-        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 7, GemPair.Token));
-        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("PRINT 1", GemPair.Token));
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 7, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("PRINT 1"), GemPair.Token));
 
-        // The default, left alone. Nothing in memory can run anything, and answering ACKC2 nought
-        // would tell a host a program had started when nothing started - the same way round as
-        // AnswerExceptionAbort and for the same reason.
-        Assert.False((await GemPair.SentAsync(pair.Host.RunServiceProgramAsync(7, GemPair.Token))).IsAccepted);
-        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync(7, GemPair.Token)));
+        // The default, left alone. Nothing in memory can run anything, and an acceptance would tell
+        // a host a program had started when nothing had. Not Busy either, which a host retries.
+        Assert.Equal(
+            GemServiceProgramRunAcknowledgement.InvalidData,
+            await GemPair.SentAsync(pair.Host.RunServiceProgramAsync("SP-7", GemPair.Token)));
+
+        Assert.Equal(
+            GemServiceProgramRunAcknowledgement.NoSuchProgram,
+            await GemPair.SentAsync(pair.Host.RunServiceProgramAsync("NOT-HERE", GemPair.Token)));
+
+        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("SP-7", GemPair.Token)));
     }
 
     [Fact(Timeout = 15_000)]
     public async Task Replacing_a_program_discards_the_results_of_the_one_it_replaced()
     {
-        var store = new GemInMemoryServiceProgramStore { Run = (_, text) => text };
+        var store = new GemInMemoryServiceProgramStore { Run = (_, program) => Completed(SecsItem.B(program.ToArray())) };
 
         await using var pair = GemPair.Start(Model, servicePrograms: store);
         await pair.OpenAsync();
 
-        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 3, GemPair.Token));
-        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("OLD", GemPair.Token));
-        await GemPair.SentAsync(pair.Host.RunServiceProgramAsync(7, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 3, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("OLD"), GemPair.Token));
+        await GemPair.SentAsync(pair.Host.RunServiceProgramAsync("SP-7", GemPair.Token));
 
-        Assert.Equal("OLD", await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync(7, GemPair.Token)));
+        using (var old = await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("SP-7", GemPair.Token)))
+        {
+            Assert.Equal(SecsItem.B(Spd("OLD")), old);
+        }
 
-        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, 3, GemPair.Token));
-        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("NEW", GemPair.Token));
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", 3, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("NEW"), GemPair.Token));
 
         // Whatever the old program produced is not this one's output. Leaving it would answer S2F9
         // with the results of code that is no longer on the machine.
-        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync(7, GemPair.Token)));
+        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("SP-7", GemPair.Token)));
     }
 
     [Fact(Timeout = 15_000)]
@@ -221,56 +242,174 @@ public class GemStream2Tests
         await using var pair = StartWithPrograms(out _);
         await pair.OpenAsync();
 
-        foreach (var id in (ulong[])[3, 1, 2])
+        foreach (var id in (string[])["C", "A", "7"])
         {
             await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(id, 1, GemPair.Token));
-            await GemPair.SentAsync(pair.Host.SendServiceProgramAsync("X", GemPair.Token));
+            await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("X"), GemPair.Token));
         }
 
         var listed = await GemPair.SentAsync(pair.Host.ListServiceProgramsAsync(GemPair.Token));
 
-        Assert.Equal<uint[]>([1, 2, 3], [.. listed.Order()]);
+        Assert.Equal<string[]>(["7", "A", "C"], [.. listed.Order(StringComparer.Ordinal)]);
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task The_program_text_travels_exactly_as_it_was_given()
+    public async Task The_program_travels_exactly_as_it_was_given()
     {
         await using var pair = StartWithPrograms(out _);
         await pair.OpenAsync();
 
-        // Not trimmed, unlike a PPID. PPID is an A[120] that arrives padded, where SPD is an A[n]
-        // exactly as long as the program - so trimming would quietly edit a program whose last
-        // line ends in a space.
-        const string Program = "PRINT 1\n  REM trailing  ";
+        // Bytes that are not text in any encoding, with a trailing space nothing may trim.
+        byte[] program = [0x00, 0xFF, 0xC3, 0x28, 0x0A, 0x20];
 
-        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(7, Program.Length, GemPair.Token));
-        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Program, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync("SP-7", program.Length, GemPair.Token));
+        await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(program, GemPair.Token));
 
-        Assert.Equal(Program, await GemPair.SentAsync(pair.Host.RequestServiceProgramAsync(7, GemPair.Token)));
+        Assert.Equal(program, Bytes(await GemPair.SentAsync(pair.Host.RequestServiceProgramAsync("SP-7", GemPair.Token))));
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_refusal_code_the_reference_does_not_name_comes_back_with_its_byte()
+    public async Task Results_come_back_in_the_format_the_program_produced_them_in_and_are_the_callers()
     {
-        // ACKC2 has no table at all, so this library reads nought as acceptance and everything
-        // else as a refusal - and hands back the byte, because a fab whose machine distinguishes
-        // its refusals has nowhere else to read them. Driven against a hand-written machine,
-        // because a real GemEquipment only ever writes nought or one.
-        var result = await AskMachineAsync(
-            2,
-            3,
-            4,
-            () => SecsItem.B(7).Named("ACKC2"),
-            host => host.SendServiceProgramAsync("PRINT 1", GemPair.Token));
+        // SPR is any single item. Two of these are arrays over 1024 bytes, which the codec decodes
+        // into pooled memory: handed over uncopied, they would belong to a reply that has gone.
+        const int Borrowed = 4_096;
 
-        Assert.Equal(GemServiceProgramAcknowledgement.Error, result.Acknowledgement);
-        Assert.Equal((byte)7, result.Code);
+        byte[] first = [.. Enumerable.Repeat((byte)1, Borrowed)];
+        byte[] second = [.. Enumerable.Repeat((byte)2, Borrowed)];
+
+        var store = new GemInMemoryServiceProgramStore
+        {
+            Run = (id, _) => Completed(id switch
+            {
+                "FIRST" => SecsItem.B(first),
+                "SECOND" => SecsItem.B(second),
+                "SAMPLES" => SecsItem.F8(0.5d, 1.5d),
+                "PASS" => SecsItem.Boolean(true),
+                _ => SecsItem.A(string.Empty),
+            }),
+        };
+
+        foreach (var id in (string[])["FIRST", "SECOND", "SAMPLES", "PASS", "NOTHING"])
+        {
+            await store.SaveAsync(id, Spd("X"), GemPair.Token);
+            Assert.Equal(GemServiceProgramRunAcknowledgement.Accepted, await store.RunAsync(id, GemPair.Token));
+        }
+
+        await using var pair = GemPair.Start(Model, servicePrograms: store);
+        await pair.OpenAsync();
+
+        using var samples = await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("SAMPLES", GemPair.Token));
+        using var one = await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("FIRST", GemPair.Token));
+        using var two = await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("SECOND", GemPair.Token));
+        using var pass = await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("PASS", GemPair.Token));
+
+        // Every buffer of that size the pool will give out, written over. What the next message to
+        // arrive does by chance, done on purpose.
+        byte[][] rented = [.. Enumerable.Range(0, 64).Select(static _ => ArrayPool<byte>.Shared.Rent(Borrowed))];
+
+        foreach (var buffer in rented)
+        {
+            buffer.AsSpan().Fill((byte)'z');
+        }
+
+        foreach (var buffer in rented)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        Assert.Equal(first, one!.GetSpan<byte>().ToArray());
+        Assert.Equal(second, two!.GetSpan<byte>().ToArray());
+        Assert.Equal(SecsItem.F8(0.5d, 1.5d), samples);
+        Assert.Equal(SecsItem.Boolean(true), pass);
+
+        // Ran and produced nothing: the row has no way to say that and "has not run" apart.
+        Assert.Null(await GemPair.SentAsync(pair.Host.ReadServiceProgramResultsAsync("NOTHING", GemPair.Token)));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_store_keeps_its_own_copy_of_a_program()
+    {
+        var store = new GemInMemoryServiceProgramStore();
+        var program = Spd("PRINT 1");
+
+        await store.SaveAsync("SP-7", program, GemPair.Token);
+        program.AsSpan().Clear();
+
+        // The bytes belong to the message that brought them, and that is gone by now.
+        Assert.Equal(Spd("PRINT 1"), Bytes(await store.LoadAsync("SP-7", GemPair.Token)));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public void Results_are_never_a_list_and_a_refusal_is_never_an_acceptance()
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        Assert.Throws<ArgumentException>(() => GemServiceProgramRun.Completed(SecsItem.L(SecsItem.U4(1))));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => GemServiceProgramRun.Refuse(GemServiceProgramRunAcknowledgement.Accepted));
+
+        Assert.Null(GemServiceProgramRun.Completed().ReadResults());
+        Assert.True(GemServiceProgramRun.Completed().IsAccepted);
+
+        var busy = GemServiceProgramRun.Refuse(GemServiceProgramRunAcknowledgement.Busy);
+
+        Assert.False(busy.IsAccepted);
+        Assert.Equal(GemServiceProgramRunAcknowledgement.Busy, busy.Acknowledgement);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_program_that_is_empty_or_is_not_binary_is_refused_and_not_stored(bool text)
+    {
+        var store = new CountingStore();
+        var log = new RecordingLogger<GemEquipment>();
+
+        await using var link = GemLink.Start(Model, logger: log, servicePrograms: store);
+        await link.OpenAsync();
+
+        using (var inquire = await link.RequestAsync(new SecsMessage(2, 1, replyExpected: true)
+        {
+            Item = SecsItem.L(SecsItem.A("SP-7"), SecsItem.U4(7u)),
+        }))
+        {
+            Assert.Equal(SecsItem.B(0), inquire.Item);
+        }
+
+        using var reply = await link.RequestAsync(new SecsMessage(2, 3, replyExpected: true)
+        {
+            Item = text ? SecsItem.A("PRINT 1") : SecsItem.B(),
+        });
+
+        // An empty one that was stored would come back from S2F5 as "no such program".
+        Assert.Equal(SecsItem.B(1), reply.Item);
+        Assert.Equal(0, store.Saves);
+        Assert.Contains(
+            log.From(LogLevel.Warning),
+            message => message.Contains("S2F3 did not carry a program", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_program_whose_name_is_empty_is_still_a_program()
+    {
+        await using var pair = StartWithPrograms(out _);
+        await pair.OpenAsync();
+
+        // An empty name is a real name, so it cannot be what "nothing granted" looks like.
+        await GemPair.SentAsync(pair.Host.InquireServiceProgramAsync(string.Empty, 1, GemPair.Token));
+
+        Assert.Equal(
+            GemServiceProgramAcknowledgement.Accepted,
+            await GemPair.SentAsync(pair.Host.SendServiceProgramAsync(Spd("X"), GemPair.Token)));
+
+        Assert.Equal([string.Empty], await GemPair.SentAsync(pair.Host.ListServiceProgramsAsync(GemPair.Token)));
     }
 
     // ----------------------------------------------------------------- S2F27
 
     [Fact(Timeout = 15_000)]
-    public async Task Initiate_processing_refuses_by_default_and_accepts_when_the_machine_says_so()
+    public async Task Initiate_processing_refuses_by_default_and_hands_the_machine_all_three_fields()
     {
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
@@ -278,42 +417,92 @@ public class GemStream2Tests
         // The delegate's own default. Starting processing is the machine doing something, and a
         // machine that has not been told how to start a job cannot start one.
         Assert.Equal(
-            GemInitiateProcessingAcknowledgement.Error,
-            await GemPair.SentAsync(pair.Host.InitiateProcessingAsync("RECIPE-1", GemPair.Token)));
+            GemRemoteCommandAcknowledgement.CannotPerformNow,
+            await GemPair.SentAsync(pair.Host.InitiateProcessingAsync("RECIPE-1", cancellationToken: GemPair.Token)));
 
-        string? asked = null;
+        GemProcessingRequest? asked = null;
 
-        pair.Equipment.AnswerInitiateProcessing = id =>
+        pair.Equipment.AnswerInitiateProcessing = request =>
         {
-            asked = id;
-            return id == "RECIPE-1"
-                ? GemInitiateProcessingAcknowledgement.Accepted
-                : GemInitiateProcessingAcknowledgement.Error;
+            asked = request;
+            return request.ProgramId == "RECIPE-1"
+                ? GemRemoteCommandAcknowledgement.Performed
+                : GemRemoteCommandAcknowledgement.DoesNotExist;
         };
 
         Assert.Equal(
-            GemInitiateProcessingAcknowledgement.Accepted,
-            await GemPair.SentAsync(pair.Host.InitiateProcessingAsync("RECIPE-1", GemPair.Token)));
+            GemRemoteCommandAcknowledgement.Performed,
+            await GemPair.SentAsync(pair.Host.InitiateProcessingAsync("RECIPE-1", 2, ["LOT-1.01", "LOT-1.02"], GemPair.Token)));
 
-        Assert.Equal("RECIPE-1", asked);
+        Assert.NotNull(asked);
+        Assert.Equal((byte)2, asked.Location);
+        Assert.Equal("RECIPE-1", asked.ProgramId);
+        Assert.Equal(["LOT-1.01", "LOT-1.02"], asked.Materials);
 
         Assert.Equal(
-            GemInitiateProcessingAcknowledgement.Error,
-            await GemPair.SentAsync(pair.Host.InitiateProcessingAsync("NOT-HERE", GemPair.Token)));
+            GemRemoteCommandAcknowledgement.DoesNotExist,
+            await GemPair.SentAsync(pair.Host.InitiateProcessingAsync("NOT-HERE", cancellationToken: GemPair.Token)));
 
-        // And trimmed on the way in, which only a padded PPID can show: this library's own host
-        // sends an A[n] exactly as long as the identifier, so a control that removed the trim
-        // changed nothing any test could see. A real machine's host pads to A[120].
+        // Neither field given: an empty LOC is a place left to the machine, and is not place nought.
+        Assert.Null(asked.Location);
+        Assert.Empty(asked.Materials);
+
+        // Padding goes on the way in, which this library's own host never sends.
         using var padded = new SecsMessage(2, 27, replyExpected: true)
         {
-            Name = "InitiateProcessingRequest",
-            Item = SecsItem.A("RECIPE-1" + new string(' ', 12)).Named("PPID"),
+            Item = SecsItem.L(SecsItem.B(0), SecsItem.A("RECIPE-1    "), SecsItem.L(SecsItem.A("LOT-2.01  "))),
         };
 
         using var reply = await pair.AskEquipmentAsync(padded);
 
-        Assert.Equal("RECIPE-1", asked);
-        Assert.Equal(SecsItem.B(0), reply.Item);
+        Assert.Equal("RECIPE-1", asked.ProgramId);
+        Assert.Equal((byte)0, asked.Location);
+        Assert.Equal(["LOT-2.01"], asked.Materials);
+        Assert.Equal(SecsItem.U1(0), reply.Item);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("a bare PPID")]
+    [InlineData("two fields")]
+    [InlineData("a LOC that is text")]
+    [InlineData("a LOC of two bytes")]
+    [InlineData("a PPID that is a number")]
+    [InlineData("a MID that is a number")]
+    [InlineData("a bare MID")]
+    public async Task A_request_to_start_processing_with_a_field_that_cannot_be_read_starts_nothing(string what)
+    {
+        await using var pair = GemPair.Start(Model);
+        await pair.OpenAsync();
+
+        var started = 0;
+
+        pair.Equipment.AnswerInitiateProcessing = _ =>
+        {
+            started++;
+            return GemRemoteCommandAcknowledgement.Performed;
+        };
+
+        using var request = new SecsMessage(2, 27, replyExpected: true)
+        {
+            Item = what switch
+            {
+                "a bare PPID" => SecsItem.A("RECIPE-1"),
+                "two fields" => SecsItem.L(SecsItem.B(1), SecsItem.A("RECIPE-1")),
+                "a LOC that is text" => SecsItem.L(SecsItem.A("left"), SecsItem.A("RECIPE-1"), SecsItem.L()),
+                "a LOC of two bytes" => SecsItem.L(SecsItem.B(1, 2), SecsItem.A("RECIPE-1"), SecsItem.L()),
+                "a PPID that is a number" => SecsItem.L(SecsItem.B(1), SecsItem.U4(7), SecsItem.L()),
+
+                // One good wafer and one unreadable: starting on the first alone would leave the
+                // host believing the second was in process.
+                "a MID that is a number" => SecsItem.L(SecsItem.B(1), SecsItem.A("RECIPE-1"), SecsItem.L(SecsItem.A("W1"), SecsItem.U4(2))),
+                _ => SecsItem.L(SecsItem.B(1), SecsItem.A("RECIPE-1"), SecsItem.A("W1")),
+            },
+        };
+
+        using var reply = await pair.AskEquipmentAsync(request);
+
+        Assert.Equal(SecsItem.U1((byte)GemRemoteCommandAcknowledgement.CannotPerformNow), reply.Item);
+        Assert.Equal(0, started);
     }
 
     // ----------------------------------------------------------------- S2F39
@@ -379,11 +568,11 @@ public class GemStream2Tests
 
         (byte Primary, byte Secondary, SecsItem Body)[] rows =
         [
-            (1, 2, SecsItem.L(SecsItem.U4(7u).Named("SPID"), SecsItem.U4(1u).Named("LENGTH"))),
-            (3, 4, SecsItem.A("X").Named("SPD")),
-            (5, 6, SecsItem.U4(7u).Named("SPID")),
-            (7, 8, SecsItem.U4(7u).Named("SPID")),
-            (9, 10, SecsItem.U4(7u).Named("SPID")),
+            (1, 2, SecsItem.L(SecsItem.A("SP-7").Named("SPID"), SecsItem.U4(1u).Named("LENGTH"))),
+            (3, 4, SecsItem.B(1).Named("SPD")),
+            (5, 6, SecsItem.A("SP-7").Named("SPID")),
+            (7, 8, SecsItem.A("SP-7").Named("SPID")),
+            (9, 10, SecsItem.A("SP-7").Named("SPID")),
             (11, 12, SecsItem.L()),
         ];
 
@@ -410,95 +599,28 @@ public class GemStream2Tests
 
         public int Saves { get; private set; }
 
-        public ValueTask<GemGrant> InquireAsync(uint id, int length, CancellationToken cancellationToken)
+        public ValueTask<GemGrant> InquireAsync(string id, int length, CancellationToken cancellationToken)
             => ValueTask.FromResult(Grant);
 
-        public ValueTask<GemServiceProgramAcknowledgement> SaveAsync(uint id, string text, CancellationToken cancellationToken)
+        public ValueTask<GemServiceProgramAcknowledgement> SaveAsync(
+            string id,
+            ReadOnlyMemory<byte> program,
+            CancellationToken cancellationToken)
         {
             Saves++;
-            return _inner.SaveAsync(id, text, cancellationToken);
+            return _inner.SaveAsync(id, program, cancellationToken);
         }
 
-        public ValueTask<string?> LoadAsync(uint id, CancellationToken cancellationToken)
+        public ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken)
             => _inner.LoadAsync(id, cancellationToken);
 
-        public ValueTask<GemServiceProgramAcknowledgement> RunAsync(uint id, CancellationToken cancellationToken)
+        public ValueTask<GemServiceProgramRunAcknowledgement> RunAsync(string id, CancellationToken cancellationToken)
             => _inner.RunAsync(id, cancellationToken);
 
-        public ValueTask<string?> ResultsAsync(uint id, CancellationToken cancellationToken)
+        public ValueTask<SecsItem?> ResultsAsync(string id, CancellationToken cancellationToken)
             => _inner.ResultsAsync(id, cancellationToken);
 
-        public ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken)
+        public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
             => _inner.ListAsync(cancellationToken);
-    }
-
-    // ----------------------------------------------------------------- the hand-written machine
-
-    /// <summary>Puts one byte on the wire for a reply a real GemEquipment would never write.</summary>
-    /// <remarks>
-    /// <c>GemReservedAcknowledgementTests.DriveAsync</c>'s argument, applied to an item with no
-    /// table: a real machine at the other end writes whatever its handler returns, and the handler
-    /// returns the enum - so only a hand-written reply can carry a code this library does not
-    /// name.
-    /// </remarks>
-    private static async Task<T> AskMachineAsync<T>(
-        byte stream,
-        byte primary,
-        byte secondary,
-        Func<SecsItem> body,
-        Func<GemHost, ValueTask<T>> ask)
-    {
-        var options = new SecsGemOptions
-        {
-            DeviceId = 7,
-            T3 = TimeSpan.FromSeconds(45),
-            LinkTestInterval = TimeSpan.FromMinutes(5),
-        };
-
-        var clock = new FakeTimeProvider();
-        var (active, passive) = InMemorySecsTransport.CreatePair();
-        var machineRoutes = new SecsMessageRouterBuilder();
-
-        machineRoutes.OnPrimary(stream, primary, async (transaction, token) =>
-        {
-            using var reply = new SecsMessage(stream, secondary, replyExpected: false)
-            {
-                Item = body(),
-            };
-
-            await transaction.ReplyAsync(reply, token).ConfigureAwait(false);
-        });
-
-        await using var hostLink = new HsmsConnection(options, active, new SecsMessageRouterBuilder().Build(), clock);
-        await using var machineLink = new HsmsConnection(options, passive, machineRoutes.Build(), clock);
-
-        using var cts = new CancellationTokenSource();
-        var running = Task.WhenAll(hostLink.RunAsync(cts.Token), machineLink.RunAsync(cts.Token));
-
-        try
-        {
-            for (var attempt = 0; attempt < 400 && !(hostLink.IsSelected && machineLink.IsSelected); attempt++)
-            {
-                await Task.Delay(1, GemPair.Token);
-            }
-
-            Assert.True(hostLink.IsSelected && machineLink.IsSelected, "the pair did not select");
-
-            return await ask(new GemHost(new GemHostOptions(), hostLink, clock))
-                .AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5), GemPair.Token);
-        }
-        finally
-        {
-            await cts.CancelAsync();
-
-            try
-            {
-                await running;
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
     }
 }

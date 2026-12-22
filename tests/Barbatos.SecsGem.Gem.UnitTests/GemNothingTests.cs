@@ -31,8 +31,8 @@ public sealed class GemNothingTests
         {
             "S1F2" => await GemPair.SentAsync(host.AreYouThereAsync(token)),
             "S1F10" => await GemPair.SentAsync(host.RequestMaterialTransferStatusAsync(token)) is { IsEmpty: false } status ? status : null,
-            "S2F6" => await GemPair.SentAsync(host.RequestServiceProgramAsync(7, token)),
-            "S2F10" => await GemPair.SentAsync(host.ReadServiceProgramResultsAsync(7, token)),
+            "S2F6" => await GemPair.SentAsync(host.RequestServiceProgramAsync("SP-7", token)),
+            "S2F10" => await GemPair.SentAsync(host.ReadServiceProgramResultsAsync("SP-7", token)),
             "S7F6" => await GemPair.SentAsync(host.RequestProcessProgramAsync("RECIPE-7", token)),
             "S7F6 as 7" => await GemPair.SentAsync(host.RequestProcessProgramAsync("7 ", token)),
             "S7F26" => await GemPair.SentAsync(host.RequestFormattedProcessProgramAsync("RECIPE-7", token)),
@@ -94,7 +94,6 @@ public sealed class GemNothingTests
     [InlineData("S1F2")]
     [InlineData("S1F10")]
     [InlineData("S2F6")]
-    [InlineData("S2F10")]
     [InlineData("S7F6")]
     [InlineData("S7F26")]
     public async Task A_reply_this_host_cannot_read_is_not_a_machine_without_the_thing(string row)
@@ -107,6 +106,18 @@ public sealed class GemNothingTests
 
             Assert.Contains(row, thrown.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Results_in_a_list_are_not_a_program_that_has_not_run_and_any_other_item_is_an_answer()
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        var thrown = await Assert.ThrowsAsync<SecsException>(() => FetchAsync("S2F10", SecsItem.L(SecsItem.U4(7))));
+
+        Assert.Contains("S2F10", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal(SecsItem.U4(7), await FetchAsync("S2F10", SecsItem.U4(7)));
+        Assert.Equal(SecsItem.B(0), await FetchAsync("S2F10", SecsItem.B(0)));
     }
 
     [Fact(Timeout = 15_000)]

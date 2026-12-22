@@ -7,18 +7,8 @@ namespace Barbatos.SecsGem.Gem;
 
 /// <summary>TIAACK - what happened to a trace the host asked for.</summary>
 /// <remarks>
-/// <para>
-/// Zero means accepted, as everywhere else here. The five refusals are the five ways an S2F23 can
-/// be wrong, and naming them is the difference between a host fixing its request and a host
-/// retrying it unchanged.
-/// </para>
-/// <para>
-/// <strong>One caveat worth knowing.</strong> SEMI E5's own table for TIAACK is these six codes,
-/// but <c>Barbatos.SecsGem.Catalog</c> flags S2F24 as a representative entry and lists only 0 and
-/// 1 for it. The two sources agree on the only thing a host must get right - zero is accepted and
-/// non-zero is not - so a host that tests for zero is safe against either reading, and one that
-/// switches on the refusal is reading the standard rather than this repository's reference table.
-/// </para>
+/// The five refusals are the five ways an S2F23 can be wrong, and naming them is the difference
+/// between a host fixing its request and a host retrying it unchanged.
 /// </remarks>
 public enum GemTraceAcknowledgement : byte
 {
@@ -39,6 +29,9 @@ public enum GemTraceAcknowledgement : byte
 
     /// <summary>REPGSZ is not a group size that divides the samples asked for.</summary>
     InvalidGroupSize = 5,
+
+    /// <summary>A code from 6 up, which is reserved.</summary>
+    Other = 6,
 }
 
 /// <summary>

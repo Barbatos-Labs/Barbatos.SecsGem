@@ -491,8 +491,7 @@ internal static class Program
             provider.GetService<IGemServiceProgramStore>() is not null,
             "AddGemServicePrograms registered no store");
 
-        // S2F19 joined these when the dictionary turned out to define both its halves under names
-        // no row uses - RIC and RAC - so stream 2 is served whole, and a packed build has to agree.
+        // Three of stream 2's singles, which a packed build has to declare too.
         foreach (var (stream, function) in new[] { ((byte)2, (byte)19), ((byte)2, (byte)27), ((byte)2, (byte)39) })
         {
             Assert(
@@ -1597,7 +1596,7 @@ internal static class Program
 
             // ---------------------------------------------------------------- stream 2
             // The fourth store in this package, and the one with a judgement rather than a format:
-            // the text survives and the results of a run do not, because a result is what the
+            // the program survives and the results of a run do not, because a result is what the
             // machine produced and a restarted machine has produced nothing.
             var servicePrograms = Path.Combine(root, "service");
             var serviceServices = new ServiceCollection();
@@ -1618,32 +1617,40 @@ internal static class Program
 
             // The run delegate is the machine's own wiring, so the registration leaves it refusing
             // and a consumer sets it - which is the shape worth checking from a package.
-            ((GemFileServiceProgramStore)service).Run = (id, text) => $"SPID {id}: {text.Length}";
+            ((GemFileServiceProgramStore)service).Run = (id, body) =>
+            {
+                using var results = SecsItem.A($"{id}: {body.Length}");
+                return GemServiceProgramRun.Completed(results);
+            };
+
+            var leakCheck = "PRINT 1"u8.ToArray();
 
             Assert(
-                await service.SaveAsync(7u, "PRINT 1", CancellationToken.None).ConfigureAwait(false)
+                await service.SaveAsync("LEAK-CHECK", leakCheck, CancellationToken.None).ConfigureAwait(false)
                     == GemServiceProgramAcknowledgement.Accepted,
                 "the service program store refused a program");
 
             Assert(
-                await service.RunAsync(7u, CancellationToken.None).ConfigureAwait(false)
-                    == GemServiceProgramAcknowledgement.Accepted,
+                await service.RunAsync("LEAK-CHECK", CancellationToken.None).ConfigureAwait(false)
+                    == GemServiceProgramRunAcknowledgement.Accepted,
                 "the service program store refused to run a program it holds");
 
-            Assert(
-                await service.ResultsAsync(7u, CancellationToken.None).ConfigureAwait(false) == "SPID 7: 7",
-                "the results of a run came back wrong");
+            using (var results = await service.ResultsAsync("LEAK-CHECK", CancellationToken.None).ConfigureAwait(false))
+            {
+                Assert(results?.GetString() == "LEAK-CHECK: 7", "the results of a run came back wrong");
+            }
 
             var reopenedService = new GemFileServiceProgramStore(servicePrograms);
 
             Assert(reopenedService.Count == 1, $"a second service store found {reopenedService.Count} program(s), not one");
             Assert(
-                await reopenedService.LoadAsync(7u, CancellationToken.None).ConfigureAwait(false) == "PRINT 1",
+                await reopenedService.LoadAsync("LEAK-CHECK", CancellationToken.None).ConfigureAwait(false) is { } kept
+                    && kept.Span.SequenceEqual(leakCheck),
                 "the service program came back from the disk as something else");
 
             Assert(reopenedService.ResultCount == 0, "a second service store restored the results of a run");
             Assert(
-                await reopenedService.ResultsAsync(7u, CancellationToken.None).ConfigureAwait(false) is null,
+                await reopenedService.ResultsAsync("LEAK-CHECK", CancellationToken.None).ConfigureAwait(false) is null,
                 "a restarted machine reported results of a run it never made");
         }
         finally

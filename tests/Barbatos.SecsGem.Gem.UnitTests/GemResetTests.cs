@@ -13,16 +13,12 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// It was refused for several chapters as the clearest case in the reference: <c>RSTC</c> is the
-/// whole of S2F19 and the reference never defines it, and <c>RIACK</c> is undefined too. What
-/// nobody had asked is whether the dictionary writes the two items down under other names, and it
-/// does - <c>RIC</c>, a <c>B[1]</c> with no table, and <c>RAC</c>, a <c>U1</c> with OK and Denied,
-/// both named by no row. <c>SecsCatalogStream2Tests</c> holds that measurement.
+/// One code out and one back. <c>RIC</c> names 1 as a power up reset, calls 0 "not used" and
+/// reserves the rest, so what a code does is mostly the machine's own vocabulary, declared in its
+/// model, with a refusal for every code it does not declare.
 /// </para>
 /// <para>
-/// A code with no table is then S1F5's <c>SFCD</c> exactly: the machine's own vocabulary, declared
-/// in its model, with a refusal for every code it does not declare. What this file drives is the
-/// part the reference says nothing about - that an accepted reset is performed <em>after</em> its
+/// The part no source says anything about is that an accepted reset is performed <em>after</em> its
 /// answer, because a reset that drops the link first loses it.
 /// </para>
 /// </remarks>
@@ -187,13 +183,13 @@ public class GemResetTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Code_zero_is_an_ordinary_code_because_nothing_reserves_it()
+    public async Task Code_zero_can_be_declared_although_RIC_calls_it_not_used()
     {
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        // RIC has no table, so the builder lets a machine declare zero - the position AddStatusForm
-        // takes for SFCD - and a reset with no performing half is still a reset.
+        // One source prints RIC's table and nobody confirms it, so the builder does not enforce it.
+        // And a reset with no performing half is still a reset.
         Assert.Equal(
             GemResetAcknowledgement.Ok,
             await GemPair.SentAsync(pair.Host.ResetAsync(0, GemPair.Token)));
@@ -272,8 +268,8 @@ public class GemResetTests
         await using var link = GemLink.Start(Model);
         await link.OpenAsync();
 
-        // RIC's B[1], and then the same code as a number: an item carries its own format, so a host
-        // that thinks of the code as one is understood without this end having to choose.
+        // RIC's own integer in two widths, and the B that hosts written against an older reading
+        // send.
         foreach (var code in new[] { SecsItem.B(2), SecsItem.U1(2), SecsItem.U4(2) })
         {
             using var reply = await link.RequestAsync(Reset(code));
@@ -368,7 +364,7 @@ public class GemResetTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task The_host_sends_RICs_B_and_reads_either_format_of_the_answer()
+    public async Task The_host_sends_a_RIC_and_reads_either_format_of_the_answer()
     {
         SecsItem? sent = null;
         var answer = SecsItem.B(0);
@@ -390,22 +386,19 @@ public class GemResetTests
 
         await pair.OpenAsync();
 
-        // A B answer, as a machine reading RIACK off the *ACK family would write it: the zero is
-        // what both readings agree on, so it reads as Ok.
+        // A B answer, as a machine written against an older reading sends it.
         Assert.Equal(
             GemResetAcknowledgement.Ok,
             await GemPair.SentAsync(pair.Host.ResetAsync(7, GemPair.Token)));
 
-        Assert.Equal(SecsItem.B(7), sent);
+        Assert.Equal(SecsItem.U1(7), sent);
 
-        // And a code RAC's table does not have. No reserved range, so no member for it - COMMACK's
-        // position - and the value comes back as itself, which is never Ok.
+        // And a code from RAC's reserved range.
         answer = SecsItem.U1(2);
 
         var outside = await GemPair.SentAsync(pair.Host.ResetAsync(7, GemPair.Token));
 
-        Assert.Equal((GemResetAcknowledgement)2, outside);
-        Assert.False(Enum.IsDefined(outside));
+        Assert.Equal(GemResetAcknowledgement.Other, outside);
     }
 
     // --------------------------------------------------------------- the builder

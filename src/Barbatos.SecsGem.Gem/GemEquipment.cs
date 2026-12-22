@@ -66,9 +66,9 @@ public sealed class GemEquipment : IAsyncDisposable
     private readonly IGemTerminal? _terminal;
     private readonly IGemServiceProgramStore? _servicePrograms;
 
-    // The SPID of the last accepted S2F1, because S2F3 carries no identifier of its own. A long
-    // rather than a nullable uint so Interlocked can consume it: -1 means nothing is granted.
-    private long _grantedServiceProgram = -1;
+    // The SPID of the last accepted S2F1, because S2F3 carries no identifier of its own. Null means
+    // nothing is granted; an empty name is a name.
+    private string? _grantedServiceProgram;
 
     // Which messages are held for a host that is away. S2F43 replaces the whole set, so it is
     // swapped rather than edited: a report being held while a host changes its mind sees one
@@ -261,7 +261,7 @@ public sealed class GemEquipment : IAsyncDisposable
     /// Opt-in for the reason <see cref="ProcessProgramMessages"/> is: the routing table is the
     /// declaration of what an entity understands, so equipment with no service programs leaves
     /// these out and the connection answers S9F5 - "I do not do those functions of stream 2" -
-    /// which is true and useful where an <c>ACKC2</c> meaning "no" would be neither.
+    /// which is true and useful where an <c>SPAACK</c> meaning "no" would be neither.
     /// </para>
     /// <para>
     /// <strong>S9F5 and not S9F3</strong>, which is the one way this differs from stream 7: stream
@@ -1085,28 +1085,27 @@ public sealed class GemEquipment : IAsyncDisposable
     /// </remarks>
     public Func<uint, SecsItem?> AnswerDataTransfer { get; set; } = static _ => null;
 
-    /// <summary>Answers S2F27 - whether this machine will start processing the named program.</summary>
+    /// <summary>Answers S2F27 - whether this machine will start processing.</summary>
     /// <remarks>
     /// <para>
-    /// <strong>A delegate rather than a member on the model</strong>, for the reason
-    /// <see cref="AnswerExceptionAbort"/> gives: whether this machine can start processing now is a
-    /// fact about the machine at this moment, not a declaration it can publish in advance.
+    /// A delegate rather than a member on the model, because whether this machine can start now is a
+    /// fact about the machine at this moment and not a declaration it can publish in advance.
     /// </para>
     /// <para>
-    /// <strong>Refuses by default</strong>, which is the same way round as
-    /// <see cref="AnswerExceptionAbort"/> and the opposite of
-    /// <see cref="AnswerMultiBlockInquiry"/>. Starting processing is the machine doing something: a
-    /// machine that has not been told how to start a job cannot start one, and answering
-    /// <c>PRACK</c> nought would tell a host that material was being processed when nothing was.
+    /// <strong>Refuses by default</strong>, with
+    /// <see cref="GemRemoteCommandAcknowledgement.CannotPerformNow"/>. A machine that has not been
+    /// told how to start a job cannot start one, and an acceptance would tell a host that material
+    /// was being processed when nothing was.
     /// </para>
     /// <para>
-    /// The parameter is the <c>PPID</c>, trimmed. Equipment that manages process programs will
-    /// want to check it against its own store, which is why this is not wired to one here - the
-    /// row is declared whether or not stream 7 is.
+    /// Not wired to a process program store: the row is declared whether or not stream 7 is, and an
+    /// empty <c>PPID</c> or an empty list of material is the machine's to interpret. A request with a
+    /// field this end cannot read never gets here, and a <c>MID</c> or a <c>PPID</c> in binary is one:
+    /// the row allows it, and this library's names are text.
     /// </para>
     /// </remarks>
-    public Func<string, GemInitiateProcessingAcknowledgement> AnswerInitiateProcessing { get; set; }
-        = static _ => GemInitiateProcessingAcknowledgement.Error;
+    public Func<GemProcessingRequest, GemRemoteCommandAcknowledgement> AnswerInitiateProcessing { get; set; }
+        = static _ => GemRemoteCommandAcknowledgement.CannotPerformNow;
 
     /// <summary>Answers S2F39 - whether a host may send a message too big for one block.</summary>
     /// <remarks>
@@ -2482,15 +2481,13 @@ public sealed class GemEquipment : IAsyncDisposable
         // that GRANT6 has not - "Duplicate identifier / invalid" - and the only one of the four
         // that fits a malformed inquire.
         var grant = GemGrant.DuplicateOrInvalid;
-        long granted = -1;
+        string? granted = null;
 
         if (request.Item is { IsList: true, Count: 2 } body
-            && GemItems.TryReadU4(body[0], out var spid)
+            && GemItems.TryReadText(body[0], out var spid)
             && TryReadId(body[1], out var length))
         {
-            // A SPID no U4 holds is refused rather than clamped onto 4294967295, because the send
-            // after this one is filed under it and a clamped one is somebody else's program. A
-            // length no int holds is NoSpace without asking the store, whose limit is an int: a
+            // A length no int holds is NoSpace without asking the store, whose limit is an int: a
             // smaller length would be a grant for a program no store behind this interface can
             // hold.
             grant = length > int.MaxValue
@@ -2499,14 +2496,14 @@ public sealed class GemEquipment : IAsyncDisposable
                     .InquireAsync(spid, (int)length, cancellationToken)
                     .ConfigureAwait(false);
 
-            granted = grant == GemGrant.Accepted ? spid : -1;
+            granted = grant == GemGrant.Accepted ? spid : null;
         }
 
         // The identifier the S2F3 after this one will be filed under, because that row carries
         // none of its own. A refused inquire leaves nothing granted, so the send that followed it
         // would have nowhere to go - which is the refusal doing its job. That holds for an inquire
         // this end could not read as well: the send after it answers THIS inquire, and filing it
-        // under the one an earlier inquire was granted would store the text as a program the host
+        // under the one an earlier inquire was granted would store it as a program the host
         // did not name.
         Interlocked.Exchange(ref _grantedServiceProgram, granted);
 
@@ -2528,27 +2525,30 @@ public sealed class GemEquipment : IAsyncDisposable
 
         // Consumed, not peeked: one send per inquire, because the handshake is per transfer. A
         // second S2F3 with no second S2F1 is refused.
-        var granted = Interlocked.Exchange(ref _grantedServiceProgram, -1);
+        var granted = Interlocked.Exchange(ref _grantedServiceProgram, null);
 
-        if (granted < 0)
+        if (granted is null)
         {
             _logger.LogWarning(
                 "S2F3 arrived with no S2F1 granted before it, so there was no SPID to file the program under.");
         }
-        else if (request.Item is { } body && body.Format.IsText())
+        else if (request.Item is { Format: SecsFormat.Binary, Count: > 0 } body)
         {
-            // Not trimmed, unlike a PPID. PPID is an A[120] and arrives padded, where SPD is an
-            // A[n] that is exactly as long as the program - so trimming here would quietly edit a
-            // program whose last line ends in a space.
+            // An empty program is refused: S2F6 has nothing but a zero-length SPD to say "no such
+            // program" with, so one that was stored could never be told from one that was not.
             acknowledgement = await _servicePrograms
-                .SaveAsync((uint)granted, body.GetString(), cancellationToken)
+                .SaveAsync(granted, body.GetMemory<byte>(), cancellationToken)
                 .ConfigureAwait(false);
+        }
+        else
+        {
+            _logger.LogWarning("S2F3 did not carry a program: an SPD is one or more bytes of binary.");
         }
 
         return new SecsMessage(2, 4, replyExpected: false)
         {
             Name = "ServiceProgramSendAcknowledge",
-            Item = SecsItem.B((byte)acknowledgement).Named("ACKC2"),
+            Item = SecsItem.B((byte)acknowledgement).Named("SPAACK"),
         };
     }
 
@@ -2559,9 +2559,7 @@ public sealed class GemEquipment : IAsyncDisposable
             return null;
         }
 
-        // A SPID no U4 holds names no program here, so it is answered as one this machine does
-        // not have - where clamping it onto 4294967295 would hand back that program instead.
-        var text = request.Item is { } item && GemItems.TryReadU4(item, out var id)
+        var program = request.Item is { } item && GemItems.TryReadText(item, out var id)
             ? await _servicePrograms
                 .LoadAsync(id, cancellationToken)
                 .ConfigureAwait(false)
@@ -2571,11 +2569,8 @@ public sealed class GemEquipment : IAsyncDisposable
         {
             Name = "ServiceProgramData",
 
-            // A zero-length SPD for "no such program", and it stays inside the format the row
-            // declares rather than becoming an empty list the way S7F6's refusal does: S7F6 is a
-            // list of two items and can be a list of none, where S2F6 is one A[n]. Nothing is lost
-            // by the ambiguity, because a service program with no text is not a program.
-            Item = SecsItem.A(text ?? string.Empty).Named("SPD"),
+            // A zero-length SPD for "no such program", inside the format the row declares.
+            Item = SecsItem.B(program is { } bytes ? bytes.ToArray() : []).Named("SPD"),
         };
     }
 
@@ -2586,9 +2581,9 @@ public sealed class GemEquipment : IAsyncDisposable
             return null;
         }
 
-        var acknowledgement = GemServiceProgramAcknowledgement.Error;
+        var acknowledgement = GemServiceProgramRunAcknowledgement.InvalidData;
 
-        if (request.Item is { } item && GemItems.TryReadU4(item, out var id))
+        if (request.Item is { } item && GemItems.TryReadText(item, out var id))
         {
             acknowledgement = await _servicePrograms
                 .RunAsync(id, cancellationToken)
@@ -2598,7 +2593,7 @@ public sealed class GemEquipment : IAsyncDisposable
         return new SecsMessage(2, 8, replyExpected: false)
         {
             Name = "ServiceProgramRunAcknowledge",
-            Item = SecsItem.B((byte)acknowledgement).Named("ACKC2"),
+            Item = SecsItem.B((byte)acknowledgement).Named("CSAACK"),
         };
     }
 
@@ -2609,7 +2604,7 @@ public sealed class GemEquipment : IAsyncDisposable
             return null;
         }
 
-        var results = request.Item is { } item && GemItems.TryReadU4(item, out var id)
+        var results = request.Item is { } item && GemItems.TryReadText(item, out var id)
             ? await _servicePrograms
                 .ResultsAsync(id, cancellationToken)
                 .ConfigureAwait(false)
@@ -2618,7 +2613,7 @@ public sealed class GemEquipment : IAsyncDisposable
         return new SecsMessage(2, 10, replyExpected: false)
         {
             Name = "ServiceProgramResultsData",
-            Item = SecsItem.A(results ?? string.Empty).Named("SPR"),
+            Item = (results ?? SecsItem.A(string.Empty)).Named("SPR"),
         };
     }
 
@@ -2634,7 +2629,7 @@ public sealed class GemEquipment : IAsyncDisposable
 
         for (var i = 0; i < ids.Count; i++)
         {
-            entries[i] = SecsItem.U4(ids[i]).Named("SPID");
+            entries[i] = SecsItem.A(ids[i]).Named("SPID");
         }
 
         return new SecsMessage(2, 12, replyExpected: false)
@@ -2648,20 +2643,60 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnInitiateProcessing(SecsMessage request)
     {
-        var acknowledgement = GemInitiateProcessingAcknowledgement.Error;
+        var acknowledgement = GemRemoteCommandAcknowledgement.CannotPerformNow;
 
-        if (request.Item is { } item && item.Format.IsText())
+        if (ReadProcessingRequest(request.Item) is { } asked)
         {
-            // Trimmed, because this one really is a PPID - an A[120] that arrives padded - and it
-            // is the same identifier stream 7 files recipes under.
-            acknowledgement = AnswerInitiateProcessing(item.GetString().TrimEnd());
+            acknowledgement = AnswerInitiateProcessing(asked);
+        }
+        else
+        {
+            _logger.LogWarning("S2F27 did not carry a LOC, a PPID and a list of MIDs this end can read, so nothing was started.");
         }
 
         return new SecsMessage(2, 28, replyExpected: false)
         {
             Name = "InitiateProcessingAcknowledge",
-            Item = SecsItem.B((byte)acknowledgement).Named("PRACK"),
+            Item = SecsItem.U1((byte)acknowledgement).Named("CMDA"),
         };
+    }
+
+    /// <summary>Reads S2F27, or answers null for one with a field that cannot be read.</summary>
+    /// <remarks>
+    /// All of it or nothing. A MID left out is a wafer the host thinks is being processed.
+    /// </remarks>
+    private static GemProcessingRequest? ReadProcessingRequest(SecsItem? body)
+    {
+        if (body is not { IsList: true, Count: 3 } || !body[2].IsList || !GemItems.TryReadText(body[1], out var program))
+        {
+            return null;
+        }
+
+        byte? location = null;
+
+        if (body[0].Count > 0)
+        {
+            if (body[0].Count != 1 || !GemItems.TryReadCode(body[0], out var read))
+            {
+                return null;
+            }
+
+            location = read;
+        }
+
+        List<string> materials = [];
+
+        foreach (var item in body[2].Items)
+        {
+            if (!GemItems.TryReadText(item, out var material))
+            {
+                return null;
+            }
+
+            materials.Add(material);
+        }
+
+        return new GemProcessingRequest(location, program, materials);
     }
 
     private SecsMessage OnMultiBlockInquireRequest(SecsMessage request)
@@ -4367,7 +4402,7 @@ public sealed class GemEquipment : IAsyncDisposable
         return new SecsMessage(2, 22, replyExpected: false)
         {
             Name = "RemoteCommandAcknowledge",
-            Item = SecsItem.B((byte)cmda).Named("CMDA"),
+            Item = SecsItem.U1((byte)cmda).Named("CMDA"),
         };
     }
 
@@ -4855,13 +4890,12 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <strong>Every refusal is one code.</strong> <c>RAC</c> names OK and Denied and nothing else, so
     /// a code the machine does not declare, a reset that needs remote control when the host is not
     /// in charge, a body that is not a code, and a handler that threw all answer 1 - and the log is
-    /// where they differ, which is the position S2F4's <c>ACKC2</c> is in.
+    /// where they differ, which is the position S2F4's <c>SPAACK</c> is in.
     /// </para>
     /// <para>
-    /// <strong>The code is read tolerantly</strong>: a <c>B[1]</c> as <c>RIC</c> defines it, or any
-    /// unsigned integer that fits a byte. A SECS-II item carries its own format, so a host that
-    /// thinks of the code as a number is understood without this end having to choose. The reply is
-    /// written as <c>RAC</c>'s <c>U1</c>.
+    /// <strong>The code is read tolerantly</strong>: an integer as <c>RIC</c> defines it, or the
+    /// single byte of binary that hosts written against an older reading send. The reply is written
+    /// as <c>RAC</c>'s <c>U1</c>.
     /// </para>
     /// <para>
     /// <strong>The order is S6F23's.</strong> <see cref="SecsTransaction.ReplyAsync"/> completes once
@@ -4917,7 +4951,7 @@ public sealed class GemEquipment : IAsyncDisposable
             using var reply = new SecsMessage(2, 20, replyExpected: false)
             {
                 Name = "ResetInitializeAcknowledge",
-                Item = SecsItem.U1((byte)acknowledgement).Named("RIACK"),
+                Item = SecsItem.U1((byte)acknowledgement).Named("RAC"),
             };
 
             await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);

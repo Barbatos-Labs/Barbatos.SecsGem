@@ -74,7 +74,9 @@ public sealed class GemListingTests
     private static SecsItem Limit(SecsItem id, double upper, double lower)
         => SecsItem.L(id, SecsItem.F8(upper), SecsItem.F8(lower));
 
-    private static SecsItem Good(string row) => row is "S7F8" or "S7F20" ? SecsItem.A("RECIPE") : SecsItem.U4(1);
+    private static SecsItem Good(string row) => IsText(row) ? SecsItem.A("RECIPE") : SecsItem.U4(1);
+
+    private static bool IsText(string row) => row is "S2F12" or "S7F8" or "S7F20";
 
     /// <summary>Wraps a listing in what the row carries around it, which only S6F28 does.</summary>
     private static SecsItem Body(string row, params SecsItem[] entries)
@@ -92,7 +94,8 @@ public sealed class GemListingTests
         // An entry whose identifier is not one, blank or a list, and an entry that is not an entry.
         foreach (var bad in new Func<SecsItem>[]
         {
-            () => Entry(row, row is "S7F8" or "S7F20" ? SecsItem.U4(7) : SecsItem.A("seven")),
+            () => Entry(row, IsText(row) ? SecsItem.U4(7) : SecsItem.A("seven")),
+            // Blank is no PPID. It is a SPID, because nothing says a program may not have that name.
             () => Entry(row, row is "S7F8" or "S7F20" ? SecsItem.A("   ") : SecsItem.I4(-1)),
             () => Entry(row, SecsItem.L(SecsItem.U4(1))),
             () => SecsItem.F8(1.5d),

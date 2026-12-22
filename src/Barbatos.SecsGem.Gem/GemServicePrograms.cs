@@ -9,20 +9,10 @@ namespace Barbatos.SecsGem.Gem;
 
 /// <summary><c>GRANT</c> - the answer to an inquire, at S2F2 and S2F40.</summary>
 /// <remarks>
-/// <para>
-/// The fourth reader of <c>GRANT</c> in this repository, after
-/// <c>Barbatos.SecsGem.Material</c>, <c>Barbatos.SecsGem.ControlPrograms</c> and
-/// <c>Barbatos.SecsGem.ItemTransfer</c>. The members are those three's, name for name, and
-/// <c>GemAcknowledgementsAgreeWithTheReferenceTests</c> checks every one of them against the
-/// reference's own table rather than against another package's enum - which is what keeps the
-/// agreement transitive now that four packages read one item.
-/// </para>
-/// <para>
 /// <strong>Not <see cref="GemMultiBlockGrant"/>, which is <c>GRANT6</c>.</strong> Two items, two
-/// tables, two types: <c>GRANT</c> names four codes and reserves 4 to 63, where <c>GRANT6</c>
-/// names three and reserves 3 to 63. The extra code is <see cref="DuplicateOrInvalid"/>, which a
-/// stream 6 grant has no room for because nothing there is being named.
-/// </para>
+/// tables, two types: <c>GRANT</c> names four codes and reserves 4 to 63, where <c>GRANT6</c> names
+/// three. The extra one is <see cref="DuplicateOrInvalid"/>, which a stream 6 grant has no room for
+/// because nothing there is being named.
 /// </remarks>
 public enum GemGrant : byte
 {
@@ -42,50 +32,96 @@ public enum GemGrant : byte
     Other = 4,
 }
 
-/// <summary><c>ACKC2</c> - the answer to a service program send or run, S2F4 and S2F8.</summary>
+/// <summary><c>SPAACK</c> - the answer to a service program send, S2F4.</summary>
 /// <remarks>
-/// <para>
-/// <strong><c>ACKC2</c> is not in the reference's dictionary at all</strong> - no format and no
-/// table - so this is an inference, and the route is the one
-/// <c>Barbatos.SecsGem.ControlPrograms</c> took for <c>ACKC8</c>: read as <c>B[1]</c> with nought
-/// accepted, off the eight <c>ACKCn</c> items the reference *does* define. Those eight are
-/// <c>ACKC3</c>, <c>ACKC5</c>, <c>ACKC6</c>, <c>ACKC7</c>, <c>ACKC7A</c>, <c>ACKC10</c>,
-/// <c>ACKC13</c> and <c>ACKC15</c>, and every one of them is a <c>B[1]</c> whose zero is
-/// acceptance. <c>SecsCatalogStream2Tests</c> asserts that, so the inference is checked rather
-/// than asserted in prose.
-/// </para>
-/// <para>
-/// <strong>Two members, because an inference should not invent a vocabulary.</strong> What the
-/// siblings agree on is that zero is acceptance; what they disagree on is everything else -
-/// <c>ACKC5</c> and <c>ACKC6</c> reserve the whole non-zero range while <c>ACKC7</c> names six
-/// refusals. So this says accepted or not accepted and no more, and the arriving byte is on
-/// <see cref="GemServiceProgramResult.Code"/> for a fab whose machine means something by it.
-/// </para>
+/// One refusal for the whole of 1 to 63. The arriving byte is logged by the host when it is not 1,
+/// because a machine may mean something by it.
 /// </remarks>
 public enum GemServiceProgramAcknowledgement : byte
 {
-    /// <summary>Accepted.</summary>
+    /// <summary>Everything correct.</summary>
     Accepted = 0,
 
-    /// <summary>Not accepted, with no reason the reference can carry.</summary>
+    /// <summary>Error, with no reason the item can carry.</summary>
     Error = 1,
 }
 
-/// <summary>What a service program send or run was answered with, and the byte it arrived as.</summary>
-/// <remarks>
-/// The pair exists because <c>ACKC2</c> is undefined: this library reads nought as acceptance and
-/// everything else as a refusal, and a fab whose machine distinguishes its refusals needs the code
-/// that actually arrived. <see cref="Acknowledgement"/> is what to branch on;
-/// <see cref="Code"/> is what to log.
-/// </remarks>
-/// <param name="Acknowledgement">What this library made of it.</param>
-/// <param name="Code">The <c>ACKC2</c> byte as it arrived.</param>
-public readonly record struct GemServiceProgramResult(
-    GemServiceProgramAcknowledgement Acknowledgement,
-    byte Code)
+/// <summary><c>CSAACK</c> - the answer to a request to run a service program, S2F8.</summary>
+public enum GemServiceProgramRunAcknowledgement : byte
 {
-    /// <summary>Gets whether the machine accepted.</summary>
-    public bool IsAccepted => Acknowledgement == GemServiceProgramAcknowledgement.Accepted;
+    /// <summary>Everything correct: the machine is running it.</summary>
+    Accepted = 0,
+
+    /// <summary>Busy. The same request may be taken later.</summary>
+    Busy = 1,
+
+    /// <summary>The machine has no program of that name.</summary>
+    NoSuchProgram = 2,
+
+    /// <summary>Invalid data: the machine has the program and it is not one it can run.</summary>
+    InvalidData = 3,
+
+    /// <summary>A code from 4 up, which is reserved.</summary>
+    Other = 4,
+}
+
+/// <summary>What running a service program came to: whether it ran, and what it produced.</summary>
+/// <remarks>
+/// The two stores in this package keep one of these per program until the program is replaced or the
+/// process ends. <strong>The results are held encoded</strong>, so the item given to
+/// <see cref="Completed"/> stays the caller's and every reader gets one of its own.
+/// </remarks>
+public sealed class GemServiceProgramRun
+{
+    private readonly ReadOnlyMemory<byte> _results;
+
+    private GemServiceProgramRun(GemServiceProgramRunAcknowledgement acknowledgement, ReadOnlyMemory<byte> results)
+    {
+        Acknowledgement = acknowledgement;
+        _results = results;
+    }
+
+    /// <summary>Gets <c>CSAACK</c>.</summary>
+    public GemServiceProgramRunAcknowledgement Acknowledgement { get; }
+
+    /// <summary>Gets whether the program ran.</summary>
+    public bool IsAccepted => Acknowledgement == GemServiceProgramRunAcknowledgement.Accepted;
+
+    /// <summary>The program ran.</summary>
+    /// <param name="results">
+    /// <c>SPR</c>: one item in any format but a list, or <see langword="null"/> when it produced
+    /// nothing. Copied, and still the caller's to dispose.
+    /// </param>
+    /// <returns>The run.</returns>
+    /// <exception cref="ArgumentException"><paramref name="results"/> is a list.</exception>
+    public static GemServiceProgramRun Completed(SecsItem? results = null)
+    {
+        if (results is { IsList: true })
+        {
+            throw new ArgumentException("SPR is one item and never a list.", nameof(results));
+        }
+
+        return new GemServiceProgramRun(
+            GemServiceProgramRunAcknowledgement.Accepted,
+            results is null ? default : results.ToByteArray());
+    }
+
+    /// <summary>The program did not run.</summary>
+    /// <param name="acknowledgement">Why.</param>
+    /// <returns>The refusal.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="acknowledgement"/> is an acceptance.</exception>
+    public static GemServiceProgramRun Refuse(GemServiceProgramRunAcknowledgement acknowledgement)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(
+            (byte)acknowledgement,
+            (byte)GemServiceProgramRunAcknowledgement.Accepted);
+
+        return new GemServiceProgramRun(acknowledgement, default);
+    }
+
+    /// <summary>Gets what the program produced.</summary>
+    /// <returns><c>SPR</c>, the caller's to dispose, or <see langword="null"/> when it produced nothing.</returns>
+    public SecsItem? ReadResults() => _results.IsEmpty ? null : SecsItem.Decode(_results);
 }
 
 /// <summary>
@@ -93,76 +129,71 @@ public readonly record struct GemServiceProgramResult(
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>A service program is not a recipe.</strong> The reference types <c>SPD</c> as
-/// <c>A[n]</c>, where stream 7's <c>PPBODY</c> and stream 8's <c>CPBODY</c> are both <c>B</c> - so
-/// a service program is <em>text</em> where a process program and a control program are opaque
-/// bytes, and this interface takes a <see cref="string"/> rather than a buffer because that is
-/// what the reference says travels.
+/// <strong>A service program is not a recipe, because it runs.</strong> Stream 7 can send a recipe,
+/// fetch it, verify it and delete it; stream 2 can send a service program, fetch it, <em>run</em> it
+/// and read what it produced. S2F7 and S2F9 have no stream 7 equivalent, which is why this is a
+/// capability of its own rather than a second flavour of <see cref="IGemProcessProgramStore"/>.
 /// </para>
 /// <para>
-/// <strong>And it runs.</strong> Stream 7 can send a recipe, fetch it, verify it and delete it;
-/// stream 2 can send a service program, fetch it, <em>run</em> it and read what it produced.
-/// S2F7 and S2F9 have no stream 7 equivalent at all, which is the whole reason this is a separate
-/// capability rather than a second flavour of
-/// <see cref="IGemProcessProgramStore"/>.
-/// </para>
-/// <para>
-/// Identified by a number: <c>SPID</c> is a <c>U4</c>, where <c>PPID</c> is an <c>A[120]</c>. So
-/// there is no identifier length to validate here and no character set to worry about.
+/// Named by text, <c>SPID</c>, and made of bytes, <c>SPD</c>. What the bytes mean is between the
+/// machine and whoever writes programs for it.
 /// </para>
 /// </remarks>
 public interface IGemServiceProgramStore
 {
     /// <summary>Answers S2F1 - may the host send program <paramref name="id"/>.</summary>
     /// <param name="id">SPID.</param>
-    /// <param name="length">LENGTH, in characters, as the host declared it.</param>
+    /// <param name="length">LENGTH, in bytes, as the host declared it.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>GRANT.</returns>
-    ValueTask<GemGrant> InquireAsync(uint id, int length, CancellationToken cancellationToken);
+    ValueTask<GemGrant> InquireAsync(string id, int length, CancellationToken cancellationToken);
 
-    /// <summary>Takes the program the host granted itself permission to send - S2F3.</summary>
+    /// <summary>Takes the program the host was granted permission to send - S2F3.</summary>
     /// <param name="id">The SPID from the inquire this send answers.</param>
-    /// <param name="text">SPD.</param>
+    /// <param name="program">SPD. Valid only until this returns, so a store that keeps it copies it.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC2.</returns>
+    /// <returns>SPAACK.</returns>
     /// <remarks>
-    /// <strong>S2F3 carries no SPID</strong>, only the text, so the identifier is the one from the
-    /// S2F1 that preceded it. That correlation is the handshake's, not this library's invention -
-    /// but it does mean a host that sends S2F3 without an inquire is refused, because there is
-    /// nothing to file the text under.
+    /// <strong>S2F3 carries no SPID</strong>, only the program, so the identifier is the one from the
+    /// S2F1 before it. A host that sends S2F3 without an inquire is refused, because there is nothing
+    /// to file the program under.
     /// </remarks>
     ValueTask<GemServiceProgramAcknowledgement> SaveAsync(
-        uint id,
-        string text,
+        string id,
+        ReadOnlyMemory<byte> program,
         CancellationToken cancellationToken);
 
     /// <summary>Hands back a program - S2F5.</summary>
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>SPD, or <see langword="null"/> for a program this machine does not have.</returns>
-    ValueTask<string?> LoadAsync(uint id, CancellationToken cancellationToken);
+    ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>Runs a program - S2F7.</summary>
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>ACKC2.</returns>
+    /// <returns>CSAACK.</returns>
     /// <remarks>
-    /// Accepted means the machine started it, not that it finished: S2F9 is how a host asks what
-    /// it produced. Nothing in the row carries a duration, so a store that would block belongs
-    /// behind its own queue.
+    /// Accepted means the machine started it, not that it finished: S2F9 is how a host asks what it
+    /// produced. Nothing in the row carries a duration, so a store that would block belongs behind
+    /// its own queue.
     /// </remarks>
-    ValueTask<GemServiceProgramAcknowledgement> RunAsync(uint id, CancellationToken cancellationToken);
+    ValueTask<GemServiceProgramRunAcknowledgement> RunAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>Hands back what a run produced - S2F9.</summary>
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>SPR, or <see langword="null"/> for a program that has not run.</returns>
-    ValueTask<string?> ResultsAsync(uint id, CancellationToken cancellationToken);
+    /// <returns>
+    /// SPR, one item that is not a list, or <see langword="null"/> for a program that has not run or
+    /// produced nothing. <strong>Consumed</strong>: it goes into the reply, which disposes it, so
+    /// return a fresh one each time.
+    /// </returns>
+    ValueTask<SecsItem?> ResultsAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>Lists what this machine holds - S2F11.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Every SPID, in whatever order the store keeps them.</returns>
-    ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A service program store in memory, for a machine with nowhere else to put them.</summary>
@@ -172,40 +203,37 @@ public interface IGemServiceProgramStore
 /// things: getting a machine talking before its storage exists, and tests.
 /// </para>
 /// <para>
-/// <strong>It cannot run anything</strong>, so <see cref="Run"/> refuses by default. That is the
-/// same way round as <c>GemEquipment.AnswerExceptionAbort</c> and for the same reason: running a
-/// service program is something the machine does, and a store that was never told how to run one
-/// would be claiming a program had started when nothing started. Set <see cref="Run"/> to the
-/// thing that actually runs them.
+/// <strong>It cannot run anything</strong>, so <see cref="Run"/> refuses by default: a store that was
+/// never told how to run a program would be claiming one had started when nothing did.
 /// </para>
 /// </remarks>
 public sealed class GemInMemoryServiceProgramStore : IGemServiceProgramStore
 {
-    private readonly ConcurrentDictionary<uint, string> _programs = new();
-    private readonly ConcurrentDictionary<uint, string> _results = new();
+    private readonly ConcurrentDictionary<string, byte[]> _programs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, GemServiceProgramRun> _runs = new(StringComparer.Ordinal);
 
     /// <summary>Gets or sets how many programs may be stored at once.</summary>
     public int Capacity { get; set; } = 64;
 
-    /// <summary>Gets or sets how many characters a program may be.</summary>
+    /// <summary>Gets or sets how many bytes a program may be.</summary>
     /// <remarks>
-    /// E5 puts no cap on <c>SPD</c>, so this one is a store's own limit rather than the
-    /// reference's - and it is what lets <see cref="InquireAsync"/> answer
-    /// <see cref="GemGrant.NoSpace"/> before the text arrives, which is the entire point of the
-    /// inquire.
+    /// The store's own limit, and what lets <see cref="InquireAsync"/> answer
+    /// <see cref="GemGrant.NoSpace"/> before the program arrives, which is the point of the inquire.
     /// </remarks>
     public int MaxLength { get; set; } = 64 * 1024;
 
-    /// <summary>Gets or sets what runs a program, given its identifier and its text.</summary>
+    /// <summary>Gets or sets what runs a program, given its identifier and its bytes.</summary>
     /// <remarks>
-    /// Returns the results text, or <see langword="null"/> for a program that would not run - which
-    /// is the default, because nothing in memory can run anything.
+    /// Refuses with <see cref="GemServiceProgramRunAcknowledgement.InvalidData"/> by default, because
+    /// nothing in memory can run anything and a host told "busy" would keep asking.
     /// </remarks>
-    public Func<uint, string, string?> Run { get; set; } = static (_, _) => null;
+    public Func<string, ReadOnlyMemory<byte>, GemServiceProgramRun> Run { get; set; }
+        = static (_, _) => GemServiceProgramRun.Refuse(GemServiceProgramRunAcknowledgement.InvalidData);
 
     /// <inheritdoc />
-    public ValueTask<GemGrant> InquireAsync(uint id, int length, CancellationToken cancellationToken)
+    public ValueTask<GemGrant> InquireAsync(string id, int length, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
         if (length < 0 || length > MaxLength)
@@ -225,70 +253,73 @@ public sealed class GemInMemoryServiceProgramStore : IGemServiceProgramStore
 
     /// <inheritdoc />
     public ValueTask<GemServiceProgramAcknowledgement> SaveAsync(
-        uint id,
-        string text,
+        string id,
+        ReadOnlyMemory<byte> program,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (text.Length > MaxLength || (!_programs.ContainsKey(id) && _programs.Count >= Capacity))
+        if (program.Length > MaxLength || (!_programs.ContainsKey(id) && _programs.Count >= Capacity))
         {
             return ValueTask.FromResult(GemServiceProgramAcknowledgement.Error);
         }
 
-        _programs[id] = text;
+        _programs[id] = program.ToArray();
 
         // Whatever the old program produced is not this one's results. Leaving them would answer
         // S2F9 with the output of code that is no longer here.
-        _results.TryRemove(id, out _);
+        _runs.TryRemove(id, out _);
 
         return ValueTask.FromResult(GemServiceProgramAcknowledgement.Accepted);
     }
 
     /// <inheritdoc />
-    public ValueTask<string?> LoadAsync(uint id, CancellationToken cancellationToken)
+    public ValueTask<ReadOnlyMemory<byte>?> LoadAsync(string id, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_programs.TryGetValue(id, out var text) ? text : null);
+        // Spelt out, because a null array converts to an empty program and not to none.
+        return ValueTask.FromResult(
+            _programs.TryGetValue(id, out var program) ? new ReadOnlyMemory<byte>(program) : (ReadOnlyMemory<byte>?)null);
     }
 
     /// <inheritdoc />
-    public ValueTask<GemServiceProgramAcknowledgement> RunAsync(uint id, CancellationToken cancellationToken)
+    public ValueTask<GemServiceProgramRunAcknowledgement> RunAsync(string id, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!_programs.TryGetValue(id, out var text))
+        if (!_programs.TryGetValue(id, out var program))
         {
-            return ValueTask.FromResult(GemServiceProgramAcknowledgement.Error);
+            return ValueTask.FromResult(GemServiceProgramRunAcknowledgement.NoSuchProgram);
         }
 
-        var results = Run(id, text);
+        var run = Run(id, program);
 
-        if (results is null)
+        if (run.IsAccepted)
         {
-            return ValueTask.FromResult(GemServiceProgramAcknowledgement.Error);
+            _runs[id] = run;
         }
 
-        _results[id] = results;
-
-        return ValueTask.FromResult(GemServiceProgramAcknowledgement.Accepted);
+        return ValueTask.FromResult(run.Acknowledgement);
     }
 
     /// <inheritdoc />
-    public ValueTask<string?> ResultsAsync(uint id, CancellationToken cancellationToken)
+    public ValueTask<SecsItem?> ResultsAsync(string id, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_results.TryGetValue(id, out var results) ? results : null);
+        return ValueTask.FromResult(_runs.TryGetValue(id, out var run) ? run.ReadResults() : null);
     }
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult<IReadOnlyList<uint>>([.. _programs.Keys]);
+        return ValueTask.FromResult<IReadOnlyList<string>>([.. _programs.Keys]);
     }
 }
