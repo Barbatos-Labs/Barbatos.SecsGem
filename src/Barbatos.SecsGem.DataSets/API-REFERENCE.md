@@ -53,8 +53,10 @@ The end that drives every transaction.
 | `ValueTask<DataSetStatus> StatusAsync(uint dataSetId, CancellationToken = default)` | S13F15. The transaction to send first; `SecsException` when the reply is not a status, including one whose `DSID` or `LENGTH` no `U4` holds. |
 
 `DATAID` is this end's own, incremented per send, get or blocked run, and a parameter only of
-`SendBlockAsync` - see [`DataSetRequest.DataId`](#datasetrequest) for why it is a correlation number. S13F8 and S13F16 are checked for echoing the
-identifiers they were asked with, and a mismatch is logged rather than thrown.
+`SendBlockAsync` - see [`DataSetRequest.DataId`](#datasetrequest) for why it is a correlation
+number. S13F8 and S13F16 are checked for echoing the identifiers they were asked with, and an S13F8
+about another `DSID` throws `SecsException`, because its payload comes back alone. Another `DATAID`
+is logged, and so is an S13F16 about another data set, whose status names the one it is about.
 
 ### `DataSetEquipment`
 

@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Microsoft.Extensions.Logging;
+
 namespace Barbatos.SecsGem.Subsystems.UnitTests;
 
 /// <summary>A code read under a name nobody can read is not a reader that found no code.</summary>
@@ -38,6 +40,58 @@ public sealed class SubsystemReplyNameTests
 
             await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.ReadCodeAsync("READER-1", token));
         }
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("9", 9u, "as text", 1)]
+    [InlineData("9", 9u, "as a number", 0)]
+    [InlineData("9", 9u, "nothing", 1)]
+    public async Task A_subsystem_spelled_another_way_or_not_at_all_is_still_the_one_asked_about(
+        string name,
+        uint number,
+        string echo,
+        int warnings)
+    {
+        var token = TestContext.Current.CancellationToken;
+        SecsItem Echo() => echo switch
+        {
+            "as text" => SecsItem.A(name),
+            "as a number" => SecsItem.U4(number),
+            _ => SecsItem.A(string.Empty),
+        };
+
+        await using var pair = SubsystemPair.Start(answerEquipment: request => request.F == 3
+            ? new SecsMessage(18, 4, replyExpected: false) { Item = SecsItem.L(Echo(), SecsItem.A("Idle")) }
+            : new SecsMessage(18, 6, replyExpected: false)
+            {
+                Item = SecsItem.L(Echo(), SecsItem.U4(100), SecsItem.A("22.5")),
+            });
+        await pair.OpenAsync();
+
+        Assert.Equal("Idle", await pair.Host.StatusAsync(SubsystemId.Numbered(number), token));
+        Assert.Equal(warnings, pair.HostLog.From(LogLevel.Warning).Count);
+
+        Assert.Equal("22.5", await pair.Host.ReadAsync(SubsystemId.Numbered(number), 100, token));
+        Assert.Equal(2 * warnings, pair.HostLog.From(LogLevel.Warning).Count);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("CHAMBER-B", 100u)]
+    [InlineData("CHAMBER-A", 101u)]
+    public async Task Another_subsystems_variable_or_another_variable_is_no_answer(string subsystem, uint variable)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 6, replyExpected: false)
+        {
+            Item = SecsItem.L(SecsItem.A(subsystem), SecsItem.U4(variable), SecsItem.A("22.5")),
+        });
+        await pair.OpenAsync();
+
+        var thrown = await Assert.ThrowsAsync<SecsException>(
+            async () => await pair.Host.ReadAsync(SubsystemId.Named("CHAMBER-A"), 100, token));
+
+        Assert.Contains(subsystem, thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("VID 100", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 15_000)]

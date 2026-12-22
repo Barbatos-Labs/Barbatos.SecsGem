@@ -137,8 +137,8 @@ public sealed class SubsystemHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its state, or <see langword="null"/> when the machine has no such subsystem.</returns>
     /// <exception cref="SecsException">
-    /// The reply was not a subsystem status, echoed an <c>SSID</c> no <c>U4</c> holds, or carried a
-    /// <c>SSSTATE</c> this end could not read.
+    /// The reply was not a subsystem status, echoed an <c>SSID</c> no <c>U4</c> holds or that names
+    /// another subsystem, or carried a <c>SSSTATE</c> this end could not read.
     /// </exception>
     /// <remarks>
     /// <see langword="null"/> is what an empty <c>SSSTATE</c> means: S18F4 has no acknowledgement
@@ -163,6 +163,12 @@ public sealed class SubsystemHost
             throw new SecsException("S18F4 did not carry a subsystem status.");
         }
 
+        // A state comes back alone, so nothing but this can tell the caller whose it is.
+        if (!IsAbout(echoed, id))
+        {
+            throw new SecsException($"S18F4 reported on subsystem {echoed} for a request about {id}.");
+        }
+
         if (echoed != id)
         {
             _logger.LogWarning(
@@ -180,8 +186,8 @@ public sealed class SubsystemHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its value, or <see langword="null"/> when there is no such subsystem or variable.</returns>
     /// <exception cref="SecsException">
-    /// The reply was not a subsystem variable, echoed an <c>SSID</c> or a <c>VID</c> no <c>U4</c> holds,
-    /// or carried an <c>SV</c> this end could not read.
+    /// The reply was not a subsystem variable, echoed an <c>SSID</c> or a <c>VID</c> no <c>U4</c> holds
+    /// or that names another subsystem or variable, or carried an <c>SV</c> this end could not read.
     /// </exception>
     /// <remarks>
     /// <strong>A read cannot be refused and a write can.</strong> S18F6 carries no acknowledgement
@@ -207,7 +213,14 @@ public sealed class SubsystemHost
             throw new SecsException("S18F6 did not carry a subsystem variable.");
         }
 
-        if (variable.Subsystem != id || variable.VariableId != variableId)
+        // As S18F4's state: the value comes back without the names it was sent under.
+        if (!IsAbout(variable.Subsystem, id) || variable.VariableId != variableId)
+        {
+            throw new SecsException(
+                $"S18F6 answered with {variable} for a request that asked for subsystem {id} VID {variableId}.");
+        }
+
+        if (variable.Subsystem != id)
         {
             _logger.LogWarning(
                 "S18F6 answered with {Echoed} for a request that asked for subsystem {Asked} VID {VariableId}.",
@@ -218,6 +231,14 @@ public sealed class SubsystemHost
 
         return variable.Value.Length == 0 ? null : variable.Value;
     }
+
+    /// <summary>Whether a reply under this <c>SSID</c> is about the subsystem that was asked for.</summary>
+    /// <remarks>
+    /// <c>SSID</c> has no format, so a machine that writes 9 back as <c>"9"</c> has named the same
+    /// one, and an empty name is a machine that did not say.
+    /// </remarks>
+    private static bool IsAbout(SubsystemId echoed, SubsystemId asked)
+        => echoed.Name.Length == 0 || string.Equals(echoed.Name, asked.Name.TrimEnd(), StringComparison.Ordinal);
 
     /// <summary>Writes one of a subsystem's variables - S18F7, answered by S18F8.</summary>
     /// <param name="variable">Which subsystem, which variable, and the value.</param>

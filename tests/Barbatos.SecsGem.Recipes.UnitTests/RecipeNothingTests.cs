@@ -125,4 +125,31 @@ public sealed class RecipeNothingTests
             Assert.Null(recipe);
         }
     }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("S15F28")]
+    [InlineData("S15F52")]
+    public async Task Another_attributes_value_is_not_the_one_that_was_asked_for(string row)
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        // The value came back with no name beside it, so a host read one attribute as another.
+        var thrown = await Assert.ThrowsAsync<SecsException>(
+            () => FetchAsync(row, SecsItem.L(SecsItem.A("STATE"), SecsItem.A("HELD"))));
+
+        Assert.Contains("'STATE'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("'OWNER'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(row, thrown.Message, StringComparison.Ordinal);
+
+        await Assert.ThrowsAsync<SecsException>(() => FetchAsync(row, SecsItem.L(SecsItem.A("STATE"), SecsItem.L())));
+        await Assert.ThrowsAsync<SecsException>(() => FetchAsync(row, SecsItem.L(SecsItem.F4(1.5f), SecsItem.A("HELD"))));
+
+        foreach (var name in new Func<SecsItem>[] { () => SecsItem.A("OWNER  "), () => SecsItem.A(string.Empty), () => SecsItem.L() })
+        {
+            using var value = Assert.IsAssignableFrom<SecsItem>(
+                await FetchAsync(row, SecsItem.L(name(), SecsItem.A("LINE-1"))));
+
+            Assert.Equal("LINE-1", value.GetString());
+        }
+    }
 }

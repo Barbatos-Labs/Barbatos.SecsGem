@@ -2571,8 +2571,8 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>PPBODY, or <see langword="null"/> when the equipment has no such program.</returns>
     /// <exception cref="SecsException">
-    /// S7F6 carried something that is not a program of bytes. The machine has the program, and a
-    /// host told otherwise would send its own over it.
+    /// S7F6 carried something that is not a program of bytes, or one under another <c>PPID</c>. The
+    /// machine has the program, and a host told otherwise would send its own over it.
     /// </exception>
     /// <remarks>
     /// S7F6 has no acknowledgement code to carry a refusal, so a zero-length body is the refusal -
@@ -2601,6 +2601,12 @@ public sealed class GemHost : IAsyncDisposable
             || (body[1].Format != SecsFormat.Binary && body[1].Count > 0))
         {
             throw Unlisted(reply, "a PPID and a PPBODY of bytes");
+        }
+
+        // The bytes come back alone, so nothing but this can tell the caller whose recipe they are.
+        if (!GemItems.IsNamed(body[0], id))
+        {
+            throw new SecsException($"S7F6 carried a process program other than the '{id}' it was asked for.");
         }
 
         if (body[1].Format != SecsFormat.Binary)

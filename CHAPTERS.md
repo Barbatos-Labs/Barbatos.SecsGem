@@ -4449,7 +4449,7 @@ HANDOVER's lead is the other direction now: a name in a reply that this end coul
 
 ## 112. A name in a reply is read or the reply is not
 
-fix - its hash is added by the next chapter
+`f625e9f` - fix
 
 Chapter 111 did the names in a primary and HANDOVER asked the same of a reply's. What decides there
 is what the name is for.
@@ -4471,3 +4471,25 @@ GemHost lists, are shown to somebody and stay blank.
 
 HANDOVER's lead is what that leaves: a reply that names something else, handed over with a log line
 where what is returned does not carry the name.
+
+## 113. An answer about something else is not an answer
+
+fix - its hash is added by the next chapter
+
+Eleven host rows compared the name in a reply with the one they had asked about, logged a difference
+and returned the answer, citing the choice Objects makes about S2F64. That choice is about a DATAID,
+this end's own number. What decides for a name is what the method returns.
+
+A program, a block, a data set's status, a command result and a code condition carry the name the
+machine wrote, so a caller can compare it, and they are handed over and logged as before. A revision
+(S8F16), an item's attributes (S21F4), a data set (S13F8), a subsystem's state (S18F4) and its
+variable (S18F6) come back alone, and a caller filed one thing's contents under another's name with
+nothing but a log line to say so. They throw now.
+
+Three more had never looked at the name at all, and one of them is the worst here: S7F6's PPID was
+not read, so a host asking for RECIPE-7 and answered with RECIPE-8 archived its bytes as RECIPE-7.
+S15F28 and S15F52 did the same with an attribute's value.
+
+What still counts as the same name: padding at either end, a CPID this library cut to its field
+before sending it, a number written as text or text as a number, and an empty name, which is a
+machine that did not say. A DATAID that differs is still only logged.

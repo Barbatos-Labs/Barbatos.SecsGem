@@ -137,34 +137,49 @@ public sealed class DataSetWireTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_data_set_reply_that_echoes_another_identifier_is_still_read()
+    public async Task A_data_set_reply_about_another_data_set_is_no_answer()
+    {
+        await using var pair = DataSetPair.Start(answer: request => new SecsMessage(13, 8, replyExpected: false)
+        {
+            Item = SecsItem.L(
+                SecsItem.U4(999).Named("DSID"),
+                SecsItem.U4(request.Message.Item![1].FirstValueOrDefault<uint>()).Named("DATAID"),
+                SecsItem.A("contents of something else").Named("DSDATA")),
+        });
+
+        await pair.OpenAsync();
+
+        // The payload comes back with no identifier beside it, so a host would have filed one data
+        // set's contents under another's and had a log line to find out from.
+        var thrown = await Assert.ThrowsAsync<SecsException>(
+            async () => await pair.Host.GetAsync(41, DataSetPair.Token));
+
+        Assert.Contains("data set 999", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("asked for 41", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_data_set_reply_with_another_correlation_number_is_read_and_reported()
     {
         await using var pair = DataSetPair.Start(answer: _ => new SecsMessage(13, 8, replyExpected: false)
         {
             Item = SecsItem.L(
-                SecsItem.U4(999).Named("DSID"),
+                SecsItem.U4(41).Named("DSID"),
                 SecsItem.U4(888).Named("DATAID"),
-                SecsItem.A("contents of something else").Named("DSDATA")),
+                SecsItem.A("contents").Named("DSDATA")),
         });
 
         await pair.OpenAsync();
 
         var payload = await pair.Host.GetAsync(41, DataSetPair.Token);
 
-        // Logged and not thrown, the same choice Objects makes about an S2F64 that echoes the
-        // wrong DATAID: a host that wants to act on the mismatch has the log, and a host that
-        // wanted the data has the data.
-        Assert.NotNull(payload);
-
-        using var item = payload.Decode();
-        Assert.NotNull(item);
-        Assert.Equal("contents of something else", item.GetString());
-
-        // And the mismatch is reported, which is the only thing this rule does: filing one data
-        // set's contents under another's identifier is the mistake worth warning about.
+        // It is the data set that was asked for. The number is this end's own, and the system bytes
+        // have already matched the reply to its primary.
+        using var item = payload!.Decode();
+        Assert.Equal("contents", item!.GetString());
         Assert.Contains(
             pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("echoed data set 999", StringComparison.Ordinal)
+            message => message.Contains("#888", StringComparison.Ordinal)
                 && message.Contains("asked for 41", StringComparison.Ordinal));
     }
 

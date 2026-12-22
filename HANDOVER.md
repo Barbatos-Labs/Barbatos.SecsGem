@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 112. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 113. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4385 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4398 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,24 +568,11 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead, and it is the nearer of the two: **a reply that names something
-other than what was asked, handed over with nothing but a log line**. Eleven host rows compare the
-echo and warn. Where what they return carries the name - `ControlProgram.Id`, `ControlProgramBlock`,
-`SubsystemCodeCondition.TargetId`, S13F16's status - a caller can see it. Where it does not, the
-caller is given somebody else's answer as its own, and chapter 107 decided a log line is not
-something a caller can branch on:
-
-- `Barbatos.SecsGem.ControlPrograms`: `RevisionAsync`, a bare `string?`.
-- `Barbatos.SecsGem.ItemTransfer`: `AttributesAsync`, whose callback gets the attributes alone.
-- `Barbatos.SecsGem.DataSets`: S13F8's data.
-- `Barbatos.SecsGem.Subsystems`: S18F4's state and S18F6's value.
-- `Barbatos.SecsGem.Objects`: S14F2 and S14F20 carry the name and compare nothing, so not even the
-  log says.
-
-The case for leaving them is that HSMS already matches a reply to its primary by system bytes, so a
-different name is more often a machine that spells it differently than one that answered another
-question - and `DataSets` has a test that says so on purpose. Whatever is decided, decide it once
-for all of them.
+Off the partition there is one lead, smaller than the last few: **S14F2 and S14F20 are compared with
+nothing**. `ObjectAttributeValues` carries the `OBJSPEC` the machine wrote, so a caller can see
+another object's attributes for what they are, which is why chapter 113 left them - but for S14F20
+the question is a set: a reply with an object nobody asked for, or without one somebody did, is a
+listing that is not n.
 
 The questions that have actually moved rows, in the order they have worked:
 

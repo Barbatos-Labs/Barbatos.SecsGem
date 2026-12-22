@@ -135,6 +135,9 @@ internal static class ControlProgramCodec
     internal static SecsItem IdBody(string controlProgramId)
         => SecsItem.A(Truncate(controlProgramId, IdLength)).Named("CPID");
 
+    /// <summary>The name <see cref="IdBody"/> sends, as this end reads it back: cut to the field and unpadded.</summary>
+    internal static string AsAsked(string controlProgramId) => Truncate(controlProgramId, IdLength).TrimEnd();
+
     /// <summary>Reads a bare <c>CPID</c>, descending into a list of one.</summary>
     /// <returns>Whether a name was there - one that is not empty once its padding is trimmed.</returns>
     /// <remarks>

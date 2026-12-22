@@ -44,9 +44,9 @@ stream 4 is the only other package here that can say that.
 | `ValueTask<ItemAcknowledgement> DeleteAsync(string itemId, CancellationToken = default)` | S21F17. **The one destructive message in this package**, and the only one in the stream. |
 | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the six. The store is asked **before** the reply bit is looked at, so an item sent without it is still stored. |
 
-A reply that answers for a different `ITEMID` is **logged and still returned** - the same choice
-`Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wrong `DATAID`. A caller that wants to
-act on the mismatch has the log; one that wanted the attributes has them.
+An S21F4 that answers for a different `ITEMID` throws `SecsException` and `read` is not called: the
+callback is handed the attributes alone, so nothing else could tell the caller whose they are. An
+empty `ITEMID` is a machine that did not say - logged, and read.
 
 An acknowledgement code above 1 is a refusal and the code goes to the log, because none of this
 stream's three acknowledgement items has a table of values to interpret it with. A code of exactly

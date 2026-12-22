@@ -155,7 +155,7 @@ public sealed class SubsystemWireTests
     }
 
     [Fact]
-    public async Task A_reply_about_another_subsystem_is_reported()
+    public async Task A_reply_about_another_subsystem_is_no_answer()
     {
         await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 4, replyExpected: false)
         {
@@ -166,15 +166,12 @@ public sealed class SubsystemWireTests
 
         await pair.OpenAsync();
 
-        var state = await pair.Host.StatusAsync(Chamber, SubsystemPair.Token);
+        // "Idle" comes back with no name beside it, so a host would have filed it under this one.
+        var thrown = await Assert.ThrowsAsync<SecsException>(
+            async () => await pair.Host.StatusAsync(Chamber, SubsystemPair.Token));
 
-        // Logged and not thrown: a host that wants to act on the mismatch has the log, and one
-        // that wanted the state has the state.
-        Assert.Equal("Idle", state);
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("SOMETHING-ELSE", StringComparison.Ordinal)
-                && message.Contains("CHAMBER-A", StringComparison.Ordinal));
+        Assert.Contains("SOMETHING-ELSE", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("CHAMBER-A", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact]

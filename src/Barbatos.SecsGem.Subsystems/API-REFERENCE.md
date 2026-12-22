@@ -63,8 +63,11 @@ Both send primaries, and the two sets are disjoint - six at the equipment, two a
 | `ValueTask<SubsystemCodeCondition> ReadCodeAsync(string targetId, CancellationToken = default)` | S18F15. `SecsException` when the reply is not a code condition - including a `STATUS` that is there and is text, a list or past 255, and a `TARGETID` or a `MID` that is there and is not a word. A missing or zero-length `STATUS` is status nought, and such a `MID` is no code found. |
 | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Raises the report, then acknowledges with `ReportAcknowledgement`. A report it could not read - an `SSID`, `CEID` or `ALID` past any `U4`, or not a number - is **still** answered, with `Other`, and nothing is raised. |
 
-A reply that answers for another subsystem, variable or target is **logged and still returned** -
-the same choice `Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wrong `DATAID`.
+A state and a value come back without the names they were sent under, so an S18F4 or an S18F6 about
+another subsystem or another variable throws `SecsException`. A machine that writes 9 back as `"9"`
+has named the same subsystem, and one that left the name empty did not say: both are logged and
+read. A command result and a code condition carry the name themselves, so another one there is
+logged and returned as the machine wrote it.
 
 ## The store
 

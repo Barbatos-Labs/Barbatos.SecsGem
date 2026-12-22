@@ -335,8 +335,10 @@ as a `U4`, agreeing with the dictionary.
 So `DataSetHost` generates it, one per send, get or blocked run, and it is a parameter only of
 `SendBlockAsync`, whose caller is the one who knows which run a block belongs to. S13F8 is checked for
 echoing back the identifiers it was asked with - the rule `Barbatos.SecsGem.Objects` keeps on
-S2F64, and the only correlation stream 13 offers. A mismatch is logged and the data is still
-returned: a host that wants to act on it has the log, and one that wanted the data has the data.
+S2F64, and the only correlation stream 13 offers. Another `DSID` throws `SecsException`: the payload
+comes back alone, and a host would have filed one data set's contents under another's identifier.
+Another `DATAID` is logged and the data returned, because the number is this end's own and names
+nothing the caller asked about.
 
 ## A data set too large for one message
 

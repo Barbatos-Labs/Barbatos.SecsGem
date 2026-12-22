@@ -132,7 +132,7 @@ public sealed class ItemTransferWireTests
     }
 
     [Fact]
-    public async Task An_attribute_reply_about_another_item_is_read_and_reported()
+    public async Task An_attribute_reply_about_another_item_is_no_answer()
     {
         await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 4, replyExpected: false)
         {
@@ -145,19 +145,18 @@ public sealed class ItemTransferWireTests
 
         await pair.OpenAsync();
 
-        var names = await pair.Left.AttributesAsync(
-            new ItemAttributeRequest { ItemId = "ITEM" },
-            attributes => attributes.Select(attribute => attribute.Name).ToArray(),
-            ItemPair.Token);
+        var read = 0;
 
-        // Logged and not thrown, the same choice Objects makes about an S2F64 that echoes the
-        // wrong DATAID: a caller that wants to act on the mismatch has the log, and one that
-        // wanted the attributes has them.
-        Assert.Equal<string[]>(["Temperature"], names);
-        Assert.Contains(
-            pair.LeftLog.From(LogLevel.Warning),
-            message => message.Contains("SOMETHING-ELSE", StringComparison.Ordinal)
-                && message.Contains("ITEM", StringComparison.Ordinal));
+        var thrown = await Assert.ThrowsAsync<SecsException>(async () => await pair.Left.AttributesAsync(
+            new ItemAttributeRequest { ItemId = "ITEM" },
+            _ => read++,
+            ItemPair.Token));
+
+        // The callback is handed the attributes alone, so it would have read one item's
+        // temperature as another's with nothing but a log line to say so.
+        Assert.Equal(0, read);
+        Assert.Contains("'SOMETHING-ELSE'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("'ITEM'", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact]

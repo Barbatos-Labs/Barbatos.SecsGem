@@ -54,7 +54,6 @@ public sealed class ControlProgramReplyNameTests
     [Theory(Timeout = 15_000)]
     [InlineData("a number", "7", 0)]
     [InlineData("nothing", "", 3)]
-    [InlineData("OTHER", "OTHER", 3)]
     public async Task A_name_that_can_be_read_is_handed_over_as_the_machine_wrote_it(string shape, string expected, int warnings)
     {
         var token = TestContext.Current.CancellationToken;
@@ -70,5 +69,55 @@ public sealed class ControlProgramReplyNameTests
 
         // A name that is not the one asked for is said each time.
         Assert.Equal(warnings, pair.HostLog.From(LogLevel.Warning).Count);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Another_programs_revision_is_no_answer_where_its_program_and_its_block_say_whose_they_are()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await AnsweringAsync(() => SecsItem.A("OTHER"));
+
+        Assert.Equal("OTHER", (await pair.Host.RequestAsync("7", token))!.Id);
+        Assert.Equal("OTHER", (await pair.Host.RequestBlockAsync("7", 1, token))!.ControlProgramId);
+        Assert.Equal(2, pair.HostLog.From(LogLevel.Warning).Count);
+
+        // "1.4" and nothing else would have come back, for a program nobody asked about.
+        var thrown = await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.RevisionAsync("7", token));
+
+        Assert.Contains("'OTHER'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("'7'", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("BOOT ", "BOOT")]
+    [InlineData("BOOT", "BOOT  ")]
+    public async Task A_name_padded_at_either_end_is_the_same_name(string asked, string echoed)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await AnsweringAsync(() => SecsItem.A(echoed));
+
+        Assert.Equal("BOOT", (await pair.Host.RequestAsync(asked, token))!.Id);
+        Assert.Equal("BOOT", (await pair.Host.RequestBlockAsync(asked, 1, token))!.ControlProgramId);
+        Assert.Equal("1.4", await pair.Host.RevisionAsync(asked, token));
+        Assert.Empty(pair.HostLog.From(LogLevel.Warning));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_name_longer_than_the_field_is_compared_as_it_was_sent()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var asked = new string('B', 300);
+
+        // The machine echoes what reached it.
+        SecsItem? sent = null;
+        await using var pair = ControlProgramPair.Start(answer: request =>
+        {
+            sent = SecsItem.A(request.Message.Item!.GetString());
+            return new SecsMessage(8, 16, replyExpected: false) { Item = SecsItem.L(sent, SecsItem.A("1.4")) };
+        });
+        await pair.OpenAsync();
+
+        Assert.Equal("1.4", await pair.Host.RevisionAsync(asked, token));
+        Assert.True(sent!.GetString().Length < asked.Length);
     }
 }

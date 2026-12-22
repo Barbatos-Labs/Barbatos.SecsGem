@@ -43,10 +43,11 @@ replies.
 | `ValueTask<ControlProgramAcknowledgement> AbortAsync(string controlProgramId, CancellationToken = default)` | S8F13. Aborting is not deleting. The `CPID` names a blocked send's program - the one transfer that has a name - and a grant no block has named yet is aborted under any. |
 | `ValueTask<string?> RevisionAsync(string controlProgramId, CancellationToken = default)` | S8F15. The one transaction stream 8 has that stream 7 does not, and the cheap way to find out whether a program is there: `null` for an empty `SOFTREV`. `SecsException` for one that is there and is neither text nor an unsigned number. |
 
-A reply that echoes a different `CPID` - or, at S8F10, a different `BLKNUM` - is **logged and still returned** - the same choice
-`Barbatos.SecsGem.Objects` makes about an S2F64 echoing the wrong `DATAID`, though the mistake here
-is worse than most: it would flash one program under another's name. A `CPID` that is there and is
-not a word is not another name but none, and throws `SecsException` at all three.
+A program or a block under a different `CPID` - or, at S8F10, a different `BLKNUM` - is **logged and
+still returned**, because it comes back under the name it was sent with and the caller can compare
+it. A revision comes back alone, so an S8F16 about another program throws `SecsException`. An empty
+`CPID` is a machine that did not say and is logged. One that is there and is not a word is not
+another name but none, and throws at all three.
 
 ### `ControlProgramEquipment`
 

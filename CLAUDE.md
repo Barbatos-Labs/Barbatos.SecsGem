@@ -1506,6 +1506,20 @@ the name is for: one the far end minted - S14F6's `OBJID`, S4F20's `TRJOBID` - i
 address what was just made, so a success without one is thrown with whatever came beside it; one the
 reply is filed under refuses the reply; one beside a verdict or shown to somebody costs itself.
 
+**And an echo that names something else is the caller's to see, or it is no answer.** Eleven host
+rows compared the name in a reply with the one they had asked about, logged a difference and handed
+the answer over, "the same choice `Barbatos.SecsGem.Objects` makes about S2F64" - and that choice is
+about a `DATAID`, this end's own number, where chapter 113 found it applied to names. What decides
+is what the method RETURNS: a program, a block or a status carries the machine's own name for it, so
+another one is there to be compared; a revision, a state, a payload or a list of attributes comes
+back alone, and there a caller files one thing's contents under another's name with nothing but a
+log line to say so. **So ask of a method that returns a bare value how its caller would learn it
+belongs to something else** - and grep for the readers that never looked, because the worst three
+were not on the list: S7F6 handed over a recipe's bytes and S15F28 and S15F52 an attribute's value
+without reading the name beside them at all. An empty name is a machine that did not say, a padded
+one is the same name, and an `SSID` spelled as text where it was asked as a number names the same
+subsystem.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

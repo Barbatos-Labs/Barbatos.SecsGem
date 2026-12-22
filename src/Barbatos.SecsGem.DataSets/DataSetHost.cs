@@ -329,7 +329,7 @@ public sealed class DataSetHost
     /// <param name="dataSetId">Which data set - <c>DSID</c>.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The data set, or <see langword="null"/> when the equipment has none.</returns>
-    /// <exception cref="SecsException">The reply was not a data set.</exception>
+    /// <exception cref="SecsException">The reply was not a data set, or was about another one.</exception>
     /// <remarks>
     /// <para>
     /// <see langword="null"/> is what a zero-length <c>DSDATA</c> means: S13F8 has no
@@ -370,11 +370,18 @@ public sealed class DataSetHost
             throw new SecsException("S13F8 did not carry a data set.");
         }
 
-        if (echoedDataSet != dataSetId || echoedDataId != dataId)
+        if (echoedDataSet != dataSetId)
         {
-            // The one correlation stream 13 offers, and the same check Objects keeps on S2F64: a
-            // machine that echoed something else has answered a different question, and acting on
-            // it would file one data set's contents under another's identifier.
+            // The payload comes back alone, so nothing but this can tell the caller that filing it
+            // would put one data set's contents under another's identifier.
+            throw new SecsException(
+                $"S13F8 echoed data set {echoedDataSet} for a request that asked for {dataSetId}.");
+        }
+
+        if (echoedDataId != dataId)
+        {
+            // This end's own correlation number names nothing the caller asked about, and the
+            // system bytes have already matched the reply: said, as Objects says it of S2F64.
             _logger.LogWarning(
                 "S13F8 echoed data set {EchoedDataSet} #{EchoedDataId} for a request that asked for {DataSetId} #{DataId}.",
                 echoedDataSet,

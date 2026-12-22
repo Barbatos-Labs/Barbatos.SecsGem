@@ -122,7 +122,8 @@ public sealed class ItemTransferPeer
     /// <returns>Whatever <paramref name="read"/> returned.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> or <paramref name="read"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">
-    /// The reply was not an attribute list, or an attribute in it had no name or no value. Then
+    /// The reply was not an attribute list, an attribute in it had no name or no value, or it was
+    /// about another item. Then
     /// <paramref name="read"/> is not called.
     /// </exception>
     /// <remarks>
@@ -158,8 +159,15 @@ public sealed class ItemTransferPeer
             throw new SecsException("S21F4 did not carry an attribute list this end could read whole.");
         }
 
-        if (!string.Equals(echoed, request.ItemId, StringComparison.Ordinal))
+        if (!string.Equals(echoed, request.ItemId.TrimEnd(), StringComparison.Ordinal))
         {
+            // The callback is handed the attributes alone, so nothing but this can tell the caller
+            // whose they are.
+            if (echoed.Length > 0)
+            {
+                throw new SecsException($"S21F4 answered for item '{echoed}' a request about '{request.ItemId}'.");
+            }
+
             _logger.LogWarning(
                 "S21F4 answered for item '{Echoed}' a request about '{Asked}'.",
                 echoed,

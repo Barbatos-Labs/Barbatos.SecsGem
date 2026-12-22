@@ -1043,7 +1043,7 @@ public sealed class RecipeHost
     /// The item is the caller's to dispose.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried something, and it was not a name and a value.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it was not a name and a value, or it was another attribute's.</exception>
     /// <remarks>
     /// <para>
     /// The value is handed back as the <see cref="SecsItem"/> that arrived, because that is what
@@ -1076,9 +1076,7 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return RecipeCodec.TryReadAttributeReply(reply.Item, out var value)
-            ? value
-            : throw new SecsException("S15F28 did not carry a RCPATTRNAME and a RCPATTRVAL.");
+        return ReadAttribute(reply, "S15F28", attributeName);
     }
 
     /// <summary>Sets one attribute of a recipe - S15F29, answered by S15F30.</summary>
@@ -1348,7 +1346,7 @@ public sealed class RecipeHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The value, or <see langword="null"/> when the machine has none.</returns>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried something, and it was not a name and a value.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it was not a name and a value, or it was another attribute's.</exception>
     /// <remarks>
     /// <para>
     /// <see cref="RequestAttributeAsync"/> without the recipe, which is what the row is. There is
@@ -1378,9 +1376,25 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return RecipeCodec.TryReadAttributeReply(reply.Item, out var value)
-            ? value
-            : throw new SecsException("S15F52 did not carry a RCPATTRNAME and a RCPATTRVAL.");
+        return ReadAttribute(reply, "S15F52", attributeName);
+    }
+
+    /// <summary>Reads the value S15F28 or S15F52 carries, which comes back without its name.</summary>
+    /// <exception cref="SecsException">There was no reading it, or it is another attribute's.</exception>
+    private static SecsItem? ReadAttribute(SecsMessage reply, string what, string attributeName)
+    {
+        if (!RecipeCodec.TryReadAttributeReply(reply.Item, out var name, out var value))
+        {
+            throw new SecsException($"{what} did not carry a RCPATTRNAME and a RCPATTRVAL.");
+        }
+
+        if (name.Length > 0 && !string.Equals(name, attributeName.TrimEnd(), StringComparison.Ordinal))
+        {
+            value?.Dispose();
+            throw new SecsException($"{what} carried attribute '{name}' for a request about '{attributeName}'.");
+        }
+
+        return value;
     }
 
     /// <summary>Aborts a recipe operation - S15F53, answered by S15F54.</summary>

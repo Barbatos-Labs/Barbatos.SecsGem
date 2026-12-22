@@ -296,11 +296,12 @@ public sealed class ControlProgramHost
             throw new SecsException("S8F6 did not carry a control program.");
         }
 
-        if (!string.Equals(echoed, controlProgramId, StringComparison.Ordinal))
+        if (!string.Equals(echoed, ControlProgramCodec.AsAsked(controlProgramId), StringComparison.Ordinal))
         {
             // The only correlation stream 8 offers, and the same check Objects keeps on S2F64: a
             // machine that echoed something else has answered a different question, and acting on
-            // it would flash one program under another's name.
+            // it would flash one program under another's name. Said and not thrown, because the
+            // program comes back under the name it was sent with and the caller can compare it.
             _logger.LogWarning(
                 "S8F6 answered with '{Echoed}' for a request that asked for '{Asked}'.",
                 echoed,
@@ -370,7 +371,7 @@ public sealed class ControlProgramHost
             throw new SecsException("S8F10 did not carry a control program block.");
         }
 
-        if (!string.Equals(echoed, controlProgramId, StringComparison.Ordinal) || number != blockNumber)
+        if (!string.Equals(echoed, ControlProgramCodec.AsAsked(controlProgramId), StringComparison.Ordinal) || number != blockNumber)
         {
             _logger.LogWarning(
                 "S8F10 answered with block {Echoed} of '{EchoedId}' for a request that asked for block {Asked} of '{AskedId}'.",
@@ -450,7 +451,7 @@ public sealed class ControlProgramHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its revision - <c>SOFTREV</c> - or <see langword="null"/> when the equipment has no such program.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlProgramId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a control program status.</exception>
+    /// <exception cref="SecsException">The reply was not a control program status, or was about another program.</exception>
     /// <remarks>
     /// The one transaction stream 8 has that stream 7 does not, and the cheap way to find out
     /// whether a program is there before asking for all of it.
@@ -474,8 +475,14 @@ public sealed class ControlProgramHost
             throw new SecsException("S8F16 did not carry a control program status.");
         }
 
-        if (!string.Equals(echoed, controlProgramId, StringComparison.Ordinal))
+        if (!string.Equals(echoed, ControlProgramCodec.AsAsked(controlProgramId), StringComparison.Ordinal))
         {
+            // A revision comes back alone, so nothing but this can tell the caller whose it is.
+            if (echoed.Length > 0)
+            {
+                throw new SecsException($"S8F16 reported on '{echoed}' for a request about '{controlProgramId}'.");
+            }
+
             _logger.LogWarning(
                 "S8F16 reported on '{Echoed}' for a request about '{Asked}'.",
                 echoed,

@@ -40,16 +40,16 @@ public sealed class ItemReplyNameTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task An_empty_identifier_and_another_one_are_still_read()
+    public async Task An_empty_identifier_and_a_padded_one_are_still_read()
     {
         var token = TestContext.Current.CancellationToken;
 
-        foreach (var shape in new Func<SecsItem>[] { () => SecsItem.L(), () => SecsItem.A(string.Empty), () => SecsItem.A("OTHER") })
+        foreach (var shape in new Func<SecsItem>[] { () => SecsItem.L(), () => SecsItem.A(string.Empty), () => SecsItem.A("RECIPE-A  ") })
         {
             await using var pair = await AnsweringAsync(shape);
 
             Assert.Equal(1, await pair.Left.AttributesAsync(
-                new ItemAttributeRequest { ItemId = "RECIPE-A" }, attributes => attributes.Count, token));
+                new ItemAttributeRequest { ItemId = "RECIPE-A " }, attributes => attributes.Count, token));
         }
     }
 }

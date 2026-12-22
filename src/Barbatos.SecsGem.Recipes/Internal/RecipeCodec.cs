@@ -957,10 +957,11 @@ internal static class RecipeCodec
         return !item.IsList && item.Format == SecsFormat.Boolean ? item.GetSpan<bool>()[0] : null;
     }
 
-    /// <summary>Reads S15F28 and S15F52 - the value, which is the second of two items.</summary>
+    /// <summary>Reads S15F28 and S15F52 - the <c>RCPATTRNAME</c> and the value.</summary>
     /// <returns>Whether there was an answer to read, a value being <see langword="null"/> where there is none.</returns>
-    internal static bool TryReadAttributeReply(SecsItem? body, out SecsItem? value)
+    internal static bool TryReadAttributeReply(SecsItem? body, out string name, out SecsItem? value)
     {
+        name = string.Empty;
         value = null;
 
         if (body is null or { Count: 0 })
@@ -968,7 +969,7 @@ internal static class RecipeCodec
             return true;
         }
 
-        if (body is not { IsList: true, Count: 2 })
+        if (body is not { IsList: true, Count: 2 } || !TryReadWord(body.Items[0], out name))
         {
             return false;
         }

@@ -250,6 +250,31 @@ internal static class GemItems
             : default;
     }
 
+    /// <summary>Whether a reply filed under this identifier is about the one that was asked for.</summary>
+    /// <param name="echoed">The identifier the reply carries.</param>
+    /// <param name="asked">The one the request carried.</param>
+    /// <returns>
+    /// Whether they are one name - padding aside, and a number being the digits it is written with -
+    /// or the machine named nothing.
+    /// </returns>
+    internal static bool IsNamed(SecsItem echoed, string asked)
+    {
+        if (echoed.Count == 0)
+        {
+            return true;
+        }
+
+        if (echoed.Format.IsText())
+        {
+            var name = ReadText(echoed);
+
+            return name.Length == 0 || string.Equals(name, asked.TrimEnd(), StringComparison.Ordinal);
+        }
+
+        return echoed.Count == 1 && TryReadId(echoed, out var number)
+            && string.Equals(number.ToString(System.Globalization.CultureInfo.InvariantCulture), asked.TrimEnd(), StringComparison.Ordinal);
+    }
+
     /// <summary>Reads a text item, or an empty string when the item is not text.</summary>
     /// <param name="item">The item.</param>
     /// <returns>The text, trimmed of the padding a fixed-width field carries.</returns>

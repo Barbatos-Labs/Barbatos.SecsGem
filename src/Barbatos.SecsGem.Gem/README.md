@@ -1558,10 +1558,12 @@ asked by name, which is how a machine says it has no such thing.
 
 **`null` is the machine's answer and never this end's.** `AreYouThereAsync`,
 `RequestServiceProgramAsync`, `ReadServiceProgramResultsAsync`, `RequestProcessProgramAsync` and
-`RequestFormattedProcessProgramAsync` return it for a zero-length body, which is how each row says no
-- and throw `SecsException` for a body that says something they cannot read. A recipe in a format
+`RequestFormattedProcessProgramAsync` return it for a zero-length body, which is how each row says
+no, and throw `SecsException` for a body that says something they cannot read. A recipe in a format
 this host does not represent is a recipe the machine has, and a host told otherwise would send its
-own over it. `ReadClockAsync` is the exception and says so: its `null` is a `TIME` it could not read.
+own over it. A program under another `PPID` throws too, because the bytes come back alone and a host
+would archive one recipe as another. `ReadClockAsync` is the exception and says so: its `null` is a
+`TIME` it could not read.
 
 **A fault list keeps every place instead**, because the verdict stands without a name: S2F46's
 variables and limits and S2F44's streams come back with `null` for an identifier this host could not

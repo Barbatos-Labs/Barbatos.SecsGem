@@ -19,7 +19,7 @@ public sealed class GemNothingTests
             programs: new GemInMemoryProcessProgramStore(),
             formatted: new GemInMemoryFormattedProcessProgramStore(),
             servicePrograms: new GemInMemoryServiceProgramStore(),
-            answerEquipment: transaction => $"S{transaction.S}F{transaction.F + 1}" == row
+            answerEquipment: transaction => $"S{transaction.S}F{transaction.F + 1}" == row.Split(' ')[0]
                 ? new SecsMessage(transaction.S, (byte)(transaction.F + 1), replyExpected: false) { Item = body }
                 : null);
 
@@ -34,9 +34,44 @@ public sealed class GemNothingTests
             "S2F6" => await GemPair.SentAsync(host.RequestServiceProgramAsync(7, token)),
             "S2F10" => await GemPair.SentAsync(host.ReadServiceProgramResultsAsync(7, token)),
             "S7F6" => await GemPair.SentAsync(host.RequestProcessProgramAsync("RECIPE-7", token)),
+            "S7F6 as 7" => await GemPair.SentAsync(host.RequestProcessProgramAsync("7 ", token)),
             "S7F26" => await GemPair.SentAsync(host.RequestFormattedProcessProgramAsync("RECIPE-7", token)),
             _ => throw new ArgumentOutOfRangeException(nameof(row), row, "No such fetch."),
         };
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_program_under_another_name_is_not_the_one_that_was_asked_for()
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        // The bytes came back with nothing beside them, so a host archived one recipe as another.
+        foreach (var name in new Func<SecsItem>[]
+        {
+            () => SecsItem.A("RECIPE-8"), () => SecsItem.U4(7), () => SecsItem.L(SecsItem.A("RECIPE-7")), () => SecsItem.F4(1.5f),
+        })
+        {
+            var thrown = await Assert.ThrowsAsync<SecsException>(
+                () => FetchAsync("S7F6", SecsItem.L(name(), SecsItem.B(1, 2))));
+
+            Assert.Contains("'RECIPE-7'", thrown.Message, StringComparison.Ordinal);
+        }
+
+        await Assert.ThrowsAsync<SecsException>(() => FetchAsync("S7F6", SecsItem.L(SecsItem.A("RECIPE-8"), SecsItem.L())));
+        await Assert.ThrowsAsync<SecsException>(() => FetchAsync("S7F6 as 7", SecsItem.L(SecsItem.U4(8), SecsItem.B(1, 2))));
+        await Assert.ThrowsAsync<SecsException>(() => FetchAsync("S7F6 as 7", SecsItem.L(SecsItem.U4(7, 8), SecsItem.B(1, 2))));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_program_under_its_own_name_padded_numbered_or_left_off_is_read()
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        Assert.NotNull(await FetchAsync("S7F6", SecsItem.L(SecsItem.A("RECIPE-7  "), SecsItem.B(1, 2))));
+        Assert.NotNull(await FetchAsync("S7F6", SecsItem.L(SecsItem.A("  "), SecsItem.B(1, 2))));
+        Assert.NotNull(await FetchAsync("S7F6", SecsItem.L(SecsItem.L(), SecsItem.B(1, 2))));
+        Assert.NotNull(await FetchAsync("S7F6 as 7", SecsItem.L(SecsItem.U4(7), SecsItem.B(1, 2))));
+        Assert.NotNull(await FetchAsync("S7F6 as 7", SecsItem.L(SecsItem.A("7"), SecsItem.B(1, 2))));
     }
 
     [Theory(Timeout = 15_000)]
