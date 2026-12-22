@@ -240,6 +240,13 @@ Settable: the recipe and the three that say how it is to be run, while the job i
 and `PRPAUSEEVENTID` any time before the job is over, because a pause event is a reaction rather
 than a plan. `PRJOBID` and `PRSTATE` are the machine's.
 
+**A set is taken whole or not at all, and a value nobody can read refuses it.** Each of these used
+to read as something a host may ask for - no tuning, starts itself, arrival sequence, pause event 0 -
+and to be answered `Successful`: a `PRPROCESSSTART` of `NO` made the job start itself. The codes are
+the catalogue's own, so one it does not define is `Error` rather than the mildest member. And the
+four that only a queued job takes go in one call, before the pause event, so a job that refuses the
+recipe does not keep the pause event sent beside it.
+
 **No create and no delete over stream 14.** S14F5 and S14F7 are refused for a process job - the
 one place in this stack a provider turns down the actionable half on purpose, because E40 has
 S16F1 and S16F9 and a create over stream 14 would have to invent the recipe S16F1 insists on. An

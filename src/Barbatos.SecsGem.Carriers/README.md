@@ -413,7 +413,8 @@ is `StorageLocation1` and `LoadPort1`, two names that cannot be confused, where 
 one number and no way to say which kind of place it means.
 
 **A state attribute is not a back door.** Writing `AccessStatus` with S14F3 is refused with
-`InvalidAttribute`: it would put a carrier into `CarrierComplete` without accessing it. The
+`InvalidAttribute`: it would put a carrier into `CarrierComplete` without accessing it. A `LotID` or
+a `Usage` that is not text is `Error` and changes neither, where it used to clear the label. The
 exceptions are the two E87 means a host to set - `LotID` and `Usage`, which are labels - and
 `AccessMode`, which is a state and so is routed through the `ChangeAccess` action, where it still
 cannot happen during a transfer. A host gets the same refusal whichever message it asks with.

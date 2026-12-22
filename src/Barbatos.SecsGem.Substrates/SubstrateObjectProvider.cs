@@ -257,30 +257,46 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             }
         }
 
+        string? lotId = null;
+        string? usage = null;
+        string? substrateType = null;
+        string? destination = null;
+        string? acquiredId = null;
+
+        // Every value is read before any is written, so one this end cannot read changes nothing
+        // either. It used to be read as the empty string, which is a label a host may set: a lot
+        // sent as a number cleared the lot and was answered Successful.
         foreach (var attribute in attributes)
         {
-            var text = attribute.Value.Format.IsText() && attribute.Value.Count > 0
-                ? attribute.Value.GetString().TrimEnd()
-                : string.Empty;
-
-            // Through the tracker rather than onto the field, so a destination that names no
-            // declared location is refused here exactly as it would be anywhere else.
-            var result = attribute.Name switch
+            var read = attribute.Name switch
             {
-                "LotID" => _tracker.Describe(specification, lotId: text),
-                "SubstrateUsage" => _tracker.Describe(specification, usage: text),
-                "SubstrateType" => _tracker.Describe(specification, substrateType: text),
-                "SubstrateDestinationLocID" => _tracker.Describe(specification, destinationLocationId: text),
-                _ => _tracker.Describe(specification, acquiredId: text),
+                "LotID" => TryReadText(attribute.Value, out lotId),
+                "SubstrateUsage" => TryReadText(attribute.Value, out usage),
+                "SubstrateType" => TryReadText(attribute.Value, out substrateType),
+                "SubstrateDestinationLocID" => TryReadText(attribute.Value, out destination),
+                _ => TryReadText(attribute.Value, out acquiredId),
             };
 
-            if (!result.IsAccepted)
+            if (!read)
             {
-                return ObjectAcknowledgement.InvalidAttribute;
+                return ObjectAcknowledgement.Error;
             }
         }
 
-        return ObjectAcknowledgement.Successful;
+        // Through the tracker rather than onto the field, so a destination that names no declared
+        // location is refused here exactly as it would be anywhere else - and in one call, so a
+        // refused destination leaves the labels beside it alone too.
+        return _tracker.Describe(specification, lotId, usage, substrateType, destination, acquiredId).IsAccepted
+            ? ObjectAcknowledgement.Successful
+            : ObjectAcknowledgement.InvalidAttribute;
+    }
+
+    /// <summary>Reads text that may be empty, refusing an item that is there and is not text.</summary>
+    private static bool TryReadText(SecsItem item, out string? text)
+    {
+        text = item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
+
+        return item.Count == 0 || item.Format.IsText();
     }
 
     private static bool IsSettable(string name)

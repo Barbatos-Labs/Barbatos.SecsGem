@@ -418,21 +418,35 @@ public sealed class CarrierObjectProvider : IObjectProvider
             }
         }
 
+        string? lotId = null;
+        string? usage = null;
+
+        // Every value is read before either is written, so one this end cannot read changes nothing
+        // either. It used to be read as the empty string, which is a label a host may set: a lot
+        // sent as a number cleared the lot and was answered Successful.
         foreach (var attribute in attributes)
         {
-            var text = attribute.Value.Format.IsText() && attribute.Value.Count > 0
-                ? attribute.Value.GetString().TrimEnd()
-                : string.Empty;
+            var value = attribute.Value;
+
+            if (value.Count > 0 && !value.Format.IsText())
+            {
+                return ObjectAcknowledgement.Error;
+            }
+
+            var text = value.Count > 0 ? value.GetString().TrimEnd() : string.Empty;
 
             if (attribute.Name is "LotID")
             {
-                carrier.LotId = text;
+                lotId = text;
             }
             else
             {
-                carrier.Usage = text;
+                usage = text;
             }
         }
+
+        carrier.LotId = lotId ?? carrier.LotId;
+        carrier.Usage = usage ?? carrier.Usage;
 
         return ObjectAcknowledgement.Successful;
     }

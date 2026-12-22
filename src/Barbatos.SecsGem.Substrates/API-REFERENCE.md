@@ -85,8 +85,9 @@ a host maps the reason to whatever code that message has.
 
 Readable attributes are listed in the README. Writable: `LotID`, `SubstrateUsage`,
 `SubstrateType`, `SubstrateDestinationLocID` and `AcquiredID`, all through the tracker. Everything
-else is `InvalidAttribute`, checked before anything is written, so a set naming one read-only
-attribute changes nothing. A location has nothing a host may set.
+else is `InvalidAttribute` and a value that is neither text nor zero-length is `Error`, both checked
+before anything is written; the five are taken in one call, so a refused set changes nothing. A
+location has nothing a host may set.
 
 ## Events
 

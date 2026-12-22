@@ -382,7 +382,6 @@ public class ControlJobObjectProviderTests
     [Theory]
     [InlineData("HostInitiated", ControlJobStartMethod.HostInitiated)]
     [InlineData("Automatic", ControlJobStartMethod.Automatic)]
-    [InlineData("nonsense", ControlJobStartMethod.Automatic)]
     public async Task A_start_method_is_read_from_its_name(string sent, ControlJobStartMethod expected)
     {
         var (manager, provider) = Loaded();
@@ -391,8 +390,6 @@ public class ControlJobObjectProviderTests
             ObjectAcknowledgement.Successful,
             Assert.Single(await SetAsync(provider, "CJ-1", ("StartMethod", SecsItem.A(sent)))).Acknowledgement);
 
-        // A word nobody defined reads as automatic, because a job nobody can start is worse than
-        // one that starts itself.
         Assert.Equal(expected, manager.Find("CJ-1")!.StartMethod);
     }
 

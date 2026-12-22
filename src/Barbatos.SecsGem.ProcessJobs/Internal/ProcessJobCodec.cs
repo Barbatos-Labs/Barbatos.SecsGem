@@ -1040,7 +1040,7 @@ internal static class ProcessJobCodec
         => TryReadUnsigned(item, out var value) && value <= byte.MaxValue ? (byte)value : null;
 
     /// <summary>Reads an unsigned number in whatever format arrived, digits in a text item included.</summary>
-    private static bool TryReadUnsigned(SecsItem item, out ulong value)
+    internal static bool TryReadUnsigned(SecsItem item, out ulong value)
     {
         value = 0;
 

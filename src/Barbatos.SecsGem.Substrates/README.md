@@ -133,7 +133,9 @@ once, and then wants both.
 with `InvalidAttribute` - it would mark a wafer processed without processing it. The settable
 attributes are the labels a host owns: `LotID`, `SubstrateUsage`, `SubstrateType`,
 `SubstrateDestinationLocID` and `AcquiredID`. The destination goes through the tracker, so one that
-names no declared location is refused rather than stored.
+names no declared location is refused rather than stored - and the labels sent beside it are left
+alone. An empty label is a value a host may set, so one that arrives as a number or a list is
+`Error`, not empty: it used to clear the lot and answer `Successful`.
 
 ## With E87
 

@@ -4351,7 +4351,7 @@ both samples run and the package smoke test is green on all three.
 
 ## 109. A null that means "no such thing" is the machine's to say
 
-fix - its hash is added by the next chapter
+`443b942` - fix
 
 Chapters 107 and 108 decided what a listing says by leaving an entry out. A row that fetches one
 thing makes the same claim with a null. None of these rows carries an acknowledgement, so a
@@ -4382,3 +4382,38 @@ behind a null, and HANDOVER names the next lead: text this end could not read, r
 string, in a primary that changes something. The whole suite passes on net10.0, 4242 tests with one
 skipped as root; the five packages pass on net8.0 and net9.0; the solution builds with no warnings;
 both samples run and the package smoke test is green on all three.
+
+## 110. A value nobody could read is not the mildest value
+
+fix - its hash is added by the next chapter
+
+Chapter 109 found S18F7 writing a value nobody could read as the empty string. HANDOVER asked which
+other primaries do it, and the first answer is stream 14: an attribute is a name and an item of any
+format, and four providers turn that item into something of their own.
+
+The empty string was the smaller half. A lot sent as a number cleared the lot, in Carriers and in
+Substrates. A control job's CarrierInputSpec left out every entry that was not a name, so a list of
+one number emptied the job of its material - chapter 98's defect in a helper its sweep did not see.
+A StartMethod nobody could read was Automatic, so a host that misspelt HostInitiated had a job that
+started by itself. A process job's PRPROCESSSTART took any word but 0 as true, NO included, an
+undefined recipe method was no tuning, an undefined order was arrival sequence, and a pause event
+that was a word was event nought. Each of those had a remark calling it the safe answer, and S14F4
+said Successful. A control job create did the same, and one named by a number was named by the
+machine.
+
+Every one is OBJACK Error now - and not InvalidAttribute, because the object does have the
+attribute. A default belongs to a field nobody sent: a create without a StartMethod is still
+Automatic, and an item of nothing still empties a label or a carrier list, because that is a value a
+host may set.
+
+The values are read before any is written. Three of the four providers wrote one attribute at a
+time, so a refused set left its first half behind: a destination nobody declared was refused after
+the lot beside it had changed, and a running process job kept the pause event sent beside a recipe
+it refused. Each provider gives its manager one call now, which is taken whole or not at all.
+
+69 more tests, four theory rows of the old reading removed, and 39 controls, every one caught. A
+fortieth was missed because it was equivalent: the process job manager already refuses a job with no
+recipe, so the second check for it was taken out instead. The whole suite passes on net10.0, 4311
+tests with one skipped as root; the four packages pass on net8.0 and net9.0; the solution builds
+with no warnings; both samples run and the package smoke test is green on all three. HANDOVER lists
+the single text fields still to read, by package and row.

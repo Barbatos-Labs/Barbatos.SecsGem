@@ -1484,6 +1484,16 @@ machine's answer, and each of the others is this end's failure wearing it. The s
 the harm at an equipment end, where the word nobody could read was not `null` but the empty string:
 S18F7 wrote it, and answered `Accepted` to a host whose float had just cleared the variable.
 
+**A value nobody could read is not the mildest value.** Chapter 110 read the stream 14 providers for
+the empty string and found it was the smaller half: a control job's `StartMethod` nobody could read
+was `Automatic`, a process job's order was arrival sequence, its flag was true and its pause event
+was event nought. Each had a remark calling it the safe answer, and a misspelt `HostInitiated` made
+a job start by itself. "Safe" was judged for the machine; the host was told `Successful` for
+something it had not asked for. **So where a row has a code to refuse with, a default belongs to a
+field nobody sent**, never to one that arrived and could not be read. And read every value before
+writing any: three of the four wrote one attribute at a time, so a refused set left its first half
+behind.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

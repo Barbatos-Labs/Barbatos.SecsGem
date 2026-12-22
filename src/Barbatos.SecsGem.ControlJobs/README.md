@@ -188,6 +188,12 @@ read as an ending.
 everything else is refused with `InvalidAttribute`. A host that could write `State` would start a
 job by saying it had started.
 
+**A value nobody can read refuses the set, and the create.** A `CarrierInputSpec` of n is n carriers,
+so one entry that is not a name is `Error`; it used to be left out, and a list of one number emptied
+the job of its material. A `StartMethod` that is neither of the two is `Error` as well; it used to be
+`Automatic`, so a host that misspelt `HostInitiated` had a job that started by itself. Leaving the
+attribute out of a create still means `Automatic`, and a zero-length list still means no carriers.
+
 A refusal from the state machine comes back as `OBJACK = Error`, because `OBJACK` has five codes and
 none of them means *not from that state*. The reason stays on the equipment side, in
 `ControlJobResult.Reason`, where a log can have it. That is the one thing E94 gives up by having no

@@ -256,7 +256,8 @@ stream 14.
 
 Readable attributes are listed in the README. Writable: `LotID` and `Usage` straight through,
 `AccessMode` through the `ChangeAccess` action. Everything else is `InvalidAttribute`, checked
-before anything is written, so a set naming one read-only attribute changes nothing.
+before anything is written, so a set naming one read-only attribute changes nothing. A `LotID` or
+`Usage` that is neither text nor zero-length is `Error`, checked the same way.
 
 ## Events
 

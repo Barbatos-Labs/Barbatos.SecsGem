@@ -332,7 +332,6 @@ public class ProcessJobObjectProviderTests
     [Theory]
     [InlineData(2, ProcessJobRecipeMethod.WithVariableTuning)]
     [InlineData(1, ProcessJobRecipeMethod.WithoutVariableTuning)]
-    [InlineData(9, ProcessJobRecipeMethod.WithoutVariableTuning)]
     public async Task A_recipe_method_is_read_from_any_numeric_format(byte sent, ProcessJobRecipeMethod expected)
     {
         var (manager, provider) = Loaded();
@@ -341,8 +340,6 @@ public class ProcessJobObjectProviderTests
             ObjectAcknowledgement.Successful,
             Assert.Single(await SetAsync(provider, "PJ-1", ("PRRECIPEMETHOD", SecsItem.U4(sent)))).Acknowledgement);
 
-        // A code the catalogue does not define reads as the one that needs nothing of the machine,
-        // which is the safe answer rather than the favourable one.
         Assert.Equal(expected, manager.Find("PJ-1")!.RecipeMethod);
     }
 
@@ -398,8 +395,6 @@ public class ProcessJobObjectProviderTests
     [InlineData(1, ProcessJobMaterialOrder.ArrivalSequence)]
     [InlineData(2, ProcessJobMaterialOrder.MaximizeThroughput)]
     [InlineData(3, ProcessJobMaterialOrder.ListedSequence)]
-    [InlineData(0, ProcessJobMaterialOrder.ArrivalSequence)]
-    [InlineData(7, ProcessJobMaterialOrder.ArrivalSequence)]
     public async Task A_material_order_is_read_from_its_code(byte sent, ProcessJobMaterialOrder expected)
     {
         var (manager, provider) = Loaded();

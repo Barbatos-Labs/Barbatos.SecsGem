@@ -261,32 +261,47 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
             }
         }
 
+        string? recipeId = null;
+        ProcessJobRecipeMethod? recipeMethod = null;
+        bool? startsAutomatically = null;
+        ProcessJobMaterialOrder? materialOrder = null;
+        var (setsPauseEvent, pauseEventId) = (false, default(uint?));
+
+        // Every value is read before any is written, so one this end cannot read changes nothing
+        // either. It used to be read as something - no recipe, no tuning, arrival sequence, pause
+        // event 0 - and answered as if the host had asked for that.
         foreach (var attribute in attributes)
         {
-            // Through the manager rather than onto the field, so a job the machine has taken up
-            // refuses the edit here exactly as it would anywhere else.
-            var result = attribute.Name switch
+            var value = attribute.Value;
+            var read = attribute.Name switch
             {
-                "PPID" => _manager.Describe(specification, recipeId: Text(attribute.Value)),
-                "PRRECIPEMETHOD" => _manager.Describe(
-                    specification,
-                    recipeMethod: Number(attribute.Value) == (byte)ProcessJobRecipeMethod.WithVariableTuning
-                        ? ProcessJobRecipeMethod.WithVariableTuning
-                        : ProcessJobRecipeMethod.WithoutVariableTuning),
-                "PRPROCESSSTART" => _manager.Describe(specification, startsAutomatically: Flag(attribute.Value)),
-                "PRMTRLORDER" => _manager.Describe(specification, materialOrder: Order(attribute.Value)),
-                _ => _manager.SetPauseEvent(
-                    specification,
-                    attribute.Value.Count == 0 ? null : (uint)Number(attribute.Value)),
+                // The manager refuses a job with no recipe, so what is not text needs no second
+                // refusal here - and it is asked before anything else is written.
+                "PPID" => (recipeId = Text(value)) is not null,
+                "PRRECIPEMETHOD" => TryReadRecipeMethod(value, out recipeMethod),
+                "PRPROCESSSTART" => TryReadFlag(value, out startsAutomatically),
+                "PRMTRLORDER" => TryReadOrder(value, out materialOrder),
+                _ => setsPauseEvent = TryReadPauseEvent(value, out pauseEventId),
             };
 
-            if (!result.IsAccepted)
+            if (!read)
             {
                 return ObjectAcknowledgement.Error;
             }
         }
 
-        return ObjectAcknowledgement.Successful;
+        // Through the manager rather than onto the field, so a job the machine has taken up refuses
+        // the edit here exactly as it would anywhere else. The four go in one call, which the
+        // manager takes or refuses whole, and before the pause event, which it takes for longer.
+        if ((recipeId is not null || recipeMethod is not null || startsAutomatically is not null || materialOrder is not null)
+            && !_manager.Describe(specification, recipeId, recipeMethod, startsAutomatically, materialOrder).IsAccepted)
+        {
+            return ObjectAcknowledgement.Error;
+        }
+
+        return !setsPauseEvent || _manager.SetPauseEvent(specification, pauseEventId).IsAccepted
+            ? ObjectAcknowledgement.Successful
+            : ObjectAcknowledgement.Error;
     }
 
     private static bool IsSettable(string name)
@@ -295,67 +310,71 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
     private static string Text(SecsItem item)
         => item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
 
-    /// <summary>Reads a code out of whatever format it arrived in.</summary>
-    private static ulong Number(SecsItem item)
+    /// <summary>Reads one number, or the digits of one. An array of several is not one of them.</summary>
+    private static bool TryReadNumber(SecsItem item, out ulong value)
     {
-        if (item.Format.IsText())
-        {
-            return ulong.TryParse(Text(item), CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
-        }
+        value = 0;
 
-        if (item.IsList || item.Count == 0)
-        {
-            return 0;
-        }
-
-        return item.Format switch
-        {
-            SecsFormat.Binary or SecsFormat.U1 => item.FirstValueOrDefault<byte>(),
-            SecsFormat.U2 => item.FirstValueOrDefault<ushort>(),
-            SecsFormat.U4 => item.FirstValueOrDefault<uint>(),
-            SecsFormat.U8 => item.FirstValueOrDefault<ulong>(),
-            SecsFormat.I1 => NonNegative(item.FirstValueOrDefault<sbyte>()),
-            SecsFormat.I2 => NonNegative(item.FirstValueOrDefault<short>()),
-            SecsFormat.I4 => NonNegative(item.FirstValueOrDefault<int>()),
-            SecsFormat.I8 => NonNegative(item.FirstValueOrDefault<long>()),
-            SecsFormat.Boolean => item.FirstValueOrDefault<bool>() ? 1UL : 0UL,
-            _ => 0,
-        };
+        return (item.Count == 1 || item.Format.IsText()) && ProcessJobCodec.TryReadUnsigned(item, out value);
     }
 
-    private static ulong NonNegative(long value) => value < 0 ? 0 : (ulong)value;
+    /// <summary>Reads <c>PRRECIPEMETHOD</c>, one of the two codes the catalogue defines.</summary>
+    private static bool TryReadRecipeMethod(SecsItem item, out ProcessJobRecipeMethod? method)
+    {
+        method = TryReadNumber(item, out var code)
+            && code is (ulong)ProcessJobRecipeMethod.WithoutVariableTuning or (ulong)ProcessJobRecipeMethod.WithVariableTuning
+                ? (ProcessJobRecipeMethod)code
+                : null;
+
+        return method is not null;
+    }
 
     /// <summary>Reads <c>PRPROCESSSTART</c>, which is a <c>BOOLEAN</c> and sometimes is not.</summary>
-    /// <remarks>Tolerant read: a machine that sends one, zero, <c>TRUE</c> or <c>True</c> means the same thing, and the item's one defined thing is its format.</remarks>
-    private static bool Flag(SecsItem item)
+    /// <remarks>
+    /// Tolerant read: a host that sends one, zero, <c>TRUE</c> or <c>True</c> means the same thing,
+    /// and any number but nought is true. A word that is none of those is not read, where any word
+    /// used to be true - so <c>NO</c> made a job start itself.
+    /// </remarks>
+    private static bool TryReadFlag(SecsItem item, out bool? flag)
     {
-        if (item.Format is SecsFormat.Boolean && item.Count > 0)
+        flag = null;
+
+        if (item.Format is SecsFormat.Boolean)
         {
-            return item.FirstValueOrDefault<bool>();
+            flag = item.Count == 1 ? item.FirstValueOrDefault<bool>() : null;
+        }
+        else if (item.Format.IsText() && bool.TryParse(item.GetString(), out var parsed))
+        {
+            flag = parsed;
+        }
+        else if (TryReadNumber(item, out var code))
+        {
+            flag = code != 0;
         }
 
-        if (item.Format.IsText() && item.Count > 0)
-        {
-            var text = Text(item);
-
-            return bool.TryParse(text, out var parsed)
-                ? parsed
-                : text is not ("0" or "");
-        }
-
-        return Number(item) != 0;
+        return flag is not null;
     }
 
-    /// <summary>Reads <c>PRMTRLORDER</c>, with anything undefined reading as arrival sequence.</summary>
+    /// <summary>Reads <c>PRMTRLORDER</c>, one of the three codes the catalogue defines.</summary>
     /// <remarks>
-    /// The catalogue defines three code values and no zero, so an unrecognised one has to read as
-    /// something: arrival sequence is the only one of the three that needs nothing of the machine,
-    /// which makes it the safe answer rather than the favourable one.
+    /// Any other used to read as arrival sequence, as the one that asks nothing of the machine. The
+    /// host asked for something else, and S14F4 has a code to say it was not done.
     /// </remarks>
-    private static ProcessJobMaterialOrder Order(SecsItem item) => Number(item) switch
+    private static bool TryReadOrder(SecsItem item, out ProcessJobMaterialOrder? order)
     {
-        (ulong)ProcessJobMaterialOrder.MaximizeThroughput => ProcessJobMaterialOrder.MaximizeThroughput,
-        (ulong)ProcessJobMaterialOrder.ListedSequence => ProcessJobMaterialOrder.ListedSequence,
-        _ => ProcessJobMaterialOrder.ArrivalSequence,
-    };
+        order = TryReadNumber(item, out var code)
+            && code is >= (ulong)ProcessJobMaterialOrder.ArrivalSequence and <= (ulong)ProcessJobMaterialOrder.ListedSequence
+                ? (ProcessJobMaterialOrder)code
+                : null;
+
+        return order is not null;
+    }
+
+    /// <summary>Reads <c>PRPAUSEEVENTID</c>, a <c>CEID</c> or a zero-length item for none.</summary>
+    private static bool TryReadPauseEvent(SecsItem item, out uint? eventId)
+    {
+        eventId = TryReadNumber(item, out var id) && id <= uint.MaxValue ? (uint)id : null;
+
+        return item.Count == 0 || eventId is not null;
+    }
 }

@@ -101,11 +101,11 @@ the first provider in this stack to use all of stream 14 rather than its reading
 
 | Message | What it does |
 | --- | --- |
-| S14F5 | Creates a job, `Queued`. Named from an `ObjID`, `ObjectID` or `ControlJobID` attribute, else by the machine - S14F6 carries the name back. An unknown attribute refuses the whole create; so does any object type but `ControlJob`, an empty one included. |
+| S14F5 | Creates a job, `Queued`. Named from an `ObjID`, `ObjectID` or `ControlJobID` attribute, else by the machine - S14F6 carries the name back. An unknown attribute refuses the whole create; so does a value this end cannot read, with `Error` - an `ObjID` that is not text included, where the machine used to name the job itself; and so does any object type but `ControlJob`, an empty one included. |
 | S14F7 | Deletes a finished job. `InvalidObjectInstance` for one nobody created, `Error` for one that is not over. |
 | S14F9, S14F27 | `RCMD` goes to `ControlJobManager.Command` unchanged. `Successful`, or `Error` when the state refuses it. |
 | S14F1, S14F19 | Reads `ObjID`, `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`. A job that has not ended reads a zero-length `Completion`. |
-| S14F3, S14F21 | Writes `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`, through the manager, so only while the job is `Queued`. Everything else is `InvalidAttribute`, checked before anything is written. |
+| S14F3, S14F21 | Writes `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`, through the manager, so only while the job is `Queued`. Everything else is `InvalidAttribute` and a value this end cannot read is `Error`, both checked before anything is written; the four are taken in one call or not at all. |
 | S14F13, S14F15, S14F17 | The type, its instances - finished jobs included, until a host deletes them - and the attribute names. |
 
 An object this provider does not have is **left out** of its answers rather than refused, so a
@@ -113,8 +113,8 @@ machine that also does E87 and E90 composes: each provider answers for its own o
 `ObjectServices` reports the rest as `InvalidObjectInstance`.
 
 Tolerant read, exact write. `CarrierInputSpec` is written as a list and read from a list or from a
-bare item; `StartMethod` is written as a name and read from a name or a number, with anything
-unrecognised reading as `Automatic`.
+bare item, every entry a name; `StartMethod` is written as a name and read from a name or from 0 and
+1 in any integer format. Anything else is not read.
 
 ## Events
 

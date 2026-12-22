@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 109. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 110. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4242 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4311 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,15 +568,23 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead, and it is the nearer of the two: **text this end could not read,
-read as the empty string, in a primary that changes something**. Chapter 109 met it once, at S18F7:
-`SubsystemCodec.Word` gives `""` for a list, a float or a negative number, so a write with one
-cleared the variable and was answered `Accepted`. Every package has a helper of that shape -
-`GemItems.ReadText`, and a private `Word` or `Text` in most codecs - and only their callers in reply
-readers have been read for it. The callers to read are the equipment's: a terminal message, a
-material name, a condition or a destination that arrives as something other than text. Chapters 98
-and 99 did it for identifiers in lists and for parameter pairs; what is left is the single field. An
-empty string the sender sent is a value and stays one.
+Off the partition there is one lead, and it is the nearer of the two: **a single text field this end
+could not read, read as the empty string, in a primary**. Chapter 109 met it at S18F7 and chapter 110
+did stream 14's attribute values; the codecs are left, and they have been surveyed:
+
+- `Barbatos.SecsGem.Objects`: `OBJTYPE` and `OBJSPEC` in S14F1, F3, F7, F9, F17, F25's relatives and
+  S1F19. An empty `OBJTYPE` means *whichever provider has it*, so an unreadable one widens the
+  request.
+- `Barbatos.SecsGem.Recipes`: `RCPSPEC` in every two-item body, and `RCPSPECDST` - an empty namespace
+  is the unnamed one, a real place to rename, copy or delete in.
+- `Barbatos.SecsGem.ItemTransfer`: `ITEMTYPE` in S21F1, where empty asks for every type.
+- `Barbatos.SecsGem.ProcessJobs`: `PPID` in S16F1.
+- `Barbatos.SecsGem.Material`: `MID` in S3F2, F4, F5, F7, F11, F13 and F35 and in the nine handoff
+  rows, the ten fields of S4F19, the nine of S4F27, and the command names of S4F21 and S4F29.
+- `Barbatos.SecsGem.Gem`: `GemItems.ReadTextBlocks`, which leaves out a line that is not text, so
+  S10F3 and S10F5 display less than the host sent and say it was displayed.
+
+An empty string the sender sent is a value and stays one.
 
 The questions that have actually moved rows, in the order they have worked:
 

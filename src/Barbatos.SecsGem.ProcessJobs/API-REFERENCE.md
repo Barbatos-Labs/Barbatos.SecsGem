@@ -199,8 +199,8 @@ Attributes, every name a data item the catalogue defines: `PRJOBID` (`A`), `PRST
 
 Settable: `PPID`, `PRRECIPEMETHOD`, `PRPROCESSSTART` and `PRMTRLORDER` while the job is `Queued`,
 and `PRPAUSEEVENTID` any time before it is over - all through the manager, so the state machine
-refuses what it would refuse anywhere. Everything else is `InvalidAttribute`, checked before
-anything is written.
+refuses what it would refuse anywhere. Everything else is `InvalidAttribute` and a value this end
+cannot read is `Error`, both checked before anything is written; a refused set changes nothing.
 
 `ActAsync` maps E40's commands for a host that has stream 14 and not stream 16; a refusal arrives
 as `Error`, which is why S16F3 is the better way round. `CreateAsync` and `DeleteAsync` are **not**
@@ -208,8 +208,9 @@ overridden, so S14F5 and S14F7 answer `InvalidObjectType`: E40 has S16F1 and S16
 over stream 14 would have to invent a recipe.
 
 Tolerant read, exact write: `PRRECIPEMETHOD` and `PRMTRLORDER` out of any numeric format or text,
-`PRPROCESSSTART` out of a `BOOLEAN`, a word or a digit, and an undefined code reads as the value
-that needs nothing of the machine.
+`PRPROCESSSTART` out of a `BOOLEAN`, `true` or `false` in any case, or a number, any but nought being
+true. `PRPAUSEEVENTID` is a number a `U4` holds, or zero-length for none. A code the catalogue does
+not define, an array of several and any other word are not read.
 
 ## Registration
 

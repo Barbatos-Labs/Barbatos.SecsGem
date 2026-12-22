@@ -269,36 +269,38 @@ public sealed class ControlJobObjectProvider : IObjectProvider
             });
         }
 
-        List<string> carriers = [];
-        var startMethod = ControlJobStartMethod.Automatic;
-        var processOrder = string.Empty;
-        var processingSpecification = string.Empty;
+        List<string>? carriers = null;
+        ControlJobStartMethod? startMethod = null;
+        string? processOrder = null;
+        string? processingSpecification = null;
         string? name = null;
 
         foreach (var attribute in request.Attributes)
         {
+            bool read;
+
             switch (attribute.Name)
             {
                 // CTLJOBID is the catalogue's own name for a control job identifier, so a host
                 // that uses it is using the defined spelling rather than one of this library's.
                 case "ObjID" or "ObjectID" or "ControlJobID" or "CTLJOBID":
-                    name = Text(attribute.Value);
+                    read = TryReadText(attribute.Value, out name);
                     break;
 
                 case "CarrierInputSpec":
-                    carriers = Carriers(attribute.Value);
+                    read = TryReadCarriers(attribute.Value, out carriers);
                     break;
 
                 case "StartMethod":
-                    startMethod = StartMethod(attribute.Value);
+                    read = TryReadStartMethod(attribute.Value, out startMethod);
                     break;
 
                 case "ProcessOrderMgmt":
-                    processOrder = Text(attribute.Value);
+                    read = TryReadText(attribute.Value, out processOrder);
                     break;
 
                 case "ProcessingCtrlSpec":
-                    processingSpecification = Text(attribute.Value);
+                    read = TryReadText(attribute.Value, out processingSpecification);
                     break;
 
                 default:
@@ -308,6 +310,18 @@ public sealed class ControlJobObjectProvider : IObjectProvider
                     {
                         Acknowledgement = ObjectAcknowledgement.InvalidAttribute,
                     });
+            }
+
+            if (!read)
+            {
+                // A value this end cannot read is refused with the misspelt name and for its
+                // reason: a job queued without the carrier or the start method the host asked for
+                // is not the job it asked for. Error and not InvalidAttribute, because a control
+                // job does have the attribute.
+                return ValueTask.FromResult(new ObjectCreateResult
+                {
+                    Acknowledgement = ObjectAcknowledgement.Error,
+                });
             }
         }
 
@@ -320,7 +334,12 @@ public sealed class ControlJobObjectProvider : IObjectProvider
             while (_manager.Find(name) is not null);
         }
 
-        var result = _manager.Create(name, carriers, startMethod, processOrder, processingSpecification);
+        var result = _manager.Create(
+            name,
+            carriers,
+            startMethod ?? ControlJobStartMethod.Automatic,
+            processOrder ?? string.Empty,
+            processingSpecification ?? string.Empty);
 
         return ValueTask.FromResult(result.IsAccepted
             ? new ObjectCreateResult
@@ -391,85 +410,114 @@ public sealed class ControlJobObjectProvider : IObjectProvider
             }
         }
 
+        List<string>? carriers = null;
+        ControlJobStartMethod? startMethod = null;
+        string? processOrder = null;
+        string? processingSpecification = null;
+
+        // Every value is read before any is written, so one this end cannot read changes nothing
+        // either. It used to be read as empty, or as Automatic, so a carrier list holding one
+        // number emptied the job of its material and was answered Successful.
         foreach (var attribute in attributes)
         {
-            // Through the manager rather than onto the field, so a job that has been selected
-            // refuses the edit here exactly as it would anywhere else.
-            var result = attribute.Name switch
+            var read = attribute.Name switch
             {
-                "CarrierInputSpec" => _manager.Describe(specification, carriers: Carriers(attribute.Value)),
-                "StartMethod" => _manager.Describe(specification, startMethod: StartMethod(attribute.Value)),
-                "ProcessOrderMgmt" => _manager.Describe(specification, processOrder: Text(attribute.Value)),
-                _ => _manager.Describe(specification, processingSpecification: Text(attribute.Value)),
+                "CarrierInputSpec" => TryReadCarriers(attribute.Value, out carriers),
+                "StartMethod" => TryReadStartMethod(attribute.Value, out startMethod),
+                "ProcessOrderMgmt" => TryReadText(attribute.Value, out processOrder),
+                _ => TryReadText(attribute.Value, out processingSpecification),
             };
 
-            if (!result.IsAccepted)
+            if (!read)
             {
                 return ObjectAcknowledgement.Error;
             }
         }
 
-        return ObjectAcknowledgement.Successful;
+        if (attributes.Count == 0)
+        {
+            return ObjectAcknowledgement.Successful;
+        }
+
+        // Through the manager rather than onto the field, so a job that has been selected refuses
+        // the edit here exactly as it would anywhere else - and in one call, so it is taken whole.
+        return _manager.Describe(specification, carriers, startMethod, processOrder, processingSpecification).IsAccepted
+            ? ObjectAcknowledgement.Successful
+            : ObjectAcknowledgement.Error;
     }
 
     private static bool IsSettable(string name)
         => name is "CarrierInputSpec" or "StartMethod" or "ProcessOrderMgmt" or "ProcessingCtrlSpec";
 
-    private static string Text(SecsItem item)
-        => item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
+    /// <summary>Reads text that may be empty, refusing an item that is there and is not text.</summary>
+    private static bool TryReadText(SecsItem item, out string? text)
+    {
+        text = item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
+
+        return item.Count == 0 || item.Format.IsText();
+    }
 
     /// <summary>Reads a carrier input specification from a list, or from a bare item.</summary>
-    /// <remarks>Tolerant read: E94 says a list, and a host that sends one carrier as one item means one carrier.</remarks>
-    private static List<string> Carriers(SecsItem item)
+    /// <returns><see langword="false"/> when an entry names no carrier this end can read.</returns>
+    /// <remarks>
+    /// Tolerant read: E94 says a list, and a host that sends one carrier as one item means one
+    /// carrier. <strong>A list of n carriers is n</strong>: an entry that was not text, or was
+    /// blank, used to be left out, and the shorter list is a job for less material than the host
+    /// named. Only the host's own zero-length item is no carriers.
+    /// </remarks>
+    private static bool TryReadCarriers(SecsItem item, out List<string>? carriers)
     {
-        if (!item.IsList)
-        {
-            var single = Text(item);
+        carriers = new(item.Count);
 
-            return single.Length == 0 ? [] : [single];
+        if (item.Count == 0)
+        {
+            return true;
         }
 
-        List<string> carriers = [];
-
-        foreach (var entry in item.Items)
+        foreach (var entry in item.IsList ? item.Items : [item])
         {
-            var carrier = Text(entry);
-
-            if (carrier.Length > 0)
+            if (!TryReadText(entry, out var carrier) || carrier is not { Length: > 0 })
             {
-                carriers.Add(carrier);
+                return false;
             }
+
+            carriers.Add(carrier);
         }
 
-        return carriers;
+        return true;
     }
 
     /// <summary>Reads a start method from its name, or from a number.</summary>
     /// <remarks>
-    /// Tolerant read again: the name is what this package writes, and a machine that sends E94's
-    /// code - 0 automatic, 1 host-initiated - is still understood. Anything else is
-    /// <see cref="ControlJobStartMethod.Automatic"/>, because a job nobody can start is worse than
-    /// one that starts itself.
+    /// Tolerant read again: the name is what this package writes, and a host that sends E94's
+    /// code - 0 automatic, 1 host-initiated - is still understood. Anything else is not read, where
+    /// it used to be <see cref="ControlJobStartMethod.Automatic"/>: a host that misspelt
+    /// <c>HostInitiated</c> had a job that started by itself.
     /// </remarks>
-    private static ControlJobStartMethod StartMethod(SecsItem item)
+    private static bool TryReadStartMethod(SecsItem item, out ControlJobStartMethod? method)
     {
-        var text = item.Format.IsText() || item.IsList || item.Count == 0
-            ? Text(item)
+        var text = item.IsList || item.Count != 1 && !item.Format.IsText()
+            ? null
             : item.Format switch
             {
                 SecsFormat.Binary or SecsFormat.U1 => item.FirstValueOrDefault<byte>().ToString(CultureInfo.InvariantCulture),
                 SecsFormat.U2 => item.FirstValueOrDefault<ushort>().ToString(CultureInfo.InvariantCulture),
                 SecsFormat.U4 => item.FirstValueOrDefault<uint>().ToString(CultureInfo.InvariantCulture),
+                SecsFormat.U8 => item.FirstValueOrDefault<ulong>().ToString(CultureInfo.InvariantCulture),
                 SecsFormat.I1 => item.FirstValueOrDefault<sbyte>().ToString(CultureInfo.InvariantCulture),
                 SecsFormat.I2 => item.FirstValueOrDefault<short>().ToString(CultureInfo.InvariantCulture),
                 SecsFormat.I4 => item.FirstValueOrDefault<int>().ToString(CultureInfo.InvariantCulture),
-                _ => string.Empty,
+                SecsFormat.I8 => item.FirstValueOrDefault<long>().ToString(CultureInfo.InvariantCulture),
+                _ => TryReadText(item, out var word) ? word : null,
             };
 
-        return text switch
+        method = text switch
         {
+            "0" or nameof(ControlJobStartMethod.Automatic) => ControlJobStartMethod.Automatic,
             "1" or nameof(ControlJobStartMethod.HostInitiated) => ControlJobStartMethod.HostInitiated,
-            _ => ControlJobStartMethod.Automatic,
+            _ => null,
         };
+
+        return method is not null;
     }
 }
