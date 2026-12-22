@@ -565,8 +565,12 @@ opposite call: it names nothing, so it is no instruction.
 
 ### `GemSpoolStreamResult`
 
-`public readonly record struct` - `Stream` (`byte`), `Accepted` (`bool`, from `STRACK`) and
-`Functions` (`IReadOnlyList<byte>`).
+`public readonly record struct` - `Stream` (`byte?`), `Accepted` (`bool`, from `STRACK`) and
+`Functions` (`IReadOnlyList<byte?>`).
+
+Every entry S2F44 carried is here, in order. A `STRID` or an `FCNID` this end could not read is
+`null` in its place: an empty function list names the whole stream, so dropping one would widen the
+entry.
 
 `STRACK` as a flag, which is the reading `LVACK` gets at S2F46: the item is defined and its table
 is nought-accepted with the whole non-zero range an error the reference will not explain, so there
@@ -985,12 +989,20 @@ with no limits removes every limit on that variable.
 | `CannotPerformNow` | 2 |
 | `NoSuchVariable` | 3 |
 | `ValueError` | 4 |
+| `Other` | 5 |
+
+The table ends at 4 and reserves nothing, so `Other` is every code past it, and an entry with no
+code this end could read.
 
 ### `GemVariableLimitReply` / `GemVariableLimitResult`
 
 `Accepted` is VLAACK - whether the whole definition was taken. `Variables` carries one
 `GemVariableLimitResult` each: its own `Accepted` (LVACK) and a `Limits` list of
-`(uint Id, GemVariableLimitAcknowledgement Acknowledgement)` in the order they were sent.
+`(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)` in the order they were sent.
+
+This is a fault list, so every entry keeps its place: VLAACK stands whatever is in it. A `VID` or a
+`LIMITID` the host could not read, or one no `U4` holds, is `null`, and an LVACK it could not read
+is not an acceptance.
 
 Per variable it is all or nothing: one unusable band and none of that variable's bands are in
 force, because a half-configured variable would have the host believe it is watching a band that is
@@ -1557,9 +1569,9 @@ table claiming it.
 | `ReadFormattedStatusAsync(formCode)` | S1F5 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such form. Which form a code selects is the machine's to document; `SFCD` has no table |
 | `ReadFixedFormAsync(formCode)` | S1F7 | `SecsMessage` - **the caller disposes it**. S1F5's twin with an `SVNAME` beside every value, for a host meeting a machine for the first time |
 | `RequestMaterialTransferStatusAsync()` | S1F9 | `GemMaterialTransferStatus` - what the machine calls the state of its input port and of its output port, carried untouched. A reply short of its two items reads as both strings empty, because the row has no acknowledgement code to carry a complaint |
-| `ReadStatusNamelistAsync(svids)` | S1F11 | `IReadOnlyList<GemVariableDescription>` |
-| `ReadDataVariableNamelistAsync(vids)` | S1F21 | `IReadOnlyList<GemVariableDescription>` - data variables only. A status variable asked for here comes back with `Exists` false, like an identifier the machine has not got, which is what lets a host read the two lists side by side |
-| `ReadCollectionEventNamelistAsync(ceids)` | S1F23 | `IReadOnlyList<GemEventDescription>` - the name and the variables each event is about. The machine's own account, not the reports the host has linked |
+| `ReadStatusNamelistAsync(svids)` | S1F11 | `IReadOnlyList<GemVariableDescription>`. Read whole or not at all - see below the table |
+| `ReadDataVariableNamelistAsync(vids)` | S1F21 | `IReadOnlyList<GemVariableDescription>` - data variables only. A status variable asked for here comes back with `Exists` false, like an identifier the machine has not got, which is what lets a host read the two lists side by side. Read whole or not at all |
+| `ReadCollectionEventNamelistAsync(ceids)` | S1F23 | `IReadOnlyList<GemEventDescription>` - the name and the variables each event is about. The machine's own account, not the reports the host has linked. Read whole or not at all, each event's variables included |
 | `RequestOfflineAsync` | S1F15 | `GemOfflineAcknowledgement` |
 | `RequestOnlineAsync` | S1F17 | `GemOnlineAcknowledgement` |
 | `ReadConstantsAsync(ecids)` | S2F13 | `SecsMessage` - **the caller disposes it** |
@@ -1567,7 +1579,7 @@ table claiming it.
 | `ReadClockAsync` | S2F17 | `DateTimeOffset?` in UTC; `null` when TIME was none of E5's three formats |
 | `ResetAsync(code)` | S2F19 | `GemResetAcknowledgement`. **Accepted, not done**: the machine answers before it resets, so `Ok` can be followed by the link going away. Sends `RIC`'s `B[1]` and reads a `U1` or a `B` alike; a code outside `RAC`'s two comes back as itself, never as `Ok`. Throws `SecsException` when S2F20 carried no code |
 | `SetClockAsync(when)` | S2F31 | `GemTimeAcknowledgement`. `null` sends this host's current time |
-| `ReadConstantNamelistAsync(ecids)` | S2F29 | `IReadOnlyList<GemConstantDescription>` |
+| `ReadConstantNamelistAsync(ecids)` | S2F29 | `IReadOnlyList<GemConstantDescription>`. Read whole or not at all |
 | `DefineReportsAsync(reports)` | S2F33 | `GemDefineReportAcknowledgement` |
 | `DeleteAllReportsAsync` | S2F33, empty | `GemDefineReportAcknowledgement`. Worth doing before defining a set, so a host inherits nothing from whoever had the link last |
 | `LinkEventsAsync(links)` | S2F35 | `GemLinkReportAcknowledgement` |
@@ -1588,20 +1600,20 @@ table claiming it.
 | `LoopbackAsync(body)` | S2F25 | `bool` - whether the machine echoed exactly what it was sent. A loopback whose answer you have to compare yourself is a loopback half done |
 | `LoopbackDataAsync(body)` | S2F25 | `ReadOnlyMemory<byte>` - the echoed bytes, for a caller that wants to look at them |
 | `EnableAlarmAsync(enable, alarmId)` | S5F3 | `GemAlarmAcknowledgement`. Zero as the identifier means all of them. ALED is sent as E5 defines it: a `B[1]` whose top bit is the choice |
-| `ListAlarmsAsync(alarmIds)` | S5F5 | `IReadOnlyList<GemAlarmReport>` - which alarms are *in alarm* |
-| `ListEnabledAlarmsAsync` | S5F7 | `IReadOnlyList<GemAlarmReport>` - which the host has asked to hear about. A different question |
+| `ListAlarmsAsync(alarmIds)` | S5F5 | `IReadOnlyList<GemAlarmReport>` - which alarms are *in alarm*. Read whole or not at all, `ALCD` included: its top bit is whether the alarm is set, so one read as nought had cleared |
+| `ListEnabledAlarmsAsync` | S5F7 | `IReadOnlyList<GemAlarmReport>` - which the host has asked to hear about. A different question, read the same way |
 | `AbortExceptionRecoveryAsync(exceptionId)` | S5F17 | `GemExceptionAbortResult`. The only message a host sends about an exception. Throws `SecsException` when the reply carried no `ACKA` |
 | `RequestEventReportAsync(ceid)` | S6F15 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such event |
 | `RequestReportAsync(rptid)` | S6F19 | `SecsMessage` - **the caller disposes it** |
 | `RequestAnnotatedReportAsync(rptid)` | S6F17 | `SecsMessage` - **the caller disposes it**. The annotated twin of S6F19: each value arrives with its `VID` and `UNITS`, so a host needs no namelist to read it. Pass it to `ReadAnnotatedReport` while you hold it |
-| `ReadAnnotatedReport(reply)` | - | `IReadOnlyList<GemAnnotatedValue>`. **Static**, so a stored S6F18 can be read later without a link. Each `Value` is a view into `reply`, which the caller owns. An entry that is not three items is skipped rather than guessed at |
+| `ReadAnnotatedReport(reply)` | - | `IReadOnlyList<GemAnnotatedValue>`. **Static**, so a stored S6F18 can be read later without a link. Each `Value` is a view into `reply`, which the caller owns. **Throws `SecsException`** for an entry that is not three items, rather than guess at it or leave it out |
 | `RequestDataTransferAsync(dataid)` | S6F7 | `SecsMessage` - **the caller disposes it**. The data the machine filed under one identifier; a zero-length body means it has none. `DATAID` is carried untouched and what it selects is between the two ends |
 | `RequestNotificationReportsAsync(ceid)` | S6F27 | `IReadOnlyList<uint>` - **the read-back of S2F35**, which nothing else here can do: a host that restarts has no record of what was linked, and sending S2F35 again changes the table rather than reporting it. An event the machine does not have and an event with nothing linked both come back empty, because S6F28 carries no acknowledgement. **Throws `SecsException`** for an `RPTID` it cannot read as a `U4`, which it used to skip or clamp |
 | `RequestSpooledDataAsync(request)` | S6F23 | `GemSpooledDataAcknowledgement`. Accepted means the equipment agreed, not that the messages have arrived. **The reply's item is `SPACK`**, which the reference does not define - this package writes and reads it as `RSDA`, E30's name for the field, and the enum's two codes are grounded on `ACKC6` rather than on a table of its own |
 | `InquireProcessProgramAsync(id, length)` | S7F1 | `GemProcessProgramGrant` |
 | `SendProcessProgramAsync(id, body)` | S7F3 | `GemProcessProgramAcknowledgement` |
 | `RequestProcessProgramAsync(id)` | S7F5 | `ReadOnlyMemory<byte>?` - `null` is the zero-length refusal S7F6 uses, because it has no code for one |
-| `ReadProcessProgramDirectoryAsync` | S7F7 | `IReadOnlyList<string>`. The same question `ListProcessProgramsAsync` asks, by the other function number the reference gives it - for a machine that answers S9F5 to S7F19 |
+| `ReadProcessProgramDirectoryAsync` | S7F7 | `IReadOnlyList<string>`. The same question `ListProcessProgramsAsync` asks, by the other function number the reference gives it - for a machine that answers S9F5 to S7F19. Read whole or not at all |
 | `VerifyProcessProgramAsync(id, body)` | S7F9 | `GemProcessProgramAcknowledgement`. **Only `Accepted` means yes**: `ACKC7` has no code for a mismatch, so read anything else as "not verified" rather than as a reason |
 | `IsProcessProgramAvailableAsync(id)` | S7F31 | `GemProcessProgramGrant`. Compare on `AlreadyHave` - `Ok` means "go ahead and send", which answers S7F1 and not this |
 | `SendProgramCommandAsync(programId, command, parameters)` | S7F37, or S7F41 when `parameters` is non-empty | `GemRemoteCommandAcknowledgement`. S2F21 and S2F41 with a program named, narrowed the same way |
@@ -1609,21 +1621,28 @@ table claiming it.
 | `VerifyFormattedProcessProgramAsync(program)` | S7F27 | `GemProcessProgramAcknowledgement`. Compares the structure, model name and revision included |
 | `InquireFormattedProcessProgramAsync(id, length)` | S7F33 | `GemProcessProgramGrant`. Cannot answer `NoSpace`: the formatted store declares no capacity |
 | `DeleteProcessProgramsAsync(ids)` | S7F17 | `GemProcessProgramAcknowledgement`. Empty list means every program |
-| `ListProcessProgramsAsync` | S7F19 | `IReadOnlyList<string>` |
+| `ListProcessProgramsAsync` | S7F19 | `IReadOnlyList<string>`. **Throws `SecsException`** for a `PPID` that is not text or is blank |
 | `SendFormattedProcessProgramAsync(program)` | S7F23 | `GemProcessProgramAcknowledgement` |
 | `RequestFormattedProcessProgramAsync(id)` | S7F25 | `GemFormattedProcessProgram?` |
 | `InquireProcessProgramMatrixAsync(id, length)` | S7F13 | `GemProcessProgramGrant`. **S7F1's question asked of a different store**: the matrix is stream 7's third capability and is declared separately, so a machine that answers S7F1 may answer S9F5 to this and mean it |
 | `SendProcessProgramMatrixAsync(id, body)` | S7F11 | `GemProcessProgramAcknowledgement` |
 | `VerifyProcessProgramMatrixAsync(id, body)` | S7F15 | `GemProcessProgramAcknowledgement`. **The matrix family's read-back, and the row that got the family served.** There is no matrix request anywhere in the reference, so what goes up comes back only as an answer to "do you hold these" - which is a read, and is what the refusal missed by searching the family for a name containing Request or Directory. Only `Accepted` means yes; `ACKC7` has no code for a mismatch, so one of equal length comes back `PermissionNotGranted` |
-| `RequestFormattedProcessProgramDirectoryAsync()` | S7F35 | `IReadOnlyList<GemFormattedProcessProgram>` - the formatted half's own directory, **with the programs in it**. Not `ListProcessProgramsAsync` plus the bodies: S7F19 is not per-format and answers for both halves at once, so this is the only way a host can tell which of a machine's programs are structured. The reference records this reply with `PPID` *and* `PPBODY` where it records the other two directories with `PPID` alone, which is why each entry is a whole program. **This end writes one reading and reads two**: a single unwrapped program is understood as well, and cannot be confused with a directory of four because a program's first item is text where a directory's is a list. Entries that read as neither are counted and logged, because S7F36 carries no acknowledgement item to refuse with |
+| `RequestFormattedProcessProgramDirectoryAsync()` | S7F35 | `IReadOnlyList<GemFormattedProcessProgram>` - the formatted half's own directory, **with the programs in it**. Not `ListProcessProgramsAsync` plus the bodies: S7F19 is not per-format and answers for both halves at once, so this is the only way a host can tell which of a machine's programs are structured. The reference records this reply with `PPID` *and* `PPBODY` where it records the other two directories with `PPID` alone, which is why each entry is a whole program. **This end writes one reading and reads two**: a single unwrapped program is understood as well, and cannot be confused with a directory of four because a program's first item is text where a directory's is a list. **Throws `SecsException`** for an entry that reads as neither, a program in a flavour this end does not represent included - `ListProcessProgramsAsync` asks for the names alone |
 | `DefineVariableLimitsAsync(definitions)` | S2F45 | `GemVariableLimitReply`: VLAACK, and the answer per variable and per band. Throws `SecsException` when S2F46 was not the shape E5 defines |
 | `DeleteAllVariableLimitsAsync` | S2F45, empty | `GemVariableLimitReply` |
-| `ReadVariableLimitsAsync(variableIds)` | S2F47 | `IReadOnlyList<GemVariableLimitAttributes>`. Empty list asks about every variable that has limits |
+| `ReadVariableLimitsAsync(variableIds)` | S2F47 | `IReadOnlyList<GemVariableLimitAttributes>`. Empty list asks about every variable that has limits. Read whole or not at all: a band left out is a band the machine is not watching. A limit with no bounds is one that is not in force, and is left out |
 | `StartTraceAsync(trace)` | S2F23 | `GemTraceAcknowledgement`. Throws `ArgumentOutOfRangeException` for a period the `hhmmsscc` field cannot carry, rather than spending a round trip on arithmetic the host could have done |
 | `StopTraceAsync(traceId)` | S2F23 asking for no samples | `GemTraceAcknowledgement`. Accepted for a trace that was not running |
 | `DisplayTerminalMessageAsync(text, terminalId)` | S10F3 | `GemTerminalAcknowledgement` |
 | `DisplayTerminalMessageAsync(lines, terminalId)` | S10F5 | `GemTerminalAcknowledgement`. A one-entry list still sends the multi-block form |
 | `BroadcastAsync(text)` | S10F9 | `GemTerminalAcknowledgement`. No TID: a broadcast is for every terminal |
+
+**Read whole or not at all.** A host compares a listing with its own copy, so an entry left out says
+the machine does not have that thing. These methods throw `SecsException` for an entry whose
+identifier they cannot read, and for a body that is not a list. A zero-length entry is different where
+the host asked by name: it is how a machine says it has no such thing - this library's own S5F6 does -
+and it is left out, which says the same. A machine listing what it has names each, so there a
+zero-length entry throws. No body, or a zero-length one, is a machine with nothing to list.
 
 A reply that does not carry the acknowledgement code E5 defines for it throws `SecsException`
 rather than coming back as a refusal. Every one of these enums has zero meaning accepted, so a

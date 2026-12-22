@@ -430,6 +430,11 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="svids">The identifiers. An empty list asks for every status variable.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One description per entry, in the order the equipment gave them.</returns>
+    /// <exception cref="SecsException">
+    /// S1F12 was not a listing, or an entry in it carried no identifier this end could read. Left out, it
+    /// would say the machine does not have it - which is what a zero-length entry says, and those are left
+    /// out.
+    /// </exception>
     public async ValueTask<IReadOnlyList<GemVariableDescription>> ReadStatusNamelistAsync(
         IReadOnlyList<ulong> svids,
         CancellationToken cancellationToken = default)
@@ -446,15 +451,23 @@ public sealed class GemHost : IAsyncDisposable
 
         List<GemVariableDescription> descriptions = [];
 
-        foreach (var entry in Entries(reply))
+        foreach (var entry in Listing(reply))
         {
-            if (entry is { IsList: true, Count: 3 } && GemItems.TryReadId(entry[0], out var id))
+            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            if (IsNoSuch(entry, svids.Count > 0))
             {
-                descriptions.Add(new GemVariableDescription(
-                    id,
-                    GemItems.ReadText(entry[1]),
-                    GemItems.ReadText(entry[2])));
+                continue;
             }
+
+            if (entry is not { IsList: true, Count: 3 } || !GemItems.TryReadId(entry[0], out var id))
+            {
+                throw Unlisted(reply, "an SVID");
+            }
+
+            descriptions.Add(new GemVariableDescription(
+                id,
+                GemItems.ReadText(entry[1]),
+                GemItems.ReadText(entry[2])));
         }
 
         return descriptions;
@@ -465,6 +478,11 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One description per entry, in the order the machine answered.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="vids"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// S1F22 was not a listing, or an entry in it carried no identifier this end could read. Left out, it
+    /// would say the machine does not have it - which is what a zero-length entry says, and those are left
+    /// out.
+    /// </exception>
     /// <remarks>
     /// <see cref="ReadStatusNamelistAsync"/>'s sibling for the other kind of variable. A machine
     /// answers an identifier it does not have with its name and units both zero-length rather than
@@ -487,15 +505,23 @@ public sealed class GemHost : IAsyncDisposable
 
         List<GemVariableDescription> descriptions = [];
 
-        foreach (var entry in Entries(reply))
+        foreach (var entry in Listing(reply))
         {
-            if (entry is { IsList: true, Count: 3 } && GemItems.TryReadId(entry[0], out var id))
+            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            if (IsNoSuch(entry, vids.Count > 0))
             {
-                descriptions.Add(new GemVariableDescription(
-                    id,
-                    GemItems.ReadText(entry[1]),
-                    GemItems.ReadText(entry[2])));
+                continue;
             }
+
+            if (entry is not { IsList: true, Count: 3 } || !GemItems.TryReadId(entry[0], out var id))
+            {
+                throw Unlisted(reply, "a VID");
+            }
+
+            descriptions.Add(new GemVariableDescription(
+                id,
+                GemItems.ReadText(entry[1]),
+                GemItems.ReadText(entry[2])));
         }
 
         return descriptions;
@@ -506,6 +532,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One description per entry, in the order the machine answered.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="ceids"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// S1F24 was not a listing, or an entry in it carried an identifier this end could not read - its own,
+    /// or a variable of its list, which shortened would say the event is not about that variable.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// The third namelist, and the only one whose entries nest: each carries the identifier, the
@@ -533,24 +563,32 @@ public sealed class GemHost : IAsyncDisposable
 
         List<GemEventDescription> descriptions = [];
 
-        foreach (var entry in Entries(reply))
+        foreach (var entry in Listing(reply))
         {
-            if (entry is not { IsList: true, Count: >= 2 } || !GemItems.TryReadId(entry[0], out var id))
+            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            if (IsNoSuch(entry, ceids.Count > 0))
             {
                 continue;
             }
 
+            if (entry is not { IsList: true, Count: >= 2 } || !GemItems.TryReadId(entry[0], out var id))
+            {
+                throw Unlisted(reply, "a CEID");
+            }
+
             List<ulong> variables = [];
 
-            if (entry.Count > 2 && entry[2] is { IsList: true } list)
+            // An event with no variable list is one the machine did not describe that far. A list
+            // with a variable in it this end cannot read is different: shortened, it says the event
+            // is not about that variable.
+            foreach (var vid in entry.Count > 2 ? Identifiers(entry[2]) : [])
             {
-                foreach (var vid in list.Items)
+                if (!GemItems.TryReadId(vid, out var read))
                 {
-                    if (GemItems.TryReadId(vid, out var read))
-                    {
-                        variables.Add(read);
-                    }
+                    throw Unlisted(reply, "a VID");
                 }
+
+                variables.Add(read);
             }
 
             descriptions.Add(new GemEventDescription(id, GemItems.ReadText(entry[1]), variables));
@@ -814,6 +852,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="variableIds">The variables. An empty list asks about every one that has limits.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One entry per variable the equipment reported.</returns>
+    /// <exception cref="SecsException">
+    /// S2F48 was not a listing, or an entry in it could not be read whole. A band left out is a band the
+    /// machine is not watching.
+    /// </exception>
     /// <remarks>
     /// The entries carry the variable's own documented range as well as the bands in force, which
     /// is what tells a host whether the band it is about to ask for is one the value could ever be
@@ -834,7 +876,21 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        return GemLimitCodec.ReadAttributes(reply.Item);
+        List<GemVariableLimitAttributes> attributes = [];
+
+        foreach (var entry in Listing(reply))
+        {
+            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            if (IsNoSuch(entry, variableIds.Count > 0))
+            {
+                continue;
+            }
+
+            attributes.Add(GemLimitCodec.TryReadAttributes(entry)
+                ?? throw Unlisted(reply, "a VID, its range and its limits"));
+        }
+
+        return attributes;
     }
 
     /// <summary>Starts a trace - S2F23.</summary>
@@ -936,6 +992,11 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="ecids">The identifiers. An empty list asks for every constant.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One description per entry, in the order the equipment gave them.</returns>
+    /// <exception cref="SecsException">
+    /// S2F30 was not a listing, or an entry in it carried no identifier this end could read. Left out, it
+    /// would say the machine does not have it - which is what a zero-length entry says, and those are left
+    /// out.
+    /// </exception>
     public async ValueTask<IReadOnlyList<GemConstantDescription>> ReadConstantNamelistAsync(
         IReadOnlyList<ulong> ecids,
         CancellationToken cancellationToken = default)
@@ -952,18 +1013,26 @@ public sealed class GemHost : IAsyncDisposable
 
         List<GemConstantDescription> descriptions = [];
 
-        foreach (var entry in Entries(reply))
+        foreach (var entry in Listing(reply))
         {
-            if (entry is { IsList: true, Count: 6 } && GemItems.TryReadId(entry[0], out var id))
+            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            if (IsNoSuch(entry, ecids.Count > 0))
             {
-                descriptions.Add(new GemConstantDescription(
-                    id,
-                    GemItems.ReadText(entry[1]),
-                    GemItems.ReadText(entry[5]),
-                    Encode(entry[2]),
-                    Encode(entry[3]),
-                    Encode(entry[4])));
+                continue;
             }
+
+            if (entry is not { IsList: true, Count: 6 } || !GemItems.TryReadId(entry[0], out var id))
+            {
+                throw Unlisted(reply, "an ECID");
+            }
+
+            descriptions.Add(new GemConstantDescription(
+                id,
+                GemItems.ReadText(entry[1]),
+                GemItems.ReadText(entry[5]),
+                Encode(entry[2]),
+                Encode(entry[3]),
+                Encode(entry[4])));
         }
 
         return descriptions;
@@ -1222,6 +1291,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="alarmIds">The alarms. An empty list asks for every alarm the equipment has.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One report per entry.</returns>
+    /// <exception cref="SecsException">
+    /// The reply was not a listing, or an entry in it had no <c>ALCD</c> or no <c>ALID</c> this end could
+    /// read. The top bit of the code is whether the alarm is set, so one read as nought has cleared.
+    /// </exception>
     public ValueTask<IReadOnlyList<GemAlarmReport>> ListAlarmsAsync(
         IReadOnlyList<ulong> alarmIds,
         CancellationToken cancellationToken = default)
@@ -1234,12 +1307,17 @@ public sealed class GemHost : IAsyncDisposable
                 Name = "ListAlarmsRequest",
                 Item = GemItems.IdList(alarmIds),
             },
+            asked: alarmIds.Count > 0,
             cancellationToken);
     }
 
     /// <summary>Lists the alarms the equipment is allowed to report - S5F7.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>One report per enabled alarm.</returns>
+    /// <exception cref="SecsException">
+    /// The reply was not a listing, or an entry in it had no <c>ALCD</c> or no <c>ALID</c> this end could
+    /// read. The top bit of the code is whether the alarm is set, so one read as nought has cleared.
+    /// </exception>
     /// <remarks>
     /// A different question from <see cref="ListAlarmsAsync"/>: that one answers which alarms are
     /// in alarm, and this one answers which the host has asked to hear about.
@@ -1247,6 +1325,7 @@ public sealed class GemHost : IAsyncDisposable
     public ValueTask<IReadOnlyList<GemAlarmReport>> ListEnabledAlarmsAsync(CancellationToken cancellationToken = default)
         => ReadAlarmListAsync(
             new SecsMessage(5, 7, replyExpected: true) { Name = "ListEnabledAlarmRequest" },
+            asked: false,
             cancellationToken);
 
     // ----------------------------------------------------------------- stream 6
@@ -1313,6 +1392,9 @@ public sealed class GemHost : IAsyncDisposable
     /// <summary>Reads an S6F18 body into its annotated values.</summary>
     /// <param name="reply">The S6F18 from <see cref="RequestAnnotatedReportAsync"/>.</param>
     /// <returns>One entry per value, or an empty list for a report the equipment does not define.</returns>
+    /// <exception cref="SecsException">
+    /// The body was not a list, or an entry in it was not a <c>VID</c>, a <c>V</c> and <c>UNITS</c>.
+    /// </exception>
     /// <remarks>
     /// <strong>Each value is a view into <paramref name="reply"/></strong>, which the caller owns:
     /// the entries are valid for as long as that message is held. A static method rather than
@@ -1325,15 +1407,14 @@ public sealed class GemHost : IAsyncDisposable
 
         List<GemAnnotatedValue> values = [];
 
-        if (reply.Item is { IsList: true } body)
+        foreach (var entry in Listing(reply))
         {
-            foreach (var entry in body.Items)
+            if (entry is not { IsList: true, Count: 3 } || !GemItems.TryReadId(entry[0], out var variableId))
             {
-                if (entry is { IsList: true, Count: 3 } && GemItems.TryReadId(entry[0], out var variableId))
-                {
-                    values.Add(new GemAnnotatedValue(variableId, entry[1], GemItems.ReadText(entry[2])));
-                }
+                throw Unlisted(reply, "a VID, a V and UNITS");
             }
+
+            values.Add(new GemAnnotatedValue(variableId, entry[1], GemItems.ReadText(entry[2])));
         }
 
         return values;
@@ -1400,21 +1481,29 @@ public sealed class GemHost : IAsyncDisposable
 
         List<uint> reports = [];
 
-        if (reply.Item is { IsList: true, Count: 2 } body && body[1].IsList)
+        // A zero-length body is a machine with no such event, and any other shape that is not a CEID
+        // and its reports is not an answer about this one.
+        if (reply.Item is not { Count: > 0 } body)
         {
-            foreach (var entry in body[1].Items)
-            {
-                // A list of n is n, and each entry names a report a host defined: skipped, the
-                // answer was a shorter list than the machine sent, and clamped onto 4294967295 it
-                // named a report nobody linked. Neither is an answer, so neither is returned.
-                if (!GemItems.TryReadU4(entry, out var reportId))
-                {
-                    throw new SecsException(
-                        "S6F28 carried an RPTID this host could not read as a U4, so the reply was not an answer.");
-                }
+            return reports;
+        }
 
-                reports.Add(reportId);
+        if (body is not { IsList: true, Count: 2 })
+        {
+            throw Unlisted(reply, "a CEID and its reports");
+        }
+
+        foreach (var entry in Identifiers(body[1]))
+        {
+            // A list of n is n, and each entry names a report a host defined: skipped, the answer
+            // was a shorter list than the machine sent, and clamped onto 4294967295 it named a
+            // report nobody linked. Neither is an answer, so neither is returned.
+            if (!GemItems.TryReadU4(entry, out var reportId))
+            {
+                throw Unlisted(reply, "an RPTID that fits a U4");
             }
+
+            reports.Add(reportId);
         }
 
         return reports;
@@ -1579,21 +1668,17 @@ public sealed class GemHost : IAsyncDisposable
 
         List<uint> ids = [];
 
-        if (reply.Item is { IsList: true } body)
+        foreach (var entry in reply.Item is { } body ? Identifiers(body) : [])
         {
-            foreach (var entry in body.Items)
+            // Thrown rather than skipped or clamped, for S6F28's reason: a directory one entry short
+            // is a machine that holds less than it does, and a clamped SPID names another program -
+            // which S2F5, S2F7 and S2F9 would then fetch, run and read.
+            if (!GemItems.TryReadU4(entry, out var id))
             {
-                // Thrown rather than skipped or clamped, for S6F28's reason: a directory one entry
-                // short is a machine that holds less than it does, and a clamped SPID names
-                // another program - which S2F5, S2F7 and S2F9 would then fetch, run and read.
-                if (!GemItems.TryReadU4(entry, out var id))
-                {
-                    throw new SecsException(
-                        "S2F12 carried a SPID this host could not read as a U4, so the reply was not an answer.");
-                }
-
-                ids.Add(id);
+                throw Unlisted(reply, "a SPID that fits a U4");
             }
+
+            ids.Add(id);
         }
 
         return ids;
@@ -1757,22 +1842,16 @@ public sealed class GemHost : IAsyncDisposable
         {
             foreach (var entry in body[1].Items)
             {
-                if (entry is not { IsList: true, Count: 3 } || !GemItems.TryReadCode(entry[0], out var stream))
-                {
-                    continue;
-                }
+                // Every entry keeps its place: RSPACK stands whatever is in the list, and a stream
+                // left out of it is one the machine said nothing about.
+                var fields = entry.IsList ? entry.Items : [entry];
+                List<byte?> functions = [];
 
-                List<byte> functions = [];
-
-                if (entry[2].IsList)
+                foreach (var named in fields.Length > 2 ? Identifiers(fields[2]) : [])
                 {
-                    foreach (var named in entry[2].Items)
-                    {
-                        if (GemItems.TryReadCode(named, out var function))
-                        {
-                            functions.Add(function);
-                        }
-                    }
+                    // An empty list names the whole stream, so a function dropped from a list of
+                    // one would widen the entry to every function there is.
+                    functions.Add(GemItems.TryReadCode(named, out var function) ? function : null);
                 }
 
                 // STRACK as a flag, which is the reading LVACK gets at S2F46: the item is defined
@@ -1780,8 +1859,8 @@ public sealed class GemHost : IAsyncDisposable
                 // error, so there is one bit of information in it and the position says which
                 // stream it is about.
                 results.Add(new GemSpoolStreamResult(
-                    stream,
-                    GemItems.TryReadCode(entry[1], out var strack) && strack == 0,
+                    fields.Length > 0 && GemItems.TryReadCode(fields[0], out var stream) ? stream : null,
+                    fields.Length > 1 && GemItems.TryReadCode(fields[1], out var strack) && strack == 0,
                     functions));
             }
         }
@@ -2532,12 +2611,20 @@ public sealed class GemHost : IAsyncDisposable
     /// <summary>Asks what process programs the equipment holds - S7F19.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Every PPID, in the order the equipment gave them.</returns>
+    /// <exception cref="SecsException">
+    /// The reply carried an entry that is not text, or is blank. A directory without it would say the
+    /// machine does not hold that program.
+    /// </exception>
     public ValueTask<IReadOnlyList<string>> ListProcessProgramsAsync(CancellationToken cancellationToken = default)
         => ReadProgramDirectoryAsync(19, cancellationToken);
 
     /// <summary>Asks for the process program directory - S7F7, answered by S7F8.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Every PPID the machine holds.</returns>
+    /// <exception cref="SecsException">
+    /// The reply carried an entry that is not text, or is blank. A directory without it would say the
+    /// machine does not hold that program.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>The same question <see cref="ListProcessProgramsAsync"/> asks</strong>, by the other
@@ -2568,12 +2655,14 @@ public sealed class GemHost : IAsyncDisposable
 
         List<string> ids = [];
 
-        foreach (var entry in Entries(reply))
+        foreach (var entry in reply.Item is { } body ? Identifiers(body) : [])
         {
-            if (entry.Format.IsText())
+            if (GemItems.ReadText(entry) is not { Length: > 0 } id)
             {
-                ids.Add(GemItems.ReadText(entry));
+                throw Unlisted(reply, "a PPID");
             }
+
+            ids.Add(id);
         }
 
         return ids;
@@ -2633,6 +2722,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <summary>Asks for every formatted process program the equipment holds - S7F35.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The programs, in the order the equipment gave them. Empty when it holds none.</returns>
+    /// <exception cref="SecsException">
+    /// S7F36 carried an entry this end could not read as a formatted process program, one in a flavour it
+    /// does not represent included. <see cref="ListProcessProgramsAsync"/> asks for the names alone.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>Not <see cref="ListProcessProgramsAsync"/> with the bodies attached.</strong> S7F19
@@ -2662,39 +2755,25 @@ public sealed class GemHost : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
 
         if (GemFormattedProcessProgramCodec.TryRead(reply.Item, out var single) is GemProcessProgramAcknowledgement.Accepted
-            && single is not null)
+            && single is { Id.Length: > 0 })
         {
             return [single];
         }
 
         List<GemFormattedProcessProgram> programs = [];
-        var unreadable = 0;
 
-        if (reply.Item is { IsList: true } body)
+        foreach (var entry in Listing(reply))
         {
-            foreach (var entry in body.Items)
+            GemFormattedProcessProgramCodec.TryRead(entry, out var program);
+
+            // A program in a flavour this end does not represent is not returned without its
+            // contents either. ReadProcessProgramDirectoryAsync asks for the names alone.
+            if (program is not { Id.Length: > 0 })
             {
-                GemFormattedProcessProgramCodec.TryRead(entry, out var program);
-
-                if (program is not null)
-                {
-                    programs.Add(program);
-                }
-                else
-                {
-                    unreadable++;
-                }
+                throw Unlisted(reply, "a formatted process program with a PPID");
             }
-        }
 
-        if (unreadable > 0)
-        {
-            // Logged rather than thrown, because S7F36 carries no acknowledgement item: there is
-            // nowhere to tell the machine its directory was unreadable, and the programs that did
-            // read are still worth having.
-            _logger.LogWarning(
-                "S7F36 carried {Count} entries this host could not read as a formatted process program.",
-                unreadable);
+            programs.Add(program);
         }
 
         return programs;
@@ -2745,8 +2824,33 @@ public sealed class GemHost : IAsyncDisposable
     /// every loop over it has to finish before the reply is disposed, which is exactly the right
     /// constraint to have the compiler enforce.
     /// </remarks>
-    private static ReadOnlySpan<SecsItem> Entries(SecsMessage reply)
-        => reply.Item is { IsList: true } list ? list.Items : [];
+    /// <remarks>
+    /// <strong>A listing of n is n, or no answer.</strong> A host compares one with its own copy, so
+    /// an entry left out says the machine does not have the thing - which is a claim the machine
+    /// never made when the reason was that this end could not read it. No body at all, and a
+    /// zero-length one, are a machine with nothing to list; anything else that is not a list is not
+    /// a listing.
+    /// </remarks>
+    private static ReadOnlySpan<SecsItem> Listing(SecsMessage reply) => reply.Item switch
+    {
+        null or { Count: 0 } => [],
+        { IsList: true } list => list.Items,
+        _ => throw Unlisted(reply, "a list"),
+    };
+
+    /// <summary>The identifiers in a list, one sent without the list around it, or none.</summary>
+    private static ReadOnlySpan<SecsItem> Identifiers(SecsItem item)
+        => item.Count == 0 ? [] : item.IsList ? item.Items : new[] { item };
+
+    /// <summary>
+    /// Whether an entry is the zero-length item a machine puts where an identifier it was asked
+    /// about would have been - which is how this library's own S5F6 says there is no such alarm.
+    /// </summary>
+    /// <remarks>Only where the host named identifiers. A machine listing what it has names each.</remarks>
+    private static bool IsNoSuch(SecsItem entry, bool asked) => asked && entry.Count == 0;
+
+    private static SecsException Unlisted(SecsMessage reply, string expected)
+        => new($"S{reply.S}F{reply.F} did not carry {expected} where this host looked for one, so it was not an answer.");
 
     /// <summary>
     /// Reads an acknowledgement code and folds the reserved range onto one member.
@@ -2887,19 +2991,31 @@ public sealed class GemHost : IAsyncDisposable
 
     private async ValueTask<IReadOnlyList<GemAlarmReport>> ReadAlarmListAsync(
         SecsMessage request,
+        bool asked,
         CancellationToken cancellationToken)
     {
         using var reply = await RequestAsync(request, cancellationToken).ConfigureAwait(false);
 
         List<GemAlarmReport> alarms = [];
 
-        foreach (var entry in Entries(reply))
+        foreach (var entry in Listing(reply))
         {
-            if (entry is { IsList: true, Count: 3 } && GemItems.TryReadId(entry[1], out var id))
+            // The machine's own answer for an identifier it does not have, and leaving it out says so.
+            if (IsNoSuch(entry, asked))
             {
-                GemItems.TryReadCode(entry[0], out var code);
-                alarms.Add(new GemAlarmReport(code, id, GemItems.ReadText(entry[2])));
+                continue;
             }
+
+            // The code as well as the identifier: its top bit is whether the alarm is set, so an
+            // ALCD this end could not read used to be an alarm that had cleared.
+            if (entry is not { IsList: true, Count: 3 }
+                || !GemItems.TryReadCode(entry[0], out var code)
+                || !GemItems.TryReadId(entry[1], out var id))
+            {
+                throw Unlisted(reply, "an ALCD and an ALID");
+            }
+
+            alarms.Add(new GemAlarmReport(code, id, GemItems.ReadText(entry[2])));
         }
 
         return alarms;

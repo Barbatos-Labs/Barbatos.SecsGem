@@ -1464,6 +1464,16 @@ which costs itself (chapter 106), and a **fault list**, where the verdict stands
 the entry keeps its place. **So before choosing between throwing, skipping and keeping a place, ask
 what the caller concludes from what is missing.**
 
+**And skipping is right where the machine is what said it**, which chapter 108 found by asking that
+of `GemHost`'s own rows. This library's S5F6 answers an alarm it does not have with a zero-length
+item in the alarm's place, E5's own convention, so a host that threw for every entry it could not
+name would have thrown at this library. A zero-length entry says "no such thing" and leaving it out
+says the same - but only where the host asked by name, because a machine listing what it has names
+each of them. **So read the equipment end's writer before tightening the host end's reader.** The
+same chapter found a cast doing what the clamp chapters had grepped `Math.Min` for: `(uint)` on an
+identifier no `U4` holds is not a clamped number but a small one, so variable 4294967297 came back
+as variable 1. A narrowing is found by grepping for the cast as well as for the clamp.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

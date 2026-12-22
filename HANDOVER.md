@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 107. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 108. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4129 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4199 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,14 +568,15 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead, and it is the nearer of the two. **`Barbatos.SecsGem.Gem`'s
-host listings still skip an entry they cannot read.** Chapter 107 decided the question for DataSets,
-ItemTransfer, Recipes and ControlPrograms - a listing of n is n, or no answer, and the host throws -
-which is what Subsystems, Material, Carriers, ProcessJobs and Objects already did. Gem does both:
-S2F12 and S6F28 throw, while S1F12, S1F22, S1F24, S2F30, S5F6, S7F20, S7F36 and the variable limit
-replies loop over the entries and `continue`. S2F44 is a fault list and keeps places instead. Read
-each site before changing it: several have an inner list too, S1F24's variables among them, and the
-site list above was made from a survey rather than from a test.
+Off the partition there is one lead, and it is the nearer of the two: **a `null` that means "no such
+thing" returned for "could not read it"**. Chapters 107 and 108 decided that for listings, and a row
+that fetches one thing makes the same claim about it. `GemHost.RequestFormattedProcessProgramAsync`
+is the case that was seen: S7F26 in a flavour this end does not represent comes back `null`, which
+its documentation defines as "the equipment has no such program" - and S7F36 throws for the same
+program. `RequestServiceProgramAsync` (S2F6), `ReadServiceProgramResultsAsync` (S2F10),
+`RequestProcessProgramAsync` (S7F6) and `RequestMaterialTransferStatusAsync` (S1F10) have the same
+shape and have not been read for it, nor has any package but Gem. A zero-length body is the machine's
+own "no such thing" and stays `null`; the question is what every other body does.
 
 The questions that have actually moved rows, in the order they have worked:
 

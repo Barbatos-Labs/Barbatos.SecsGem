@@ -1045,9 +1045,10 @@ row redundant is a reading to doubt**, because the reference wrote the row anywa
 
 A host reads both shapes even though this end writes one, since the nesting is an inference: a
 single unwrapped program is understood too, and cannot be confused with a directory of four
-because a program's first item is text where a directory's is a list. Entries that read as neither
-are counted and logged - S7F36 has no acknowledgement item, so there is nowhere to tell a machine
-its directory was unreadable.
+because a program's first item is text where a directory's is a list. An entry that reads as neither
+throws `SecsException`, one in a flavour this end does not represent included: S7F36 has no
+acknowledgement item to tell the machine with, and a directory without the program would tell the
+host the machine does not hold it. `ListProcessProgramsAsync` asks for the names alone.
 
 A formatted program arrives as data rather than as a window onto the message, so
 `IGemFormattedProcessProgramStore` has nothing to say about copying:
@@ -1544,10 +1545,16 @@ blank message from terminal nought, the operator's own console. And an S10F7 wit
 is logged and nothing else, because the row has no reply to refuse with - it used to report the main
 terminal gone.
 
-**And a reply list is n entries or no answer.** `RequestNotificationReportsAsync` (S6F28) and
-`ListServiceProgramsAsync` (S2F12) throw `SecsException` for an identifier they cannot read as a
-`U4`, where they used to skip it or clamp it: a directory one entry short is a machine holding less
-than it does, and a clamped `SPID` is a program S2F5, S2F7 and S2F9 would then fetch, run and read.
+**And a reply list is n entries or no answer.** Every listing this host reads - S1F12, S1F22, S1F24,
+S2F12, S2F30, S2F48, S5F6, S5F8, S6F18, S6F28, S7F8, S7F20 and S7F36 - throws `SecsException` for an
+entry whose identifier it cannot read, where it used to skip it: a directory one entry short is a
+machine holding less than it does. An alarm needs its `ALCD` as well, because the top bit is whether
+it is set and one read as nought had cleared. What is left out is a zero-length entry where the host
+asked by name, which is how a machine says it has no such thing.
+
+**A fault list keeps every place instead**, because the verdict stands without a name: S2F46's
+variables and limits and S2F44's streams come back with `null` for an identifier this host could not
+read, S2F42's parameters with an empty name.
 
 One thing to know about the event arguments: the values in a report are a **view into the message
 that arrived**, and it is disposed the moment the handler returns. Read what you need inside the

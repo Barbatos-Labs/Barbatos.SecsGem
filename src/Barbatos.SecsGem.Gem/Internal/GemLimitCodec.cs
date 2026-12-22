@@ -145,12 +145,12 @@ internal static class GemLimitCodec
             for (var j = 0; j < limits.Length; j++)
             {
                 limits[j] = SecsItem.L(
-                    SecsItem.U4(result.Limits[j].Id).Named("LIMITID"),
+                    (result.Limits[j].Id is { } limitId ? SecsItem.U4(limitId) : SecsItem.U4()).Named("LIMITID"),
                     SecsItem.B((byte)result.Limits[j].Acknowledgement).Named("LIMITACK"));
             }
 
             variables[i] = SecsItem.L(
-                GemItems.IdItem(result.VariableId).Named("VID"),
+                (result.VariableId is { } named ? GemItems.IdItem(named) : SecsItem.U4()).Named("VID"),
                 SecsItem.L(
                     SecsItem.B(result.Accepted ? (byte)0 : (byte)1).Named("LVACK"),
                     SecsItem.L(limits)));
@@ -177,32 +177,41 @@ internal static class GemLimitCodec
 
         foreach (var entry in body[1].Items)
         {
-            if (entry is not { IsList: true, Count: 2 }
-                || !GemItems.TryReadId(entry[0], out var variableId)
-                || entry[1] is not { IsList: true, Count: 2 }
-                || !GemItems.TryReadCode(entry[1][0], out var lvack)
-                || !entry[1][1].IsList)
-            {
-                continue;
-            }
+            // Every entry keeps its place, because VLAACK stands whatever is in the list: a variable
+            // left out is one the machine found nothing wrong with.
+            var answer = entry is { IsList: true, Count: > 1 } ? entry[1] : null;
+            var code = answer is { IsList: true, Count: > 0 } ? answer[0] : answer;
 
-            List<(uint Id, GemVariableLimitAcknowledgement Acknowledgement)> limits = [];
+            List<(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)> limits = [];
 
-            foreach (var limit in entry[1][1].Items)
+            if (answer is { IsList: true, Count: > 1 } && answer[1].IsList)
             {
-                if (limit is { IsList: true, Count: 2 }
-                    && GemItems.TryReadId(limit[0], out var limitId)
-                    && GemItems.TryReadCode(limit[1], out var limitack))
+                foreach (var limit in answer[1].Items)
                 {
-                    limits.Add(((uint)limitId, (GemVariableLimitAcknowledgement)limitack));
+                    var limitack = limit is { IsList: true, Count: > 1 }
+                        && GemItems.TryReadCode(limit[1], out var read)
+                        && read < (byte)GemVariableLimitAcknowledgement.Other
+                            ? (GemVariableLimitAcknowledgement)read
+                            : GemVariableLimitAcknowledgement.Other;
+
+                    limits.Add((Named(limit), limitack));
                 }
             }
 
-            results.Add(new GemVariableLimitResult((uint)variableId, lvack == 0, limits));
+            results.Add(new GemVariableLimitResult(
+                Named(entry),
+                GemItems.TryReadCode(code, out var lvack) && lvack == 0,
+                limits));
         }
 
         return new GemVariableLimitReply(vlaack == 0, results);
     }
+
+    /// <summary>The identifier an entry of a fault list leads with, or sent alone.</summary>
+    private static uint? Named(SecsItem entry)
+        => (entry.IsList ? entry.Count > 0 ? entry[0] : null : entry) is { } id && GemItems.TryReadU4(id, out var read)
+            ? read
+            : null;
 
     /// <summary>Writes one S2F48 entry.</summary>
     /// <param name="variableId">VID.</param>
@@ -242,60 +251,69 @@ internal static class GemLimitCodec
                 SecsItem.L(bands)));
     }
 
-    /// <summary>Reads S2F48's body.</summary>
-    /// <param name="body">The reply body.</param>
-    /// <returns>One entry per variable the equipment reported.</returns>
-    internal static List<GemVariableLimitAttributes> ReadAttributes(SecsItem? body)
+    /// <summary>Reads one S2F48 entry.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>What it says, or <see langword="null"/> when it cannot be read whole.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>A band left out is a band the machine is not watching</strong>, so an entry with one
+    /// this end cannot read is not an entry with one fewer. A band with no bounds is different: the
+    /// machine named a limit and put nothing in it, which is a limit that is not in force.
+    /// </para>
+    /// <para>
+    /// Both identifiers fit a <c>U4</c> or are not read. They were cast, so variable 4294967297
+    /// came back as variable 1.
+    /// </para>
+    /// </remarks>
+    internal static GemVariableLimitAttributes? TryReadAttributes(SecsItem entry)
     {
-        List<GemVariableLimitAttributes> attributes = [];
-
-        if (body is not { IsList: true })
+        if (entry is not { IsList: true, Count: 2 }
+            || !GemItems.TryReadU4(entry[0], out var variableId)
+            || entry[1] is not { IsList: true, Count: 2 }
+            || entry[1][0] is not { IsList: true, Count: 3 }
+            || !entry[1][1].IsList)
         {
-            return attributes;
+            return null;
         }
 
-        foreach (var entry in body.Items)
+        var facts = entry[1][0];
+
+        List<GemVariableLimit> limits = [];
+
+        foreach (var limit in entry[1][1].Items)
         {
-            if (entry is not { IsList: true, Count: 2 }
-                || !GemItems.TryReadId(entry[0], out var variableId)
-                || entry[1] is not { IsList: true, Count: 2 }
-                || entry[1][0] is not { IsList: true, Count: 3 }
-                || !entry[1][1].IsList)
+            if (limit is not { IsList: true, Count: 2 } || !GemItems.TryReadU4(limit[0], out var limitId))
+            {
+                return null;
+            }
+
+            if (limit[1].Count == 0)
             {
                 continue;
             }
 
-            var facts = entry[1][0];
-
-            List<GemVariableLimit> limits = [];
-
-            foreach (var limit in entry[1][1].Items)
+            if (limit[1] is not { IsList: true, Count: 2 })
             {
-                if (limit is not { IsList: true, Count: 2 }
-                    || !GemItems.TryReadId(limit[0], out var limitId)
-                    || limit[1] is not { IsList: true, Count: 2 })
-                {
-                    continue;
-                }
-
-                var upper = ReadNumber(limit[1][0]);
-                var lower = ReadNumber(limit[1][1]);
-
-                if (!double.IsNaN(upper) && !double.IsNaN(lower) && upper >= lower)
-                {
-                    limits.Add(new GemVariableLimit((uint)limitId, lower, upper));
-                }
+                return null;
             }
 
-            attributes.Add(new GemVariableLimitAttributes(
-                (uint)variableId,
-                GemItems.ReadText(facts[0]),
-                ReadOptionalNumber(facts[1]),
-                ReadOptionalNumber(facts[2]),
-                limits));
+            var upper = ReadNumber(limit[1][0]);
+            var lower = ReadNumber(limit[1][1]);
+
+            if (double.IsNaN(upper) || double.IsNaN(lower) || upper < lower)
+            {
+                return null;
+            }
+
+            limits.Add(new GemVariableLimit(limitId, lower, upper));
         }
 
-        return attributes;
+        return new GemVariableLimitAttributes(
+            variableId,
+            GemItems.ReadText(facts[0]),
+            ReadOptionalNumber(facts[1]),
+            ReadOptionalNumber(facts[2]),
+            limits);
     }
 
     /// <summary>Reads a bound in whatever numeric format the other side chose.</summary>

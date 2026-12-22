@@ -3660,7 +3660,7 @@ public sealed class GemEquipment : IAsyncDisposable
             // definition they belong to is the thing in error.
             if (entry.Limits.Exists(limit => limit.Band is null))
             {
-                var answers = new List<(uint, GemVariableLimitAcknowledgement)>(entry.Limits.Count);
+                var answers = new List<(uint?, GemVariableLimitAcknowledgement)>(entry.Limits.Count);
 
                 foreach (var (id, band) in entry.Limits)
                 {

@@ -104,7 +104,7 @@ public class GemStream6Tests
     }
 
     [Fact(Timeout = 15_000)]
-    public void An_annotated_entry_that_is_not_three_items_is_skipped_rather_than_guessed_at()
+    public void An_annotated_entry_that_is_not_three_items_is_no_answer_rather_than_guessed_at()
     {
         // ReadAnnotatedReport is static and public, so this needs no machine at all - which is
         // the argument for it being static: a host with a stored S6F18 can read it later.
@@ -118,18 +118,23 @@ public class GemStream6Tests
 
                 // Two items where the row defines three. Guessing which one is missing would mean
                 // deciding whether an absent UNITS or an absent V is the likelier mistake, and
-                // this library does not guess at a body.
+                // this library does not guess at a body - nor report a value the machine sent as one
+                // it did not.
                 SecsItem.L(
                     SecsItem.U4(2u).Named("VID"),
-                    SecsItem.F8(1013.25d).Named("V")),
-
-                // And a flat item where the row defines a list.
-                SecsItem.U4(3u).Named("VID")),
+                    SecsItem.F8(1013.25d).Named("V"))),
         };
 
-        var values = GemHost.ReadAnnotatedReport(reply);
+        var thrown = Assert.Throws<SecsException>(() => GemHost.ReadAnnotatedReport(reply));
 
-        Assert.Equal(1UL, Assert.Single(values).VariableId);
+        Assert.Contains("S6F18", thrown.Message, StringComparison.Ordinal);
+
+        // And a flat item where the row defines a list, alone and in a list.
+        using var flat = new SecsMessage(6, 18, replyExpected: false) { Item = SecsItem.L(SecsItem.U4(3u)) };
+        using var bare = new SecsMessage(6, 18, replyExpected: false) { Item = SecsItem.U4(3u) };
+
+        Assert.Throws<SecsException>(() => GemHost.ReadAnnotatedReport(flat));
+        Assert.Throws<SecsException>(() => GemHost.ReadAnnotatedReport(bare));
     }
 
     [Fact(Timeout = 15_000)]

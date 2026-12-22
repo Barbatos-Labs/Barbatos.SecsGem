@@ -451,7 +451,7 @@ public sealed class GemEquipmentModel
                 var known = Variables.TryGetValue(definition.VariableId, out var variable)
                     && variable.Kind == GemVariableKind.Status;
 
-                List<(uint Id, GemVariableLimitAcknowledgement Acknowledgement)> answers = [];
+                List<(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)> answers = [];
                 var variableAccepted = known;
 
                 foreach (var limit in definition.Limits)

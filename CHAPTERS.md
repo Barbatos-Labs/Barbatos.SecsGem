@@ -4283,7 +4283,7 @@ solution builds with no warnings; both samples run and the package smoke test is
 
 ## 107. A listing of n is n, or no answer
 
-fix - its hash is added by the next chapter
+`4ccf442` - fix
 
 A host compares a directory with its own copy, so an entry left out of it is a claim: the machine
 does not hold that recipe. The host then sends it again, or creates the namespace. DataSets,
@@ -4313,3 +4313,38 @@ four packages say what throws, CLAUDE.md records the rule, and HANDOVER names wh
 own host listings still skip. The whole suite passes on net10.0, 4129 tests with one skipped as
 root; the touched projects pass on net8.0 and net9.0; the solution builds with no warnings; both
 samples run and the package smoke test is green on all three.
+
+## 108. GEM's listings are n, or no answer
+
+fix - its hash is added by the next chapter
+
+Chapter 107's rule, in the package with the most listings. Eleven of GemHost's skipped an entry they
+could not read: S1F12, S1F22, S1F24, S2F30, S2F48, S5F6, S5F8, S6F18, S7F8, S7F20 and S7F36. The
+host throws SecsException for one now, as it already did at S2F12 and S6F28, and for a body that is
+not a listing at all. Three of them hid more than a missing row. An alarm whose ALCD could not be
+read came back with a code of nought, which is an alarm that had cleared. An event with an
+unreadable VID in its list was an event not about that variable. And a limit band this end could not
+read, or one upside down, was a band the machine was not watching.
+
+Skipping is right in one place, and this library's own equipment is what showed it. S5F6 answers an
+alarm it does not have with a zero-length item where the alarm would be, and S2F48 does the same for
+a VID no U4 holds. That entry says "no such thing", so leaving it out says what the machine said -
+but only where the host asked by name. A machine listing what it has names each of them, so there it
+throws.
+
+S2F44 and S2F46 are fault lists and keep every place, because the verdict stands without a name.
+GemSpoolStreamResult.Stream and its Functions, and GemVariableLimitResult.VariableId and its limit
+identifiers, are nullable for it - a source break, taken before a version has been released. An
+unreadable function used to be dropped, and an empty function list names the whole stream. The enum
+for LIMITACK had no member past its table, so a code of 5 was a value with no name; it is Other now.
+
+The limit codec cast both of its identifiers to a uint, so variable 4294967297 came back as variable
+1. The clamp chapters did not see it because they grepped for Math.Min.
+
+70 more tests, four older ones restated, and 49 controls, every one caught - two only after a code
+one past the boundary and a zero-length entry at S5F8 were given tests. The package's README and API
+reference say what throws and what is left out, CLAUDE.md records reading the equipment's writer
+before tightening the host's reader, and HANDOVER names the next lead: a null that means "no such
+thing" returned for a body that could not be read. The whole suite passes on net10.0, 4199 tests
+with one skipped as root; Gem passes on net8.0 and net9.0; the solution builds with no warnings;
+both samples run and the package smoke test is green on all three.

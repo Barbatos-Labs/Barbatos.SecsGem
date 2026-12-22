@@ -102,13 +102,21 @@ public readonly record struct GemSpoolStreamReset(byte Stream, IReadOnlyList<byt
 }
 
 /// <summary>What happened to one stream in a reset - S2F44.</summary>
-/// <param name="Stream">STRID.</param>
-/// <param name="Accepted">STRACK, as a flag: nought accepted.</param>
-/// <param name="Functions">The FCNID list the machine echoed back for this stream.</param>
+/// <remarks>
+/// An entry the host could not read keeps its place, because <c>RSPACK</c> stands without it and a
+/// result left out is a stream the machine said nothing about.
+/// </remarks>
+/// <param name="Stream">STRID, or <see langword="null"/> when the entry named none this end could read.</param>
+/// <param name="Accepted">STRACK, as a flag: nought accepted. One that could not be read is not.</param>
+/// <param name="Functions">
+/// The FCNID list the machine echoed back for this stream, with <see langword="null"/> in the place
+/// of one that could not be read: an empty list names the whole stream, so dropping it would widen
+/// the entry.
+/// </param>
 public readonly record struct GemSpoolStreamResult(
-    byte Stream,
+    byte? Stream,
     bool Accepted,
-    IReadOnlyList<byte> Functions);
+    IReadOnlyList<byte?> Functions);
 
 /// <summary>The whole answer to S2F43.</summary>
 /// <remarks>

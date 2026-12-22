@@ -708,33 +708,40 @@ public class GemFormattedProcessProgramTests
         }
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_directory_of_identifiers_reads_as_nothing_and_the_log_says_how_many()
+    [Theory(Timeout = 15_000)]
+    [InlineData("identifiers")]
+    [InlineData("one with no name")]
+    [InlineData("one in a flavour this end does not represent")]
+    [InlineData("one with no name, unwrapped")]
+    [InlineData("a word")]
+    public async Task A_directory_this_end_cannot_read_whole_is_no_answer(string shape)
     {
-        var log = new RecordingLogger<GemHost>();
-
         await using var pair = GemPair.Start(
             formatted: new GemInMemoryFormattedProcessProgramStore(),
-            hostLogger: log,
             answerEquipment: transaction => transaction.Message is { S: 7, F: 35 }
                 ? new SecsMessage(7, 36, replyExpected: false)
                 {
-                    Item = Text("RECIPE-1", "RECIPE-2"),
+                    Item = shape switch
+                    {
+                        "identifiers" => Text("RECIPE-1", "RECIPE-2"),
+                        "one with no name" => SecsItem.L(Program("A", Command(1, "P")), Program("  ", Command(1, "P"))),
+                        "one in a flavour this end does not represent" => SecsItem.L(
+                            Program("A", Command(1, "P")),
+                            Program("B", SecsItem.L(SecsItem.U4(70_000u), SecsItem.L()))),
+                        "one with no name, unwrapped" => Program(string.Empty, Command(1, "P")),
+                        _ => SecsItem.A("RECIPE-1"),
+                    },
                 }
                 : null);
 
         await pair.OpenAsync();
 
-        // What the reading this chapter rejected looks like from here. S7F36 has no
-        // acknowledgement item, so there is nowhere to tell the machine its directory was
-        // unreadable - which makes the log the only place the two empty answers differ, and
-        // asserting it is the only thing that stops the warning being deleted.
-        Assert.Empty(await pair.Host.RequestFormattedProcessProgramDirectoryAsync(GemPair.Token));
+        // Both used to be counted in a warning and left out, so a machine holding two recipes was
+        // one holding one - and a directory of identifiers was a machine holding none.
+        var thrown = await Assert.ThrowsAsync<SecsException>(() => GemPair.SentAsync(
+            pair.Host.RequestFormattedProcessProgramDirectoryAsync(TestContext.Current.CancellationToken)));
 
-        Assert.Contains(
-            log.From(LogLevel.Warning),
-            message => message.Contains("S7F36", StringComparison.Ordinal)
-                && message.Contains('2', StringComparison.Ordinal));
+        Assert.Contains("S7F36", thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A store that lists an identifier it will not load, which is a delete racing a directory.</summary>

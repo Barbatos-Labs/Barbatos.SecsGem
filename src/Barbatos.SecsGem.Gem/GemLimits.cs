@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
+
 namespace Barbatos.SecsGem.Gem;
 
 /// <summary>LIMITACK - what happened to one limit in a definition.</summary>
@@ -27,6 +29,12 @@ public enum GemVariableLimitAcknowledgement : byte
 
     /// <summary>The bounds are a number this equipment will not accept - an upper below its lower.</summary>
     ValueError = 4,
+
+    /// <summary>
+    /// A code the table does not name, or no code this end could read. The table ends at 4 and
+    /// reserves nothing, so there is no more to say about it than that the limit is not in force.
+    /// </summary>
+    Other = 5,
 }
 
 /// <summary>
@@ -140,27 +148,33 @@ public sealed class GemVariableLimitDefinition
 public sealed class GemVariableLimitResult
 {
     internal GemVariableLimitResult(
-        uint variableId,
+        uint? variableId,
         bool accepted,
-        IReadOnlyList<(uint Id, GemVariableLimitAcknowledgement Acknowledgement)> limits)
+        IReadOnlyList<(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)> limits)
     {
         VariableId = variableId;
         Accepted = accepted;
         Limits = limits;
     }
 
-    /// <summary>Gets the variable.</summary>
-    public uint VariableId { get; }
+    /// <summary>Gets the variable, or <see langword="null"/> when the entry named none this end could read.</summary>
+    /// <remarks>
+    /// The entry is kept either way, because VLAACK stands without it: a machine that found fault
+    /// with two variables is not one that found fault with one.
+    /// </remarks>
+    public uint? VariableId { get; }
 
     /// <summary>Gets LVACK: whether the equipment took the definition for this variable.</summary>
+    /// <remarks>An LVACK that could not be read is not an acceptance.</remarks>
     public bool Accepted { get; }
 
     /// <summary>Gets the per-limit answers, in the order the limits were sent.</summary>
-    public IReadOnlyList<(uint Id, GemVariableLimitAcknowledgement Acknowledgement)> Limits { get; }
+    /// <remarks>A LIMITID that could not be read is <see langword="null"/> in its place.</remarks>
+    public IReadOnlyList<(uint? Id, GemVariableLimitAcknowledgement Acknowledgement)> Limits { get; }
 
     /// <summary>Returns the variable and whether it was taken.</summary>
     /// <returns>For example <c>variable 2: accepted</c>.</returns>
-    public override string ToString() => $"variable {VariableId}: {(Accepted ? "accepted" : "rejected")}";
+    public override string ToString() => $"variable {VariableId?.ToString(CultureInfo.InvariantCulture) ?? "?"}: {(Accepted ? "accepted" : "rejected")}";
 }
 
 /// <summary>The answer to a definition - S2F46.</summary>

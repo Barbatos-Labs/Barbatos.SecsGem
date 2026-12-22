@@ -387,7 +387,7 @@ public class GemStream2Tests
         // for the message and a STRACK for each stream named.
         Assert.Equal((byte)6, stream.Stream);
         Assert.True(stream.Accepted);
-        Assert.Equal<byte[]>([11], [.. stream.Functions]);
+        Assert.Equal<byte?[]>([11], [.. stream.Functions]);
 
         Assert.Contains(((byte)6, (byte)11), pair.Equipment.SpoolSuppressedMessages);
         Assert.DoesNotContain(((byte)6, (byte)3), pair.Equipment.SpoolSuppressedMessages);
@@ -623,7 +623,7 @@ public class GemStream2Tests
         Assert.Equal(2, reply.Streams.Count);
 
         Assert.True(reply.Streams[0].Accepted);
-        Assert.Equal<byte[]>([11], [.. reply.Streams[0].Functions]);
+        Assert.Equal<byte?[]>([11], [.. reply.Streams[0].Functions]);
 
         // STRACK as a flag, which is the reading LVACK gets at S2F46: nought accepted and the
         // whole non-zero range an error the reference will not explain, so there is one bit in it.
