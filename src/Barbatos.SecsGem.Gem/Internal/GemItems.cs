@@ -19,6 +19,65 @@ namespace Barbatos.SecsGem.Gem;
 /// </remarks>
 internal static class GemItems
 {
+    /// <summary>Reads every identifier in one item - the vector S5F5 sends, or a single value.</summary>
+    /// <returns>One entry a value, <see langword="null"/> for one that is not an identifier.</returns>
+    /// <remarks>
+    /// SECS-II lets several identifiers of one format travel as one item. Read as a single value it
+    /// is the first of them, and the rest go missing with nothing said.
+    /// </remarks>
+    internal static List<ulong?> ReadIds(SecsItem item)
+    {
+        List<ulong?> ids = [];
+
+        switch (item.Format)
+        {
+            case SecsFormat.U1: Add<byte>(static value => value); break;
+            case SecsFormat.U2: Add<ushort>(static value => value); break;
+            case SecsFormat.U4: Add<uint>(static value => value); break;
+            case SecsFormat.U8: Add<ulong>(static value => value); break;
+            case SecsFormat.I1: Add<sbyte>(static value => NonNegative(value)); break;
+            case SecsFormat.I2: Add<short>(static value => NonNegative(value)); break;
+            case SecsFormat.I4: Add<int>(static value => NonNegative(value)); break;
+            case SecsFormat.I8: Add<long>(static value => NonNegative(value)); break;
+            default: ids.Add(TryReadId(item, out var single) ? single : null); break;
+        }
+
+        return ids;
+
+        void Add<T>(Func<T, ulong?> read)
+            where T : unmanaged, IEquatable<T>
+        {
+            if (item.TryGetSpan<T>(out var values))
+            {
+                foreach (var value in values)
+                {
+                    ids.Add(read(value));
+                }
+            }
+
+            if (ids.Count == 0)
+            {
+                // Nothing in it is still one position, and it names nothing.
+                ids.Add(null);
+            }
+        }
+
+        static ulong? NonNegative(long value) => value < 0 ? null : (ulong)value;
+    }
+
+    /// <summary>Writes several identifiers as one item - S5F5's body.</summary>
+    internal static SecsItem IdVector(IReadOnlyList<ulong> ids)
+        => ids.All(static id => id <= uint.MaxValue)
+            ? SecsItem.U4([.. ids.Select(static id => (uint)id)])
+            : SecsItem.U8([.. ids]);
+
+    /// <summary>Reads text, telling an empty one from something that is not text.</summary>
+    internal static bool TryReadText(SecsItem item, out string text)
+    {
+        text = ReadText(item);
+        return item.Count == 0 || item.Format.IsText();
+    }
+
     /// <summary>Reads an identifier in whatever numeric format the other side chose.</summary>
     /// <param name="item">The item.</param>
     /// <param name="value">The identifier.</param>

@@ -101,6 +101,7 @@ public class GemHostTests
         await host.ReadStatusNamelistAsync([2], token);
         (await host.ReadFormattedStatusAsync(1, token)).Dispose();
         (await host.ReadFixedFormAsync(1, token)).Dispose();
+        await host.RecoverExceptionAsync("E-1", "VENT", token);
         await host.AbortExceptionRecoveryAsync("E-1", token);
         await host.RequestOfflineAsync(token);
         await host.RequestOnlineAsync(token);
@@ -215,7 +216,7 @@ public class GemHostTests
         // thirty-fourth. A figure in a document and no figure in a test is a figure that goes
         // stale, which this repository knows about its reference data and had not applied to its
         // own.
-        Assert.Equal(35, GemEquipment.HandledMessages.Count);
+        Assert.Equal(36, GemEquipment.HandledMessages.Count);
     }
 
     // ----------------------------------------------------------------- establishing

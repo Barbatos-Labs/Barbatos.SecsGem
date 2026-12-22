@@ -5,6 +5,7 @@
 
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
@@ -43,8 +44,10 @@ internal sealed class GemPair : IAsyncDisposable
         GemHost host,
         GemEquipment equipment,
         FakeTimeProvider clock,
-        ConcurrentQueue<(byte Stream, byte Function)> asked)
+        ConcurrentQueue<(byte Stream, byte Function)> asked,
+        CatalogueWitness witness)
     {
+        Witness = witness;
         _active = active;
         _passive = passive;
         _asked = asked;
@@ -80,6 +83,9 @@ internal sealed class GemPair : IAsyncDisposable
 
     /// <summary>Gets every stream and function the equipment has been asked, in order.</summary>
     public IReadOnlyCollection<(byte Stream, byte Function)> Asked => _asked;
+
+    /// <summary>Gets what reads every message that crosses and holds it against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
 
     /// <summary>Gets the running test's own cancellation token.</summary>
     public static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -232,8 +238,9 @@ internal sealed class GemPair : IAsyncDisposable
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHost!.HandleAsync(transaction, token));
         }
 
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
-        var hostLink = new HsmsConnection(options, active, hostRoutes.Build(), clock);
+        var witness = new CatalogueWitness();
+        var equipmentLink = new HsmsConnection(options, witness.Wrap(passive), equipmentRoutes.Build(), clock);
+        var hostLink = new HsmsConnection(options, witness.Wrap(active), hostRoutes.Build(), clock);
 
         pendingEquipment = new GemEquipment(
             gemOptions,
@@ -250,7 +257,7 @@ internal sealed class GemPair : IAsyncDisposable
 
         pendingHost = new GemHost(hostOptions, hostLink, clock, hostLogger);
 
-        return new GemPair(active, passive, hostLink, equipmentLink, pendingHost, pendingEquipment, clock, asked);
+        return new GemPair(active, passive, hostLink, equipmentLink, pendingHost, pendingEquipment, clock, asked, witness);
     }
 
     /// <summary>Sends a hand-written primary from the machine to the host, bounded.</summary>

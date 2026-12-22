@@ -114,11 +114,10 @@ public sealed class GemHost : IAsyncDisposable
         (2, 25),   // Loopback Diagnostic Request
         (5, 1),    // Alarm Report Send
 
-        // An exception's four stages, which E5 gives four messages and nearly one body.
+        // What a machine says about an exception. S5F13 and S5F17 are the host's to send.
         (5, 9),    // Exception Post Notify
         (5, 11),   // Exception Clear Notify
-        (5, 13),   // Exception Recover Notify
-        (5, 15),   // Exception Recover Complete Notify
+        (5, 15),   // Exception Recovery Complete Notify
         (6, 1),    // Trace Data Send
         (6, 3),    // Discrete Variable Data Send
         (6, 5),    // Multi-block Data Send Inquire
@@ -168,13 +167,18 @@ public sealed class GemHost : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemHostAlarmEventArgs>? AlarmReceived;
 
-    /// <summary>Raised after an exception post arrives, before it is acknowledged - S5F9.</summary>
+    /// <summary>Raised when the machine posts an exception, clears one, or finishes recovering - S5F9, S5F11 and S5F15.</summary>
     /// <remarks>
-    /// Separate from <see cref="AlarmReceived"/> although both are stream 5 and both answer with
-    /// <c>ACKC5</c>. An alarm is a condition with an identifier the host can look up in a namelist
-    /// and a state it can read back with S5F6; an exception post is an occurrence, named by free
-    /// text, that nothing in the documented half of stream 5 will tell the host about a second
-    /// time. Merging them would hand a host one event whose two halves it has to tell apart.
+    /// <para>
+    /// Separate from <see cref="AlarmReceived"/> although all of it is stream 5: an alarm is a
+    /// condition with a number the host can look up, and an exception is named by text and can
+    /// offer ways out that <see cref="RecoverExceptionAsync"/> asks for.
+    /// </para>
+    /// <para>
+    /// <strong>Raised only for a body this end could read</strong>, a <c>TIMESTAMP</c> aside. The
+    /// confirmation is header-only and cannot refuse, so a body that did not read is confirmed,
+    /// logged as a warning, and raised to nobody.
+    /// </para>
     /// </remarks>
     public event EventHandler<GemHostExceptionEventArgs>? ExceptionReceived;
 
@@ -325,8 +329,7 @@ public sealed class GemHost : IAsyncDisposable
             (5, 1) => OnAlarmReport(transaction.Message),
             (5, 9) => OnExceptionNotice(transaction.Message, GemExceptionStage.Posted),
             (5, 11) => OnExceptionNotice(transaction.Message, GemExceptionStage.Cleared),
-            (5, 13) => OnExceptionNotice(transaction.Message, GemExceptionStage.Recovering),
-            (5, 15) => OnExceptionNotice(transaction.Message, GemExceptionStage.Recovered),
+            (5, 15) => OnExceptionNotice(transaction.Message, GemExceptionStage.RecoveryComplete),
             (6, 1) => OnTraceData(transaction.Message),
             (6, 3) => OnBareEventReport(transaction.Message, 4),
             (6, 5) => OnMultiBlockInquire(transaction.Message),
@@ -1353,7 +1356,10 @@ public sealed class GemHost : IAsyncDisposable
             new SecsMessage(5, 5, replyExpected: true)
             {
                 Name = "ListAlarmsRequest",
-                Item = GemItems.IdList(alarmIds),
+
+                // One item holding every ALID, not a list of them: S5F5 is the one request here
+                // that is written that way. Zero length asks for all.
+                Item = GemItems.IdVector(alarmIds).Named("ALID"),
             },
             asked: alarmIds.Count > 0,
             cancellationToken);
@@ -2184,25 +2190,51 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken);
 
+    /// <summary>Asks the machine to recover from an exception - S5F13, answered by S5F14.</summary>
+    /// <param name="exceptionId">EXID - which exception.</param>
+    /// <param name="action">EXRECVRA - one of the ways out the post offered.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether the machine accepted, and its reason when it did not.</returns>
+    /// <exception cref="ArgumentNullException">A text argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply carried no <c>ACKA</c>, or answered for another exception.
+    /// </exception>
+    /// <remarks>
+    /// <strong>Accepted is not recovered.</strong> The machine says when it is over with S5F15,
+    /// which arrives on <see cref="ExceptionReceived"/> as
+    /// <see cref="GemExceptionStage.RecoveryComplete"/>. Until then
+    /// <see cref="AbortExceptionRecoveryAsync"/> can ask it to stop.
+    /// </remarks>
+    public async ValueTask<GemExceptionRecoveryResult> RecoverExceptionAsync(
+        string exceptionId,
+        string action,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionId);
+        ArgumentNullException.ThrowIfNull(action);
+
+        using var reply = await RequestAsync(
+            new SecsMessage(5, 13, replyExpected: true)
+            {
+                Name = "ExceptionRecoverRequest",
+                Item = SecsItem.L(
+                    SecsItem.A(exceptionId).Named("EXID"),
+                    SecsItem.A(action).Named("EXRECVRA")),
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return ReadRecoveryAnswer(reply, exceptionId);
+    }
+
     /// <summary>Asks the machine to stop recovering from an exception - S5F17, answered by S5F18.</summary>
     /// <param name="exceptionId">EXID - which exception.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Whether the machine accepted, and its reason when it did not.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="exceptionId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no <c>ACKA</c>.</exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>The only message in stream 5 a host sends about an exception</strong>, and the only
-    /// one of the four recovery rows that is the host's. The other three are the machine telling a
-    /// host what became of a condition it posted; this is a host saying stop.
-    /// </para>
-    /// <para>
-    /// <c>ACKA</c> is a <c>BOOLEAN</c> with a table - TRUE accepted, FALSE not - so the answer is
-    /// read rather than inferred, and the reason beside it is passed through untouched. See
-    /// <see cref="GemExceptionAbortResult"/>.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<GemExceptionAbortResult> AbortExceptionRecoveryAsync(
+    /// <exception cref="SecsException">
+    /// The reply carried no <c>ACKA</c>, or answered for another exception.
+    /// </exception>
+    public async ValueTask<GemExceptionRecoveryResult> AbortExceptionRecoveryAsync(
         string exceptionId,
         CancellationToken cancellationToken = default)
     {
@@ -2211,39 +2243,27 @@ public sealed class GemHost : IAsyncDisposable
         using var reply = await RequestAsync(
             new SecsMessage(5, 17, replyExpected: true)
             {
-                Name = "ExceptionRecoverAbortRequest",
+                Name = "ExceptionRecoveryAbortRequest",
                 Item = SecsItem.A(exceptionId).Named("EXID"),
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (reply.Item is not { IsList: true, Count: >= 2 } body)
+        return ReadRecoveryAnswer(reply, exceptionId);
+    }
+
+    private static GemExceptionRecoveryResult ReadRecoveryAnswer(SecsMessage reply, string exceptionId)
+    {
+        if (reply.Item is not { IsList: true, Count: 2 } body
+            || GemExceptionRecoveryResult.Read(body[1]) is not { } answer)
         {
-            throw new SecsException("S5F18 did not carry an EXID and an ACKA.");
+            throw new SecsException($"S{reply.S}F{reply.F} did not carry an EXID and an ACKA.");
         }
 
-        // BOOLEAN on the wire, and tolerant of a machine that sent a B[1] or a U1 instead - the
-        // same tolerance every other acknowledgement reader here has, for the same reason: a
-        // machine that encoded the right value in the wrong width has still answered.
-        var accepted = body[1].Format == SecsFormat.Boolean
-            ? body[1].FirstValueOrDefault<bool>()
-            : GemItems.TryReadCode(body[1], out var code) && code != 0;
-
-        if (accepted)
-        {
-            return GemExceptionAbortResult.Accept();
-        }
-
-        // The reason and not the verdict: a code that is missing or is not one leaves the refusal
-        // standing with none, where it used to be reported as nought or as 4294967295.
-        uint? errorCode = body.Count >= 3
-            && GemItems.TryReadId(body[2], out var number)
-            && number <= uint.MaxValue
-                ? (uint)number
-                : null;
-
-        return GemExceptionAbortResult.Refuse(
-            errorCode,
-            body.Count >= 4 ? GemItems.ReadText(body[3]) : string.Empty);
+        // An acceptance for something else would tell this caller its own exception is in hand.
+        return GemItems.IsNamed(body[0], exceptionId)
+            ? answer
+            : throw new SecsException(
+                $"S{reply.S}F{reply.F} answered for exception '{GemItems.ReadText(body[0])}' and not for '{exceptionId}'.");
     }
 
     /// <summary>Asks whether a body is the one the machine holds - S7F9, answered by S7F10.</summary>
@@ -3213,92 +3233,88 @@ public sealed class GemHost : IAsyncDisposable
         };
     }
 
-    /// <summary>Answers S5F9, S5F11, S5F13 and S5F15 - an exception's four stages.</summary>
-    /// <param name="request">The primary.</param>
-    /// <param name="stage">Which stage, which decides how many items the body should carry.</param>
-    /// <returns>The acknowledgement, on the function one above the primary's.</returns>
+    /// <summary>Reads S5F9, S5F11 or S5F15 and confirms it.</summary>
     /// <remarks>
-    /// <para>
-    /// One handler, because the four bodies are nearly one body: a <c>TIMESTAMP</c> and an
-    /// <c>EXID</c> in every one, an <c>EXTYPE</c> in the post alone, and an <c>EXMESSAGE</c> in the
-    /// post and the recovery. Four handlers would be four copies of the timestamp decision below.
-    /// </para>
-    /// <para>
-    /// <strong>Error until the body reads</strong>, which is the stricter of the two patterns in
-    /// this file and the right one for all four. An alarm that arrives malformed still names a
-    /// condition the host can ask about again; nothing in stream 5 will repeat any of these, so
-    /// acknowledging one this end could not read would lose it quietly. S5F6 is why the alarm
-    /// handler can afford to be generous and this one cannot.
-    /// </para>
+    /// The confirmation is a header and nothing else, so there is no refusing a body that will not
+    /// read. It is confirmed and logged, and raised to nobody: arguments with an empty EXID would
+    /// name an exception the machine never posted.
     /// </remarks>
     private SecsMessage OnExceptionNotice(SecsMessage request, GemExceptionStage stage)
     {
-        // How many items the stage carries. The guard is per stage rather than "two or more",
-        // because a body of the wrong arity is a body this end did not understand - and a clear
-        // that arrived with four items is not a clear.
-        var expected = stage switch
+        if (ReadExceptionNotice(request.Item, stage) is { } args)
         {
-            GemExceptionStage.Posted => 4,
-            GemExceptionStage.Recovered => 3,
-            _ => 2,
-        };
-
-        var acknowledgement = GemAlarmAcknowledgement.Error;
-        var postedAt = default(DateTime?);
-        var id = string.Empty;
-        var type = string.Empty;
-        var text = string.Empty;
-
-        if (request.Item is { IsList: true } body && body.Count == expected)
-        {
-            acknowledgement = GemAlarmAcknowledgement.Accepted;
-
-            // A timestamp that will not parse leaves the instant unknown rather than failing the
-            // notice: TIMESTAMP is when the machine says it happened, and the exception is the news.
-            if (GemItems.TryParseTimestamp(GemItems.ReadText(body[0]), out var instant))
-            {
-                postedAt = instant;
-            }
-
-            id = GemItems.ReadText(body[1]);
-
-            // The post carries both extra items and the recovery carries only the message, so the
-            // position of EXMESSAGE differs between them - which is the whole reason this reads by
-            // stage rather than by position.
-            if (stage == GemExceptionStage.Posted)
-            {
-                type = GemItems.ReadText(body[2]);
-                text = GemItems.ReadText(body[3]);
-            }
-            else if (stage == GemExceptionStage.Recovered)
-            {
-                text = GemItems.ReadText(body[2]);
-            }
+            _logger.LogInformation("Exception {Exception} from the equipment: {Stage}.", args.Exception, stage);
+            ExceptionReceived?.Invoke(this, args);
         }
-
-        var args = new GemHostExceptionEventArgs(new GemExceptionPost(postedAt, id, type, text), stage)
+        else
         {
-            Acknowledgement = acknowledgement,
-        };
-
-        _logger.LogInformation(
-            "Exception {Exception} from the equipment: {Stage}.",
-            args.Exception,
-            stage);
-
-        ExceptionReceived?.Invoke(this, args);
+            _logger.LogWarning(
+                "S5F{Function} arrived with a body this host could not read, so nothing was raised. The confirmation cannot say so.",
+                (byte)stage);
+        }
 
         return new SecsMessage(5, (byte)((byte)stage + 1), replyExpected: false)
         {
             Name = stage switch
             {
-                GemExceptionStage.Posted => "ExceptionPostAcknowledge",
-                GemExceptionStage.Cleared => "ExceptionClearAcknowledge",
-                GemExceptionStage.Recovering => "ExceptionRecoverAcknowledge",
-                _ => "ExceptionRecoverCompleteAcknowledge",
+                GemExceptionStage.Posted => "ExceptionPostConfirm",
+                GemExceptionStage.Cleared => "ExceptionClearConfirm",
+                _ => "ExceptionRecoveryCompleteConfirm",
             },
-            Item = SecsItem.B((byte)args.Acknowledgement).Named("ACKC5"),
         };
+    }
+
+    private static GemHostExceptionEventArgs? ReadExceptionNotice(SecsItem? item, GemExceptionStage stage)
+    {
+        var expected = stage switch
+        {
+            GemExceptionStage.Posted => 5,
+            GemExceptionStage.Cleared => 4,
+            _ => 3,
+        };
+
+        if (item is not { IsList: true } body || body.Count != expected || !GemItems.TryReadText(body[1], out var id))
+        {
+            return null;
+        }
+
+        // A timestamp that will not parse leaves the instant unknown rather than losing the notice:
+        // TIMESTAMP is when the machine says it happened, and the exception is the news.
+        DateTime? at = GemItems.TryParseTimestamp(GemItems.ReadText(body[0]), out var instant) ? instant : null;
+
+        if (stage is GemExceptionStage.RecoveryComplete)
+        {
+            return GemExceptionRecoveryResult.Read(body[2]) is { } recovery
+                ? new GemHostExceptionEventArgs(new GemExceptionPost(at, id, string.Empty, string.Empty), stage, recovery)
+                : null;
+        }
+
+        if (!GemItems.TryReadText(body[2], out var type) || !GemItems.TryReadText(body[3], out var text))
+        {
+            return null;
+        }
+
+        List<string> recoveries = [];
+
+        if (stage is GemExceptionStage.Posted)
+        {
+            if (!body[4].IsList)
+            {
+                return null;
+            }
+
+            foreach (var offered in body[4].Items)
+            {
+                if (!GemItems.TryReadText(offered, out var action))
+                {
+                    return null;
+                }
+
+                recoveries.Add(action);
+            }
+        }
+
+        return new GemHostExceptionEventArgs(new GemExceptionPost(at, id, type, text, recoveries), stage, recovery: null);
     }
 
     // S6F3 and S6F25, which carry the same two items. One handler rather than two because the

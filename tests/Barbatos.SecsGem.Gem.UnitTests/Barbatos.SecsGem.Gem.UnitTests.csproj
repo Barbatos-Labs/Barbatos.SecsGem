@@ -32,6 +32,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Holds every message that crosses a pair against the catalogue. Compile-linked: it is one
+         file, and each package that is held to the catalogue takes the same one. -->
+    <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Gem\Barbatos.SecsGem.Gem.csproj" />
     <!-- The catalogue, for the test that checks every acknowledgement enum here against the
          code table its item defines. Twelve of them were short of a member for the reserved

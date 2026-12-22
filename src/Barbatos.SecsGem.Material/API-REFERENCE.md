@@ -256,7 +256,7 @@ none, so S4F20 and S4F22 carry no tabled item at all - and this package already 
 nought from `ERRCODE` and contradicted that; all three fields now come back as they arrived.
 
 Where a row *does* carry a tabled item this stack reads it and uses `ERRCODE` as the reason beside
-it - `GemExceptionAbortResult` with S5F18's `ACKA`. This row has nothing to play that part.
+it - `GemExceptionRecoveryResult` with S5F18's `ACKA`. This row has nothing to play that part.
 
 ---
 

@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 117. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 118. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -21,21 +21,25 @@ Chapter 117 replaced the catalogue. The old source was one web page, and it was 
 the streams above 12 and parts of 2, 3, 6 and 7. The owner agreed to rewrite what was built on it,
 public API included. In order:
 
-1. **`Gem`.** The rows that are another message: S2F51 to F64 (requests for report, link, event,
-spool and trace definitions), S5F13, S6F9, F17, F21, F27 and F29, S7F7 to F16 and F21 to F43 where
-they differ, S10F7. The bodies that differ: S5F9, S5F11, S5F15, S5F18, S6F8, S7F11. The tables that
-are wrong: `LIMITACK`, `STRACK` and `RSDA`, pinned as they stand in
-`GemAcknowledgementsAgreeWithTheReferenceTests`; check `LVACK` and `VLAACK` with them. `SPD` is a
-`B` in the catalogue and text in the service programs. 2. **`WaferMap`'s code tables**, `GRNT1` and
-`MAPER` first. 3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and
-`Material`** (stream 3 from F9), then **`Objects`** (stream 14 and its rows of stream 2). 4.
-**`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.
-The durable record directory and most of each store can stay. Decide then what to do about streams
-17, 19 and 20, which nothing serves properly.
+1. **`Gem`.** `GemAgainstTheCatalogueTests` drives everything both ends send, reads it off the wire
+   through `tests/Shared/CatalogueWitness.cs`, and holds the list of functions that still do not
+   fit. Chapter 118 did stream 5. Left, a chapter each:
+   - Limits and spooling: S2F43 to F48 and the tables `LIMITACK`, `STRACK` and `RSDA`, pinned as
+     they stand in `GemAcknowledgementsAgreeWithTheReferenceTests`; check `LVACK` and `VLAACK`.
+   - The rest of stream 2: service programs (`SPID` is text, `SPD` bytes), `RIC`, `RAC` and `CMDA`
+     as numbers, S2F27, and S2F51 to F64, which are requests for definitions.
+   - Stream 6: S6F3, F8, F9, F13, F17, F18, F21 and F25 to F30.
+   - Stream 7: F7 to F16, F21, F22 and F27 to F44; and S10F7.
+2. **`WaferMap`'s code tables**, `GRNT1` and `MAPER` first.
+3. **`ProcessJobs` and `ControlJobs`** (stream 16), then **`Carriers` and `Material`** (stream 3
+   from F9), then **`Objects`** (stream 14 and its rows of stream 2).
+4. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace the messages.
+   The durable record directory and most of each store can stay. Decide then what to do about
+   streams 17, 19 and 20, which nothing serves properly.
 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
-the codec builds, rewrite, and add a test that holds **every message the package sends** against its
-row with `FindMismatch`. Take the warning off its README last.
+the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared file, wrap both
+transports, drive everything, and compare `Mismatches` with the list of what is left. Take the warning off its README last.
 
 Prose in a package that has not been rewritten still argues from the old catalogue, and some of it
 names tests that are gone (`SecsCatalogStream*Tests`, `SecsCatalogRefusalPartitionTests`). It goes

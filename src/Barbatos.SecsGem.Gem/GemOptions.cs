@@ -67,14 +67,12 @@ public sealed class GemOptions
     /// <summary>Gets or sets a value indicating whether S5F1 asks for an S5F2.</summary>
     public bool AlarmReportsExpectReply { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether S5F9 asks for an S5F10.</summary>
+    /// <summary>Gets or sets a value indicating whether S5F9, S5F11 and S5F15 ask for a reply.</summary>
     /// <remarks>
-    /// Its own setting rather than a share of <see cref="AlarmReportsExpectReply"/>, even though
-    /// both messages are answered with <c>ACKC5</c>. An alarm is a condition the machine will
-    /// still be in when anybody asks - S5F6 serves the set of them, so a lost S5F1 can be
-    /// recovered from. An exception post is an occurrence: nothing in stream 5's documented half
-    /// serves the list of them, so the message is the only time it is ever said, and a machine may
-    /// reasonably insist on an acknowledgement for the one and not for the other.
+    /// Its own setting rather than a share of <see cref="AlarmReportsExpectReply"/>. An alarm is a
+    /// condition a host can ask about again with S5F5; nothing in stream 5 lists the exceptions a
+    /// machine has posted, so the message is the only time it is ever said, and a machine may
+    /// reasonably insist on hearing that one arrived and not the other.
     /// </remarks>
     public bool ExceptionPostsExpectReply { get; set; } = true;
 

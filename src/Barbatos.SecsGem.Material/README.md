@@ -361,8 +361,8 @@ Console.WriteLine(result);     // TRACK=OK ERRCODE=0
 That is what this package already says about `ERRCODE` at the S4F33 it serves - "untabled in the
 reference, so nothing here interprets it" - and the first draft of this capability contradicted it
 with an `IsAccepted` reading nought from `ERRCODE`. Where a row *does* carry a tabled item this
-stack reads that and uses `ERRCODE` as the reason beside it; `GemExceptionAbortResult` does exactly
-that with S5F18's `ACKA`. This row has nothing to play that part.
+stack reads that and uses `ERRCODE` as the reason beside it; `GemExceptionRecoveryResult` does
+exactly that with S5F18's `ACKA`. This row has nothing to play that part.
 
 A row is refused for an uninterpretable field only when that field is **the one the message turns
 on** - `ENABLE`, `CELLNAME`, `CHKSUM`. What S4F19 turns on is the job and the link, and both are

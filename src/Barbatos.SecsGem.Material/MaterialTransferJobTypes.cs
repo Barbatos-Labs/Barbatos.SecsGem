@@ -63,7 +63,7 @@ public enum MaterialTransferJobState : byte
 /// contradicted what this very package says about the same item at S4F33: "untabled in the
 /// reference, so nothing here interprets it". <c>ERRCODE</c> is a <c>U4</c> with no table either,
 /// so the row has <em>no</em> tabled item in it. Where a row does have one this stack reads that
-/// and uses <c>ERRCODE</c> as the reason beside it - <c>GemExceptionAbortResult</c> does exactly
+/// and uses <c>ERRCODE</c> as the reason beside it - <c>GemExceptionRecoveryResult</c> does exactly
 /// that with S5F18's <c>ACKA</c>. This row has nothing to play that part, so all three fields come
 /// back as they arrived and the fab decides.
 /// </para>

@@ -814,7 +814,9 @@ public class GemNumberTests
             answerEquipment: transaction => transaction.Message is { S: 5, F: 17 }
                 ? new SecsMessage(5, 18, replyExpected: false)
                 {
-                    Item = SecsItem.L(SecsItem.A("E-1"), SecsItem.Boolean(false), Number(), SecsItem.A("why")),
+                    Item = SecsItem.L(
+                        SecsItem.A("E-1"),
+                        SecsItem.L(SecsItem.Boolean(false), SecsItem.L(Number(), SecsItem.A("why")))),
                 }
                 : null);
 
@@ -838,13 +840,13 @@ public class GemNumberTests
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        pair.Equipment.AnswerExceptionAbort = _ => GemExceptionAbortResult.Refuse(code, "why");
+        pair.Equipment.AnswerExceptionAbort = _ => GemExceptionRecoveryResult.Refuse(code, "why");
 
         using var primary = new SecsMessage(5, 17, replyExpected: true) { Item = SecsItem.A("E-1") };
         using var reply = await pair.HostLink.SendAsync(primary, TestContext.Current.CancellationToken);
 
-        Assert.Equal(code is { } known ? SecsItem.U4(known) : SecsItem.U4(), reply.Item![2]);
-        Assert.Equal("refused", GemExceptionAbortResult.Refuse(code).ToString()[..7]);
-        Assert.Equal(0u, GemExceptionAbortResult.Accept().ErrorCode);
+        Assert.Equal(code is { } known ? SecsItem.U4(known) : SecsItem.U4(), reply.Item![1][1][0]);
+        Assert.Equal("refused", GemExceptionRecoveryResult.Refuse(code).ToString()[..7]);
+        Assert.Equal(0u, GemExceptionRecoveryResult.Accept().ErrorCode);
     }
 }

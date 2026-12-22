@@ -8,6 +8,12 @@ driving it.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
+**Not every row here is right yet.** The messages GEM requires are; some of the rest were written
+from a reference that turned out to be wrong. `GemAgainstTheCatalogueTests` lists the ones that
+still differ from [the catalogue](../Barbatos.SecsGem.Catalog/README.md): the service programs,
+S2F19 to F28 and the variable limits in stream 2, and parts of streams 6 and 7. Ask for those only
+from this library's own other end.
+
 ## Install
 
 ```
@@ -171,7 +177,7 @@ on a machine nobody wrote it for:
 | S1F21 | What data variables are there? | S1F22 - VID, DVVALNAME, UNITS |
 | S1F23 | What collection events are there, and what is each about? | S1F24 - CEID, CENAME, VID |
 | S2F29 | What constants, and what may I set them to? | S2F30 - ECID, ECNAME, ECMIN, ECMAX, ECDEF, UNITS |
-| S5F5 | What alarms are there, and which are in alarm now? | S5F6 - ALCD, ALID, ALTX |
+| S5F5 | What alarms are there, and which are in alarm now? One item holding every ALID, zero-length for all | S5F6 - ALCD, ALID, ALTX |
 | S5F7 | Which alarms are enabled? | S5F8 - the same shape, enabled only |
 | S6F15 | Give me this event's reports now | S6F16 |
 | S6F19 | Give me this one report now | S6F20 |
@@ -1185,12 +1191,12 @@ not the smaller length a clamp made of it. And a name-list (S1F12, S1F22, S1F24,
 identifier it was asked about as itself. **An S2F1 this end cannot read takes back the grant an
 earlier one was given**, because the S2F3 after it answers this inquire and not the last one.
 
-And one number is only **reported**: S5F18's `ERRCODE`, which this end hands to its caller and
-neither matches nor orders. So an unreadable one costs the code and not the refusal it came with -
-`GemExceptionAbortResult.ErrorCode` is a `uint?`, and `null` is a code that was not given, was not a
-number or was past any `U4`. It used to be clamped, or nought, which is the code an acceptance
-carries. A machine with a reason and no number for it answers `Refuse(null, "why")`, and the field
-goes out zero-length.
+And one number is only **reported**: the `ERRCODE` in S5F14, S5F15 and S5F18, which this end hands
+to its caller and neither matches nor orders. So an unreadable one costs the code and not the
+refusal it came with - `GemExceptionRecoveryResult.ErrorCode` is a `uint?`, and `null` is a code
+that was not given, was not a number or was past any `U4`. It used to be clamped, or nought, which
+is the code an acceptance carries. A machine with a reason and no number for it answers
+`Refuse(null, "why")`, and the field goes out zero-length.
 
 ## The clock a host may set
 
@@ -1297,19 +1303,14 @@ a host reads those as history.
 
 ## Exceptions, bare notifications and two diagnostics
 
-The messages that are nobody's capability in particular. S5F9, S6F3, S6F5,
-S2F21 and S2F25 are definitions in the reference; the rest are illustrations, and another
-implementation of SECS-II reads the exception rows differently: S5F13 is the **host asking** the machine to recover there, where here the machine
-says that it is recovering, and S5F9, S5F11 and S5F15 carry more items. See
-[what two other implementations say](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced)
-before you use the recovery rows with somebody else's host.
+The messages that are nobody's capability in particular.
 
 | Message | What it is for | Answered with |
 | --- | --- | --- |
-| S5F9 | An exception the machine wants on the record | S5F10 (ACKC5) |
-| S5F11 | ... and it has gone | S5F12 (ACKC5) |
-| S5F13 | ... and the machine is recovering | S5F14 (ACKC5) |
-| S5F15 | ... and the recovery finished, with a message | S5F16 (ACKC5) |
+| S5F9 | An exception, and what can be done about it | S5F10, a header |
+| S5F11 | ... and it has gone | S5F12, a header |
+| S5F13 | A host asking for one of the recoveries | S5F14 (ACKA, with a reason) |
+| S5F15 | ... and the recovery is over, and how it went | S5F16, a header |
 | S5F17 | A host asking that a recovery stop | S5F18 (ACKA, with a reason) |
 | S10F7 | A terminal nobody can reach | nothing - the row has no reply |
 | S6F3 | An event happened; no values attached | S6F4 (ACKC6) |
@@ -1328,50 +1329,50 @@ if (await equipment.InquireMultiBlockAsync(70_000) == GemMultiBlockGrant.Ok)
 }
 ```
 
-**An exception is not an alarm.** An alarm is a *condition*: it has a numeric ALID in the model, a
-host enables or disables it with S5F3, and S5F6 serves the set of alarms that are on right now. An
-exception is an *occurrence*, named by free text, and nothing in the documented half of stream 5
-will ever mention it again - the recovery pairs S5F11 through S5F18 are rows the reference
-illustrates rather than defines. So `PostExceptionAsync` takes its three text fields as arguments
-instead of an identifier into a table, there is nothing to enable, and `EXTYPE` stays a string: it
-has no code table, and inventing a set of type names would be the kind of guess that is hardest to
-take back. The post is spooled, like a report, for exactly the reason that nothing else will
-repeat it.
+**An exception is not an alarm.** An alarm has a numeric ALID in the model, a host enables or
+disables it with S5F3, and S5F5 lists them. An exception is named by text, nothing in stream 5
+lists the ones outstanding, and it can be recovered from by asking. So `PostExceptionAsync` takes
+its fields as arguments instead of an identifier into a table, there is nothing to enable, and
+`EXTYPE` stays a string: it has no code table. Everything a machine says about an exception is
+spooled like a report, for exactly the reason that nothing else will repeat it.
 
-**An exception has four stages and one event.** The coverage chapter served the post; the gapless
-sweep served the other three, which are rows the reference illustrates rather than defines and
-which name nothing S5F9 and S5F10 already carry:
+**A host asks for the recovery; the machine says how it ended.** The post offers the ways out, the
+host picks one, and the answer says only whether the machine has started:
 
 ```csharp
-await equipment.PostExceptionAsync("PRESSURE-HIGH", "ALARM", "above limit");   // S5F9
-await equipment.NotifyExceptionRecoveringAsync("PRESSURE-HIGH");               // S5F13
-await equipment.NotifyExceptionRecoveredAsync("PRESSURE-HIGH", "pumped down"); // S5F15
-await equipment.ClearExceptionAsync("PRESSURE-HIGH");                          // S5F11
+// The machine.
+equipment.AnswerExceptionRecovery = (id, action) => _recoveries.TryStart(id, action)
+    ? GemExceptionRecoveryResult.Accept()
+    : GemExceptionRecoveryResult.Refuse(39, "busy with another recovery");
+
+await equipment.PostExceptionAsync("PRESSURE-HIGH", "ALARM", "above limit", ["VENT", "ABORT"]); //
+S5F9
+
+// The host, on ExceptionReceived with GemExceptionStage.Posted. var answer = await
+host.RecoverExceptionAsync("PRESSURE-HIGH", "VENT");                         // S5F13
+
+// The machine, when it is over - and when the condition has gone, which is a different thing. await
+equipment.NotifyExceptionRecoveryCompleteAsync(                                           // S5F15
+"PRESSURE-HIGH", GemExceptionRecoveryResult.Accept()); await
+equipment.ClearExceptionAsync("PRESSURE-HIGH", "ALARM", "back below limit");              // S5F11
 ```
 
-All four arrive on `ExceptionReceived`, with `GemExceptionStage` saying which - because an
-application watching an exception wants its life rather than four unrelated notifications, and the
-bodies are nearly the same body. The post is the only stage with an `EXTYPE`; the post and the
-recovery are the only ones with an `EXMESSAGE`. All four are spooled, for the reason the post is:
-nothing in stream 5 will tell an absent host any of this twice.
+The three notices arrive on one event, `ExceptionReceived`, with `GemExceptionStage` saying which.
+**There is nothing in it to set**: the confirmations are headers, so a host cannot refuse one. A
+notice this end cannot read is confirmed, logged as a warning and raised to nobody.
 
-**S5F17 is the only message a host sends about an exception**, and it asks that a recovery stop.
-The machine answers through a delegate that **refuses by default**, which is the opposite way round
-from this stack's other answer delegates and deliberate: those accept because the thing being asked
-costs nothing to take, and this one stops something the machine is in the middle of. A machine
-nobody told how to abort a recovery cannot abort one, and saying TRUE would tell a host the
-recovery had stopped when nothing stopped it.
+**Both requests are refused until the machine says how**, which is the opposite way round from this
+stack's other answer delegates and deliberate. A machine nobody told how to recover cannot, and
+saying TRUE would leave a host waiting for an S5F15 that never comes; a machine nobody told how to
+stop a recovery cannot stop one. `AnswerExceptionAbort` is the second of the two, for S5F17.
 
-```csharp
-equipment.AnswerExceptionAbort = id => _recoveries.TryStop(id)
-    ? GemExceptionAbortResult.Accept()
-    : GemExceptionAbortResult.Refuse(42, "that recovery already finished");
-```
+`ACKA` is a `BOOLEAN`. The reason beside it is an `ERRCODE` and an `ERRTEXT`, left out altogether
+when there is nothing to explain. `ERRCODE` has a table - 38 to 42 are about recoveries, and a
+machine's own run from 64 to 32767 - and it crosses here as the number it is.
 
-`ACKA` is a `BOOLEAN` that arrives **with** a table - TRUE accepted, FALSE not - so that reading is
-quoted rather than inferred, and S5F18 carries an `ERRCODE` and `ERRTEXT` beside it. Neither is
-tabled, so both pass through untouched; a refusal with no reason at all would be throwing away the
-one field the row has for one.
+**These were other messages until chapter 118**: S5F13 used to be the machine announcing a recovery,
+the three notices were short of the exception's type, text and recoveries, and their confirmations
+carried an `ACKC5`. Two ends of this library agreed about it, and nobody else would have.
 
 **S10F7 is not `ACKC10` 2 by another route**, which is the reason this row used to be left out and
 does not survive reading it. That code answers a display request: a host asked, and the machine
@@ -1538,18 +1539,16 @@ the recorded set has to cover `HandledMessages`, `ProcessProgramMessages`,
 | A shape E5 pins down | Decoded: `GemEquipmentIdentity`, `GemVariableDescription`, `GemConstantDescription`, `GemAlarmReport`, `GemFormattedProcessProgram`, a `DateTimeOffset`, a list of PPIDs |
 | Equipment data - S1F4, S2F14, S6F16, S6F20 | The `SecsMessage`, which **the caller disposes**. A typed wrapper over "whatever this machine calls a value" would be a guess with an API attached. S1F4 and S2F14 are positional, so one with another number of values than was asked for throws, except an empty one |
 
-What the machine says unprompted arrives as an event: `EventReportReceived` (S6F11, S6F13 and
-S6F3 and S6F25), `AlarmReceived` (S5F1), `ExceptionReceived` (S5F9), `TraceDataReceived` (S6F1),
-`MultiBlockInquired` (S6F5) and `ErrorReported` (stream 9). Each carries a settable
+What the machine says unprompted arrives as an event: `EventReportReceived` (S6F11, S6F13 and S6F3
+and S6F25), `AlarmReceived` (S5F1), `ExceptionReceived` (S5F9, S5F11 and S5F15), `TraceDataReceived`
+(S6F1), `MultiBlockInquired` (S6F5) and `ErrorReported` (stream 9). Each but two carries a settable
 acknowledgement, because whether a host could store what it was sent is the one decision about an
-inbound report that cannot be made for it.
+inbound report that cannot be made for it. The two are `ErrorReported` and `ExceptionReceived`:
+neither message has an answer with a code in it.
 
-Two of those have a default worth knowing. `MultiBlockInquired` **grants** unless a handler says
+One of those has a default worth knowing. `MultiBlockInquired` **grants** unless a handler says
 otherwise, because a handshake whose only purpose is to let a host refuse should not refuse by
-silence - a host with nothing wired up would otherwise stop a machine reporting at all. And
-`ExceptionReceived` arrives already set to `Error` when the body did not read, which is stricter
-than the alarm handler on purpose: S5F6 will serve an alarm condition again, and nothing will ever
-repeat an exception post.
+silence - a host with nothing wired up would otherwise stop a machine reporting at all.
 
 **Stream 9 is declared, and that matters.** An entity that has not declared stream 9 answers an
 incoming S9F5 with another S9F5, and the two ends then explain the problem to each other until
@@ -1562,10 +1561,8 @@ each is answered with the row's refusal - `ACKC6` 1, `GRANT6` 2 - and logged, an
 They used to fire with nought where the number could not be read and the refusal pre-set, and that
 is the defect: a handler that sets its own answer - accept what was stored, grant what fits - acted
 on numbers the machine never sent, and a length of nought fits any room. The line is what the
-arguments can say. `ExceptionReceived` still fires for a post it could not read, because an
-exception's identifier is a string that can be empty and its time a value that can be null; a
-`DATAID` is a number, and nought is a real one. A time S6F1 cannot parse still raises the group,
-with `SampledAt` null, for the same reason.
+arguments can say. A time S6F1 cannot parse still raises the group,
+with `SampledAt` null: when is metadata and the values are the news.
 
 **So are stream 5's alarm and stream 10's two primaries**, which that rule had stopped short of and
 which `Barbatos.SecsGem.Subsystems`' S18F13 - this alarm re-addressed - is how it was found. An S5F1

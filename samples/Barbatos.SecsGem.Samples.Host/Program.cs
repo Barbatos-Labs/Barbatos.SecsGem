@@ -1480,13 +1480,13 @@ internal static class Program
             Console.WriteLine();
 
             // An exception is not an alarm. An alarm is a condition with a numeric ALID that S5F6
-            // will report again; an exception is an occurrence named by free text that nothing in
-            // stream 5's documented half will ever mention twice. Hence three strings and its own
-            // event on the host.
+            // will report again; an exception is named by free text, nothing in stream 5 lists the
+            // ones outstanding, and it can offer the host ways out - each of these last is one.
             ok &= await equipment.PostExceptionAsync(
                 "PRESSURE-EXCURSION",
-                "WARNING",
+                "ALARM",
                 "Chamber pressure spiked during pump-down",
+                ["VENT", "PUMP-DOWN-AGAIN"],
                 cancellationToken);
 
             // S6F3: the event happened, no values attached. What this reference's row names is
@@ -1765,16 +1765,29 @@ internal static class Program
             Console.WriteLine(
                 $"   S7F39 -> ACKC7={await equipment.NotifyProgramSelectedAsync("RECIPE-7", cancellationToken)}");
 
-            // An exception's other three stages, which arrive on the same event as the post with a
-            // GemExceptionStage saying which - because an application watching an exception wants
-            // its life rather than four unrelated notifications.
-            await equipment.NotifyExceptionRecoveringAsync("PRESSURE-EXCURSION", cancellationToken);
-            await equipment.NotifyExceptionRecoveredAsync(
+            // The exception posted earlier, recovered from. The host picks one of the ways out it
+            // was offered; accepted says the machine has started, and S5F15 says how it ended.
+            equipment.AnswerExceptionRecovery = static (_, action) => action == "PUMP-DOWN-AGAIN"
+                ? GemExceptionRecoveryResult.Accept()
+                : GemExceptionRecoveryResult.Refuse(38, $"{action} is not on offer");
+
+            var vent = await host.RecoverExceptionAsync("PRESSURE-EXCURSION", "VENT", cancellationToken);
+            var pump = await host.RecoverExceptionAsync("PRESSURE-EXCURSION", "PUMP-DOWN-AGAIN", cancellationToken);
+
+            Console.WriteLine($"   S5F13 VENT -> {vent}");
+            Console.WriteLine($"   S5F13 PUMP-DOWN-AGAIN -> {pump}");
+            ok &= !vent.Accepted && pump.Accepted;
+
+            await equipment.NotifyExceptionRecoveryCompleteAsync(
                 "PRESSURE-EXCURSION",
-                "pumped down again",
+                GemExceptionRecoveryResult.Accept(),
                 cancellationToken);
 
-            await equipment.ClearExceptionAsync("PRESSURE-EXCURSION", cancellationToken);
+            await equipment.ClearExceptionAsync(
+                "PRESSURE-EXCURSION",
+                "ALARM",
+                "Chamber pressure is back",
+                cancellationToken);
 
             // And a terminal nobody can reach, which is not ACKC10 2 by another route: that code
             // answers a display request, where this is volunteered before anybody asks.
@@ -4414,11 +4427,12 @@ internal static class Program
 
         host.AlarmReceived += (_, e) => Reports.Enqueue($"S5F1 arrived: {e.Alarm}");
 
-        // Its own event, not AlarmReceived, although both are stream 5 and both answer with
-        // ACKC5. Merging them would hand an application one notification whose two halves it has
-        // to tell apart itself.
-        host.ExceptionReceived += (_, e) =>
-            Reports.Enqueue($"S5F{(byte)e.Stage} arrived ({e.Stage}): {e.Exception}");
+        // Its own event, not AlarmReceived, although both are stream 5. A post says what can be
+        // done about it, and a completed recovery says how it went.
+        host.ExceptionReceived += (_, e) => Reports.Enqueue(
+            $"S5F{(byte)e.Stage} arrived ({e.Stage}): {e.Exception}"
+            + (e.Exception.Recoveries.Count > 0 ? $" [{string.Join(", ", e.Exception.Recoveries)}]" : string.Empty)
+            + (e.Recovery is { } recovery ? $" - {recovery}" : string.Empty));
 
         // One event for S7F29 and S7F39, because the bodies are identical - e.Function is the only
         // thing that separates a recipe changing from a recipe being selected.

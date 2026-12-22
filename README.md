@@ -166,7 +166,7 @@ numbers, and which do not:
 | Packages | Against the catalogue |
 | --- | --- |
 | `Core`, `Hsms`, `Serialization.*`, `Mapper` | Not affected: they carry any message. |
-| `Gem` | The messages GEM requires are right. S2F51 to F64, S5F13, S6F9, F17, F21, F27 and F29, most of S7F7 to F43 and S10F7 are another message, and three code tables are wrong. Next to be corrected. |
+| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. S2F51 to F64, S6F9, F17, F21, F27 and F29, most of S7F7 to F43 and S10F7 are another message, and three code tables are wrong. Being corrected. |
 | `WaferMap` | The messages are right. Two code tables are to be corrected. |
 | `Material` | Stream 4's handoff and S3F1 to F7 and F15 are right. S3F9 to F13 are another message. |
 | `Substrates`, `PerformanceTracking`, `Productivity`, the two join packages | The state machines do not depend on message numbers; what they put on stream 14 follows `Objects`. |
@@ -228,6 +228,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 115 | **A trace group is one list, and the host knows how to divide it.** S6F1 carries one list of `SV` however many samples it holds; this library wrote a list for each sample and read the same, so its two ends agreed with each other and with nobody else. The equipment writes the one list now, and the host divides it by the trace it started and refuses a group that does not divide | Done |
 | 116 | **Two other implementations were asked.** The catalogue has one source, so its rows were compared with two written independently of it. All 105 definitions they cover are the same message; 18 of the 45 illustrations are not, stream 16's worst of all. Recorded, pinned and written into the READMEs; nothing on the wire has changed | Done |
 | 117 | **The catalogue rebuilt.** Its one source was wrong about 289 of the 383 rows it illustrated. Three sources now, every body with its nesting, each row and code table marked when a second source prints it, and `FindMismatch`, which holds a real message against its row | Done |
+| 118 | **Gem is held against the catalogue message by message.** A witness reads every frame both ends write; what does not fit its row is on a list that may only get shorter. Exceptions come off it first: S5F13 is the host asking for a recovery, the confirmations are headers, and S5F5 names its alarms in one item. |
 | next | **The packages, against the new catalogue**: `Gem` first, then `ProcessJobs`, `Carriers` and `Objects`, then the five whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

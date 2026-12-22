@@ -110,7 +110,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23, S7F25, S7F27, S7F33 and S7F35, registered only when a formatted store is configured. Independent of `ProcessProgramMessages`, and disjoint from it: a stream and function may be declared only once. |
 | `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F31** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
 | `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23 and S2F43, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
-| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The nine messages that *get* spooled, where `SpoolMessages` is the two a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
+| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The eight messages that *get* spooled, where `SpoolMessages` is the two a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
 | `ServiceProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F1 to S2F11, registered only when a service program store is configured. **S9F5 and not S9F3**, which is how this differs from stream 7: stream 2 is understood by every piece of GEM equipment, so the refusal names the function rather than the stream. |
 | `TerminalMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S10F3, S10F5 and S10F9, registered only when a terminal is configured. Not S10F1, which the equipment sends; not S10F7, which the catalogue flags as representative and which ACKC10 2 already says. |
 | `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | E30 limits monitoring: checks a variable against the bands a host set, and reports a crossing. Called by the application when a value changes - see [Limits monitoring](#limits-monitoring). |
@@ -127,11 +127,11 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `TriggerEventAsync` | `ValueTask<bool> TriggerEventAsync(uint eventId, CancellationToken cancellationToken = default)` | Reports a collection event. `false` when the event is unknown, disabled, or there is nobody to tell. |
 | `SetAlarmAsync` | `ValueTask<bool> SetAlarmAsync(ulong alarmId, CancellationToken cancellationToken = default)` | S5F1 with ALCD bit 7 set, then the linked set event. |
 | `ClearAlarmAsync` | `ValueTask<bool> ClearAlarmAsync(ulong alarmId, CancellationToken cancellationToken = default)` | The same with the bit clear, then the linked clear event. |
-| `PostExceptionAsync` | `ValueTask<bool> PostExceptionAsync(string exceptionId, string type, string message, CancellationToken cancellationToken = default)` | S5F9: EXID, EXTYPE and EXMESSAGE, timestamped from `Now`. Three strings rather than an identifier into a table, because stream 5 has no exception namelist, no enable message and no way to ask what is outstanding. Spooled like a report - nothing will repeat it. `false` means nothing reached the host, kept or not; `SpoolCountActual` separates the two. |
-| `ClearExceptionAsync` | `ValueTask<bool> ClearExceptionAsync(string exceptionId, CancellationToken cancellationToken = default)` | S5F11: a `TIMESTAMP` and the `EXID`, the shortest body in the family. Spooled. |
-| `NotifyExceptionRecoveringAsync` | `ValueTask<bool> NotifyExceptionRecoveringAsync(string exceptionId, CancellationToken cancellationToken = default)` | S5F13. The stage a host may interrupt with S5F17. Spooled. |
-| `NotifyExceptionRecoveredAsync` | `ValueTask<bool> NotifyExceptionRecoveredAsync(string exceptionId, string message, CancellationToken cancellationToken = default)` | S5F15. The one recovery stage with an `EXMESSAGE`, which is the only place the outcome can be said - `ACKC5` on the reply says whether the host took the notice, not whether the recovery worked. Spooled. |
-| `AnswerExceptionAbort` | `Func<string, GemExceptionAbortResult> { get; set; }` | What S5F18 says. **Refuses by default**, which is the opposite way round from this stack's other answer delegates: this one stops something the machine is in the middle of, so a machine nobody told how to abort a recovery cannot abort one. A delegate rather than a model member, because stream 5 has no exception table for one to be declared against. |
+| `PostExceptionAsync` | `ValueTask<bool> PostExceptionAsync(string exceptionId, string type, string message, IReadOnlyList<string> recoveries, CancellationToken cancellationToken = default)` | S5F9: `EXID`, `EXTYPE`, `EXMESSAGE` and each `EXRECVRA` the host may ask for, timestamped from `Now`. Text rather than an identifier into a table, because stream 5 has no exception namelist. Spooled like a report - nothing will repeat it. `false` means nothing reached the host, kept or not; `SpoolCountActual` separates the two. An overload without `recoveries` offers none. |
+| `ClearExceptionAsync` | `ValueTask<bool> ClearExceptionAsync(string exceptionId, string type, string message, CancellationToken cancellationToken = default)` | S5F11: the condition has gone. Spooled. |
+| `NotifyExceptionRecoveryCompleteAsync` | `ValueTask<bool> NotifyExceptionRecoveryCompleteAsync(string exceptionId, GemExceptionRecoveryResult result, CancellationToken cancellationToken = default)` | S5F15: a recovery is over, and how it went. Over is not gone: a recovery that failed leaves the exception standing. Spooled. |
+| `AnswerExceptionRecovery` | `Func<string, string, GemExceptionRecoveryResult> { get; set; }` | What S5F14 says to a host asking for a recovery, given the `EXID` and the `EXRECVRA`. Start it and answer; S5F15 says how it ended. **Refuses by default** with `ERRCODE` 38. Not asked about a request that names nothing (13), and a handler that throws is a refusal (32770). |
+| `AnswerExceptionAbort` | `Func<string, GemExceptionRecoveryResult> { get; set; }` | What S5F18 says. **Refuses by default** with `ERRCODE` 40: this one stops something the machine is in the middle of, so a machine nobody told how to abort a recovery cannot abort one. |
 | `AnswerInitiateProcessing` | `Func<string, GemInitiateProcessingAcknowledgement> { get; set; }` | What S2F28 says, given the trimmed `PPID`. **Refuses by default**, for `AnswerExceptionAbort`'s reason: starting processing is the machine doing something, and answering nought would tell a host material was being processed when nothing was. |
 | `AnswerMultiBlockInquiry` | `Func<uint, uint, GemGrant> { get; set; }` | What S2F40 says, given `DATAID` and `DATALENGTH`. **Grants by default**, the opposite way round and deliberately: a handshake whose only purpose is to let this end refuse should not refuse by silence. **Not asked** about a `DATAID` no `U4` holds (`DuplicateOrInvalid`) or a `DATALENGTH` no `U4` holds (`NoSpace`): neither is clamped onto 4294967295 any more. |
 | `AnswerMaterialTransferStatus` | `Func<GemMaterialTransferStatus> { get; set; }` | What S1F10 reports. **Both strings empty by default**, which is a machine saying it has nothing to report rather than refusing - the row carries no acknowledgement code, so that is the only answer available. A delegate rather than a model entry because `TSIP` and `TSOP` are not variables: no `SVID` names them, S1F11 does not list them and S2F33 cannot report them. |
@@ -179,9 +179,10 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S2F25 | Loopback Diagnostic Request | S2F26 - the body echoed. Answered **off-line as well as on**, since it changes nothing and refusing it would make the link untestable where a host most wants to test it |
 | S2F41 | Host Command Send | S2F42 (HCACK, and the parameters refused). A pair that cannot be read - no value, more than one, a name that is not text, a name given twice - refuses the command with HCACK 3 and a `CPNAME`/`CPACK` entry for it (3, 3, 1 with the name echoed, 2); the handler is never run with fewer parameters than the host sent |
 | S5F3 | Enable/Disable Alarm Send | S5F4 (ACKC5) |
-| S5F5 | List Alarms Request | S5F6 - ALCD, ALID, ALTX |
+| S5F5 | List Alarms Request | S5F6 - ALCD, ALID, ALTX. The ALIDs are **one item**, a vector, and a zero-length one asks for all; a list of them is read too |
 | S5F7 | List Enabled Alarm Request | S5F8 - the enabled subset, same shape as S5F6 |
-| S5F17 | Exception Recover Abort Request | S5F18 - `EXID`, `ACKA`, `ERRCODE`, `ERRTEXT`. The one message a host sends about an exception, answered through `AnswerExceptionAbort`, which **refuses by default** |
+| S5F13 | Exception Recover Request | S5F14 - `EXID` and `{ACKA,{ERRCODE,ERRTEXT}}`, answered through `AnswerExceptionRecovery`, which **refuses by default** |
+| S5F17 | Exception Recovery Abort Request | S5F18, the same body, answered through `AnswerExceptionAbort`, which **refuses by default** |
 | S6F15 | Event Report Request | S6F16 - the event's reports, **even when the event is disabled** |
 | S6F19 | Individual Report Request | S6F20 - one report's values |
 | S6F7 | Data Transfer Request | S6F8 - `DATAID` and the data it names |
@@ -233,7 +234,9 @@ known stream and S9F3 for a stream that is not there at all.
 | S6F25 | `SendNotificationReportAsync`, under the same two gates | S6F26, when `EventReportsExpectReply` |
 | S6F5 | `InquireMultiBlockAsync` | S6F6, always - the answer is the point |
 | S5F1 | `SetAlarmAsync` / `ClearAlarmAsync`, when the alarm is enabled | S5F2, when `AlarmReportsExpectReply` |
-| S5F9 | `PostExceptionAsync` | S5F10, when `ExceptionPostsExpectReply` |
+| S5F9 | `PostExceptionAsync` | S5F10, a header, when `ExceptionPostsExpectReply` |
+| S5F11 | `ClearExceptionAsync` | S5F12, a header, under the same option |
+| S5F15 | `NotifyExceptionRecoveryCompleteAsync` | S5F16, a header, under the same option |
 | S7F29 | `NotifyProgramChangedAsync` | S7F30, always - the host's ACKC7 is the return value |
 | S7F39 | `NotifyProgramSelectedAsync` | S7F40, always |
 
@@ -590,21 +593,15 @@ three took.
 
 ---
 
-### `GemExceptionAbortResult`
+### `GemExceptionRecoveryResult`
 
-`public sealed class GemExceptionAbortResult`
+`public sealed class GemExceptionRecoveryResult`
 
-What S5F18 answers: `Accepted` (`bool`, from `ACKA`), `ErrorCode` (`uint?`) and `ErrorText`
-(`string`), built with `Accept()` or `Refuse(errorCode, errorText)`. `ErrorCode` is `null` when no
-code was given or none could be read, and `Refuse(null, ...)` sends a zero-length item; an
-acceptance carries nought.
-
-`ACKA` is a `BOOLEAN` that arrives **with** a table - TRUE accepted, FALSE not - which is unusual
-twice over: most of this stack's acknowledgements are a `B[1]`, and most boolean items in the
-reference carry no table at all. So `Accepted` is a `bool` rather than an enum dressing two
-documented values up as something richer. The reason beside it is a type rather than a bare
-`bool` return because S5F18 is the only row in stream 5 that can carry one, and throwing it away
-would lose the one field the row has for it.
+What S5F14, S5F15 and S5F18 carry beside the `EXID`: `Accepted` (`bool`, from `ACKA`), `ErrorCode`
+(`uint?`) and `ErrorText` (`string`), built with `Accept()` or `Refuse(errorCode, errorText)`.
+`ErrorCode` is `null` when no code was given or none could be read, and `Refuse(null, ...)` sends a
+zero-length item; an acceptance has nought, and sends no reason at all. `ERRCODE` has a table in
+`Barbatos.SecsGem.Catalog`: 38 to 42 are about recoveries, and 64 to 32767 are the machine's own.
 
 ---
 
@@ -1543,12 +1540,12 @@ established.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemHost(GemHostOptions options, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemHost>? logger = null)` | |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S6F1, S6F3, S6F5, S6F11, S6F13, S6F25, S10F1 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S5F11, S5F15, S6F1, S6F3, S6F5, S6F11, S6F13, S6F25, S10F1 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
 | `IsCommunicating` | `bool { get; }` | Set by an accepted S1F13 in either direction, cleared when the link leaves Selected. **Not** the same question as `HsmsConnection.IsSelected`: that is a socket, this is an agreement. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Handles one inbound primary. Wired to every pair in `HandledMessages`. |
 | `EventReportReceived` | `event EventHandler<GemEventReportEventArgs>?` | S6F11, S6F13 **and the two bare rows, S6F3 and S6F25**, before the acknowledgement. `GemEventReportEventArgs.Function` says which, and for the last two it is the only thing that can: they are identical on the wire down to the item formats. An S6F11 for an event with no linked reports arrives carrying nothing either. **Not raised** for a body this end cannot read whole - a `DATAID` no `U4` holds, a `CEID` that is not a number, one report without a readable `RPTID`: answered `ACKC6` 1 and logged, because the arguments hold numbers and nought is a real one. |
 | `AlarmReceived` | `event EventHandler<GemHostAlarmEventArgs>?` | S5F1, before the acknowledgement. **Not raised** for a body that is not an `ALCD` fitting a byte, an `ALID` that is a number and an `ALTX` - answered `ACKC5` 1 and logged. |
-| `ExceptionReceived` | `event EventHandler<GemHostExceptionEventArgs>?` | S5F9, S5F11, S5F13 and S5F15 - an exception's four stages, with `GemExceptionStage` saying which. Separate from `AlarmReceived` although both are stream 5 and both answer with `ACKC5`: an alarm is a condition with an identifier and a state a host can read back, and an exception is an occurrence named by free text that nothing will mention again. Arrives already set to `Error` when the body did not read, and the arity guard is per stage - a clear shaped like a post is a body this end did not understand. |
+| `ExceptionReceived` | `event EventHandler<GemHostExceptionEventArgs>?` | S5F9, S5F11 and S5F15, with `GemExceptionStage` saying which. Separate from `AlarmReceived`: an alarm has a number and a state a host can read back, and an exception is named by text and can offer recoveries. **Not raised** for a body this end cannot read, which is confirmed - the confirmation is a header and cannot refuse - and logged. A `TIMESTAMP` that will not parse is the exception to that: `PostedAt` is null. |
 | `TerminalNotAccessible` | `event EventHandler<GemTerminalUnavailableEventArgs>?` | S10F7. No acknowledgement to set, because the row has no reply - the same position stream 9 is in. The machine sends it and does not answer it, so there is no host method to match. **Not raised** for a `TID` that does not fit a byte, which is only logged: terminal nought is the main console. |
 | `MultiBlockInquired` | `event EventHandler<GemMultiBlockInquiryEventArgs>?` | S6F5, before the grant. **Grants by default**, so a host with no handler says yes - a handshake whose only purpose is to let a host refuse should not refuse by silence. **Not raised** for an inquire this end cannot read - a body of the wrong shape, a `DATAID` no `U4` holds, a `DATALENGTH` that is not a number or that no `U4` holds - which is answered `NoSpace` and logged; it used to be raised with nought for the length. |
 | `ProcessProgramNoticeReceived` | `event EventHandler<GemProcessProgramNoticeEventArgs>?` | S7F29 and S7F39, the only two things a machine says first in stream 7, with `Function` saying which. Neither is spooled by the machine, so a host that was away asks `ReadProcessProgramDirectoryAsync` instead - treat the event as a prompt to look, not as a log. |
@@ -1602,7 +1599,8 @@ table claiming it.
 | `EnableAlarmAsync(enable, alarmId)` | S5F3 | `GemAlarmAcknowledgement`. Zero as the identifier means all of them. ALED is sent as E5 defines it: a `B[1]` whose top bit is the choice |
 | `ListAlarmsAsync(alarmIds)` | S5F5 | `IReadOnlyList<GemAlarmReport>` - which alarms are *in alarm*. Read whole or not at all, `ALCD` included: its top bit is whether the alarm is set, so one read as nought had cleared |
 | `ListEnabledAlarmsAsync` | S5F7 | `IReadOnlyList<GemAlarmReport>` - which the host has asked to hear about. A different question, read the same way |
-| `AbortExceptionRecoveryAsync(exceptionId)` | S5F17 | `GemExceptionAbortResult`. The only message a host sends about an exception. Throws `SecsException` when the reply carried no `ACKA` |
+| `RecoverExceptionAsync(exceptionId, action)` | S5F13 | `GemExceptionRecoveryResult`. Accepted is not recovered: S5F15 says how it ended. Throws `SecsException` when the reply carried no `ACKA` or named another exception |
+| `AbortExceptionRecoveryAsync(exceptionId)` | S5F17 | `GemExceptionRecoveryResult`, and throws for the same two |
 | `RequestEventReportAsync(ceid)` | S6F15 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such event |
 | `RequestReportAsync(rptid)` | S6F19 | `SecsMessage` - **the caller disposes it** |
 | `RequestAnnotatedReportAsync(rptid)` | S6F17 | `SecsMessage` - **the caller disposes it**. The annotated twin of S6F19: each value arrives with its `VID` and `UNITS`, so a host needs no namelist to read it. Pass it to `ReadAnnotatedReport` while you hold it |
@@ -1716,10 +1714,9 @@ that message is disposed as soon as the event returns. Read what you need, or co
 | --- | --- | --- |
 | `GemEventReportEventArgs` | `DataId`, `EventId`, `Reports`, `Function` - 11, 13, 3 or 25, since 3 and 25 are the same two items on the wire and an S6F11 with nothing linked also arrives carrying no reports | `Acknowledgement` (ACKC6) |
 | `GemHostAlarmEventArgs` | `Alarm` | `Acknowledgement` (ACKC5) |
-| `GemHostExceptionEventArgs` | `Exception` - a `GemExceptionPost` of `PostedAt` (null when TIMESTAMP would not parse), `Id`, `Type` and `Message` | `Acknowledgement` (ACKC5), arriving as `Error` when the body did not read |
 | `GemMultiBlockInquiryEventArgs` | `DataId`, `Length` - DATALENGTH as the machine sent it, in whatever it and the host have agreed it counts; the reference records no units | `Grant` (GRANT6), **defaulting to `Ok`** |
 | `GemProcessProgramNoticeEventArgs` | `ProgramId`, `Function` - 29 for a change and 39 for a selection, the bodies being identical - and `IsChange` | `Acknowledgement` (ACKC7), arriving as `NotFound` when the machine named no program |
-| `GemHostExceptionEventArgs` | `Exception` and `Stage` (`GemExceptionStage`: `Posted` 9, `Cleared` 11, `Recovering` 13, `Recovered` 15). `Type` is empty for every stage but the post; `Message` for every one but the post and the recovery | `Acknowledgement` (ACKC5) |
+| `GemHostExceptionEventArgs` | `Exception` - a `GemExceptionPost` of `PostedAt` (null when TIMESTAMP would not parse), `Id`, `Type`, `Message` and `Recoveries` -, `Stage` (`GemExceptionStage`: `Posted` 9, `Cleared` 11, `RecoveryComplete` 15) and `Recovery`, a `GemExceptionRecoveryResult?` that is null unless the stage is the last. A completed recovery carries no type and no message | - the confirmations are headers |
 | `GemTerminalUnavailableEventArgs` | `TerminalId` | - the row has no reply |
 | `GemTraceDataEventArgs` | `TraceId`, `SampleNumber` and `SampledAt` (both describing the **last** sample in the group), `Values` - every value of the group in one list, as S6F1 carries it - and `Samples`, the same values divided by the number of variables, an `IReadOnlyList<IReadOnlyList<SecsItem>>?` that is **null** for a trace this host did not start. Both are live views, valid only inside the handler | `Acknowledgement` (ACKC6) |
 | `GemTerminalRequestEventArgs` | `TerminalId`, `Text` (not trimmed - TEXT is variable-length, so its spaces are somebody's) | `Acknowledgement` (ACKC10) |
@@ -1776,7 +1773,7 @@ truthiness rather than for zero has it exactly backwards.
 | `DefaultControlState` | `GemControlState { get; set; }` | `OnlineRemote` | Must be a state the equipment can choose. |
 | `EventReportsExpectReply` | `bool { get; set; }` | `true` | Clearing it makes reporting fire-and-forget. |
 | `AlarmReportsExpectReply` | `bool { get; set; }` | `true` | |
-| `ExceptionPostsExpectReply` | `bool { get; set; }` | `true` | S5F9's W bit, separate from the alarm one although both messages answer with `ACKC5`. An alarm is a condition S5F6 will serve again, so a lost S5F1 can be recovered from; nothing in the documented half of stream 5 will repeat an exception post, so a machine may reasonably insist on an acknowledgement for the one and not the other. |
+| `ExceptionPostsExpectReply` | `bool { get; set; }` | `true` | The W bit of S5F9, S5F11 and S5F15, separate from the alarm one. A host can ask about an alarm again with S5F5; nothing in stream 5 will repeat an exception, so a machine may reasonably insist on hearing that one arrived and not the other. |
 | `AcceptHostClockSet` | `bool { get; set; }` | `true` | Moves an internal offset, never the operating system clock. |
 | `ResetLinkStateOnDisconnect` | `bool { get; set; }` | `true` | Report definitions do not survive a reconnection. |
 | `SpoolingEnabled` | `bool { get; set; }` | `true` | The configuration override, not the switch - registering an `IGemSpool` is what turns spooling on. |

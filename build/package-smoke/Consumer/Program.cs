@@ -462,8 +462,14 @@ internal static class Program
             $"the equipment declares {GemEquipment.SpoolMessages.Count} spool message(s), not two");
 
         Assert(
-            GemEquipment.SpoolableMessages.Count == 9,
-            $"the equipment says {GemEquipment.SpoolableMessages.Count} message(s) can be spooled, not nine");
+            GemEquipment.SpoolableMessages.Count == 8,
+            $"the equipment says {GemEquipment.SpoolableMessages.Count} message(s) can be spooled, not eight");
+
+        // S5F13 is the host's to send, so it is answered and never held.
+        Assert(
+            GemEquipment.HandledMessages.Contains(((byte)5, (byte)13))
+                && !GemEquipment.SpoolableMessages.Contains(((byte)5, (byte)13)),
+            "the packed equipment has S5F13 the wrong way round");
 
         // Opt-in, which is what keeping them out of HandledMessages is for: a stream and function
         // may be declared only once, so an overlap would throw while the router was being built.
@@ -1051,7 +1057,7 @@ internal static class Program
             new Item { Id = "LOG-1" }.Length,
             new DataSetOpening { Grant = DataSetGrant.Ok }.Length,
             new MaterialStatus { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
-            GemExceptionAbortResult.Refuse(null, "parked").ErrorCode,
+            GemExceptionRecoveryResult.Refuse(null, "parked").ErrorCode,
             new ObjectAttributeError(null, "door open").Code,
         ];
 

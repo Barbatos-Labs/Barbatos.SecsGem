@@ -1,0 +1,188 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+namespace Barbatos.SecsGem.Gem.UnitTests;
+
+/// <summary>Everything the two ends of GEM send each other, held against the catalogue's rows.</summary>
+/// <remarks>
+/// The rest of this project proves that the two ends agree. They were written by one hand, and
+/// agreed for a hundred chapters on messages nobody else would have understood; this is the test
+/// that asks somebody else.
+/// </remarks>
+public class GemAgainstTheCatalogueTests
+{
+    [Fact(Timeout = 15_000)]
+    public async Task Every_message_that_crosses_is_the_one_the_catalogue_prints()
+    {
+        await using var pair = GemPair.Start(
+            builder =>
+            {
+                GemLink.DefaultModel(builder);
+                builder
+                    .AddStatusForm(1, 2)
+                    .AddVariable(new GemVariable
+                    {
+                        Id = 7_100,
+                        Name = "Temperature",
+                        Units = "degC",
+                        Kind = GemVariableKind.Status,
+                        Read = () => SecsItem.F8(20d),
+                        LimitEventId = 1_001,
+                    })
+                    .AddRemoteCommand("START", (_, _) => ValueTask.FromResult(GemHostCommandAcknowledgement.Accepted));
+            },
+            programs: new GemInMemoryProcessProgramStore(),
+            formatted: new GemInMemoryFormattedProcessProgramStore(),
+            spool: new GemInMemorySpool(),
+            terminal: new GemInMemoryTerminal(),
+            traces: true,
+            limits: true,
+            servicePrograms: new GemInMemoryServiceProgramStore(),
+            matrices: new GemInMemoryProcessProgramMatrixStore());
+
+        await pair.OpenAsync();
+        var token = GemPair.Token;
+        var host = pair.Host;
+        var equipment = pair.Equipment;
+
+        await host.AreYouThereAsync(token);
+        await host.EstablishCommunicationsAsync(token);
+        (await host.ReadStatusAsync([2], token)).Dispose();
+        await host.ReadStatusNamelistAsync([2, 99], token);
+        (await host.ReadFormattedStatusAsync(1, token)).Dispose();
+        (await host.ReadFixedFormAsync(1, token)).Dispose();
+        await host.RecoverExceptionAsync("E-1", "VENT", token);
+        await host.AbortExceptionRecoveryAsync("E-1", token);
+        await host.RequestOfflineAsync(token);
+        await host.RequestOnlineAsync(token);
+        (await host.ReadConstantsAsync([100], token)).Dispose();
+        await host.WriteConstantsAsync([(100UL, SecsItem.U4(50u))], token);
+        await host.ReadConstantNamelistAsync([100], token);
+        await host.ReadDataVariableNamelistAsync([10], token);
+        await host.ReadCollectionEventNamelistAsync([1_000], token);
+        await host.SendRemoteCommandAsync("START", token);
+        await host.LoopbackAsync(new byte[] { 1, 2, 3 }, token);
+        await host.ReadClockAsync(token);
+        await host.SetClockAsync(cancellationToken: token);
+        await host.DeleteAllReportsAsync(token);
+        await host.DefineReportsAsync([(5_000UL, [2UL, 10UL])], token);
+        await host.LinkEventsAsync([(1_000UL, [5_000UL])], token);
+        await host.EnableEventsAsync(true, [1_000UL], token);
+        await host.SendCommandAsync("START", [("LOTID", "LOT-1")], token);
+        await host.EnableAlarmAsync(true, 9_000, token);
+        await equipment.SetAlarmAsync(9_000, token);
+        await host.ListAlarmsAsync([9_000], token);
+        await host.ListAlarmsAsync([], token);
+        await host.ListEnabledAlarmsAsync(token);
+        (await host.RequestEventReportAsync(1_000, token)).Dispose();
+        (await host.RequestReportAsync(5_000, token)).Dispose();
+        (await host.RequestAnnotatedReportAsync(5_000, token)).Dispose();
+        (await host.RequestDataTransferAsync(41, token)).Dispose();
+        await host.RequestNotificationReportsAsync(1_000, token);
+        await host.EnableNotificationReportAsync(true, 1_000, token);
+        await host.RequestSpooledDataAsync(GemSpooledDataRequest.Purge, token);
+        await host.InquireProcessProgramAsync("RECIPE-1", 3, token);
+        await host.SendProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
+        await host.RequestProcessProgramAsync("RECIPE-1", token);
+        await host.ReadProcessProgramDirectoryAsync(token);
+        await host.VerifyProcessProgramAsync("RECIPE-1", new byte[] { 1, 2, 3 }, token);
+        await host.IsProcessProgramAvailableAsync("RECIPE-1", token);
+        await host.SendProgramCommandAsync("RECIPE-1", "START", [("LOTID", "LOT-1")], token);
+        await host.CancelProgramCommandAsync("RECIPE-1", "START", token);
+        await host.ListProcessProgramsAsync(token);
+        await host.DeleteProcessProgramsAsync(["RECIPE-1"], token);
+        await host.SendFormattedProcessProgramAsync(new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", []), token);
+        await host.RequestFormattedProcessProgramAsync("SHAPED", token);
+        await host.RequestFormattedProcessProgramDirectoryAsync(token);
+        await host.InquireProcessProgramMatrixAsync("MATRIX-1", 2, token);
+        await host.SendProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
+        await host.VerifyProcessProgramMatrixAsync("MATRIX-1", new byte[] { 1, 2 }, token);
+        await host.InquireFormattedProcessProgramAsync("SHAPED", 3, token);
+        await host.VerifyFormattedProcessProgramAsync(new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", []), token);
+        await host.DisplayTerminalMessageAsync("one block", 0, token);
+        await host.DisplayTerminalMessageAsync(["two", "blocks"], 0, token);
+        await host.BroadcastAsync("everybody", token);
+        await host.InquireServiceProgramAsync(7, 11, token);
+        await host.SendServiceProgramAsync("PRINT 1", token);
+        await host.RequestServiceProgramAsync(7, token);
+        await host.RunServiceProgramAsync(7, token);
+        await host.ReadServiceProgramResultsAsync(7, token);
+        await host.ListServiceProgramsAsync(token);
+        await host.InitiateProcessingAsync("RECIPE-1", token);
+        await host.InquireMultiBlockAsync(41, 70_000, token);
+        await host.ResetSpoolingAsync([new GemSpoolStreamReset(6, [11]), new GemSpoolStreamReset(77, [1])], token);
+        await host.RequestMaterialTransferStatusAsync(token);
+        await host.ResetAsync(1, token);
+        await host.DefineVariableLimitsAsync(
+            [
+                new GemVariableLimitDefinition(7_100, [new GemVariableLimit(1, 10, 30)]),
+                new GemVariableLimitDefinition(9_999, [new GemVariableLimit(1, 10, 30)]),
+            ],
+            token);
+        await host.ReadVariableLimitsAsync([7_100], token);
+        await host.DeleteAllVariableLimitsAsync(token);
+        await host.StartTraceAsync(new GemTraceRequest(1, TimeSpan.FromSeconds(1), 2, 2, [2]), token);
+
+        for (var i = 0; i < 6; i++)
+        {
+            pair.Clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20, token);
+        }
+
+        await equipment.TriggerEventAsync(1_000, token);
+        await equipment.PostExceptionAsync("E-1", "ALARM", "text", ["VENT"], token);
+        await equipment.SendDiscreteVariableDataAsync(1_000, token);
+        await equipment.SendNotificationReportAsync(1_000, token);
+        await equipment.SendUnformattedDataAsync(SecsItem.A("x"), token);
+        await equipment.ClearExceptionAsync("E-1", "ALARM", "gone", token);
+        await equipment.NotifyExceptionRecoveryCompleteAsync("E-1", GemExceptionRecoveryResult.Refuse(4_000, "stuck"), token);
+        await equipment.ReportTerminalNotAccessibleAsync(0, token);
+        await equipment.NotifyProgramChangedAsync("RECIPE-1", token);
+        await equipment.NotifyProgramSelectedAsync("RECIPE-1", token);
+        await equipment.InquireMultiBlockAsync(1_000, token);
+        await equipment.SendTerminalRequestAsync("hi", 0, token);
+
+        // The one primary the host answers and this machine never sends, so the body is the test's.
+        using var annotated = new SecsMessage(6, 13, replyExpected: true)
+        {
+            Item = SecsItem.L(
+                SecsItem.U4(1),
+                SecsItem.U4(1_000),
+                SecsItem.L(SecsItem.L(SecsItem.U4(5_000), SecsItem.L(SecsItem.L(SecsItem.U4(2), SecsItem.U1(5)))))),
+        };
+        using var answered = await pair.AskHostAsync(annotated);
+
+        // What has been held against its row and found to be another message, or another body. Each
+        // chapter that corrects some takes them out; nothing may be added.
+        string[] wrong =
+        [
+            "S2F1", "S2F3", "S2F5", "S2F6", "S2F7", "S2F9", "S2F12", "S2F19", "S2F22", "S2F27", "S2F28",
+            "S2F45", "S2F46", "S2F48",
+            "S6F3", "S6F9", "S6F18", "S6F25", "S6F27", "S6F28", "S6F29", "S6F30",
+            "S7F7", "S7F8", "S7F9", "S7F10", "S7F11", "S7F13", "S7F15", "S7F27", "S7F28", "S7F29", "S7F31",
+            "S7F33", "S7F34", "S7F35", "S7F36", "S7F41", "S7F43",
+        ];
+
+        Assert.Equal(
+            wrong.Order(StringComparer.Ordinal),
+            pair.Witness.Mismatches.Select(static one => one[..one.IndexOf(':', StringComparison.Ordinal)])
+                .Distinct()
+                .Order(StringComparer.Ordinal));
+
+        // And nothing got past by not being sent: every primary either end answers was asked here,
+        // and every one that was asked was answered.
+        var seen = pair.Witness.Seen.Select(static one => (one.Stream, one.Function)).ToHashSet();
+
+        Assert.Empty(GemEquipment.HandledMessages
+            .Concat(GemHost.HandledMessages)
+            .Where(static one => one.Stream != 9)
+            .Except(seen));
+
+        Assert.Empty(seen
+            .Where(static one => one.Function % 2 == 1 && one is not (10, 7))
+            .Select(static one => (one.Stream, (byte)(one.Function + 1)))
+            .Except(seen));
+    }
+}

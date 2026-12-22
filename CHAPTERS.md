@@ -140,6 +140,7 @@ was reworded.
 - 115. A trace group is one list, and the host knows how to divide it
 - 116. Eighteen rows are another message to everybody else
 - 117. The catalogue rebuilt on three sources, and a check for the nesting
+- 118. A witness on the wire, and the exceptions of stream 5
 
 ## 0. The repository and its build
 
@@ -4581,7 +4582,7 @@ so a host that read the old nesting has to be updated with it.
 
 ## 117. The catalogue rebuilt on three sources, and a check for the nesting
 
-feat! - its hash is added by the next chapter
+`e9e750b` - feat!
 
 Chapter 116 found that 18 of the 45 rows it could check were another message to everybody else. The
 catalogue had one source, a web page, and secsgem.net now shows how far off it was: of the 383 rows
@@ -4612,3 +4613,39 @@ CLAUDE.md, which had grown to 1655 lines of reasons for single rows, is 189 line
 
 Two of the seventeen controls were missed at first: nothing sent a list with an element too many,
 or a repeated list whose second element was the wrong one. Both are tested now.
+
+## 118. A witness on the wire, and the exceptions of stream 5
+
+feat! - its hash is added by the next chapter
+
+Everything the two ends of GEM send each other is now read off the wire by a third party and held
+against the catalogue. CatalogueWitness wraps a transport, decodes each frame an end writes and
+asks the row; one test drives every method both ends have and compares what did not fit with an
+explicit list. The first run found 48 functions that were another message or another body.
+The list may only get shorter, and this chapter takes the exceptions and S5F5 off it.
+
+S5F13 is the host asking for a recovery, not the machine announcing one. So
+NotifyExceptionRecoveringAsync and the Recovering stage are gone; the host has
+RecoverExceptionAsync, and the machine answers through AnswerExceptionRecovery, which refuses until
+somebody says how. A post offers the recoveries a host may ask for, a clear carries the type and
+text again, and a completed recovery carries how it went rather than a sentence. S5F14, S5F15 and
+S5F18 share one body, {EXID,{ACKA,{ERRCODE,ERRTEXT}}}, and one type, GemExceptionRecoveryResult,
+which replaces GemExceptionAbortResult.
+
+S5F10, S5F12 and S5F16 are headers. They used to carry an ACKC5, so the event arguments had one to
+set; there is nothing to refuse with now, and a notice this end cannot read is confirmed, logged
+and raised to nobody. The refusals this library makes itself carry an ERRCODE from the item's
+table: 13, 38, 40 and 32770. The default of Refuse is no code, where it was 0, which the table
+calls "no error".
+
+S5F5 names its alarms in one item, a vector of ALIDs. The host sends that, and the equipment reads
+it as well as the list it used to require. It read a vector as its first value, so a host asking
+about two alarms was told about one. Every request that takes identifiers reads a bare vector whole
+now, not S5F5 alone.
+
+This breaks the public API: ClearExceptionAsync takes the type and the text,
+NotifyExceptionRecoveredAsync became NotifyExceptionRecoveryCompleteAsync, and the old names are
+gone rather than obsolete, because the messages they sent were wrong.
+
+One of thirty controls was missed: a negative number inside a vector wrapped round to a large one.
+S1F11 echoes the identifier it was asked about, and a test asks it now.

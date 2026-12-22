@@ -48,6 +48,12 @@ namespace Barbatos.SecsGem.Gem;
 /// </remarks>
 public sealed class GemEquipment : IAsyncDisposable
 {
+    // The ERRCODEs this end answers with on its own account; a handler's are its own business.
+    private const uint InsufficientParameters = 13;
+    private const uint NoSuchRecovery = 38;
+    private const uint NoActiveRecovery = 40;
+    private const uint ActionFailed = 32770;
+
     private readonly GemOptions _options;
     private readonly HsmsConnection _connection;
     private readonly TimeProvider _timeProvider;
@@ -234,7 +240,8 @@ public sealed class GemEquipment : IAsyncDisposable
         (5, 3),    // Enable/Disable Alarm Send
         (5, 5),    // List Alarms Request
         (5, 7),    // List Enabled Alarm Request
-        (5, 17),   // Exception Recover Abort Request
+        (5, 13),   // Exception Recover Request
+        (5, 17),   // Exception Recovery Abort Request
         (6, 15),   // Event Report Request
         (6, 19),   // Individual Report Request
         (6, 7),    // Data Transfer Request
@@ -390,8 +397,7 @@ public sealed class GemEquipment : IAsyncDisposable
         (5, 1),    // Alarm Report Send
         (5, 9),    // Exception Post Notify
         (5, 11),   // Exception Clear Notify
-        (5, 13),   // Exception Recover Notify
-        (5, 15),   // Exception Recover Complete Notify
+        (5, 15),   // Exception Recovery Complete Notify
         (6, 1),    // Trace Data Send
         (6, 3),    // Discrete Variable Data Send
         (6, 9),    // Unformatted Data Send
@@ -687,74 +693,72 @@ public sealed class GemEquipment : IAsyncDisposable
     public ValueTask<bool> ClearAlarmAsync(ulong alarmId, CancellationToken cancellationToken = default)
         => AlarmAsync(alarmId, set: false, cancellationToken);
 
-    /// <summary>Posts an exception - S5F9, answered by S5F10.</summary>
+    /// <summary>Posts an exception the host can do nothing about - S5F9, confirmed by S5F10.</summary>
     /// <param name="exceptionId">EXID, the name this machine gives the exception.</param>
     /// <param name="type">EXTYPE, how the machine classifies it.</param>
     /// <param name="message">EXMESSAGE, the text for a person to read.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns><see langword="true"/> when the post went out over a live link.</returns>
-    /// <remarks>
-    /// <para>
-    /// <strong>Not an alarm, and not modelled like one.</strong> An alarm is a condition: it has a
-    /// numeric <c>ALID</c> declared in the model, a host can enable or disable it with S5F3, and
-    /// S5F6 serves the set of alarms that are currently on. None of that applies here. The
-    /// documented half of stream 5 has no exception namelist, no enable message and no way to ask
-    /// what exceptions are outstanding - the three message pairs that would have done it, S5F11
-    /// through S5F16, are rows the reference illustrates rather than defines. So this takes its
-    /// three text fields as arguments instead of an identifier into a table, because there is no
-    /// table for an identifier to point into.
-    /// </para>
-    /// <para>
-    /// <strong>Spooled like a report</strong>, which is the one way it does behave like S5F1: an
-    /// exception a machine could not deliver is exactly the kind of thing a host wants when it
-    /// comes back, and nothing else will tell it. <see langword="false"/> therefore covers both
-    /// kept and dropped, and <see cref="SpoolCountActual"/> is what separates them - the same
-    /// contract <see cref="TriggerEventAsync"/> has.
-    /// </para>
-    /// <para>
-    /// <c>TIMESTAMP</c> is this object's own clock, so a host that moved it with S2F31 moves this
-    /// too. That is deliberate: the timestamps a machine reports should agree with each other and
-    /// with the time it answers S2F18 with, whatever the operating system underneath thinks.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<bool> PostExceptionAsync(
+    /// <remarks>The other overload offers the host a choice of ways out.</remarks>
+    public ValueTask<bool> PostExceptionAsync(
         string exceptionId,
         string type,
         string message,
         CancellationToken cancellationToken = default)
+        => PostExceptionAsync(exceptionId, type, message, [], cancellationToken);
+
+    /// <summary>Posts an exception with what can be done about it - S5F9, confirmed by S5F10.</summary>
+    /// <param name="exceptionId">EXID, the name this machine gives the exception.</param>
+    /// <param name="type">EXTYPE, how the machine classifies it.</param>
+    /// <param name="message">EXMESSAGE, the text for a person to read.</param>
+    /// <param name="recoveries">
+    /// Each EXRECVRA, a way out the host may ask for with S5F13. <see cref="AnswerExceptionRecovery"/>
+    /// is given the one it chose.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns><see langword="true"/> when the post went out over a live link.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// <strong>Not an alarm, and not modelled like one.</strong> An alarm has a numeric <c>ALID</c>
+    /// declared in the model, a host can enable or disable it, and S5F5 lists them. An exception is
+    /// named by text, nothing in stream 5 lists the ones outstanding, and it can be recovered from
+    /// by asking. So this takes its fields as arguments: there is no table for an identifier to
+    /// point into.
+    /// </para>
+    /// <para>
+    /// <strong>Spooled like a report</strong>: an exception a machine could not deliver is exactly
+    /// the kind of thing a host wants when it comes back, and nothing else will tell it.
+    /// <see langword="false"/> therefore covers both kept and dropped, and
+    /// <see cref="SpoolCountActual"/> is what separates them - the same contract
+    /// <see cref="TriggerEventAsync"/> has.
+    /// </para>
+    /// <para>
+    /// <c>TIMESTAMP</c> is this object's own clock, so a host that moved it with S2F31 moves this
+    /// too: the timestamps a machine reports should agree with each other and with S2F18.
+    /// </para>
+    /// </remarks>
+    public ValueTask<bool> PostExceptionAsync(
+        string exceptionId,
+        string type,
+        string message,
+        IReadOnlyList<string> recoveries,
+        CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(exceptionId);
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(recoveries);
 
-        if (!IsCommunicating && !IsSpooling)
-        {
-            return false;
-        }
-
-        var delivered = IsCommunicating;
-
-        using var post = new SecsMessage(5, 9, replyExpected: _options.ExceptionPostsExpectReply)
-        {
-            Name = "ExceptionPostNotify",
-            Item = SecsItem.L(
-                SecsItem.A(Now.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIMESTAMP"),
-                SecsItem.A(exceptionId).Named("EXID"),
+        return NotifyExceptionAsync(
+            GemExceptionStage.Posted,
+            exceptionId,
+            () =>
+            [
                 SecsItem.A(type).Named("EXTYPE"),
-                SecsItem.A(message).Named("EXMESSAGE")),
-        };
-
-        if (delivered)
-        {
-            await SendReportAsync(post, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await SpoolAsync(post, cancellationToken).ConfigureAwait(false);
-        }
-
-        return delivered;
+                SecsItem.A(message).Named("EXMESSAGE"),
+                SecsItem.L([.. recoveries.Select(static action => SecsItem.A(action).Named("EXRECVRA"))]),
+            ],
+            cancellationToken);
     }
 
     /// <summary>Reports that an event happened, with no values attached - S6F3, answered by S6F4.</summary>
@@ -983,28 +987,38 @@ public sealed class GemEquipment : IAsyncDisposable
         return delivered;
     }
 
-    /// <summary>Gets or sets what this machine answers a request to abort a recovery with - S5F18.</summary>
+    /// <summary>
+    /// Gets or sets what this machine does when a host asks it to recover from an exception - S5F13.
+    /// Given the <c>EXID</c> and the <c>EXRECVRA</c>.
+    /// </summary>
     /// <remarks>
     /// <para>
-    /// <strong>A delegate rather than a member on the model</strong>, and the reason is the one
-    /// <c>PostExceptionAsync</c> gives: the documented half of stream 5 has no exception table for
-    /// an identifier to point into, so there is nothing in the model for an abort to be declared
-    /// against. It is a decision about a condition the machine is in right now, which is exactly
-    /// what a delegate is for.
+    /// <strong>Start the recovery and answer; do not wait for it.</strong> The answer is S5F14 and
+    /// the host is waiting for it under T3. When the recovery is over, say how it went with
+    /// <see cref="NotifyExceptionRecoveryCompleteAsync"/>, and
+    /// <see cref="ClearExceptionAsync"/> when the condition has gone.
     /// </para>
     /// <para>
-    /// <strong>Refuses by default</strong>, which is the opposite way round from
-    /// <c>Barbatos.SecsGem.Material</c>'s answer delegates and deliberate. Those accept because a
-    /// link that works before it is configured is useful and an offer of material costs nothing to
-    /// take. This one stops something the machine is in the middle of doing: a machine that has
-    /// not been told how to abort a recovery cannot abort one, and answering TRUE would tell a
-    /// host the recovery had stopped when nothing stopped it. The refusal carries a reason saying
-    /// so.
+    /// <strong>Refuses by default</strong>: a machine nobody told how to recover cannot, and
+    /// answering TRUE would leave a host waiting for an S5F15 that never comes.
     /// </para>
     /// </remarks>
-    public Func<string, GemExceptionAbortResult> AnswerExceptionAbort { get; set; }
-        = static _ => GemExceptionAbortResult.Refuse(
-            errorText: "this equipment has no handler for aborting an exception recovery");
+    public Func<string, string, GemExceptionRecoveryResult> AnswerExceptionRecovery { get; set; }
+        = static (_, _) => GemExceptionRecoveryResult.Refuse(
+            NoSuchRecovery,
+            "this equipment has no handler for recovering from an exception");
+
+    /// <summary>Gets or sets what this machine answers a request to abort a recovery with - S5F18.</summary>
+    /// <remarks>
+    /// <strong>Refuses by default</strong>, which is the opposite way round from
+    /// <c>Barbatos.SecsGem.Material</c>'s answer delegates and deliberate: this stops something the
+    /// machine is in the middle of doing, and answering TRUE would tell a host the recovery had
+    /// stopped when nothing stopped it. The refusal carries a reason saying so.
+    /// </remarks>
+    public Func<string, GemExceptionRecoveryResult> AnswerExceptionAbort { get; set; }
+        = static _ => GemExceptionRecoveryResult.Refuse(
+            NoActiveRecovery,
+            "this equipment has no handler for aborting an exception recovery");
 
     /// <summary>Answers S6F7 - the data this machine has filed under one DATAID, or nothing.</summary>
     /// <remarks>
@@ -1104,60 +1118,65 @@ public sealed class GemEquipment : IAsyncDisposable
     public Func<string, string, GemRemoteCommandAcknowledgement> AnswerProgramCommandCancel { get; set; }
         = static (_, _) => GemRemoteCommandAcknowledgement.CannotPerformNow;
 
-    /// <summary>Says a posted exception has gone - S5F11, answered by S5F12.</summary>
+    /// <summary>Says a posted exception has gone - S5F11, confirmed by S5F12.</summary>
     /// <param name="exceptionId">EXID, the identifier the post used.</param>
+    /// <param name="type">EXTYPE, as the post gave it.</param>
+    /// <param name="message">EXMESSAGE, for a person to read.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns><see langword="true"/> when it went out over a live link.</returns>
+    /// <exception cref="ArgumentNullException">A text argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// The second of an exception's four stages, and the shortest body in the family: a
-    /// <c>TIMESTAMP</c> and the <c>EXID</c>, with nothing to add. Spooled like the post, for the
-    /// reason the post is - a host that was away wants to know a condition cleared as much as it
+    /// Spooled like the post: a host that was away wants to know a condition cleared as much as it
     /// wants to know it arrived, and nothing in stream 5 will tell it a second time.
     /// </remarks>
     public ValueTask<bool> ClearExceptionAsync(
         string exceptionId,
-        CancellationToken cancellationToken = default)
-        => NotifyExceptionAsync(GemExceptionStage.Cleared, exceptionId, string.Empty, cancellationToken);
-
-    /// <summary>Says recovery from an exception has started - S5F13, answered by S5F14.</summary>
-    /// <param name="exceptionId">EXID.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when it went out over a live link.</returns>
-    /// <remarks>
-    /// The stage a host may interrupt: S5F17 is the only message in stream 5 a host sends about an
-    /// exception, and what it asks is that this recovery stop. See
-    /// <see cref="AnswerExceptionAbort"/>.
-    /// </remarks>
-    public ValueTask<bool> NotifyExceptionRecoveringAsync(
-        string exceptionId,
-        CancellationToken cancellationToken = default)
-        => NotifyExceptionAsync(GemExceptionStage.Recovering, exceptionId, string.Empty, cancellationToken);
-
-    /// <summary>Says recovery from an exception has finished - S5F15, answered by S5F16.</summary>
-    /// <param name="exceptionId">EXID.</param>
-    /// <param name="message">EXMESSAGE - how it finished, for a person to read.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when it went out over a live link.</returns>
-    /// <remarks>
-    /// The one recovery stage that carries an <c>EXMESSAGE</c>, which is the only place the
-    /// outcome can be said: <c>ACKC5</c> on the reply says whether the host took the notice, not
-    /// whether the recovery worked. A machine that recovered by giving up should say so here.
-    /// </remarks>
-    public ValueTask<bool> NotifyExceptionRecoveredAsync(
-        string exceptionId,
+        string type,
         string message,
         CancellationToken cancellationToken = default)
-        => NotifyExceptionAsync(GemExceptionStage.Recovered, exceptionId, message, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(message);
+
+        return NotifyExceptionAsync(
+            GemExceptionStage.Cleared,
+            exceptionId,
+            () => [SecsItem.A(type).Named("EXTYPE"), SecsItem.A(message).Named("EXMESSAGE")],
+            cancellationToken);
+    }
+
+    /// <summary>Says a recovery is over, and how it went - S5F15, confirmed by S5F16.</summary>
+    /// <param name="exceptionId">EXID.</param>
+    /// <param name="result">Whether it worked, and why not.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns><see langword="true"/> when it went out over a live link.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Over is not the same as gone. A recovery that failed is over and the exception stands;
+    /// <see cref="ClearExceptionAsync"/> is what says the condition is no more.
+    /// </remarks>
+    public ValueTask<bool> NotifyExceptionRecoveryCompleteAsync(
+        string exceptionId,
+        GemExceptionRecoveryResult result,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return NotifyExceptionAsync(
+            GemExceptionStage.RecoveryComplete,
+            exceptionId,
+            () => [result.ToItem()],
+            cancellationToken);
+    }
 
     private async ValueTask<bool> NotifyExceptionAsync(
         GemExceptionStage stage,
         string exceptionId,
-        string message,
+        Func<SecsItem[]> rest,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(exceptionId);
-        ArgumentNullException.ThrowIfNull(message);
 
         if (!IsCommunicating && !IsSpooling)
         {
@@ -1165,24 +1184,21 @@ public sealed class GemEquipment : IAsyncDisposable
         }
 
         var delivered = IsCommunicating;
-        var timestamp = SecsItem.A(Now.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIMESTAMP");
-        var id = SecsItem.A(exceptionId).Named("EXID");
 
         using var notice = new SecsMessage(5, (byte)stage, replyExpected: _options.ExceptionPostsExpectReply)
         {
             Name = stage switch
             {
+                GemExceptionStage.Posted => "ExceptionPostNotify",
                 GemExceptionStage.Cleared => "ExceptionClearNotify",
-                GemExceptionStage.Recovering => "ExceptionRecoverNotify",
-                _ => "ExceptionRecoverCompleteNotify",
+                _ => "ExceptionRecoveryCompleteNotify",
             },
-
-            // Three items for the recovery and two for the other two, which is what the reference
-            // gives them - so the body is built by stage rather than by always sending three and
-            // leaving one empty. An EXMESSAGE nobody asked for is a field a reader has to ignore.
-            Item = stage == GemExceptionStage.Recovered
-                ? SecsItem.L(timestamp, id, SecsItem.A(message).Named("EXMESSAGE"))
-                : SecsItem.L(timestamp, id),
+            Item = SecsItem.L(
+            [
+                SecsItem.A(Now.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIMESTAMP"),
+                SecsItem.A(exceptionId).Named("EXID"),
+                .. rest(),
+            ]),
         };
 
         if (delivered)
@@ -1635,6 +1651,7 @@ public sealed class GemEquipment : IAsyncDisposable
             (2, 35) => OnLinkEventReport(transaction.Message),
             (2, 37) => OnEnableEvent(transaction.Message),
             (5, 3) => OnEnableAlarm(transaction.Message),
+            (5, 13) => OnExceptionRecover(transaction.Message),
             (5, 17) => OnExceptionAbort(transaction.Message),
             (5, 5) => OnListAlarms(transaction.Message),
             (5, 7) => OnListEnabledAlarms(),
@@ -4357,18 +4374,32 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
-    /// <summary>Answers S5F17, the one message a host sends about an exception.</summary>
+    /// <summary>Answers S5F13, a host asking for one of the recoveries a post offered.</summary>
     /// <remarks>
-    /// <para>
-    /// The body is a bare <c>EXID</c> rather than a list, which is the only row in this family
-    /// shaped that way - so a machine that sent it wrapped in a list of one is read too, for the
-    /// reason stream 4's link-only rows are: the two encodings are indistinguishable in intent.
-    /// </para>
-    /// <para>
-    /// An identifier this end cannot read is refused rather than passed to the delegate as an empty
-    /// string: a handler asked to abort the recovery of "" would have to guess which recovery was
-    /// meant, and S5F18 has an <c>ERRTEXT</c> to say so in instead.
-    /// </para>
+    /// An exception or an action this end cannot read is refused rather than passed on: a handler
+    /// asked to do nothing in particular to "" would have to guess, and S5F14 has room to say so.
+    /// </remarks>
+    private SecsMessage OnExceptionRecover(SecsMessage request)
+    {
+        var body = request.Item is { IsList: true, Count: 2 } pair ? pair : null;
+        var id = body is not null ? GemItems.ReadText(body[0]) : string.Empty;
+        var action = string.Empty;
+
+        var result = id.Length == 0
+            ? GemExceptionRecoveryResult.Refuse(InsufficientParameters, "S5F13 named no exception")
+            : !GemItems.TryReadText(body![1], out action)
+                ? GemExceptionRecoveryResult.Refuse(
+                    InsufficientParameters,
+                    "S5F13 named no recovery this equipment could read")
+                : AnswerRecovery("recovering from", id, () => AnswerExceptionRecovery(id, action));
+
+        return RecoveryAnswer(14, "ExceptionRecoverAcknowledge", id, result);
+    }
+
+    /// <summary>Answers S5F17, a host asking that a recovery stop.</summary>
+    /// <remarks>
+    /// The body is a bare <c>EXID</c>, so one wrapped in a list of one is read too: the two
+    /// encodings are indistinguishable in intent. One that names nothing is refused here.
     /// </remarks>
     private SecsMessage OnExceptionAbort(SecsMessage request)
     {
@@ -4376,36 +4407,39 @@ public sealed class GemEquipment : IAsyncDisposable
         var id = item is not null ? GemItems.ReadText(item) : string.Empty;
 
         var result = id.Length == 0
-            ? GemExceptionAbortResult.Refuse(errorText: "S5F17 named no exception")
-            : Answer(id);
+            ? GemExceptionRecoveryResult.Refuse(InsufficientParameters, "S5F17 named no exception")
+            : AnswerRecovery("aborting the recovery of", id, () => AnswerExceptionAbort(id));
 
-        return new SecsMessage(5, 18, replyExpected: false)
+        return RecoveryAnswer(18, "ExceptionRecoveryAbortAcknowledge", id, result);
+    }
+
+    private GemExceptionRecoveryResult AnswerRecovery(
+        string what,
+        string exceptionId,
+        Func<GemExceptionRecoveryResult> handler)
+    {
+        try
         {
-            Name = "ExceptionRecoverAbortAcknowledge",
-            Item = SecsItem.L(
-                SecsItem.A(id).Named("EXID"),
-                SecsItem.Boolean(result.Accepted).Named("ACKA"),
-                (result.ErrorCode is { } errorCode ? SecsItem.U4(errorCode) : SecsItem.U4()).Named("ERRCODE"),
-                SecsItem.A(result.ErrorText).Named("ERRTEXT")),
-        };
-
-        GemExceptionAbortResult Answer(string exceptionId)
+            return handler();
+        }
+        catch (Exception ex)
         {
-            try
-            {
-                return AnswerExceptionAbort(exceptionId);
-            }
-            catch (Exception ex)
-            {
-                // The same position every other application callback in this type is in: a handler
-                // that throws has not decided anything, and refusing is the answer that leaves the
-                // recovery where it was.
-                _logger.LogError(ex, "The handler for aborting exception '{Exception}' threw.", exceptionId);
+            // The same position every other application callback in this type is in: a handler that
+            // throws has not decided anything, and refusing leaves the exception where it was.
+            _logger.LogError(ex, "The handler for {What} exception '{Exception}' threw.", what, exceptionId);
 
-                return GemExceptionAbortResult.Refuse(errorText: "the handler for this abort threw");
-            }
+            return GemExceptionRecoveryResult.Refuse(
+                ActionFailed,
+                $"the handler for {what} this exception threw");
         }
     }
+
+    private static SecsMessage RecoveryAnswer(byte function, string name, string id, GemExceptionRecoveryResult result)
+        => new(5, function, replyExpected: false)
+        {
+            Name = name,
+            Item = SecsItem.L(SecsItem.A(id).Named("EXID"), result.ToItem()),
+        };
 
     /// <summary>Answers S1F5 and S1F7 - status in one of this machine's predefined forms.</summary>
     /// <param name="request">The primary, carrying an <c>SFCD</c>.</param>
@@ -4489,7 +4523,9 @@ public sealed class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnListAlarms(SecsMessage request)
     {
-        var requested = ReadIdList(request.Item);
+        // The ALIDs are one item here and not a list, so a zero-length one is the host asking for
+        // all of them, where in a row that takes a list it is one identifier nobody can read.
+        var requested = request.Item is { Count: > 0 } ? ReadIdList(request.Item) : [];
         var entries = new List<SecsItem>();
 
         if (requested.Count == 0)
@@ -5400,7 +5436,9 @@ public sealed class GemEquipment : IAsyncDisposable
                 using var acknowledgement = await _connection.SendAsync(message, cancellationToken).ConfigureAwait(false);
                 var code = FirstByte(acknowledgement.Item);
 
-                if (code != 0)
+                // An exception notice is confirmed with a header and nothing else, so there is no
+                // code in it to be other than nought.
+                if (code != 0 && message is not { S: 5, F: > 1 })
                 {
                     _logger.LogWarning("The host answered S{S}F{F} with {Code}.", message.S, message.F + 1, code);
                 }
@@ -5577,11 +5615,9 @@ public sealed class GemEquipment : IAsyncDisposable
         if (!item.IsList)
         {
             // A bare value where a list was expected is one identifier. Tolerated, because hosts
-            // send it and refusing achieves nothing - and one bare value that cannot be read is
-            // still one position, not none.
-            ids.Add(TryReadId(item, out var single) ? single : null);
-
-            return ids;
+            // send it and refusing achieves nothing - and several in one item are that many. One
+            // that cannot be read is still one position, not none.
+            return GemItems.ReadIds(item);
         }
 
         foreach (var element in item.Items)
