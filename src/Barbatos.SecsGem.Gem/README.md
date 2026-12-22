@@ -306,23 +306,41 @@ The values are **views into the reply**, which the caller owns - the same contra
 report's values have, with the caller in the handler's place. `ReadAnnotatedReport` is static
 because a stored S6F18 can be read later without a link.
 
-## Reading back what the host linked
+## Reading back what the host configured
 
-S2F35 links reports to collection events, and a host that restarts - or one that took over from
-another - has no record of what was linked. Sending S2F35 again is not a way to find out, because
-sending it is what changes the table. **S6F27 is the read-back**:
+A host that restarts, or one that takes over from another, does not know what is defined. Sending
+the definitions again is not a way to find out, because sending them is what changes the table.
+S2F51 to S2F64 ask, one question for each thing a host configures:
+
+| Method | Row | Answer |
+| --- | --- | --- |
+| `ReadReportIdsAsync` | S2F51 | every `RPTID` |
+| `ReadReportDefinitionsAsync` | S2F53 | the variables in each report |
+| `ReadEventLinksAsync` | S2F55 | each event's name and the reports linked to it |
+| `ReadEnabledEventsAsync` | S2F57 | the events that report |
+| `ReadSpoolingAsync` | S2F59 | what S2F43 selected, function by function |
+| `ReadTraceIdsAsync` | S2F61 | every running trace |
+| `ReadTracesAsync` | S2F63 | each trace as the `GemTraceRequest` that started it |
 
 ```csharp
-await host.LinkEventsAsync([(1_000UL, [5_000UL])]);
-
-var linked = await host.RequestNotificationReportsAsync(1_000);   // [5_000]
+foreach (var report in await host.ReadReportDefinitionsAsync([]))   // an empty list asks for all
+{
+    Console.WriteLine($"{report.Id}: {string.Join(", ", report.VariableIds)}");
+}
 ```
 
-Report identifiers only; what each report contains is S2F11's question. An event this machine does
-not have and an event with nothing linked to it both come back as an empty list, because S6F28
-carries no acknowledgement to tell them apart - on the wire they are different bodies, and
-[`GemStream6Tests`](../../tests/Barbatos.SecsGem.Gem.UnitTests/GemStream6Tests.cs) reads the frames
-to prove it.
+**None of the replies has a code for "no such thing"**, so the machine answers an identifier it
+does not have with the shape and nothing in it: a report without variables, an event without a name
+or reports, a trace that takes no samples. A report cannot be defined empty and a trace of no
+samples is one that was stopped, so those two cannot be mistaken for something real. `Exists` on the
+first two says it, and so does a `TotalSamples` of nought on a trace. An identifier the machine
+cannot read keeps its place as a zero-length list.
+
+**`ReadTracesAsync` also teaches the host the traces it reads**, so S6F1 groups from a trace this
+host did not start, or one that was given other variables since, are divided rightly from then on.
+
+S2F59 is answered only by a machine with a spool, and S2F61 and S2F63 only by one with traces. One
+source prints these fourteen rows and no second one confirms them.
 
 ## Two ways to say that an event happened
 
@@ -411,7 +429,7 @@ equipment samples on its own clock and sends a group when it has one:
 services.AddSecsGem(builder.Configuration)
     .UseTcp()
     .AddGemEquipment(model => { /* ... */ })
-    .AddGemTraces()                              // S2F23, and the S6F1 groups it produces
+    .AddGemTraces()                              // S2F23, S2F61, S2F63, and the S6F1 groups
     .RunAsHostedService();
 ```
 
@@ -455,7 +473,8 @@ host.TraceDataReceived += (_, e) =>
 A list that is not whole samples has a value missing somewhere and every later one under the wrong
 variable, so it is refused with `ACKC6` 1, logged, and raised to nobody. For a trace this host did
 not start - its previous run did, and the groups were spooled - `Samples` is null and `Values` holds
-everything in the order it arrived, for a handler that knows the trace. The same goes for a group
+everything in the order it arrived, for a handler that knows the trace, until `ReadTracesAsync` has
+asked the machine about it. The same goes for a group
 that arrives while a `TRID` is being given another number of variables. Until chapter 115 both ends
 of this library wrote and read a list for each sample, which only this library understood.
 

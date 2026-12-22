@@ -89,7 +89,7 @@ public class GemSpoolingTests
     [Fact(Timeout = 15_000)]
     public void S6F23_is_not_in_the_core_declaration()
     {
-        Assert.DoesNotContain(GemEquipment.SpoolMessages[0], GemEquipment.HandledMessages);
+        Assert.Empty(GemEquipment.SpoolMessages.Intersect(GemEquipment.HandledMessages));
         Assert.Equal((6, 23), ((int)GemEquipment.SpoolMessages[0].Stream, (int)GemEquipment.SpoolMessages[0].Function));
     }
 

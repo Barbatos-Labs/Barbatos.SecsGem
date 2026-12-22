@@ -82,7 +82,7 @@ public class EnhancedCommandParameterTests
 
         var (hcack, faults, ran) = await SendAsync(Command(parameters), TestContext.Current.CancellationToken);
 
-        // CPACK 3, "illegal format specified for CPVAL" - the row's own code. The first two shapes
+        // CEPACK 3, an illegal format for CEPVAL. The first two shapes
         // are the tolerances HANDOVER named: the three-item entry used to run as its first two, and
         // the list value as the empty string.
         Assert.Equal((byte)EnhancedCommandAcknowledgement.InvalidParameter, hcack);
@@ -205,7 +205,8 @@ public class EnhancedCommandParameterTests
                         SecsItem.L(SecsItem.A("RECIPE")),
                         SecsItem.L(SecsItem.A("FLOW"), SecsItem.U1(2)),
                         SecsItem.L(SecsItem.A("GOOD"), SecsItem.B(0)),
-                        SecsItem.L(SecsItem.A("OWN"), SecsItem.B(4)),
+                        SecsItem.L(SecsItem.A("USED"), SecsItem.U1(4)),
+                        SecsItem.L(SecsItem.A("NEXT"), SecsItem.U1(5)),
                         SecsItem.A("BARE"),
                         SecsItem.L()))),
             hostLogger: log);
@@ -214,8 +215,8 @@ public class EnhancedCommandParameterTests
 
         var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken);
 
-        // Ten entries sent, ten kept. A reserved code, a zero-length one and none at all read as
-        // Error, never as nought; nought itself is this package's own Accepted.
+        // Eleven entries sent, eleven kept. A reserved code, a zero-length one and none at all read as
+        // Error, never as nought, which CEPACK has for a parameter that was fine.
         Assert.Equal(EnhancedCommandAcknowledgement.InvalidParameter, result.Acknowledgement);
         Assert.Equal(
             [
@@ -226,16 +227,18 @@ public class EnhancedCommandParameterTests
                 ("RECIPE", EnhancedParameterAcknowledgement.Error),
                 ("FLOW", EnhancedParameterAcknowledgement.IllegalValue),
                 ("GOOD", EnhancedParameterAcknowledgement.Accepted),
-                ("OWN", EnhancedParameterAcknowledgement.Error),
+                ("USED", EnhancedParameterAcknowledgement.NotValidAsUsed),
+                ("NEXT", EnhancedParameterAcknowledgement.Error),
                 ("BARE", EnhancedParameterAcknowledgement.Error),
                 ("", EnhancedParameterAcknowledgement.Error),
             ],
             result.Parameters.Select(parameter => (parameter.Name, parameter.Acknowledgement)));
 
-        // Only the reserved code that arrived is logged; Error itself is a member, and a missing
-        // code was never a code.
-        var warning = Assert.Single(log.From(LogLevel.Warning));
-        Assert.Contains("CPACK 40 for 'TEMP'", warning, StringComparison.Ordinal);
+        // The reserved codes that arrived are logged. A missing code was never a code.
+        Assert.Collection(
+            log.From(LogLevel.Warning),
+            warning => Assert.Contains("CEPACK 40 for 'TEMP'", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("CEPACK 5 for 'NEXT'", warning, StringComparison.Ordinal));
     }
 
     [Theory(Timeout = 15_000)]
@@ -289,128 +292,6 @@ public class EnhancedCommandParameterTests
         var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(EnhancedCommandAcknowledgement.NoSuchObject, result.Acknowledgement);
-    }
-
-    // ------------------------------------------------- the other identifiers
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_report_wider_than_a_U4_is_not_bound_as_report_4294967295()
-    {
-        await using var pair = EnhancedPair.Start(store => store.AddObject(Chamber));
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(2, 51, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.U8(4_294_967_296UL), SecsItem.A(Chamber)),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, TestContext.Current.CancellationToken);
-
-        Assert.Equal((byte)EnhancedReportAcknowledgement.Denied, reply.Item!.FirstValueOrDefault<byte>());
-        Assert.Empty(pair.Provider.Bindings);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_diagnostic_wider_than_a_U4_is_answered_with_no_DATAID_and_no_data()
-    {
-        await using var pair = EnhancedPair.Start(store => store.SetDiagnostic(Chamber, uint.MaxValue, SecsItem.A("clamped")));
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(2, 63, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.A(Chamber), SecsItem.U8(4_294_967_296UL)),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, TestContext.Current.CancellationToken);
-
-        // It used to be asked as 4294967295 and answered with that diagnostic, echoed as that
-        // DATAID. Nought would be no better: a host may well have used it. A zero-length DATAID is
-        // E5's answer for an identifier a machine does not have.
-        Assert.Equal(SecsFormat.U4, reply.Item!.Items[0].Format);
-        Assert.Equal(0, reply.Item.Items[0].Count);
-        Assert.True(reply.Item.Items[1].IsList);
-        Assert.Equal(0, reply.Item.Items[1].Count);
-    }
-
-    [Theory(Timeout = 15_000)]
-    [InlineData("zero-length")]
-    [InlineData("wider than a U4")]
-    public async Task A_DATAID_echo_this_end_cannot_read_is_said_and_the_data_still_handed_over(string shape)
-    {
-        var log = new RecordingLogger<EnhancedServicesHost>();
-
-        await using var pair = EnhancedPair.Start(
-            answer: _ => Reply(
-                64,
-                SecsItem.L(
-                    shape == "zero-length" ? SecsItem.U4(Array.Empty<uint>()) : SecsItem.U8(4_294_967_296UL),
-                    SecsItem.A("something"))),
-            hostLogger: log);
-
-        await pair.OpenAsync();
-
-        var text = string.Empty;
-
-        // Asked as nought and as 4294967295, the two numbers the echo used to read as - so a
-        // reader that still did would match the request and say nothing.
-        Assert.True(await pair.Host.GetDiagnosticsAsync(
-            Chamber,
-            shape == "zero-length" ? 0u : uint.MaxValue,
-            data => text = data.GetString(),
-            TestContext.Current.CancellationToken));
-
-        Assert.Equal("something", text);
-        Assert.Contains("no DATAID this end could read", Assert.Single(log.From(LogLevel.Warning)), StringComparison.Ordinal);
-    }
-
-    [Theory(Timeout = 15_000)]
-    [InlineData("an ALID that is zero-length")]
-    [InlineData("an ALID that is text")]
-    [InlineData("an ALCD that is zero-length")]
-    public async Task An_alarm_entry_this_end_cannot_read_fails_the_reply(string shape)
-    {
-        var entry = shape switch
-        {
-            "an ALID that is zero-length" => SecsItem.L(SecsItem.B(0x80), SecsItem.U4(Array.Empty<uint>()), SecsItem.A("HOT")),
-            "an ALID that is text" => SecsItem.L(SecsItem.B(0x80), SecsItem.A("HOT"), SecsItem.A("HOT")),
-            _ => SecsItem.L(SecsItem.B(Array.Empty<byte>()), SecsItem.U4(9000), SecsItem.A("HOT")),
-        };
-
-        await using var pair = EnhancedPair.Start(answer: _ => Reply(
-            62,
-            SecsItem.L(SecsItem.L(SecsItem.B(0x80), SecsItem.U4(9001), SecsItem.A("COLD")), entry)));
-
-        await pair.OpenAsync();
-
-        // An unreadable ALID used to be alarm nought, and an unreadable ALCD a cleared alarm.
-        await Assert.ThrowsAsync<SecsException>(async () =>
-            await pair.Host.GetAlarmsAsync(Chamber, [], TestContext.Current.CancellationToken));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task An_alarm_wider_than_a_U4_is_reported_as_itself_and_two_of_them_stay_two()
-    {
-        await using var pair = EnhancedPair.Start(store =>
-        {
-            store.SetAlarm(Chamber, new EnhancedAlarm { Code = 0x81, Id = 4_294_967_296UL, Text = "first" });
-            store.SetAlarm(Chamber, new EnhancedAlarm { Code = 0x82, Id = 4_294_967_297UL, Text = "second" });
-            store.SetAlarm(Chamber, new EnhancedAlarm { Code = 0x83, Id = uint.MaxValue, Text = "widest U4" });
-        });
-
-        await pair.OpenAsync();
-
-        // Each used to be filed and written as 4294967295, so the two wide ones replaced each other
-        // and both were reported as an alarm the machine does not have.
-        var all = await pair.Host.GetAlarmsAsync(Chamber, [], TestContext.Current.CancellationToken);
-
-        Assert.Equal(
-            [(4_294_967_295UL, "widest U4"), (4_294_967_296UL, "first"), (4_294_967_297UL, "second")],
-            all.Select(alarm => (alarm.Id, alarm.Text)));
-
-        // And the U4 one is still the one a host asking by U4 gets.
-        var asked = await pair.Host.GetAlarmsAsync(Chamber, [uint.MaxValue], TestContext.Current.CancellationToken);
-
-        Assert.Equal("widest U4", Assert.Single(asked).Text);
     }
 
     // ------------------------------------------ the same reader on stream 14

@@ -562,7 +562,7 @@ public static class GemServiceCollectionExtensions
         return DeclareSpooling(builder);
     }
 
-    /// <summary>Adds trace data collection: S2F23, and the S6F1 groups it produces.</summary>
+    /// <summary>Adds trace data collection: S2F23, S2F61 and S2F63, and the S6F1 groups.</summary>
     /// <param name="builder">The builder.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <remarks>

@@ -253,6 +253,10 @@ public sealed class GemEquipment : IAsyncDisposable
         (6, 29),   // Enable/Disable Notification Report Send
         (2, 27),   // Initiate Processing Request
         (2, 39),   // Multi-block Inquire - the host asking this end, where S6F5 is the reverse
+        (2, 51),   // Request List of Report Identifiers
+        (2, 53),   // Request List of Report Definitions
+        (2, 55),   // Request Event Report Links
+        (2, 57),   // Request List of Enabled Events
     ];
 
     /// <summary>The service program messages, answered only when a store is configured.</summary>
@@ -378,6 +382,7 @@ public sealed class GemEquipment : IAsyncDisposable
     [
         (6, 23),   // Request Spooled Data
         (2, 43),   // Reset Spooling Streams and Functions
+        (2, 59),   // Request Selected Spooling Streams and Functions
     ];
 
     /// <summary>Every message this equipment can hold for a host that is not there.</summary>
@@ -500,6 +505,8 @@ public sealed class GemEquipment : IAsyncDisposable
     public static IReadOnlyList<(byte Stream, byte Function)> TraceMessages { get; } =
     [
         (2, 23),   // Trace Initialize Send
+        (2, 61),   // Request List of Trace Identifiers
+        (2, 63),   // Request Trace Definitions
     ];
 
     /// <summary>The limits monitoring messages, answered only when limits are enabled.</summary>
@@ -1721,6 +1728,13 @@ public sealed class GemEquipment : IAsyncDisposable
             (2, 27) => OnInitiateProcessing(transaction.Message),
             (2, 39) => OnMultiBlockInquireRequest(transaction.Message),
             (2, 43) => OnSpoolSelection(transaction.Message),
+            (2, 51) => OnReportIdentifiers(),
+            (2, 53) => OnReportDefinitions(transaction.Message),
+            (2, 55) => OnEventLinks(transaction.Message),
+            (2, 57) => OnEnabledEvents(),
+            (2, 59) => OnSpooledSelection(),
+            (2, 61) => OnTraceIdentifiers(),
+            (2, 63) => OnTraceDefinitions(transaction.Message),
             _ => null,
         };
 
@@ -3812,6 +3826,120 @@ public sealed class GemEquipment : IAsyncDisposable
         };
     }
 
+    // ----------------------------------------------------------------- inbound, what a host configured
+
+    private SecsMessage OnReportIdentifiers() => new(2, 52, replyExpected: false)
+    {
+        Name = "ReportIdentifierList",
+        Item = SecsItem.L([.. Model.DefinedReports.Order().Select(static id => SecsItem.U4(id).Named("RPTID"))]),
+    };
+
+    /// <summary>Answers S2F53 with the variables of each report.</summary>
+    /// <remarks>
+    /// S2F54 has no code. A report nobody defined is answered under its own identifier with no
+    /// variables, and that cannot be mistaken for one that exists: S2F33 with no variables is how a
+    /// report is deleted, so none has none.
+    /// </remarks>
+    private SecsMessage OnReportDefinitions(SecsMessage request) => new(2, 54, replyExpected: false)
+    {
+        Name = "ReportDefinitionList",
+        Item = Described(
+            request,
+            Model.DefinedReports,
+            id => SecsItem.L(
+                GemItems.IdItem(id).Named("RPTID"),
+                Identifiers(id <= uint.MaxValue ? Model.VariablesForReport((uint)id) : [], "VID"))),
+    };
+
+    /// <summary>Answers S2F55 with the reports linked to each event.</summary>
+    /// <remarks>
+    /// An event the machine does not have is answered as S1F24 answers it, under its own identifier
+    /// with an empty name. One with nothing linked has its name and no reports.
+    /// </remarks>
+    private SecsMessage OnEventLinks(SecsMessage request) => new(2, 56, replyExpected: false)
+    {
+        Name = "EventReportLinkList",
+        Item = Described(
+            request,
+            Model.Events.Keys,
+            id => SecsItem.L(
+                GemItems.IdItem(id).Named("CEID"),
+                SecsItem.A(id <= uint.MaxValue && Model.Events.TryGetValue((uint)id, out var known) ? known.Name : string.Empty)
+                    .Named("CENAME"),
+                Identifiers(id <= uint.MaxValue ? Model.ReportsForEvent((uint)id) : [], "RPTID"))),
+    };
+
+    private SecsMessage OnEnabledEvents() => new(2, 58, replyExpected: false)
+    {
+        Name = "EnabledEventList",
+        Item = Identifiers([.. Model.Events.Keys.Where(Model.IsEventEnabled).Order()], "CEID"),
+    };
+
+    /// <summary>Answers S2F59 with what is held for a host that is away.</summary>
+    /// <remarks>
+    /// Every function is named, also where S2F43 selected the whole stream: a list of none is how a
+    /// host asks for all of them, and which those are is the machine's to say.
+    /// </remarks>
+    private SecsMessage? OnSpooledSelection() => _spool is null
+        ? null
+        : new SecsMessage(2, 60, replyExpected: false)
+        {
+            Name = "SelectedSpoolingList",
+            Item = SecsItem.L([.. _spooled
+                .GroupBy(static message => message.Stream, static message => message.Function)
+                .OrderBy(static stream => stream.Key)
+                .Select(static stream => SecsItem.L(
+                    SecsItem.U1(stream.Key).Named("STRID"),
+                    SecsItem.L([.. stream.Order().Select(static function => SecsItem.U1(function).Named("FCNID"))])))]),
+        };
+
+    private SecsMessage OnTraceIdentifiers() => new(2, 62, replyExpected: false)
+    {
+        Name = "TraceIdentifierList",
+        Item = Identifiers([.. _traces.Keys.Order()], "TRID"),
+    };
+
+    /// <summary>Answers S2F63 with what each running trace was asked for.</summary>
+    /// <remarks>
+    /// The five items of S2F23, so a trace that is not running is the S2F23 that asks for none:
+    /// no samples, which is what stops one.
+    /// </remarks>
+    private SecsMessage OnTraceDefinitions(SecsMessage request) => new(2, 64, replyExpected: false)
+    {
+        Name = "TraceDefinitionList",
+        Item = Described(
+            request,
+            _traces.Keys,
+            id =>
+            {
+                var trace = id <= uint.MaxValue && _traces.TryGetValue((uint)id, out var run) ? run.Request : null;
+
+                return SecsItem.L(
+                    GemItems.IdItem(id).Named("TRID"),
+                    SecsItem.A(GemItems.WritePeriod(trace?.Period ?? TimeSpan.Zero)).Named("DSPER"),
+                    SecsItem.U4((uint)(trace?.TotalSamples ?? 0)).Named("TOTSMP"),
+                    SecsItem.U4((uint)(trace?.GroupSize ?? 0)).Named("REPGSZ"),
+                    Identifiers(trace?.VariableIds ?? [], "SVID"));
+            }),
+    };
+
+    /// <summary>One entry for each identifier asked about, or for everything known when none was.</summary>
+    /// <remarks>
+    /// An identifier this end could not read keeps its place with a zero-length item, because there
+    /// is nothing to answer it under and a shorter list would answer another question.
+    /// </remarks>
+    private static SecsItem Described(SecsMessage request, IEnumerable<uint> known, Func<ulong, SecsItem> describe)
+    {
+        var requested = ReadIdList(request.Item);
+
+        return requested.Count == 0
+            ? SecsItem.L([.. known.Order().Select(id => describe(id))])
+            : SecsItem.L([.. requested.Select(id => id is { } asked ? describe(asked) : SecsItem.L())]);
+    }
+
+    private static SecsItem Identifiers(IReadOnlyList<uint> ids, string name)
+        => SecsItem.L([.. ids.Select(id => SecsItem.U4(id).Named(name))]);
+
     // ----------------------------------------------------------------- inbound, trace data
 
     private SecsMessage OnTraceInitialize(SecsMessage request)
@@ -3880,7 +4008,7 @@ public sealed class GemEquipment : IAsyncDisposable
         // week.
         var period = TimeSpan.Zero;
 
-        if (body[1].Format.IsText() && TryReadPeriod(body[1].GetString(), out var parsed))
+        if (body[1].Format.IsText() && GemItems.TryReadPeriod(body[1].GetString(), out var parsed))
         {
             period = parsed;
         }
@@ -3888,33 +4016,6 @@ public sealed class GemEquipment : IAsyncDisposable
         trace = new GemTraceRequest((uint)id, period, (int)total, (int)group, variables);
 
         return GemTraceAcknowledgement.Accepted;
-    }
-
-    private static bool TryReadPeriod(string text, out TimeSpan period)
-    {
-        period = TimeSpan.Zero;
-
-        var trimmed = text.Trim();
-
-        if (trimmed.Length is not (6 or 8)
-            || !int.TryParse(trimmed.AsSpan(0, 2), CultureInfo.InvariantCulture, out var hours)
-            || !int.TryParse(trimmed.AsSpan(2, 2), CultureInfo.InvariantCulture, out var minutes)
-            || !int.TryParse(trimmed.AsSpan(4, 2), CultureInfo.InvariantCulture, out var seconds))
-        {
-            return false;
-        }
-
-        var centiseconds = 0;
-
-        if (trimmed.Length == 8
-            && !int.TryParse(trimmed.AsSpan(6, 2), CultureInfo.InvariantCulture, out centiseconds))
-        {
-            return false;
-        }
-
-        period = new TimeSpan(0, hours, minutes, seconds, centiseconds * 10);
-
-        return period > TimeSpan.Zero;
     }
 
     private GemTraceAcknowledgement StartTrace(GemTraceRequest trace)

@@ -157,8 +157,6 @@ public class ObjectAttributeGetTests
         Assert.Equal(((byte)1, (byte)19), Assert.Single(ObjectServices.HandledMessages, m => m.Stream != 14));
         Assert.Equal(13, ObjectServices.HandledMessages.Count(m => m.Stream == 14));
 
-        // And it does not collide with the enhanced half of stream 2, which this package also
-        // serves: two reaches into other standards' streams, disjoint from each other.
         Assert.Empty(ObjectServices.HandledMessages.Intersect(EnhancedServicesEquipment.HandledMessages));
     }
 }

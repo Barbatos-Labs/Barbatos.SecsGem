@@ -143,6 +143,7 @@ was reworded.
 - 118. A witness on the wire, and the exceptions of stream 5
 - 119. Limits and spooling, the right way round
 - 120. Service programs, resets and S2F27
+- 121. Reading back what a host configured
 
 ## 0. The repository and its build
 
@@ -4690,7 +4691,7 @@ is not in it is not held. It names the messages now.
 
 ## 120. Service programs, resets and S2F27
 
-feat! - its hash is added by the next chapter
+`d29fbd1` - feat!
 
 The six service program rows were other messages. SPID is a name and this library sent a number; SPD
 is binary and it sent text; the send answers with SPAACK and the run with CSAACK, and both went out
@@ -4719,3 +4720,44 @@ they sent were wrong.
 
 Two of forty-two controls were missed. The results a host is handed were never read after their
 message had gone, and nothing changed a program after the store had taken it. Both are asked now.
+
+## 121. Reading back what a host configured
+
+feat! - its hash is added by the next chapter
+
+A host that restarts, or one that takes over from another, had no way to ask a machine what is
+defined except by defining it again. S2F51 to S2F64 are that question, seven times: which reports
+there are, what is in them, which reports go with an event, which events report, what is spooled,
+which traces run and what they were asked for. The equipment answers all seven now and the host
+asks them.
+
+None of the replies has a code for "no such thing". An identifier the machine does not have is
+answered with the shape and nothing in it, and two of those shapes cannot be mistaken: a report
+cannot be defined empty, and a trace of no samples is one that was stopped. An identifier the
+machine cannot read keeps its place as a list of nothing, because a shorter list would answer
+another question.
+
+Reading a trace teaches the host how many variables a sample of it has, which S6F1 does not say. A
+host that restarted could not divide the groups of a trace that was running already. What it reads
+does not replace the number of a trace whose start is still unanswered, and a start that was
+refused, or never answered, leaves no number behind.
+
+Objects had been sending those seven functions as something else: constants, variables, alarms and
+report bindings of one object. No other implementation knows them, and a machine with both packages
+could not have served both. They are gone with no replacement on that stream. An object's values are
+its attributes, and stream 14 reads those.
+
+Its S2F49 was right, and its S2F50 answered with the wrong item. CEPACK is a number of five codes
+and not CPACK's binary of three, and 4 is a name that is known and does not belong there.
+
+DSPER is digits and under a hundred hours. "0001-1" used to be 59 seconds.
+
+One source prints S2F51 to F64, and the README says so. S2F49 and F50 have two.
+
+This breaks the public API: eight types of Objects are gone rather than obsolete, with the methods
+that took them.
+
+Three of forty-six controls were missed. The digits of DSPER were tried with a sign that made the
+whole period negative, which was refused for another reason, and nothing sent the host a running
+trace with no period; both are asked now. The third changed a name that is shown in a log and never
+crosses the wire.

@@ -21,7 +21,7 @@ provenance note live in [`README.md`](README.md); this page is member-by-member.
   - [`ObjectCreateResult`](#objectcreateresult)
   - [`ObjectDeleteRequest`](#objectdeleterequest)
   - [`ObjectAcknowledgement`](#objectacknowledgement)
-- [The enhanced half of stream 2](#the-enhanced-half-of-stream-2)
+- [S2F49, the enhanced remote command](#s2f49-the-enhanced-remote-command)
   - [`EnhancedServicesHost`](#enhancedserviceshost)
   - [`EnhancedServicesEquipment`](#enhancedservicesequipment)
   - [`IEnhancedServiceProvider`](#ienhancedserviceprovider)
@@ -241,31 +241,19 @@ attribute and leaves the machine to agree or refuse.
 `InvalidObjectInstance = 3`, `InvalidAttribute = 4`. A code E5 does not define reads as `Error`,
 never as `Successful`.
 
-## The enhanced half of stream 2
+## S2F49, the enhanced remote command
 
-Eight transactions, all host to equipment: GEM's own questions with an `OBJSPEC` in front. Unlike
-stream 14 this half has a direction, so it has two classes rather than one.
+GEM's S2F41 with an `OBJSPEC` in front, host to equipment. Unlike stream 14 this has a direction, so
+it has two classes rather than one.
 
 ### `EnhancedServicesHost`
 
-`sealed class`. The asking end. Declares no handlers, because a host answers nothing in this range.
+`sealed class`. The asking end. Declares no handlers, because a host answers nothing here.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
 | constructor | `EnhancedServicesHost(HsmsConnection connection, ILogger<EnhancedServicesHost>? logger = null)` | |
-| `CommandAsync` | `ValueTask<EnhancedCommandResult> CommandAsync(string objectSpecification, string command, IReadOnlyList<ObjectParameter>? parameters = null, uint dataId = 0, CancellationToken = default)` | S2F49. Read `IsAccepted`, not the code: `CompletionLater` is a success. `Parameters` keeps every entry of S2F50's list in order: a numeric name as its digits, a missing, unreadable or reserved `CPACK` as `Error` (a reserved one logged). An `HCACK` that cannot be read throws `SecsException`; a reserved one is `Other`, logged. |
-| `BindReportAsync` | `ValueTask<EnhancedReportBindResult> BindReportAsync(uint reportId, string objectSpecification, CancellationToken = default)` | S2F51. The report is defined with GEM's S2F33. |
-| `UnbindReportAsync` | `ValueTask<EnhancedReportBindResult> UnbindReportAsync(uint reportId, string objectSpecification, CancellationToken = default)` | S2F53. |
-| `GetEquipmentConstantsAsync` | `ValueTask<int> (string objectSpecification, IReadOnlyList<uint> ids, Action<IReadOnlyList<SecsItem>> read, CancellationToken = default)` | S2F55. Positional, so another number of values than was asked for throws `SecsException`, except none at all; an empty list asks for all - only the host's own: an element that is not an identifier keeps its place as a zero-length item and is never passed on. |
-| `GetStatusVariablesAsync` | as above | S2F57. |
-| `GetDataVariablesAsync` | as above | S2F59. |
-| `GetAlarmsAsync` | `ValueTask<IReadOnlyList<EnhancedAlarm>> GetAlarmsAsync(string objectSpecification, IReadOnlyList<uint> alarmIds, CancellationToken = default)` | S2F61. Not positional: entries carry their own `ALID`, in any unsigned width. An entry whose `ALID` or `ALCD` cannot be read throws `SecsException` - it used to be alarm nought, or a cleared alarm. |
-| `GetDiagnosticsAsync` | `ValueTask<bool> GetDiagnosticsAsync(string objectSpecification, uint dataId, Action<SecsItem> read, CancellationToken = default)` | S2F63. `false` when the machine has no such diagnostic. An echoed `DATAID` that differs, or cannot be read - zero-length, or wider than a `U4` - is logged and the data still handed over. |
-
-The values come back through a callback for the same reason stream 14's attributes do: each item is
-a view into the reply, and the reply is disposed when the method returns. A reply that cannot be
-read at all throws `SecsException`; an acknowledgement this library does not recognise is reported
-and never reads as success.
+| `CommandAsync` | `ValueTask<EnhancedCommandResult> CommandAsync(string objectSpecification, string command, IReadOnlyList<ObjectParameter>? parameters = null, uint dataId = 0, CancellationToken = default)` | S2F49. Read `IsAccepted`, not the code: `CompletionLater` is a success. `Parameters` keeps every entry of S2F50's list in order: a numeric name as its digits, a missing, unreadable or reserved `CEPACK` as `Error` (a reserved one logged). An `HCACK` that cannot be read throws `SecsException`; a reserved one is `Other`, logged. |
 
 ### `EnhancedServicesEquipment`
 
@@ -274,34 +262,19 @@ and never reads as success.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | constructor | `EnhancedServicesEquipment(IEnhancedServiceProvider provider, ILogger<EnhancedServicesEquipment>? logger = null)` | |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | S2F49, F51, F53, F55, F57, F59, F61, F63. None collides with GEM's nine. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | S2F49 alone, which is none of GEM's own. |
 | `Provider` | `IEnhancedServiceProvider { get; }` | |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | |
 
-A short answer from a provider is padded with zero-length items and a long one trimmed, so a
-positional reply stays positional. `CommandAsync` is the one call guarded against a throwing
-handler - it answers `CannotPerformNow`, as GEM does for S2F41 - because the read replies have no
-code that could carry a failure.
+A handler that throws is logged and answered with `CannotPerformNow`, as GEM does for S2F41.
 
 ### `IEnhancedServiceProvider`
 
-`interface`. Eight methods, **all with defaults**, so an equipment implements the requests its
-machine serves.
+`interface`. One method, with a default that refuses.
 
 | Member | Signature | Default |
 | --- | --- | --- |
 | `CommandAsync` | `ValueTask<EnhancedCommandResult> (EnhancedCommandRequest, CancellationToken)` | `InvalidCommand` |
-| `GetEquipmentConstantsAsync` | `ValueTask<IReadOnlyList<SecsItem>> (EnhancedValueRequest, CancellationToken)` | empty |
-| `GetStatusVariablesAsync` | as above | empty |
-| `GetDataVariablesAsync` | as above | empty |
-| `GetAlarmsAsync` | `ValueTask<IReadOnlyList<EnhancedAlarm>> (EnhancedAlarmRequest, CancellationToken)` | empty |
-| `GetDiagnosticsAsync` | `ValueTask<SecsItem?> (EnhancedDiagnosticRequest, CancellationToken)` | `null` |
-| `BindReportAsync` | `ValueTask<EnhancedReportAcknowledgement> (EnhancedReportBinding, CancellationToken)` | `Denied` |
-| `UnbindReportAsync` | as above | `Denied` |
-
-Return one value per requested identifier, with a zero-length item for one this end does not have.
-A value returned becomes the reply's and is disposed with it, so build a fresh item for each - the
-first of the two ownership rules on [`ObjectAttribute`](#objectattribute), unchanged.
 
 **The control state is yours to check** in `CommandAsync`: this package cannot see GEM's.
 
@@ -312,45 +285,30 @@ first of the two ownership rules on [`ObjectAttribute`](#objectattribute), uncha
 | Member | Signature | Notes |
 | --- | --- | --- |
 | `Objects` | `IReadOnlyCollection<string> { get; }` | |
-| `Bindings` | `IReadOnlyCollection<EnhancedReportBinding> { get; }` | |
-| `AddObject` | `void AddObject(string objectSpecification)` | Also done implicitly by the four setters. |
-| `SetVariable` | `void SetVariable(string objectSpecification, EnhancedVariableKind kind, uint id, SecsItem value)` | Encoded on the way in. |
-| `SetAlarm` | `void SetAlarm(string objectSpecification, EnhancedAlarm alarm)` | Replaces one of the same `ALID` - the whole `ALID`: one wider than a `U4` is kept as itself, reported only to "every alarm", and written as a `U8`. |
-| `SetDiagnostic` | `void SetDiagnostic(string objectSpecification, uint dataId, SecsItem data)` | |
+| `AddObject` | `void AddObject(string objectSpecification)` | Also done by `SetCommand`. |
 | `SetCommand` | `void SetCommand(string objectSpecification, string command, Func<EnhancedCommandRequest, EnhancedCommandResult> handler)` | |
 | `Clear` | `void Clear()` | |
 
-An undeclared object gets `NoSuchObject`, an unregistered command `InvalidCommand`, and binding a
-report twice is denied.
+An undeclared object gets `NoSuchObject` and an unregistered command `InvalidCommand`.
 
 ### The enhanced model
 
 | Type | Members |
 | --- | --- |
-| `EnhancedCommandRequest` | `ObjectSpecification`, `Command`, `DataId`, `Parameters` (`ObjectParameter`, shared with S14F9). Only a request read whole reaches a provider: an entry of more than two items, a `CPVAL` that is a list or several values, a name with no value or a numeric name is refused with `HCACK` 3 and named in S2F50 (`CPACK` 3, or 1 for the number, named by its digits); so is a `DATAID` that is not a `U4`, with nothing named |
+| `EnhancedCommandRequest` | `ObjectSpecification`, `Command`, `DataId`, `Parameters` (`ObjectParameter`, shared with S14F9). Only a request read whole reaches a provider: an entry of more than two items, a `CEPVAL` that is a list or several values, a name with no value or a numeric name is refused with `HCACK` 3 and named in S2F50 (`CEPACK` 3, or 1 for the number, named by its digits); so is a `DATAID` that is not a `U4`, with nothing named |
 | `EnhancedCommandResult` | `Acknowledgement`, `Parameters`, `IsAccepted`, `static From(code)` |
 | `EnhancedParameterResult` | `Name`, `Acknowledgement` |
-| `EnhancedValueRequest` | `ObjectSpecification`, `Ids` - one type for `ECID`, `SVID` and `VID`, all `U4`. Holds only the identifiers that were readable; the reply puts a zero-length item where each unreadable one stood, and the provider is not asked when none was readable |
-| `EnhancedAlarmRequest` | `ObjectSpecification`, `AlarmIds` - the readable ones; a list with none readable is answered with no alarms and never reaches the provider as an empty list |
-| `EnhancedAlarm` | `Id`, `Code` (`ALCD`), `Text`, `IsSet` (bit 7 of the code) |
-| `EnhancedDiagnosticRequest` | `ObjectSpecification`, `DataId` |
-| `EnhancedReportBinding` | `ReportId`, `ObjectSpecification` |
-| `EnhancedReportBindResult` | `Code` (the raw byte), `Acknowledgement`, `IsAccepted` - nought only |
-| `EnhancedVariableKind` | `EquipmentConstant`, `StatusVariable`, `DataVariable` |
 
 | Enum | Members |
 | --- | --- |
 | `EnhancedCommandAcknowledgement` | `Accepted` 0, `InvalidCommand` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `AlreadyInDesiredCondition` 5, `NoSuchObject` 6, `Other` 7 - every code E5 reserves (7 to 63) |
-| `EnhancedParameterAcknowledgement` | `Accepted` 0, `NameDoesNotExist` 1, `IllegalValue` 2, `IllegalFormat` 3, `Error` 4 - the first reserved code, so every reserved code and an unreadable one read as it |
-| `EnhancedReportAcknowledgement` | `Accepted` 0, `Denied` 1 - for both `RPACK` and `URACK`, neither of which the catalogue defines |
+| `EnhancedParameterAcknowledgement` | `CEPACK`: `Accepted` 0, `NameDoesNotExist` 1, `IllegalValue` 2, `IllegalFormat` 3, `NotValidAsUsed` 4, `Error` 5 - the first reserved code, so every reserved code and an unreadable one read as it |
 
 `EnhancedCommandAcknowledgement` is spelled like GEM's `GemHostCommandAcknowledgement` on purpose,
 and is a second enum rather than a reference because this package does not depend on GEM - the
 same reason the E40 package declares its own `HCACK`. Its sixth code is the one GEM can never
 produce. Both it and `EnhancedParameterAcknowledgement` are asserted against the reference's tables
-in `EnhancedCodesAgreeWithTheReferenceTests`, which makes this package the fourth reader of each;
-`CPACK`'s zero is this package's own, as `Barbatos.SecsGem.ProcessJobs`' is, where
-`Barbatos.SecsGem.Gem` and `Barbatos.SecsGem.Subsystems` read it with none.
+in `EnhancedCodesAgreeWithTheReferenceTests`.
 
 ## Registration
 
@@ -361,11 +319,10 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extensions on `ISecsGemBui
 | `AddObjectServices()` | `ObjectServices` for an end that only asks. Declares nothing. |
 | `AddObjectProvider()` | The same plus `ObjectInMemoryProvider`, and handlers for all eleven primaries. |
 | `AddObjectProvider<TProvider>()` | The same with a provider of your own. |
-| `AddEnhancedServices()` | `EnhancedServicesHost`, for a host. Declares nothing: every primary in that range is host to equipment. |
-| `AddEnhancedServiceProvider<TProvider>()` | `EnhancedServicesEquipment` over your provider, and handlers for the eight primaries. |
+| `AddEnhancedServices()` | `EnhancedServicesHost`, for a host. Declares nothing: S2F49 goes from host to equipment. |
+| `AddEnhancedServiceProvider<TProvider>()` | `EnhancedServicesEquipment` over your provider, and a handler for S2F49. |
 
-**The enhanced registration takes one provider, not several**, and that asymmetry is deliberate:
-its replies are positional, so two providers each answering half a request cannot be merged. A
+**The enhanced registration takes one provider, not several**: a command goes to one application. A
 second call with a different provider keeps the first. Calling it twice is not a start-up failure.
 
 Both ends of one link may use either registration: stream 14 is symmetric, and two ends that both

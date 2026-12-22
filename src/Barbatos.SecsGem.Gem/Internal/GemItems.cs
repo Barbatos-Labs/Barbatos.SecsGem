@@ -216,6 +216,37 @@ internal static class GemItems
         return false;
     }
 
+    /// <summary>Writes a DSPER in its longer form, <c>hhmmsscc</c>.</summary>
+    internal static string WritePeriod(TimeSpan period) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{(int)period.TotalHours:D2}{period.Minutes:D2}{period.Seconds:D2}{period.Milliseconds / 10:D2}");
+
+    /// <summary>Reads a DSPER: <c>hhmmss</c> or <c>hhmmsscc</c>, digits only.</summary>
+    /// <returns><see langword="false"/> for a period of nothing, and for one no DSPER can be written for.</returns>
+    /// <remarks>
+    /// Ninety seconds sent as <c>000090</c> is read as ninety seconds. Ninety-nine hours and ninety
+    /// minutes is over what the hours can count, so S2F64 could not give it back.
+    /// </remarks>
+    internal static bool TryReadPeriod(string text, out TimeSpan period)
+    {
+        period = TimeSpan.Zero;
+
+        var trimmed = text.AsSpan().Trim();
+
+        if (trimmed.Length is not (6 or 8) || trimmed.ContainsAnyExceptInRange('0', '9'))
+        {
+            return false;
+        }
+
+        var hundredths = trimmed.Length == 8 ? Pair(trimmed[6..]) : 0;
+
+        period = new TimeSpan(0, Pair(trimmed), Pair(trimmed[2..]), Pair(trimmed[4..]), hundredths * 10);
+
+        return period > TimeSpan.Zero && period < TimeSpan.FromHours(100);
+
+        static int Pair(ReadOnlySpan<char> digits) => ((digits[0] - '0') * 10) + digits[1] - '0';
+    }
+
     /// <summary>Writes an identifier in the narrowest unsigned format that holds it.</summary>
     /// <param name="id">The identifier.</param>
     /// <returns>A <c>U4</c>, or a <c>U8</c> when the value needs one.</returns>

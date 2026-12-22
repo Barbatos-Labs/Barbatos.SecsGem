@@ -176,6 +176,11 @@ public class GemHostTests
         await host.InitiateProcessingAsync("RECIPE-1", cancellationToken: token);
         await host.InquireMultiBlockAsync(41, 70_000, token);
         await host.SelectSpoolingAsync([new GemSpoolSelection(6, [11])], token);
+        await host.ReadReportIdsAsync(token);
+        await host.ReadReportDefinitionsAsync([5_000], token);
+        await host.ReadEventLinksAsync([1_000], token);
+        await host.ReadEnabledEventsAsync(token);
+        await host.ReadSpoolingAsync(token);
 
         // And the last row of stream 1, in five chapters after the gapless sweep left it out: this
         // test is what caught its absence from the host the moment the equipment declared it. It
@@ -216,7 +221,7 @@ public class GemHostTests
         // thirty-fourth. A figure in a document and no figure in a test is a figure that goes
         // stale, which this repository knows about its reference data and had not applied to its
         // own.
-        Assert.Equal(36, GemEquipment.HandledMessages.Count);
+        Assert.Equal(40, GemEquipment.HandledMessages.Count);
     }
 
     // ----------------------------------------------------------------- establishing

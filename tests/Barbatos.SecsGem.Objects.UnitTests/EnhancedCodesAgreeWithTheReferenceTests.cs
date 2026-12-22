@@ -7,18 +7,7 @@ using Barbatos.SecsGem.Catalog;
 
 namespace Barbatos.SecsGem.Objects.UnitTests;
 
-/// <summary>
-/// S2F50's two code tables against the reference's, which makes this package the fourth reader of
-/// both items to be asserted.
-/// </summary>
-/// <remarks>
-/// <c>HCACK</c> and <c>CPACK</c> were each said to be asserted in three packages -
-/// <c>Barbatos.SecsGem.Gem</c>, <c>Barbatos.SecsGem.Subsystems</c> and
-/// <c>Barbatos.SecsGem.ProcessJobs</c> - while this one has read both off S2F50 since the enhanced
-/// half of stream 2 went in. Chapter 100 found the fourth reader by closing the same defect at the
-/// other two hosts. Asserting against the reference's table rather than against another package's
-/// enum is what makes the agreement transitive.
-/// </remarks>
+/// <summary>S2F50's two code tables against the reference's.</summary>
 public class EnhancedCodesAgreeWithTheReferenceTests
 {
     private static SecsDataItemInfo Item(string name)
@@ -51,22 +40,20 @@ public class EnhancedCodesAgreeWithTheReferenceTests
     }
 
     [Fact]
-    public void The_parameter_acknowledgement_is_CPACKs_table_and_says_its_zero_is_its_own()
+    public void The_parameter_acknowledgement_is_CEPACKs_table()
     {
-        var cpack = Item("CPACK");
+        // Not CPACK's, which has no nought and reserves from 4.
+        var cepack = Item("CEPACK");
 
-        // The table starts at 1 and reserves 4 to 63. This enum adds a zero, as ProcessJobs' does,
-        // because a provider may list a parameter it accepted - and the first reserved code is the
-        // member every reserved or unreadable code folds onto.
-        Assert.DoesNotContain("0", cpack.Codes.Select(code => code.Value));
-        Assert.Equal(["1", "2", "3", "4-63"], cpack.Codes.Select(code => code.Value));
+        Assert.Equal(["0", "1", "2", "3", "4", "5-63"], cepack.Codes.Select(code => code.Value));
 
         Assert.Equal((byte)0, (byte)EnhancedParameterAcknowledgement.Accepted);
         Assert.Equal((byte)1, (byte)EnhancedParameterAcknowledgement.NameDoesNotExist);
         Assert.Equal((byte)2, (byte)EnhancedParameterAcknowledgement.IllegalValue);
         Assert.Equal((byte)3, (byte)EnhancedParameterAcknowledgement.IllegalFormat);
-        Assert.Equal((byte)4, (byte)EnhancedParameterAcknowledgement.Error);
+        Assert.Equal((byte)4, (byte)EnhancedParameterAcknowledgement.NotValidAsUsed);
+        Assert.Equal((byte)5, (byte)EnhancedParameterAcknowledgement.Error);
 
-        Assert.Equal(cpack.Codes.Count + 1, Enum.GetValues<EnhancedParameterAcknowledgement>().Length);
+        Assert.Equal(cepack.Codes.Count, Enum.GetValues<EnhancedParameterAcknowledgement>().Length);
     }
 }

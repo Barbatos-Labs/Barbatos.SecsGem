@@ -422,9 +422,8 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingObjects!.HandleAsync(transaction, token));
         }
 
-        // And E39's other half, which is eight more primaries on stream 2 - none of them one of
-        // the nine GemEquipment already declared above, which is the arrangement worth seeing in a
-        // sample: both sets on one routing table with nothing lost.
+        // And a command addressed to one object of the machine, which is one more primary on stream 2
+        // beside GEM's own: both sets on one routing table with nothing lost.
         EnhancedServicesEquipment? pendingEnhanced = null;
 
         foreach (var (stream, function) in EnhancedServicesEquipment.HandledMessages)
@@ -763,25 +762,15 @@ internal static class Program
         machineObjects.Add("PORT-1", "LoadPort");
         machineObjects.Set("PORT-1", "State", SecsItem.A("ReadyToLoad"));
 
-        // E39's other half: the same SVID the GEM model below publishes machine-wide, but held
-        // per chamber. This is the whole point of the enhanced stream 2 in four lines - a cluster
-        // tool has two pressures and S1F3 has nowhere to put the question which one.
+        // S2F49: a command with an object in front, for a machine with more than one of something.
         var chamberData = new EnhancedInMemoryProvider();
-
-        chamberData.SetVariable(ChamberModule, EnhancedVariableKind.StatusVariable, PressureVariable, SecsItem.F8(1_013.25d));
-        chamberData.SetVariable(SecondChamber, EnhancedVariableKind.StatusVariable, PressureVariable, SecsItem.F8(2.7d));
-        chamberData.SetVariable(ChamberModule, EnhancedVariableKind.EquipmentConstant, 7, SecsItem.U4(450));
-        chamberData.SetAlarm(
-            SecondChamber,
-            new EnhancedAlarm { Id = 9000, Code = 0x82, Text = "Chamber pressure out of range" });
-        chamberData.SetDiagnostic(ChamberModule, 99, SecsItem.L(SecsItem.A("PUMP"), SecsItem.U4(17)));
 
         // The command a host can address to one chamber. The control state is not checked here,
         // and this is the one line of the sample that says so out loud: this package cannot see
         // GEM's control state, so an equipment that performs work gates it itself, exactly as
         // GemRemoteCommand.RequiresRemoteControl does above.
         //
-        // A refusal of a parameter names it: S2F50 carries one CPACK per parameter refused, and
+        // A refusal of a parameter names it: S2F50 carries one CEPACK per parameter refused, and
         // the host reads that list entry for entry, so a program this chamber does not hold is
         // reported against PPID rather than as a bare InvalidParameter.
         chamberData.SetCommand(
@@ -1398,6 +1387,21 @@ internal static class Program
         Console.WriteLine($"   S2F37 -> ERACK={erack}");
         ok &= erack == GemEnableEventAcknowledgement.Accepted;
 
+        // And reads all three back, which is what a host does after a restart: S2F53, S2F55 and
+        // S2F57 change nothing, where sending the definitions again would.
+        foreach (var definition in await host.ReadReportDefinitionsAsync([HostReport, 9_999], cancellationToken))
+        {
+            Console.WriteLine($"   S2F53 -> {definition}");
+            ok &= definition.Exists == (definition.Id == HostReport);
+        }
+
+        var links = await host.ReadEventLinksAsync([ProcessEndEvent], cancellationToken);
+        var enabled = await host.ReadEnabledEventsAsync(cancellationToken);
+
+        Console.WriteLine($"   S2F55 -> {links[0]}");
+        Console.WriteLine($"   S2F57 -> enabled: {string.Join(", ", enabled)}");
+        ok &= links[0].ReportIds is [HostReport] && enabled.Contains(ProcessEndEvent);
+
         Console.WriteLine();
         Console.WriteLine("-- then tells the equipment to do something --");
         Console.WriteLine();
@@ -1534,6 +1538,17 @@ internal static class Program
 
             ok &= selection.IsAccepted && equipment.SpooledMessages.Count == 5;
 
+            // S2F59 reads the selection back. Stream 5 was asked for whole, and which functions that
+            // is comes from the machine.
+            var spooled = await host.ReadSpoolingAsync(cancellationToken);
+
+            foreach (var one in spooled)
+            {
+                Console.WriteLine($"   S2F59 -> stream {one.Stream}: F{string.Join(", F", one.Functions)}");
+            }
+
+            ok &= spooled.Count == 2 && spooled[1].Functions is [11];
+
             // One stream in error refuses all of it, and the selection above stands.
             selection = await host.SelectSpoolingAsync(
                 [new GemSpoolSelection(6, []), new GemSpoolSelection(1, [])],
@@ -1556,8 +1571,8 @@ internal static class Program
                 ok &= GemHost.ReadAnnotatedReport(annotated).Count == 2;
             }
 
-            // S6F27: the read-back of the S2F35 sent further up. Nothing else here can ask it, and
-            // a host that restarts has no other way to find out what the last host linked.
+            // S6F27, which this library still writes as another message. S2F55 further up is the
+            // read-back.
             var linked = await host.RequestNotificationReportsAsync(ProcessEndEvent, cancellationToken);
 
             Console.WriteLine($"   S6F27 -> CEID {ProcessEndEvent} has report(s) {string.Join(", ", linked)}");
@@ -1917,6 +1932,13 @@ internal static class Program
 
                 Console.WriteLine($"   S2F23 -> TIAACK={tiaack}");
                 ok &= tiaack == GemTraceAcknowledgement.Accepted;
+
+                // S2F63, before the last group: a trace that has sent everything is over. A host that
+                // restarted asks this to learn how many variables each sample has.
+                var running = await host.ReadTracesAsync([1, 99], cancellationToken);
+
+                Console.WriteLine($"   S2F63 -> {running[0]}; {running[1]}");
+                ok &= running[0].VariableIds is [PressureVariable] && running[1].TotalSamples == 0;
 
                 await WaitUntilAsync(() => Volatile.Read(ref groups) == 2, "both trace groups to arrive");
 
@@ -3376,45 +3398,8 @@ internal static class Program
         if (enhanced is not null)
         {
             Console.WriteLine();
-            Console.WriteLine("-- and asks the same question of one chamber rather than of the machine: E39 --");
+            Console.WriteLine("-- and commands one chamber rather than the machine: S2F49 --");
             Console.WriteLine();
-
-            // The same SVID three times. GEM's S1F3 can only ask the machine, and the machine has
-            // one answer; the two chambers have their own, and the whole of the difference between
-            // the two messages is an OBJSPEC in front.
-            using (var wide = await host.ReadStatusAsync([PressureVariable], cancellationToken))
-            {
-                var value = wide.Item is { IsList: true, Count: > 0 } body
-                    ? body.Items[0].FirstValueOrDefault<double>()
-                    : 0d;
-
-                Console.WriteLine($"   S1F3   -> the machine's Pressure is {value:F2} mbar");
-            }
-
-            foreach (var chamber in new[] { ChamberModule, SecondChamber })
-            {
-                var read = 0d;
-
-                var answered = await enhanced.GetStatusVariablesAsync(
-                    chamber,
-                    [PressureVariable],
-                    values => read = values[0].IsList ? double.NaN : values[0].FirstValueOrDefault<double>(),
-                    cancellationToken);
-
-                Console.WriteLine($"   S2F57  -> {chamber}'s Pressure is {read:F2} mbar");
-                ok &= answered == 1 && !double.IsNaN(read);
-            }
-
-            // And the placeholder rule, which is the one trap in this half of the stream: the
-            // reply carries values and no identifiers, so a variable the machine does not have is
-            // a zero-length item in its place and never a gap.
-            await enhanced.GetStatusVariablesAsync(
-                ChamberModule,
-                [PressureVariable, 7777],
-                values => Console.WriteLine(
-                    $"   S2F57  -> two asked for, {values.Count} back, and the missing one is "
-                    + $"{(values[1].Count == 0 ? "an empty item in its place" : "something else")}"),
-                cancellationToken);
 
             // A command addressed to a chamber. HCACK 4 is a success - the recipe will be selected
             // and the machine will say so with an event - which is why IsAccepted exists.
@@ -3437,7 +3422,7 @@ internal static class Program
             Console.WriteLine($"   S2F49  -> the same command to PM9: HCACK={nowhere.Acknowledgement}");
             ok &= nowhere.Acknowledgement == EnhancedCommandAcknowledgement.NoSuchObject;
 
-            // A program the chamber does not hold. The refusal names the parameter, and a CPACK
+            // A program the chamber does not hold. The refusal names the parameter, and a CEPACK
             // this end cannot read would still keep its entry - as Error, the first reserved code.
             var unknown = await enhanced.CommandAsync(
                 SecondChamber,
@@ -3452,30 +3437,6 @@ internal static class Program
             ok &= unknown.Acknowledgement == EnhancedCommandAcknowledgement.InvalidParameter
                 && unknown.Parameters is [{ Name: "PPID", Acknowledgement: EnhancedParameterAcknowledgement.IllegalValue }];
 
-            // An alarm list scoped to one chamber, which S5F5 cannot do either.
-            var alarms = await enhanced.GetAlarmsAsync(SecondChamber, [], cancellationToken);
-
-            foreach (var alarm in alarms)
-            {
-                Console.WriteLine(
-                    $"   S2F61  -> {SecondChamber} ALID={alarm.Id} {(alarm.IsSet ? "SET" : "CLEARED")}: {alarm.Text}");
-            }
-
-            ok &= alarms.Count == 1 && (await enhanced.GetAlarmsAsync(ChamberModule, [], cancellationToken)).Count == 0;
-
-            // A report tied to a chamber: the report itself is GEM's, defined with S2F33 further
-            // up, and this says whose copy of those variables it should carry.
-            var bound = await enhanced.BindReportAsync(1, ChamberModule, cancellationToken);
-
-            Console.WriteLine($"   S2F51  -> report 1 bound to {ChamberModule}: RPACK={bound.Acknowledgement}");
-            ok &= bound.IsAccepted;
-
-            // Twice says nothing, so it is denied - and RPACK has no definition in the catalogue
-            // at all, which is why the raw byte comes back beside the enum.
-            var again = await enhanced.BindReportAsync(1, ChamberModule, cancellationToken);
-
-            Console.WriteLine($"   S2F51  -> and again: RPACK={again.Code} ({again.Acknowledgement})");
-            ok &= !again.IsAccepted;
         }
 
         if (flow is not null)

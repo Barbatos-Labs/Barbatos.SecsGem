@@ -29,7 +29,7 @@ numbers reach a host as whatever the application already publishes:
 - as GEM **status variables**, which is how most fabs do it - `Availability` and
   `OverallEquipmentEfficiency` are status variables in the ordinary sense, read with S1F3 and
   reportable on an event;
-- or per module through E39's enhanced stream 2, if a fab wants a figure per chamber -
+- or per module as attributes on E39's stream 14, if a fab wants a figure per chamber -
   see [`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md).
 
 A library that invented an object type for E10 would be inventing a wire presence the standard

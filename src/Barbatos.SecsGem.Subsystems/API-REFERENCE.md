@@ -287,6 +287,6 @@ sets are disjoint.
 ## What is not here
 
 - Nothing of stream 18. All sixteen rows are implemented at both ends.
-- A bridge to SEMI E39, whose enhanced stream 2 covers six of these eight pairs by another route.
+- A bridge to SEMI E39, whose S2F49 and stream 14 cover most of these pairs by another route.
   Serve one or the other; the README says which is on firmer ground and why.
 - A durable store. `ISubsystemStore` is the mechanism, and there is no snapshot pair on purpose.

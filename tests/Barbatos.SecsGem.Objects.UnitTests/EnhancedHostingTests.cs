@@ -68,8 +68,6 @@ public class EnhancedHostingTests
         Assert.NotNull(host);
         Assert.Same(host, provider.GetRequiredService<EnhancedServicesHost>());
 
-        // Every primary in this range is host to equipment, so a host answers none of them and
-        // declaring them would make it answer every request with an empty list.
         foreach (var (stream, function) in EnhancedServicesEquipment.HandledMessages)
         {
             Assert.False(
@@ -79,13 +77,13 @@ public class EnhancedHostingTests
     }
 
     [Fact]
-    public async Task The_answering_end_declares_all_eight()
+    public async Task The_answering_end_declares_the_command()
     {
         await using var provider = Build(answering: true);
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        Assert.Equal(8, EnhancedServicesEquipment.HandledMessages.Count);
+        Assert.Single(EnhancedServicesEquipment.HandledMessages);
         Assert.IsType<EnhancedInMemoryProvider>(provider.GetRequiredService<IEnhancedServiceProvider>());
 
         foreach (var (stream, function) in EnhancedServicesEquipment.HandledMessages)
@@ -98,31 +96,6 @@ public class EnhancedHostingTests
         }
     }
 
-    [Fact]
-    public async Task Every_declared_primary_is_odd_because_a_secondary_is_not_a_primary()
-    {
-        await using var provider = Build(answering: true);
-
-        Assert.NotNull(provider.GetRequiredService<EnhancedServicesEquipment>());
-        Assert.All(
-            EnhancedServicesEquipment.HandledMessages,
-            message => Assert.True(message.Function % 2 == 1, $"S2F{message.Function} is not a primary"));
-
-        Assert.Equal(
-            EnhancedServicesEquipment.HandledMessages.Count,
-            EnhancedServicesEquipment.HandledMessages.Distinct().Count());
-    }
-
-    /// <summary>
-    /// One provider, unlike stream 14, and the difference is deliberate.
-    /// </summary>
-    /// <remarks>
-    /// Object providers compose because stream 14's object types belong to several standards at
-    /// once. These replies are positional - S2F56, S2F58 and S2F60 carry values and no identifiers
-    /// - so two providers each answering half a request cannot be merged into one list without
-    /// putting a host's readings out of step. So the first registration wins, and a test says so
-    /// rather than leaving a reader to wonder whether the asymmetry was an oversight.
-    /// </remarks>
     [Fact]
     public async Task A_provider_already_registered_keeps_its_place()
     {
@@ -152,7 +125,7 @@ public class EnhancedHostingTests
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        Assert.True(router.TryGetHandler(2, 57, out _));
+        Assert.True(router.TryGetHandler(2, 49, out _));
         Assert.NotNull(provider.GetRequiredService<EnhancedServicesEquipment>());
     }
 
@@ -163,8 +136,6 @@ public class EnhancedHostingTests
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // Nineteen primaries from one standard across two streams, and no collision: this is the
-        // arrangement the package exists to make possible, and it is cheap to assert.
         foreach (var (stream, function) in EnhancedServicesEquipment.HandledMessages.Concat(ObjectServices.HandledMessages))
         {
             Assert.True(
@@ -172,7 +143,6 @@ public class EnhancedHostingTests
                 $"S{stream}F{function} should have a handler");
         }
 
-        Assert.Equal(22, EnhancedServicesEquipment.HandledMessages.Count + ObjectServices.HandledMessages.Count);
         Assert.NotNull(provider.GetRequiredService<ObjectServices>());
         Assert.NotNull(provider.GetRequiredService<EnhancedServicesEquipment>());
     }

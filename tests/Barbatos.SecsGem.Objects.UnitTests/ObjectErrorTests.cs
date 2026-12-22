@@ -97,27 +97,19 @@ public sealed class ObjectErrorTests
             _ => SecsItem.I8(3L),
         };
 
-        await using var pair = EnhancedPair.Start(answer: transaction =>
-            new SecsMessage(2, (byte)(transaction.F + 1), replyExpected: false)
-            {
-                Item = transaction.F == 49 ? SecsItem.L(Answer(), SecsItem.L()) : Answer(),
-            });
+        await using var pair = EnhancedPair.Start(answer: _ =>
+            new SecsMessage(2, 50, replyExpected: false) { Item = SecsItem.L(Answer(), SecsItem.L()) });
 
         await pair.OpenAsync();
         var token = TestContext.Current.CancellationToken;
 
-        // S2F52 and S2F54 on their own and S2F50 at the head of a list. The low byte of 256 is
-        // nought, and so is FALSE: a refusal in the wrong width was a report bound and a command run.
+        // The low byte of 256 is nought, and so is FALSE: a refusal in the wrong width was a command run.
         if (expected is { } code)
         {
-            Assert.Equal(code, (await pair.Host.BindReportAsync(7, "CHAMBER-1", token)).Code);
-            Assert.Equal(code, (await pair.Host.UnbindReportAsync(7, "CHAMBER-1", token)).Code);
             Assert.Equal(code, (byte)(await pair.Host.CommandAsync("CHAMBER-1", "SET", cancellationToken: token)).Acknowledgement);
         }
         else
         {
-            await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.BindReportAsync(7, "CHAMBER-1", token));
-            await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.UnbindReportAsync(7, "CHAMBER-1", token));
             await Assert.ThrowsAsync<SecsException>(async () =>
                 await pair.Host.CommandAsync("CHAMBER-1", "SET", cancellationToken: token));
         }

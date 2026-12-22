@@ -38,17 +38,11 @@ Six of stream 18's eight pairs are a GEM transaction with an `SSID` in front:
 | S18F13 / F14 alarm report | S5F1 / F2 | an `SSID`, and `SSACK` in place of `ACKC5` |
 | S18F15 / F16 2D code condition | — | nothing like it anywhere in the catalogue |
 
-So if your machine implements **SEMI E39** and this stack's `Barbatos.SecsGem.Objects`, you already
-have most of this by another route: the enhanced half of stream 2 commands one object with S2F49,
-reads its status variables with S2F57, its data variables with S2F59 and its alarms with S2F61, all
-addressed by an `OBJSPEC`. **Serve one or the other, not both** - a machine with two ways to be
-asked the same question has two places for the answer to be wrong.
-
-Which to prefer, when both fit, is a question the catalogue answers: **S2F49 and S2F50 are
-definitions and every one of stream 18's sixteen rows is a representative subset.** E39's route is
-on firmer ground. Stream 18 earns its place where E39's does not reach - a **variable write per
-subsystem**, which the enhanced stream 2 has no setter for; a **list of subsystems with their
-states**; and the **2D code read**, which is in no other stream at all.
+So if your machine implements **SEMI E39** and this stack's `Barbatos.SecsGem.Objects`, you have
+most of this by another route: S2F49 commands one object, and stream 14 reads and writes its
+attributes, both addressed by an `OBJSPEC`. **Serve one or the other, not both** - a machine with
+two ways to be asked the same question has two places for the answer to be wrong. E39 is the route
+to prefer while this package's messages are not the standard's.
 
 ## Why it is here at all, when stream 17 was refused
 

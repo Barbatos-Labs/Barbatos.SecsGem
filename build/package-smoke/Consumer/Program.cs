@@ -108,7 +108,7 @@ internal static class Program
         await Run("materialflow: a verified slot map turns into substrates by itself", MaterialFlowResolvesAsync).ConfigureAwait(false);
         await Run("materialflow: a stopped process job settles the lot it was running", ProcessJobFlowResolvesAsync).ConfigureAwait(false);
         await Run("performancetracking: E116 accounts for a module's time and refuses to be told its state", PerformanceTrackingResolvesAsync).ConfigureAwait(false);
-        await Run("objects: E39's other stream answers per object, beside GEM's own nine functions of it", EnhancedServicesResolveAsync).ConfigureAwait(false);
+        await Run("objects: S2F49 commands one object, beside GEM's own stream 2", EnhancedServicesResolveAsync).ConfigureAwait(false);
         await Run("productivity: E10's buckets add up and E79's four factors multiply out", ProductivityResolvesAsync).ConfigureAwait(false);
         await Run("performanceflow: a shift driven through E116 lands in E10 with no code between", PerformanceFlowResolvesAsync).ConfigureAwait(false);
         await Run("materialflow: a control job waits for its carriers and starts on the last one", ControlJobCarrierResolvesAsync).ConfigureAwait(false);
@@ -461,8 +461,12 @@ internal static class Program
             $"the equipment declares {GemEquipment.ServiceProgramMessages.Count} service program message(s), not six");
 
         Assert(
-            GemEquipment.SpoolMessages.Count == 2,
-            $"the equipment declares {GemEquipment.SpoolMessages.Count} spool message(s), not two");
+            GemEquipment.SpoolMessages.Count == 3,
+            $"the equipment declares {GemEquipment.SpoolMessages.Count} spool message(s), not three");
+
+        Assert(
+            GemEquipment.TraceMessages.Count == 3,
+            $"the equipment declares {GemEquipment.TraceMessages.Count} trace message(s), not three");
 
         Assert(
             GemEquipment.SpoolableMessages.Count == 9,
@@ -2967,9 +2971,8 @@ internal static class Program
             .AddSecsGem()
             .UseInMemoryTransport()
 
-            // GEM and both halves of E39 on one machine. GemEquipment declares nine functions of
-            // stream 2 and the enhanced set declares eight others, which only a restore from the
-            // real .nupkg files can prove do not tread on each other.
+            // GEM and both halves of E39 on one machine. Both declare primaries of stream 2, and only
+            // a restore from the real .nupkg files can prove they do not tread on each other.
             .AddGemEquipment(
                 model => model.AddStatusVariable(1u, "ControlState", () => SecsItem.U1(5)),
                 runAsHostedService: false)
@@ -2982,8 +2985,8 @@ internal static class Program
         var equipment = provider.GetRequiredService<EnhancedServicesEquipment>();
 
         Assert(
-            EnhancedServicesEquipment.HandledMessages.Count == 8,
-            $"the enhanced set declares {EnhancedServicesEquipment.HandledMessages.Count} primaries, not eight");
+            EnhancedServicesEquipment.HandledMessages is [(2, 49)],
+            $"the enhanced set declares {EnhancedServicesEquipment.HandledMessages.Count} primaries, not S2F49 alone");
 
         foreach (var (stream, function) in EnhancedServicesEquipment.HandledMessages)
         {
@@ -3001,7 +3004,6 @@ internal static class Program
 
         var store = (EnhancedInMemoryProvider)equipment.Provider;
 
-        store.SetVariable("PM1", EnhancedVariableKind.StatusVariable, 1234, SecsItem.U4(250));
         store.SetCommand("PM1", "START", _ => EnhancedCommandResult.From(EnhancedCommandAcknowledgement.CompletionLater));
 
         // The two codes worth checking from a packed assembly: HCACK 4 is a success, and HCACK 6
@@ -3020,21 +3022,13 @@ internal static class Program
             $"a command to an undeclared object answered {nowhere.Acknowledgement}, not NoSuchObject");
 
         // The first reserved code of each, which a host folds an unreadable answer onto: HCACK 7
-        // and CPACK 4, the latter because CPACK has no zero in E5 and this package's 0 is its own.
+        // and CEPACK 5.
         Assert(
             (byte)EnhancedCommandAcknowledgement.Other == 7,
             $"EnhancedCommandAcknowledgement.Other is {(byte)EnhancedCommandAcknowledgement.Other}, not HCACK 7");
         Assert(
-            (byte)EnhancedParameterAcknowledgement.Error == 4,
-            $"EnhancedParameterAcknowledgement.Error is {(byte)EnhancedParameterAcknowledgement.Error}, not CPACK 4");
-
-        // And the positional rule, which is the one thing a caller can get silently wrong.
-        var values = await store.GetStatusVariablesAsync(
-            new EnhancedValueRequest { ObjectSpecification = "PM1", Ids = [1234, 7777] },
-            CancellationToken.None).ConfigureAwait(false);
-
-        Assert(values.Count == 2, $"{values.Count} value(s) came back for two identifiers");
-        Assert(values[1].Count == 0, "a variable the machine does not have was not an empty item");
+            (byte)EnhancedParameterAcknowledgement.Error == 5,
+            $"EnhancedParameterAcknowledgement.Error is {(byte)EnhancedParameterAcknowledgement.Error}, not CEPACK 5");
     }
 
     private static async Task ProductivityResolvesAsync()

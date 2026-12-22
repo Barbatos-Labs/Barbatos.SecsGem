@@ -763,7 +763,9 @@ internal static class ObjectCodec
     // ------------------------------------------------------------- the pieces
 
     /// <summary>Writes an action's parameters as two-element entries.</summary>
-    internal static SecsItem ParameterListBody(IReadOnlyList<ObjectParameter> parameters)
+    internal static SecsItem ParameterListBody(
+        IReadOnlyList<ObjectParameter> parameters,
+        string valueName = "CPVAL")
     {
         var entries = new SecsItem[parameters.Count];
 
@@ -771,7 +773,7 @@ internal static class ObjectCodec
         {
             entries[i] = SecsItem.L(
                 SecsItem.A(parameters[i].Name).Named("CPNAME"),
-                SecsItem.A(parameters[i].Value).Named("CPVAL"));
+                SecsItem.A(parameters[i].Value).Named(valueName));
         }
 
         return SecsItem.L(entries);

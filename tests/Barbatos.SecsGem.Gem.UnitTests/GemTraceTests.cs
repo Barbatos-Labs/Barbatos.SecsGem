@@ -66,9 +66,8 @@ public class GemTraceTests
     [Fact(Timeout = 15_000)]
     public void Traces_are_declared_on_their_own()
     {
-        Assert.Single(GemEquipment.TraceMessages);
-        Assert.Equal(((byte)2, (byte)23), GemEquipment.TraceMessages[0]);
-        Assert.DoesNotContain(GemEquipment.TraceMessages[0], GemEquipment.HandledMessages);
+        Assert.Equal([((byte)2, (byte)23), ((byte)2, (byte)61), ((byte)2, (byte)63)], GemEquipment.TraceMessages);
+        Assert.Empty(GemEquipment.TraceMessages.Intersect(GemEquipment.HandledMessages));
 
         // S6F1 is the equipment's to send and the host's to answer.
         Assert.Contains(((byte)6, (byte)1), GemHost.HandledMessages);

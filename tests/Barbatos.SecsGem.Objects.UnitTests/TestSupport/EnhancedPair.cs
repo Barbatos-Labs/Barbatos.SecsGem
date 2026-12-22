@@ -9,20 +9,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Objects.UnitTests;
 
-/// <summary>
-/// A host and an equipment on the two ends of one transport pair, for E39's enhanced stream 2.
-/// </summary>
+/// <summary>A host and an equipment on the two ends of one transport pair, for S2F49.</summary>
 /// <remarks>
-/// <para>
-/// Unlike <see cref="ObjectPair"/> this one has a direction, because the stream does: every one of
-/// the eight primaries is marked host to equipment, so there is an asking end and an answering
-/// end and they are not interchangeable.
-/// </para>
-/// <para>
-/// One end can be played by hand with <c>answer</c>. With fourteen of these sixteen catalogue rows
-/// marked as a representative subset, the shapes this library tolerates but does not itself write
-/// are most of what there is to test.
-/// </para>
+/// Unlike <see cref="ObjectPair"/> this one has a direction: a host commands. One end can be played by
+/// hand with <c>answer</c>.
 /// </remarks>
 internal sealed class EnhancedPair : IAsyncDisposable
 {

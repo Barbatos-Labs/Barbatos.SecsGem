@@ -108,7 +108,6 @@ public sealed class GemEquipmentIdentity
     public override string ToString() => $"{ModelName} {SoftwareRevision}";
 }
 
-/// <summary>One entry of a status variable namelist - S1F12.</summary>
 /// <summary>
 /// What a machine calls one collection event, and which variables it says the event is about -
 /// S1F24.
@@ -167,6 +166,87 @@ public sealed class GemEventDescription
         => Name.Length == 0
             ? $"CEID {Id} is not one this machine has"
             : $"{Name} (CEID {Id}), {VariableIds.Count} variable(s)";
+}
+
+/// <summary>What one report carries - S2F54.</summary>
+/// <remarks>
+/// The far end's <see cref="GemReport"/>. The values of an event report come in this order and
+/// without their identifiers, so this is what they are read by.
+/// </remarks>
+public sealed class GemReportDefinition
+{
+    /// <summary>Initialises a definition.</summary>
+    /// <param name="id">RPTID.</param>
+    /// <param name="variableIds">The VIDs, in report order.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="variableIds"/> is <see langword="null"/>.</exception>
+    public GemReportDefinition(ulong id, IReadOnlyList<ulong> variableIds)
+    {
+        ArgumentNullException.ThrowIfNull(variableIds);
+
+        Id = id;
+        VariableIds = variableIds;
+    }
+
+    /// <summary>Gets the RPTID.</summary>
+    public ulong Id { get; }
+
+    /// <summary>Gets the variables, in report order.</summary>
+    public IReadOnlyList<ulong> VariableIds { get; }
+
+    /// <summary>Gets a value indicating whether the machine has this report.</summary>
+    /// <remarks>Defining a report with no variables is how S2F33 deletes one, so none has none.</remarks>
+    public bool Exists => VariableIds.Count > 0;
+
+    /// <summary>Returns the identifier and the variables.</summary>
+    /// <returns>For example <c>RPTID 5000: 2, 10</c>.</returns>
+    public override string ToString() => Exists
+        ? $"RPTID {Id}: {string.Join(", ", VariableIds)}"
+        : $"RPTID {Id} is not defined";
+}
+
+/// <summary>Which reports go with one event - S2F56.</summary>
+/// <remarks>
+/// What a host linked with S2F35. <see cref="GemEventDescription"/> is the other list an event has,
+/// the variables the machine says it is about.
+/// </remarks>
+public sealed class GemEventLinks
+{
+    /// <summary>Initialises an entry.</summary>
+    /// <param name="id">CEID.</param>
+    /// <param name="name">CENAME.</param>
+    /// <param name="reportIds">The RPTIDs, in the order they are sent.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="reportIds"/> is <see langword="null"/>.</exception>
+    public GemEventLinks(ulong id, string name, IReadOnlyList<ulong> reportIds)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(reportIds);
+
+        Id = id;
+        Name = name;
+        ReportIds = reportIds;
+    }
+
+    /// <summary>Gets the CEID.</summary>
+    public ulong Id { get; }
+
+    /// <summary>Gets the name, or an empty string when the machine has no such event.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets the linked reports, in the order they are sent.</summary>
+    public IReadOnlyList<ulong> ReportIds { get; }
+
+    /// <summary>Gets a value indicating whether the machine has this event.</summary>
+    /// <remarks>
+    /// By the name or by a link: a machine that does not name its events still has the ones it
+    /// reports.
+    /// </remarks>
+    public bool Exists => Name.Length > 0 || ReportIds.Count > 0;
+
+    /// <summary>Returns the name, the identifier and the reports.</summary>
+    /// <returns>For example <c>ProcessStart (CEID 1000): 5000</c>.</returns>
+    public override string ToString() => Exists
+        ? $"{Name} (CEID {Id}): {(ReportIds.Count == 0 ? "no reports" : string.Join(", ", ReportIds))}"
+        : $"CEID {Id} is not one this machine has";
 }
 
 /// <summary>One entry of a status variable namelist - S1F12.</summary>

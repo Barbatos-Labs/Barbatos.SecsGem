@@ -106,12 +106,12 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemEquipment(GemOptions options, GemEquipmentModel model, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemEquipment>? logger = null, IGemProcessProgramStore? processPrograms = null, IGemSpool? spool = null, IGemFormattedProcessProgramStore? formattedProcessPrograms = null)` | `null` provider means `TimeProvider.System`; `null` logger discards diagnostics. The last three are the opt-in capabilities, and `null` in each leaves its messages undeclared rather than declared and refused. |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **thirty-five** core pairs. Registering them is how the equipment declares its capability - see below. This read *twenty-four* until the chapter that added S6F29 counted it: the figure had been stale for nine rows and nothing pinned it, so `GemHostTests` asserts it now - the same reason every count in `Barbatos.SecsGem.Catalog` is asserted rather than written. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The **forty** core pairs, a figure `GemHostTests` asserts. Registering them is how the equipment declares its capability - see below. |
 | `ProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The eleven unformatted stream 7 pairs - S7F1, S7F3, S7F5, S7F7, S7F9, S7F31, S7F37, S7F41, S7F43, and the S7F17/S7F19 that every half of stream 7 shares - registered only when a store is configured. Kept separate so equipment with no recipes answers S9F3 for stream 7 rather than refusing each message in turn, which is also why the two program-related remote commands are here rather than with the core set that owns their command table. |
 | `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23, S7F25, S7F27, S7F33 and S7F35, registered only when a formatted store is configured. Independent of `ProcessProgramMessages`, and disjoint from it: a stream and function may be declared only once. |
 | `ProcessProgramMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F11, S7F13 and S7F15, registered only when a matrix store is configured. Stream 7's third capability and the smallest: E5 gives the matrix no request, no directory and no delete, so the list is three primaries and `IGemProcessProgramMatrixStore` is three methods. **Not covered by S7F17, S7F19 or S7F31** - those rows say *process program*, and the matrix rows are item for item the plain ones, so letting a matrix into the directory a host reads is exactly the confusion these rows were refused over. |
-| `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23 and S2F43, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
-| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The nine messages that *get* spooled, where `SpoolMessages` is the two a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
+| `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23, S2F43 and S2F59, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
+| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The nine messages that *get* spooled, where `SpoolMessages` is the three a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
 | `ServiceProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F1 to S2F11, registered only when a service program store is configured. **S9F5 and not S9F3**, which is how this differs from stream 7: stream 2 is understood by every piece of GEM equipment, so the refusal names the function rather than the stream. |
 | `TerminalMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S10F3, S10F5 and S10F9, registered only when a terminal is configured. Not S10F1, which the equipment sends; not S10F7, which the catalogue flags as representative and which ACKC10 2 already says. |
 | `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | E30 limits monitoring: checks a variable against the limits a host set, and reports a crossing. Called by the application when a value changes - see [Limits monitoring](#limits-monitoring). |
@@ -176,6 +176,10 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S2F33 | Define Report | S2F34 (DRACK) |
 | S2F35 | Link Event Report | S2F36 (LRACK) |
 | S2F37 | Enable/Disable Event Report | S2F38 (ERACK) |
+| S2F51 | Request Report Identifiers | S2F52 - every `RPTID`, ascending |
+| S2F53 | Request Report Definitions | S2F54 - `RPTID` and its `VID`s. An unknown report has none |
+| S2F55 | Request Event Report Links | S2F56 - `CEID`, `CENAME` and its `RPTID`s in the order they are sent. An unknown event has an empty name and none |
+| S2F57 | Request Enabled Events | S2F58 - every enabled `CEID`, ascending |
 | S2F21 | Remote Command - the one with no parameters | S2F22 (CMDA). Same command table and same control-state rule as S2F41; seven codes narrowed onto three |
 | S2F27 | Initiate Processing Request | S2F28 (`CMDA`) - through `AnswerInitiateProcessing`, which refuses by default |
 | S2F39 | Multi-block Inquire | S2F40 (`GRANT`) - through `AnswerMultiBlockInquiry`, which grants by default; a number no `U4` holds is refused without asking it |
@@ -750,7 +754,7 @@ for it.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | Just S6F23. Separate from `HandledMessages` so equipment that does not spool answers S9F5 rather than RSDA 1. |
+| `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23, S2F43 and S2F59. Separate from `HandledMessages` so equipment that does not spool answers S9F5 rather than RSDA 1. |
 | `IsSpooling` | `bool { get; }` | A spool is configured **and** `GemOptions.SpoolingEnabled` is set. |
 | `SpoolState` | `GemSpoolState { get; }` | |
 | `SpoolCountActual` | `int { get; }` | Held and not yet transmitted. E30's SpoolCountActual. |
@@ -1081,7 +1085,7 @@ it is not zero.
 
 | Member | Notes |
 | --- | --- |
-| `TraceMessages` | S2F23. S6F1 is the equipment's to send, through the same path as an event report - so a group that cannot be delivered is spooled. |
+| `TraceMessages` | S2F23, S2F61 and S2F63. S6F1 is the equipment's to send, through the same path as an event report - so a group that cannot be delivered is spooled. |
 
 Sampling happens on the equipment's own loop; the timer only says which trace is due. Each sample
 is the value at its own moment, the last group goes even when it is short of REPGSZ, and SMPLN and
@@ -1582,6 +1586,13 @@ table claiming it.
 | `InitiateProcessingAsync(programId, location, materials)` | S2F27 | `GemRemoteCommandAcknowledgement`. **Refused by default** at the other end - starting processing is the machine doing something |
 | `InquireMultiBlockAsync(dataId, length)` | S2F39 | `GemGrant`. **S6F5 the other way round**: a host asking the machine, where S6F5 is the machine asking a host. **Granted by default** |
 | `SelectSpoolingAsync(streams)` | S2F43 | `GemSpoolSelectionReply`. **Says what is spooled, not what is not**: the message is the whole selection, a stream with no functions means all of it, and an empty request turns spooling off. One stream in error and nothing changes. Throws `SecsException` when S2F44 was not an acknowledgement and a list |
+| `ReadReportIdsAsync` | S2F51 | `IReadOnlyList<ulong>` - every report that is defined |
+| `ReadReportDefinitionsAsync(reportIds)` | S2F53 | `IReadOnlyList<GemReportDefinition>`. An empty list asks for all. Read whole or not at all, like every listing here: one entry that cannot be read throws `SecsException` |
+| `ReadEventLinksAsync(ceids)` | S2F55 | `IReadOnlyList<GemEventLinks>`. An empty list asks for all |
+| `ReadEnabledEventsAsync` | S2F57 | `IReadOnlyList<ulong>` |
+| `ReadSpoolingAsync` | S2F59 | `IReadOnlyList<GemSpoolSelection>`, each function named, which `SelectSpoolingAsync` takes back as it is |
+| `ReadTraceIdsAsync` | S2F61 | `IReadOnlyList<ulong>` |
+| `ReadTracesAsync(traceIds)` | S2F63 | `IReadOnlyList<GemTraceRequest>`. An empty list asks for all; a trace that is not running has a `TotalSamples` of nought. The host divides the S6F1 groups of the traces it reads from then on |
 | `LoopbackAsync(body)` | S2F25 | `bool` - whether the machine echoed exactly what it was sent. A loopback whose answer you have to compare yourself is a loopback half done |
 | `LoopbackDataAsync(body)` | S2F25 | `ReadOnlyMemory<byte>` - the echoed bytes, for a caller that wants to look at them |
 | `EnableAlarmAsync(enable, alarmId)` | S5F3 | `GemAlarmAcknowledgement`. Zero as the identifier means all of them. ALED is sent as E5 defines it: a `B[1]` whose top bit is the choice |
@@ -1665,6 +1676,20 @@ An event that exists with an empty `VariableIds` is **not** a refusal - S1F24 ha
 "I decline to tell you", and a machine may have an event that is simply an occurrence.
 
 ---
+
+### `GemReportDefinition`
+
+`public sealed class GemReportDefinition`
+
+One report, as S2F54 describes it: `Id` (RPTID), `VariableIds` in the order its values are sent, and
+`Exists`, which is false when there are none - a report cannot be defined empty.
+
+### `GemEventLinks`
+
+`public sealed class GemEventLinks`
+
+One collection event, as S2F56 describes it: `Id` (CEID), `Name` (CENAME), `ReportIds` in the order
+they are sent, and `Exists`, which is false for an event with neither a name nor a report.
 
 ### `GemVariableDescription`
 

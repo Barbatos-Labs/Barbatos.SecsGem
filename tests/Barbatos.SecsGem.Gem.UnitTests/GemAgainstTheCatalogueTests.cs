@@ -123,6 +123,13 @@ public class GemAgainstTheCatalogueTests
         await host.InitiateProcessingAsync("RECIPE-1", cancellationToken: token);
         await host.InquireMultiBlockAsync(41, 70_000, token);
         await host.SelectSpoolingAsync([new GemSpoolSelection(6, [11, 12]), new GemSpoolSelection(77, [1])], token);
+        await host.ReadReportIdsAsync(token);
+        await host.ReadReportDefinitionsAsync([], token);
+        await host.ReadReportDefinitionsAsync([5_000, 9_999], token);
+        await host.ReadEventLinksAsync([], token);
+        await host.ReadEventLinksAsync([1_000, 9_999], token);
+        await host.ReadEnabledEventsAsync(token);
+        await host.ReadSpoolingAsync(token);
         await host.RequestMaterialTransferStatusAsync(token);
         await host.ResetAsync(1, token);
         await host.DefineVariableLimitsAsync(
@@ -135,6 +142,9 @@ public class GemAgainstTheCatalogueTests
         await host.ReadVariableLimitsAsync([7_100, 9_999], token);
         await host.DeleteAllVariableLimitsAsync(token);
         await host.StartTraceAsync(new GemTraceRequest(1, TimeSpan.FromSeconds(1), 2, 2, [2]), token);
+        await host.ReadTraceIdsAsync(token);
+        await host.ReadTracesAsync([], token);
+        await host.ReadTracesAsync([1, 9], token);
 
         for (var i = 0; i < 6; i++)
         {
@@ -185,6 +195,9 @@ public class GemAgainstTheCatalogueTests
         var seen = pair.Witness.Seen.Select(static one => (one.Stream, one.Function)).ToHashSet();
 
         Assert.Empty(GemEquipment.HandledMessages
+            .Concat(GemEquipment.SpoolMessages)
+            .Concat(GemEquipment.TraceMessages)
+            .Concat(GemEquipment.LimitMessages)
             .Concat(GemHost.HandledMessages)
             .Where(static one => one.Stream != 9)
             .Except(seen));

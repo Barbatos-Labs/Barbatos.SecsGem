@@ -948,34 +948,45 @@ public sealed class GemHost : IAsyncDisposable
         var variables = trace.VariableIds.Count;
 
         // A TRID used before with another number of variables may still have groups on the way, so
-        // while the answer is awaited its groups are divided by neither number. Otherwise the number
-        // goes in before the request does: the first group may be handled before this is resumed.
-        var reused = _traceVariables.TryGetValue(trace.Id, out var before) && before != variables;
+        // while the answer is awaited its groups are divided by neither number, which is what nought
+        // says here. Otherwise the number goes in before the request does: the first group may be
+        // handled before this is resumed.
+        var known = _traceVariables.TryGetValue(trace.Id, out var before) && before > 0;
 
-        if (reused)
+        _traceVariables[trace.Id] = known && before != variables ? 0 : variables;
+
+        GemTraceAcknowledgement? answer = null;
+
+        try
         {
-            _traceVariables.TryRemove(trace.Id, out _);
+            answer = await InitializeTraceAsync(
+                trace.Id,
+                GemItems.WritePeriod(trace.Period),
+                trace.TotalSamples,
+                trace.GroupSize,
+                trace.VariableIds,
+                cancellationToken).ConfigureAwait(false);
+
+            return answer.Value;
         }
-        else
+        finally
         {
-            _traceVariables[trace.Id] = variables;
+            // A refusal leaves whatever was running under this TRID as it was, and that may be a
+            // trace this host never knew the variables of. A request nobody answered may have been
+            // obeyed. Neither leaves a number to divide by.
+            if (answer == GemTraceAcknowledgement.Accepted || (known && before == variables))
+            {
+                _traceVariables[trace.Id] = variables;
+            }
+            else if (answer is not null && known)
+            {
+                _traceVariables[trace.Id] = before;
+            }
+            else
+            {
+                _traceVariables.TryRemove(trace.Id, out _);
+            }
         }
-
-        var acknowledgement = await InitializeTraceAsync(
-            trace.Id,
-            WritePeriod(trace.Period),
-            trace.TotalSamples,
-            trace.GroupSize,
-            trace.VariableIds,
-            cancellationToken).ConfigureAwait(false);
-
-        // A refusal leaves whatever was running under this TRID as it was.
-        if (reused)
-        {
-            _traceVariables[trace.Id] = acknowledgement == GemTraceAcknowledgement.Accepted ? variables : before;
-        }
-
-        return acknowledgement;
     }
 
     /// <summary>Stops a trace - S2F23 asking for no samples.</summary>
@@ -1911,6 +1922,295 @@ public sealed class GemHost : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
 
         return (GemSpooledDataAcknowledgement)ReadNamedCode(reply, 3, "RSDA");
+    }
+
+    // ----------------------------------------------------------------- what the machine holds
+
+    /// <summary>Asks which reports are defined - S2F51.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Every RPTID the machine holds a definition for.</returns>
+    /// <exception cref="SecsException">
+    /// S2F52 was not a listing, or an entry in it was no identifier this end could read. Left out, it
+    /// would say the report is not there.
+    /// </exception>
+    /// <remarks>
+    /// The first of seven questions that read back what was sent with S2F23, S2F33, S2F35, S2F37 and
+    /// S2F43. A host that has restarted, or taken over from another, has no record of those, and
+    /// sending them again to find out is what changes them.
+    /// </remarks>
+    public ValueTask<IReadOnlyList<ulong>> ReadReportIdsAsync(CancellationToken cancellationToken = default)
+        => ReadIdentifiersAsync(51, "ReportIdentifierListRequest", "an RPTID", cancellationToken);
+
+    /// <summary>Asks what reports carry - S2F53.</summary>
+    /// <param name="reportIds">Which reports, or empty for every one that is defined.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>One definition per entry, in the order the machine gave them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reportIds"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// S2F54 was not a listing, or an entry carried an RPTID or a VID this end could not read. Without
+    /// one of its variables, every value after it would be read as the one before.
+    /// </exception>
+    public async ValueTask<IReadOnlyList<GemReportDefinition>> ReadReportDefinitionsAsync(
+        IReadOnlyList<ulong> reportIds,
+        CancellationToken cancellationToken = default)
+    {
+        using var reply = await AskAboutAsync(53, "ReportDefinitionListRequest", reportIds, cancellationToken).ConfigureAwait(false);
+
+        List<GemReportDefinition> definitions = [];
+
+        foreach (var entry in Listing(reply))
+        {
+            if (IsNoSuch(entry, reportIds.Count > 0))
+            {
+                continue;
+            }
+
+            if (entry is not { IsList: true, Count: 2 } || !GemItems.TryReadId(entry[0], out var id))
+            {
+                throw Unlisted(reply, "an RPTID and its VIDs");
+            }
+
+            definitions.Add(new GemReportDefinition(id, ReadIdentifiers(reply, entry[1], "a VID")));
+        }
+
+        return definitions;
+    }
+
+    /// <summary>Asks which reports are linked to events - S2F55.</summary>
+    /// <param name="ceids">Which events, or empty for every one the machine has.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>One entry per event, in the order the machine gave them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="ceids"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// S2F56 was not a listing, or an entry carried a CEID or an RPTID this end could not read.
+    /// </exception>
+    /// <remarks>
+    /// What S2F35 set, and not what <see cref="ReadCollectionEventNamelistAsync"/> gives: S1F24 has
+    /// the variables the machine says an event is about, and no host changes those.
+    /// </remarks>
+    public async ValueTask<IReadOnlyList<GemEventLinks>> ReadEventLinksAsync(
+        IReadOnlyList<ulong> ceids,
+        CancellationToken cancellationToken = default)
+    {
+        using var reply = await AskAboutAsync(55, "EventReportLinkRequest", ceids, cancellationToken).ConfigureAwait(false);
+
+        List<GemEventLinks> links = [];
+
+        foreach (var entry in Listing(reply))
+        {
+            if (IsNoSuch(entry, ceids.Count > 0))
+            {
+                continue;
+            }
+
+            if (entry is not { IsList: true, Count: 3 }
+                || !GemItems.TryReadId(entry[0], out var id)
+                || !GemItems.TryReadText(entry[1], out var called))
+            {
+                throw Unlisted(reply, "a CEID, its name and its RPTIDs");
+            }
+
+            links.Add(new GemEventLinks(id, called, ReadIdentifiers(reply, entry[2], "an RPTID")));
+        }
+
+        return links;
+    }
+
+    /// <summary>Asks which events report - S2F57.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Every CEID that is enabled. One that is not in it is disabled, or not there.</returns>
+    /// <exception cref="SecsException">
+    /// S2F58 was not a listing, or an entry in it was no identifier this end could read. Left out, it
+    /// would say the event is off.
+    /// </exception>
+    public ValueTask<IReadOnlyList<ulong>> ReadEnabledEventsAsync(CancellationToken cancellationToken = default)
+        => ReadIdentifiersAsync(57, "EnabledEventListRequest", "a CEID", cancellationToken);
+
+    /// <summary>Asks what is held while the host is away - S2F59.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>One entry per stream with something selected, in the order the machine gave them.</returns>
+    /// <exception cref="SecsException">
+    /// S2F60 was not a listing, or an entry carried a STRID or an FCNID this end could not read.
+    /// </exception>
+    /// <remarks>
+    /// The same entries <see cref="SelectSpoolingAsync"/> takes, so what came back can be sent again.
+    /// This library's equipment names every function also where the whole stream was selected; from
+    /// another machine a stream with none is <see cref="GemSpoolSelection.IsWholeStream"/>.
+    /// </remarks>
+    public async ValueTask<IReadOnlyList<GemSpoolSelection>> ReadSpoolingAsync(CancellationToken cancellationToken = default)
+    {
+        using var reply = await RequestAsync(
+            new SecsMessage(2, 59, replyExpected: true) { Name = "SelectedSpoolingRequest" },
+            cancellationToken).ConfigureAwait(false);
+
+        List<GemSpoolSelection> selected = [];
+
+        foreach (var entry in Listing(reply))
+        {
+            if (entry is not { IsList: true, Count: 2 } || !GemItems.TryReadCode(entry[0], out var stream))
+            {
+                throw Unlisted(reply, "a STRID and its FCNIDs");
+            }
+
+            List<byte> functions = [];
+
+            foreach (var named in Identifiers(entry[1]))
+            {
+                // Skipped, the last one would turn a function into the whole stream.
+                if (!GemItems.TryReadCode(named, out var function))
+                {
+                    throw Unlisted(reply, "an FCNID");
+                }
+
+                functions.Add(function);
+            }
+
+            selected.Add(new GemSpoolSelection(stream, functions));
+        }
+
+        return selected;
+    }
+
+    /// <summary>Asks which traces are running - S2F61.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Every TRID. A trace that took its last sample is not running.</returns>
+    /// <exception cref="SecsException">S2F62 was not a listing, or an entry in it was no identifier this end could read.</exception>
+    public ValueTask<IReadOnlyList<ulong>> ReadTraceIdsAsync(CancellationToken cancellationToken = default)
+        => ReadIdentifiersAsync(61, "TraceIdentifierListRequest", "a TRID", cancellationToken);
+
+    /// <summary>Asks what running traces were asked for - S2F63.</summary>
+    /// <param name="traceIds">Which traces, or empty for every one that is running.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>
+    /// One request per entry, as S2F23 would have made it. One with a
+    /// <see cref="GemTraceRequest.TotalSamples"/> of nought is a trace that is not running.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="traceIds"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">
+    /// S2F64 was not a listing, or an entry carried something this end could not read.
+    /// </exception>
+    /// <remarks>
+    /// <strong>What a restarted host needs before it can read trace data.</strong> S6F1 is one list of
+    /// values and does not say how many variables a sample has. This host learns the number here, for a
+    /// trace it did not start itself or one that was given other variables since, and divides the
+    /// groups that arrive afterwards; see <see cref="GemTraceDataEventArgs.Samples"/>.
+    /// </remarks>
+    public async ValueTask<IReadOnlyList<GemTraceRequest>> ReadTracesAsync(
+        IReadOnlyList<uint> traceIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(traceIds);
+
+        var before = new Dictionary<uint, int>(_traceVariables);
+
+        using var reply = await AskAboutAsync(
+            63,
+            "TraceDefinitionListRequest",
+            [.. traceIds.Select(static id => (ulong)id)],
+            cancellationToken).ConfigureAwait(false);
+
+        List<GemTraceRequest> traces = [];
+
+        foreach (var entry in Listing(reply))
+        {
+            if (IsNoSuch(entry, traceIds.Count > 0))
+            {
+                continue;
+            }
+
+            if (entry is not { IsList: true, Count: 5 }
+                || !GemItems.TryReadU4(entry[0], out var id)
+                || !GemItems.TryReadU4(entry[2], out var total)
+                || !GemItems.TryReadU4(entry[3], out var group)
+                || total > int.MaxValue
+                || group > int.MaxValue)
+            {
+                throw Unlisted(reply, "a TRID, DSPER, TOTSMP, REPGSZ and SVIDs");
+            }
+
+            var period = TimeSpan.Zero;
+
+            // One that is not running has no period, whatever stands there.
+            if (total > 0 && !(entry[1].Format.IsText() && GemItems.TryReadPeriod(entry[1].GetString(), out period)))
+            {
+                throw Unlisted(reply, "a DSPER");
+            }
+
+            List<uint> variables = [];
+
+            foreach (var named in Identifiers(entry[4]))
+            {
+                if (!GemItems.TryReadU4(named, out var variable))
+                {
+                    throw Unlisted(reply, "an SVID that fits a U4");
+                }
+
+                variables.Add(variable);
+            }
+
+            traces.Add(new GemTraceRequest(id, period, (int)total, (int)group, variables));
+        }
+
+        // Only once the whole answer was readable, and only where nothing changed while it was on its
+        // way. Nought is a StartTraceAsync still waiting, whose answer will say which number is right.
+        foreach (var trace in traces.Where(static trace => trace.TotalSamples > 0 && trace.VariableIds.Count > 0))
+        {
+            if (!before.TryGetValue(trace.Id, out var known))
+            {
+                _traceVariables.TryAdd(trace.Id, trace.VariableIds.Count);
+            }
+            else if (known > 0)
+            {
+                _traceVariables.TryUpdate(trace.Id, trace.VariableIds.Count, known);
+            }
+        }
+
+        return traces;
+    }
+
+    private async ValueTask<IReadOnlyList<ulong>> ReadIdentifiersAsync(
+        byte function,
+        string name,
+        string expected,
+        CancellationToken cancellationToken)
+    {
+        using var reply = await RequestAsync(
+            new SecsMessage(2, function, replyExpected: true) { Name = name },
+            cancellationToken).ConfigureAwait(false);
+
+        List<ulong> ids = [];
+
+        foreach (var entry in Listing(reply))
+        {
+            ids.Add(GemItems.TryReadId(entry, out var id) ? id : throw Unlisted(reply, expected));
+        }
+
+        return ids;
+    }
+
+    private ValueTask<SecsMessage> AskAboutAsync(
+        byte function,
+        string name,
+        IReadOnlyList<ulong> ids,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+
+        return RequestAsync(
+            new SecsMessage(2, function, replyExpected: true) { Name = name, Item = GemItems.IdList(ids) },
+            cancellationToken);
+    }
+
+    private static List<ulong> ReadIdentifiers(SecsMessage reply, SecsItem list, string expected)
+    {
+        List<ulong> ids = [];
+
+        foreach (var entry in Identifiers(list))
+        {
+            ids.Add(GemItems.TryReadId(entry, out var id) ? id : throw Unlisted(reply, expected));
+        }
+
+        return ids;
     }
 
     // ----------------------------------------------------------------- stream 10
@@ -3474,10 +3774,6 @@ public sealed class GemHost : IAsyncDisposable
 
         return true;
     }
-
-    private static string WritePeriod(TimeSpan period) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{(int)period.TotalHours:D2}{period.Minutes:D2}{period.Seconds:D2}{period.Milliseconds / 10:D2}");
 
     private async ValueTask<GemTraceAcknowledgement> InitializeTraceAsync(
         uint traceId,
