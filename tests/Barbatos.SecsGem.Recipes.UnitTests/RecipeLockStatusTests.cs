@@ -194,11 +194,11 @@ public sealed class RecipeLockStatusTests
 
         await pair.OpenAsync();
 
-        Assert.Null(await pair.Host.RequestLockStatusAsync("PROD", "ETCH-7", Token));
+        // Nor is it a recipe the machine does not have, which is what null says.
+        var thrown = await Assert.ThrowsAsync<SecsException>(
+            async () => await pair.Host.RequestLockStatusAsync("PROD", "ETCH-7", Token));
 
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            line => line.Contains("did not start with a BOOLEAN RCPLOCK", StringComparison.Ordinal));
+        Assert.Contains("RCPLOCK", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 15_000)]

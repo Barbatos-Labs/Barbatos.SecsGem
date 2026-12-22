@@ -358,6 +358,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <summary>Asks the equipment whether it is there - S1F1.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The equipment's identity, or <see langword="null"/> when it answered a zero-length list.</returns>
+    /// <exception cref="SecsException">
+    /// S1F2 carried something, and it was not a model name and a revision. That is not a machine
+    /// that is off-line.
+    /// </exception>
     /// <remarks>
     /// <see langword="null"/> is not a failure. E30 has off-line equipment answer S1F1 with a
     /// zero-length list rather than its identity, which is how a host learns the machine is alive
@@ -369,7 +373,9 @@ public sealed class GemHost : IAsyncDisposable
             new SecsMessage(1, 1, replyExpected: true) { Name = "AreYouThere" },
             cancellationToken).ConfigureAwait(false);
 
-        return ReadIdentity(reply.Item);
+        return IsNothing(reply)
+            ? null
+            : ReadIdentity(reply.Item) ?? throw Unlisted(reply, "a MDLN and a SOFTREV");
     }
 
     /// <summary>Establishes communications - S1F13.</summary>
@@ -1582,6 +1588,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>SPD, or <see langword="null"/> for a program the equipment does not have.</returns>
+    /// <exception cref="SecsException">
+    /// S2F6 carried something that is not text. The machine has the program, and this end cannot
+    /// read what it sent.
+    /// </exception>
     /// <remarks>
     /// A zero-length <c>SPD</c> is read as "no such program", because the row carries no
     /// acknowledgement to put a refusal in - and a service program with no text is not a program,
@@ -1599,9 +1609,7 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        var text = reply.Item is { } item && item.Format.IsText() ? item.GetString() : string.Empty;
-
-        return text.Length == 0 ? null : text;
+        return ReadProse(reply, "an SPD");
     }
 
     /// <summary>Tells the equipment to run a service program - S2F7.</summary>
@@ -1633,6 +1641,9 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="id">SPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>SPR, or <see langword="null"/> for a program that has not run.</returns>
+    /// <exception cref="SecsException">
+    /// S2F10 carried something that is not text, which a program that never ran does not.
+    /// </exception>
     public async ValueTask<string?> ReadServiceProgramResultsAsync(
         ulong id,
         CancellationToken cancellationToken = default)
@@ -1645,9 +1656,7 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        var text = reply.Item is { } item && item.Format.IsText() ? item.GetString() : string.Empty;
-
-        return text.Length == 0 ? null : text;
+        return ReadProse(reply, "an SPR");
     }
 
     /// <summary>Asks which service programs the equipment holds - S2F11.</summary>
@@ -2060,7 +2069,9 @@ public sealed class GemHost : IAsyncDisposable
     /// <summary>Asks for the material transfer status - S1F9, answered by S1F10.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What the machine calls the state of its input port and of its output port.</returns>
-    /// <exception cref="SecsException">The connection is not selected.</exception>
+    /// <exception cref="SecsException">
+    /// The connection is not selected, or S1F10 carried something that is not two statuses.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>The one primary in stream 1 with no body at all</strong> besides S1F1, and the last
@@ -2088,19 +2099,25 @@ public sealed class GemHost : IAsyncDisposable
         // list of statuses per side would be handing a host values it could not attribute to a
         // port. A list of one around either item is descended into, which is the tolerance every
         // reader here has.
-        var body = reply.Item;
-
-        if (body is not { IsList: true, Count: >= 2 })
+        // A status that is there and is not text throws, because empty is what a machine with
+        // nothing to report sends.
+        if (IsNothing(reply))
         {
-            return default;
+            return new GemMaterialTransferStatus(string.Empty, string.Empty);
         }
 
-        return new GemMaterialTransferStatus(Only(body[0]), Only(body[1]));
+        return reply.Item is { IsList: true, Count: >= 2 } body
+            ? new GemMaterialTransferStatus(Only(body[0]), Only(body[1]))
+            : throw Unlisted(reply, "a TSIP and a TSOP");
 
-        static string Only(SecsItem item)
-            => item is { IsList: true, Count: 1 }
-                ? GemItems.ReadText(item[0])
-                : GemItems.ReadText(item);
+        string Only(SecsItem item)
+        {
+            var word = item is { IsList: true, Count: 1 } ? item[0] : item;
+
+            return word.Count == 0 || word.Format.IsText()
+                ? GemItems.ReadText(word)
+                : throw Unlisted(reply, "a TSIP and a TSOP");
+        }
     }
 
     /// <summary>Asks for a form with the variables named - S1F7, answered by S1F8.</summary>
@@ -2553,6 +2570,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="id">PPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>PPBODY, or <see langword="null"/> when the equipment has no such program.</returns>
+    /// <exception cref="SecsException">
+    /// S7F6 carried something that is not a program of bytes. The machine has the program, and a
+    /// host told otherwise would send its own over it.
+    /// </exception>
     /// <remarks>
     /// S7F6 has no acknowledgement code to carry a refusal, so a zero-length body is the refusal -
     /// which is why this is nullable rather than empty.
@@ -2571,8 +2592,20 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (reply.Item is not { IsList: true, Count: 2 } body || body[1].Format != SecsFormat.Binary)
+        if (IsNothing(reply))
         {
+            return null;
+        }
+
+        if (reply.Item is not { IsList: true, Count: 2 } body
+            || (body[1].Format != SecsFormat.Binary && body[1].Count > 0))
+        {
+            throw Unlisted(reply, "a PPID and a PPBODY of bytes");
+        }
+
+        if (body[1].Format != SecsFormat.Binary)
+        {
+            // Zero-length and in no format this row uses, which is E5's own way of saying no data.
             return null;
         }
 
@@ -2698,6 +2731,10 @@ public sealed class GemHost : IAsyncDisposable
     /// <param name="id">PPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The program, or <see langword="null"/> when the equipment has no such program.</returns>
+    /// <exception cref="SecsException">
+    /// S7F26 carried something this end could not read as a formatted process program, one in a
+    /// flavour it does not represent included. S7F36 throws for the same program.
+    /// </exception>
     public async ValueTask<GemFormattedProcessProgram?> RequestFormattedProcessProgramAsync(
         string id,
         CancellationToken cancellationToken = default)
@@ -2712,11 +2749,16 @@ public sealed class GemHost : IAsyncDisposable
             },
             cancellationToken).ConfigureAwait(false);
 
-        // The same codec the equipment reads S7F23 with. A zero-length body is the refusal, and it
-        // reads as a length error - which is the honest answer to "did I get a program".
+        // A zero-length body is the refusal. The same codec the equipment reads S7F23 with reads
+        // everything else, a flavour it does not represent included.
+        if (IsNothing(reply))
+        {
+            return null;
+        }
+
         GemFormattedProcessProgramCodec.TryRead(reply.Item, out var program);
 
-        return program;
+        return program ?? throw Unlisted(reply, "a formatted process program");
     }
 
     /// <summary>Asks for every formatted process program the equipment holds - S7F35.</summary>
@@ -2739,9 +2781,8 @@ public sealed class GemHost : IAsyncDisposable
     /// <strong>This end writes one reading and reads two.</strong> The nesting is an inference -
     /// the reference records an item list and no shape - so a machine that answers with a single
     /// unwrapped program is understood as well, and that cannot be confused with a directory of
-    /// four: a program's first item is text where a directory's is a list. Entries that read as
-    /// neither are counted and logged rather than guessed at, which is what a machine answering
-    /// this row with identifiers alone looks like from here.
+    /// four: a program's first item is text where a directory's is a list. A machine answering this
+    /// row with identifiers alone reads as neither, and throws.
     /// </para>
     /// </remarks>
     public async ValueTask<IReadOnlyList<GemFormattedProcessProgram>> RequestFormattedProcessProgramDirectoryAsync(
@@ -2848,6 +2889,19 @@ public sealed class GemHost : IAsyncDisposable
     /// </summary>
     /// <remarks>Only where the host named identifiers. A machine listing what it has names each.</remarks>
     private static bool IsNoSuch(SecsItem entry, bool asked) => asked && entry.Count == 0;
+
+    /// <summary>Whether a reply is E5's own "no such thing": no body, or a zero-length one.</summary>
+    /// <remarks>
+    /// The only body that means it. A caller told a machine does not have a thing acts on that, so
+    /// a body that says something this end cannot read is an exception and never the same answer.
+    /// </remarks>
+    private static bool IsNothing(SecsMessage reply) => reply.Item is null or { Count: 0 };
+
+    /// <summary>Reads a reply that is one text item, or <see langword="null"/> for one with nothing in it.</summary>
+    private static string? ReadProse(SecsMessage reply, string expected)
+        => IsNothing(reply)
+            ? null
+            : reply.Item!.Format.IsText() ? reply.Item.GetString() : throw Unlisted(reply, expected);
 
     private static SecsException Unlisted(SecsMessage reply, string expected)
         => new($"S{reply.S}F{reply.F} did not carry {expected} where this host looked for one, so it was not an answer.");

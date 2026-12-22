@@ -325,7 +325,10 @@ public sealed class CarrierHost
         // conditional a natural type of ReadOnlyMemory<byte> - the null goes through (byte[])null
         // and arrives as an *empty map* inside a nullable that has a value. That is precisely the
         // distinction this method promises to keep, inverted, and it compiles without a warning.
-        if (reported.Length == 0)
+        //
+        // Both have to be empty, as at S3F20: a machine that sent a map and left its name off has
+        // said what is in the slots.
+        if (reported.Length == 0 && slotMap.IsEmpty)
         {
             return null;
         }

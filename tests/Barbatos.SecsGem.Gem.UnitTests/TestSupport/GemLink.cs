@@ -305,8 +305,9 @@ internal sealed class GemLink : IAsyncDisposable
 
     /// <summary>Reads the next frame the equipment sends, and answers it if it wants a reply.</summary>
     /// <param name="acknowledgement">The single acknowledgement byte to answer with.</param>
+    /// <param name="body">What to answer with instead of an acknowledgement byte, or nothing.</param>
     /// <returns>The message the equipment sent. The caller owns it.</returns>
-    public async Task<SecsMessage> ReceiveAsync(byte acknowledgement = 0)
+    public async Task<SecsMessage> ReceiveAsync(byte acknowledgement = 0, SecsItem? body = null)
     {
         using var frame = await ReadFrameAsync().ConfigureAwait(false);
         var message = frame.Data ?? throw new InvalidOperationException("A frame arrived with no body.");
@@ -315,7 +316,7 @@ internal sealed class GemLink : IAsyncDisposable
         {
             using var reply = new SecsMessage(message.S, (byte)(message.F + 1), replyExpected: false)
             {
-                Item = SecsItem.B(acknowledgement),
+                Item = body ?? SecsItem.B(acknowledgement),
             };
 
             await SendDataAsync(reply, frame.Header.SystemBytes).ConfigureAwait(false);

@@ -346,7 +346,9 @@ public sealed class RecipeHost
     /// refused, which <strong>it can say</strong> - S15F10 carries a code as well as a body.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> or <paramref name="recipeId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply carried no <c>RMACK</c>, or accepted and carried no recipe this end could read.
+    /// </exception>
     /// <remarks>
     /// The contrast with stream 8 is the point: S8F6 has no acknowledgement code, so a control
     /// program the machine does not have looks exactly like a present one with an empty body and
@@ -371,7 +373,7 @@ public sealed class RecipeHost
 
         if (!RecipeCodec.TryReadUpload(reply.Item, out var code, out var body) || code is null)
         {
-            throw new SecsException("S15F10 carried no RMACK.");
+            throw new SecsException("S15F10 carried no RMACK, or accepted without a recipe this end could read.");
         }
 
         var acknowledgement = Read(code.Value, "S15F10");
@@ -393,7 +395,9 @@ public sealed class RecipeHost
     /// The acknowledgement and the recipe, which is <see langword="null"/> when the machine refused.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no <c>RMACK</c>.</exception>
+    /// <exception cref="SecsException">
+    /// The reply carried no <c>RMACK</c>, or accepted and carried no recipe this end could read.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <strong>Accepted is what says the version matched</strong>, because S20F14 is S15F10's body
@@ -430,7 +434,7 @@ public sealed class RecipeHost
 
         if (!RecipeCodec.TryReadUpload(reply.Item, out var code, out var body) || code is null)
         {
-            throw new SecsException("S20F14 carried no RMACK.");
+            throw new SecsException("S20F14 carried no RMACK, or accepted without a recipe this end could read.");
         }
 
         var acknowledgement = Read(code.Value, "S20F14");
@@ -763,6 +767,7 @@ public sealed class RecipeHost
     /// caller's to dispose.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> or <paramref name="recipeId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it did not start with a <c>BOOLEAN</c>.</exception>
     /// <remarks>
     /// <para>
     /// <strong>The question stream 15 never asks</strong>, and the way back from a lost token: the
@@ -772,7 +777,7 @@ public sealed class RecipeHost
     /// <para>
     /// <c>RCPLOCK</c> is read as a <c>BOOLEAN</c>, the RCP family's format for a flag - and only
     /// as one: a first item of any other format is not a lock state this library will choose a
-    /// meaning for, so it reads as <see langword="null"/> and is logged.
+    /// meaning for, and it is not a machine without the recipe either, so it throws.
     /// </para>
     /// </remarks>
     public async ValueTask<RecipeLockStatus?> RequestLockStatusAsync(
@@ -791,20 +796,13 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        var status = RecipeCodec.ReadLockStatus(reply.Item);
-
-        if (status is null && reply.Item is { IsList: true, Count: > 0 })
+        if (reply.Item is null or { Count: 0 })
         {
-            // Logged rather than thrown, for the reason S15F4's short rows are: the row has no
-            // acknowledgement item to carry a complaint back. A zero-length body is an answer and
-            // is not logged; this is a body that said something this end will not read.
-            _logger.LogWarning(
-                "S20F26 for {Namespace}/{Id} did not start with a BOOLEAN RCPLOCK, so its lock state is unread.",
-                recipeNamespace,
-                recipeId);
+            return null;
         }
 
-        return status;
+        return RecipeCodec.ReadLockStatus(reply.Item)
+            ?? throw new SecsException("S20F26 did not start with a RCPLOCK this end could read.");
     }
 
     /// <summary>Selects a recipe for the next run - S15F31, answered by S15F32.</summary>
@@ -832,6 +830,7 @@ public sealed class RecipeHost
     /// selected in that namespace.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried something, and no <c>RCPID</c> this end could read.</exception>
     /// <remarks>
     /// <para>
     /// <strong>The read-back of <see cref="SelectAsync"/>, and the only one this stream has.</strong>
@@ -840,8 +839,7 @@ public sealed class RecipeHost
     /// S2F35's link table and S7F35 for the formatted programs' directory.
     /// </para>
     /// <para>
-    /// <strong>No exception for a body that carries nothing</strong>, unlike every other method
-    /// here: S15F36 has no <c>RMACK</c> to be missing, so a zero-length body is an answer rather
+    /// <strong>No exception for a body that carries nothing</strong>: S15F36 has no <c>RMACK</c> to be missing, so a zero-length body is an answer rather
     /// than a fault - it is how the row says nothing is selected. A machine that could not read the
     /// request answers the same way and logs it at its own end, which is the shape of every reply
     /// in this repository with no acknowledgement item in it.
@@ -866,9 +864,14 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (!RecipeCodec.TryReadCurrentReply(reply.Item, out var recipeId, out var version) || recipeId is null)
+        if (reply.Item is null or { Count: 0 })
         {
             return null;
+        }
+
+        if (!RecipeCodec.TryReadCurrentReply(reply.Item, out var recipeId, out var version) || recipeId is null)
+        {
+            throw new SecsException("S15F36 did not start with a RCPID this end could read.");
         }
 
         if (recipeId.Length == 0)
@@ -1040,6 +1043,7 @@ public sealed class RecipeHost
     /// The item is the caller's to dispose.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it was not a name and a value.</exception>
     /// <remarks>
     /// <para>
     /// The value is handed back as the <see cref="SecsItem"/> that arrived, because that is what
@@ -1072,18 +1076,9 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (reply.Item is not { IsList: true, Count: 2 } body)
-        {
-            return null;
-        }
-
-        var value = body.Items[1];
-
-        // Decoded afresh out of the bytes that arrived, not handed back borrowed: a payload of
-        // SecsCodecOptions.PooledPayloadThreshold bytes or more is decoded into a pooled buffer that
-        // goes back to the pool when this reply is disposed, two lines below. The item is the
-        // caller's to dispose.
-        return value is { IsList: true, Count: 0 } ? null : SecsItem.Decode(value.ToByteArray());
+        return RecipeCodec.TryReadAttributeReply(reply.Item, out var value)
+            ? value
+            : throw new SecsException("S15F28 did not carry a RCPATTRNAME and a RCPATTRVAL.");
     }
 
     /// <summary>Sets one attribute of a recipe - S15F29, answered by S15F30.</summary>
@@ -1127,6 +1122,7 @@ public sealed class RecipeHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Whether the machine says it has it.</returns>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it was not a <c>BOOLEAN</c>.</exception>
     /// <remarks>
     /// <para>
     /// The cheap question where S15F3 is the whole directory. <c>RCPEXIST</c> is undefined and goes
@@ -1134,10 +1130,9 @@ public sealed class RecipeHost
     /// yes-or-no flag, three of them the recipe family's own that no row names.
     /// </para>
     /// <para>
-    /// <strong>Never throws for a body it cannot read.</strong> S15F38 carries one boolean, no
-    /// acknowledgement and no zero-length convention, so there is no third answer to report:
-    /// anything this end cannot read is <see langword="false"/>, which is also what a machine
-    /// without the recipe says.
+    /// <see langword="false"/> is the machine saying so, or saying nothing at all. A body that is
+    /// there and is not a <c>BOOLEAN</c> used to be <see langword="false"/> too, and a host told a
+    /// recipe is not there sends it.
     /// </para>
     /// </remarks>
     public async ValueTask<bool> RequestExistenceAsync(
@@ -1156,7 +1151,8 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return RecipeCodec.ReadExistenceReply(reply.Item);
+        return RecipeCodec.ReadExistenceReply(reply.Item)
+            ?? throw new SecsException("S15F38 did not carry a RCPEXIST this end could read.");
     }
 
     /// <summary>Asks how much recipe a namespace can still take - S15F39, answered by S15F40.</summary>
@@ -1167,6 +1163,7 @@ public sealed class RecipeHost
     /// have, or a store keeping no account of space.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="recipeNamespace"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it was not two numbers.</exception>
     /// <remarks>
     /// <para>
     /// <strong>Both figures count bytes of recipe body, which is what <c>LENGTH</c> counts</strong>,
@@ -1177,9 +1174,8 @@ public sealed class RecipeHost
     /// refused for something else.
     /// </para>
     /// <para>
-    /// <strong>Never throws for a body it cannot read</strong>: S15F40 carries no acknowledgement,
-    /// so a body in no shape this end reads is logged and reported as <see langword="null"/>, which
-    /// is what the zero-length body a machine sends to report nothing reads as too.
+    /// <see langword="null"/> is the zero-length body and nothing else. A body in no shape this end
+    /// reads throws, because the machine did report a space.
     /// </para>
     /// </remarks>
     public async ValueTask<RecipeNamespaceSpace?> RequestSpaceAsync(
@@ -1200,9 +1196,7 @@ public sealed class RecipeHost
 
         if (unreadable)
         {
-            _logger.LogWarning(
-                "S15F40 carried a body that is not two numbers; the space of namespace {Namespace} is reported as none.",
-                recipeNamespace);
+            throw new SecsException("S15F40 did not carry two numbers.");
         }
 
         return space;
@@ -1354,6 +1348,7 @@ public sealed class RecipeHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The value, or <see langword="null"/> when the machine has none.</returns>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply carried something, and it was not a name and a value.</exception>
     /// <remarks>
     /// <para>
     /// <see cref="RequestAttributeAsync"/> without the recipe, which is what the row is. There is
@@ -1383,14 +1378,9 @@ public sealed class RecipeHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (reply.Item is not { IsList: true, Count: 2 } body)
-        {
-            return null;
-        }
-
-        var value = body.Items[1];
-
-        return value is { IsList: true, Count: 0 } ? null : SecsItem.Decode(value.ToByteArray());
+        return RecipeCodec.TryReadAttributeReply(reply.Item, out var value)
+            ? value
+            : throw new SecsException("S15F52 did not carry a RCPATTRNAME and a RCPATTRVAL.");
     }
 
     /// <summary>Aborts a recipe operation - S15F53, answered by S15F54.</summary>

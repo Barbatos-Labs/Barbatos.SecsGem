@@ -224,10 +224,14 @@ stack:
   sent or none, because a command that ran with three of four parameters would be one the host
   never sent. A name given twice is not refused: `SubsystemCommand.Parameters` is a list, so the
   store sees both and decides.
-- **S18F8** carries an `SSACK`, so a write is refused with a reason.
+- **S18F8** carries an `SSACK`, so a write is refused with a reason. An `SV` this end cannot read -
+  a list, a float, a negative number - is `ValueOutOfRange`, with the subsystem named. It used to
+  read as the empty string, so the write cleared the variable and was answered `Accepted`.
 - **S18F4, S18F6 and S18F10** carry **no code at all**. A status, a variable and a listing are data
   and nothing else, so a subsystem that does not exist and a variable that does not exist both come
-  back as an empty value - and `StatusAsync` and `ReadAsync` return `null` for one. **A listing is
+  back as an empty value - and `StatusAsync` and `ReadAsync` return `null` for one. A value that is
+  there and cannot be read throws, because `null` is the machine saying it has no such thing. **A
+  listing is
   n subsystems or no answer**: an entry short of its three fields, a flat run with fields left over
   or an `SSID` this end cannot read makes `ListAsync` throw, where it used to drop the entry and
   report a machine with three subsystems as having two. The empty listing is the one that says

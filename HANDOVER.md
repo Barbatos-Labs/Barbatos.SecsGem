@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 108. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 109. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4199 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4242 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,15 +568,15 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead, and it is the nearer of the two: **a `null` that means "no such
-thing" returned for "could not read it"**. Chapters 107 and 108 decided that for listings, and a row
-that fetches one thing makes the same claim about it. `GemHost.RequestFormattedProcessProgramAsync`
-is the case that was seen: S7F26 in a flavour this end does not represent comes back `null`, which
-its documentation defines as "the equipment has no such program" - and S7F36 throws for the same
-program. `RequestServiceProgramAsync` (S2F6), `ReadServiceProgramResultsAsync` (S2F10),
-`RequestProcessProgramAsync` (S7F6) and `RequestMaterialTransferStatusAsync` (S1F10) have the same
-shape and have not been read for it, nor has any package but Gem. A zero-length body is the machine's
-own "no such thing" and stays `null`; the question is what every other body does.
+Off the partition there is one lead, and it is the nearer of the two: **text this end could not read,
+read as the empty string, in a primary that changes something**. Chapter 109 met it once, at S18F7:
+`SubsystemCodec.Word` gives `""` for a list, a float or a negative number, so a write with one
+cleared the variable and was answered `Accepted`. Every package has a helper of that shape -
+`GemItems.ReadText`, and a private `Word` or `Text` in most codecs - and only their callers in reply
+readers have been read for it. The callers to read are the equipment's: a terminal message, a
+material name, a condition or a destination that arrives as something other than text. Chapters 98
+and 99 did it for identifiers in lists and for parameter pairs; what is left is the single field. An
+empty string the sender sent is a value and stays one.
 
 The questions that have actually moved rows, in the order they have worked:
 

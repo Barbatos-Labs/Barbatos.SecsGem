@@ -1253,7 +1253,8 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <summary>Tells the host a process program here has changed - S7F29, answered by S7F30.</summary>
     /// <param name="programId">The PPID.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns>The ACKC7 the host answered with, or <see langword="null"/> when there was nobody to tell.</returns>
+    /// <returns>The ACKC7 the host answered with, or <see langword="null"/> when there was nobody to tell.
+    /// An answer that carried no code is <see cref="GemProcessProgramAcknowledgement.Other"/>.</returns>
     /// <remarks>
     /// <para>
     /// <strong>The only thing in stream 7 the machine says first.</strong> Everything else here is
@@ -1281,7 +1282,8 @@ public sealed class GemEquipment : IAsyncDisposable
     /// <summary>Tells the host which process program this machine has selected - S7F39, answered by S7F40.</summary>
     /// <param name="programId">The PPID.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns>The ACKC7 the host answered with, or <see langword="null"/> when there was nobody to tell.</returns>
+    /// <returns>The ACKC7 the host answered with, or <see langword="null"/> when there was nobody to tell.
+    /// An answer that carried no code is <see cref="GemProcessProgramAcknowledgement.Other"/>.</returns>
     /// <remarks>
     /// S7F29's sibling and not its synonym: a program changing is about the store, and a program
     /// being selected is about what the machine is going to run next. The same body and the same
@@ -1318,8 +1320,10 @@ public sealed class GemEquipment : IAsyncDisposable
 
             if (!GemItems.TryReadCode(reply.Item, out var code))
             {
+                // Not null, which says there was nobody to tell. Somebody answered, and it was not
+                // an acceptance.
                 _logger.LogWarning("S7F{Function} carried no ACKC7.", function + 1);
-                return null;
+                return GemProcessProgramAcknowledgement.Other;
             }
 
             if (code < (byte)GemProcessProgramAcknowledgement.Other)

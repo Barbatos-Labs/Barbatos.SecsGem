@@ -662,8 +662,10 @@ if (await host.RequestCurrentRecipeAsync("PROD", token) is { } current)  // S15F
 
 **`null` is nothing selected**, and it is the only answer S15F36 has for it: that reply carries no
 `RMACK`, so a zero-length body is how the row says no - the convention S7F6, S7F26, S6F16, S6F20
-and S6F28 all use. Which makes this the one host method here that does not throw for a body with
-nothing in it.
+and S6F28 all use, and S15F28, S15F38, S15F40, S15F52 and S20F26 beside it. **Only that body means
+it.** One that says something this end cannot read throws `SecsException` at all six, where it used
+to come back as the same `null` or `false`: a host told a recipe is not there sends it, and one told
+nothing is locked takes the lock.
 
 **The version is `RCPVER`, carried untouched**, because the reference never defines it - see
 [`RecipeVersion`](API-REFERENCE.md#recipeversion). A `null` version is a machine that keeps none,

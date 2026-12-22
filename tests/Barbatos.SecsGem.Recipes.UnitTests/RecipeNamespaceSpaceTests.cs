@@ -267,7 +267,7 @@ public class RecipeNamespaceSpaceTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task The_host_reads_any_unsigned_format_and_logs_a_body_that_is_not_two_numbers()
+    public async Task The_host_reads_any_unsigned_format_and_refuses_a_body_that_is_not_two_numbers()
     {
         var answers = new Queue<SecsItem>(
         [
@@ -298,17 +298,11 @@ public class RecipeNamespaceSpaceTests
         Assert.Equal(uint.MaxValue, wider.Total);
 
         // Prose is not a number and is not guessed at; silence is not an error.
+        var thrown = await Assert.ThrowsAsync<SecsException>(
+            async () => await pair.Host.RequestSpaceAsync("DEV", Token));
+
+        Assert.Contains("S15F40", thrown.Message, StringComparison.Ordinal);
         Assert.Null(await pair.Host.RequestSpaceAsync("DEV", Token));
-        Assert.Null(await pair.Host.RequestSpaceAsync("DEV", Token));
-
-        await RecipePair.WaitUntilAsync(
-            () => pair.HostLog.From(LogLevel.Warning).Count >= 1,
-            "the unreadable body to be logged");
-
-        var warnings = pair.HostLog.From(LogLevel.Warning);
-
-        Assert.Single(warnings);
-        Assert.Contains("S15F40 carried a body that is not two numbers", warnings[0], StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------- the file store

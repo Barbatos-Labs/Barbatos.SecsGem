@@ -423,8 +423,10 @@ internal static class RecipeCodec
             return false;
         }
 
-        // A refusal need not carry a body, and a machine that sent only the code has answered.
-        return body.Count < 2 || TryReadRecipeBody(body.Items[1], out recipe);
+        // A refusal stands whatever is beside it: a machine that sent only the code has answered,
+        // and so has one that put a zero-length list where the recipe would be. An acceptance needs
+        // its recipe, because without one the host would be handed an empty one.
+        return code != 0 || (body.Count > 1 && TryReadRecipeBody(body.Items[1], out recipe));
     }
 
     // ------------------------------------------- the rename, the copy and the move
@@ -632,8 +634,8 @@ internal static class RecipeCodec
 
     /// <summary>Reads S20F26.</summary>
     /// <returns>
-    /// The status, or <see langword="null"/> for a zero-length body and for one whose first item
-    /// is not a <c>BOOLEAN</c> - the row has no acknowledgement to say anything else with.
+    /// The status, or <see langword="null"/> for a body whose lock state cannot be read. A
+    /// zero-length body is the caller's, because it is an answer.
     /// </returns>
     /// <remarks>
     /// The flag must be a <c>BOOLEAN</c> to be read, as <c>AUTOSEL</c> must at S15F41: a lock
@@ -727,30 +729,31 @@ internal static class RecipeCodec
 
     /// <summary>Reads S15F36.</summary>
     /// <remarks>
-    /// A zero-length body is nothing selected and reads as <see langword="false"/> with no
-    /// identifier - not as a selection with an empty name, which would tell a host the machine is
-    /// set up to run something called "". A body with an identifier and no second item reads as a
+    /// <see langword="false"/> is a body whose <c>RCPID</c> cannot be read. A zero-length body is
+    /// nothing selected and is the caller's, because it is an answer. A body with an identifier and no second item reads as a
     /// selection with no version, because a machine that keeps no versions has none to send and
     /// S15F36 has no code to say so with.
     /// </remarks>
-    internal static bool TryReadCurrentReply(SecsItem? body, out string? recipeId, out RecipeVersion? version)
+    internal static bool TryReadCurrentReply(SecsItem body, out string? recipeId, out RecipeVersion? version)
     {
         recipeId = null;
         version = null;
 
-        if (body is null || !body.IsList || body.Count == 0)
+        if (!body.IsList || body.Count == 0)
         {
             return false;
         }
 
         var first = body.Items[0];
 
-        if (!first.Format.IsText())
+        // Read as S15F4's RCPID is, digits for a number included - one recipe has one name in both.
+        // Text that is blank is a name with nothing in it, which is not one that cannot be read.
+        recipeId = first.Count == 0 || first.Format.IsText() ? Word(first) : Name(first);
+
+        if (recipeId is null)
         {
             return false;
         }
-
-        recipeId = first.Count == 0 ? string.Empty : first.GetString().TrimEnd();
 
         if (body.Count > 1)
         {
@@ -935,19 +938,50 @@ internal static class RecipeCodec
         => SecsItem.Boolean(exists).Named("RCPEXIST");
 
     /// <summary>Reads S15F38.</summary>
-    /// <returns>Whether the machine says it has the recipe.</returns>
+    /// <returns>
+    /// Whether the machine says it has the recipe, or <see langword="null"/> when what it said
+    /// cannot be read.
+    /// </returns>
     /// <remarks>
-    /// A body this reader cannot use is <see langword="false"/>, because the row has no way to say
-    /// anything else: one boolean, no acknowledgement, and no zero-length convention that could
-    /// mean a third thing.
+    /// No body and a zero-length one are <see langword="false"/>: that is how a reply here says
+    /// there is no such thing.
     /// </remarks>
-    internal static bool ReadExistenceReply(SecsItem? body)
+    internal static bool? ReadExistenceReply(SecsItem? body)
     {
         var item = body is { IsList: true, Count: 1 } ? body.Items[0] : body;
 
-        return item is { IsList: false, Count: > 0 }
-            && item.Format == SecsFormat.Boolean
-            && item.GetSpan<bool>()[0];
+        if (item is null or { Count: 0 })
+        {
+            return false;
+        }
+
+        return !item.IsList && item.Format == SecsFormat.Boolean ? item.GetSpan<bool>()[0] : null;
+    }
+
+    /// <summary>Reads S15F28 and S15F52 - the value, which is the second of two items.</summary>
+    /// <returns>Whether there was an answer to read, a value being <see langword="null"/> where there is none.</returns>
+    internal static bool TryReadAttributeReply(SecsItem? body, out SecsItem? value)
+    {
+        value = null;
+
+        if (body is null or { Count: 0 })
+        {
+            return true;
+        }
+
+        if (body is not { IsList: true, Count: 2 })
+        {
+            return false;
+        }
+
+        var carried = body.Items[1];
+
+        // Decoded afresh out of the bytes that arrived, not handed back borrowed: a payload of
+        // SecsCodecOptions.PooledPayloadThreshold bytes or more is decoded into a pooled buffer that
+        // goes back to the pool when the reply is disposed.
+        value = carried is { IsList: true, Count: 0 } ? null : SecsItem.Decode(carried.ToByteArray());
+
+        return true;
     }
 
     // --------------------------------------------------------------------- the space
@@ -993,7 +1027,7 @@ internal static class RecipeCodec
     {
         unreadable = false;
 
-        if (body is null || (body.IsList && body.Count == 0))
+        if (body is null or { Count: 0 })
         {
             return null;
         }

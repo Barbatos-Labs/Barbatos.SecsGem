@@ -184,7 +184,7 @@ zero-length one of either is the "none" it says it is.
 | `ReadPortStatusAsync` | `ValueTask<CarrierPortStatus?> ReadPortStatusAsync(byte portId, CancellationToken = default)` | S3F21; `null` means no such port |
 | `FindCarrierAsync` | `ValueTask<uint?> FindCarrierAsync(string carrierId, CancellationToken = default)` | S3F23; `null` means no such carrier |
 | `ReadCarrierIdAsync` | `ValueTask<string?> ReadCarrierIdAsync(byte portId, CancellationToken = default)` | S3F25; `null` means nothing there, or the label is not read |
-| `ReadSlotMapAsync` | `ValueTask<ReadOnlyMemory<byte>?> ReadSlotMapAsync(string carrierId, CancellationToken = default)` | S3F27; `null` means no such carrier, or the map is not agreed. Empty means agreed and empty. |
+| `ReadSlotMapAsync` | `ValueTask<ReadOnlyMemory<byte>?> ReadSlotMapAsync(string carrierId, CancellationToken = default)` | S3F27; `null` means no such carrier, or the map is not agreed. A map with no `CARRIERID` beside it is still the map. Empty means agreed and empty. |
 | `ReadStorageStatusAsync` | `ValueTask<IReadOnlyList<CarrierStorageStatus>> ReadStorageStatusAsync(CancellationToken = default)` | S3F31; empty means **no storage**, not "will not say" - the request names nothing, so there is nothing to be missing. |
 | `ReserveAsync` | `ValueTask<CarrierRequestAcknowledgement> ReserveAsync(string carrierId, byte portId, CancellationToken = default)` | S3F29; cannot say why |
 | `CarrierOutAsync` | `ValueTask<CarrierRequestAcknowledgement> CarrierOutAsync(string carrierId, CancellationToken = default)` | S3F33 |

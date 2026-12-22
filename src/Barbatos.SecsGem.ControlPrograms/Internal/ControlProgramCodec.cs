@@ -192,9 +192,9 @@ internal static class ControlProgramCodec
         }
 
         controlProgramId = Word(body.Items[0]);
-        program = Bytes(body.Items[1]);
 
-        return true;
+        // Empty is "no such program" here, so a body in no format this end reads is not that.
+        return body.Items[1].Count == 0 || TryReadProgramBody(body.Items[1], out program);
     }
 
     /// <summary>S8F9 - <c>L,2 { CPID, BLKNUM }</c>.</summary>
@@ -342,9 +342,10 @@ internal static class ControlProgramCodec
         controlProgramId = Word(body.Items[0]);
         blockNumber = number;
         last = flag.FirstValueOrDefault<bool>();
-        block = Bytes(body.Items[3]);
 
-        return true;
+        // A block in no format this end reads is not an empty one: a host appends what it is given
+        // and asks for the next, so the program would come out with a hole in it.
+        return body.Items[3].Count == 0 || TryReadProgramBody(body.Items[3], out block);
     }
 
     /// <summary>Finds block <paramref name="blockNumber"/> of a program, counting from <see cref="ControlProgramBlock.FirstNumber"/>.</summary>
@@ -472,9 +473,9 @@ internal static class ControlProgramCodec
         }
 
         controlProgramId = Word(body.Items[0]);
-        revision = Word(body.Items[1]);
 
-        return true;
+        // Empty is "no such program" here, so a revision in no format this end reads is not that.
+        return TryReadWord(body.Items[1], out revision);
     }
 
     // --------------------------------------------------------- acknowledgement codes
@@ -557,6 +558,14 @@ internal static class ControlProgramCodec
             : TryReadUnsigned(item, out var value)
                 ? value.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : string.Empty;
+    }
+
+    /// <summary>Reads a text field that may be empty, refusing one that is there and is not a word.</summary>
+    private static bool TryReadWord(SecsItem item, out string word)
+    {
+        word = Word(item);
+
+        return word.Length > 0 || item.Count == 0 || item.Format.IsText();
     }
 
     private static string Truncate(string? value, int length)

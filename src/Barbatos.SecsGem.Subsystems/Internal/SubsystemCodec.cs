@@ -368,8 +368,8 @@ internal static class SubsystemCodec
             return false;
         }
 
-        state = Word(body.Items[1]);
-        return true;
+        // Empty is "no such subsystem" here, so a state in no format this end reads is not that.
+        return TryReadWord(body.Items[1], out state);
     }
 
     // ----------------------------------------------------------------- variables
@@ -407,6 +407,14 @@ internal static class SubsystemCodec
             SecsItem.A(variable.Value).Named("SV"));
 
     /// <summary>Reads S18F6 or S18F7.</summary>
+    /// <returns>
+    /// Whether all three were read. When only the value was not, <paramref name="variable"/> still
+    /// says which variable it was for, so a write can be refused by its name.
+    /// </returns>
+    /// <remarks>
+    /// Empty is "no such variable" in S18F6 and clears one in S18F7, so a value in no format this
+    /// end reads is neither.
+    /// </remarks>
     internal static bool TryReadVariable(SecsItem? body, out SubsystemVariable? variable)
     {
         variable = null;
@@ -421,14 +429,16 @@ internal static class SubsystemCodec
             return false;
         }
 
+        var read = TryReadWord(body.Items[2], out var value);
+
         variable = new SubsystemVariable
         {
             Subsystem = id,
             VariableId = vid,
-            Value = Word(body.Items[2]),
+            Value = value,
         };
 
-        return true;
+        return read;
     }
 
     /// <summary>S18F8 - <c>L,2 { SSID, SSACK }</c>.</summary>
@@ -810,6 +820,14 @@ internal static class SubsystemCodec
             : TryReadUnsigned(item, out var value)
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
+    }
+
+    /// <summary>Reads a text field that may be empty, refusing one that is there and is not a word.</summary>
+    private static bool TryReadWord(SecsItem item, out string word)
+    {
+        word = Word(item);
+
+        return word.Length > 0 || item.Count == 0 || item.Format.IsText();
     }
 
     private static string Text(SecsItem item)

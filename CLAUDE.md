@@ -1474,6 +1474,16 @@ same chapter found a cast doing what the clamp chapters had grepped `Math.Min` f
 identifier no `U4` holds is not a clamped number but a small one, so variable 4294967297 came back
 as variable 1. A narrowing is found by grepping for the cast as well as for the clamp.
 
+**And a `null` that means "no such thing" is the machine's to say**, which chapter 109 asked of
+every row that fetches one thing. Those rows carry no acknowledgement, so a zero-length body is how
+they say no - and sixteen host methods in four packages said the same for a body they could not
+read, so a recipe in a format this end does not represent was a recipe the machine did not have, and
+a host sends one of those. The zero-length body is `null` and everything else that cannot be read
+throws. **So when a method returns `null`, list the bodies that produce it**: one of them is the
+machine's answer, and each of the others is this end's failure wearing it. The same question found
+the harm at an equipment end, where the word nobody could read was not `null` but the empty string:
+S18F7 wrote it, and answered `Accepted` to a host whose float had just cleared the variable.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

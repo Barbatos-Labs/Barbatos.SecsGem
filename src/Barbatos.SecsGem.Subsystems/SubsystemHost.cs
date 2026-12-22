@@ -137,7 +137,8 @@ public sealed class SubsystemHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its state, or <see langword="null"/> when the machine has no such subsystem.</returns>
     /// <exception cref="SecsException">
-    /// The reply was not a subsystem status, or echoed an <c>SSID</c> no <c>U4</c> holds.
+    /// The reply was not a subsystem status, echoed an <c>SSID</c> no <c>U4</c> holds, or carried a
+    /// <c>SSSTATE</c> this end could not read.
     /// </exception>
     /// <remarks>
     /// <see langword="null"/> is what an empty <c>SSSTATE</c> means: S18F4 has no acknowledgement
@@ -179,7 +180,8 @@ public sealed class SubsystemHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Its value, or <see langword="null"/> when there is no such subsystem or variable.</returns>
     /// <exception cref="SecsException">
-    /// The reply was not a subsystem variable, or echoed an <c>SSID</c> or a <c>VID</c> no <c>U4</c> holds.
+    /// The reply was not a subsystem variable, echoed an <c>SSID</c> or a <c>VID</c> no <c>U4</c> holds,
+    /// or carried an <c>SV</c> this end could not read.
     /// </exception>
     /// <remarks>
     /// <strong>A read cannot be refused and a write can.</strong> S18F6 carries no acknowledgement

@@ -254,7 +254,23 @@ public sealed class SubsystemEquipment
 
     private async ValueTask<SecsMessage> OnWriteAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!SubsystemCodec.TryReadVariable(message.Item, out var variable) || variable is null)
+        if (!SubsystemCodec.TryReadVariable(message.Item, out var variable) && variable is not null)
+        {
+            // Written as the empty string and accepted, this used to clear the variable.
+            _logger.LogWarning(
+                "S18F7 carried a value for subsystem {Subsystem} VID {VariableId} this end could not read; answering SSACK ValueOutOfRange.",
+                variable.Subsystem,
+                variable.VariableId);
+
+            return Reply(
+                8,
+                "SubsystemDataWriteAcknowledge",
+                SubsystemCodec.WriteResultBody(
+                    variable.Subsystem,
+                    (byte)SubsystemAcknowledgement.ValueOutOfRange));
+        }
+
+        if (variable is null)
         {
             _logger.LogWarning("S18F7 arrived with a body this end could not read; answering SSACK UnknownVariable.");
 

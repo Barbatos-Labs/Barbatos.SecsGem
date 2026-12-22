@@ -244,6 +244,22 @@ public sealed class CarrierNumberTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task A_slot_map_sent_without_its_carrier_is_still_a_map()
+    {
+        var token = TestContext.Current.CancellationToken;
+        SecsItem slots = SecsItem.B(1, 1, 0);
+
+        await using var pair = CarrierPair.Start(answer: _ => Reply(28, SecsItem.L(SecsItem.A(string.Empty), slots)));
+        await pair.OpenAsync();
+
+        Assert.Equal([1, 1, 0], (await pair.Host.ReadSlotMapAsync("CAR-001", token))!.Value.ToArray());
+
+        // Both empty is the machine with nothing to say.
+        slots = SecsItem.B();
+        Assert.Null(await pair.Host.ReadSlotMapAsync("CAR-001", token));
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task A_label_this_host_cannot_read_is_not_a_machine_that_will_not_say()
     {
         await using var pair = CarrierPair.Start(answer: _ => Reply(26, SecsItem.L(SecsItem.B(0), SecsItem.U4(17u))));

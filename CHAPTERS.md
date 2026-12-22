@@ -4316,7 +4316,7 @@ samples run and the package smoke test is green on all three.
 
 ## 108. GEM's listings are n, or no answer
 
-fix - its hash is added by the next chapter
+`46aa6c8` - fix
 
 Chapter 107's rule, in the package with the most listings. Eleven of GemHost's skipped an entry they
 could not read: S1F12, S1F22, S1F24, S2F30, S2F48, S5F6, S5F8, S6F18, S7F8, S7F20 and S7F36. The
@@ -4347,4 +4347,38 @@ reference say what throws and what is left out, CLAUDE.md records reading the eq
 before tightening the host's reader, and HANDOVER names the next lead: a null that means "no such
 thing" returned for a body that could not be read. The whole suite passes on net10.0, 4199 tests
 with one skipped as root; Gem passes on net8.0 and net9.0; the solution builds with no warnings;
+both samples run and the package smoke test is green on all three.
+
+## 109. A null that means "no such thing" is the machine's to say
+
+fix - its hash is added by the next chapter
+
+Chapters 107 and 108 decided what a listing says by leaving an entry out. A row that fetches one
+thing makes the same claim with a null. None of these rows carries an acknowledgement, so a
+zero-length body is how a machine says it does not have the thing - and sixteen host methods in four
+packages said it for a body they could not read as well. A formatted recipe in a flavour this end
+does not represent was a recipe the machine did not hold, and a host sends one of those. S1F2 in a
+shape this host did not know was a machine off-line.
+
+The zero-length body is null, or false at S15F38, and any other body that cannot be read throws
+SecsException: S1F2, S1F10, S2F6, S2F10, S7F6 and S7F26 in Gem, S15F28, S15F36, S15F38, S15F40,
+S15F52 and S20F26 in Recipes, S8F6 and S8F16 in ControlPrograms, S18F4 and S18F6 in Subsystems. Two
+of the Recipes methods documented the old answer as "never throws", because their rows have no code
+to complain with. That is why the machine cannot complain, and no reason for the host not to.
+ReadClockAsync keeps its null, which is documented as a TIME it could not read.
+
+Listing the bodies that produce each answer found seven neighbours. S18F7 wrote a value it could not
+read as the empty string, so a host that sent a float cleared the variable and was told Accepted; it
+is ValueOutOfRange now, with the subsystem named. An S8F10 block nobody could read came back empty
+and left a hole in the program being assembled. An S15F10 or S20F14 that accepted without a recipe
+gave back an empty one, and one that refused with a zero-length list beside the code threw instead of
+being a refusal. S3F28 lost a slot map sent without its carrier. S15F36 did not read a recipe named
+by a number, which S15F4 does. And a notice a host answered without an ACKC7 was reported as nobody
+to tell.
+
+43 more tests, two older ones restated, and 47 controls, every one caught. The five packages' README
+and API references say which body is null and which throws, CLAUDE.md records listing the bodies
+behind a null, and HANDOVER names the next lead: text this end could not read, read as the empty
+string, in a primary that changes something. The whole suite passes on net10.0, 4242 tests with one
+skipped as root; the five packages pass on net8.0 and net9.0; the solution builds with no warnings;
 both samples run and the package smoke test is green on all three.
