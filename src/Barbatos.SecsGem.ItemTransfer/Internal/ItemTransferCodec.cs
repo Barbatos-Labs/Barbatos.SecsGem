@@ -78,7 +78,9 @@ internal static class ItemTransferCodec
         }
 
         itemType = Word(item);
-        return true;
+
+        // Empty asks for every kind, so a type that is there and is not a word is not that.
+        return itemType.Length > 0 || item.Count == 0 || item.Format.IsText();
     }
 
     /// <summary>S21F2 - <c>L,n { L,3 { ITEMID, ITEMTYPE, LENGTH } }</c>.</summary>
@@ -756,7 +758,7 @@ internal static class ItemTransferCodec
 
         return item.Format.IsText()
             ? item.GetString().TrimEnd()
-            : TryReadUnsigned(item, out var value)
+            : item.Count == 1 && TryReadUnsigned(item, out var value)
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
     }

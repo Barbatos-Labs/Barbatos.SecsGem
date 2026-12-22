@@ -3541,10 +3541,13 @@ public sealed class GemHost : IAsyncDisposable
         // than raised as a blank message from the operator's own console.
         var acknowledgement = GemTerminalAcknowledgement.WillNotDisplay;
 
-        if (request.Item is { IsList: true, Count: 2 } body && GemItems.TryReadCode(body[0], out var terminalId))
+        if (request.Item is { IsList: true, Count: 2 } body
+            && GemItems.TryReadCode(body[0], out var terminalId)
+            && GemItems.ReadTextBlocks(body[1]) is { } blocks)
         {
-            var blocks = GemItems.ReadTextBlocks(body[1]);
-            var text = blocks.Count > 0 ? blocks[0] : string.Empty;
+            // S10F1 carries one block. A machine that sent S10F5's list of them has every line
+            // raised, where the first used to be raised alone and the rest accepted unread.
+            var text = string.Join('\n', blocks);
             var args = new GemTerminalRequestEventArgs(terminalId, text);
 
             _logger.LogInformation("Terminal {Terminal} sent: {Text}", terminalId, text);

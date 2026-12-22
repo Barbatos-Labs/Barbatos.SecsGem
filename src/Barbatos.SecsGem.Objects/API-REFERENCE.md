@@ -89,6 +89,9 @@ request naming one object. An object left out of a get's answer is one this end 
 object with no result in a set reads as `Error`, and one with no result in an action reads as
 `InvalidObjectInstance`.
 
+An empty `ObjectType` is the host's own "whichever has it", and an empty specification a name it
+wrote: an `OBJTYPE` or `OBJSPEC` that is there and is not text never reaches here.
+
 **The last three have defaults**, and the defaults are the honest answer for a provider whose
 objects are the machine's own hardware: most object types have no actions, and a host cannot create
 a load port by asking. A provider that has actions overrides `ActAsync`; one that does not is not

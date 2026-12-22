@@ -114,6 +114,20 @@ internal static class ObjectCodec
         return true;
     }
 
+    /// <summary>Reads an <c>OBJSPEC</c> or an <c>OBJTYPE</c> beside other fields, descending into a list of one.</summary>
+    /// <returns>Whether the field was text, or nothing at all.</returns>
+    /// <remarks>
+    /// Empty is an answer here and a meaningful one: an empty <c>OBJTYPE</c> asks whichever provider
+    /// has the object. So a type sent as a number used to be read as that, and a request for one
+    /// kind of object was carried out on another. An item that is there and is not text is refused.
+    /// </remarks>
+    internal static bool TryReadField(SecsItem item, out string text)
+    {
+        text = TryReadText(item) ?? string.Empty;
+
+        return item.Count == 0 || TryReadText(item) is not null;
+    }
+
     /// <summary>S14F15 - one bare <c>OBJTYPE</c>.</summary>
     internal static SecsItem TextBody(string value, string item) => SecsItem.A(value).Named(item);
 
@@ -153,10 +167,7 @@ internal static class ObjectCodec
             return false;
         }
 
-        objectSpecification = Text(body.Items[0]);
-        objectType = Text(body.Items[1]);
-
-        return true;
+        return TryReadField(body.Items[0], out objectSpecification) && TryReadField(body.Items[1], out objectType);
     }
 
     // ------------------------------------------------------------------ a get
@@ -178,15 +189,17 @@ internal static class ObjectCodec
             return false;
         }
 
-        if (!TryReadNameList(body.Items[2], out var attributes))
+        if (!TryReadField(body.Items[0], out var specification)
+            || !TryReadField(body.Items[1], out var objectType)
+            || !TryReadNameList(body.Items[2], out var attributes))
         {
             return false;
         }
 
         request = new ObjectAttributeRequest
         {
-            Objects = [Text(body.Items[0])],
-            ObjectType = Text(body.Items[1]),
+            Objects = [specification],
+            ObjectType = objectType,
             Attributes = attributes,
         };
 
@@ -317,15 +330,17 @@ internal static class ObjectCodec
             return false;
         }
 
-        if (!TryReadAttributeList(body.Items[2], out var attributes))
+        if (!TryReadField(body.Items[0], out var specification)
+            || !TryReadField(body.Items[1], out var objectType)
+            || !TryReadAttributeList(body.Items[2], out var attributes))
         {
             return false;
         }
 
         write = new ObjectAttributeWrite
         {
-            Objects = [Text(body.Items[0])],
-            ObjectType = Text(body.Items[1]),
+            Objects = [specification],
+            ObjectType = objectType,
             Attributes = attributes,
         };
 
@@ -469,15 +484,17 @@ internal static class ObjectCodec
             return false;
         }
 
-        if (!TryReadParameterList(body.Count > 3 ? body.Items[3] : null, out var parameters))
+        if (!TryReadField(body.Items[0], out var specification)
+            || !TryReadField(body.Items[1], out var objectType)
+            || !TryReadParameterList(body.Count > 3 ? body.Items[3] : null, out var parameters))
         {
             return false;
         }
 
         request = new ObjectActionRequest
         {
-            Objects = [Text(body.Items[0])],
-            ObjectType = Text(body.Items[1]),
+            Objects = [specification],
+            ObjectType = objectType,
             Command = command,
             Parameters = parameters,
         };
@@ -681,14 +698,14 @@ internal static class ObjectCodec
 
         var specification = Text(body.Items[1]);
 
-        if (specification.Length == 0)
+        if (specification.Length == 0 || !TryReadField(body.Items[0], out var objectType))
         {
             return false;
         }
 
         request = new ObjectDeleteRequest
         {
-            ObjectType = Text(body.Items[0]),
+            ObjectType = objectType,
             ObjectSpecification = specification,
         };
 
@@ -975,7 +992,7 @@ internal static class ObjectCodec
 
         var attribute = TryReadText(body.Items[1]);
 
-        if (string.IsNullOrEmpty(attribute))
+        if (string.IsNullOrEmpty(attribute) || !TryReadField(body.Items[0], out var objectType))
         {
             return false;
         }
@@ -984,7 +1001,7 @@ internal static class ObjectCodec
 
         request = new ObjectRelationRequest
         {
-            ObjectType = TryReadText(body.Items[0]) ?? string.Empty,
+            ObjectType = objectType,
             Attribute = attribute,
             Relation = wanted,
 

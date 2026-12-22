@@ -4385,7 +4385,7 @@ both samples run and the package smoke test is green on all three.
 
 ## 110. A value nobody could read is not the mildest value
 
-fix - its hash is added by the next chapter
+`25fbb6e` - fix
 
 Chapter 109 found S18F7 writing a value nobody could read as the empty string. HANDOVER asked which
 other primaries do it, and the first answer is stream 14: an attribute is a name and an item of any
@@ -4417,3 +4417,32 @@ recipe, so the second check for it was taken out instead. The whole suite passes
 tests with one skipped as root; the four packages pass on net8.0 and net9.0; the solution builds
 with no warnings; both samples run and the package smoke test is green on all three. HANDOVER lists
 the single text fields still to read, by package and row.
+
+## 111. An empty name is a real name
+
+fix - its hash is added by the next chapter
+
+The single text fields of a primary went through a helper that gave the empty string for anything it
+could not read, and in most of them the empty string is a name. An empty OBJTYPE is whichever
+provider has the object, an empty ITEMTYPE is every item, an empty RCPSPEC is the unnamed namespace
+and an empty MID is a wafer nobody has identified. So a delete, a copy or a move whose name nobody
+could read was carried out on whatever the empty name stood for, and acknowledged.
+
+A field that is there and is not text is refused now, with the code its row already has: Objects'
+OBJSPEC and OBJTYPE in S1F19 and seven rows of stream 14, Recipes' namespace in every body that
+carries one and the copy's and the move's destination, S21F1's ITEMTYPE, S18F1's RCMD and S18F15's
+TARGETID, and in Material the MID of stream 3 at both ends and of the handoff rows, every text field
+of S4F19 and S4F27 and the command of S4F21 and S4F29. An item with nothing in it, of any format, is
+still the sender's own empty value.
+
+Two more of the same kind. Four codecs take a name sent as a number as its digits, and read a U4 of
+two values as the first of them, which is somebody else's; it is no name now. And S10F3, S10F5 and
+S10F9 left out a line that was not text and told the host the message had been displayed: a message
+with one answers WillNotDisplay and is not shown. At the host an S10F1 holding a list of blocks
+raised the first and accepted the rest, and is raised whole.
+
+What stays as it was is text only shown to somebody: an ERRTEXT, and the job name beside an alert's
+identifier. HANDOVER's survey also named ProcessJobs' PPID in S16F1, which was wrong - the manager
+already refuses a job with no recipe.
+
+HANDOVER's lead is the other direction now: a name in a reply that this end could not read.

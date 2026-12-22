@@ -555,7 +555,7 @@ internal static class ControlProgramCodec
 
         return item.Format.IsText()
             ? item.GetString().TrimEnd()
-            : TryReadUnsigned(item, out var value)
+            : item.Count == 1 && TryReadUnsigned(item, out var value)
                 ? value.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : string.Empty;
     }

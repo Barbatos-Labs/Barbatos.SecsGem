@@ -368,6 +368,16 @@ A row is refused for an uninterpretable field only when that field is **the one 
 on** - `ENABLE`, `CELLNAME`, `CHKSUM`. What S4F19 turns on is the job and the link, and both are
 defined.
 
+## A name is text or not at all
+
+An empty `MID` is a value here: it is how a machine reports a wafer it has not identified. So a
+`MID` that arrives as a number or a list is not read as that. S3F11 is `Denied` and nothing moves, a
+report is `Denied` and raised to nobody, S4F1 and S4F17 say no without asking, and a host's reply
+naming one throws. The same holds for every text field of S4F19's job and S4F27's link, and for the
+command of S4F21 and S4F29, which used to reach the handler as a command called nothing. What stays
+as it was is text only shown to somebody - an `ERRTEXT`, and a `TRJOBNAME` beside an alert's job
+identifier.
+
 ## A number is read as itself or not at all
 
 Every number in these two streams is one of three kinds, and the kind decides what a number too

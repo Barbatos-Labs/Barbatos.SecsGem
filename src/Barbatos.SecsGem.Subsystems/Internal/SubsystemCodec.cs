@@ -168,7 +168,10 @@ internal static class SubsystemCodec
             return false;
         }
 
-        if (!TryReadSubsystemId(body.Items[0], out var id))
+        // An empty command is one the sender wrote and the store may refuse by name; an item that is
+        // there and is not text is not a command at all.
+        if (!TryReadSubsystemId(body.Items[0], out var id)
+            || (body.Items[1].Count > 0 && !body.Items[1].Format.IsText()))
         {
             return false;
         }
@@ -646,8 +649,7 @@ internal static class SubsystemCodec
             return item.Count == 1 && TryReadTarget(item.Items[0], out targetId);
         }
 
-        targetId = Word(item);
-        return true;
+        return TryReadWord(item, out targetId);
     }
 
     /// <summary>S18F16 - <c>L,5 { TARGETID, SSACK, MID, STATUS, CONDITION }</c>.</summary>
@@ -817,7 +819,7 @@ internal static class SubsystemCodec
 
         return item.Format.IsText()
             ? item.GetString().TrimEnd()
-            : TryReadUnsigned(item, out var value)
+            : item.Count == 1 && TryReadUnsigned(item, out var value)
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
     }

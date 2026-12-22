@@ -81,7 +81,7 @@ internal static class MaterialCodec
 
         foreach (var entry in entries)
         {
-            if (!TryReadU4(entry[1], out var location))
+            if (!TryReadText(entry[0], out var materialId) || !TryReadU4(entry[1], out var location))
             {
                 material = [];
                 return false;
@@ -89,7 +89,7 @@ internal static class MaterialCodec
 
             material.Add(new MaterialStatus
             {
-                MaterialId = Text(entry[0]),
+                MaterialId = materialId,
                 Location = location,
                 Quantity = ReportedByte(entry[2]),
             });
@@ -130,7 +130,7 @@ internal static class MaterialCodec
 
         foreach (var entry in entries)
         {
-            if (!TryReadU4(entry[1], out var location))
+            if (!TryReadText(entry[0], out var materialId) || !TryReadU4(entry[1], out var location))
             {
                 material = [];
                 return false;
@@ -138,7 +138,7 @@ internal static class MaterialCodec
 
             material.Add(new MaterialCompletion
             {
-                MaterialId = Text(entry[0]),
+                MaterialId = materialId,
                 Location = location,
                 TimeToCompletion = ReportedU4(entry[2]),
             });
@@ -187,14 +187,16 @@ internal static class MaterialCodec
             return true;
         }
 
-        if (body.Count < 2 || !TryReadU4(body.Items[1], out var location))
+        if (body.Count < 2
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadU4(body.Items[1], out var location))
         {
             return false;
         }
 
         material = new MaterialLocation
         {
-            MaterialId = Text(body.Items[0]),
+            MaterialId = materialId,
             Location = location,
         };
 
@@ -212,14 +214,18 @@ internal static class MaterialCodec
     {
         transfer = null;
 
-        if (body is null || !body.IsList || body.Count < 2 || !TryReadU4(body.Items[1], out var destination))
+        if (body is null
+            || !body.IsList
+            || body.Count < 2
+            || !TryReadText(body.Items[0], out var materialId)
+            || !TryReadU4(body.Items[1], out var destination))
         {
             return false;
         }
 
         transfer = new MaterialTransfer
         {
-            MaterialId = Text(body.Items[0]),
+            MaterialId = materialId,
             Destination = destination,
         };
 
@@ -241,6 +247,7 @@ internal static class MaterialCodec
         if (body is null
             || !body.IsList
             || body.Count < 3
+            || !TryReadText(body.Items[0], out var materialId)
             || !TryReadU4(body.Items[1], out var location)
             || !TryReadByte(body.Items[2], out var status))
         {
@@ -249,7 +256,7 @@ internal static class MaterialCodec
 
         change = new MaterialStatusChange
         {
-            MaterialId = Text(body.Items[0]),
+            MaterialId = materialId,
             Location = location,
             Status = status,
         };
@@ -272,6 +279,7 @@ internal static class MaterialCodec
         if (body is null
             || !body.IsList
             || body.Count < 3
+            || !TryReadText(body.Items[0], out var materialId)
             || !TryReadU4(body.Items[1], out var location)
             || !TryReadU4(body.Items[2], out var destination))
         {
@@ -280,7 +288,7 @@ internal static class MaterialCodec
 
         movement = new MaterialMovement
         {
-            MaterialId = Text(body.Items[0]),
+            MaterialId = materialId,
             Location = location,
             Destination = destination,
         };
@@ -321,7 +329,8 @@ internal static class MaterialCodec
     /// A bare <c>PTN</c> with no material reads as a port and an empty identifier, because a
     /// handoff step is about a port first: a machine that names the port and leaves the material
     /// out has still said which interlock it means, and dropping the message would stall a
-    /// handshake over an item E5 does not say is required. <strong>A port no byte holds is not
+    /// handshake over an item E5 does not say is required. A material that is there and is not text
+    /// is another matter: the sender named one, and this end does not know which. <strong>A port no byte holds is not
     /// read</strong>: <c>PTN</c> is a <c>U1</c>, and clamping one onto 255 named another port's
     /// interlock.
     /// </remarks>
@@ -345,12 +354,7 @@ internal static class MaterialCodec
             return false;
         }
 
-        if (body.Count > 1)
-        {
-            materialId = Text(body.Items[1]);
-        }
-
-        return true;
+        return body.Count == 1 || TryReadText(body.Items[1], out materialId);
     }
 
     internal static SecsItem DataIdBody(uint dataId) => SecsItem.U4(dataId).Named("DATAID");
@@ -466,6 +470,19 @@ internal static class MaterialCodec
 
     private static string Text(SecsItem item)
         => item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
+
+    /// <summary>Reads a name that may be empty, refusing an item that is there and is not text.</summary>
+    /// <remarks>
+    /// Empty is a value a sender may write - a machine that has not read a wafer's identifier says
+    /// so with one - so a <c>MID</c> sent as a number used to arrive as material nobody had
+    /// identified, and to be moved, reported lost or handed over as that.
+    /// </remarks>
+    private static bool TryReadText(SecsItem item, out string text)
+    {
+        text = Text(item);
+
+        return item.Count == 0 || item.Format.IsText();
+    }
 
     /// <summary>Reads a field that is a byte, refusing one no byte holds.</summary>
     private static bool TryReadByte(SecsItem item, out byte value)
@@ -633,7 +650,16 @@ internal static class MaterialCodec
 
         var link = Text(body[2]);
 
-        if (link.Length == 0 || !TryReadU4(body[0], out var dataId))
+        if (link.Length == 0
+            || !TryReadU4(body[0], out var dataId)
+            || !TryReadText(body[1], out var jobName)
+            || !TryReadText(body[3], out var objectName)
+            || !TryReadText(body[4], out var objectType)
+            || !TryReadText(body[5], out var port)
+            || !TryReadText(body[6], out var role)
+            || !TryReadText(body[7], out var partnerName)
+            || !TryReadText(body[8], out var partnerPort)
+            || !TryReadText(body[9], out var location))
         {
             return false;
         }
@@ -641,17 +667,17 @@ internal static class MaterialCodec
         request = new MaterialTransferJobRequest
         {
             DataId = dataId,
-            JobName = Text(body[1]),
+            JobName = jobName,
             Link = new MaterialHandoffLink
             {
                 Link = link,
-                ObjectName = Text(body[3]),
-                ObjectType = Text(body[4]),
-                Port = Text(body[5]),
-                Role = ReadRole(Text(body[6])),
-                PartnerName = Text(body[7]),
-                PartnerPort = Text(body[8]),
-                Location = Text(body[9]),
+                ObjectName = objectName,
+                ObjectType = objectType,
+                Port = port,
+                Role = ReadRole(role),
+                PartnerName = partnerName,
+                PartnerPort = partnerPort,
+                Location = location,
             },
         };
 
@@ -749,9 +775,7 @@ internal static class MaterialCodec
             return false;
         }
 
-        command = Text(body[1]);
-
-        if (!TryReadParameters(body[2], out var pairs))
+        if (!TryReadText(body[1], out command) || !TryReadParameters(body[2], out var pairs))
         {
             return false;
         }
@@ -874,7 +898,15 @@ internal static class MaterialCodec
 
         var name = Text(body[1]);
 
-        if (name.Length == 0)
+        if (name.Length == 0
+            || !TryReadText(body[0], out var equipmentName)
+            || !TryReadText(body[2], out var objectName)
+            || !TryReadText(body[3], out var objectType)
+            || !TryReadText(body[4], out var port)
+            || !TryReadText(body[5], out var role)
+            || !TryReadText(body[6], out var partnerName)
+            || !TryReadText(body[7], out var partnerPort)
+            || !TryReadText(body[8], out var location))
         {
             return false;
         }
@@ -882,14 +914,14 @@ internal static class MaterialCodec
         link = new MaterialHandoffLink
         {
             Link = name,
-            EquipmentName = Text(body[0]),
-            ObjectName = Text(body[2]),
-            ObjectType = Text(body[3]),
-            Port = Text(body[4]),
-            Role = ReadRole(Text(body[5])),
-            PartnerName = Text(body[6]),
-            PartnerPort = Text(body[7]),
-            Location = Text(body[8]),
+            EquipmentName = equipmentName,
+            ObjectName = objectName,
+            ObjectType = objectType,
+            Port = port,
+            Role = ReadRole(role),
+            PartnerName = partnerName,
+            PartnerPort = partnerPort,
+            Location = location,
         };
 
         return true;
@@ -1021,12 +1053,12 @@ internal static class MaterialCodec
         {
             case MaterialHandoffNotice.Command:
                 if ((items.Count >= 2 && !TryReadU4(items[1], out index))
+                    || (items.Count >= 3 && !TryReadText(items[2], out command))
                     || (items.Count >= 4 && !TryReadParameters(items[3], out parameters)))
                 {
                     return false;
                 }
 
-                command = items.Count >= 3 ? Text(items[2]) : string.Empty;
                 break;
 
             case MaterialHandoffNotice.CommandComplete:

@@ -214,16 +214,18 @@ code's digits - and only the equipment end originates a state, so only it has to
 The differences are E5's, not this package's, and they are sharper here than anywhere else in the
 stack:
 
-- **S18F2** carries an `HCACK`, so a command is refused with a reason - including
-  `NoSuchSubsystem`, which is more than most of this stack gets. An unreadable body is answered
-  `InvalidParameter`, not `InvalidCommand`: the command may well exist and what went wrong was the
-  body. **So is a parameter this end cannot read**, and the store is never asked: an entry with no
-  value, a value that is a list or not text, a flat run with a name left over, a name that is not
-  text. Each comes back in the reply's list with its `CPACK` - `IllegalFormat` for the value,
-  `UnknownName` for the name, echoed as it arrived - and the store sees every pair the host
-  sent or none, because a command that ran with three of four parameters would be one the host
-  never sent. A name given twice is not refused: `SubsystemCommand.Parameters` is a list, so the
-  store sees both and decides.
+- **S18F2** carries an `HCACK`, so a command is refused with a reason - including `NoSuchSubsystem`,
+  which is more than most of this stack gets. An unreadable body is answered `InvalidParameter`, not
+  `InvalidCommand`: the command may well exist and what went wrong was the body. An `RCMD` that is
+  there and is not text is one of those, where the store used to be asked to run a command called
+  nothing; and an S18F15 `TARGETID` that is not a word is answered with an empty body, where the
+  store used to be asked for a target called nothing. **So is a parameter this end cannot read**,
+  and the store is never asked: an entry with no value, a value that is a list or not text, a flat
+  run with a name left over, a name that is not text. Each comes back in the reply's list with its
+  `CPACK` - `IllegalFormat` for the value, `UnknownName` for the name, echoed as it arrived - and
+  the store sees every pair the host sent or none, because a command that ran with three of four
+  parameters would be one the host never sent. A name given twice is not refused:
+  `SubsystemCommand.Parameters` is a list, so the store sees both and decides.
 - **S18F8** carries an `SSACK`, so a write is refused with a reason. An `SV` this end cannot read -
   a list, a float, a negative number - is `ValueOutOfRange`, with the subsystem named. It used to
   read as the empty string, so the write cleared the variable and was answered `Accepted`.

@@ -1,7 +1,7 @@
 # Handover
 
 Where this repository stands, and what is unfinished. Written at commit `2e9c1af`, the blocked
-transfer chapter, and brought up to date by chapter 110. **Read [`CLAUDE.md`](CLAUDE.md) first** -
+transfer chapter, and brought up to date by chapter 111. **Read [`CLAUDE.md`](CLAUDE.md) first** -
 it is the working agreement and it holds the reasoning this file only points at. Every chapter's own
 account is in [`CHAPTERS.md`](CHAPTERS.md).
 
@@ -10,7 +10,7 @@ account is in [`CHAPTERS.md`](CHAPTERS.md).
 | | |
 | --- | --- |
 | Packages | 27 shipping, one folder each under `src/` |
-| Test projects | 24 under `tests/`, **4311 tests, 0 failures** on net10.0, one skipped when run as root |
+| Test projects | 24 under `tests/`, **4359 tests, 0 failures** on net10.0, one skipped when run as root |
 | Target frameworks | net8.0, net9.0, net10.0 - the touched projects are run on all three each chapter |
 | Platforms | green on Linux as well as Windows since chapter 84; CI runs both |
 | Package smoke test | green on all three (`build/package-smoke/verify-packages.ps1`) |
@@ -568,23 +568,21 @@ second instance"** (S7F21, S14F23). S7F21 has had question 3 in effect - its obj
 as `PDEREF`, one of the 213 definitions nothing names, and that is the refusal - but S14F23 has not:
 does the dictionary write an attribute change report down somewhere no row uses?
 
-Off the partition there is one lead, and it is the nearer of the two: **a single text field this end
-could not read, read as the empty string, in a primary**. Chapter 109 met it at S18F7 and chapter 110
-did stream 14's attribute values; the codecs are left, and they have been surveyed:
+Off the partition there is one lead, and it is the nearer of the two: **a name in a reply this end
+could not read, read as the empty string**. Chapters 109 to 111 did the bodies that mean "no such
+thing", stream 14's attribute values and every single text field of a primary; a reply's own name
+still goes through a helper that gives `""`:
 
-- `Barbatos.SecsGem.Objects`: `OBJTYPE` and `OBJSPEC` in S14F1, F3, F7, F9, F17, F25's relatives and
-  S1F19. An empty `OBJTYPE` means *whichever provider has it*, so an unreadable one widens the
-  request.
-- `Barbatos.SecsGem.Recipes`: `RCPSPEC` in every two-item body, and `RCPSPECDST` - an empty namespace
-  is the unnamed one, a real place to rename, copy or delete in.
-- `Barbatos.SecsGem.ItemTransfer`: `ITEMTYPE` in S21F1, where empty asks for every type.
-- `Barbatos.SecsGem.ProcessJobs`: `PPID` in S16F1.
-- `Barbatos.SecsGem.Material`: `MID` in S3F2, F4, F5, F7, F11, F13 and F35 and in the nine handoff
-  rows, the ten fields of S4F19, the nine of S4F27, and the command names of S4F21 and S4F29.
-- `Barbatos.SecsGem.Gem`: `GemItems.ReadTextBlocks`, which leaves out a line that is not text, so
-  S10F3 and S10F5 display less than the host sent and say it was displayed.
+- `Barbatos.SecsGem.Objects`: `OBJSPEC` in S14F2, F4, F10, F20 and F28, and the `OBJID` S14F6
+  mints: a create answered `Successful` whose identifier nobody could read is an object the host
+  cannot address.
+- `Barbatos.SecsGem.Material`: the `TRJOBID` S4F20 mints, which is the same position.
+- `Barbatos.SecsGem.ControlPrograms`: the `CPID` echoed in S8F6, F10 and F16.
+- `Barbatos.SecsGem.Gem`: the text columns of `GemHost`'s listings - names and units, most of them
+  only shown to somebody, where a blank is the right reading.
 
-An empty string the sender sent is a value and stays one.
+Ask of each what the caller does with it: a name the far end minted has to be read, an echo can be
+compared with what was asked, and a label can be blank.
 
 The questions that have actually moved rows, in the order they have worked:
 

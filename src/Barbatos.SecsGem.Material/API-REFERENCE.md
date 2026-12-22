@@ -52,7 +52,8 @@ A reply with no acknowledgement code throws `SecsException`, never `Accepted`. A
 cannot read is answered `Denied` on S3F12, `DuplicateOrInvalid` on S3F16, and a zero-length list on
 S3F10 - which carries material and a location and has no code in it to refuse with. A `DESTLOC` or a
 `DATAID` past any `U4` is a body this end cannot read, and the source is never asked: clamped, it
-was location or data set 4294967295, somebody else's.
+was location or data set 4294967295, somebody else's. So is a `MID` that is there and is not text,
+which used to be material nobody had identified.
 
 ### `MaterialHost`
 
@@ -74,9 +75,9 @@ was location or data set 4294967295, somebody else's.
 | `InquireMultiBlockAsync` | `ValueTask<MaterialGrant> InquireMultiBlockAsync(uint dataId, CancellationToken = default)` | S3F15. |
 
 A report this end cannot read is answered `Denied` inside the transaction the equipment is already
-waiting on, **and nothing is raised** - a `LOC` past any `U4` or a `MATLSTATUS` past 255 included,
-since the arguments hold numbers and nought is a real one. A host that subscribes to nothing still
-answers every report it could read with `Accepted`.
+waiting on, **and nothing is raised** - a `LOC` past any `U4`, a `MATLSTATUS` past 255 or a `MID`
+that is not text included, since the arguments hold numbers and nought is a real one. A host that
+subscribes to nothing still answers every report it could read with `Accepted`.
 
 A reply is n entries or no answer: `RequestStatusAsync`, `RequestTimeToCompletionAsync` and
 `FindMaterialAsync` throw `SecsException` for an entry short of its fields, a flat run with fields

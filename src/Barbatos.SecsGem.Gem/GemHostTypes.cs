@@ -882,7 +882,11 @@ public sealed class GemTerminalRequestEventArgs : EventArgs
     public byte TerminalId { get; }
 
     /// <summary>Gets the text, as the operator wrote it.</summary>
-    /// <remarks>Not trimmed: TEXT is a variable-length field, so its spaces are somebody's and not padding.</remarks>
+    /// <remarks>
+    /// Not trimmed: TEXT is a variable-length field, so its spaces are somebody's and not padding.
+    /// S10F1 carries one block; a machine that sent a list of them has them here in order, one to a
+    /// line.
+    /// </remarks>
     public string Text { get; }
 
     /// <summary>Gets or sets the ACKC10 to answer with.</summary>

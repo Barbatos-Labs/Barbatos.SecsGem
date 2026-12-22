@@ -110,6 +110,13 @@ not text is not read as a list of names at all - S14F2 and S14F20 answer with no
 with `ERRCODE` 1 - because skipping the bad element left an empty list, and that is the request for
 everything. A blank name is a name: it matches no attribute.
 
+**The same goes for the two single fields.** An `OBJTYPE` left empty means whichever provider has
+the object, so one that is there and is not text is refused rather than read as that: a delete of a
+type nobody could read used to be carried out on whatever had the name. An `OBJSPEC` that is not
+text is refused with it. S14F4 and S14F10 say `Error`, S14F8 `InvalidObjectInstance`, S1F20
+`ERRCODE` 1 with a sentence, and S14F2, S14F12 and S14F18 have no code and answer with nothing,
+logged.
+
 Several objects at once:
 
 ```csharp

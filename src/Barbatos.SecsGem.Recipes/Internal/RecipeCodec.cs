@@ -197,13 +197,13 @@ internal static class RecipeCodec
             return false;
         }
 
-        recipeNamespace = Word(body.Items[0]);
         recipeId = Word(body.Items[1]);
 
         // The identifier has to be there; the namespace may be empty, because a machine with one
         // unnamed namespace is the shape S15F1 would report as a single blank specification. The
-        // store decides whether it knows that namespace.
-        return recipeId.Length > 0;
+        // store decides whether it knows that namespace - which is why one that is there and is not
+        // a word is refused: read as empty, it named the unnamed one.
+        return TryReadWord(body.Items[0], out recipeNamespace) && recipeId.Length > 0;
     }
 
     /// <summary>S15F5 - <c>L,3 { RCPSPEC, RCPID, LENGTH }</c>.</summary>
@@ -504,10 +504,9 @@ internal static class RecipeCodec
             return false;
         }
 
-        destinationNamespace = Word(body.Items[2]);
         destinationId = Word(body.Items[3]);
 
-        return destinationId.Length > 0;
+        return TryReadWord(body.Items[2], out destinationNamespace) && destinationId.Length > 0;
     }
 
     /// <summary>S20F15 - <c>L,4 { RCPSPEC, RCPID, NEWRCPSPEC, NEWRCPID }</c>.</summary>
@@ -1255,10 +1254,9 @@ internal static class RecipeCodec
         // machine with one unnamed namespace is what S15F1 reports as a single blank
         // specification. TryReadNamespace is no use for this row - it descends into a list of
         // ONE, which is what S15F15 and S15F17 carry.
-        recipeNamespace = Word(body.Items[0]);
         attributeName = Word(body.Items[1]);
 
-        return attributeName.Length > 0;
+        return TryReadWord(body.Items[0], out recipeNamespace) && attributeName.Length > 0;
     }
 
     // --------------------------------------------------------------------- the directory
@@ -1658,7 +1656,16 @@ internal static class RecipeCodec
             : default;
     }
 
+    /// <summary>Reads a text field that may be empty, refusing one that is there and is not a word.</summary>
+    private static bool TryReadWord(SecsItem item, out string word)
+    {
+        word = Word(item);
+
+        return word.Length > 0 || item.Count == 0 || item.Format.IsText();
+    }
+
     /// <summary>Reads a text field, taking a number as the digits it is written with.</summary>
+    /// <remarks>Several numbers are not one name: the first of them is somebody else's.</remarks>
     private static string Word(SecsItem item)
     {
         if (item.IsList || item.Count == 0)
@@ -1668,7 +1675,7 @@ internal static class RecipeCodec
 
         return item.Format.IsText()
             ? item.GetString().TrimEnd()
-            : TryReadUnsigned(item, out var value)
+            : item.Count == 1 && TryReadUnsigned(item, out var value)
                 ? value.ToString(CultureInfo.InvariantCulture)
                 : string.Empty;
     }
@@ -1676,10 +1683,9 @@ internal static class RecipeCodec
     /// <summary>Reads the name an entry of a directory turns on.</summary>
     /// <returns>
     /// The name, or <see langword="null"/> for a blank one, a list, and a number holding several
-    /// values - of which <see cref="Word"/> reads the first, and that is somebody else's name.
+    /// values.
     /// </returns>
-    private static string? Name(SecsItem item)
-        => (item.Format.IsText() || item.Count == 1) && Word(item) is { Length: > 0 } name ? name : null;
+    private static string? Name(SecsItem item) => Word(item) is { Length: > 0 } name ? name : null;
 
     /// <summary>Writes a recipe's length, or a zero-length item when its store keeps none.</summary>
     private static SecsItem LengthOrNone(uint? length)

@@ -222,6 +222,8 @@ business and nothing here interprets it.
   answer**: `ListAsync` throws for an entry short of its three fields or naming no item, and
   `AttributesAsync` for an attribute with no name or no value, without calling its callback. Such an
   entry used to be left out, and what is missing from a listing is what the other end does not have.
+  An `ITEMTYPE` that is there and is not a word is an unreadable request: read as empty, it asked
+  for every type.
 
 **A number is read as itself or not at all.** A `DATAID`, a declared `LENGTH` or a `BLKNUM` no `U4`
 holds is a body this end cannot read, refused as above, and so is one that is there and is not a

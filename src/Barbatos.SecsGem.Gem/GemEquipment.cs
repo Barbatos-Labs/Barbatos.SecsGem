@@ -4042,14 +4042,14 @@ public sealed class GemEquipment : IAsyncDisposable
         // honest one - the message arrived and will not be displayed.
         var acknowledgement = GemTerminalAcknowledgement.WillNotDisplay;
 
-        if (request.Item is { IsList: true, Count: 2 } body && GemItems.TryReadCode(body[0], out var terminalId))
+        if (request.Item is { IsList: true, Count: 2 } body
+            && GemItems.TryReadCode(body[0], out var terminalId)
+            && GemItems.ReadTextBlocks(body[1]) is { } blocks)
         {
             // One reader for both functions. S10F3 carries a single block and S10F5 a list of
             // them, and a host that used the wrong one of the two is understood either way: the
             // text is the same text, and refusing it over the shape of its container would help
-            // nobody standing at the machine.
-            var blocks = GemItems.ReadTextBlocks(body[1]);
-
+            // nobody standing at the machine. A block that is not text is refused with the rest.
             acknowledgement = await _terminal
                 .DisplayAsync(new GemTerminalMessage(terminalId, blocks), cancellationToken)
                 .ConfigureAwait(false);
@@ -4070,9 +4070,8 @@ public sealed class GemEquipment : IAsyncDisposable
         }
 
         var acknowledgement = GemTerminalAcknowledgement.WillNotDisplay;
-        var blocks = GemItems.ReadTextBlocks(request.Item);
 
-        if (blocks.Count > 0)
+        if (GemItems.ReadTextBlocks(request.Item) is { Count: > 0 } blocks)
         {
             // No TID in an S10F9 body at all: a broadcast is for every terminal, so zero here is
             // the absence of a choice rather than terminal number zero. IsBroadcast is what an

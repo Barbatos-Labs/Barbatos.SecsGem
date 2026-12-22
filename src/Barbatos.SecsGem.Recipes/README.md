@@ -1043,6 +1043,12 @@ So `RecipeAcknowledgement` has **three members** and the third is honest, where
 codes it did not define, which is the same shape `GRANT` has. A code in that range reads as `Other`
 and goes to the log.
 
+**A namespace nobody could read is one of the refusals.** A machine with a single unnamed namespace
+is an ordinary machine and the empty string is how a host names it, so an `RCPSPEC` that arrived as
+a list or a float used to be read as that one - and the delete, the copy or the rename was carried
+out there. Only an item with nothing in it means the unnamed namespace now. And an identifier sent
+as several numbers is no longer the recipe the first of them names.
+
 What the acknowledgement still cannot do is say **why**. There is one refusal code, and the verify
 data's `VFACK`, which would have carried a reason, is among the four left out. The one reply that
 carries a reason is S15F44, and its reason is about a recipe's contents rather than a refused

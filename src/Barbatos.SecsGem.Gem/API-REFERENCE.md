@@ -1121,7 +1121,7 @@ than ACKC10 2 for every message.
 
 | Member | Signature | Answers |
 | --- | --- | --- |
-| `DisplayAsync` | `ValueTask<GemTerminalAcknowledgement> DisplayAsync(GemTerminalMessage message, CancellationToken cancellationToken)` | S10F4, S10F6 or S10F10 |
+| `DisplayAsync` | `ValueTask<GemTerminalAcknowledgement> DisplayAsync(GemTerminalMessage message, CancellationToken cancellationToken)` | S10F4, S10F6 or S10F10. Called only with a message every block of which was text; any other answers `WillNotDisplay` |
 
 One method, because the whole content of this capability is outside the library: a terminal is a
 screen, a line on an HMI, a row in an operator's work queue, or a chime.
@@ -1554,7 +1554,7 @@ established.
 | `ProcessProgramNoticeReceived` | `event EventHandler<GemProcessProgramNoticeEventArgs>?` | S7F29 and S7F39, the only two things a machine says first in stream 7, with `Function` saying which. Neither is spooled by the machine, so a host that was away asks `ReadProcessProgramDirectoryAsync` instead - treat the event as a prompt to look, not as a log. |
 | `TraceDataReceived` | `event EventHandler<GemTraceDataEventArgs>?` | S6F1. The samples are a view into the arriving message and die with the handler. **Not raised** when `TRID` or `SMPLN` is not a number a `U4` holds or the samples are not a list - `ACKC6` 1 and a log line - but raised with `SampledAt` null for a time that will not parse. |
 | `UnformattedDataReceived` | `event EventHandler<GemUnformattedDataEventArgs>?` | S6F9. **Not folded onto `EventReportReceived`** the way S6F3 is, because the row carries no `CEID` at all - a host folding it would have to invent the event. `Data` is a view that dies with the handler, and a handler that sets nothing accepts. A `DATAID` no `U4` holds is a body it cannot read, refused and not raised. |
-| `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
+| `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. A list of blocks where S10F1 carries one is raised with every line, joined by a newline. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
 | `ErrorReported` | `event EventHandler<GemHostErrorEventArgs>?` | Stream 9. No reply exists to send. |
 | `CommunicationStateChanged` | `event EventHandler<GemHostCommunicationStateChangedEventArgs>?` | |
 

@@ -98,7 +98,10 @@ Takes **no connection**: it has no primary to send.
 
 A body this end cannot read is answered `Rejected` **and logged**. The log is the only place the
 distinction lives: `RMACK` has one refusal code, so "I could not read that" and "no" come back as
-the same byte. S15F43 is the one exception to the code and not to the rule: an unreadable validate
+the same byte. An `RCPSPEC` that is there and is not a word is such a body: an empty one names the
+unnamed namespace, a real place to delete from or copy into, so only an item with nothing in it is
+read as that. A name sent as one number is its digits, and one sent as several is no name. S15F43 is
+the one exception to the code and not to the rule: an unreadable validate
 is answered `VALACK` 1 with no names, and logged.
 
 ## The store

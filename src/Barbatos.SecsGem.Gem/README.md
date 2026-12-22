@@ -1253,6 +1253,10 @@ return, and show it in your own time.
 **Three acknowledgement codes, and the difference is the host's to act on.** Accepted means taken
 for display, not read by anybody. `WillNotDisplay` is a decision the machine made.
 `TerminalNotAvailable` is a fault - and it is the only one of the three worth a host retrying.
+
+**A message to a person is shown whole or not at all.** A block that is there and is not text
+answers `WillNotDisplay` on all three rows and `DisplayAsync` is not called, where that line used to
+be left out and the host told the message had been displayed. A block of nothing is a blank line.
 That is also why the capability is opt-in: equipment with no screen answers S9F3 for the stream,
 which is a fourth answer again, and the one that tells a host to stop asking.
 

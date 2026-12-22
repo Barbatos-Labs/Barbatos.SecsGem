@@ -1494,6 +1494,15 @@ field nobody sent**, never to one that arrived and could not be read. And read e
 writing any: three of the four wrote one attribute at a time, so a refused set left its first half
 behind.
 
+**An empty name is a real name, so an unreadable one must not become it.** Chapter 111 finished the
+codecs, and in each the empty string already meant something: any type to E39, every type to stream
+21, the unnamed namespace to stream 15, a wafer nobody has identified to stream 3. So a delete, a
+copy or a move whose name nobody could read was carried out on whatever the empty name stood for.
+**So ask what the empty string means in a field before letting a helper return it** - and let only
+an item with nothing in it say so. Two of its kind came with it: a `U4` of two values is not the
+name the first of them spells, and a line an operator is to read is not left out of the message
+silently.
+
 **And a list of the packages that read an item is a claim about every package.** Chapter 101
 closed S2F49's tolerances in `Barbatos.SecsGem.Objects` and found that package had read `HCACK` and
 `CPACK` off S2F50 since the enhanced half went in - while the agreement sentence above named three

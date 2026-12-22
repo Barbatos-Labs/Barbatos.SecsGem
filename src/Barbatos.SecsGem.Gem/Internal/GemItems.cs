@@ -183,17 +183,26 @@ internal static class GemItems
         return SecsItem.L(items);
     }
 
-    /// <summary>Reads blocks of free text, keeping every one of them.</summary>
+    /// <summary>Reads blocks of free text, every one of them or none.</summary>
     /// <param name="item">A text item, or a list of them.</param>
-    /// <returns>The blocks, in order.</returns>
+    /// <returns>
+    /// The blocks, in order, or <see langword="null"/> when a block is there and is not text. No
+    /// item at all is no blocks.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// Neither trimmed nor filtered, which is what separates this from the identifier readers. A
     /// PPID is a fixed-width field whose padding is framing, and an empty one is not an
     /// identifier - so that reader trims and drops. A line of terminal text is what somebody typed
     /// for an operator to read: its trailing spaces are theirs, and a blank line between two
     /// paragraphs is the layout.
+    /// </para>
+    /// <para>
+    /// A block that is not text used to be left out. An operator then read the rest of the message
+    /// with nothing to show that a line was missing, and the host was told it had been displayed.
+    /// </para>
     /// </remarks>
-    internal static List<string> ReadTextBlocks(SecsItem? item)
+    internal static List<string>? ReadTextBlocks(SecsItem? item)
     {
         List<string> blocks = [];
 
@@ -202,22 +211,14 @@ internal static class GemItems
             return blocks;
         }
 
-        if (!item.IsList)
+        foreach (var element in item.IsList ? item.Items : [item])
         {
-            if (item.Format.IsText())
+            if (element.Count > 0 && !element.Format.IsText())
             {
-                blocks.Add(item.Count == 0 ? string.Empty : item.GetString());
+                return null;
             }
 
-            return blocks;
-        }
-
-        foreach (var element in item.Items)
-        {
-            if (element.Format.IsText())
-            {
-                blocks.Add(element.Count == 0 ? string.Empty : element.GetString());
-            }
+            blocks.Add(element.Count == 0 ? string.Empty : element.GetString());
         }
 
         return blocks;

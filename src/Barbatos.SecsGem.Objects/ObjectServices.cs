@@ -768,6 +768,11 @@ public sealed class ObjectServices
             return AttributeReply([], 1, "S1F19 did not carry an object type and an identifier");
         }
 
+        if (!ObjectCodec.TryReadField(body[0], out var objectType) || !ObjectCodec.TryReadField(body[1], out var objectId))
+        {
+            return AttributeReply([], 1, "S1F19's object type or identifier is not text");
+        }
+
         // No ATTRID list at all reads as the empty one, every attribute. A list that is there and
         // cannot be read is refused with a reason - it used to become the empty list too, so a
         // list of one numeric ATTRID answered with every attribute the object has.
@@ -780,8 +785,8 @@ public sealed class ObjectServices
 
         var request = new ObjectAttributeRequest
         {
-            Objects = [ObjectCodec.TryReadText(body[1]) ?? string.Empty],
-            ObjectType = ObjectCodec.TryReadText(body[0]) ?? string.Empty,
+            Objects = [objectId],
+            ObjectType = objectType,
             Attributes = names,
         };
 
