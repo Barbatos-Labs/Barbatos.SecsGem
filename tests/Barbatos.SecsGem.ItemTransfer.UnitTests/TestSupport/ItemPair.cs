@@ -3,280 +3,179 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.ItemTransfer.UnitTests;
 
-/// <summary>
-/// Two real <see cref="ItemTransferPeer"/> instances on the two ends of one transport pair.
-/// </summary>
+/// <summary>Both ends of stream 21 on one link, with a witness reading what crosses.</summary>
 /// <remarks>
-/// <para>
-/// Two of the same type, because stream 21 has one kind of end: every row travels either way, so
-/// there is no host and no equipment to put on the right side. Each peer has its own store, and a
-/// test can drive either direction.
-/// </para>
-/// <para>
-/// It records what each end was asked, which is what lets one test assert that a peer can send
-/// every primary a peer declares - in both directions, since the set is the same one.
-/// </para>
+/// The timeouts run on a fake clock that only a test advances, so a reply that never comes hangs. Every test
+/// has a timeout of its own.
 /// </remarks>
 internal sealed class ItemPair : IAsyncDisposable
 {
     private readonly InMemorySecsTransport _active;
     private readonly InMemorySecsTransport _passive;
     private readonly CancellationTokenSource _cts = new();
-    private readonly ConcurrentQueue<(byte Stream, byte Function)> _askedRight;
-    private readonly ConcurrentQueue<(byte Stream, byte Function)> _askedLeft;
+    private readonly Task _running;
 
-    private readonly ItemInMemoryStore? _leftMemory;
-    private readonly ItemInMemoryStore? _rightMemory;
-
-    private ItemPair(
-        InMemorySecsTransport active,
-        InMemorySecsTransport passive,
-        HsmsConnection leftLink,
-        HsmsConnection rightLink,
-        ItemTransferPeer left,
-        ItemTransferPeer right,
-        ItemInMemoryStore? leftStore,
-        ItemInMemoryStore? rightStore,
-        ConcurrentQueue<(byte Stream, byte Function)> askedRight,
-        ConcurrentQueue<(byte Stream, byte Function)> askedLeft)
+    private ItemPair(Setup setup)
     {
-        _active = active;
-        _passive = passive;
-        _askedRight = askedRight;
-        _askedLeft = askedLeft;
-        LeftLink = leftLink;
-        RightLink = rightLink;
-        Left = left;
-        Right = right;
-        _leftMemory = leftStore;
-        _rightMemory = rightStore;
+        var options = new SecsGemOptions { DeviceId = 7, MaxMessageLength = setup.MaxMessageLength, T3 = TimeSpan.FromMinutes(10) };
 
-        Running = Task.WhenAll(
-            leftLink.RunAsync(_cts.Token),
-            rightLink.RunAsync(_cts.Token));
-    }
+        (_active, _passive) = InMemorySecsTransport.CreatePair();
 
-    /// <summary>Gets the end on the active side of the link.</summary>
-    public ItemTransferPeer Left { get; }
+        HostStore = setup.HostStore ?? Items.Store();
+        MachineStore = setup.MachineStore ?? Items.Store();
 
-    /// <summary>Gets the end on the passive side.</summary>
-    public ItemTransferPeer Right { get; }
+        var hostRoutes = new SecsMessageRouterBuilder();
+        var machineRoutes = new SecsMessageRouterBuilder();
 
-    /// <summary>Gets the left end's own items.</summary>
-    /// <exception cref="InvalidOperationException">The pair was started over a store of the test's own.</exception>
-    /// <remarks>
-    /// Throws rather than returning null, which is <c>RecipePair.Store</c>'s arrangement and for
-    /// its reason: a test that passed its own store and then read this would be asserting against
-    /// a store nothing is wired to.
-    /// </remarks>
-    public ItemInMemoryStore LeftStore => _leftMemory
-        ?? throw new InvalidOperationException("This pair's left end was started over a store of the test's own.");
-
-    /// <summary>Gets the right end's own items.</summary>
-    /// <exception cref="InvalidOperationException">The pair was started over a store of the test's own.</exception>
-    public ItemInMemoryStore RightStore => _rightMemory
-        ?? throw new InvalidOperationException("This pair's right end was started over a store of the test's own.");
-
-    /// <summary>Gets the left end's connection.</summary>
-    public HsmsConnection LeftLink { get; }
-
-    /// <summary>Gets the right end's connection.</summary>
-    public HsmsConnection RightLink { get; }
-
-    /// <summary>Gets the task both connections are running under.</summary>
-    public Task Running { get; }
-
-    /// <summary>Gets every stream and function the right end has been asked, in order.</summary>
-    public IReadOnlyCollection<(byte Stream, byte Function)> AskedRight => _askedRight;
-
-    /// <summary>Gets every stream and function the left end has been asked, in order.</summary>
-    public IReadOnlyCollection<(byte Stream, byte Function)> AskedLeft => _askedLeft;
-
-    /// <summary>Gets what the left end logged.</summary>
-    public RecordingLogger<ItemTransferPeer> LeftLog { get; private init; } = new();
-
-    /// <summary>Gets what the right end logged.</summary>
-    /// <remarks>
-    /// Both ends record, because this package has branches whose whole effect is a log line at the
-    /// <em>answering</em> end - a body it could not read, a function it does not implement, a
-    /// message from a stream that is not its own. Asserting those needs the log of the end that
-    /// received the message, which is the right one for every hand-written send.
-    /// </remarks>
-    public RecordingLogger<ItemTransferPeer> RightLog { get; private init; } = new();
-
-    /// <summary>Gets the running test's own cancellation token.</summary>
-    public static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>Starts a pair.</summary>
-    /// <param name="answerRight">Replaces the right end with a body the test writes itself.</param>
-    /// <param name="alsoRouteRight">Extra pairs to route to the right end, for the guard against a function outside the six.</param>
-    /// <returns>The pair.</returns>
-    /// <remarks>
-    /// <paramref name="answerRight"/> is how the shapes this library tolerates but does not write
-    /// get tested at all: a machine that sends a directory flat, or an acknowledgement code the
-    /// item has no table for, has to be played by hand.
-    /// </remarks>
-    /// <param name="left">The left end's items. Null uses a fresh in-memory store, which <see cref="LeftStore"/> then exposes.</param>
-    /// <param name="right">The right end's items, likewise.</param>
-    public static ItemPair Start(
-        Func<SecsTransaction, SecsMessage?>? answerRight = null,
-        IReadOnlyList<(byte Stream, byte Function)>? alsoRouteRight = null,
-        IItemStore? left = null,
-        IItemStore? right = null)
-    {
-        var options = new SecsGemOptions
+        foreach (var (stream, function) in ItemTransferPeer.HandledMessages(ItemTransferRole.Host))
         {
-            DeviceId = 7,
-            T3 = TimeSpan.FromSeconds(45),
-            LinkTestInterval = TimeSpan.FromMinutes(5),
-        };
-
-        var clock = new FakeTimeProvider();
-        var (active, passive) = InMemorySecsTransport.CreatePair();
-
-        // One store per end, because stream 21 is a peer protocol: either end may be the one a
-        // test gives a durable store to.
-        var leftMemory = left is null ? new ItemInMemoryStore() : null;
-        var rightMemory = right is null ? new ItemInMemoryStore() : null;
-
-        ItemTransferPeer? pendingLeft = null;
-        ItemTransferPeer? pendingRight = null;
-
-        ConcurrentQueue<(byte Stream, byte Function)> askedRight = new();
-        ConcurrentQueue<(byte Stream, byte Function)> askedLeft = new();
-
-        // Both ends declare the same six, which is the one list in this stack besides stream 4's
-        // that is both what a type sends and what it answers.
-        var leftRoutes = new SecsMessageRouterBuilder();
-
-        foreach (var (stream, function) in ItemTransferPeer.HandledMessages)
-        {
-            leftRoutes.OnPrimary(stream, function, (transaction, token) =>
-            {
-                askedLeft.Enqueue((transaction.S, transaction.F));
-                return pendingLeft!.HandleAsync(transaction, token);
-            });
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => Host!.HandleAsync(transaction, token));
         }
 
-        var rightRoutes = new SecsMessageRouterBuilder();
-
-        foreach (var (stream, function) in alsoRouteRight is null
-            ? ItemTransferPeer.HandledMessages
-            : [.. ItemTransferPeer.HandledMessages, .. alsoRouteRight])
+        foreach (var (stream, function) in ItemTransferPeer.HandledMessages(ItemTransferRole.Equipment))
         {
-            rightRoutes.OnPrimary(stream, function, async (transaction, token) =>
+            machineRoutes.OnPrimary(stream, function, async (transaction, token) =>
             {
-                askedRight.Enqueue((transaction.S, transaction.F));
+                Interlocked.Increment(ref _asked);
 
-                if (answerRight is null)
+                if (setup.Script is null)
                 {
-                    await pendingRight!.HandleAsync(transaction, token).ConfigureAwait(false);
+                    await Machine!.HandleAsync(transaction, token);
                     return;
                 }
 
-                var reply = answerRight(transaction);
-
-                if (reply is null)
+                using var reply = new SecsMessage(21, (byte)(function + 1), replyExpected: false)
                 {
-                    return;
-                }
+                    Item = setup.Script(function, transaction.Message.Item),
+                };
 
-                using (reply)
-                {
-                    if (transaction.ReplyExpected)
-                    {
-                        await transaction.ReplyAsync(reply, token).ConfigureAwait(false);
-                    }
-                }
+                await transaction.ReplyAsync(reply, token);
             });
         }
 
-        var leftLink = new HsmsConnection(options, active, leftRoutes.Build(), clock);
-        var rightLink = new HsmsConnection(options, passive, rightRoutes.Build(), clock);
+        MachineLink = new HsmsConnection(options, Witness.Wrap(_passive), machineRoutes.Build(), Clock);
+        HostLink = new HsmsConnection(options, Witness.Wrap(_active), hostRoutes.Build(), Clock);
 
-        var leftLog = new RecordingLogger<ItemTransferPeer>();
-        var rightLog = new RecordingLogger<ItemTransferPeer>();
+        Host = new ItemTransferPeer(ItemTransferRole.Host, HostLink, HostStore, setup.HostOptions, Clock, HostLog);
+        Machine = new ItemTransferPeer(ItemTransferRole.Equipment, MachineLink, MachineStore, setup.MachineOptions, Clock, MachineLog);
 
-        pendingLeft = new ItemTransferPeer(left ?? leftMemory!, leftLink, leftLog);
-        pendingRight = new ItemTransferPeer(right ?? rightMemory!, rightLink, rightLog);
+        _running = Task.WhenAll(HostLink.RunAsync(_cts.Token), MachineLink.RunAsync(_cts.Token));
+    }
 
-        return new ItemPair(
-            active,
-            passive,
-            leftLink,
-            rightLink,
-            pendingLeft,
-            pendingRight,
-            leftMemory,
-            rightMemory,
-            askedRight,
-            askedLeft)
+    private int _asked;
+
+    public FakeTimeProvider Clock { get; } = new();
+
+    public CatalogueWitness Witness { get; } = new();
+
+    public HsmsConnection HostLink { get; }
+
+    public HsmsConnection MachineLink { get; }
+
+    public ItemTransferPeer Host { get; }
+
+    public ItemTransferPeer Machine { get; }
+
+    public IItemStore HostStore { get; }
+
+    public IItemStore MachineStore { get; }
+
+    public RecordingLogger<ItemTransferPeer> HostLog { get; } = new();
+
+    public RecordingLogger<ItemTransferPeer> MachineLog { get; } = new();
+
+    /// <summary>Gets how many primaries the machine has been given.</summary>
+    public int Asked => Volatile.Read(ref _asked);
+
+    public static async Task<ItemPair> OpenAsync(Setup? setup = null)
+    {
+        var pair = new ItemPair(setup ?? new Setup());
+
+        await WaitUntilAsync(() => pair.HostLink.IsSelected && pair.MachineLink.IsSelected, "both ends to be selected");
+
+        return pair;
+    }
+
+    /// <summary>Starts a pair whose machine answers everything with a body the test wrote.</summary>
+    public static Task<ItemPair> OpenScriptedAsync(Func<SecsItem?> script)
+        => OpenAsync(new Setup { Script = (_, _) => script() });
+
+    /// <summary>Sends the machine a body of the test's own, and gives back what was answered.</summary>
+    public async Task<SecsMessage> SendAsync(byte function, SecsItem? body, CancellationToken token)
+    {
+        using var primary = new SecsMessage(21, function, replyExpected: true) { Item = body };
+
+        return await HostLink.SendAsync(primary, token);
+    }
+
+    /// <summary>Sends the machine a body of the test's own, and gives back the code and the words.</summary>
+    public async Task<ItemReply> AckAsync(byte function, SecsItem? body, CancellationToken token)
+    {
+        using var reply = await SendAsync(function, body, token);
+
+        Assert.Equal(2, reply.Item!.Count);
+
+        return new ItemReply
         {
-            LeftLog = leftLog,
-            RightLog = rightLog,
+            Acknowledgement = (ItemAcknowledgement)reply.Item[0].FirstValue<byte>(),
+            Error = reply.Item[1].GetString(),
         };
     }
 
-    /// <summary>Waits for both ends of the link to select.</summary>
-    /// <returns>A task that completes once they have.</returns>
-    public Task OpenAsync()
-        => WaitUntilAsync(() => LeftLink.IsSelected && RightLink.IsSelected, "both ends to be selected");
-
-    /// <summary>Waits for a condition, polling rather than sleeping on a wall clock.</summary>
-    /// <param name="condition">The condition.</param>
-    /// <param name="what">What is being waited for, for the failure message.</param>
-    /// <returns>A task that completes when the condition holds.</returns>
-    /// <remarks>
-    /// Four hundred attempts rather than the five thousand the earlier packages use, because
-    /// <c>Task.Delay(1)</c> on Windows waits a system timer tick - about fifteen milliseconds, not
-    /// one. Five thousand of those is seventy-eight seconds for a wait that will never come good,
-    /// which is long enough to look like a hang; four hundred is still six seconds of patience for
-    /// a transport that answers in a millisecond.
-    /// </remarks>
     public static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
-        for (var attempt = 0; attempt < 400; attempt++)
+        for (var attempt = 0; attempt < 5_000; attempt++)
         {
             if (condition())
             {
                 return;
             }
 
-            await Task.Delay(1, Token).ConfigureAwait(false);
+            await Task.Delay(1, TestContext.Current.CancellationToken);
         }
 
         Assert.Fail($"Timed out waiting for {what}.");
     }
 
-    /// <summary>Stops everything and waits for the loops to finish.</summary>
-    /// <returns>A task that completes once the pair is down.</returns>
     public async ValueTask DisposeAsync()
     {
-        await _cts.CancelAsync().ConfigureAwait(false);
+        await _cts.CancelAsync();
 
         try
         {
-            await Running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+            await _running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
-            // Expected: that is how the loops stop.
-        }
-        catch (TimeoutException)
-        {
-            Assert.Fail("A loop did not stop within ten seconds of being cancelled.");
+            // That is how the loops stop.
         }
 
-        await LeftLink.DisposeAsync().ConfigureAwait(false);
-        await RightLink.DisposeAsync().ConfigureAwait(false);
-        await _active.DisposeAsync().ConfigureAwait(false);
-        await _passive.DisposeAsync().ConfigureAwait(false);
+        await HostLink.DisposeAsync();
+        await MachineLink.DisposeAsync();
+        await _active.DisposeAsync();
+        await _passive.DisposeAsync();
         _cts.Dispose();
+    }
+
+    internal sealed record Setup
+    {
+        public IItemStore? HostStore { get; init; }
+
+        public IItemStore? MachineStore { get; init; }
+
+        public ItemTransferOptions? HostOptions { get; init; }
+
+        public ItemTransferOptions? MachineOptions { get; init; }
+
+        /// <summary>Gets what the machine answers instead of its own library, given the function and the body.</summary>
+        public Func<byte, SecsItem?, SecsItem?>? Script { get; init; }
+
+        public int MaxMessageLength { get; init; } = 16 * 1024 * 1024;
     }
 }

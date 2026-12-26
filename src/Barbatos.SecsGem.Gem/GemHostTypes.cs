@@ -610,9 +610,8 @@ public sealed class GemMultiBlockNotAllowedEventArgs : EventArgs
 /// <para>
 /// <strong><see cref="Length"/> has no units.</strong> The reference types <c>DATALENGTH</c> as a
 /// <c>U4</c> and records nothing about what it counts, so this layer passes the number through and
-/// does not name it bytes - the same choice stream 21's <c>LENGTH</c> got, and for the same
-/// reason. A host using it to decide whether it has room is relying on an agreement with that
-/// machine, not on the standard.
+/// does not name it bytes. A host using it to decide whether it has room is relying on an agreement
+/// with that machine, not on the standard.
 /// </para>
 /// </remarks>
 public sealed class GemMultiBlockInquiryEventArgs : EventArgs

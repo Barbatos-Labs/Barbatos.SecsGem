@@ -1250,8 +1250,7 @@ public sealed class GemEquipment : IAsyncDisposable
     /// </para>
     /// <para>
     /// <c>DATALENGTH</c> is passed through as the number the caller gave. The reference types it
-    /// as a <c>U4</c> and says nothing about its units, so this does not name them either - the
-    /// same reading stream 21's <c>LENGTH</c> got.
+    /// as a <c>U4</c> and says nothing about its units, so this does not name them either.
     /// </para>
     /// </remarks>
     public async ValueTask<GemMultiBlockGrant> InquireMultiBlockAsync(

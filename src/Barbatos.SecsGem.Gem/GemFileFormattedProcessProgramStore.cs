@@ -27,10 +27,7 @@ namespace Barbatos.SecsGem.Gem;
 /// <c>GemFormattedProcessProgramCodec</c> already turns a program into that item and reads it back,
 /// on the wire, under test - so the record's payload is that item encoded, and the alternative was
 /// a second format invented for the disk which would have had to be kept in step with the first by
-/// hand. It is the answer <c>Barbatos.SecsGem.DataSets</c> gives for <c>DSDATA</c> and
-/// <c>Barbatos.SecsGem.ItemTransfer</c> for <c>ITEMDATA</c>, reached from the opposite direction:
-/// there the item was stored whole because nothing defines what is inside it, here because
-/// something does.
+/// hand.
 /// </para>
 /// <para>
 /// <strong>One consequence worth stating: a program this version cannot read is refused rather than

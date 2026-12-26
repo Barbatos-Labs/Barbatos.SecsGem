@@ -23,8 +23,7 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.DataSets\Barbatos.SecsGem.DataSets.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Subsystems\Barbatos.SecsGem.Subsystems.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ControlPrograms\Barbatos.SecsGem.ControlPrograms.csproj" />
-    <!-- Item transfer, stream 21: one package, one end type, and both ends of this pair call its
-         single registration - because every row of the stream travels either way. -->
+    <!-- Item transfer, stream 21: files of any type and size, whole or in parts, either way. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ItemTransfer\Barbatos.SecsGem.ItemTransfer.csproj" />
     <!-- Recipes, stream 15: one way, like streams 8 and 13, so the host drives and the machine
          answers out of an IRecipeStore. -->

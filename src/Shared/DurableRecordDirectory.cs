@@ -301,6 +301,109 @@ internal sealed class DurableRecordDirectory
             : null;
     }
 
+    /// <summary>Reads a record's fields and leaves its payload on the disk.</summary>
+    /// <param name="path">Which file, as <see cref="Records"/> gave it.</param>
+    /// <returns>
+    /// The fields, how long the payload is, and where it begins; or <see langword="null"/> when this is not a
+    /// record this version can read. The length is <see langword="null"/> for a record that carries none.
+    /// </returns>
+    /// <remarks>
+    /// For a store whose payloads are too large to keep in memory for the sake of a listing. It refuses what
+    /// <see cref="TryReadRecord"/> refuses, a truncated payload included.
+    /// </remarks>
+    internal (IReadOnlyList<byte[]> Fields, int? TailLength, long TailOffset)? TryReadFields(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            Span<byte> header = stackalloc byte[HeaderLength];
+            Span<byte> number = stackalloc byte[4];
+
+            if (file.ReadAtLeast(header, HeaderLength, throwOnEndOfStream: false) < HeaderLength
+                || header[0] != FormatVersion
+                || header[1] > 1
+                || BinaryPrimitives.ReadInt32BigEndian(header[4..]) is var count && count < 0)
+            {
+                return null;
+            }
+
+            List<byte[]> fields = [];
+
+            for (var field = 0; field < count; field++)
+            {
+                if (TryReadLength(file, number) is not { } length)
+                {
+                    return null;
+                }
+
+                var bytes = new byte[length];
+                file.ReadExactly(bytes);
+                fields.Add(bytes);
+            }
+
+            if (header[1] == 0)
+            {
+                return file.Position == file.Length ? (fields, null, file.Position) : null;
+            }
+
+            return TryReadLength(file, number) is { } tail && file.Position + tail == file.Length
+                ? (fields, tail, file.Position)
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "A record could not be read: {Path}.", path);
+
+            return null;
+        }
+
+        static int? TryReadLength(FileStream file, Span<byte> number)
+        {
+            if (file.ReadAtLeast(number, number.Length, throwOnEndOfStream: false) < number.Length)
+            {
+                return null;
+            }
+
+            var length = BinaryPrimitives.ReadInt32BigEndian(number);
+
+            return length >= 0 && file.Position + length <= file.Length ? length : null;
+        }
+    }
+
+    /// <summary>Reads a record's payload in pieces.</summary>
+    /// <param name="sequence">Which record.</param>
+    /// <param name="offset">Where the payload begins, as <see cref="TryReadFields"/> said.</param>
+    /// <param name="length">How long it is.</param>
+    /// <param name="pieceLength">How long each piece is. The last can be shorter.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The pieces, in order.</returns>
+    /// <exception cref="IOException">The file cannot be read, or ends early.</exception>
+    internal async ValueTask<IReadOnlyList<ReadOnlyMemory<byte>>> ReadTailAsync(
+        long sequence,
+        long offset,
+        int length,
+        int pieceLength,
+        CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(
+            PathFor(sequence),
+            new FileStreamOptions { Options = FileOptions.Asynchronous | FileOptions.SequentialScan });
+
+        file.Position = offset;
+
+        List<ReadOnlyMemory<byte>> pieces = [];
+
+        for (var left = length; left > 0; left -= pieceLength)
+        {
+            var piece = new byte[Math.Min(left, pieceLength)];
+            await file.ReadExactlyAsync(piece, cancellationToken).ConfigureAwait(false);
+            pieces.Add(piece);
+        }
+
+        return pieces;
+    }
+
     /// <summary>Writes a small file of entries, whole, committing it with a rename.</summary>
     /// <param name="name">What it is called. No sequence number, so <see cref="Records"/> leaves it alone.</param>
     /// <param name="entries">The entries.</param>

@@ -3,553 +3,378 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Hsms;
 using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.ItemTransfer.UnitTests;
 
-/// <summary>
-/// The shapes this package tolerates but does not write, and the ones it refuses.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The right end is played by hand where a reply has to be wrong, because two real peers can only
-/// exercise what this library itself emits - and stream 21's five undefined names mean there is
-/// more than usual that a real machine might send differently.
-/// </para>
-/// <para>
-/// Every message sent by hand goes out on <c>LeftLink</c>, which is the link of the end that
-/// initiates it: a message put on the other end's link travels away from the end under test,
-/// reaches a peer with no route for it, comes back S9F5 and leaves the sender on a T3 that a fake
-/// clock never advances. That mistake hangs a suite rather than failing it, and it has cost this
-/// repository two chapters already.
-/// </para>
-/// </remarks>
+/// <summary>What each end makes of a body another library wrote.</summary>
 public sealed class ItemTransferWireTests
 {
-    [Fact]
-    public async Task A_reserved_grant_code_reads_as_other()
+    private static SecsItem Program => SecsItem.A(Items.Program);
+
+    private static SecsItem No => SecsItem.Boolean(true);
+
+    // ------------------------------------------------------------------ requests
+
+    public static TheoryData<byte, string, SecsItem?, ItemAcknowledgement> Unreadable => new()
     {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 6, replyExpected: false)
+        { 1, "nothing", null, ItemAcknowledgement.Unspecified },
+        { 1, "a field short", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1)), ItemAcknowledgement.Unspecified },
+        { 1, "a field over", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.A("")), ItemAcknowledgement.Unspecified },
+        { 1, "a type that is no text", SecsItem.L(No, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V")), ItemAcknowledgement.InvalidType },
+        { 1, "a type that is a number", SecsItem.L(SecsItem.U4(1), SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V")), ItemAcknowledgement.InvalidType },
+        { 1, "an identifier that is no name", SecsItem.L(Program, No, SecsItem.U4(1), SecsItem.A("V")), ItemAcknowledgement.InvalidId },
+        { 1, "an identifier of two numbers", SecsItem.L(Program, SecsItem.U4(1, 2), SecsItem.U4(1), SecsItem.A("V")), ItemAcknowledgement.InvalidId },
+        { 1, "a length nobody gave", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(), SecsItem.A("V")), ItemAcknowledgement.Unspecified },
+        { 1, "a length below nought", SecsItem.L(Program, SecsItem.A("A"), SecsItem.I4(-1), SecsItem.A("V")), ItemAcknowledgement.Unspecified },
+        { 1, "a version that is no text", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), No), ItemAcknowledgement.InvalidVersion },
+        { 3, "no parts at all", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V")), ItemAcknowledgement.Unspecified },
+        { 3, "a part outside a list", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.B(1)), ItemAcknowledgement.InvalidPart },
+        { 3, "a part that is numbers", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.L(SecsItem.B(1), SecsItem.U4(1))), ItemAcknowledgement.InvalidPart },
+        { 3, "fewer bytes than it says", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(2), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))), ItemAcknowledgement.InvalidContent },
+        { 3, "more bytes than it says", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(0), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))), ItemAcknowledgement.InvalidContent },
+        { 13, "a count nobody gave", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.U4()), ItemAcknowledgement.InvalidPart },
+        { 13, "a count past U4", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.U8(1UL << 32)), ItemAcknowledgement.InvalidPart },
+        { 17, "nothing", null, ItemAcknowledgement.Unspecified },
+        { 17, "an identifier that is no name", SecsItem.L(Program, No, SecsItem.U4(1), SecsItem.A("V"), SecsItem.U4(1), SecsItem.U4(1), SecsItem.U4(1), SecsItem.B(1)), ItemAcknowledgement.InvalidId },
+        { 17, "an index nobody gave", SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.U4(), SecsItem.U4(1), SecsItem.U4(1), SecsItem.B(1)), ItemAcknowledgement.InvalidPart },
+    };
+
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(Unreadable))]
+    public async Task A_request_nobody_can_read_is_refused_with_the_code_of_the_field(byte function, string what, SecsItem? body, ItemAcknowledgement code)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync();
+
+        var reply = await pair.AckAsync(function, body, token);
+
+        Assert.True(reply.Acknowledgement == code, $"{what}: {reply}");
+        Assert.NotEmpty(reply.Error);
+        Assert.Empty((await pair.MachineStore.ListAsync(Items.Program, token)).Items);
+        Assert.Single(pair.MachineLog.From(LogLevel.Warning));
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(5)]
+    [InlineData(15)]
+    public async Task A_refused_request_is_addressed_with_what_could_be_read_of_it(byte function)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync();
+
+        using var nothing = await pair.SendAsync(function, null, token);
+        using var noType = await pair.SendAsync(function, SecsItem.L(No, SecsItem.A("A")), token);
+        using var noId = await pair.SendAsync(function, SecsItem.L(Program, No), token);
+        using var unknown = await pair.SendAsync(function, SecsItem.L(Program, SecsItem.U4(42)), token);
+
+        Assert.Equal((13, "", ""), Read(nothing));
+        Assert.Equal((1, "", ""), Read(noType));
+        Assert.Equal((2, Items.Program, ""), Read(noId));
+        Assert.Equal((8, Items.Program, "42"), Read(unknown));
+        Assert.DoesNotContain(pair.Witness.Mismatches, line => !line.StartsWith($"S21F{function}:", StringComparison.Ordinal));
+
+        static (byte Code, string Type, string Id) Read(SecsMessage reply)
         {
-            Item = SecsItem.B(40).Named("GRANT"),
+            Assert.Equal(7, reply.Item!.Count);
+
+            return (reply.Item[0].FirstValue<byte>(), reply.Item[2].GetString(), reply.Item[3].GetString());
+        }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_delete_with_an_entry_nobody_can_read_deletes_nothing()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync(new ItemPair.Setup { MachineStore = Items.Store(Items.Of("A", "1"), Items.Of("7", "2")) });
+
+        // Left out, the first would make the list empty, and an empty list is every item.
+        foreach (var (body, code) in new[]
+        {
+            (SecsItem.L(Program, SecsItem.L(No)), ItemAcknowledgement.InvalidId),
+            (SecsItem.L(Program, SecsItem.L(SecsItem.A("A"), No)), ItemAcknowledgement.InvalidId),
+            (SecsItem.L(Program, SecsItem.A("A")), ItemAcknowledgement.InvalidId),
+            (SecsItem.L(No, SecsItem.L()), ItemAcknowledgement.InvalidType),
+            (SecsItem.L(Program), ItemAcknowledgement.InvalidType),
+            (Program, ItemAcknowledgement.InvalidType),
+        })
+        {
+            using var reply = await pair.SendAsync(11, body, token);
+
+            Assert.Equal((byte)code, reply.Item![0].FirstValue<byte>());
+            Assert.Equal(3, reply.Item.Count);
+            Assert.Equal(0, reply.Item[2].Count);
+        }
+
+        Assert.Equal(2, (await pair.MachineStore.ListAsync(Items.Program, token)).Items.Count);
+
+        // A number is its digits.
+        using var good = await pair.SendAsync(11, SecsItem.L(Program, SecsItem.L(SecsItem.U4(7))), token);
+
+        Assert.Equal(0, good.Item![0].FirstValue<byte>());
+        Assert.Equal("A", Assert.Single((await pair.MachineStore.ListAsync(Items.Program, token)).Items).Id);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task The_other_lists_keep_the_place_of_what_nobody_can_read()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync();
+
+        using var support = await pair.SendAsync(19, SecsItem.L(No, Program), token);
+
+        Assert.Equal(2, support.Item!.Count);
+        Assert.Equal((byte)ItemAcknowledgement.InvalidType, support.Item[0][0].FirstValue<byte>());
+        Assert.Equal(0u, support.Item[0][3].FirstValue<uint>());
+        Assert.Equal(0x1FFu, support.Item[1][3].FirstValue<uint>());
+
+        // A type by itself is not a list of none, which would have asked for every one.
+        using var bare = await pair.SendAsync(19, Program, token);
+
+        Assert.Equal(1, bare.Item!.Count);
+        Assert.Equal((byte)ItemAcknowledgement.InvalidType, bare.Item[0][0].FirstValue<byte>());
+
+        using var listing = await pair.SendAsync(7, SecsItem.L(Program), token);
+
+        Assert.Equal((byte)ItemAcknowledgement.InvalidType, listing.Item![0].FirstValue<byte>());
+        Assert.Equal(4, listing.Item.Count);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_part_is_bytes_or_text_and_text_is_a_byte_to_a_character()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync();
+
+        var reply = await pair.AckAsync(
+            3,
+            SecsItem.L(Program, SecsItem.U2(7), SecsItem.U8(5), SecsItem.A(""), SecsItem.L(SecsItem.A("a\u00FF\0"), SecsItem.B(), SecsItem.A(""), SecsItem.B(1, 2))),
+            token);
+
+        Assert.True(reply.IsAccepted, reply.Error);
+        Assert.Equal([(byte)'a', 0xFF, 0, 1, 2], (await pair.MachineStore.GetAsync(Items.Program, "7", token)).Item!.Content.Bytes());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task What_is_sent_without_asking_for_an_answer_still_happens()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync(new ItemPair.Setup { MachineStore = Items.Store(Items.Of("OLD", "1")) });
+
+        await PostAsync(3, SecsItem.L(Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))));
+        await PostAsync(11, SecsItem.L(Program, SecsItem.L(SecsItem.A("OLD"))));
+
+        // An item nobody waits for is not sent, whole or in parts.
+        await PostAsync(5, SecsItem.L(Program, SecsItem.A("A")));
+        await PostAsync(15, SecsItem.L(Program, SecsItem.A("A")));
+
+        Assert.Equal("A", Assert.Single((await pair.Host.ListAsync(Items.Program, token)).Items).Id);
+        Assert.DoesNotContain(pair.Witness.Seen, static seen => seen.Function is 4 or 6 or 12 or 16 or 17);
+        Assert.Empty(pair.MachineLog.From(LogLevel.Warning));
+
+        async Task PostAsync(byte function, SecsItem body)
+        {
+            using var primary = new SecsMessage(21, function, replyExpected: false) { Item = body };
+
+            await pair.HostLink.PostAsync(primary, token);
+        }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_does_not_answer_a_delete()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenAsync(new ItemPair.Setup { HostStore = Items.Store(Items.Of("A", "1")) });
+
+        using (var primary = new SecsMessage(21, 11, replyExpected: false) { Item = SecsItem.L(Program, SecsItem.L()) })
+        {
+            await pair.MachineLink.PostAsync(primary, token);
+        }
+
+        Assert.Single((await pair.Machine.ListAsync(Items.Program, token)).Items);
+        Assert.Equal(9, ItemTransferPeer.HandledMessages(ItemTransferRole.Host).Count);
+        Assert.Equal(10, ItemTransferPeer.HandledMessages(ItemTransferRole.Equipment).Count);
+        Assert.DoesNotContain(((byte)21, (byte)11), ItemTransferPeer.HandledMessages(ItemTransferRole.Host));
+        Assert.Throws<ArgumentOutOfRangeException>("role", static () => ItemTransferPeer.HandledMessages((ItemTransferRole)2));
+    }
+
+    // ------------------------------------------------------------------ replies
+
+    private static SecsItem Yes => SecsItem.B(0);
+
+    private static SecsItem Quiet => SecsItem.A(string.Empty);
+
+    public static TheoryData<string, SecsItem?> BadAcknowledgements => new()
+    {
+        { "nothing", null },
+        { "a bare code", SecsItem.B(0) },
+        { "a code alone", SecsItem.L(SecsItem.B(0)) },
+        { "a code nobody gave", SecsItem.L(SecsItem.B(), Quiet) },
+        { "two codes", SecsItem.L(SecsItem.B(0, 0), Quiet) },
+        { "a code that is text", SecsItem.L(SecsItem.A("0"), Quiet) },
+        { "words that are a list", SecsItem.L(Yes, SecsItem.L()) },
+    };
+
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(BadAcknowledgements))]
+    public async Task An_answer_nobody_can_read_is_not_a_yes(string what, SecsItem? body)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenScriptedAsync(() => body);
+        var item = Items.Of("A", "1");
+
+        Assert.NotNull(what);
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.InquireAsync(item.Description, token));
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.SendAsync(item, token));
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.SendInPartsAsync(item, token));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_code_without_a_name_is_a_refusal_and_is_logged()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenScriptedAsync(static () => SecsItem.L(SecsItem.U1(63), SecsItem.U4(17)));
+
+        var reply = await pair.Host.InquireAsync(Items.Of("A", "1").Description, token);
+
+        Assert.Equal(ItemReply.Refused(ItemAcknowledgement.Unspecified, "17"), reply);
+        Assert.Contains("63", Assert.Single(pair.HostLog.From(LogLevel.Warning)), StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, SecsItem?> BadItems => new()
+    {
+        { "nothing", null },
+        { "a field short", SecsItem.L(Yes, Quiet, Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V")) },
+        { "another type", SecsItem.L(Yes, Quiet, SecsItem.A("OTHER"), SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))) },
+        { "another item", SecsItem.L(Yes, Quiet, Program, SecsItem.A("B"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))) },
+        { "an item with no name", SecsItem.L(Yes, Quiet, Program, SecsItem.A(""), SecsItem.U4(1), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))) },
+        { "a length nobody gave", SecsItem.L(Yes, Quiet, Program, SecsItem.A("A"), SecsItem.U4(), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))) },
+        { "fewer bytes than it says", SecsItem.L(Yes, Quiet, Program, SecsItem.A("A"), SecsItem.U4(2), SecsItem.A("V"), SecsItem.L(SecsItem.B(1))) },
+        { "a part that is a number", SecsItem.L(Yes, Quiet, Program, SecsItem.A("A"), SecsItem.U4(1), SecsItem.A("V"), SecsItem.L(SecsItem.U4(1))) },
+        { "a refusal about another item", SecsItem.L(SecsItem.B(8), Quiet, Program, SecsItem.A("B"), SecsItem.U4(0), SecsItem.A(""), SecsItem.L()) },
+    };
+
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(BadItems))]
+    public async Task An_item_that_is_not_the_one_asked_for_is_not_given_back(string what, SecsItem? body)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenScriptedAsync(() => body);
+
+        Assert.NotNull(what);
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.RequestAsync(Items.Program, "A", token));
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.RequestInPartsAsync(Items.Program, "A", token));
+
+        // And nothing is left waiting for it.
+        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.RequestInPartsAsync(Items.Program, "A", token));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_padded_echo_is_the_same_item_and_a_refusal_may_leave_the_names_out()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var padded = await ItemPair.OpenScriptedAsync(static () => SecsItem.L(
+            Yes, Quiet, Program, SecsItem.A("A   "), SecsItem.U1(1), SecsItem.A("V"), SecsItem.L(SecsItem.A("x"))));
+
+        Assert.Equal("A", (await padded.Host.RequestAsync(Items.Program, "A", token)).Item!.Id);
+
+        await using var refusing = await ItemPair.OpenScriptedAsync(static () => SecsItem.L(
+            SecsItem.B(7), SecsItem.A("not you"), Quiet, Quiet, SecsItem.U4(), Quiet, SecsItem.L()));
+
+        var refusal = await refusing.Host.RequestAsync(Items.Program, "A", token);
+
+        Assert.False(refusal.IsAccepted);
+        Assert.Equal(ItemAcknowledgement.PermissionDenied, refusal.Acknowledgement);
+        Assert.Equal("not you", refusal.Error);
+        Assert.Equal(ItemAcknowledgement.PermissionDenied, (await refusing.Host.RequestInPartsAsync(Items.Program, "A", token)).Acknowledgement);
+    }
+
+    public static TheoryData<byte, string, SecsItem?> BadListings => new()
+    {
+        { 7, "nothing", null },
+        { 7, "another type", SecsItem.L(Yes, Quiet, SecsItem.A("OTHER"), SecsItem.L()) },
+        { 7, "no type", SecsItem.L(Yes, Quiet, Quiet, SecsItem.L()) },
+        { 7, "items outside a list", SecsItem.L(Yes, Quiet, Program, SecsItem.A("A")) },
+        { 7, "an entry short of its version", SecsItem.L(Yes, Quiet, Program, SecsItem.L(SecsItem.L(SecsItem.A("A"), SecsItem.U4(1)))) },
+        { 7, "an entry with no name", SecsItem.L(Yes, Quiet, Program, SecsItem.L(SecsItem.L(No, SecsItem.U4(1), SecsItem.A("V")))) },
+        { 7, "an entry whose length is text", SecsItem.L(Yes, Quiet, Program, SecsItem.L(SecsItem.L(SecsItem.A("A"), SecsItem.A("1"), SecsItem.A("V")))) },
+        { 9, "nothing", null },
+        { 9, "a type that is a number", SecsItem.L(Yes, Quiet, SecsItem.L(Program, SecsItem.U4(1))) },
+        { 9, "a type outside a list", SecsItem.L(Yes, Quiet, Program) },
+        { 11, "nothing", null },
+        { 11, "another type", SecsItem.L(Yes, SecsItem.A("OTHER"), SecsItem.L()) },
+        { 11, "failures outside a list", SecsItem.L(Yes, Program, SecsItem.A("A")) },
+        { 11, "a failure with no name", SecsItem.L(Yes, Program, SecsItem.L(SecsItem.L(No, SecsItem.B(8), Quiet))) },
+        { 11, "a failure with no code", SecsItem.L(Yes, Program, SecsItem.L(SecsItem.L(SecsItem.A("A"), SecsItem.B(), Quiet))) },
+        { 19, "nothing", null },
+        { 19, "an entry outside a list", SecsItem.L(Program) },
+        { 19, "an entry with no type", SecsItem.L(SecsItem.L(Yes, Quiet, No, SecsItem.U4(1))) },
+        { 19, "an entry whose bits nobody gave", SecsItem.L(SecsItem.L(Yes, Quiet, Program, SecsItem.U4())) },
+    };
+
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(BadListings))]
+    public async Task A_listing_is_whole_or_it_is_not_given_back(byte function, string what, SecsItem? body)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenScriptedAsync(() => body);
+
+        Assert.NotNull(what);
+        await Assert.ThrowsAsync<SecsException>(async () =>
+        {
+            switch (function)
+            {
+                case 7:
+                    await pair.Host.ListAsync(Items.Program, token);
+                    break;
+                case 9:
+                    await pair.Host.ListTypesAsync(token);
+                    break;
+                case 11:
+                    await pair.Host.DeleteAsync(Items.Program, ["A"], token);
+                    break;
+                default:
+                    await pair.Host.GetSupportAsync([Items.Program], token);
+                    break;
+            }
+        });
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_delete_answered_yes_that_names_a_failure_is_not_a_yes()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = await ItemPair.OpenScriptedAsync(static () => SecsItem.L(
+            Yes, Program, SecsItem.L(SecsItem.L(SecsItem.A("A"), SecsItem.U1(5), SecsItem.A("in use")))));
+
+        var deletion = await pair.Host.DeleteAsync(Items.Program, ["A"], token);
+
+        Assert.False(deletion.IsAccepted);
+        Assert.Equal(new ItemFailure { Id = "A", Acknowledgement = ItemAcknowledgement.Busy, Error = "in use" }, Assert.Single(deletion.Failures));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_length_takes_eight_bytes_only_when_it_has_to()
+    {
+        var token = TestContext.Current.CancellationToken;
+        List<(SecsFormat Format, ulong Value)> sent = [];
+        await using var pair = await ItemPair.OpenAsync(new ItemPair.Setup
+        {
+            Script = (_, body) =>
+            {
+                var length = body![2];
+                sent.Add((length.Format, length.Format is SecsFormat.U8 ? length.FirstValue<ulong>() : length.FirstValue<uint>()));
+
+                return SecsItem.L(Yes, Quiet);
+            },
         });
 
-        await pair.OpenAsync();
-
-        var (grant, _) = await pair.Left.RequestAsync("ITEM", 4, ItemPair.Token);
-
-        // The table reserves 4 to 63, and none of them is the zero of this enum - which would turn
-        // somebody else's refusal into permission to send.
-        Assert.Equal(ItemTransferGrant.Other, grant);
-    }
-
-    [Fact]
-    public async Task An_acknowledgement_above_one_is_still_a_refusal_and_is_logged()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 18, replyExpected: false)
+        foreach (var length in new[] { 0ul, uint.MaxValue, 1ul << 32 })
         {
-            Item = SecsItem.B(9).Named("DELACK"),
-        });
+            await pair.Host.InquireAsync(new ItemDescription { Type = Items.Program, Id = "A", Length = length }, token);
+        }
 
-        await pair.OpenAsync();
-
-        // DELACK has no table of values at all, so there is nothing to call a 9 but a refusal, and
-        // the code goes to the log because that is the only place left for it.
-        Assert.Equal(
-            ItemAcknowledgement.Denied,
-            await pair.Left.DeleteAsync("ITEM", ItemPair.Token));
-
-        Assert.Contains(
-            pair.LeftLog.From(LogLevel.Information),
-            message => message.Contains("code 9", StringComparison.Ordinal)
-                && message.Contains("no table of values", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task An_acknowledgement_of_one_is_a_refusal_and_is_not_logged()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 16, replyExpected: false)
-        {
-            Item = SecsItem.B(1).Named("ABTACK"),
-        });
-
-        await pair.OpenAsync();
-
-        // One is the refusal this package names, so there is nothing to report about it: the log is
-        // for codes the item cannot account for.
-        Assert.Equal(
-            ItemAcknowledgement.Denied,
-            await pair.Left.AbortAsync("ITEM", 1, ItemPair.Token));
-
-        Assert.DoesNotContain(
-            pair.LeftLog.From(LogLevel.Information),
-            message => message.Contains("no table of values", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_directory_whose_entries_are_laid_out_flat_is_read()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 2, replyExpected: false)
-        {
-            // Nesting is the one thing a flat item list cannot pin down, so a machine that laid
-            // three fields per item end to end is reading the same row differently.
-            Item = SecsItem.L(
-                SecsItem.A("A").Named("ITEMID"),
-                SecsItem.A("log").Named("ITEMTYPE"),
-                SecsItem.U4(1).Named("LENGTH"),
-                SecsItem.A("B").Named("ITEMID"),
-                SecsItem.A("recipe").Named("ITEMTYPE"),
-                SecsItem.U4(2).Named("LENGTH")),
-        });
-
-        await pair.OpenAsync();
-
-        var items = await pair.Left.ListAsync(cancellationToken: ItemPair.Token);
-
-        Assert.Equal(2, items.Count);
-        Assert.Equal("A", items[0].Id);
-        Assert.Equal("recipe", items[1].Type);
-        Assert.Equal(2u, items[1].Length);
-    }
-
-    [Fact]
-    public async Task An_attribute_list_that_is_not_one_throws()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 4, replyExpected: false)
-        {
-            Item = SecsItem.A("no attributes here"),
-        });
-
-        await pair.OpenAsync();
-
-        var thrown = await Assert.ThrowsAsync<SecsException>(
-            () => pair.Left.AttributesAsync(
-                new ItemAttributeRequest { ItemId = "ITEM" },
-                attributes => attributes.Count,
-                ItemPair.Token).AsTask());
-
-        Assert.Contains("S21F4", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task An_attribute_reply_about_another_item_is_no_answer()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 4, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("SOMETHING-ELSE").Named("ITEMID"),
-                SecsItem.L(SecsItem.L(
-                    SecsItem.A("Temperature").Named("ATTRID"),
-                    SecsItem.F8(1.5d).Named("ATTRDATA")))),
-        });
-
-        await pair.OpenAsync();
-
-        var read = 0;
-
-        var thrown = await Assert.ThrowsAsync<SecsException>(async () => await pair.Left.AttributesAsync(
-            new ItemAttributeRequest { ItemId = "ITEM" },
-            _ => read++,
-            ItemPair.Token));
-
-        // The callback is handed the attributes alone, so it would have read one item's
-        // temperature as another's with nothing but a log line to say so.
-        Assert.Equal(0, read);
-        Assert.Contains("'SOMETHING-ELSE'", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("'ITEM'", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_grant_reply_with_no_code_throws()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 6, replyExpected: false)
-        {
-            Item = SecsItem.L(),
-        });
-
-        await pair.OpenAsync();
-
-        var thrown = await Assert.ThrowsAsync<SecsException>(
-            () => pair.Left.RequestAsync("ITEM", 4, ItemPair.Token).AsTask());
-
-        Assert.Contains("GRANT", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_directory_request_with_no_body_at_all_asks_for_everything()
-    {
-        await using var pair = ItemPair.Start();
-        pair.RightStore.Add(new Item { Id = "A", Type = "log" });
-        pair.RightStore.Add(new Item { Id = "B", Type = "recipe" });
-
-        await pair.OpenAsync();
-
-        // A machine that asked for a directory with a zero-length list rather than an empty
-        // ITEMTYPE is asking the same question, and this end answers it rather than refusing over
-        // the envelope.
-        using var primary = new SecsMessage(21, 1, replyExpected: true)
-        {
-            Name = "ItemDirectoryRequest",
-            Item = SecsItem.L(),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal(2, reply.F);
-        Assert.Equal(2, reply.Item?.Count);
-    }
-
-    [Fact]
-    public async Task An_unreadable_directory_request_is_answered_with_nothing()
-    {
-        await using var pair = ItemPair.Start();
-        pair.RightStore.Add(new Item { Id = "A", Type = "log" });
-
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 1, replyExpected: true)
-        {
-            Name = "ItemDirectoryRequest",
-            Item = SecsItem.L(SecsItem.A("x"), SecsItem.A("y")),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        // S21F2 has nowhere to put a refusal, and answering with the whole directory would be
-        // answering a question this end could not read.
-        Assert.Equal(2, reply.F);
-        Assert.NotNull(reply.Item);
-        Assert.True(reply.Item.IsList);
-        Assert.Equal(0, reply.Item.Count);
-    }
-
-    [Fact]
-    public async Task An_unreadable_attribute_request_is_answered_with_nothing()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 3, replyExpected: true)
-        {
-            Name = "ItemAttributesRequest",
-            Item = SecsItem.L(SecsItem.A(string.Empty).Named("ITEMID")),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal(4, reply.F);
-        Assert.Equal(0, reply.Item?.Count);
-    }
-
-    [Fact]
-    public async Task An_unreadable_transfer_request_is_refused_with_the_only_code_that_is_not_about_space()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 5, replyExpected: true)
-        {
-            Name = "ItemTransferRequest",
-            Item = SecsItem.A("not a transfer request"),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        // GRANT 3 is "duplicate identifier / invalid", and the second half of that is the nearest
-        // the table comes to "that made no sense". Not Busy, which would invite a retry of a
-        // message that will break again, and not NoSpace, which would be a lie about the machine.
-        Assert.Equal(6, reply.F);
-        Assert.Equal<byte?>(
-            (byte)ItemTransferGrant.DuplicateOrInvalid,
-            reply.Item?.FirstValueOrDefault<byte>());
-    }
-
-    [Fact]
-    public async Task A_data_send_of_two_items_is_refused_rather_than_guessed()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        var (_, dataId) = await pair.Left.RequestAsync("ITEM", 4, ItemPair.Token);
-
-        // The second of two could be the correlation number or it could be the data, and ITEMDATA
-        // has no format to tell them apart by. Guessing would store a correlation number as
-        // somebody's item.
-        using var primary = new SecsMessage(21, 7, replyExpected: true)
-        {
-            Name = "ItemDataSend",
-            Item = SecsItem.L(
-                SecsItem.A("ITEM").Named("ITEMID"),
-                SecsItem.U4(dataId).Named("DATAID")),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal(8, reply.F);
-        Assert.Equal<byte?>(
-            (byte)ItemAcknowledgement.Denied,
-            reply.Item?.FirstValueOrDefault<byte>());
-
-        Assert.Null(pair.RightStore.Contents("ITEM"));
-    }
-
-    [Fact]
-    public async Task An_abort_sent_as_a_bare_identifier_is_read()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        // Granted through the store rather than over the link, and that is the point: a bare
-        // identifier reads as a correlation number of zero, while this library's own numbering
-        // starts at one - so the only transfer a bare abort can match is one granted with a zero,
-        // and a test that went over the link could not tell the body being read from the store
-        // refusing it. Both answer ABTACK 1.
-        await pair.RightStore.RequestAsync(
-            new ItemTransferRequest { ItemId = "ITEM", DataId = 0 },
-            ItemPair.Token);
-
-        using var primary = new SecsMessage(21, 15, replyExpected: true)
-        {
-            Name = "TransferAbortRequest",
-            Item = SecsItem.A("ITEM").Named("ITEMID"),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal(16, reply.F);
-        Assert.Equal<byte?>(
-            (byte)ItemAcknowledgement.Accepted,
-            reply.Item?.FirstValueOrDefault<byte>());
-
-        Assert.Equal(0, pair.RightStore.GrantedCount);
-    }
-
-    [Fact]
-    public async Task A_transfer_request_short_of_its_length_is_granted_with_a_length_of_zero()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 5, replyExpected: false)
-        {
-            Name = "ItemTransferRequest",
-            Item = SecsItem.L(
-                SecsItem.A("ITEM").Named("ITEMID"),
-                SecsItem.U4(9).Named("DATAID")),
-        };
-
-        // Posted, not sent, and that is deliberate. A reader that indexed the third field without
-        // checking for it would throw inside the handler, which answers nothing at all - and a
-        // test waiting for S21F6 would then sit out a T3 that a fake clock never advances, so the
-        // suite would hang instead of failing. Measured: it takes the run from half a second to
-        // over two minutes with no summary. Watching the store instead fails in seconds and names
-        // the test.
-        await pair.LeftLink.PostAsync(primary, ItemPair.Token);
-        await ItemPair.WaitUntilAsync(
-            () => pair.RightStore.GrantedCount == 1,
-            "the transfer to be granted");
-
-        // Read rather than refused, which is the opposite of the two-item data send above - and
-        // the difference is what the missing field would be mistaken for. Here it is LENGTH, a
-        // sender's estimate at the end of a fixed three; there it is the payload, which could be
-        // confused with the correlation number because ITEMDATA has no format of its own.
-        Assert.Equal(0, pair.RightStore.Count);
-    }
-
-    [Fact]
-    public async Task An_item_sent_with_no_reply_bit_is_still_stored()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        var (_, dataId) = await pair.Left.RequestAsync("ITEM", 1, ItemPair.Token);
-
-        using var primary = new SecsMessage(21, 7, replyExpected: false)
-        {
-            Name = "ItemDataSend",
-            Item = SecsItem.L(
-                SecsItem.A("ITEM").Named("ITEMID"),
-                SecsItem.U4(dataId).Named("DATAID"),
-                SecsItem.A("the item itself").Named("ITEMDATA")),
-        };
-
-        await pair.LeftLink.PostAsync(primary, ItemPair.Token);
-        await ItemPair.WaitUntilAsync(
-            () => pair.RightStore.Find("ITEM") is not null,
-            "the item to be stored");
-
-        // The reply bit says whether the sender wants an answer, not whether the work should
-        // happen. A handler that read it first would drop an item a machine had already sent.
-        Assert.False(pair.RightStore.Contents("ITEM")!.IsEmpty);
-    }
-
-    [Fact]
-    public async Task An_unreadable_delete_is_refused_and_reported()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 17, replyExpected: true)
-        {
-            Name = "ItemDeleteRequest",
-            Item = SecsItem.L(SecsItem.A("x"), SecsItem.A("y")),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal(18, reply.F);
-        Assert.Equal<byte?>(
-            (byte)ItemAcknowledgement.Denied,
-            reply.Item?.FirstValueOrDefault<byte>());
-
-        // The log is asserted, not just the code, and it is the only way to assert this at all:
-        // DELACK has two values here, so "I could not read that" and "there is no such item" come
-        // back as the same byte. A machine that read the first element of a two-element list and
-        // deleted it would answer identically too - that is the mistake the warning catches.
-        Assert.Contains(
-            pair.RightLog.From(LogLevel.Warning),
-            message => message.Contains("S21F17", StringComparison.Ordinal)
-                && message.Contains("could not read", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_delete_whose_identifier_is_empty_is_refused_and_reported()
-    {
-        await using var pair = ItemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 17, replyExpected: true)
-        {
-            Name = "ItemDeleteRequest",
-            Item = SecsItem.A(string.Empty).Named("ITEMID"),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal<byte?>(
-            (byte)ItemAcknowledgement.Denied,
-            reply.Item?.FirstValueOrDefault<byte>());
-
-        Assert.Contains(
-            pair.RightLog.From(LogLevel.Warning),
-            message => message.Contains("S21F17", StringComparison.Ordinal)
-                && message.Contains("could not read", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task An_acknowledgement_item_with_no_value_in_it_throws()
-    {
-        await using var pair = ItemPair.Start(answerRight: _ => new SecsMessage(21, 18, replyExpected: false)
-        {
-            Item = SecsItem.B().Named("DELACK"),
-        });
-
-        await pair.OpenAsync();
-
-        // Zero is acceptance in all three of this stream's acknowledgement items, and that reading
-        // comes off forty-one of the reference's forty-two tabled siblings rather than off a table
-        // of their own - so an item with no value in it must not fall through to a zero. A machine
-        // that sent B,0 said nothing, and nothing is not yes.
-        var thrown = await Assert.ThrowsAsync<SecsException>(
-            () => pair.Left.DeleteAsync("ITEM", ItemPair.Token).AsTask());
-
-        Assert.Contains("S21F18", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task An_identifier_sent_as_a_number_is_read_as_its_digits()
-    {
-        await using var pair = ItemPair.Start();
-        pair.RightStore.Add(new Item { Id = "7", Type = "log" });
-
-        await pair.OpenAsync();
-
-        // ITEMID is defined as an A, so a machine sending a number is being loose rather than
-        // meaning something else - unlike stream 18's SSID, where the format was the identity
-        // because nothing defined it.
-        using var primary = new SecsMessage(21, 17, replyExpected: true)
-        {
-            Name = "ItemDeleteRequest",
-            Item = SecsItem.U4(7).Named("ITEMID"),
-        };
-
-        using var reply = await pair.LeftLink.SendAsync(primary, ItemPair.Token);
-
-        Assert.Equal<byte?>(
-            (byte)ItemAcknowledgement.Accepted,
-            reply.Item?.FirstValueOrDefault<byte>());
-
-        Assert.Null(pair.RightStore.Find("7"));
-    }
-
-    [Fact]
-    public async Task A_function_outside_the_eight_is_logged_and_left_alone()
-    {
-        // Only reachable if an application routes a function the package does not declare, since
-        // the router answers S9F5 for anything undeclared - so the harness routes one. S21F13 is
-        // the transfer status, which is one of the two this package leaves out: XFRSTAT is a status
-        // with no values and no family member to read one off. It used to be S21F11, and that row
-        // is served now.
-        await using var pair = ItemPair.Start(alsoRouteRight: [(21, 13)]);
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(21, 13, replyExpected: false)
-        {
-            Name = "TransferStatusRequest",
-            Item = SecsItem.L(
-                SecsItem.A("ITEM").Named("ITEMID"),
-                SecsItem.U4(7).Named("DATAID")),
-        };
-
-        await pair.LeftLink.PostAsync(primary, ItemPair.Token);
-        await ItemPair.WaitUntilAsync(() => pair.AskedRight.Count > 0, "the right end to be asked");
-
-        // And then for the LOG, which is what the assertion below reads. The harness records
-        // the message before the handler runs, so a wait on that queue is a wait on the wrong
-        // thing: the suite won the race almost every time and lost it once under load.
-        await ItemPair.WaitUntilAsync(
-            () => pair.RightLog.From(LogLevel.Warning).Count > 0,
-            "the right end to say why");
-
-        Assert.Null(pair.RightStore.Find("ITEM"));
-
-        // The log is the whole effect, so it is the whole assertion: nothing else distinguishes a
-        // function this end does not implement from one it implements and had nothing to do about.
-        Assert.Contains(
-            pair.RightLog.From(LogLevel.Warning),
-            message => message.Contains("S21F13", StringComparison.Ordinal)
-                && message.Contains("nothing to answer it", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_message_from_another_stream_is_logged_and_left_alone()
-    {
-        await using var pair = ItemPair.Start(alsoRouteRight: [(99, 1)]);
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(99, 1, replyExpected: false)
-        {
-            Name = "NothingToDoWithItems",
-            Item = SecsItem.L(),
-        };
-
-        await pair.LeftLink.PostAsync(primary, ItemPair.Token);
-        await ItemPair.WaitUntilAsync(() => pair.AskedRight.Count > 0, "the right end to be asked");
-
-        // And then for the LOG, which is what the assertion below reads. The harness records
-        // the message before the handler runs, so a wait on that queue is a wait on the wrong
-        // thing: the suite won the race almost every time and lost it once under load.
-        await ItemPair.WaitUntilAsync(
-            () => pair.RightLog.From(LogLevel.Warning).Count > 0,
-            "the right end to say why");
-
-        Assert.Equal(0, pair.RightStore.Count);
-
-        // Without the stream being checked, function 1 of any stream would be read as a directory
-        // request and answered as S21F2 - so this assertion is what holds the check in place.
-        Assert.Contains(
-            pair.RightLog.From(LogLevel.Warning),
-            message => message.Contains("S99F1", StringComparison.Ordinal)
-                && message.Contains("nothing to answer it", StringComparison.Ordinal));
+        Assert.Equal([(SecsFormat.U4, 0ul), (SecsFormat.U4, uint.MaxValue), (SecsFormat.U8, 1ul << 32)], sent);
     }
 }

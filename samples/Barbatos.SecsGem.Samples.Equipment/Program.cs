@@ -396,15 +396,12 @@ internal static class Program
                 ExecutiveProgram = "etcher 1.4.2"u8.ToArray(),
             })
 
-            // And stream 21, which is the same arrangement: every row
-            // travels either way, so there is one registration and this machine calls the same one
-            // the host does. It is a peer, not an equipment - which means it needs a store even
-            // though this sample never initiates a transfer, because the host may ask it for a
-            // directory. The runner below puts two items in for that question to find.
-            // And to a directory at this end. Stream 21 is the one stream in this stack where
-            // EITHER end may be the one that was switched off, because both call the same
-            // registration - so a durable store is not an equipment's privilege here.
-            .AddItemFileTransfer(Path.Combine(AppContext.BaseDirectory, "items"))
+            // And stream 21, to a directory: an item a host sent is there after a restart. The host may read
+            // the manual and not replace it.
+            .AddItemTransferEquipment(static provider => new ItemFileStore(
+                Path.Combine(AppContext.BaseDirectory, "items"),
+                [ItemType.Writable(ItemType.UnformattedProcessProgram), ItemType.ReadOnly(ItemType.GemDocumentation)],
+                provider.GetService<ILogger<ItemFileStore>>()))
 
             // And stream 15, which goes the way stream 13 does: nine primaries arrive here and
             // this end sends none. A recipe is bytes with a namespace, because PPBODY is stream 7's
@@ -548,8 +545,7 @@ internal sealed class ChamberRunner(
         }
 
         // What a NAMESPACE is, which S15F51 reports and no row in the reference sets. So this is
-        // the store's own door and the only one there is - stream 21's position for an item
-        // attribute, where S21F3 asks and nothing writes. Set on every start rather than written
+        // the store's own door and the only one there is. Set on every start rather than written
         // down, because it is this machine's configuration and not anything a host said: the same
         // reason the service program store does not persist its Run delegate. Unconditional for
         // that reason too - there is nothing on a disk for it to overwrite.
@@ -607,42 +603,30 @@ internal sealed class ChamberRunner(
         // no recipes in it is the one piece of this seeding a restart cannot infer from a record.
         await recipes.CreateNamespaceAsync("DEV", stoppingToken);
 
-        // Two items for stream 21, which likewise has no message that announces one: a host finds
-        // them with S21F1 and reads their attributes with S21F3. They are seeded with attributes
-        // and no contents, which is a shape only this stream has - an item can be listed and
-        // described before anybody has sent its bytes, because the directory, the attributes and
-        // the data are three separate transactions.
-        if (items is ItemFileStore inventoryOfItems)
+        // Two items for stream 21. The store takes a manual from this application and from nobody else. The
+        // program is put there only if there is none, so that one a host has replaced stays replaced.
+        if (items is ItemFileStore itemFiles)
         {
-            // Through the store again, and here it is the only way an item gets ATTRIBUTES: S21F3
-            // asks for them and no row of the stream sets one. The host sample deletes an item
-            // before it finishes, so asking first is what puts that one back after a restart while
-            // leaving everything else as it was found.
-            if (inventoryOfItems.Find("RECIPE-7") is null)
+            await itemFiles.PutAsync(
+                new Item
+                {
+                    Type = ItemType.GemDocumentation,
+                    Id = "gem-manual.txt",
+                    Content = ItemContent.FromText("This machine implements stream 21."),
+                },
+                stoppingToken);
+
+            if (!(await itemFiles.GetAsync(ItemType.UnformattedProcessProgram, "RECIPE-7", stoppingToken)).IsAccepted)
             {
-                using var revision = SecsItem.A("1.4.2");
-                using var steps = SecsItem.U4(3);
-
-                await inventoryOfItems.AddAsync(
-                    new Item { Id = "RECIPE-7", Type = "recipe", Length = 3 },
-                    attributes:
-                    [
-                        new ItemAttribute { Name = "Revision", Value = revision },
-                        new ItemAttribute { Name = "Steps", Value = steps },
-                    ],
-                    cancellationToken: stoppingToken);
-            }
-
-            if (inventoryOfItems.Find("LOG-2026-11-21") is null)
-            {
-                // Disposed here where the in-memory store's could not be, because this store copies
-                // what it is given into a record - the ownership question a durable store answers.
-                using var lines = SecsItem.U4(0);
-
-                await inventoryOfItems.AddAsync(
-                    new Item { Id = "LOG-2026-11-21", Type = "log" },
-                    attributes: [new ItemAttribute { Name = "Lines", Value = lines }],
-                    cancellationToken: stoppingToken);
+                await itemFiles.PutAsync(
+                    new Item
+                    {
+                        Type = ItemType.UnformattedProcessProgram,
+                        Id = "RECIPE-7",
+                        Version = "2026122608300000",
+                        Content = ItemContent.FromText("STEP 1: pump down\nSTEP 2: etch 40s\n"),
+                    },
+                    stoppingToken);
             }
         }
 

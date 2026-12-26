@@ -95,7 +95,7 @@ internal static class Program
         await Run("datasets: stream 13 resolves at both ends, and the host declares nothing", DataSetsResolveAsync).ConfigureAwait(false);
         await Run("subsystems: stream 18 is asked by one end and answered by the other", SubsystemsResolveAsync).ConfigureAwait(false);
         await Run("controlprograms: stream 8 resolves from one registration, and either end fetches a program", ControlProgramsResolveAsync).ConfigureAwait(false);
-        await Run("itemtransfer: stream 21 resolves from one registration both ends call", ItemTransferResolvesAsync).ConfigureAwait(false);
+        await Run("itemtransfer: stream 21 moves a file whole and in parts, and one end may delete", ItemTransferResolvesAsync).ConfigureAwait(false);
         await Run("recipes: stream 15 resolves at both ends, and a recipe is bytes with a namespace", RecipesResolveAsync).ConfigureAwait(false);
         await Run("transfer stores: four packages keep what a host sent, and find it again", DurableTransferStoresAsync).ConfigureAwait(false);
         await Run("gem: four stores survive a restart, and a run's results do not", DurableProcessProgramStoresAsync).ConfigureAwait(false);
@@ -987,7 +987,6 @@ internal static class Program
         uint?[] notGiven =
         [
             new RecipeDirectoryEntry { Id = "ETCH-7" }.Length,
-            new Item { Id = "LOG-1" }.Length,
             new DataSetOpening { Grant = DataSetGrant.Ok }.Length,
             new MaterialAtLocation { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
             GemExceptionRecoveryResult.Refuse(null, "parked").ErrorCode,
@@ -1379,8 +1378,8 @@ internal static class Program
             $"the store refused a recipe it had just granted room for: {acknowledgement}");
 
         // The distinction worth a packaging test: these bytes are the recipe, because stream 15
-        // carries it in stream 7's own PPBODY. The same C# shape in Barbatos.SecsGem.DataSets and
-        // Barbatos.SecsGem.ItemTransfer holds an encoded item instead.
+        // carries it in stream 7's own PPBODY. The same C# shape in Barbatos.SecsGem.DataSets holds an
+        // encoded item instead.
         // And what a lock is worth, which is entirely this store's invention: E5 defines the
         // transaction and never says what it prevents.
         var (locked, held) = await store.LockAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false);
@@ -1706,7 +1705,7 @@ internal static class Program
             itemServices
                 .AddSecsGem()
                 .UseInMemoryTransport()
-                .AddItemFileTransfer(items);
+                .AddItemTransferEquipment(_ => new ItemFileStore(items, [ItemType.ReadOnly("MANUAL")]));
 
             await using (var provider = itemServices.BuildServiceProvider())
             {
@@ -1716,33 +1715,22 @@ internal static class Program
 
                 Assert(store is ItemFileStore, $"the file store registration produced {store.GetType().Name}");
 
-                using var revision = SecsItem.A("1.4.2");
+                // More than one chunk, so that it is read back in pieces.
+                var manual = new byte[ItemContent.ChunkSize + 1];
+                manual[^1] = 7;
 
-                // An item with attributes and no contents, which is the state only this stream has
-                // and the one a record with no payload exists for.
-                await ((ItemFileStore)store)
-                    .AddAsync(
-                        new Item { Id = "RECIPE-7", Type = "recipe", Length = 3u },
-                        attributes: [new ItemAttribute { Name = "Revision", Value = revision }],
-                        cancellationToken: CancellationToken.None)
+                var put = await ((ItemFileStore)store)
+                    .PutAsync(new Item { Type = "MANUAL", Id = "../gem.pdf", Version = "3", Content = ItemContent.From(manual) }, CancellationToken.None)
                     .ConfigureAwait(false);
 
-                var reopened = new ItemFileStore(items);
+                Assert(put.IsAccepted, $"the store refused its own application: {put.Error}");
 
-                Assert(reopened.Count == 1, $"a second item store found {reopened.Count} item(s), not one");
-                Assert(reopened.GrantedCount == 0, "a second item store restored a transfer grant");
+                using var reopened = new ItemFileStore(items, [ItemType.ReadOnly("MANUAL")]);
+                var found = await reopened.GetAsync("MANUAL", "../gem.pdf", CancellationToken.None).ConfigureAwait(false);
+
                 Assert(
-                    await reopened.ContentsAsync("RECIPE-7", CancellationToken.None).ConfigureAwait(false) is null,
-                    "an item that was only listed came back carrying contents");
-
-                var attributes = await reopened
-                    .AttributesAsync(new ItemAttributeRequest { ItemId = "RECIPE-7" }, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                Assert(attributes.Count == 1, $"a second item store found {attributes.Count} attribute(s), not one");
-                Assert(
-                    attributes[0].Value.GetString() == "1.4.2",
-                    "an attribute came back from the disk as something else");
+                    found.Item is { Version: "3", Content.Length: ItemContent.ChunkSize + 1 } item && item.Content.Chunks[^1].Span[0] == 7,
+                    $"a second item store found something else: {found}");
             }
         }
         finally
@@ -1845,108 +1833,75 @@ internal static class Program
     }
 
     /// <summary>
-    /// The item transfer package, which has one end type and one registration.
+    /// The item transfer package: a file goes whole and in parts, either way, and the host deletes it.
     /// </summary>
     /// <remarks>
-    /// Three claims only a restore from the real <c>.nupkg</c> can check. The dependency, since
-    /// stream 21 is E5 and no part of E30. The <strong>single registration</strong>, because this
-    /// is one of two packages here that both ends of a link call the same method on - a consumer
-    /// looking for <c>AddItemTransferHost</c> will not find one, and the package has to make that
-    /// obvious rather than puzzling. And the cycle: the end needs the connection, the connection
-    /// needs the router, and the router is where the end is declared, so a resolve that works
-    /// against <c>bin/</c> but not against the package would show up here and nowhere else.
+    /// Two claims only a restore from the real <c>.nupkg</c> can check. One is the dependency: stream 21 is
+    /// E5 and no part of E30, so it has to work without the GEM package. The other is an item asked for in
+    /// parts, which goes on after the handler that answered has returned.
     /// </remarks>
     private static async Task ItemTransferResolvesAsync()
     {
-        var services = new ServiceCollection();
+        const string Program = ItemType.UnformattedProcessProgram;
 
-        services
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddItemTransfer();
+        var (hostSide, machineSide) = InMemorySecsTransport.CreatePair();
 
-        await using var provider = services.BuildServiceProvider();
+        var machineServices = new ServiceCollection();
+        machineServices.AddSingleton<ISecsTransport>(machineSide);
+        machineServices.AddSecsGem().AddItemTransferEquipment(new ItemInMemoryStore(ItemType.Writable(Program)));
 
-        _ = provider.GetRequiredService<ItemTransferPeer>();
+        var hostServices = new ServiceCollection();
+        hostServices.AddSingleton<ISecsTransport>(hostSide);
+        hostServices.AddSecsGem().AddItemTransferHost(new ItemInMemoryStore(), static options => options.PartSize = 30_000);
 
-        var router = provider.GetRequiredService<ISecsMessageRouter>();
+        await using var machineProvider = machineServices.BuildServiceProvider();
+        await using var hostProvider = hostServices.BuildServiceProvider();
 
-        Assert(
-            ItemTransferPeer.HandledMessages.Count == 8,
-            $"the end declares {ItemTransferPeer.HandledMessages.Count} message(s), not eight");
+        var machineRouter = machineProvider.GetRequiredService<ISecsMessageRouter>();
+        var hostRouter = hostProvider.GetRequiredService<ISecsMessageRouter>();
 
-        foreach (var (stream, function) in ItemTransferPeer.HandledMessages)
+        for (byte function = 1; function < 20; function += 2)
         {
-            Assert(
-                router.TryGetHandler(stream, function, out _),
-                $"the router has no handler for S{stream}F{function}, so AddItemTransfer did not declare it");
+            Assert(machineRouter.TryGetHandler(21, function, out _), $"the machine does not answer S21F{function}");
+            Assert(hostRouter.TryGetHandler(21, function, out _) == (function != 11), $"the host is wrong about S21F{function}");
         }
 
-        // The blocked half, which went in when this stream's own ITEM family turned out to define
-        // the whole of it in seven items no row names. A packaging mistake would show as a route
-        // that is simply absent, and the two types gone missing as a compile error below.
-        foreach (byte function in (byte[])[9, 11])
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var hostLink = hostProvider.GetRequiredService<HsmsConnection>();
+        var machineLink = machineProvider.GetRequiredService<HsmsConnection>();
+        var running = Task.WhenAll(hostLink.RunAsync(cts.Token), machineLink.RunAsync(cts.Token));
+
+        while (!hostLink.IsSelected || !machineLink.IsSelected)
         {
-            Assert(
-                router.TryGetHandler(21, function, out _),
-                $"the router has no handler for S21F{function}, which this package serves");
+            await Task.Delay(5, cts.Token).ConfigureAwait(false);
         }
 
-        // The transfer status and the checksum pair, neither of which it implements: XFRSTAT is a
-        // status with no family to read off, and the reference defines a checksum under no
-        // spelling.
-        foreach (byte function in (byte[])[13, 19])
+        var host = hostProvider.GetRequiredService<ItemTransferPeer>();
+        var small = new Item { Type = Program, Id = "SMALL", Content = ItemContent.FromText("STEP 1") };
+        var large = new Item { Type = Program, Id = "LARGE", Content = ItemContent.From(new byte[100_000]) };
+
+        Assert((await host.SendAsync(small, cts.Token).ConfigureAwait(false)).IsAccepted, "an item sent whole was refused");
+        Assert((await host.SendInPartsAsync(large, cts.Token).ConfigureAwait(false)).IsAccepted, "an item sent in parts was refused");
+
+        var whole = await host.RequestAsync(Program, "SMALL", cts.Token).ConfigureAwait(false);
+        var parts = await host.RequestInPartsAsync(Program, "LARGE", cts.Token).ConfigureAwait(false);
+
+        Assert(whole.Item?.Content.GetText() == "STEP 1", $"the item came back whole as {whole}");
+        Assert(parts.Item?.Content.Length == 100_000, $"the item came back in parts as {parts}");
+        Assert((await host.DeleteAllAsync(Program, cts.Token).ConfigureAwait(false)).IsAccepted, "the delete was refused");
+        Assert((await host.ListAsync(Program, cts.Token).ConfigureAwait(false)).Items.Count == 0, "something outlived the delete");
+
+        await cts.CancelAsync().ConfigureAwait(false);
+
+        try
         {
-            Assert(
-                !router.TryGetHandler(21, function, out _),
-                $"the end declared S21F{function}, which the reference leaves undefined where it counts");
+            await running.ConfigureAwait(false);
         }
-
-        Assert(
-            new ItemBlockRequest { ItemId = "FIRMWARE", DataId = 1, BlockSize = 4 }.BlockSize == 4,
-            "the packed ItemBlockRequest does not carry the block size it was given");
-
-        Assert(
-            new ItemBlockGrant { Grant = ItemTransferGrant.Accepted, BlockSize = 4 }.ToString()
-                == "Accepted, blocks of 4",
-            "the packed ItemBlockGrant does not describe itself");
-
-        Assert(Enum.GetNames<ItemAcknowledgement>().Length == 2, "ACKC21 grew a third member");
-
-        var store = provider.GetRequiredService<IItemStore>();
-
-        Assert(
-            store is ItemInMemoryStore,
-            $"the default store is {store.GetType().Name}, not the in-memory one");
-
-        var granted = await store
-            .RequestAsync(new ItemTransferRequest { ItemId = "ITEM", DataId = 1, Length = 1 }, CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(granted == ItemTransferGrant.Accepted, $"the store refused a transfer: {granted}");
-
-        using var contents = SecsItem.A("the item itself");
-
-        var acknowledgement = await store
-            .SaveAsync("ITEM", 1, ItemPayload.From(contents), CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            acknowledgement == ItemAcknowledgement.Accepted,
-            $"the store refused an item it had just granted room for: {acknowledgement}");
-
-        var held = ((ItemInMemoryStore)store).Contents("ITEM");
-
-        Assert(held is not null, "the store lost the item it had just accepted");
-
-        // The distinction worth a packaging test:
-        // these bytes are an encoded item, header and all, because ITEMDATA has no format to read
-        // off. Decoding has to give back what went in.
-        using var decoded = held!.Decode();
-
-        Assert(
-            decoded is not null && decoded.GetString() == "the item itself",
-            "the item came back as something other than what went in");
+        catch (OperationCanceledException)
+        {
+            // That is how the loops stop.
+        }
     }
 
     /// <summary>

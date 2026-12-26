@@ -8,15 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.ItemTransfer.UnitTests;
 
-/// <summary>
-/// A logger that keeps what it was told, so a test can assert on a diagnostic.
-/// </summary>
-/// <remarks>
-/// Worth having wherever a branch's whole effect is the log line, and stream 21 has several: a
-/// reply that answers for an item nobody asked about, and an acknowledgement above 1 - none of
-/// this stream's acknowledgement items has a table at all, so the code is logged because there is
-/// nowhere else for it to go.
-/// </remarks>
+/// <summary>A logger that keeps what it was told, for a rule whose whole effect is a line in the log.</summary>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
     private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();

@@ -158,6 +158,7 @@ was reworded.
 - 133. E116 in its own codes
 - 134. Stream 8 is two questions
 - 135. Stream 18 is a carrier ID reader
+- 136. Stream 21 moves files
 
 ## 0. The repository and its build
 
@@ -5232,7 +5233,7 @@ that prose goes when those packages are rewritten.
 
 ## 135. Stream 18 is a carrier ID reader
 
-feat! - its hash is added by the next chapter
+`4b6500a` - feat!
 
 Stream 18 reads and writes a carrier's tag. SEMI E99 describes the reader, and the sixteen messages
 are its identifiers, tag data, attributes and commands, with a wafer's 2D code at the end. This
@@ -5258,3 +5259,32 @@ written as ASCII, so every byte above 7F became a question mark, in both directi
 word. The default is Latin-1 now, which is one character to a byte and the same thing below 80.
 
 74 controls, each caught.
+
+## 136. Stream 21 moves files
+
+feat! - its hash is added by the next chapter
+
+Stream 21 moves files: process programs, manuals, data dictionaries, logs, of any size and either
+way. It is twenty messages, and this package had eight of its own under those numbers, with item
+attributes, grants, block numbers and an abort that no source has. They are deleted.
+
+ItemTransferPeer is one type for both ends, because nine of the ten questions go either way. The
+tenth deletes, only a host sends it, and an empty list in it means every item of the type. So
+DeleteAsync refuses an empty list, DeleteAllAsync is a method of its own, and a machine that finds
+one identifier it cannot read deletes nothing.
+
+An item goes whole, in one message, or in parts, a message for each. Whole, it has to fit in a
+message of both ends, and one that does not closes the link, so an end says TooLarge when it is
+asked. In parts only the item's own size counts. A part that comes twice is one part, a part out
+of turn ends the transfer, and an item is kept only when its bytes are as many as were promised.
+
+Two public sources differ about how a transfer in parts ends. One gives ITEMINDEX a value for done
+and one for giving up, and the other has neither. This end sends both, takes the answer to done as
+part of the result, and can be told not to; it keeps the item when the last part is there, whoever
+sends what after that. S21F19 and F20, which say what can be done with a type, are in one source.
+
+An end has an IItemStore, and there are two. The one on the disk keeps only the descriptions in
+memory, and reads a file's contents in pieces, so no item of any size becomes one large array.
+DurableRecordDirectory can read a record's fields without its payload for that.
+
+96 controls, each caught.

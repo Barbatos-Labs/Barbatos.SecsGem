@@ -59,9 +59,12 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    Z218,
    https://files.omron.eu/downloads/latest/manual/en/z218_v640-ham12_v640-hs62_cirdw_system_users_manual_en.pdf.
    No source found explains `CONDITION` in S18F16.
-9. **These are next.** `Recipes`, `DataSets`, `ItemTransfer`: replace the messages. The durable
-   record directory and most of each store can stay. Decide then what to do about streams 17, 19 and
-   20, which nothing serves properly.
+9. **`ItemTransfer`** (stream 21) is done, in chapter 136. What its fields mean comes from
+   secsgem.net and from Hume's message reference, https://www.hume.com/secs/items; only Hume has
+   S21F19, S21F20 and the two values of `ITEMINDEX` that end a transfer.
+10. **These are next.** `DataSets` (stream 13, with S7F37 to F44) and then `Recipes` (stream 15, with
+   S6F25 and F26): replace the messages. The durable record directory and most of each store can
+   stay. Decide then what to do about streams 17, 19 and 20, which nothing serves properly.
 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

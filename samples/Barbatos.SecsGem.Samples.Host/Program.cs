@@ -120,22 +120,18 @@ internal static class Program
     /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
     private sealed record ProgramDemo(ControlProgramPeer Host, ControlProgramPeer? Machine);
 
-    /// <summary>
-    /// The two ends of stream 21, which has only one kind of end.
-    /// </summary>
-    /// <param name="Host">This process's end. Never null - it is the one driving.</param>
-    /// <param name="Machine">
-    /// The other end, when it is in this process. Null over a socket - and that is what makes the
-    /// second half of this demo loopback-only: showing that a peer answers as well as asks means
-    /// making the <em>machine</em> ask, and a sample cannot make another process do that.
-    /// </param>
-    /// <param name="MachineStore">The machine's items, for reading what a transfer actually did.</param>
-    /// <param name="HostStore">This end's items, which start empty and do not stay that way.</param>
+    /// <summary>The type of item this host takes from a machine. The name is its own.</summary>
+    private const string HostLogType = "SAMPLE:DAILYLOG";
+
+    /// <summary>What the host has: nothing yet, and a place for a machine's logs.</summary>
+    private static ItemInMemoryStore HostItems() => new(ItemType.Writable(HostLogType));
+
+    /// <summary>The two ends of stream 21, which are the same type with another role.</summary>
+    /// <param name="Host">This process's end.</param>
+    /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
     private sealed record ItemDemo(
         ItemTransferPeer Host,
-        ItemTransferPeer? Machine,
-        ItemInMemoryStore? MachineStore,
-        ItemInMemoryStore? HostStore);
+        ItemTransferPeer? Machine);
 
     /// <summary>
     /// The host end of stream 15, and the machine's store when it is in this process.
@@ -558,16 +554,18 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostPrograms!.HandleAsync(transaction, token));
         }
 
-        // And stream 21, where the same six pairs go into both routing tables as well. Streams 13 and 18
-        // put everything on one side; here either end may ask the other, so leaving one table out
-        // would not look like a missing half - it would look like a working link that goes quiet
-        // the first time the conversation runs the other way.
+        // And stream 21, nine of whose ten questions either end may ask. The machine answers the tenth as
+        // well, which deletes, and only a host sends it.
         ItemTransferPeer? pendingMachineItems = null;
         ItemTransferPeer? pendingHostItems = null;
 
-        foreach (var (stream, function) in ItemTransferPeer.HandledMessages)
+        foreach (var (stream, function) in ItemTransferPeer.HandledMessages(ItemTransferRole.Equipment))
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingMachineItems!.HandleAsync(transaction, token));
+        }
+
+        foreach (var (stream, function) in ItemTransferPeer.HandledMessages(ItemTransferRole.Host))
+        {
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostItems!.HandleAsync(transaction, token));
         }
 
@@ -718,26 +716,28 @@ internal static class Program
             hostLink,
             new ControlProgramSource { BootProgram = new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x02 } });
 
-        // Two item stores and two ends of the same type, because stream 21 has one kind of end.
-        // The machine has items to be found; the host has none to start with and still needs a
-        // store, because the machine may ask it for a directory - which this demo makes it do.
-        var machineItems = new ItemInMemoryStore();
+        // Two item stores, because either end may ask the other what it has. A type nobody gave a store is
+        // refused by it, and a read-only one is written by its own application alone.
+        var machineItems = new ItemInMemoryStore(
+            ItemType.Writable(ItemType.UnformattedProcessProgram),
+            ItemType.ReadOnly(ItemType.GemDocumentation));
 
-        // These two values are not disposed, because this store keeps them: an in-memory store
-        // holds the caller's own item where ItemFileStore holds its bytes. Nothing a host asks
-        // reaches into them - the codec copies each value into the S21F4 it builds, since an item
-        // handed to a message is disposed with it.
-        machineItems.Add(
-            new Item { Id = "RECIPE-7", Type = "recipe", Length = 3 },
-            attributes:
-            [
-                new ItemAttribute { Name = "Revision", Value = SecsItem.A("1.4.2") },
-                new ItemAttribute { Name = "Steps", Value = SecsItem.U4(3) },
-            ]);
+        machineItems.Put(new Item
+        {
+            Type = ItemType.UnformattedProcessProgram,
+            Id = "RECIPE-7",
+            Version = "2026122608300000",
+            Content = ItemContent.FromText("STEP 1: pump down\nSTEP 2: etch 40s\n"),
+        });
+        machineItems.Put(new Item
+        {
+            Type = ItemType.GemDocumentation,
+            Id = "gem-manual.txt",
+            Content = ItemContent.FromText("This machine implements stream 21."),
+        });
 
-        var hostItems = new ItemInMemoryStore();
-        var machineItemEnd = new ItemTransferPeer(machineItems, equipmentLink);
-        var hostItemEnd = new ItemTransferPeer(hostItems, hostLink);
+        var machineItemEnd = new ItemTransferPeer(ItemTransferRole.Equipment, equipmentLink, machineItems);
+        var hostItemEnd = new ItemTransferPeer(ItemTransferRole.Host, hostLink, HostItems());
 
         // Two recipes in two namespaces, for the host to find and fetch. Stream 15 has no message
         // announcing a recipe either, so they come from configuration - and the bytes are the
@@ -748,8 +748,7 @@ internal static class Program
         recipeStore.AddNamespace("DEV");
 
         // What a namespace IS, which S15F51 reports and no row in the reference sets - so this is
-        // the store's own door and the only one there is, the way stream 21 has no row that sets an
-        // item attribute and Barbatos.SecsGem.ItemTransfer serves S21F3 off its store anyway.
+        // the store's own door and the only one there is.
         recipeStore.SetNamespaceAttribute(
             "PROD",
             "DESCRIPTION",
@@ -1030,7 +1029,7 @@ internal static class Program
                 dataSetHost,
                 subsystemHost,
                 new ProgramDemo(hostPrograms, machinePrograms),
-                new ItemDemo(hostItemEnd, machineItemEnd, machineItems, hostItems),
+                new ItemDemo(hostItemEnd, machineItemEnd),
                 new RecipeDemo(recipeHost, recipeStore),
                 hostObjects,
                 enhancedHost,
@@ -1165,10 +1164,9 @@ internal static class Program
             // program to give, and says so when it is asked.
             .AddControlPrograms()
 
-            // And stream 21, which declares six - the same six it sends. Both samples call this one
-            // too, because every row of the stream travels either way and there is no host half to
-            // pick.
-            .AddItemTransfer()
+            // And stream 21. This is the end that may delete, and it has a store like the other: the
+            // machine may ask what the host has, or send it a log.
+            .AddItemTransferHost(HostItems())
 
             // And stream 15, which declares nothing here: all twenty-seven of its primaries are
             // this end's, so the host half is a type and no routes - the second such registration
@@ -1222,11 +1220,8 @@ internal static class Program
                 // asks and nobody makes the machine ask back.
                 controlPrograms: new ProgramDemo(provider.GetRequiredService<ControlProgramPeer>(), null),
 
-                // Over a socket both ends are peers and both samples call AddItemTransfer, so
-                // this is a capability that works the same in both modes - except that
-                // the machine end is in the other process, so the half of the demo that has the
-                // machine ask THIS host for a directory is left to the loopback.
-                items: new ItemDemo(provider.GetRequiredService<ItemTransferPeer>(), null, null, null),
+                // Over a socket the machine's end is in the other process, and nobody makes it ask.
+                items: new ItemDemo(provider.GetRequiredService<ItemTransferPeer>(), null),
 
                 // Over a socket the recipes live in the other process, so the store is null and
                 // the demo reads what the machine reports rather than what it holds.
@@ -2502,143 +2497,76 @@ internal static class Program
         if (items is not null)
         {
             Console.WriteLine();
-            Console.WriteLine("-- and moves named items either way, which is stream 21 --");
+            Console.WriteLine("-- and moves files of any type and size either way, which is stream 21 --");
             Console.WriteLine();
 
-            // What the machine has. Stream 21 has no message that announces an item either, so a
-            // host asks - and it can then ask what the item IS without fetching
-            // it, which is the transaction this stream has that the other two transfer streams do
-            // not.
-            var held = await items.Host.ListAsync(cancellationToken: cancellationToken);
+            // Which types there are, and then which items of one. There is no message that lists both.
+            var types = await items.Host.ListTypesAsync(cancellationToken);
+            var programs = await items.Host.ListAsync(ItemType.UnformattedProcessProgram, cancellationToken);
 
-            Console.WriteLine($"   S21F1  -> {held.Count} item(s): {string.Join(", ", held.Select(item => item.ToString()))}");
-            ok &= held.Any(item => item.Id == "RECIPE-7");
+            Console.WriteLine($"   S21F9  -> {string.Join(", ", types.Types)}");
+            Console.WriteLine($"   S21F7  -> {string.Join(", ", programs.Items.Select(item => $"{item.Id} ({item.Length} bytes, version {item.Version})"))}");
+            ok &= types.Types.Count == 2 && programs.Items.Any(static item => item.Id == "RECIPE-7");
 
-            // The attributes come back through a callback because each value is a view into the
-            // reply, which is disposed when the call returns. That is the same contract
-            // Barbatos.SecsGem.Objects states for ATTRID and ATTRDATA, which are the same two
-            // items - and the S21F4 body is nested the way S14F2 is for exactly that reason.
-            var described = await items.Host.AttributesAsync(
-                new ItemAttributeRequest { ItemId = "RECIPE-7" },
-                attributes => string.Join(
-                    ", ",
-                    attributes.Select(attribute => $"{attribute.Name}={attribute.Value.Format}")),
+            // Whole: one message has the item in it, and asking first is what says whether it will fit.
+            var fetched = await items.Host.RequestAsync(ItemType.UnformattedProcessProgram, "RECIPE-7", cancellationToken);
+
+            Console.WriteLine($"   S21F5  -> {fetched.Acknowledgement}: {fetched.Item?.Content.GetText().Split('\n')[0]}");
+            ok &= fetched.IsAccepted;
+
+            var program = new Item
+            {
+                Type = ItemType.UnformattedProcessProgram,
+                Id = "RECIPE-8",
+                Version = "2026122609000000",
+                Content = ItemContent.FromText("STEP 1: vent\n"),
+            };
+
+            var mayBeSent = await items.Host.InquireAsync(program.Description, cancellationToken);
+            var wasTaken = await items.Host.SendAsync(program, cancellationToken);
+
+            Console.WriteLine($"   S21F1  -> {mayBeSent.Acknowledgement}, and S21F3 -> {wasTaken.Acknowledgement}");
+            ok &= mayBeSent.IsAccepted && wasTaken.IsAccepted;
+
+            // In parts: a message for each, so what one message has room for does not matter.
+            var large = program with { Id = "RECIPE-LONG", Content = ItemContent.From(new byte[200_000]) };
+            var inParts = await items.Host.SendInPartsAsync(large, cancellationToken);
+            var returned = await items.Host.RequestInPartsAsync(ItemType.UnformattedProcessProgram, "RECIPE-LONG", cancellationToken);
+
+            Console.WriteLine($"   S21F13 -> {inParts.Acknowledgement}, in parts with S21F17");
+            Console.WriteLine($"   S21F15 -> {returned.Acknowledgement}, and back come {returned.Item?.Content}");
+            ok &= inParts.IsAccepted && returned.Item?.Content.Length == 200_000;
+
+            // The machine's manual can be read and not replaced, and the machine says so beforehand.
+            foreach (var support in await items.Host.GetSupportAsync([], cancellationToken))
+            {
+                Console.WriteLine($"   S21F19 -> {support.Type}: {support.Messages}");
+            }
+
+            var refused = await items.Host.SendAsync(program with { Type = ItemType.GemDocumentation }, cancellationToken);
+
+            Console.WriteLine($"   S21F3  -> {refused.Acknowledgement}: {refused.Error}");
+            ok &= refused.Acknowledgement == ItemAcknowledgement.PermissionDenied;
+
+            // A delete names what it could not do and does the rest.
+            var deletion = await items.Host.DeleteAsync(
+                ItemType.UnformattedProcessProgram,
+                ["RECIPE-8", "RECIPE-LONG", "RECIPE-9"],
                 cancellationToken);
 
-            Console.WriteLine($"   S21F3  -> {described}");
-            ok &= described.Contains("Revision", StringComparison.Ordinal);
+            Console.WriteLine($"   S21F11 -> {deletion.Acknowledgement}, about {string.Join(", ", deletion.Failures.Select(static failure => failure.Id))} alone");
+            ok &= deletion.Failures is [{ Id: "RECIPE-9", Acknowledgement: ItemAcknowledgement.UnknownItem }];
 
-            // And one going the other way, in the two transactions E5 describes. The grant hands
-            // back the correlation number the send has to quote, because a second request for the
-            // same item would otherwise be indistinguishable from a retry of the first.
-            var (grant, dataId) = await items.Host.RequestAsync("LOG-2026-11-21", 3, cancellationToken);
-
-            Console.WriteLine($"   S21F5  -> GRANT={grant}, DATAID={dataId}");
-            ok &= grant == ItemTransferGrant.Accepted;
-
-            using (var contents = SecsItem.U4(23, 41, 97))
-            {
-                var acknowledgement = await items.Host.SendAsync(
-                    "LOG-2026-11-21",
-                    dataId,
-                    contents,
-                    cancellationToken);
-
-                Console.WriteLine($"   S21F7  -> ACKC21={acknowledgement}");
-                ok &= acknowledgement == ItemAcknowledgement.Accepted;
-            }
-
-            // A send quoting a number nobody granted, which is the sequence rule the in-memory
-            // store keeps rather than one E5 states. ACKC21 has one refusal and no way to say
-            // which of the two things went wrong, because the item has no table of values at all.
-            using (var again = SecsItem.U4(23))
-            {
-                Console.WriteLine(
-                    $"   S21F7  -> ACKC21={await items.Host.SendAsync("LOG-2026-11-21", dataId + 99, again, cancellationToken)}"
-                    + " for a transfer nobody granted");
-            }
-
-            // And the BLOCKED half, which was the oldest refusal in this repository until somebody
-            // asked whether the reference writes a block vocabulary down: it does, seven ITEM*
-            // definitions deep in this stream's own family and not one of them named by a row. So
-            // a block number is ITEMINDEX's U4, a block size is ITEMPARTLENGTH's, and ITEMPART
-            // being a B settles the assembly - a block is a byte slice and the whole is one B.
-            var (blocks, _) = await items.Host.RequestBlocksAsync("FIRMWARE", blockSize: 4, cancellationToken);
-
-            Console.WriteLine($"   S21F9  -> GRANT={blocks.Grant}, blocks of {blocks.BlockSize}");
-            ok &= blocks.Grant == ItemTransferGrant.Accepted;
-
-            foreach (var (number, last, bytes) in new (uint Number, bool Last, byte[] Bytes)[]
-            {
-                (1, false, [0x7F, 0x45, 0x4C, 0x46]),
-                (2, true, [0x02, 0x01]),
-            })
-            {
-                var (sent, taken) = await items.Host.SendBlockAsync(
-                    "FIRMWARE",
-                    number,
-                    last,
-                    bytes,
-                    cancellationToken);
-
-                Console.WriteLine($"   S21F11 -> block {sent} BLKACK={taken}");
-                ok &= sent == number && taken == ItemAcknowledgement.Accepted;
-            }
-
-            if (items.MachineStore is { } assembled)
-            {
-                // Six bytes in two blocks, and the machine holds one B of six - which is what
-                // ITEMPART being a B means in practice.
-                var whole = assembled.Find("FIRMWARE");
-
-                Console.WriteLine($"   and the machine assembled {whole?.ToString() ?? "nothing"}");
-                ok &= whole?.Length == 6;
-            }
-
-            if (items.MachineStore is { } machineItems)
-            {
-                // What LENGTH counts, settled by looking: three values went out, so the directory
-                // reports three. The reference says nothing about what the field measures, so the
-                // store says what it chose and this line is the proof it did.
-                var stored = machineItems.Find("LOG-2026-11-21");
-
-                Console.WriteLine($"   and the machine now lists {stored}");
-                ok &= stored?.Length == 3;
-            }
-
-            // Then the other direction, which is the whole point of there being one end type: the
-            // MACHINE asks the host for a directory. Nothing else in this sample does this - every
-            // other capability has a fixed asker - and it is why both routing tables above carry
-            // the same six pairs.
+            // And the machine asks, which only the loopback can make it do.
             if (items.Machine is { } machine)
             {
-                var hostHas = await machine.ListAsync(cancellationToken: cancellationToken);
+                var log = await machine.SendInPartsAsync(
+                    new Item { Type = HostLogType, Id = "2026-12-26", Content = ItemContent.FromText("41 wafers, no alarms") },
+                    cancellationToken);
+                var logs = await machine.ListAsync(HostLogType, cancellationToken);
 
-                Console.WriteLine($"   S21F1 <- the machine asks, and this host has {hostHas.Count} item(s)");
-
-                var (machineGrant, machineDataId) = await machine.RequestAsync("TRACE-1", 1, cancellationToken);
-
-                using var trace = SecsItem.A("sent by the machine");
-
-                var machineAck = await machine.SendAsync("TRACE-1", machineDataId, trace, cancellationToken);
-
-                Console.WriteLine($"   S21F5 <- GRANT={machineGrant}, then S21F7 <- ACKC21={machineAck}");
-                ok &= machineGrant == ItemTransferGrant.Accepted
-                    && machineAck == ItemAcknowledgement.Accepted
-                    && items.HostStore?.Find("TRACE-1") is not null;
-
-                // And the one destructive message in the stream, which stream 13 does not
-                // have at all: the machine deletes the item it just sent. Aborting would
-                // not have done this - S21F15 forgets a transfer and keeps what is stored.
-                var deleted = await machine.DeleteAsync("TRACE-1", cancellationToken);
-
-                Console.WriteLine($"   S21F17 <- DELACK={deleted}, and the host now has {items.HostStore?.Count ?? 0} item(s)");
-                ok &= deleted == ItemAcknowledgement.Accepted && items.HostStore?.Count == 0;
-
-                // A second delete of the same item, which is refused - and that is all DELACK can
-                // say, because it has no table to name a reason in.
-                Console.WriteLine(
-                    $"   S21F17 <- DELACK={await machine.DeleteAsync("TRACE-1", cancellationToken)} for an item already gone");
+                Console.WriteLine($"   S21F13 <- {log.Acknowledgement}, and S21F7 <- the host has {string.Join(", ", logs.Items.Select(static item => item.Id))}");
+                ok &= log.IsAccepted && logs.Items.Count == 1;
             }
         }
 
