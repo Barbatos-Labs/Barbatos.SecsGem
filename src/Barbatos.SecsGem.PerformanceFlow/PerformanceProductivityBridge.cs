@@ -21,18 +21,15 @@ namespace Barbatos.SecsGem.PerformanceFlow;
 /// <para>
 /// <strong>Three things only a fab can say, and the bridge asks for all three.</strong> Which
 /// module <em>is</em> the tool, which is this class's one required argument because E116 tracks
-/// many modules and E10 measures one piece of equipment, and deriving a tool's state from four
-/// chambers' has more than one sensible answer. What the machine's task types and blocked reason
-/// codes mean, which is <see cref="PerformanceProductivityOptions"/>. And whether the tool is
+/// many modules and E10 measures one piece of equipment. What the machine's tasks and blocked
+/// reasons mean, which is <see cref="PerformanceProductivityOptions"/>. And whether the tool is
 /// scheduled at all, which is not about the tool.
 /// </para>
 /// <para>
-/// What it does <em>not</em> ask for is the part the machine already knows, and that is the whole
-/// reason this chapter was possible after three saying it was not: <strong>E116 records the task
-/// type</strong>, and a task type is the intent E10 wants. A module executing a
-/// <c>Process</c> task is productive and one executing an <c>Engineering</c> task is engineering
-/// time, in both standards' own words. The states alone could never have said that; the task
-/// behind the state can.
+/// What it does <em>not</em> ask for is the part the machine already knows: <strong>E116 records what
+/// kind of task it is</strong>. A module busy with a <see cref="PerformanceTaskType.Process"/> task is
+/// adding value, which is what E10 calls productive. The states alone could never have said that; the
+/// task behind the state can.
 /// </para>
 /// <para>
 /// <strong>Lock order: performance first, productivity last, always.</strong> E116 raises its
@@ -51,7 +48,6 @@ public sealed class PerformanceProductivityBridge
     private readonly object _gate = new();
 #endif
     private EventHandler<PerformanceStateChangedEventArgs>? _stateHandler;
-    private EventHandler<BlockedReasonChangedEventArgs>? _reasonHandler;
     private EventHandler<PerformanceTaskEndedEventArgs>? _taskHandler;
 
     /// <summary>Joins one E116 module to an E10 tool.</summary>
@@ -59,9 +55,9 @@ public sealed class PerformanceProductivityBridge
     /// <param name="productivity">E10's accounting for the tool.</param>
     /// <param name="moduleId">
     /// Which module <em>is</em> the tool. Required, and there is no default that could be right:
-    /// E116 tracks many modules, E10 measures one machine, and how a tool's state follows from its
-    /// chambers' is a question with more than one sensible answer. A machine that declares itself
-    /// as a module - as the samples here do - names that one.
+    /// E116 tracks many modules and E10 measures one machine. A machine that declares itself as a
+    /// module of type <see cref="PerformanceElementType.Equipment"/> - as the samples here do - names
+    /// that one.
     /// </param>
     /// <param name="options">The conventions. <see langword="null"/> takes the defaults.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
@@ -86,7 +82,7 @@ public sealed class PerformanceProductivityBridge
     /// <remarks>Raised inside the performance tracker's lock while attached. Queue the work.</remarks>
     public event EventHandler<PerformanceProductivityAppliedEventArgs>? Applied;
 
-    /// <summary>Raised whenever a task type or a blocked reason was not mapped.</summary>
+    /// <summary>Raised whenever nothing said what a task or a blocked reason means.</summary>
     /// <remarks>
     /// Every time, not once. A fab whose mapping is half finished should watch this count grow
     /// rather than get one warning at start-up and a quietly wrong shift report afterwards.
@@ -105,10 +101,9 @@ public sealed class PerformanceProductivityBridge
     /// <summary>Listens to the module, so the tool's E10 state follows it by itself.</summary>
     /// <remarks>
     /// <para>
-    /// Attaching twice does nothing the second time. It listens for three things: the module
-    /// moving, the module's blocked reason changing - which is a different E10 state even though
-    /// E116 did not move, since <c>NO_MATERIAL</c> and <c>INTERLOCK</c> are standby and downtime -
-    /// and, when <see cref="PerformanceProductivityOptions.CountsTasksAsCycles"/> is on, a task
+    /// Attaching twice does nothing the second time. It listens for the module's transitions - including the
+    /// two that leave E116's state as it was, because a new task or a new reason can be a different E10
+    /// state - and, when <see cref="PerformanceProductivityOptions.CountsTasksAsCycles"/> is on, for a task
     /// ending.
     /// </para>
     /// <para>
@@ -126,11 +121,9 @@ public sealed class PerformanceProductivityBridge
             }
 
             _stateHandler = OnStateChanged;
-            _reasonHandler = OnReasonChanged;
             _taskHandler = OnTaskEnded;
 
             _performance.StateChanged += _stateHandler;
-            _performance.BlockedReasonChanged += _reasonHandler;
             _performance.TaskEnded += _taskHandler;
         }
     }
@@ -151,11 +144,9 @@ public sealed class PerformanceProductivityBridge
             }
 
             _performance.StateChanged -= _stateHandler;
-            _performance.BlockedReasonChanged -= _reasonHandler;
             _performance.TaskEnded -= _taskHandler;
 
             _stateHandler = null;
-            _reasonHandler = null;
             _taskHandler = null;
         }
     }
@@ -179,40 +170,49 @@ public sealed class PerformanceProductivityBridge
             };
         }
 
-        return Follow(module.State, module.CurrentTask?.TaskType, module.BlockedReason?.Code, module.CurrentTask?.Name);
+        return Follow(module);
     }
 
     /// <summary>Works out what an E116 state means in E10's terms, without moving anything.</summary>
     /// <param name="state">What the module is doing.</param>
     /// <param name="taskType">Its task's type, when it has one.</param>
-    /// <param name="blockedReason">Its blocked reason code, when it has one.</param>
-    /// <returns>The E10 state, and whether it came from a map or a fallback.</returns>
+    /// <param name="blockedReason">What is in its way, when something is.</param>
+    /// <param name="taskName">Its task's name.</param>
+    /// <param name="blockedReasonText">What the machine says about what is in its way.</param>
+    /// <returns>The E10 state, and whether it came from the options or a fallback.</returns>
     /// <remarks>
     /// Public because it is the whole of the decision, and a fab checking that its mapping says
     /// what it thinks should not have to drive a clock to find out.
     /// </remarks>
     public (EquipmentState State, bool FromFallback) Map(
         PerformanceState state,
-        string? taskType = null,
-        string? blockedReason = null)
+        PerformanceTaskType taskType = PerformanceTaskType.NoTask,
+        PerformanceBlockedReason blockedReason = PerformanceBlockedReason.NotBlocked,
+        string taskName = "",
+        string blockedReasonText = "")
     {
         switch (state)
         {
-            case PerformanceState.Executing:
+            case PerformanceState.Busy:
             {
-                if (taskType is null or "" && Options.UntypedTaskState is { } untyped)
+                if (Options.TaskStateOf?.Invoke(taskType, taskName) is { } said)
                 {
-                    return (untyped, true);
+                    return (said, false);
                 }
 
-                return Options.TaskStates.TryGetValue(taskType ?? string.Empty, out var mapped)
+                return Options.TaskStates.TryGetValue(taskType, out var mapped)
                     ? (mapped, false)
                     : (Options.UnmappedTaskState, true);
             }
 
             case PerformanceState.Blocked:
             {
-                return Options.BlockedStates.TryGetValue(blockedReason ?? string.Empty, out var mapped)
+                if (Options.BlockedStateOf?.Invoke(blockedReason, blockedReasonText) is { } said)
+                {
+                    return (said, false);
+                }
+
+                return Options.BlockedStates.TryGetValue(blockedReason, out var mapped)
                     ? (mapped, false)
                     : (Options.UnmappedBlockedState, true);
             }
@@ -228,25 +228,10 @@ public sealed class PerformanceProductivityBridge
 
     private void OnStateChanged(object? sender, PerformanceStateChangedEventArgs e)
     {
-        if (!string.Equals(e.Module.ModuleId, ModuleId, StringComparison.Ordinal))
+        if (string.Equals(e.Module.ModuleId, ModuleId, StringComparison.Ordinal))
         {
-            return;
+            Follow(e.Module);
         }
-
-        Follow(e.Current, e.Module.CurrentTask?.TaskType, e.Module.BlockedReason?.Code, e.Module.CurrentTask?.Name);
-    }
-
-    private void OnReasonChanged(object? sender, BlockedReasonChangedEventArgs e)
-    {
-        if (!string.Equals(e.Module.ModuleId, ModuleId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        // E116 did not move, and E10 very likely has to: NO_MATERIAL is the factory's problem and
-        // INTERLOCK is the tool's, and a bridge that only watched transitions would charge the
-        // whole stretch to whichever reason came first.
-        Follow(PerformanceState.Blocked, e.Module.CurrentTask?.TaskType, e.Current.Code, e.Module.CurrentTask?.Name);
     }
 
     private void OnTaskEnded(object? sender, PerformanceTaskEndedEventArgs e)
@@ -260,13 +245,17 @@ public sealed class PerformanceProductivityBridge
         _productivity.RecordCycles();
     }
 
-    private PerformanceProductivityResult Follow(
-        PerformanceState state,
-        string? taskType,
-        string? blockedReason,
-        string? taskName)
+    private PerformanceProductivityResult Follow(PerformanceModule module)
     {
-        var (mapped, fromFallback) = Map(state, taskType, blockedReason);
+        var state = module.State;
+        var task = module.CurrentTask;
+        var blocked = module.BlockedReason;
+        var (mapped, fromFallback) = Map(
+            state,
+            task?.TaskType ?? PerformanceTaskType.NoTask,
+            blocked?.Code ?? PerformanceBlockedReason.NotBlocked,
+            task?.Name ?? string.Empty,
+            blocked?.Text ?? string.Empty);
 
         if (fromFallback)
         {
@@ -274,13 +263,15 @@ public sealed class PerformanceProductivityBridge
             {
                 ModuleId = ModuleId,
                 PerformanceState = state,
-                TaskType = taskType ?? string.Empty,
-                BlockedReason = blockedReason ?? string.Empty,
+                TaskType = task?.TaskType ?? PerformanceTaskType.NoTask,
+                TaskName = task?.Name ?? string.Empty,
+                BlockedReason = blocked?.Code ?? PerformanceBlockedReason.NotBlocked,
+                BlockedReasonText = blocked?.Text ?? string.Empty,
                 Charged = mapped,
             });
         }
 
-        var moved = _productivity.MoveTo(mapped, Reason(state, mapped, taskType, blockedReason, taskName));
+        var moved = _productivity.MoveTo(mapped, Reason(state, mapped, task, blocked));
 
         var result = new PerformanceProductivityResult
         {
@@ -306,16 +297,15 @@ public sealed class PerformanceProductivityBridge
     /// <remarks>
     /// E10 requires a reason for its two downtime states, so this cannot return nothing for them.
     /// With <see cref="PerformanceProductivityOptions.CarriesReasons"/> on it is the machine's own
-    /// words - a blocked reason code, a task name - because that is what somebody reading a
+    /// words - a blocked reason, a task name - because that is what somebody reading a
     /// downtime wants. With it off the bridge says only where the figure came from, which is worse
     /// but still answers E10.
     /// </remarks>
     private string Reason(
         PerformanceState state,
         EquipmentState mapped,
-        string? taskType,
-        string? blockedReason,
-        string? taskName)
+        PerformanceTask? task,
+        BlockedReason? blocked)
     {
         if (!Options.CarriesReasons)
         {
@@ -326,14 +316,12 @@ public sealed class PerformanceProductivityBridge
 
         return state switch
         {
-            PerformanceState.Blocked => $"{ModuleId}: {Words(blockedReason) ?? "blocked"}",
-            PerformanceState.Executing => $"{ModuleId}: {Words(taskName) ?? "executing"}"
-                + (Words(taskType) is { } type ? $" ({type})" : string.Empty),
+            PerformanceState.Blocked when blocked is not null => $"{ModuleId}: {blocked.Code}"
+                + (blocked.Text.Length > 0 ? $" ({blocked.Text})" : string.Empty),
+            PerformanceState.Busy when task is not null => $"{ModuleId}: {task.Name} ({task.TaskType})",
             _ => mapped is EquipmentState.UnscheduledDowntime or EquipmentState.ScheduledDowntime
                 ? $"{ModuleId} is {state}"
                 : string.Empty,
         };
     }
-
-    private static string? Words(string? value) => string.IsNullOrEmpty(value) ? null : value;
 }

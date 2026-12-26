@@ -155,6 +155,7 @@ was reworded.
 - 130. A field that is always empty was never checked
 - 131. An object is what stream 14 says it is
 - 132. The attributes two manuals print
+- 133. E116 in its own codes
 
 ## 0. The repository and its build
 
@@ -5130,7 +5131,7 @@ prints the real ones, and they are the next chapter.
 
 ## 132. The attributes two manuals print
 
-feat! - its hash is added by the next chapter
+`69d7164` - feat!
 
 What a host reads of a substrate, its location, a control job and a process job over stream 14 had
 names this library made up, and states in words. It has the names, formats and codes now that the
@@ -5163,3 +5164,39 @@ E116's module is the next chapter. Its type, states, transitions and task types 
 in the manuals, which is a change to the state machine and not to its names.
 
 59 controls, each caught.
+
+## 133. E116 in its own codes
+
+feat! - its hash is added by the next chapter
+
+E116 keeps a record of what each module of a machine is doing. This library had its idea and none
+of its codes: the object was called EPTModule, its state was the word Executing, and a task type or
+a blocked reason was whatever text the machine wrote. Two equipment vendors print the real ones, and
+the packages have them now.
+
+The object is an EPTTracker with fifteen attributes. A module is idle, busy or blocked, and came
+from no state when the machine came up. Task types are six codes and blocked reasons are nine, each
+with the machine's own text beside it. EPTStateTime is how long the state before this one lasted,
+because E116 reports a state when it ends. A host may give a module a name and set nothing else.
+
+E116 reports transitions, not states, and has nine of them. Two were missing. A task can follow
+another on a busy module in one transition, which finishes the first. A blocked module whose reason
+changes makes a transition too, so the event that said so separately is gone. A machine can name the
+transitions it does not report; the tracker raises them all and says which those are.
+
+The nine numbers are the one part that is not settled. Both sources count nine, and one says that a
+module is blocked after 5, 8 and 9 and after no other. Neither prints what each number is. The
+assignment is this library's within that, the README says so, and it is the first thing to compare
+with a copy of the standard.
+
+The totals were attributes and are not in either manual, so a machine that wants a host to read them
+puts them in status variables. CombinedState works out what the machine as a whole is doing.
+
+PerformanceFlow maps codes now, and a code is coarser than a word: nothing in E116 separates a late
+carrier from an unknown fault, or engineering work from production. So it asks a function first,
+which is given the machine's text as well, and the table of codes after it.
+
+A bug of the old package went with it: resetting the figures in the middle of a block lost the
+blocked time that its task had run up so far.
+
+63 controls, each caught.

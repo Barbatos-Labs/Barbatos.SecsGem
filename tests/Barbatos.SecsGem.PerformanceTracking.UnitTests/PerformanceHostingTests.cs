@@ -79,13 +79,13 @@ public class PerformanceHostingTests
 
         var tracker = provider.GetRequiredService<PerformanceTracker>();
 
-        Assert.True(tracker.BeginTask(Chamber, "RECIPE-7", PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(tracker.BeginTask(Chamber, "RECIPE-7", PerformanceTaskType.Process).IsAccepted);
 
         clock.Advance(TimeSpan.FromMinutes(30));
 
         // The whole of the wiring a test has to do differently: the package took the clock the
         // application put in the container, so advancing it advances every figure it reports.
-        Assert.Equal(TimeSpan.FromMinutes(30), tracker.Statistics(Chamber)!.TimeExecuting);
+        Assert.Equal(TimeSpan.FromMinutes(30), tracker.Statistics(Chamber)!.TimeBusy);
         Assert.Equal(clock.GetUtcNow() - TimeSpan.FromMinutes(30), tracker.FindModule(Chamber)!.StateSince);
     }
 
@@ -103,7 +103,7 @@ public class PerformanceHostingTests
         var registered = Assert.Single(provider.GetServices<IObjectProvider>());
 
         var instances = await registered.GetInstancesAsync(
-            PerformanceObjectProvider.ModuleType,
+            PerformanceObjectProvider.TrackerType,
             TestContext.Current.CancellationToken);
 
         Assert.Equal(2, instances.Count);
@@ -130,7 +130,7 @@ public class PerformanceHostingTests
 
         var types = await composed.GetObjectTypesAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains(PerformanceObjectProvider.ModuleType, types);
+        Assert.Contains(PerformanceObjectProvider.TrackerType, types);
         Assert.Contains("Thing", types);
     }
 

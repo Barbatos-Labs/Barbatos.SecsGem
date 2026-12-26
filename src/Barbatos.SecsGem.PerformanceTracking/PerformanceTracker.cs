@@ -17,16 +17,16 @@ namespace Barbatos.SecsGem.PerformanceTracking;
 /// clock honest while that happens.
 /// </para>
 /// <para>
-/// <strong>The rules.</strong> A task can only begin on an <see cref="PerformanceState.Idle"/>
-/// module: one already executing must end its task first, and a blocked one must be unblocked
-/// first. A task can only be ended by a module that has one - which includes a blocked module,
-/// because a job cancelled while a chamber is stuck is a thing that happens, and ending it does
-/// not unstick the chamber. Blocking needs a reason; blocking an already-blocked module for the
-/// same reason is refused, and for a different one it is a reason change rather than a transition.
-/// Unblocking returns a module to <see cref="PerformanceState.Executing"/> when a task survived
-/// and to <see cref="PerformanceState.Idle"/> when none did, which is derived rather than asked
-/// for - the same choice the E90 package made for a substrate's transport state. Each of those is
-/// a test that names the rule and shows the refusal.
+/// <strong>The rules.</strong> Every arc is one of E116's nine - see <see cref="PerformanceTransition"/> -
+/// and what is refused is what none of them is. A blocked module cannot begin a task: it must be
+/// unblocked first. A task can only be ended by a module that has one - which includes a blocked
+/// module, because a job cancelled while a chamber is stuck is a thing that happens, and ending it
+/// does not unstick the chamber. Blocking needs a reason; blocking an already-blocked module for the
+/// same reason in the same words is refused, and for another it is a transition that stays where it
+/// is. Unblocking returns a module to <see cref="PerformanceState.Busy"/> when a task survived and to
+/// <see cref="PerformanceState.Idle"/> when none did, which is derived rather than asked for - the
+/// same choice the E90 package made for a substrate's transport state. Each of those is a test that
+/// names the rule and shows the refusal.
 /// </para>
 /// <para>
 /// <strong>Durations come from the monotonic timestamp, timestamps from the wall clock.</strong>
@@ -44,6 +44,14 @@ namespace Barbatos.SecsGem.PerformanceTracking;
 /// </remarks>
 public sealed class PerformanceTracker
 {
+    /// <summary>The longest name a module can have, and the longest a factory can give it.</summary>
+    /// <remarks>
+    /// The names this package looks a module up by, so they are held to what the attributes carry. A
+    /// task's name and a reason's text may be longer: refusing to record that a chamber is blocked
+    /// because the sentence was long would lose the fact for the sake of the words.
+    /// </remarks>
+    public const int MaximumNameLength = 80;
+
     private readonly Dictionary<string, PerformanceModule> _modules = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
 #if NET9_0_OR_GREATER
@@ -64,8 +72,14 @@ public sealed class PerformanceTracker
     /// </remarks>
     public PerformanceTracker(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
-    /// <summary>Raised after a module moves between E116's three states.</summary>
-    /// <remarks>Raised inside the tracker's lock. Queue the work; do not call back in.</remarks>
+    /// <summary>Raised after a module makes one of E116's nine transitions.</summary>
+    /// <remarks>
+    /// <para>
+    /// Including the first, from <see cref="AddModule"/>, and the two that leave the state as it was: a
+    /// busy module that begins its next task, and a blocked one that is blocked for another reason.
+    /// </para>
+    /// <para>Raised inside the tracker's lock. Queue the work; do not call back in.</para>
+    /// </remarks>
     public event EventHandler<PerformanceStateChangedEventArgs>? StateChanged;
 
     /// <summary>Raised after a task ends, finished or abandoned, with what it cost.</summary>
@@ -75,10 +89,6 @@ public sealed class PerformanceTracker
     /// blocked raises this one alone.
     /// </remarks>
     public event EventHandler<PerformanceTaskEndedEventArgs>? TaskEnded;
-
-    /// <summary>Raised when a module that is blocked becomes blocked for a different reason.</summary>
-    /// <remarks>Never accompanied by <see cref="StateChanged"/>: the module did not move.</remarks>
-    public event EventHandler<BlockedReasonChangedEventArgs>? BlockedReasonChanged;
 
     /// <summary>Gets the modules being accounted for.</summary>
     public IReadOnlyCollection<PerformanceModule> Modules
@@ -94,14 +104,26 @@ public sealed class PerformanceTracker
 
     /// <summary>Declares a part of the machine whose time is to be accounted for.</summary>
     /// <param name="moduleId">What to call it.</param>
+    /// <param name="options">What it is, and how its transitions are reported. <see langword="null"/> is a production module.</param>
     /// <returns>The module.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="moduleId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// A name is empty or longer than <see cref="MaximumNameLength"/>, another module has the element name,
+    /// or an option holds a code E116 does not have.
+    /// </exception>
     /// <remarks>
+    /// <para>
     /// Modules are hardware, so they are declared rather than created by a message. Declaring one
     /// twice returns the same module and resets nothing - a second <c>AddModule</c> in a start-up
-    /// path must not silently throw away a shift's accounting.
+    /// path must not silently throw away a shift's accounting - and the second call's options are not
+    /// looked at.
+    /// </para>
+    /// <para>
+    /// This is the first of the nine transitions, <see cref="PerformanceTransition.PowerUp"/>, and it is
+    /// raised like the others. A handler attached after the modules were declared does not see it.
+    /// </para>
     /// </remarks>
-    public PerformanceModule AddModule(string moduleId)
+    public PerformanceModule AddModule(string moduleId, PerformanceModuleOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(moduleId);
 
@@ -112,10 +134,117 @@ public sealed class PerformanceTracker
                 return existing;
             }
 
-            var module = new PerformanceModule(moduleId, _clock.GetUtcNow(), _clock.GetTimestamp());
+            if (moduleId.Length is 0 or > MaximumNameLength)
+            {
+                throw new ArgumentException(
+                    $"a module's name is between 1 and {MaximumNameLength} characters, and this has {moduleId.Length}.",
+                    nameof(moduleId));
+            }
+
+            options ??= new PerformanceModuleOptions();
+
+            if (!Enum.IsDefined(options.ElementType) || !options.DisabledTransitions.All(Enum.IsDefined))
+            {
+                throw new ArgumentException($"module '{moduleId}' is declared with a code E116 does not have.", nameof(options));
+            }
+
+            if (Unnameable(moduleId, options.ElementName ?? moduleId) is { } reason)
+            {
+                throw new ArgumentException(reason, nameof(options));
+            }
+
+            var module = new PerformanceModule(moduleId, options, _clock.GetUtcNow(), _clock.GetTimestamp());
             _modules[moduleId] = module;
 
+            RaiseStateChanged(module);
+
             return module;
+        }
+    }
+
+    /// <summary>Gives a module the name the factory uses.</summary>
+    /// <param name="moduleId">Which module.</param>
+    /// <param name="elementName">What to call it. Empty for no name.</param>
+    /// <returns>Whether it was allowed, and why not.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// What a host does by setting <c>EPTElementName</c>. A label: every call here still wants
+    /// <see cref="PerformanceModule.ModuleId"/>. Refused when it is too long or another module has it,
+    /// because a name two modules share tells a report nothing.
+    /// </remarks>
+    public PerformanceResult Rename(string moduleId, string elementName)
+    {
+        ArgumentNullException.ThrowIfNull(moduleId);
+        ArgumentNullException.ThrowIfNull(elementName);
+
+        lock (_gate)
+        {
+            if (!_modules.TryGetValue(moduleId, out var module))
+            {
+                return Missing(moduleId);
+            }
+
+            if (Unnameable(moduleId, elementName) is { } reason)
+            {
+                return PerformanceResult.Refused(reason);
+            }
+
+            module.ElementName = elementName;
+            module.IsRenamed = true;
+
+            return PerformanceResult.Ok;
+        }
+    }
+
+    /// <summary>What the machine as a whole is doing, worked out from its modules.</summary>
+    /// <param name="includeLoadPorts">Whether load ports count.</param>
+    /// <returns>The state, or <see langword="null"/> when there is no module to work it out from.</returns>
+    /// <remarks>
+    /// <para>
+    /// <see cref="PerformanceState.Busy"/> when any module is busy with a task that is not
+    /// <see cref="PerformanceTaskType.Waiting"/>; otherwise <see cref="PerformanceState.Blocked"/> when any
+    /// is blocked; otherwise <see cref="PerformanceState.Idle"/>. That is how a published introduction to
+    /// E116 puts it. A module of type <see cref="PerformanceElementType.Equipment"/> is what this is the
+    /// answer for, so it is not part of the question.
+    /// </para>
+    /// <para>
+    /// It moves nothing. An application that declares the machine as a module drives that module, and
+    /// this is what to drive it by.
+    /// </para>
+    /// <para>
+    /// Whether load ports count is not settled by what this library could read: the same manual says a
+    /// load port acts like any other module here, and in another place that it does not affect the
+    /// equipment. They count unless you say otherwise.
+    /// </para>
+    /// </remarks>
+    public PerformanceState? CombinedState(bool includeLoadPorts = true)
+    {
+        lock (_gate)
+        {
+            PerformanceState? combined = null;
+
+            foreach (var module in _modules.Values)
+            {
+                if (module.ElementType is PerformanceElementType.Equipment
+                    || (module.ElementType is PerformanceElementType.LoadPortModule && !includeLoadPorts))
+                {
+                    continue;
+                }
+
+                if (module.State is PerformanceState.Busy && module.CurrentTask?.TaskType is not PerformanceTaskType.Waiting)
+                {
+                    return PerformanceState.Busy;
+                }
+
+                if (module.State is PerformanceState.Blocked)
+                {
+                    combined = PerformanceState.Blocked;
+                }
+
+                combined ??= PerformanceState.Idle;
+            }
+
+            return combined;
         }
     }
 
@@ -154,16 +283,17 @@ public sealed class PerformanceTracker
                         return new PerformanceModuleSnapshot
                         {
                             ModuleId = module.ModuleId,
+                            ElementName = module.IsRenamed ? module.ElementName : null,
                             State = module.State,
                             PreviousState = module.PreviousState,
                             StateSince = module.StateSince,
                             AccountingSince = module.AccountingSince,
                             TaskName = module.CurrentTask?.Name ?? string.Empty,
-                            TaskType = module.CurrentTask?.TaskType ?? string.Empty,
-                            BlockedReasonCode = module.BlockedReason?.Code ?? string.Empty,
+                            TaskType = module.CurrentTask?.TaskType ?? PerformanceTaskType.NoTask,
+                            BlockedReasonCode = module.BlockedReason?.Code ?? PerformanceBlockedReason.NotBlocked,
                             BlockedReasonText = module.BlockedReason?.Text ?? string.Empty,
                             IdleTotal = module.IdleTotal + Only(module, PerformanceState.Idle, elapsed),
-                            ExecutingTotal = module.ExecutingTotal + Only(module, PerformanceState.Executing, elapsed),
+                            BusyTotal = module.BusyTotal + Only(module, PerformanceState.Busy, elapsed),
                             BlockedTotal = module.BlockedTotal + Only(module, PerformanceState.Blocked, elapsed),
                             TasksCompleted = module.TasksCompleted,
                             TasksAbandoned = module.TasksAbandoned,
@@ -183,8 +313,14 @@ public sealed class PerformanceTracker
     /// and the two task counts are a record of what happened, so a restart keeps them - a shift
     /// report that lost the morning because the machine was upgraded at lunch would be worse than
     /// useless. What a module was <em>doing</em> is a statement about now, and after a restart it
-    /// is doing nothing: every module comes back <see cref="PerformanceState.Idle"/>, with its
-    /// state entered now, no task and no blocked reason.
+    /// is doing nothing: every module is as <see cref="AddModule"/> left it,
+    /// <see cref="PerformanceState.Idle"/> and come from <see cref="PerformanceState.NoState"/>, with no
+    /// task before this one and no blocked reason.
+    /// </para>
+    /// <para>
+    /// <strong>A name the factory gave a module comes back</strong>, because a host said it and will not
+    /// say it again. If the machine has since been declared with a module that has that name, the
+    /// declaration stands and <see cref="PerformanceRestoreReport.Adjusted"/> says so.
     /// </para>
     /// <para>
     /// <strong>A task that was running was abandoned, and the count says so.</strong> That is what
@@ -206,8 +342,9 @@ public sealed class PerformanceTracker
     /// not have is reported and skipped - the same rule E87's load ports keep.
     /// </para>
     /// <para>
-    /// Refused outright for a tracker that has already accounted for something, because adding one
-    /// ledger to another would double a shift. Nothing is raised while restoring.
+    /// Refused outright for a tracker with a module that has already moved, because adding one ledger to
+    /// another would double a shift, and because a door found open since the machine came up is not the
+    /// snapshot's to close. Nothing is raised while restoring.
     /// </para>
     /// </remarks>
     public PerformanceRestoreReport Restore(PerformanceTrackerSnapshot snapshot)
@@ -218,12 +355,7 @@ public sealed class PerformanceTracker
         {
             foreach (var module in _modules.Values)
             {
-                if (module.IdleTotal != TimeSpan.Zero
-                    || module.ExecutingTotal != TimeSpan.Zero
-                    || module.BlockedTotal != TimeSpan.Zero
-                    || module.TasksCompleted != 0
-                    || module.TasksAbandoned != 0
-                    || module.HasTask)
+                if (module.Transition is not PerformanceTransition.PowerUp)
                 {
                     return PerformanceRestoreReport.Denied(
                         $"module '{module.ModuleId}' has already accounted for something; a snapshot is read "
@@ -236,6 +368,22 @@ public sealed class PerformanceTracker
             List<string> restored = [];
             Dictionary<string, string> adjusted = new(StringComparer.Ordinal);
 
+            void Adjust(string moduleId, string reason)
+                => adjusted[moduleId] = adjusted.TryGetValue(moduleId, out var earlier) ? $"{earlier} {reason}" : reason;
+
+            // Every restored name is let go before the first is given, so two modules a factory named after
+            // each other get their names back whichever comes first.
+            Dictionary<string, string> declared = new(StringComparer.Ordinal);
+
+            foreach (var saved in snapshot.Modules)
+            {
+                if (saved.ElementName is not null && _modules.TryGetValue(saved.ModuleId, out var renamed))
+                {
+                    declared[saved.ModuleId] = renamed.ElementName;
+                    renamed.ElementName = string.Empty;
+                }
+            }
+
             foreach (var saved in snapshot.Modules)
             {
                 if (!_modules.TryGetValue(saved.ModuleId, out var module))
@@ -247,31 +395,44 @@ public sealed class PerformanceTracker
                 }
 
                 module.IdleTotal = saved.IdleTotal;
-                module.ExecutingTotal = saved.ExecutingTotal;
+                module.BusyTotal = saved.BusyTotal;
                 module.BlockedTotal = saved.BlockedTotal;
                 module.TasksCompleted = saved.TasksCompleted;
                 module.TasksAbandoned = saved.TasksAbandoned
                     + (saved.TaskName.Length > 0 ? 1 : 0);
                 module.AccountingSince = saved.AccountingSince;
-                module.State = PerformanceState.Idle;
-                module.PreviousState = saved.State;
-                module.StateSince = now;
                 module.StateStamp = stamp;
-                module.CurrentTask = null;
-                module.BlockedReason = null;
+
+                if (saved.ElementName is { } elementName)
+                {
+                    if (Unnameable(saved.ModuleId, elementName) is { } reason)
+                    {
+                        var kept = declared[saved.ModuleId];
+
+                        module.ElementName = Unnameable(saved.ModuleId, kept) is null ? kept : string.Empty;
+                        Adjust(saved.ModuleId, $"{reason} It is called '{module.ElementName}'.");
+                    }
+                    else
+                    {
+                        module.ElementName = elementName;
+                        module.IsRenamed = true;
+                    }
+                }
 
                 if (saved.TaskName.Length > 0)
                 {
-                    adjusted[saved.ModuleId] =
+                    Adjust(
+                        saved.ModuleId,
                         $"was {saved.State} running '{saved.TaskName}'; the task was abandoned by the restart "
-                        + $"and counted as such, and the module comes back {PerformanceState.Idle}.";
+                        + $"and counted as such, and the module comes back {PerformanceState.Idle}.");
                 }
                 else if (saved.State is not PerformanceState.Idle)
                 {
-                    adjusted[saved.ModuleId] =
+                    Adjust(
+                        saved.ModuleId,
                         $"was {saved.State}"
-                        + (saved.BlockedReasonCode.Length > 0 ? $" ({saved.BlockedReasonCode})" : string.Empty)
-                        + $"; a restarted module is {PerformanceState.Idle} until something tells it otherwise.";
+                        + (saved.BlockedReasonCode is PerformanceBlockedReason.NotBlocked ? string.Empty : $" ({saved.BlockedReasonCode})")
+                        + $"; a restarted module is {PerformanceState.Idle} until something tells it otherwise.");
                 }
 
                 restored.Add(saved.ModuleId);
@@ -306,16 +467,26 @@ public sealed class PerformanceTracker
     /// <summary>A module starts working on something.</summary>
     /// <param name="moduleId">Which module.</param>
     /// <param name="taskName">What the work is called.</param>
-    /// <param name="taskType">What kind of work it is - one of <see cref="PerformanceTaskTypes"/> by convention.</param>
+    /// <param name="taskType">What kind of work it is.</param>
     /// <returns>Whether it was allowed, and why not.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="moduleId"/> or <paramref name="taskName"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Refused from <see cref="PerformanceState.Executing"/> rather than swapping the task,
-    /// because a swap would end one task's accounting without reporting it and this package's
-    /// whole output is that accounting. Refused from <see cref="PerformanceState.Blocked"/>
-    /// because a blocked module is not available to be given work - that is what blocked means.
+    /// <para>
+    /// <strong>On a busy module the task it has is finished and this one follows it</strong>, in one
+    /// transition: <see cref="PerformanceTransition.BusyToBusy"/>. The first task's accounting comes out
+    /// of <see cref="TaskEnded"/> as completed. A task that was given up part way is not finished, so say
+    /// <see cref="GoIdle"/> first.
+    /// </para>
+    /// <para>
+    /// Refused from <see cref="PerformanceState.Blocked"/>, because a blocked module is not available
+    /// to be given work - that is what blocked means. Refused as well for
+    /// <see cref="PerformanceTaskType.NoTask"/>, which is what a module without one reports.
+    /// </para>
     /// </remarks>
-    public PerformanceResult BeginTask(string moduleId, string taskName, string taskType = "")
+    public PerformanceResult BeginTask(
+        string moduleId,
+        string taskName,
+        PerformanceTaskType taskType = PerformanceTaskType.Unspecified)
     {
         ArgumentNullException.ThrowIfNull(moduleId);
         ArgumentNullException.ThrowIfNull(taskName);
@@ -332,27 +503,44 @@ public sealed class PerformanceTracker
                 return PerformanceResult.Refused($"module '{moduleId}' cannot begin a task with no name.");
             }
 
+            if (taskType is PerformanceTaskType.NoTask || !Enum.IsDefined(taskType))
+            {
+                return PerformanceResult.Refused($"module '{moduleId}' cannot begin a task of type {(int)taskType}.");
+            }
+
             // Being blocked and having a reason are the same fact, so this is one check and not
             // two - the redundancy the E40 join taught us to look for.
             if (module.BlockedReason is { } blocking)
             {
                 return PerformanceResult.Refused(
-                    $"module '{moduleId}' is {PerformanceState.Blocked} ({blocking.Code}); unblock it before it can begin a task.");
-            }
-
-            if (module.State is PerformanceState.Executing)
-            {
-                return PerformanceResult.Refused(
-                    $"module '{moduleId}' is {PerformanceState.Executing} task '{module.CurrentTask?.Name}'; end that task before beginning another.");
+                    $"module '{moduleId}' is {PerformanceState.Blocked} ({Words(blocking)}); unblock it before it can begin a task.");
             }
 
             var now = _clock.GetUtcNow();
             var stamp = _clock.GetTimestamp();
-            var previous = Move(module, PerformanceState.Executing, now, stamp);
+            var finished = module.CurrentTask;
+
+            Move(
+                module,
+                finished is null ? PerformanceTransition.IdleToBusy : PerformanceTransition.BusyToBusy,
+                PerformanceState.Busy,
+                now,
+                stamp);
+
+            if (finished is not null)
+            {
+                module.PreviousTask = finished;
+                module.TasksCompleted++;
+            }
 
             module.CurrentTask = new PerformanceTask(taskName, taskType, now, stamp);
 
-            RaiseStateChanged(module, previous);
+            RaiseStateChanged(module);
+
+            if (finished is not null)
+            {
+                RaiseTaskEnded(module, finished, stamp, completed: true);
+            }
 
             return PerformanceResult.Ok;
         }
@@ -365,7 +553,7 @@ public sealed class PerformanceTracker
     /// <remarks>
     /// <para>
     /// Allowed from <see cref="PerformanceState.Blocked"/> as well as from
-    /// <see cref="PerformanceState.Executing"/>, and that is not a loosening: a job cancelled
+    /// <see cref="PerformanceState.Busy"/>, and that is not a loosening: a job cancelled
     /// while the chamber is stuck has to be endable without first pretending the chamber came
     /// unstuck.
     /// </para>
@@ -374,7 +562,7 @@ public sealed class PerformanceTracker
     /// is over and says nothing about whatever is in the way - an interlock does not close because
     /// a host cancelled a job - so the module keeps its state and its reason, loses its task, and
     /// reaches <see cref="PerformanceState.Idle"/> through <see cref="Unblock"/> when the
-    /// obstruction really does go. From <see cref="PerformanceState.Executing"/> it lands
+    /// obstruction really does go. From <see cref="PerformanceState.Busy"/> it lands
     /// <see cref="PerformanceState.Idle"/> at once.
     /// </para>
     /// </remarks>
@@ -402,8 +590,8 @@ public sealed class PerformanceTracker
 
     /// <summary>Something is in a module's way.</summary>
     /// <param name="moduleId">Which module.</param>
-    /// <param name="reasonCode">What kind of obstruction, in the machine's own vocabulary.</param>
-    /// <param name="reasonText">What to tell somebody about it.</param>
+    /// <param name="reasonCode">What kind of obstruction.</param>
+    /// <param name="reasonText">What to tell somebody about it: which interlock, which gas, which alarm.</param>
     /// <returns>Whether it was allowed, and why not.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
@@ -412,16 +600,19 @@ public sealed class PerformanceTracker
     /// module - see <see cref="PerformanceTaskEndedEventArgs.Blocked"/>.
     /// </para>
     /// <para>
-    /// Blocking a module that is already blocked for the <em>same</em> reason is refused, because
-    /// it would say nothing and a caller doing it twice has a bug. For a different reason it is
-    /// accepted and reported as <see cref="BlockedReasonChanged"/> with no transition, so the
-    /// module's blocked clock runs continuously across the change.
+    /// Blocking a module that is already blocked for the <em>same</em> reason in the same words is
+    /// refused, because it would say nothing and a caller doing it twice has a bug. With another code or
+    /// other words it is E116's ninth transition, <see cref="PerformanceTransition.BlockedToBlocked"/>:
+    /// the module does not move, and the blocked time runs on across the change.
+    /// </para>
+    /// <para>
+    /// Refused for <see cref="PerformanceBlockedReason.NotBlocked"/>. When the machine cannot tell what is
+    /// wrong there is <see cref="PerformanceBlockedReason.Unknown"/>.
     /// </para>
     /// </remarks>
-    public PerformanceResult Block(string moduleId, string reasonCode, string reasonText = "")
+    public PerformanceResult Block(string moduleId, PerformanceBlockedReason reasonCode, string reasonText = "")
     {
         ArgumentNullException.ThrowIfNull(moduleId);
-        ArgumentNullException.ThrowIfNull(reasonCode);
         ArgumentNullException.ThrowIfNull(reasonText);
 
         lock (_gate)
@@ -431,39 +622,37 @@ public sealed class PerformanceTracker
                 return Missing(moduleId);
             }
 
-            if (reasonCode.Length == 0)
+            if (reasonCode is PerformanceBlockedReason.NotBlocked || !Enum.IsDefined(reasonCode))
             {
                 return PerformanceResult.Refused(
-                    $"module '{moduleId}' cannot be {PerformanceState.Blocked} for no reason.");
+                    $"module '{moduleId}' cannot be {PerformanceState.Blocked} for reason {(int)reasonCode}.");
             }
 
             var now = _clock.GetUtcNow();
 
-            if (module.BlockedReason is { } standing)
+            if (module.BlockedReason is { } standing
+                && standing.Code == reasonCode
+                && string.Equals(standing.Text, reasonText, StringComparison.Ordinal))
             {
-                if (string.Equals(standing.Code, reasonCode, StringComparison.Ordinal))
-                {
-                    return PerformanceResult.Refused(
-                        $"module '{moduleId}' is already {PerformanceState.Blocked} ({reasonCode}).");
-                }
-
-                module.BlockedReason = new BlockedReason(reasonCode, reasonText, now);
-
-                BlockedReasonChanged?.Invoke(this, new BlockedReasonChangedEventArgs
-                {
-                    Module = module,
-                    Previous = standing,
-                    Current = module.BlockedReason,
-                });
-
-                return PerformanceResult.Ok;
+                return PerformanceResult.Refused(
+                    $"module '{moduleId}' is already {PerformanceState.Blocked} ({Words(standing)}).");
             }
 
-            var previous = Move(module, PerformanceState.Blocked, now, _clock.GetTimestamp());
+            Move(
+                module,
+                module.State switch
+                {
+                    PerformanceState.Idle => PerformanceTransition.IdleToBlocked,
+                    PerformanceState.Busy => PerformanceTransition.BusyToBlocked,
+                    _ => PerformanceTransition.BlockedToBlocked,
+                },
+                PerformanceState.Blocked,
+                now,
+                _clock.GetTimestamp());
 
             module.BlockedReason = new BlockedReason(reasonCode, reasonText, now);
 
-            RaiseStateChanged(module, previous);
+            RaiseStateChanged(module);
 
             return PerformanceResult.Ok;
         }
@@ -476,7 +665,7 @@ public sealed class PerformanceTracker
     /// <remarks>
     /// Where the module goes is derived from whether it still has a task, rather than being an
     /// argument: a module blocked half way through a job resumes
-    /// <see cref="PerformanceState.Executing"/> it, and one with nothing in hand - because it was
+    /// <see cref="PerformanceState.Busy"/> with it, and one with nothing in hand - because it was
     /// idle when it got blocked, or because its task was ended while it was - goes to
     /// <see cref="PerformanceState.Idle"/>. A caller that could choose could say the module
     /// resumed a task it does not have.
@@ -498,12 +687,16 @@ public sealed class PerformanceTracker
                     $"module '{moduleId}' is {module.State}, not {PerformanceState.Blocked}.");
             }
 
-            var to = module.HasTask ? PerformanceState.Executing : PerformanceState.Idle;
-            var previous = Move(module, to, _clock.GetUtcNow(), _clock.GetTimestamp());
+            Move(
+                module,
+                module.HasTask ? PerformanceTransition.BlockedToBusy : PerformanceTransition.BlockedToIdle,
+                module.HasTask ? PerformanceState.Busy : PerformanceState.Idle,
+                _clock.GetUtcNow(),
+                _clock.GetTimestamp());
 
             module.BlockedReason = null;
 
-            RaiseStateChanged(module, previous);
+            RaiseStateChanged(module);
 
             return PerformanceResult.Ok;
         }
@@ -544,11 +737,11 @@ public sealed class PerformanceTracker
                 return PerformanceResult.Ok;
             }
 
-            var previous = Move(module, PerformanceState.Idle, _clock.GetUtcNow(), _clock.GetTimestamp());
+            Move(module, PerformanceTransition.BlockedToIdle, PerformanceState.Idle, _clock.GetUtcNow(), _clock.GetTimestamp());
 
             module.BlockedReason = null;
 
-            RaiseStateChanged(module, previous);
+            RaiseStateChanged(module);
 
             return PerformanceResult.Ok;
         }
@@ -583,7 +776,7 @@ public sealed class PerformanceTracker
                 Since = module.AccountingSince,
                 TimeInState = elapsed,
                 TimeIdle = module.IdleTotal + Only(module, PerformanceState.Idle, elapsed),
-                TimeExecuting = module.ExecutingTotal + Only(module, PerformanceState.Executing, elapsed),
+                TimeBusy = module.BusyTotal + Only(module, PerformanceState.Busy, elapsed),
                 TimeBlocked = module.BlockedTotal + Only(module, PerformanceState.Blocked, elapsed),
                 TasksCompleted = module.TasksCompleted,
                 TasksAbandoned = module.TasksAbandoned,
@@ -613,17 +806,67 @@ public sealed class PerformanceTracker
                 return Missing(moduleId);
             }
 
+            var stamp = _clock.GetTimestamp();
+
+            // The task's share of a block is the task's and not the window's, so what has run up so far is
+            // settled before the stamp it is measured from moves.
+            if (module.State is PerformanceState.Blocked && module.CurrentTask is { } task)
+            {
+                task.BlockedTotal += _clock.GetElapsedTime(module.StateStamp, stamp);
+            }
+
             module.IdleTotal = TimeSpan.Zero;
-            module.ExecutingTotal = TimeSpan.Zero;
+            module.BusyTotal = TimeSpan.Zero;
             module.BlockedTotal = TimeSpan.Zero;
             module.TasksCompleted = 0;
             module.TasksAbandoned = 0;
             module.AccountingSince = _clock.GetUtcNow();
-            module.StateStamp = _clock.GetTimestamp();
+            module.StateStamp = stamp;
 
             return PerformanceResult.Ok;
         }
     }
+
+    /// <summary>Reads a module with nothing moving it meanwhile.</summary>
+    /// <remarks>
+    /// For the object provider: a state read before a transition and a reason read after it would tell a host
+    /// about a module that never was.
+    /// </remarks>
+    internal T? Look<T>(string moduleId, Func<PerformanceModule, T> read)
+        where T : class
+    {
+        lock (_gate)
+        {
+            return _modules.TryGetValue(moduleId, out var module) ? read(module) : null;
+        }
+    }
+
+    /// <summary>Why a module cannot have a name, or <see langword="null"/> when it can.</summary>
+    private string? Unnameable(string moduleId, string elementName)
+    {
+        if (elementName.Length > MaximumNameLength)
+        {
+            return $"module '{moduleId}' cannot have a name of {elementName.Length} characters; {MaximumNameLength} is the most.";
+        }
+
+        if (elementName.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var other in _modules.Values)
+        {
+            if (other.ModuleId != moduleId && string.Equals(other.ElementName, elementName, StringComparison.Ordinal))
+            {
+                return $"module '{moduleId}' cannot be called '{elementName}', which is what '{other.ModuleId}' is called.";
+            }
+        }
+
+        return null;
+    }
+
+    private static string Words(BlockedReason reason)
+        => reason.Text.Length > 0 ? $"{reason.Code}: {reason.Text}" : reason.Code.ToString();
 
     private static PerformanceResult Missing(string moduleId)
         => PerformanceResult.Refused($"there is no module '{moduleId}'.");
@@ -645,11 +888,15 @@ public sealed class PerformanceTracker
     {
         var now = _clock.GetUtcNow();
         var stamp = _clock.GetTimestamp();
-        PerformanceState? moved = null;
 
         if (landIdle)
         {
-            moved = Move(module, PerformanceState.Idle, now, stamp);
+            Move(
+                module,
+                module.State is PerformanceState.Blocked ? PerformanceTransition.BlockedToIdle : PerformanceTransition.BusyToIdle,
+                PerformanceState.Idle,
+                now,
+                stamp);
             module.BlockedReason = null;
         }
         else
@@ -658,6 +905,7 @@ public sealed class PerformanceTracker
         }
 
         module.CurrentTask = null;
+        module.PreviousTask = task;
 
         if (completed)
         {
@@ -668,12 +916,16 @@ public sealed class PerformanceTracker
             module.TasksAbandoned++;
         }
 
-        if (moved is { } previous)
+        if (landIdle)
         {
-            RaiseStateChanged(module, previous);
+            RaiseStateChanged(module);
         }
 
-        TaskEnded?.Invoke(this, new PerformanceTaskEndedEventArgs
+        RaiseTaskEnded(module, task, stamp, completed);
+    }
+
+    private void RaiseTaskEnded(PerformanceModule module, PerformanceTask task, long stamp, bool completed)
+        => TaskEnded?.Invoke(this, new PerformanceTaskEndedEventArgs
         {
             Module = module,
             Task = task,
@@ -681,20 +933,19 @@ public sealed class PerformanceTracker
             Blocked = task.BlockedTotal,
             Completed = completed,
         });
-    }
 
     /// <summary>
     /// Charges the time since the last transition to the state being left, then moves.
     /// </summary>
-    /// <returns>The state the module was in.</returns>
     /// <remarks>
     /// The one place a bucket is added to, which is why the three of them cannot drift apart from
     /// the window. Time spent <see cref="PerformanceState.Blocked"/> while a task was in hand is
     /// charged twice over - once to the module and once to the task - and that is deliberate: they
     /// answer different questions.
     /// </remarks>
-    private PerformanceState Move(
+    private void Move(
         PerformanceModule module,
+        PerformanceTransition transition,
         PerformanceState to,
         DateTimeOffset now,
         long stamp)
@@ -708,8 +959,8 @@ public sealed class PerformanceTracker
                 module.IdleTotal += elapsed;
                 break;
 
-            case PerformanceState.Executing:
-                module.ExecutingTotal += elapsed;
+            case PerformanceState.Busy:
+                module.BusyTotal += elapsed;
                 break;
 
             default:
@@ -724,18 +975,21 @@ public sealed class PerformanceTracker
         }
 
         module.PreviousState = previous;
+        module.PreviousStateTime = _clock.GetElapsedTime(module.TransitionStamp, stamp);
+        module.Transition = transition;
         module.State = to;
         module.StateSince = now;
         module.StateStamp = stamp;
-
-        return previous;
+        module.TransitionStamp = stamp;
     }
 
-    private void RaiseStateChanged(PerformanceModule module, PerformanceState previous)
+    private void RaiseStateChanged(PerformanceModule module)
         => StateChanged?.Invoke(this, new PerformanceStateChangedEventArgs
         {
             Module = module,
-            Previous = previous,
+            Previous = module.PreviousState,
             Current = module.State,
+            Transition = module.Transition,
+            IsReported = !module.DisabledTransitions.Contains(module.Transition),
         });
 }

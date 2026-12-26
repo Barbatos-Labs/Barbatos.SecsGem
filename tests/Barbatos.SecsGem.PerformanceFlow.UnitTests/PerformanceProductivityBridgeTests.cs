@@ -15,15 +15,14 @@ namespace Barbatos.SecsGem.PerformanceFlow.UnitTests;
 /// <remarks>
 /// <para>
 /// Three packages said this mapping could not be made, and they were right about the <em>states</em>:
-/// nothing about the word "executing" says whether a tool was producing or learning. What makes it
+/// nothing about the word "busy" says whether a tool was producing or learning. What makes it
 /// possible is the task type, which is where E116 recorded the intent - so most of this file is
 /// about the three things only a fab can say, and what happens when it has not said them.
 /// </para>
 /// <para>
-/// The headline is the blocked reason. <c>NO_MATERIAL</c> is standby and the factory's problem,
-/// <c>INTERLOCK</c> is downtime and the tool's, and E116 reports the change between them without
-/// moving at all - so a bridge that only watched transitions would charge a whole stretch to
-/// whichever reason came first.
+/// The headline is the blocked reason. A tool somebody paused is standby, a tool an interlock stopped is
+/// downtime, and E116 stays blocked from one to the other - so a bridge that only watched the state would
+/// charge a whole stretch to whichever reason came first.
 /// </para>
 /// </remarks>
 public class PerformanceProductivityBridgeTests
@@ -31,6 +30,8 @@ public class PerformanceProductivityBridgeTests
     private const string Tool = "EQUIPMENT";
     private const string Other = "PM2";
     private const string Recipe = "RECIPE-7";
+    private const PerformanceBlockedReason Paused = PerformanceBlockedReason.Paused;
+    private const PerformanceBlockedReason Interlock = PerformanceBlockedReason.SafetyThreshold;
 
     private static readonly DateTimeOffset Start = new(2026, 3, 1, 6, 0, 0, TimeSpan.Zero);
 
@@ -77,35 +78,58 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build();
 
-        var (state, fallback) = machine.Bridge.Map(PerformanceState.Executing, PerformanceTaskTypes.Process);
+        var (state, fallback) = machine.Bridge.Map(PerformanceState.Busy, PerformanceTaskType.Process);
 
         Assert.Equal(EquipmentState.Productive, state);
         Assert.False(fallback);
     }
 
     [Fact]
-    public void An_engineering_task_is_engineering_time()
+    public void Engineering_time_is_told_by_the_name_because_E116_has_no_code_for_it()
     {
-        var machine = Build();
+        var machine = Build(options => options.TaskStateOf = (type, name) =>
+            type is PerformanceTaskType.Process && name.StartsWith("ENG-", StringComparison.Ordinal)
+                ? EquipmentState.Engineering
+                : null);
 
-        var (state, fallback) = machine.Bridge.Map(PerformanceState.Executing, PerformanceTaskTypes.Engineering);
+        Assert.True(machine.Performance.BeginTask(Tool, "ENG-7", PerformanceTaskType.Process).IsAccepted);
+        Assert.Equal(EquipmentState.Engineering, machine.Productivity.State);
 
-        Assert.Equal(EquipmentState.Engineering, state);
-        Assert.False(fallback);
+        // And the next task is another kind of time, though the module never stopped being busy.
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
+        Assert.Equal(EquipmentState.Productive, machine.Productivity.State);
+        Assert.Equal(PerformanceTransition.BusyToBusy, machine.Performance.FindModule(Tool)!.Transition);
+    }
+
+    [Fact]
+    public void What_the_text_says_is_asked_before_what_the_code_says()
+    {
+        var machine = Build(options =>
+        {
+            options.BlockedStates[PerformanceBlockedReason.ErrorCondition] = EquipmentState.UnscheduledDowntime;
+            options.BlockedStateOf = (code, text) =>
+                code is PerformanceBlockedReason.ErrorCondition && text == "no material" ? EquipmentState.Standby : null;
+        });
+
+        Assert.True(machine.Performance.Block(Tool, PerformanceBlockedReason.ErrorCondition, "no material").IsAccepted);
+        Assert.Equal(EquipmentState.Standby, machine.Productivity.State);
+        Assert.True(machine.Performance.Block(Tool, PerformanceBlockedReason.ErrorCondition, "pump").IsAccepted);
+        Assert.Equal(EquipmentState.UnscheduledDowntime, machine.Productivity.State);
     }
 
     [Theory]
-    [InlineData(PerformanceTaskTypes.Support)]
-    [InlineData(PerformanceTaskTypes.Maintenance)]
-    [InlineData("HouseKeeping")]
-    public void A_task_type_nobody_mapped_is_charged_to_the_tool(string taskType)
+    [InlineData(PerformanceTaskType.Support)]
+    [InlineData(PerformanceTaskType.EquipmentMaintenance)]
+    [InlineData(PerformanceTaskType.EquipmentDiagnostics)]
+    [InlineData(PerformanceTaskType.Waiting)]
+    [InlineData(PerformanceTaskType.Unspecified)]
+    public void A_task_type_nobody_mapped_is_charged_to_the_tool(PerformanceTaskType taskType)
     {
         var machine = Build();
 
-        // Support and Maintenance are deliberately not filled in: a pump-down may be part of
-        // producing a lot or part of a setup, and a maintenance task may be a planned service or
-        // an emergency repair. Until a fab says, the time is charged where it cannot flatter.
-        var (state, fallback) = machine.Bridge.Map(PerformanceState.Executing, taskType);
+        // Deliberately not filled in: a pump-down may be part of producing a lot or part of a setup,
+        // and a clean may be a planned service or the consequence of a fault. Until a fab says, the time is charged where it cannot flatter.
+        var (state, fallback) = machine.Bridge.Map(PerformanceState.Busy, taskType);
 
         Assert.Equal(EquipmentState.UnscheduledDowntime, state);
         Assert.True(fallback);
@@ -116,39 +140,17 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build(options =>
         {
-            options.TaskStates[PerformanceTaskTypes.Support] = EquipmentState.Productive;
-            options.TaskStates[PerformanceTaskTypes.Maintenance] = EquipmentState.ScheduledDowntime;
+            options.TaskStates[PerformanceTaskType.Support] = EquipmentState.Productive;
+            options.TaskStates[PerformanceTaskType.EquipmentMaintenance] = EquipmentState.ScheduledDowntime;
         });
 
         Assert.Equal(
             (EquipmentState.Productive, false),
-            machine.Bridge.Map(PerformanceState.Executing, PerformanceTaskTypes.Support));
+            machine.Bridge.Map(PerformanceState.Busy, PerformanceTaskType.Support));
 
         Assert.Equal(
             (EquipmentState.ScheduledDowntime, false),
-            machine.Bridge.Map(PerformanceState.Executing, PerformanceTaskTypes.Maintenance));
-    }
-
-    [Fact]
-    public void A_task_with_no_type_at_all_can_be_told_from_one_nobody_mapped()
-    {
-        var machine = Build(options => options.UntypedTaskState = EquipmentState.Standby);
-
-        // Different mistakes: a type this fab has not mapped is a configuration gap, and no type
-        // at all is a machine that did not say.
-        Assert.Equal((EquipmentState.Standby, true), machine.Bridge.Map(PerformanceState.Executing));
-        Assert.Equal(
-            (EquipmentState.UnscheduledDowntime, true),
-            machine.Bridge.Map(PerformanceState.Executing, "HouseKeeping"));
-    }
-
-    [Fact]
-    public void A_fab_that_does_not_care_about_that_difference_need_not_think_about_it()
-    {
-        var machine = Build();
-
-        // UntypedTaskState null falls through to the unmapped fallback.
-        Assert.Equal((EquipmentState.UnscheduledDowntime, true), machine.Bridge.Map(PerformanceState.Executing));
+            machine.Bridge.Map(PerformanceState.Busy, PerformanceTaskType.EquipmentMaintenance));
     }
 
     [Fact]
@@ -156,18 +158,18 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build(options =>
         {
-            options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby;
-            options.BlockedStates["INTERLOCK"] = EquipmentState.UnscheduledDowntime;
+            options.BlockedStates[Paused] = EquipmentState.Standby;
+            options.BlockedStates[Interlock] = EquipmentState.UnscheduledDowntime;
         });
 
         // The distinction E10 exists for, and the only place it can be made.
         Assert.Equal(
             (EquipmentState.Standby, false),
-            machine.Bridge.Map(PerformanceState.Blocked, blockedReason: "NO_MATERIAL"));
+            machine.Bridge.Map(PerformanceState.Blocked, blockedReason: Paused));
 
         Assert.Equal(
             (EquipmentState.UnscheduledDowntime, false),
-            machine.Bridge.Map(PerformanceState.Blocked, blockedReason: "INTERLOCK"));
+            machine.Bridge.Map(PerformanceState.Blocked, blockedReason: Interlock));
     }
 
     [Fact]
@@ -175,12 +177,11 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build();
 
-        // Not an omission: a blocked reason code is the machine's own vocabulary, so there is
-        // nothing here to get right by guessing.
+        // Not an omission: a paused machine may have been paused by an operator or by a fault.
         Assert.Empty(machine.Bridge.Options.BlockedStates);
         Assert.Equal(
             (EquipmentState.UnscheduledDowntime, true),
-            machine.Bridge.Map(PerformanceState.Blocked, blockedReason: "NO_MATERIAL"));
+            machine.Bridge.Map(PerformanceState.Blocked, blockedReason: Paused));
     }
 
     [Fact]
@@ -248,7 +249,7 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build();
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
 
         Assert.Equal(EquipmentState.Productive, machine.Productivity.State);
 
@@ -257,25 +258,25 @@ public class PerformanceProductivityBridgeTests
     }
 
     [Fact]
-    public void A_blocked_reason_that_changes_moves_the_tool_although_E116_did_not()
+    public void A_blocked_reason_that_changes_moves_the_tool_although_the_module_stays_blocked()
     {
         var machine = Build(options =>
         {
-            options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby;
-            options.BlockedStates["INTERLOCK"] = EquipmentState.UnscheduledDowntime;
+            options.BlockedStates[Paused] = EquipmentState.Standby;
+            options.BlockedStates[Interlock] = EquipmentState.UnscheduledDowntime;
         });
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(1));
 
-        Assert.True(machine.Performance.Block(Tool, "NO_MATERIAL", "the load port is empty").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Paused, "the load port is empty").IsAccepted);
         Assert.Equal(EquipmentState.Standby, machine.Productivity.State);
 
         machine.Clock.Advance(TimeSpan.FromHours(1));
 
         // E116 stays Blocked - one stretch, two reasons - and E10 has to move, because the second
         // reason is the tool's fault and the first was not.
-        Assert.True(machine.Performance.Block(Tool, "INTERLOCK", "the door is open").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Interlock, "the door is open").IsAccepted);
 
         Assert.Equal(PerformanceState.Blocked, machine.Performance.FindModule(Tool)!.State);
         Assert.Equal(EquipmentState.UnscheduledDowntime, machine.Productivity.State);
@@ -295,13 +296,13 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build(options =>
         {
-            options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby;
-            options.BlockedStates["NO_CARRIER"] = EquipmentState.Standby;
+            options.BlockedStates[Paused] = EquipmentState.Standby;
+            options.BlockedStates[PerformanceBlockedReason.Aborted] = EquipmentState.Standby;
         });
 
-        Assert.True(machine.Performance.Block(Tool, "NO_MATERIAL").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Paused).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(2));
-        Assert.True(machine.Performance.Block(Tool, "NO_CARRIER").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, PerformanceBlockedReason.Aborted).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(2));
 
         var report = machine.Productivity.Report();
@@ -311,7 +312,7 @@ public class PerformanceProductivityBridgeTests
         // here, and is the reason that rule exists.
         Assert.Equal(TimeSpan.FromHours(4), report.Standby);
         Assert.Equal(0, report.Failures);
-        Assert.Equal("EQUIPMENT: NO_CARRIER", report.StateReason);
+        Assert.Equal("EQUIPMENT: Aborted", report.StateReason);
     }
 
     [Fact]
@@ -319,8 +320,8 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build();
 
-        Assert.True(machine.Performance.BeginTask(Other, Recipe, PerformanceTaskTypes.Process).IsAccepted);
-        Assert.True(machine.Performance.Block(Other, "INTERLOCK", "the other chamber").IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Other, Recipe, PerformanceTaskType.Process).IsAccepted);
+        Assert.True(machine.Performance.Block(Other, Interlock, "the other chamber").IsAccepted);
 
         // E116 tracks many modules and E10 measures one machine; how a tool's state follows from
         // four chambers' is a question with more than one answer, so this bridge answers none of
@@ -333,7 +334,7 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build();
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         Assert.True(machine.Bridge.IsAttached);
 
         machine.Bridge.Detach();
@@ -358,7 +359,7 @@ public class PerformanceProductivityBridgeTests
         machine.Bridge.Detach();
         Assert.False(machine.Bridge.IsAttached);
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         Assert.Equal(EquipmentState.Standby, machine.Productivity.State);
 
         // And attaching again picks it back up, once, rather than twice.
@@ -376,28 +377,48 @@ public class PerformanceProductivityBridgeTests
         List<PerformanceProductivityMappingEventArgs> missing = [];
         machine.Bridge.MappingMissing += (_, e) => missing.Add(e);
 
-        Assert.True(machine.Performance.BeginTask(Tool, "CLEAN", PerformanceTaskTypes.Maintenance).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, "CLEAN", PerformanceTaskType.EquipmentMaintenance).IsAccepted);
         Assert.True(machine.Performance.EndTask(Tool).IsAccepted);
-        Assert.True(machine.Performance.BeginTask(Tool, "CLEAN", PerformanceTaskTypes.Maintenance).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, "CLEAN", PerformanceTaskType.EquipmentMaintenance).IsAccepted);
 
         // A fab whose mapping is half finished should watch this count grow, not get one warning
         // at start-up and a quietly wrong shift report afterwards.
         Assert.Equal(2, missing.Count);
-        Assert.Equal(PerformanceTaskTypes.Maintenance, missing[0].TaskType);
+        Assert.Equal(PerformanceTaskType.EquipmentMaintenance, missing[0].TaskType);
+        Assert.Equal("CLEAN", missing[0].TaskName);
+        Assert.Equal(PerformanceBlockedReason.NotBlocked, missing[0].BlockedReason);
         Assert.Equal(EquipmentState.UnscheduledDowntime, missing[0].Charged);
         Assert.Equal(Tool, missing[0].ModuleId);
-        Assert.Equal(PerformanceState.Executing, missing[0].PerformanceState);
+        Assert.Equal(PerformanceState.Busy, missing[0].PerformanceState);
+    }
+
+    [Fact]
+    public void An_unmapped_block_is_reported_with_what_the_machine_said_of_it()
+    {
+        var machine = Build();
+        List<PerformanceProductivityMappingEventArgs> missing = [];
+        machine.Bridge.MappingMissing += (_, e) => missing.Add(e);
+
+        Assert.True(machine.Performance.Block(Tool, Interlock, "the door is open").IsAccepted);
+
+        var one = Assert.Single(missing);
+
+        Assert.Equal(Interlock, one.BlockedReason);
+        Assert.Equal("the door is open", one.BlockedReasonText);
+        Assert.Equal(PerformanceTaskType.NoTask, one.TaskType);
+        Assert.Equal(string.Empty, one.TaskName);
+        Assert.Equal("EQUIPMENT: SafetyThreshold (the door is open)", machine.Productivity.StateReason);
     }
 
     [Fact]
     public void Nothing_is_reported_when_everything_was_mapped()
     {
-        var machine = Build(options => options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby);
+        var machine = Build(options => options.BlockedStates[Paused] = EquipmentState.Standby);
         var missing = 0;
         machine.Bridge.MappingMissing += (_, _) => missing++;
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
-        Assert.True(machine.Performance.Block(Tool, "NO_MATERIAL").IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Paused).IsAccepted);
         Assert.True(machine.Performance.Unblock(Tool).IsAccepted);
         Assert.True(machine.Performance.EndTask(Tool).IsAccepted);
 
@@ -413,22 +434,20 @@ public class PerformanceProductivityBridgeTests
         machine.Bridge.Applied += (_, e) => applied.Add(
             $"{e.PerformanceState}->{e.Result.State}{(e.Result.IsAccepted ? string.Empty : " (refused)")}");
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         Assert.True(machine.Performance.EndTask(Tool).IsAccepted);
 
-        Assert.Equal(["Executing->Productive", "Idle->Standby"], applied);
+        Assert.Equal(["Busy->Productive", "Idle->Standby"], applied);
     }
 
     [Fact]
     public void A_tool_already_in_the_state_the_module_implies_is_reported_refused_and_is_not_a_failure()
     {
-        var machine = Build(options => options.TaskStates["SECOND"] = EquipmentState.Productive);
+        var machine = Build();
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         Assert.True(machine.Performance.EndTask(Tool).IsAccepted);
 
-        // Two different task types that both mean productive, back to back through idle, so the
-        // middle move is a real one and the E10 state ends up where it started.
         Assert.Equal(EquipmentState.Standby, machine.Productivity.State);
 
         var result = machine.Bridge.Apply();
@@ -446,9 +465,9 @@ public class PerformanceProductivityBridgeTests
 
         foreach (var machine in new[] { counted, not })
         {
-            Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+            Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
             Assert.True(machine.Performance.EndTask(Tool).IsAccepted);
-            Assert.True(machine.Performance.BeginTask(Other, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+            Assert.True(machine.Performance.BeginTask(Other, Recipe, PerformanceTaskType.Process).IsAccepted);
             Assert.True(machine.Performance.EndTask(Other).IsAccepted);
         }
 
@@ -462,11 +481,11 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build();
 
-        Assert.True(machine.Performance.BeginTask(Tool, "CHAMBER-CLEAN", PerformanceTaskTypes.Maintenance).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, "CHAMBER-CLEAN", PerformanceTaskType.EquipmentMaintenance).IsAccepted);
 
         // E10 requires a reason for a downtime state, and the machine's own words are a better
         // answer than anything the bridge could invent.
-        Assert.Equal("EQUIPMENT: CHAMBER-CLEAN (Maintenance)", machine.Productivity.StateReason);
+        Assert.Equal("EQUIPMENT: CHAMBER-CLEAN (EquipmentMaintenance)", machine.Productivity.StateReason);
     }
 
     [Fact]
@@ -474,12 +493,12 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build(options => options.CarriesReasons = false);
 
-        Assert.True(machine.Performance.BeginTask(Tool, "CHAMBER-CLEAN", PerformanceTaskTypes.Maintenance).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, "CHAMBER-CLEAN", PerformanceTaskType.EquipmentMaintenance).IsAccepted);
 
         // The half that matters: E10 refuses a downtime with no reason, so turning the machine's
         // words off must not make the move fail - it makes it worse, not broken.
         Assert.Equal(EquipmentState.UnscheduledDowntime, machine.Productivity.State);
-        Assert.Equal("EQUIPMENT is Executing", machine.Productivity.StateReason);
+        Assert.Equal("EQUIPMENT is Busy", machine.Productivity.StateReason);
     }
 
     // ------------------------------------------------------------------ a whole day
@@ -487,19 +506,19 @@ public class PerformanceProductivityBridgeTests
     [Fact]
     public void A_shift_driven_entirely_by_E116_adds_up_in_E10()
     {
-        var machine = Build(options => options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby);
+        var machine = Build(options => options.BlockedStates[Paused] = EquipmentState.Standby);
         var missing = 0;
         machine.Bridge.MappingMissing += (_, _) => missing++;
 
         machine.Clock.Advance(TimeSpan.FromHours(2));
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(6));
 
-        Assert.True(machine.Performance.Block(Tool, "NO_MATERIAL").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Paused).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(1));
 
         // One reason nobody mapped, and an hour of it.
-        Assert.True(machine.Performance.Block(Tool, "INTERLOCK").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Interlock).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(1));
 
         Assert.True(machine.Performance.Unblock(Tool).IsAccepted);
@@ -534,19 +553,19 @@ public class PerformanceProductivityBridgeTests
     {
         var machine = Build(options =>
         {
-            options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby;
+            options.BlockedStates[Paused] = EquipmentState.Standby;
 
             // The same day as above, with the fab having said what an interlock is: a door left
             // open by an operator is nobody's idea of the tool being broken.
-            options.BlockedStates["INTERLOCK"] = EquipmentState.Standby;
+            options.BlockedStates[Interlock] = EquipmentState.Standby;
         });
 
         var missing = 0;
         machine.Bridge.MappingMissing += (_, _) => missing++;
 
-        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(machine.Performance.BeginTask(Tool, Recipe, PerformanceTaskType.Process).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(8));
-        Assert.True(machine.Performance.Block(Tool, "INTERLOCK").IsAccepted);
+        Assert.True(machine.Performance.Block(Tool, Interlock).IsAccepted);
         machine.Clock.Advance(TimeSpan.FromHours(16));
 
         var report = machine.Productivity.Report();

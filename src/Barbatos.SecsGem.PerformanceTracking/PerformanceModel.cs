@@ -16,13 +16,10 @@ namespace Barbatos.SecsGem.PerformanceTracking;
 /// package, and for the same reason: a host cannot bring a chamber into existence by asking.
 /// </para>
 /// <para>
-/// <strong>No hierarchy, deliberately.</strong> A cluster tool's modules are a flat set here, and
-/// the tool itself is another module beside them rather than their parent. E116 does not say how a
-/// parent's state follows from its children's, and it has more than one sensible answer - a tool
-/// with one chamber blocked is still executing, unless the blocked chamber is the only one the lot
-/// needs - so this package keeps the modules it is told about and leaves that sum to whoever knows
-/// which answer their fab wants. The same reasoning kept the E87-E94 join out of
-/// <c>Barbatos.SecsGem.MaterialFlow</c>.
+/// <strong>The machine as a whole is another module beside its parts</strong>, of type
+/// <see cref="PerformanceElementType.Equipment"/>, and nothing moves it but the application. What its
+/// state should be follows from the others', and <see cref="PerformanceTracker.CombinedState"/> works
+/// that out; whether to follow it, and what to call the task, is left to whoever declares it.
 /// </para>
 /// <para>
 /// Public getters and internal setters, as everywhere else in this stack: the only thing that can
@@ -33,29 +30,71 @@ namespace Barbatos.SecsGem.PerformanceTracking;
 /// </remarks>
 public sealed class PerformanceModule
 {
-    internal PerformanceModule(string moduleId, DateTimeOffset since, long stamp)
+    internal PerformanceModule(string moduleId, PerformanceModuleOptions options, DateTimeOffset since, long stamp)
     {
         ModuleId = moduleId;
+        ElementType = options.ElementType;
+        ElementName = options.ElementName ?? moduleId;
+        EventId = options.EventId;
+        DisabledTransitions = [.. options.DisabledTransitions.Distinct().Order()];
         StateSince = since;
         AccountingSince = since;
         StateStamp = stamp;
+        TransitionStamp = stamp;
     }
 
     /// <summary>What the module is called.</summary>
+    /// <remarks>Its object identifier. The equipment defines it, and a host cannot change it.</remarks>
     public string ModuleId { get; }
+
+    /// <summary>What part of the machine it is.</summary>
+    public PerformanceElementType ElementType { get; }
+
+    /// <summary>What the factory calls it.</summary>
+    /// <remarks>
+    /// The one thing here a host may set, and it is a label: <see cref="ModuleId"/> is what everything
+    /// finds the module by. No two modules have the same one, except that any number may have none.
+    /// </remarks>
+    public string ElementName { get; internal set; }
+
+    /// <summary>The collection event the equipment reports its transitions with, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// Told to a host as <c>TrackerEventID</c>, so it can find the event from the object. This package
+    /// does not publish it: the application does, from <see cref="PerformanceTracker.StateChanged"/>.
+    /// </remarks>
+    public int? EventId { get; }
+
+    /// <summary>The transitions the equipment does not report to a host, in order.</summary>
+    /// <remarks>
+    /// <see cref="PerformanceTracker.StateChanged"/> is raised for these as well, because the accounting
+    /// needs them; <see cref="PerformanceStateChangedEventArgs.IsReported"/> says which they are.
+    /// </remarks>
+    public IReadOnlyList<PerformanceTransition> DisabledTransitions { get; }
 
     /// <summary>What it is doing with its time.</summary>
     public PerformanceState State { get; internal set; } = PerformanceState.Idle;
 
-    /// <summary>What it was doing before that.</summary>
+    /// <summary>What it was doing before the last transition.</summary>
     /// <remarks>
-    /// The same as <see cref="State"/> until the module first moves, because a module that has
-    /// never changed state has no previous one and E116's own attribute has to answer anyway.
+    /// <see cref="PerformanceState.NoState"/> until the module first moves, which is E116's word for
+    /// a machine that has just come up. The same as <see cref="State"/> after a transition that stays:
+    /// a module that went from one task to the next was busy before and is busy now.
     /// </remarks>
-    public PerformanceState PreviousState { get; internal set; } = PerformanceState.Idle;
+    public PerformanceState PreviousState { get; internal set; } = PerformanceState.NoState;
 
-    /// <summary>When it entered <see cref="State"/>.</summary>
+    /// <summary>How long it was in <see cref="PreviousState"/>.</summary>
     /// <remarks>
+    /// E116's <c>EPTStateTime</c>, and it is about the state before this one and not this one: a host
+    /// told that a module has become idle is told how long the work took. Nought until the first move.
+    /// </remarks>
+    public TimeSpan PreviousStateTime { get; internal set; }
+
+    /// <summary>The transition that brought it here.</summary>
+    public PerformanceTransition Transition { get; internal set; } = PerformanceTransition.PowerUp;
+
+    /// <summary>When the last transition was.</summary>
+    /// <remarks>
+    /// Which is when it entered <see cref="State"/>, or when it began its next task without leaving it.
     /// Wall clock, from the tracker's <see cref="TimeProvider"/>, because this one is read by a
     /// host and a host wants a time of day. The durations in <see cref="PerformanceStatistics"/>
     /// are measured from the monotonic timestamp instead, so a clock that is corrected under the
@@ -66,11 +105,18 @@ public sealed class PerformanceModule
     /// <summary>What it is working on, or <see langword="null"/>.</summary>
     /// <remarks>
     /// Not <see langword="null"/> exactly when <see cref="State"/> is
-    /// <see cref="PerformanceState.Executing"/>, or when it is
-    /// <see cref="PerformanceState.Blocked"/> and the module was executing when it got blocked.
+    /// <see cref="PerformanceState.Busy"/>, or when it is
+    /// <see cref="PerformanceState.Blocked"/> and the module was busy when it got blocked.
     /// Always <see langword="null"/> when <see cref="PerformanceState.Idle"/>.
     /// </remarks>
     public PerformanceTask? CurrentTask { get; internal set; }
+
+    /// <summary>What it worked on before that, or <see langword="null"/> when this is the first.</summary>
+    /// <remarks>
+    /// The last task to have ended, however it ended. It stays while the module is idle and while the
+    /// next task runs, and gives way when that one ends.
+    /// </remarks>
+    public PerformanceTask? PreviousTask { get; internal set; }
 
     /// <summary>Why it is blocked, or <see langword="null"/>.</summary>
     /// <remarks>Not <see langword="null"/> exactly when <see cref="State"/> is <see cref="PerformanceState.Blocked"/>.</remarks>
@@ -79,18 +125,25 @@ public sealed class PerformanceModule
     /// <summary>Gets a value indicating whether the module is in the middle of a task.</summary>
     /// <remarks>
     /// True while blocked half way through one, which is the point: an application that writes
-    /// <c>State == Executing</c> where it meant "has work in hand" loses every wafer that was
+    /// <c>State == Busy</c> where it meant "has work in hand" loses every wafer that was
     /// sitting in a stuck chamber.
     /// </remarks>
     public bool HasTask => CurrentTask is not null;
 
     internal DateTimeOffset AccountingSince { get; set; }
 
+    /// <summary>Where the accounting has got to, which a reset moves and a transition does.</summary>
     internal long StateStamp { get; set; }
+
+    /// <summary>When the last transition was, which a reset does not move.</summary>
+    internal long TransitionStamp { get; set; }
+
+    /// <summary>Whether <see cref="ElementName"/> is one somebody set rather than the declared one.</summary>
+    internal bool IsRenamed { get; set; }
 
     internal TimeSpan IdleTotal { get; set; }
 
-    internal TimeSpan ExecutingTotal { get; set; }
+    internal TimeSpan BusyTotal { get; set; }
 
     internal TimeSpan BlockedTotal { get; set; }
 
@@ -100,17 +153,36 @@ public sealed class PerformanceModule
 }
 
 /// <summary>
-/// A piece of work a module is executing - E116's task.
+/// What a module is declared with, besides its name.
+/// </summary>
+/// <remarks>Configuration, all of it: none of it is in a snapshot, and a host may set only the name.</remarks>
+public sealed class PerformanceModuleOptions
+{
+    /// <summary>What part of the machine it is. A production module unless something else is said.</summary>
+    public PerformanceElementType ElementType { get; init; } = PerformanceElementType.ProductionModule;
+
+    /// <summary>What the factory calls it, or <see langword="null"/> for its identifier.</summary>
+    public string? ElementName { get; init; }
+
+    /// <summary>The collection event its transitions are reported with, when there is one.</summary>
+    public int? EventId { get; init; }
+
+    /// <summary>The transitions that are not reported to a host. None unless something else is said.</summary>
+    public IReadOnlyCollection<PerformanceTransition> DisabledTransitions { get; init; } = [];
+}
+
+/// <summary>
+/// A piece of work a module is doing - E116's task.
 /// </summary>
 /// <remarks>
 /// A name and a kind, and the kind is what makes the accounting useful: see
-/// <see cref="PerformanceTaskTypes"/>. The task outlives a block, so one task can gather up
+/// <see cref="PerformanceTaskType"/>. The task outlives a block, so one task can gather up
 /// several stretches of being stuck, and the total comes out on
 /// <see cref="PerformanceTaskEndedEventArgs.Blocked"/>.
 /// </remarks>
 public sealed class PerformanceTask
 {
-    internal PerformanceTask(string name, string taskType, DateTimeOffset startedAt, long stamp)
+    internal PerformanceTask(string name, PerformanceTaskType taskType, DateTimeOffset startedAt, long stamp)
     {
         Name = name;
         TaskType = taskType;
@@ -123,8 +195,8 @@ public sealed class PerformanceTask
     public string Name { get; }
 
     /// <summary>What kind of work it is.</summary>
-    /// <remarks>One of <see cref="PerformanceTaskTypes"/> by convention, and anything at all in fact. Empty when the machine did not say.</remarks>
-    public string TaskType { get; }
+    /// <remarks><see cref="PerformanceTaskType.Unspecified"/> when the machine did not say.</remarks>
+    public PerformanceTaskType TaskType { get; }
 
     /// <summary>When it began.</summary>
     public DateTimeOffset StartedAt { get; }
@@ -139,31 +211,30 @@ public sealed class PerformanceTask
 /// </summary>
 /// <remarks>
 /// A code and some words, like an alarm, because that is what a blocked reason is for: the code is
-/// what a report groups by and the text is what an operator reads. Both belong to the machine -
-/// E116 does not enumerate them, and a library that did would be telling a fab which of its own
-/// problems it is allowed to have.
+/// what a report groups by and the text is what an operator reads. The code is E116's, and it has
+/// no more than nine; which interlock, which alarm and which gas are for the text.
 /// </remarks>
 public sealed class BlockedReason
 {
-    internal BlockedReason(string code, string text, DateTimeOffset since)
+    internal BlockedReason(PerformanceBlockedReason code, string text, DateTimeOffset since)
     {
         Code = code;
         Text = text;
         Since = since;
     }
 
-    /// <summary>What kind of obstruction it is, in the machine's own vocabulary.</summary>
-    public string Code { get; }
+    /// <summary>What kind of obstruction it is.</summary>
+    public PerformanceBlockedReason Code { get; }
 
     /// <summary>What to tell somebody about it. Empty when the machine said only the code.</summary>
     public string Text { get; }
 
     /// <summary>When this reason started applying.</summary>
     /// <remarks>
-    /// A reason that replaces another while the module stays blocked gets its own
-    /// <see cref="Since"/>, while the module's <see cref="PerformanceModule.StateSince"/> does not
-    /// move - because the module did not stop being blocked, and the time it has been stuck is
-    /// continuous whatever the machine blames.
+    /// A reason that replaces another while the module stays blocked is a transition of its own -
+    /// <see cref="PerformanceTransition.BlockedToBlocked"/> - so this and
+    /// <see cref="PerformanceModule.StateSince"/> move together. The time the module has been stuck is
+    /// one stretch all the same, and <see cref="PerformanceStatistics.TimeBlocked"/> counts it as one.
     /// </remarks>
     public DateTimeOffset Since { get; }
 }
@@ -197,7 +268,7 @@ public sealed class PerformanceResult
 /// <remarks>
 /// <para>
 /// A snapshot taken at the moment it is asked for, so the state the module is in now has its
-/// elapsed time counted in already: <see cref="TimeIdle"/>, <see cref="TimeExecuting"/> and
+/// elapsed time counted in already: <see cref="TimeIdle"/>, <see cref="TimeBusy"/> and
 /// <see cref="TimeBlocked"/> add up to <see cref="Total"/>, which is the time since
 /// <see cref="Since"/>. That is an invariant worth leaning on, and there is a test that leans on
 /// it.
@@ -229,14 +300,14 @@ public sealed class PerformanceStatistics
     /// <summary>When this accounting started.</summary>
     public required DateTimeOffset Since { get; init; }
 
-    /// <summary>How long it has been in <see cref="State"/>, counting only time inside this window.</summary>
+    /// <summary>How long since its last transition, counting only time inside this window.</summary>
     public required TimeSpan TimeInState { get; init; }
 
     /// <summary>How long it has had nothing to do.</summary>
     public required TimeSpan TimeIdle { get; init; }
 
     /// <summary>How long it has been working.</summary>
-    public required TimeSpan TimeExecuting { get; init; }
+    public required TimeSpan TimeBusy { get; init; }
 
     /// <summary>How long something has been in its way.</summary>
     public required TimeSpan TimeBlocked { get; init; }
@@ -248,7 +319,7 @@ public sealed class PerformanceStatistics
     public required int TasksAbandoned { get; init; }
 
     /// <summary>Gets the whole window: the three times added together.</summary>
-    public TimeSpan Total => TimeIdle + TimeExecuting + TimeBlocked;
+    public TimeSpan Total => TimeIdle + TimeBusy + TimeBlocked;
 
     /// <summary>Gets the share of the window the module spent working, between zero and one.</summary>
     /// <remarks>
@@ -257,13 +328,13 @@ public sealed class PerformanceStatistics
     /// different denominator. Zero for a window with no time in it, rather than a division by
     /// zero - a module asked about the instant it was declared has not been idle either.
     /// </remarks>
-    public double ExecutingShare => Total > TimeSpan.Zero ? TimeExecuting / Total : 0d;
+    public double BusyShare => Total > TimeSpan.Zero ? TimeBusy / Total : 0d;
 }
 
-/// <summary>A module changed state - E116.</summary>
+/// <summary>A module made one of E116's transitions.</summary>
 /// <remarks>
 /// <para>
-/// E116 defines collection events for these, and this is where they come out. As in the E87, E90
+/// E116 has a collection event for these, and this is where it comes out. As in the E87, E90
 /// and E94 packages, this one does not publish them: a <c>CEID</c> belongs to the equipment that
 /// defines it, so an application wires these to its own reports in a few lines and a machine with
 /// no GEM layer can still account for its time.
@@ -282,18 +353,31 @@ public sealed class PerformanceStateChangedEventArgs : EventArgs
     public required PerformanceState Previous { get; init; }
 
     /// <summary>What it is.</summary>
+    /// <remarks>
+    /// The same as <see cref="Previous"/> for the two transitions that stay: the next task, and a new
+    /// reason for being blocked.
+    /// </remarks>
     public required PerformanceState Current { get; init; }
+
+    /// <summary>Which of the nine it was.</summary>
+    public required PerformanceTransition Transition { get; init; }
+
+    /// <summary>Whether the equipment reports this one to a host.</summary>
+    /// <remarks>
+    /// <see langword="false"/> for a transition in the module's
+    /// <see cref="PerformanceModule.DisabledTransitions"/>. An application that sends the collection
+    /// event asks this first; one that keeps its own books does not.
+    /// </remarks>
+    public required bool IsReported { get; init; }
 }
 
 /// <summary>
 /// A task is over, and here is what it cost - E116.
 /// </summary>
 /// <remarks>
-/// The event this package exists to raise. Every task's end is one of these, because a module
-/// cannot begin a second task without ending the first - which is why
-/// <see cref="PerformanceTracker.BeginTask"/> refuses from
-/// <see cref="PerformanceState.Executing"/> rather than quietly swapping the task and losing its
-/// accounting.
+/// The event this package exists to raise. Every task's end is one of these, including one that ended
+/// because the module began the next: <see cref="PerformanceTracker.BeginTask"/> on a busy module ends
+/// the task it had, and what that cost comes out here.
 /// </remarks>
 public sealed class PerformanceTaskEndedEventArgs : EventArgs
 {
@@ -316,22 +400,4 @@ public sealed class PerformanceTaskEndedEventArgs : EventArgs
     /// <summary>Whether it ran to its end.</summary>
     /// <remarks><see langword="false"/> when the module was told to go idle with the task still in hand.</remarks>
     public required bool Completed { get; init; }
-}
-
-/// <summary>A blocked module is blocked for a different reason now - E116.</summary>
-/// <remarks>
-/// Not a state change, which is the point of having its own event: a chamber that goes from
-/// waiting for material to waiting for an interlock never stopped being blocked, and reporting it
-/// as a transition would restart a clock that should keep running.
-/// </remarks>
-public sealed class BlockedReasonChangedEventArgs : EventArgs
-{
-    /// <summary>The module.</summary>
-    public required PerformanceModule Module { get; init; }
-
-    /// <summary>What was blocking it.</summary>
-    public required BlockedReason Previous { get; init; }
-
-    /// <summary>What is blocking it now.</summary>
-    public required BlockedReason Current { get; init; }
 }

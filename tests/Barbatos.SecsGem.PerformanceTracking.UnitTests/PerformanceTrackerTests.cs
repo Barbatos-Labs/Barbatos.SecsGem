@@ -19,8 +19,8 @@ public class PerformanceTrackerTests
 {
     private const string Chamber = "PM1";
     private const string Recipe = "RECIPE-7";
-    private const string NoMaterial = "NO_MATERIAL";
-    private const string Interlock = "INTERLOCK";
+    private const PerformanceBlockedReason Paused = PerformanceBlockedReason.Paused;
+    private const PerformanceBlockedReason Interlock = PerformanceBlockedReason.SafetyThreshold;
 
     private static (PerformanceTracker Tracker, FakeTimeProvider Clock) Build()
     {
@@ -41,9 +41,16 @@ public class PerformanceTrackerTests
 
         Assert.NotNull(module);
         Assert.Equal(PerformanceState.Idle, module.State);
-        Assert.Equal(PerformanceState.Idle, module.PreviousState);
+        Assert.Equal(PerformanceState.NoState, module.PreviousState);
+        Assert.Equal(PerformanceTransition.PowerUp, module.Transition);
+        Assert.Equal(TimeSpan.Zero, module.PreviousStateTime);
         Assert.Equal(clock.GetUtcNow(), module.StateSince);
+        Assert.Equal(PerformanceElementType.ProductionModule, module.ElementType);
+        Assert.Equal(Chamber, module.ElementName);
+        Assert.Null(module.EventId);
+        Assert.Empty(module.DisabledTransitions);
         Assert.Null(module.CurrentTask);
+        Assert.Null(module.PreviousTask);
         Assert.Null(module.BlockedReason);
         Assert.False(module.HasTask);
     }
@@ -60,7 +67,7 @@ public class PerformanceTrackerTests
         // The whole point: a second AddModule in a start-up path must not throw away what the
         // module was doing, which is the fault the DeclareOnce change fixed one chapter over.
         Assert.Same(tracker.FindModule(Chamber), again);
-        Assert.Equal(PerformanceState.Executing, again.State);
+        Assert.Equal(PerformanceState.Busy, again.State);
         Assert.Single(tracker.Modules);
     }
 
@@ -73,10 +80,11 @@ public class PerformanceTrackerTests
         [
             tracker.BeginTask("PM9", Recipe),
             tracker.EndTask("PM9"),
-            tracker.Block("PM9", NoMaterial),
+            tracker.Block("PM9", Paused),
             tracker.Unblock("PM9"),
             tracker.GoIdle("PM9"),
             tracker.ResetStatistics("PM9"),
+            tracker.Rename("PM9", "ETCH-A"),
         ];
 
         Assert.All(refusals, result =>
@@ -90,7 +98,7 @@ public class PerformanceTrackerTests
     }
 
     [Fact]
-    public void Beginning_a_task_moves_an_idle_module_to_executing()
+    public void Beginning_a_task_moves_an_idle_module_to_busy()
     {
         var (tracker, clock) = Build();
         List<PerformanceStateChangedEventArgs> seen = [];
@@ -98,22 +106,22 @@ public class PerformanceTrackerTests
 
         clock.Advance(TimeSpan.FromMinutes(5));
 
-        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskType.Process).IsAccepted);
 
         var module = tracker.FindModule(Chamber)!;
 
-        Assert.Equal(PerformanceState.Executing, module.State);
+        Assert.Equal(PerformanceState.Busy, module.State);
         Assert.Equal(PerformanceState.Idle, module.PreviousState);
         Assert.Equal(clock.GetUtcNow(), module.StateSince);
         Assert.True(module.HasTask);
         Assert.Equal(Recipe, module.CurrentTask!.Name);
-        Assert.Equal(PerformanceTaskTypes.Process, module.CurrentTask.TaskType);
+        Assert.Equal(PerformanceTaskType.Process, module.CurrentTask.TaskType);
         Assert.Equal(clock.GetUtcNow(), module.CurrentTask.StartedAt);
 
         var change = Assert.Single(seen);
 
         Assert.Equal(PerformanceState.Idle, change.Previous);
-        Assert.Equal(PerformanceState.Executing, change.Current);
+        Assert.Equal(PerformanceState.Busy, change.Current);
         Assert.Same(module, change.Module);
     }
 
@@ -122,7 +130,7 @@ public class PerformanceTrackerTests
     {
         var (tracker, _) = Build();
 
-        var refusal = tracker.BeginTask(Chamber, string.Empty, PerformanceTaskTypes.Process);
+        var refusal = tracker.BeginTask(Chamber, string.Empty, PerformanceTaskType.Process);
 
         Assert.False(refusal.IsAccepted);
         Assert.Equal("module 'PM1' cannot begin a task with no name.", refusal.Reason);
@@ -130,22 +138,31 @@ public class PerformanceTrackerTests
     }
 
     [Fact]
-    public void A_module_already_executing_will_not_begin_another_task()
+    public void A_busy_module_goes_straight_on_to_the_next_task()
     {
-        var (tracker, _) = Build();
+        var (tracker, clock) = Build();
+        List<string> seen = [];
 
-        Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
+        tracker.StateChanged += (_, e) => seen.Add($"{e.Transition} {e.Module.CurrentTask?.Name}");
+        tracker.TaskEnded += (_, e) => seen.Add($"{e.Task.Name} {(e.Completed ? "completed" : "abandoned")}");
 
-        var refusal = tracker.BeginTask(Chamber, "RECIPE-8");
+        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskType.Process).IsAccepted);
 
-        Assert.False(refusal.IsAccepted);
+        clock.Advance(TimeSpan.FromSeconds(90));
 
-        // The whole refusal, because a swap would end one task's accounting without reporting it
-        // and that is the one thing this package exists to do.
-        Assert.Equal(
-            "module 'PM1' is Executing task 'RECIPE-7'; end that task before beginning another.",
-            refusal.Reason);
-        Assert.Equal(Recipe, tracker.FindModule(Chamber)!.CurrentTask!.Name);
+        Assert.True(tracker.BeginTask(Chamber, "PURGE", PerformanceTaskType.Support).IsAccepted);
+
+        var module = tracker.FindModule(Chamber)!;
+
+        // One transition and not two: a module that went idle in between would have told a host it had
+        // nothing to do, which it had.
+        Assert.Equal(["IdleToBusy RECIPE-7", "BusyToBusy PURGE", "RECIPE-7 completed"], seen);
+        Assert.Equal(PerformanceState.Busy, module.State);
+        Assert.Equal(PerformanceState.Busy, module.PreviousState);
+        Assert.Equal(TimeSpan.FromSeconds(90), module.PreviousStateTime);
+        Assert.Equal(clock.GetUtcNow(), module.StateSince);
+        Assert.Equal("PURGE", module.CurrentTask!.Name);
+        Assert.Equal(Recipe, module.PreviousTask!.Name);
     }
 
     [Fact]
@@ -153,25 +170,25 @@ public class PerformanceTrackerTests
     {
         var (tracker, _) = Build();
 
-        Assert.True(tracker.Block(Chamber, NoMaterial, "the load port is empty").IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused, "the load port is empty").IsAccepted);
 
         var refusal = tracker.BeginTask(Chamber, Recipe);
 
         Assert.False(refusal.IsAccepted);
         Assert.Equal(
-            "module 'PM1' is Blocked (NO_MATERIAL); unblock it before it can begin a task.",
+            "module 'PM1' is Blocked (Paused: the load port is empty); unblock it before it can begin a task.",
             refusal.Reason);
         Assert.False(tracker.FindModule(Chamber)!.HasTask);
     }
 
     [Fact]
-    public void Ending_a_task_leaves_an_executing_module_idle()
+    public void Ending_a_task_leaves_a_busy_module_idle()
     {
         var (tracker, clock) = Build();
         List<PerformanceTaskEndedEventArgs> ended = [];
         tracker.TaskEnded += (_, e) => ended.Add(e);
 
-        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskType.Process).IsAccepted);
 
         clock.Advance(TimeSpan.FromMinutes(12));
 
@@ -180,7 +197,7 @@ public class PerformanceTrackerTests
         var module = tracker.FindModule(Chamber)!;
 
         Assert.Equal(PerformanceState.Idle, module.State);
-        Assert.Equal(PerformanceState.Executing, module.PreviousState);
+        Assert.Equal(PerformanceState.Busy, module.PreviousState);
         Assert.Null(module.CurrentTask);
 
         var report = Assert.Single(ended);
@@ -214,15 +231,16 @@ public class PerformanceTrackerTests
     {
         var (tracker, _) = Build();
 
-        var refusal = tracker.Block(Chamber, string.Empty, "something is wrong");
+        var refusal = tracker.Block(Chamber, PerformanceBlockedReason.NotBlocked, "something is wrong");
 
         Assert.False(refusal.IsAccepted);
-        Assert.Equal("module 'PM1' cannot be Blocked for no reason.", refusal.Reason);
+        Assert.Equal("module 'PM1' cannot be Blocked for reason 0.", refusal.Reason);
+        Assert.False(tracker.Block(Chamber, (PerformanceBlockedReason)10).IsAccepted);
         Assert.Equal(PerformanceState.Idle, tracker.FindModule(Chamber)!.State);
     }
 
     [Fact]
-    public void Blocking_an_executing_module_keeps_its_task()
+    public void Blocking_a_busy_module_keeps_its_task()
     {
         var (tracker, clock) = Build();
 
@@ -232,7 +250,7 @@ public class PerformanceTrackerTests
 
         clock.Advance(TimeSpan.FromMinutes(3));
 
-        Assert.True(tracker.Block(Chamber, NoMaterial, "waiting for the next wafer").IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused, "waiting for the next wafer").IsAccepted);
 
         var module = tracker.FindModule(Chamber)!;
 
@@ -241,7 +259,7 @@ public class PerformanceTrackerTests
         Assert.Equal(PerformanceState.Blocked, module.State);
         Assert.True(module.HasTask);
         Assert.Same(task, module.CurrentTask);
-        Assert.Equal(NoMaterial, module.BlockedReason!.Code);
+        Assert.Equal(Paused, module.BlockedReason!.Code);
         Assert.Equal("waiting for the next wafer", module.BlockedReason.Text);
         Assert.Equal(clock.GetUtcNow(), module.BlockedReason.Since);
     }
@@ -251,50 +269,50 @@ public class PerformanceTrackerTests
     {
         var (tracker, _) = Build();
 
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        var transitions = 0;
 
-        var refusal = tracker.Block(Chamber, NoMaterial, "and still no material");
+        tracker.StateChanged += (_, _) => transitions++;
+
+        Assert.True(tracker.Block(Chamber, Paused, "by the operator").IsAccepted);
+
+        var refusal = tracker.Block(Chamber, Paused, "by the operator");
 
         Assert.False(refusal.IsAccepted);
-        Assert.Equal("module 'PM1' is already Blocked (NO_MATERIAL).", refusal.Reason);
-
-        // Nothing was written, so the text of the first block still stands.
-        Assert.Equal(string.Empty, tracker.FindModule(Chamber)!.BlockedReason!.Text);
+        Assert.Equal("module 'PM1' is already Blocked (Paused: by the operator).", refusal.Reason);
+        Assert.Equal(1, transitions);
     }
 
     [Fact]
-    public void Blocking_for_a_different_reason_changes_the_reason_and_not_the_state()
+    public void Blocking_for_a_different_reason_is_a_transition_that_stays()
     {
         var (tracker, clock) = Build();
         List<PerformanceStateChangedEventArgs> moves = [];
-        List<BlockedReasonChangedEventArgs> reasons = [];
+
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
+
         tracker.StateChanged += (_, e) => moves.Add(e);
-        tracker.BlockedReasonChanged += (_, e) => reasons.Add(e);
-
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
-
-        var blockedAt = tracker.FindModule(Chamber)!.StateSince;
-
         clock.Advance(TimeSpan.FromMinutes(4));
 
         Assert.True(tracker.Block(Chamber, Interlock, "the door is open").IsAccepted);
 
         var module = tracker.FindModule(Chamber)!;
 
-        Assert.Equal(PerformanceState.Blocked, module.State);
         Assert.Equal(Interlock, module.BlockedReason!.Code);
-
-        // The module never stopped being blocked, so its clock did not restart - only the reason
-        // has a new Since.
-        Assert.Equal(blockedAt, module.StateSince);
         Assert.Equal(clock.GetUtcNow(), module.BlockedReason.Since);
+        Assert.Equal(clock.GetUtcNow(), module.StateSince);
+        Assert.Equal(TimeSpan.FromMinutes(4), module.PreviousStateTime);
 
-        Assert.Single(moves);
+        var move = Assert.Single(moves);
 
-        var change = Assert.Single(reasons);
+        Assert.Equal(PerformanceTransition.BlockedToBlocked, move.Transition);
+        Assert.Equal(PerformanceState.Blocked, move.Previous);
+        Assert.Equal(PerformanceState.Blocked, move.Current);
 
-        Assert.Equal(NoMaterial, change.Previous.Code);
-        Assert.Equal(Interlock, change.Current.Code);
+        // Another door is another reason, though the code is the same: six codes do not hold a machine's
+        // worth of obstructions, and the text is where the rest is.
+        Assert.True(tracker.Block(Chamber, Interlock, "the hatch is open").IsAccepted);
+        Assert.Equal(2, moves.Count);
+        Assert.Equal("the hatch is open", module.BlockedReason!.Text);
     }
 
     [Fact]
@@ -306,12 +324,12 @@ public class PerformanceTrackerTests
 
         var task = tracker.FindModule(Chamber)!.CurrentTask;
 
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         Assert.True(tracker.Unblock(Chamber).IsAccepted);
 
         var module = tracker.FindModule(Chamber)!;
 
-        Assert.Equal(PerformanceState.Executing, module.State);
+        Assert.Equal(PerformanceState.Busy, module.State);
         Assert.Same(task, module.CurrentTask);
         Assert.Null(module.BlockedReason);
     }
@@ -336,11 +354,11 @@ public class PerformanceTrackerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_module_that_is_not_blocked_cannot_be_unblocked(bool executing)
+    public void A_module_that_is_not_blocked_cannot_be_unblocked(bool busy)
     {
         var (tracker, _) = Build();
 
-        if (executing)
+        if (busy)
         {
             Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
         }
@@ -349,7 +367,7 @@ public class PerformanceTrackerTests
 
         Assert.False(refusal.IsAccepted);
         Assert.Equal(
-            executing ? "module 'PM1' is Executing, not Blocked." : "module 'PM1' is Idle, not Blocked.",
+            busy ? "module 'PM1' is Busy, not Blocked." : "module 'PM1' is Idle, not Blocked.",
             refusal.Reason);
     }
 
@@ -378,7 +396,7 @@ public class PerformanceTrackerTests
         Assert.Null(module.CurrentTask);
         Assert.False(module.HasTask);
 
-        // Two moves so far - into Executing and into Blocked - and the ending was neither.
+        // Two moves so far - into Busy and into Blocked - and the ending was neither.
         Assert.Equal(2, moves.Count);
         Assert.True(Assert.Single(ended).Completed);
 
@@ -434,7 +452,7 @@ public class PerformanceTrackerTests
         tracker.TaskEnded += (_, e) => ended.Add(e);
 
         Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         Assert.True(tracker.GoIdle(Chamber).IsAccepted);
 
         var module = tracker.FindModule(Chamber)!;
@@ -469,26 +487,62 @@ public class PerformanceTrackerTests
         {
             Assert.Equal(e.Current, e.Module.State);
             Assert.Equal(e.Previous, e.Module.PreviousState);
-            readings.Add($"{e.Previous}->{e.Current}");
+            Assert.Equal(e.Transition, e.Module.Transition);
+            readings.Add($"{(int)e.Transition} {e.Previous}->{e.Current}");
         };
 
+        tracker.AddModule("PM2");
+
         Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.BeginTask(Chamber, "RECIPE-8").IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         Assert.True(tracker.Unblock(Chamber).IsAccepted);
         Assert.True(tracker.EndTask(Chamber).IsAccepted);
         Assert.True(tracker.Block(Chamber, Interlock).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
+        Assert.True(tracker.GoIdle(Chamber).IsAccepted);
+
+        Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
+        Assert.True(tracker.GoIdle(Chamber).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
+        Assert.True(tracker.Unblock(Chamber).IsAccepted);
+        Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         Assert.True(tracker.GoIdle(Chamber).IsAccepted);
 
         Assert.Equal(
             [
-                "Idle->Executing",
-                "Executing->Blocked",
-                "Blocked->Executing",
-                "Executing->Idle",
-                "Idle->Blocked",
-                "Blocked->Idle",
+                "1 NoState->Idle",
+                "2 Idle->Busy",
+                "4 Busy->Busy",
+                "5 Busy->Blocked",
+                "6 Blocked->Busy",
+                "3 Busy->Idle",
+                "8 Idle->Blocked",
+                "9 Blocked->Blocked",
+                "7 Blocked->Idle",
+                "2 Idle->Busy",
+                "3 Busy->Idle",
+                "8 Idle->Blocked",
+                "7 Blocked->Idle",
+                "2 Idle->Busy",
+                "5 Busy->Blocked",
+                "7 Blocked->Idle",
             ],
             readings);
+    }
+
+    [Fact]
+    public void A_module_is_blocked_after_transitions_five_eight_and_nine_and_no_other()
+    {
+        // What the tester's manual says of the numbers, and the only thing any source this library could
+        // read says of a single one of them.
+        PerformanceTransition[] blocking = [(PerformanceTransition)5, (PerformanceTransition)8, (PerformanceTransition)9];
+
+        Assert.Equal(
+            blocking,
+            Enum.GetValues<PerformanceTransition>().Where(one => one.ToString().EndsWith("ToBlocked", StringComparison.Ordinal)));
+        Assert.Equal(Enumerable.Range(1, 9), Enum.GetValues<PerformanceTransition>().Select(one => (int)one));
     }
 
     [Fact]
@@ -499,35 +553,154 @@ public class PerformanceTrackerTests
 
         tracker.StateChanged += (_, _) => raised++;
         tracker.TaskEnded += (_, _) => raised++;
-        tracker.BlockedReasonChanged += (_, _) => raised++;
 
         Assert.False(tracker.EndTask(Chamber).IsAccepted);
         Assert.False(tracker.Unblock(Chamber).IsAccepted);
         Assert.False(tracker.GoIdle(Chamber).IsAccepted);
-        Assert.False(tracker.Block(Chamber, string.Empty).IsAccepted);
+        Assert.False(tracker.Block(Chamber, PerformanceBlockedReason.NotBlocked).IsAccepted);
         Assert.False(tracker.BeginTask(Chamber, string.Empty).IsAccepted);
 
         Assert.Equal(0, raised);
     }
 
     [Fact]
-    public void A_task_type_nobody_standardised_is_not_an_error()
+    public void A_task_is_of_one_of_the_six_types_a_task_can_be()
     {
         var (tracker, _) = Build();
 
-        // The vocabulary belongs to the fab, as it does for a carrier action: a closed enum here
-        // would cap what a machine can say about itself.
-        Assert.True(tracker.BeginTask(Chamber, "SPIN-DRY", "HouseKeeping").IsAccepted);
-        Assert.Equal("HouseKeeping", tracker.FindModule(Chamber)!.CurrentTask!.TaskType);
+        var refusal = tracker.BeginTask(Chamber, Recipe, PerformanceTaskType.NoTask);
+
+        Assert.False(refusal.IsAccepted);
+        Assert.Equal("module 'PM1' cannot begin a task of type 0.", refusal.Reason);
+        Assert.False(tracker.BeginTask(Chamber, Recipe, (PerformanceTaskType)7).IsAccepted);
+        Assert.Equal(PerformanceState.Idle, tracker.FindModule(Chamber)!.State);
     }
 
     [Fact]
-    public void A_task_with_no_type_is_allowed_and_reads_as_empty()
+    public void A_task_nobody_gave_a_type_is_unspecified()
     {
         var (tracker, _) = Build();
 
         Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
-        Assert.Equal(string.Empty, tracker.FindModule(Chamber)!.CurrentTask!.TaskType);
+        Assert.Equal(PerformanceTaskType.Unspecified, tracker.FindModule(Chamber)!.CurrentTask!.TaskType);
+    }
+
+    [Fact]
+    public void The_task_before_this_one_stays_until_this_one_ends()
+    {
+        var (tracker, _) = Build();
+        var module = tracker.FindModule(Chamber)!;
+
+        Assert.True(tracker.BeginTask(Chamber, "A").IsAccepted);
+        Assert.Null(module.PreviousTask);
+        Assert.True(tracker.EndTask(Chamber).IsAccepted);
+        Assert.Equal("A", module.PreviousTask!.Name);
+        Assert.True(tracker.BeginTask(Chamber, "B").IsAccepted);
+        Assert.Equal("A", module.PreviousTask!.Name);
+
+        // However it ends: given up, or ended while something was still in the way.
+        Assert.True(tracker.GoIdle(Chamber).IsAccepted);
+        Assert.Equal("B", module.PreviousTask!.Name);
+        Assert.True(tracker.BeginTask(Chamber, "C").IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
+        Assert.Equal("B", module.PreviousTask!.Name);
+        Assert.True(tracker.EndTask(Chamber).IsAccepted);
+        Assert.Equal("C", module.PreviousTask!.Name);
+    }
+
+    [Fact]
+    public void A_transition_the_equipment_does_not_report_is_raised_and_marked()
+    {
+        var clock = new FakeTimeProvider();
+        var tracker = new PerformanceTracker(clock);
+        List<(PerformanceTransition, bool)> seen = [];
+
+        tracker.StateChanged += (_, e) => seen.Add((e.Transition, e.IsReported));
+
+        var module = tracker.AddModule(Chamber, new PerformanceModuleOptions
+        {
+            DisabledTransitions = [PerformanceTransition.BusyToIdle, PerformanceTransition.PowerUp, PerformanceTransition.PowerUp],
+        });
+
+        Assert.Equal([PerformanceTransition.PowerUp, PerformanceTransition.BusyToIdle], module.DisabledTransitions);
+        Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
+        Assert.True(tracker.EndTask(Chamber).IsAccepted);
+
+        Assert.Equal(
+            [(PerformanceTransition.PowerUp, false), (PerformanceTransition.IdleToBusy, true), (PerformanceTransition.BusyToIdle, false)],
+            seen);
+    }
+
+    [Fact]
+    public void A_module_is_declared_with_codes_that_exist_and_a_name_nobody_has()
+    {
+        var (tracker, _) = Build();
+
+        Assert.Throws<ArgumentException>(() => tracker.AddModule(string.Empty));
+        Assert.Throws<ArgumentException>(() => tracker.AddModule(new string('M', 81)));
+        Assert.Throws<ArgumentException>(() => tracker.AddModule(new string('M', 81), new() { ElementName = "ETCH" }));
+        Assert.Throws<ArgumentException>(() => tracker.AddModule("PM2", new() { ElementType = (PerformanceElementType)3 }));
+        Assert.Throws<ArgumentException>(() => tracker.AddModule("PM2", new() { DisabledTransitions = [0] }));
+        Assert.Throws<ArgumentException>(() => tracker.AddModule("PM2", new() { ElementName = new string('M', 81) }));
+        Assert.Throws<ArgumentException>(() => tracker.AddModule("PM2", new() { ElementName = Chamber }));
+        Assert.Single(tracker.Modules);
+
+        Assert.Equal(80, tracker.AddModule(new string('M', 80)).ModuleId.Length);
+    }
+
+    [Fact]
+    public void A_name_is_given_to_one_module_at_a_time()
+    {
+        var (tracker, _) = Build();
+
+        tracker.AddModule("PM2");
+
+        Assert.True(tracker.Rename(Chamber, "ETCH-A").IsAccepted);
+        Assert.True(tracker.Rename(Chamber, "ETCH-A").IsAccepted);
+        Assert.Equal("ETCH-A", tracker.FindModule(Chamber)!.ElementName);
+
+        var refusal = tracker.Rename("PM2", "ETCH-A");
+
+        Assert.False(refusal.IsAccepted);
+        Assert.Equal("module 'PM2' cannot be called 'ETCH-A', which is what 'PM1' is called.", refusal.Reason);
+        Assert.False(tracker.Rename("PM2", new string('M', 81)).IsAccepted);
+        Assert.Equal("PM2", tracker.FindModule("PM2")!.ElementName);
+
+        // No name at all is not a name, so any number may have it.
+        Assert.True(tracker.Rename(Chamber, string.Empty).IsAccepted);
+        Assert.True(tracker.Rename("PM2", string.Empty).IsAccepted);
+    }
+
+    [Fact]
+    public void The_machine_is_busy_before_it_is_blocked_and_blocked_before_it_is_idle()
+    {
+        var tracker = new PerformanceTracker(new FakeTimeProvider());
+
+        tracker.AddModule("TOOL", new PerformanceModuleOptions { ElementType = PerformanceElementType.Equipment });
+
+        // The machine is what the question is about, so it is not part of the answer.
+        Assert.Null(tracker.CombinedState());
+
+        tracker.AddModule("PM1");
+        tracker.AddModule("PM2");
+        tracker.AddModule("LP1", new PerformanceModuleOptions { ElementType = PerformanceElementType.LoadPortModule });
+        Assert.Equal(PerformanceState.Idle, tracker.CombinedState());
+
+        Assert.True(tracker.Block("LP1", Interlock).IsAccepted);
+        Assert.Equal(PerformanceState.Blocked, tracker.CombinedState());
+        Assert.Equal(PerformanceState.Idle, tracker.CombinedState(includeLoadPorts: false));
+
+        // Waiting is something to do and it is not work, so it does not outweigh a block.
+        Assert.True(tracker.BeginTask("PM2", "WAIT", PerformanceTaskType.Waiting).IsAccepted);
+        Assert.Equal(PerformanceState.Blocked, tracker.CombinedState());
+        Assert.Equal(PerformanceState.Idle, tracker.CombinedState(includeLoadPorts: false));
+
+        Assert.True(tracker.BeginTask("PM1", Recipe).IsAccepted);
+        Assert.Equal(PerformanceState.Busy, tracker.CombinedState());
+
+        Assert.True(tracker.EndTask("PM1").IsAccepted);
+        Assert.True(tracker.BeginTask("TOOL", Recipe).IsAccepted);
+        Assert.Equal(PerformanceState.Blocked, tracker.CombinedState());
     }
 
     [Fact]
@@ -538,9 +711,9 @@ public class PerformanceTrackerTests
         tracker.AddModule("PM2");
 
         Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
-        Assert.True(tracker.Block("PM2", NoMaterial).IsAccepted);
+        Assert.True(tracker.Block("PM2", Paused).IsAccepted);
 
-        Assert.Equal(PerformanceState.Executing, tracker.FindModule(Chamber)!.State);
+        Assert.Equal(PerformanceState.Busy, tracker.FindModule(Chamber)!.State);
         Assert.Equal(PerformanceState.Blocked, tracker.FindModule("PM2")!.State);
         Assert.Equal(2, tracker.Modules.Count);
     }
@@ -555,9 +728,10 @@ public class PerformanceTrackerTests
         Assert.Throws<ArgumentNullException>(() => tracker.BeginTask(null!, Recipe));
         Assert.Throws<ArgumentNullException>(() => tracker.BeginTask(Chamber, null!));
         Assert.Throws<ArgumentNullException>(() => tracker.EndTask(null!));
-        Assert.Throws<ArgumentNullException>(() => tracker.Block(null!, NoMaterial));
-        Assert.Throws<ArgumentNullException>(() => tracker.Block(Chamber, null!));
-        Assert.Throws<ArgumentNullException>(() => tracker.Block(Chamber, NoMaterial, null!));
+        Assert.Throws<ArgumentNullException>(() => tracker.Block(null!, Paused));
+        Assert.Throws<ArgumentNullException>(() => tracker.Rename(null!, "ETCH-A"));
+        Assert.Throws<ArgumentNullException>(() => tracker.Rename(Chamber, null!));
+        Assert.Throws<ArgumentNullException>(() => tracker.Block(Chamber, Paused, null!));
         Assert.Throws<ArgumentNullException>(() => tracker.Unblock(null!));
         Assert.Throws<ArgumentNullException>(() => tracker.GoIdle(null!));
         Assert.Throws<ArgumentNullException>(() => tracker.Statistics(null!));

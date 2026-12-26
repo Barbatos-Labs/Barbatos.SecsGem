@@ -16,20 +16,22 @@ namespace Barbatos.SecsGem.PerformanceFlow;
 /// Every convention here is replaceable, as in <c>Barbatos.SecsGem.MaterialFlow</c>, and the
 /// reason there are conventions at all is worth reading. Both packages this one joins say that
 /// nobody can map E116's three states onto E10's six, and that is true of the <em>states</em>: a
-/// module that is executing could be producing, learning or being tested, and nothing about the
-/// word "executing" tells you which.
+/// module that is busy could be producing, learning or being tested, and nothing about the
+/// word "busy" tells you which.
 /// </para>
 /// <para>
 /// <strong>What makes the join possible is the task type.</strong> E116 does not only say that a
-/// module is executing; it says what it is executing - and that is where the machine recorded the
-/// intent E10 needs. So the mapping is from a task type to an E10 state rather than from a state
-/// to a state, and two of its entries need no choosing at all:
-/// <c>Process</c> is productive work and <c>Engineering</c> is engineering time, in both standards'
-/// own words. <see cref="PerformanceTaskTypes.Support"/> and
-/// <see cref="PerformanceTaskTypes.Maintenance"/> are deliberately <em>not</em> filled in - a
-/// pump-down may be part of producing a lot or part of a setup, and a maintenance task may be a
-/// planned service or an emergency repair, which are different E10 states and only a fab knows
-/// which its own task types mean.
+/// module is busy; it says what kind of thing it is busy with. So the mapping is from a task type to
+/// an E10 state rather than from a state to a state, and one of its entries needs no choosing:
+/// <see cref="PerformanceTaskType.Process"/> is work that adds value, which is productive time. The
+/// others are deliberately <em>not</em> filled in - a pump-down may be part of producing a lot or part of
+/// a setup, and a clean may be a planned service or the consequence of a fault, which are different E10
+/// states and only a fab knows which its own tasks mean.
+/// </para>
+/// <para>
+/// <strong>E116 has no code for engineering</strong>, and E10 has a state for it. A recipe run to find
+/// something out is a <see cref="PerformanceTaskType.Process"/> task like any other, so what tells the two
+/// apart is the task's name: <see cref="TaskStateOf"/> is given both.
 /// </para>
 /// <para>
 /// <strong>Where a default cannot be avoided, it is the one that cannot flatter the tool.</strong>
@@ -43,41 +45,48 @@ namespace Barbatos.SecsGem.PerformanceFlow;
 /// </remarks>
 public sealed class PerformanceProductivityOptions
 {
-    /// <summary>What each of E116's task types means in E10's terms, while a module is executing.</summary>
+    /// <summary>What each of E116's task types means in E10's terms, while a module is busy.</summary>
     /// <remarks>
-    /// <para>
-    /// Two entries, and both are the two standards using the same word:
-    /// <see cref="PerformanceTaskTypes.Process"/> is <see cref="EquipmentState.Productive"/> and
-    /// <see cref="PerformanceTaskTypes.Engineering"/> is <see cref="EquipmentState.Engineering"/>.
-    /// Add your own - a fab whose support tasks are part of a lot writes
-    /// <c>TaskStates[PerformanceTaskTypes.Support] = EquipmentState.Productive</c> and one whose
-    /// support tasks are setup writes <see cref="EquipmentState.ScheduledDowntime"/> instead.
-    /// </para>
-    /// <para>
-    /// Ordinal comparison, because a task type is a string a machine sends and
-    /// <c>"process"</c> is not <c>"Process"</c> on a wire.
-    /// </para>
+    /// One entry: <see cref="PerformanceTaskType.Process"/> is <see cref="EquipmentState.Productive"/>. Add
+    /// your own - a fab whose support tasks are part of a lot writes
+    /// <c>TaskStates[PerformanceTaskType.Support] = EquipmentState.Productive</c> and one whose
+    /// support tasks are setup writes <see cref="EquipmentState.ScheduledDowntime"/> instead. A task whose
+    /// type the machine did not give is <see cref="PerformanceTaskType.Unspecified"/>, and has an entry
+    /// here like any other when you give it one.
     /// </remarks>
-    public IDictionary<string, EquipmentState> TaskStates { get; } =
-        new Dictionary<string, EquipmentState>(StringComparer.Ordinal)
+    public IDictionary<PerformanceTaskType, EquipmentState> TaskStates { get; } =
+        new Dictionary<PerformanceTaskType, EquipmentState>
         {
-            [PerformanceTaskTypes.Process] = EquipmentState.Productive,
-            [PerformanceTaskTypes.Engineering] = EquipmentState.Engineering,
+            [PerformanceTaskType.Process] = EquipmentState.Productive,
         };
 
-    /// <summary>What each of the machine's blocked reason codes means in E10's terms.</summary>
+    /// <summary>What a task means when its type does not settle it. Given the type and the task's name.</summary>
     /// <remarks>
-    /// <strong>Empty, and that is not an omission.</strong> A blocked reason code is the machine's
-    /// own vocabulary - E116 does not enumerate them and neither does this package - so there is
-    /// nothing here to get right by guessing. The distinction it decides is the one E10 exists
-    /// for: <c>NO_MATERIAL</c> is <see cref="EquipmentState.Standby"/> and the factory's problem,
-    /// while <c>INTERLOCK</c> is <see cref="EquipmentState.UnscheduledDowntime"/> and the tool's,
-    /// and a fab that maps neither gets both charged to the tool.
+    /// Asked before <see cref="TaskStates"/>, and <see langword="null"/> leaves the answer to it. This is where
+    /// a fab says that recipes under <c>ENG-</c> are <see cref="EquipmentState.Engineering"/> time.
     /// </remarks>
-    public IDictionary<string, EquipmentState> BlockedStates { get; } =
-        new Dictionary<string, EquipmentState>(StringComparer.Ordinal);
+    public Func<PerformanceTaskType, string, EquipmentState?>? TaskStateOf { get; set; }
 
-    /// <summary>What to charge an executing module whose task type is in neither map.</summary>
+    /// <summary>What each of E116's blocked reasons means in E10's terms.</summary>
+    /// <remarks>
+    /// <strong>Empty, and that is not an omission.</strong> A machine that is paused may have been paused
+    /// by an operator or by a fault, and an error condition may be the tool's or the factory's. The
+    /// distinction it decides is the one E10 exists for: <see cref="EquipmentState.Standby"/> is the
+    /// factory's problem and <see cref="EquipmentState.UnscheduledDowntime"/> is the tool's, and a
+    /// reason nobody mapped is charged to the tool.
+    /// </remarks>
+    public IDictionary<PerformanceBlockedReason, EquipmentState> BlockedStates { get; } =
+        new Dictionary<PerformanceBlockedReason, EquipmentState>();
+
+    /// <summary>What a blocked reason means when its code does not settle it. Given the code and the text.</summary>
+    /// <remarks>
+    /// Asked before <see cref="BlockedStates"/>, and <see langword="null"/> leaves the answer to it. E116 has
+    /// a handful of codes and a machine has a great many ways to be stopped, so for most of them the text is
+    /// where the difference is.
+    /// </remarks>
+    public Func<PerformanceBlockedReason, string, EquipmentState?>? BlockedStateOf { get; set; }
+
+    /// <summary>What to charge a busy module whose task nothing says the meaning of.</summary>
     /// <remarks>
     /// <see cref="EquipmentState.UnscheduledDowntime"/> by default: see the remarks on this class
     /// for why the unavoidable default is the pessimistic one. Set it to something else once your
@@ -85,23 +94,13 @@ public sealed class PerformanceProductivityOptions
     /// </remarks>
     public EquipmentState UnmappedTaskState { get; set; } = EquipmentState.UnscheduledDowntime;
 
-    /// <summary>What to charge a blocked module whose reason is not in <see cref="BlockedStates"/>.</summary>
+    /// <summary>What to charge a blocked module whose reason nothing says the meaning of.</summary>
     /// <remarks>
     /// <see cref="EquipmentState.UnscheduledDowntime"/> by default, for the same reason - and here
     /// it is the likelier of the two to be right, since a module blocked for a reason nobody
     /// wrote down is more often broken than idle.
     /// </remarks>
     public EquipmentState UnmappedBlockedState { get; set; } = EquipmentState.UnscheduledDowntime;
-
-    /// <summary>What an executing module with no task type at all is charged to.</summary>
-    /// <remarks>
-    /// Separate from <see cref="UnmappedTaskState"/> because the two are different mistakes: a
-    /// task type this fab has not mapped is a configuration gap, and a task with no type at all is
-    /// a machine that did not say. <see langword="null"/> - the default - falls through to
-    /// <see cref="UnmappedTaskState"/>, so a fab that does not care about the difference need not
-    /// think about it.
-    /// </remarks>
-    public EquipmentState? UntypedTaskState { get; set; }
 
     /// <summary>Whether the tool is scheduled for use right now.</summary>
     /// <remarks>
@@ -171,11 +170,17 @@ public sealed class PerformanceProductivityMappingEventArgs : EventArgs
     /// <summary>What it was doing, in E116's terms.</summary>
     public required PerformanceState PerformanceState { get; init; }
 
-    /// <summary>The task type that was not mapped, or empty.</summary>
-    public string TaskType { get; init; } = string.Empty;
+    /// <summary>The type of its task.</summary>
+    public PerformanceTaskType TaskType { get; init; }
 
-    /// <summary>The blocked reason code that was not mapped, or empty.</summary>
-    public string BlockedReason { get; init; } = string.Empty;
+    /// <summary>What the task was called, or empty when it had none.</summary>
+    public string TaskName { get; init; } = string.Empty;
+
+    /// <summary>What was in its way.</summary>
+    public PerformanceBlockedReason BlockedReason { get; init; }
+
+    /// <summary>What the machine said about that. Empty when it said nothing, or nothing was in the way.</summary>
+    public string BlockedReasonText { get; init; } = string.Empty;
 
     /// <summary>What it was charged to instead.</summary>
     public required EquipmentState Charged { get; init; }

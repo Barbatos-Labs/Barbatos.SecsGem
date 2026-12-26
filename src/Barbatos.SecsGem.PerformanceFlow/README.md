@@ -25,21 +25,19 @@ and that is where a day's availability stops being a measurement and becomes som
 one.
 
 Both of those packages say, in writing, that the mapping cannot be made. **They are right about
-the states.** Nothing about the word *executing* tells you whether a tool was producing, learning
+the states.** Nothing about the word *busy* tells you whether a tool was producing, learning
 or being tested, and nothing about *idle* tells you whether anybody wanted it.
 
-**What makes the join possible is the task type.** E116 does not only record that a module is
-executing; it records *what it is executing* - and a task type is exactly the intent E10 is asking
-after. So the mapping is from a task to a state rather than from a state to a state, and two of its
-entries need no choosing at all:
+**What makes the join possible is the task type.** E116 does not only record that a module is busy;
+it records *what kind of thing it is busy with*. So the mapping is from a task to a state rather
+than from a state to a state, and one of its entries needs no choosing at all:
 
 | E116 | E10 | Who decided |
 | --- | --- | --- |
-| `Executing` a `Process` task | `Productive` | both standards, using the same word |
-| `Executing` an `Engineering` task | `Engineering` | both standards, using the same word |
-| `Executing` a `Support` or `Maintenance` task | **you** | a pump-down may be part of a lot or part of a setup; a maintenance task may be a service or an emergency |
-| `Executing` anything else | **you** | your task types are yours |
-| `Blocked` | **you**, by reason code | `NO_MATERIAL` is standby and the factory's problem; `INTERLOCK` is downtime and the tool's |
+| `Busy` with a `Process` task | `Productive` | the standards: work that adds value |
+| `Busy` with an engineering recipe | **you**, by the task's name | E116 has no code for it, so it arrives as a `Process` task |
+| `Busy` with `Support`, maintenance or diagnostics | **you** | a pump-down may be part of a lot or part of a setup; a clean may be a service or the consequence of a fault |
+| `Blocked` | **you**, by code or by text | a paused tool may have been paused by an operator or by a fault |
 | `Idle` | `Standby` or `NonScheduled` | **you**, by calendar - it is not about the tool at all |
 
 ## Three things only a fab can say, and it is asked for all three
@@ -51,15 +49,15 @@ services.AddSecsGem(builder.Configuration)
     .AddProductivityTracking()
     .AddPerformanceProductivityBridge("EQUIPMENT", options =>
     {
-        // What this machine's blocked reasons mean. There are no defaults here, because a
-        // blocked reason code is the machine's own vocabulary.
-        options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby;
-        options.BlockedStates["NO_OPERATOR"] = EquipmentState.Standby;
-        options.BlockedStates["INTERLOCK"] = EquipmentState.UnscheduledDowntime;
+        // What this machine's blocked reasons mean. There are no defaults here. E116 has a handful
+        // of codes, so where one covers two E10 states the machine's own text decides.
+        options.BlockedStates[PerformanceBlockedReason.SafetyThreshold] = EquipmentState.UnscheduledDowntime;
+        options.BlockedStateOf = (code, text) => text.StartsWith("no material") ? EquipmentState.Standby : null;
 
-        // What its task types mean, beyond the two that need no choosing.
-        options.TaskStates[PerformanceTaskTypes.Support] = EquipmentState.Productive;
-        options.TaskStates[PerformanceTaskTypes.Maintenance] = EquipmentState.ScheduledDowntime;
+        // What its tasks mean, beyond the one that needs no choosing.
+        options.TaskStates[PerformanceTaskType.Support] = EquipmentState.Productive;
+        options.TaskStates[PerformanceTaskType.EquipmentMaintenance] = EquipmentState.ScheduledDowntime;
+        options.TaskStateOf = (type, name) => name.StartsWith("ENG-") ? EquipmentState.Engineering : null;
 
         // And whether anybody staffed the shift.
         options.IsScheduled = () => Shifts.IsStaffedNow();
@@ -68,20 +66,19 @@ services.AddSecsGem(builder.Configuration)
 ```
 
 1. **Which module *is* the tool** - the one required argument. E116 tracks many modules and E10
-   measures one piece of equipment, and how a tool's state follows from four chambers' is a
-   question with more than one sensible answer, which the E116 package already declines to answer.
-   A machine that declares itself as a module names that one.
-2. **What its task types and blocked reasons mean.** The vocabulary is the machine's, by design in
-   both packages, so it is the fab's to translate.
+   measures one piece of equipment. A machine that declares itself as a module, of type `Equipment`,
+   names that one.
+2. **What its tasks and blocked reasons mean.** A function that is given the code and the machine's
+   text is asked first, and the dictionary of codes when it says `null`.
 3. **Whether the tool is scheduled.** Not about the tool: about whether anybody staffed the shift.
 
 After that, nobody touches the E10 tracker again:
 
 ```csharp
 // The machine's own code, reporting what the chamber is doing - which it was doing anyway.
-performance.BeginTask("EQUIPMENT", "RECIPE-7", PerformanceTaskTypes.Process);
+performance.BeginTask("EQUIPMENT", "RECIPE-7", PerformanceTaskType.Process);
 // ... six hours ...
-performance.Block("EQUIPMENT", "NO_MATERIAL", "the load port is empty");
+performance.Block("EQUIPMENT", PerformanceBlockedReason.Unknown, "no material: the load port is empty");
 
 // And the shift report is a measurement.
 var report = productivity.Report();
@@ -90,7 +87,7 @@ Console.WriteLine($"{report.Availability:P1} available, OEE {report.OverallEquip
 
 ## Where a default cannot be avoided, it is the one that cannot flatter
 
-An unmapped task type or blocked reason is charged to `UnscheduledDowntime` and reported on
+A task or a blocked reason that nothing maps is charged to `UnscheduledDowntime` and reported on
 `MappingMissing` - **every time, not once.** That is deliberate in both halves:
 
 - An unmapped reason showing up in a fab's availability as a problem is correct, because an
@@ -104,18 +101,17 @@ operations denominator and so reports the **lower** of E10's two availabilities.
 
 ## The blocked reason is the headline
 
-E116 reports a reason changing **without moving** - `pump failed` becoming `awaiting parts` is one
-stretch of being blocked, which is exactly right for E116 and exactly wrong for E10 when the two
-reasons mean different things. So the bridge listens to `BlockedReasonChanged` as well as
-`StateChanged`:
+A module that is blocked for one reason and then for another is `Blocked` throughout, which is right
+for E116 and not enough for E10 when the two reasons mean different things. E116 counts the change
+as a transition, its ninth, so the bridge hears of it:
 
 ```
-E116:  Blocked(NO_MATERIAL) ------------- Blocked(INTERLOCK) -------------
+E116:  Blocked(no material) ------------- Blocked(interlock) -------------
 E10:   Standby              ------------- UnscheduledDowntime ------------
                                           ^ a failure, and a repair when it clears
 ```
 
-A bridge that only watched transitions would charge the whole stretch to whichever reason came
+A bridge that only watched the state would charge the whole stretch to whichever reason came
 first. And when two reasons map to the *same* E10 state, E10's own rule takes over and treats it as
 a reason change rather than a transition - so the stretch is not broken in two and no second
 failure is counted. That falls out rather than being arranged, which is the nicest kind of
@@ -124,10 +120,9 @@ agreement between two packages.
 ## What it does not do
 
 - **It does not derive a tool's state from several modules.** One module drives it, named by you.
-  Deriving one is a question with more than one answer - a tool with one chamber blocked is still
-  producing, unless that chamber is the only one the lot needs - and this package guesses nothing.
-  An application that has an answer applies it by maintaining its own module and pointing the
-  bridge at that.
+  `PerformanceTracker.CombinedState()` says what E116 would call the machine as a whole, but not
+  what task it is on, and the task is what this join goes by. An application that knows maintains a
+  module for the machine and points the bridge at that.
 - **It does not record units.** E79's rate and quality factors need units out and good units, and
   E116 has no idea how many wafers a task made. Call `RecordUnits` where your machine knows -
   which is where E90 or E40 knows, not here.

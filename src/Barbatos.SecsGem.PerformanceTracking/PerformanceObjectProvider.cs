@@ -9,64 +9,61 @@ using Barbatos.SecsGem.Objects;
 namespace Barbatos.SecsGem.PerformanceTracking;
 
 /// <summary>
-/// E116's modules as stream 14 objects.
+/// E116's modules as stream 14 objects of type <c>EPTTracker</c>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// This is the whole of E116's wire presence. The standard defines no messages: a module is an
-/// object, its state and its accounting are read with <c>GetAttr</c>, and the only other thing a
-/// host sees is whichever collection events the equipment chose to define for the transitions.
+/// object, what it is doing is read with <c>GetAttr</c>, and the only other thing a host sees is
+/// whichever collection event the equipment chose to define for the transitions.
 /// </para>
 /// <para>
-/// <strong>Nothing here is writable.</strong> A module's EPT state is an observation of a machine, not an
-/// instruction to it. A host that could set <c>EPTState</c> could record a chamber as executing while it stood
-/// empty, and the utilisation this standard exists to produce would be a number the fab wrote down itself.
-/// So every attribute is refused as read-only. A host that wants the machine to do something tells it to -
-/// a remote command, a process job - and reads the consequence here.
+/// <strong>One attribute is writable, and it is a label.</strong> A module's EPT state is an observation
+/// of a machine, not an instruction to it. A host that could set <c>EPTState</c> could record a chamber as
+/// busy while it stood empty, and the utilisation this standard exists to produce would be a number the fab
+/// wrote down itself. <c>EPTElementName</c> is what the factory calls the module, which is the factory's to
+/// say, and no two modules may have the same one.
 /// </para>
 /// <para>
-/// <strong>On the attribute names.</strong> E116 is not in the catalogue - not a message, not an
-/// item - so these are this library's spelling of E116's concepts rather than quoted item names,
-/// and a host discovers them with S14F7 rather than assuming them. A fab whose host expects
-/// different spellings changes them in this one file.
+/// <strong>On provenance.</strong> The fifteen names, their formats, their codes and which one a host may
+/// set are what the manual of a parametric tester prints. A second vendor's introduction to E116 has ten of the
+/// names and the same codes, and spells an eleventh <c>TransitionTimeStamp</c>. Neither is SEMI E116.
 /// </para>
 /// <para>
-/// The durations come from one <see cref="PerformanceTracker.Statistics"/> snapshot, so they agree
-/// with each other; the labels are read from the module afterwards. A read that lands in the same
-/// instant as a transition can therefore pair a new state with the old task, which is a property
-/// of asking a running machine what it is doing and not something this class can fix by holding a
-/// lock for longer.
+/// <strong>What a host cannot read here is how the shift went.</strong> E116 reports a module's state, the
+/// last one and how long that was, and leaves the adding up to whoever listens. The totals of
+/// <see cref="PerformanceTracker.Statistics"/> are the machine's own, and an application that wants a host
+/// to have them reports them as status variables, under names it chooses.
 /// </para>
 /// </remarks>
 public sealed class PerformanceObjectProvider : IObjectProvider
 {
-    /// <summary>The object type a module is.</summary>
-    /// <remarks>
-    /// E116 calls the thing a module; this is the spelling that goes on the wire as <c>OBJTYPE</c>,
-    /// and it is a constant so that a fab needing another one has somewhere to change it.
-    /// </remarks>
-    public const string ModuleType = "EPTModule";
+    /// <summary>The object type a module is - E116's own name for it.</summary>
+    public const string TrackerType = "EPTTracker";
 
     /// <summary>The 16-character form <c>TIMESTAMP</c> has in the catalogue.</summary>
     private const string TimeFormat = "yyyyMMddHHmmssff";
 
-    private static readonly string[] ModuleAttributeNames =
+    private static readonly string[] AttributeNames =
     [
-        "EPTState",
-        "PreviousEPTState",
-        "EPTStateEntryTime",
-        "BlockedReasonCode",
+        "BlockedReason",
         "BlockedReasonText",
+        "DisableEventOnTransition",
+        "EPTElementType",
+        "EPTState",
+        "EPTStateTime",
+        "EPTElementName",
+        "PreviousEPTState",
+        "PreviousTaskName",
+        "PreviousTaskType",
         "TaskName",
         "TaskType",
-        "TaskStartTime",
-        "TimeInState",
-        "TimeIdle",
-        "TimeExecuting",
-        "TimeBlocked",
-        "TasksCompleted",
-        "TasksAbandoned",
+        "EPTTransitionTimestamp",
+        "Transition",
+        "TrackerEventID",
     ];
+
+    private static readonly string[] SettableNames = ["EPTElementName"];
 
     private readonly PerformanceTracker _tracker;
 
@@ -81,7 +78,7 @@ public sealed class PerformanceObjectProvider : IObjectProvider
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult<IReadOnlyList<string>>([ModuleType]);
+        return ValueTask.FromResult<IReadOnlyList<string>>([TrackerType]);
     }
 
     /// <inheritdoc/>
@@ -92,7 +89,7 @@ public sealed class PerformanceObjectProvider : IObjectProvider
 
         List<string> instances = [];
 
-        if (string.Equals(objectType, ModuleType, StringComparison.Ordinal))
+        if (string.Equals(objectType, TrackerType, StringComparison.Ordinal))
         {
             foreach (var module in _tracker.Modules)
             {
@@ -109,7 +106,7 @@ public sealed class PerformanceObjectProvider : IObjectProvider
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == ModuleType ? ModuleAttributeNames : []);
+        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == TrackerType ? AttributeNames : []);
     }
 
     /// <inheritdoc/>
@@ -121,15 +118,20 @@ public sealed class PerformanceObjectProvider : IObjectProvider
         ArgumentNullException.ThrowIfNull(attributes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (name.ObjectType != ModuleType
-            || _tracker.Statistics(name.ObjectId) is not { } statistics
-            || _tracker.FindModule(name.ObjectId) is not { } module)
-        {
-            return ValueTask.FromResult<IReadOnlyList<ObjectAttribute>?>(null);
-        }
+        return ValueTask.FromResult(name.ObjectType == TrackerType
+            ? _tracker.Look(name.ObjectId, module => Collect(attributes, attribute => Read(module, attribute)))
+            : null);
+    }
 
-        return ValueTask.FromResult<IReadOnlyList<ObjectAttribute>?>(
-            Collect(attributes, attribute => Read(module, statistics, attribute)));
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(Write(name.ObjectId, attributes));
     }
 
     private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
@@ -147,40 +149,77 @@ public sealed class PerformanceObjectProvider : IObjectProvider
         return attributes;
     }
 
-    private static SecsItem? Read(PerformanceModule module, PerformanceStatistics statistics, string name) => name switch
+    private static SecsItem? Read(PerformanceModule module, string name) => name switch
     {
-        "EPTState" => SecsItem.A(module.State.ToString()),
-        "PreviousEPTState" => SecsItem.A(module.PreviousState.ToString()),
-        "EPTStateEntryTime" => Stamp(module.StateSince),
+        // Nought and a zero-length text while nothing is in the way: the code for "not blocked" is a code,
+        // and a module that came unblocked must not go on telling a host why it was not.
+        "BlockedReason" => SecsItem.U1((byte)(module.BlockedReason?.Code ?? PerformanceBlockedReason.NotBlocked)),
+        "BlockedReasonText" => Text(module.BlockedReason?.Text),
+        "DisableEventOnTransition" => SecsItem.L([.. module.DisabledTransitions.Select(one => SecsItem.U1((byte)one))]),
+        "EPTElementType" => SecsItem.U1((byte)module.ElementType),
+        "EPTState" => SecsItem.U1((byte)module.State),
+        "EPTStateTime" => Seconds(module.PreviousStateTime),
+        "EPTElementName" => Text(module.ElementName),
+        "PreviousEPTState" => SecsItem.U1((byte)module.PreviousState),
+        "PreviousTaskName" => Text(module.PreviousTask?.Name),
+        "PreviousTaskType" => SecsItem.U1((byte)(module.PreviousTask?.TaskType ?? PerformanceTaskType.NoTask)),
+        "TaskName" => Text(module.CurrentTask?.Name),
+        "TaskType" => SecsItem.U1((byte)(module.CurrentTask?.TaskType ?? PerformanceTaskType.NoTask)),
+        "EPTTransitionTimestamp" => SecsItem.A(module.StateSince.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture)),
+        "Transition" => SecsItem.U1((byte)module.Transition),
 
-        // A zero-length item for a module that is not blocked, which is this library's rule
-        // everywhere: an absent value is an empty item rather than a word like "none" that a host
-        // would have to know not to believe.
-        "BlockedReasonCode" => SecsItem.A(module.BlockedReason?.Code),
-        "BlockedReasonText" => SecsItem.A(module.BlockedReason?.Text),
-        "TaskName" => SecsItem.A(module.CurrentTask?.Name),
-        "TaskType" => SecsItem.A(module.CurrentTask?.TaskType),
-        "TaskStartTime" => module.CurrentTask is { } task ? Stamp(task.StartedAt) : SecsItem.A(null),
-        "TimeInState" => Seconds(statistics.TimeInState),
-        "TimeIdle" => Seconds(statistics.TimeIdle),
-        "TimeExecuting" => Seconds(statistics.TimeExecuting),
-        "TimeBlocked" => Seconds(statistics.TimeBlocked),
-        "TasksCompleted" => SecsItem.U4((uint)statistics.TasksCompleted),
-        "TasksAbandoned" => SecsItem.U4((uint)statistics.TasksAbandoned),
+        // Nought is an event a machine may have, so one nobody named is an empty item.
+        "TrackerEventID" => module.EventId is { } eventId ? SecsItem.I4(eventId) : SecsItem.I4(),
         _ => null,
     };
 
-    private static SecsItem Stamp(DateTimeOffset at)
-        => SecsItem.A(at.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture));
+    /// <summary>Text cut to what the attribute carries.</summary>
+    /// <remarks>
+    /// Cut here and whole in the model. A task named after a longer recipe is still that task, and a host
+    /// told eighty characters of a reason is better off than one told nothing.
+    /// </remarks>
+    private static SecsItem Text(string? value)
+        => SecsItem.A(value is { Length: > PerformanceTracker.MaximumNameLength }
+            ? value[..PerformanceTracker.MaximumNameLength]
+            : value);
 
     /// <summary>Whole seconds as a <c>U4</c>.</summary>
     /// <remarks>
-    /// Seconds because that is the resolution a utilisation report is read at, and unsigned
-    /// because a duration cannot be negative - which the tracker guarantees by measuring with a
+    /// Unsigned because a duration cannot be negative - which the tracker guarantees by measuring with a
     /// monotonic timestamp rather than a wall clock. Anything over a hundred and thirty-six years
     /// saturates rather than wrapping, since a machine that has been idle that long has a bigger
     /// problem than this attribute.
     /// </remarks>
     private static SecsItem Seconds(TimeSpan span)
         => SecsItem.U4((uint)Math.Clamp(span.TotalSeconds, 0d, uint.MaxValue));
+
+    private IReadOnlyList<ServiceError> Write(string moduleId, IReadOnlyList<ObjectAttribute> attributes)
+    {
+        // Every attribute is checked before anything is written, so a set with one thing wrong changes nothing.
+        if (ObjectErrors.NotSettable(TrackerType, attributes, AttributeNames, SettableNames) is { Count: > 0 } refused)
+        {
+            return refused;
+        }
+
+        string? elementName = null;
+
+        foreach (var attribute in attributes)
+        {
+            if (attribute.Value.Count > 0 && !attribute.Value.Format.IsText())
+            {
+                return [ObjectErrors.InvalidValue(attribute.Name)];
+            }
+
+            elementName = attribute.Value.Count > 0 ? attribute.Value.GetString().TrimEnd() : string.Empty;
+        }
+
+        if (elementName is null)
+        {
+            return [];
+        }
+
+        var result = _tracker.Rename(moduleId, elementName);
+
+        return result.IsAccepted ? [] : [new ServiceError(ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
+    }
 }

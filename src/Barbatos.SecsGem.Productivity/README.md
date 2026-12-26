@@ -224,14 +224,13 @@ counts and the buckets out of step with each other.
 ## What is not here, and why
 
 - **No mapping from E116's three states onto these six**, and this is the one worth reading. It is
-  the obvious next thing to want, and it cannot be done without the factory: E116 `Executing`
+  the obvious next thing to want, and it cannot be done without the factory: E116 `Busy`
   could be productive, engineering or a production test depending on what the task *was for*;
   `Idle` could be standby or non-scheduled depending on whether anybody staffed the shift;
   `Blocked` could be standby (no material) or unscheduled downtime (a failure). Every one of those
   needs intent or a schedule, and neither is observable from the tool. When a fab has settled its
-  own answer it is the shape of a join - see
-  [`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) for how this
-  repository writes those down, with every convention replaceable and nothing guessed.
+  own answer, [`Barbatos.SecsGem.PerformanceFlow`](../Barbatos.SecsGem.PerformanceFlow/README.md) is
+  where it is written down.
 - **No E10 state sub-categories.** E10 subdivides each state into reason categories; here a reason
   is free text, because the categories a fab reports against are the fab's own and a closed list
   would cap what a machine can say about itself - the same choice the carrier actions in E87 made.

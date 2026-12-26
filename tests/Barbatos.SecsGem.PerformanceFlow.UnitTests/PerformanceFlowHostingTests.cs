@@ -47,7 +47,7 @@ public class PerformanceFlowHostingTests
         {
             builder.AddPerformanceProductivityBridge(
                 Tool,
-                options => options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby);
+                options => options.BlockedStates[PerformanceBlockedReason.Paused] = EquipmentState.Standby);
         }
 
         return services.BuildServiceProvider();
@@ -86,9 +86,9 @@ public class PerformanceFlowHostingTests
         var productivity = provider.GetRequiredService<ProductivityTracker>();
 
         clock.Advance(TimeSpan.FromHours(2));
-        Assert.True(performance.BeginTask(Tool, "RECIPE-7", PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(performance.BeginTask(Tool, "RECIPE-7", PerformanceTaskType.Process).IsAccepted);
         clock.Advance(TimeSpan.FromHours(10));
-        Assert.True(performance.Block(Tool, "NO_MATERIAL").IsAccepted);
+        Assert.True(performance.Block(Tool, PerformanceBlockedReason.Paused).IsAccepted);
         clock.Advance(TimeSpan.FromHours(12));
 
         var report = productivity.Report();
@@ -109,7 +109,7 @@ public class PerformanceFlowHostingTests
         var performance = provider.GetRequiredService<PerformanceTracker>();
         var productivity = provider.GetRequiredService<ProductivityTracker>();
 
-        Assert.True(performance.BeginTask(Tool, "RECIPE-7", PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(performance.BeginTask(Tool, "RECIPE-7", PerformanceTaskType.Process).IsAccepted);
         clock.Advance(TimeSpan.FromHours(8));
 
         // The whole point of the package, stated as the absence of it: E10 sat in non-scheduled

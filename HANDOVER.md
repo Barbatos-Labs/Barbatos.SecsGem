@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 131. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 133. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -51,15 +51,12 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 7. **The attributes of those five providers** come from two manuals that agree on nearly all of it:
    the Mitsubishi one named below, and Tektronix KIGEM-901-01 Rev. B,
    https://download.tek.com/manual/KIGEM-901-01B_Sep_2019.pdf. `Substrates`, `ControlJobs`,
-   `ProcessJobs` and `Carriers` are done, in chapter 132. **`PerformanceTracking` is next**, and is
-   more than names: the type is `EPTTracker`, its states are idle, busy and blocked with a fourth
-   value for the state before power up, a transition is a number from 1 to 9, `EPTStateTime` is how
-   long the previous state lasted, and task types and blocked reasons are codes where this library
-   has words. `PerformanceFlow` follows. A control job names its process jobs now, so a bridge
-   between the two belongs in `MaterialFlow`; nobody has written it.
-8. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
-   the messages. The durable record directory and most of each store can stay. Decide then what to
-   do about streams 17, 19 and 20, which nothing serves properly.
+   `ProcessJobs` and `Carriers` are done, in chapter 132, and `PerformanceTracking` with
+   `PerformanceFlow` in chapter 133. A control job names its process jobs now, so a bridge between
+   the two belongs in `MaterialFlow`; nobody has written it.
+8. **These are next.** `Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`:
+   replace the messages. The durable record directory and most of each store can stay. Decide then
+   what to do about streams 17, 19 and 20, which nothing serves properly.
 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared
@@ -86,6 +83,10 @@ Facts only; none of either's prose belongs here.
 - **Nobody has read these messages against SEMI E5 itself.** Two public sources agree on 500 of the
   514 bodies, and the catalogue's README names the fourteen and why. The owner knows, and a copy of
   the standard is needed before certifying or delivering.
+- **The nine numbers of E116's transitions are partly ours.** Two public sources count nine, and one
+  says that a module is blocked after 5, 8 and 9 and after no other. No source I could read prints
+  which each single number is, so `PerformanceTransition` is an assignment within that. It is the
+  first thing to compare with a copy of SEMI E116, and one enum to change.
 - **One failure nobody could reproduce.** During chapter 100's control sweep,
   `GemMessageTests.A_remote_command_runs_and_sees_its_parameters` failed once in 22 ms beside a
   control that changes nothing it calls. If it shows up again, capture the message before rerunning.

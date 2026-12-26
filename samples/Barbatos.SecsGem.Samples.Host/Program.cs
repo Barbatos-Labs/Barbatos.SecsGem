@@ -864,8 +864,7 @@ internal static class Program
         var processJobs = new ProcessJobManager { JobSpace = 4 };
 
         // E116's modules, on the sample's own clock. Two of them: the machine as a whole and the
-        // chamber that does the work - a flat pair, because E116 does not say how one module's
-        // state follows from another's and this package will not guess.
+        // chamber that does the work.
         var moduleClock = new SampleClock(new DateTimeOffset(2026, 3, 2, 6, 0, 0, TimeSpan.Zero));
         var performance = new PerformanceTracker(moduleClock);
 
@@ -874,27 +873,24 @@ internal static class Program
         // shift. One tracker, because E10 measures a piece of equipment and this is one.
         _productivity = new ProductivityTracker(moduleClock);
 
-        // And the join between them, on the module that is the tool. The two mapping dictionaries
-        // are the whole of what a fab has to say: the task types E116 already records carry the
-        // intent, and the blocked reason codes are this machine's own words.
+        // And the join between them, on the module that is the tool. What the options hold is the
+        // whole of what a fab has to say. E116 has a code for an interlock and none for a carrier
+        // that is late, so that one goes by what the machine says beside the code.
         var performanceFlow = new PerformanceProductivityBridge(
             performance,
             _productivity,
             MachineModule,
             new PerformanceProductivityOptions
             {
-                BlockedStates =
-                {
-                    ["NO_MATERIAL"] = EquipmentState.Standby,
-                    ["NO_OPERATOR"] = EquipmentState.Standby,
-                    ["INTERLOCK"] = EquipmentState.UnscheduledDowntime,
-                },
-                TaskStates = { [PerformanceTaskTypes.Maintenance] = EquipmentState.ScheduledDowntime },
+                BlockedStates = { [PerformanceBlockedReason.SafetyThreshold] = EquipmentState.UnscheduledDowntime },
+                BlockedStateOf = (_, text) =>
+                    text.StartsWith("no material", StringComparison.Ordinal) ? EquipmentState.Standby : null,
+                TaskStates = { [PerformanceTaskType.EquipmentMaintenance] = EquipmentState.ScheduledDowntime },
             });
 
         performanceFlow.Attach();
 
-        performance.AddModule(MachineModule);
+        performance.AddModule(MachineModule, new PerformanceModuleOptions { ElementType = PerformanceElementType.Equipment });
         performance.AddModule(ChamberModule);
 
         // One provider per connection, six things to answer for - carriers and load ports,
@@ -3775,12 +3771,14 @@ internal static class Program
                 // In a real equipment these calls live inside the handlers that moved the job;
                 // here they are gathered in one place so the printout reads as one story, on the
                 // sample's clock so that twenty minutes of etching takes no real time at all.
-                ok &= flow.Performance.BeginTask(ChamberModule, StartedProgram, PerformanceTaskTypes.Process)
+                ok &= flow.Performance.BeginTask(ChamberModule, StartedProgram, PerformanceTaskType.Process)
                     .IsAccepted;
 
                 flow.Clock.Advance(TimeSpan.FromMinutes(12));
 
-                ok &= flow.Performance.Block(ChamberModule, "NO_MATERIAL", "the next wafer is late").IsAccepted;
+                ok &= flow.Performance
+                    .Block(ChamberModule, PerformanceBlockedReason.Unknown, "no material: the next wafer is late")
+                    .IsAccepted;
 
                 // The task is still the chamber's, which is the rule the whole package turns on:
                 // these four minutes are charged to this recipe as well as to this module.
@@ -3802,12 +3800,12 @@ internal static class Program
                 {
                     Console.WriteLine();
                     Console.WriteLine(
-                        $"   {ChamberModule}: {spent.TimeExecuting} working, {spent.TimeBlocked} stuck, "
-                        + $"{spent.TimeIdle} waiting for work - {spent.ExecutingShare:P0} utilised");
+                        $"   {ChamberModule}: {spent.TimeBusy} working, {spent.TimeBlocked} stuck, "
+                        + $"{spent.TimeIdle} waiting for work - {spent.BusyShare:P0} utilised");
 
                     // Twenty working, four stuck, thirty-six idle: the three add up to the window,
                     // which is the invariant the package is built to keep.
-                    ok &= spent.Total == spent.TimeIdle + spent.TimeExecuting + spent.TimeBlocked
+                    ok &= spent.Total == spent.TimeIdle + spent.TimeBusy + spent.TimeBlocked
                         && spent.TasksCompleted == 1;
                 }
                 else
@@ -3818,20 +3816,29 @@ internal static class Program
                 Console.WriteLine();
 
                 await objects.GetAttributesAsync(
-                    PerformanceObjectProvider.ModuleType,
+                    PerformanceObjectProvider.TrackerType,
                     ChamberModule,
-                    ["EPTState", "TimeExecuting", "TimeBlocked", "TimeIdle"],
+                    ["EPTState", "PreviousEPTState", "EPTStateTime", "PreviousTaskName", "Transition"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
 
-                // And the refusal that makes the figures worth reading. Everything else in this
-                // sample has at least one attribute a host owns; a module has none, because a
-                // host that could write Executing here could record this chamber as productive
-                // while it stood empty.
-                var told = await objects.SetAttributesAsync(
-                    PerformanceObjectProvider.ModuleType,
+                // What the factory calls the chamber is the factory's to say, and it is the one
+                // thing here that is.
+                var named = await objects.SetAttributesAsync(
+                    PerformanceObjectProvider.TrackerType,
                     ChamberModule,
-                    [new ObjectAttribute { Name = "EPTState", Value = SecsItem.A("Executing") }],
+                    [new ObjectAttribute { Name = "EPTElementName", Value = SecsItem.A("ETCH-A") }],
+                    cancellationToken);
+
+                Console.WriteLine($"   S14F3  -> {ChamberModule} is called {flow.Performance.FindModule(ChamberModule)?.ElementName} now");
+                ok &= named.Errors.Count == 0 && flow.Performance.FindModule(ChamberModule)?.ElementName == "ETCH-A";
+
+                // And the refusal that makes the figures worth reading: a host that could write
+                // "busy" here could record this chamber as productive while it stood empty.
+                var told = await objects.SetAttributesAsync(
+                    PerformanceObjectProvider.TrackerType,
+                    ChamberModule,
+                    [new ObjectAttribute { Name = "EPTState", Value = SecsItem.U1((byte)PerformanceState.Busy) }],
                     cancellationToken);
 
                 Console.WriteLine($"   S14F3  -> {told.Errors[0]}: a module's state is observed, not assigned");
@@ -3863,14 +3870,6 @@ internal static class Program
 
                 foreach (var (state, reason, hours) in shift)
                 {
-                    if (state is EquipmentState.NonScheduled)
-                    {
-                        // Already there: a tracker starts non-scheduled, which is the only honest
-                        // opening state for a tool nobody has said anything about yet.
-                        flow.Clock.Advance(TimeSpan.FromHours(hours));
-                        continue;
-                    }
-
                     ok &= tool.MoveTo(state, reason).IsAccepted;
                     flow.Clock.Advance(TimeSpan.FromHours(hours));
 
@@ -3936,8 +3935,8 @@ internal static class Program
                 // the join is for.
                 flow.Flow.MappingMissing += (_, args) => Console.WriteLine(
                     $"   [flow] nothing maps {args.PerformanceState}"
-                    + (args.TaskType.Length > 0 ? $" '{args.TaskType}'" : string.Empty)
-                    + (args.BlockedReason.Length > 0 ? $" '{args.BlockedReason}'" : string.Empty)
+                    + (args.TaskType is PerformanceTaskType.NoTask ? string.Empty : $" '{args.TaskType}'")
+                    + (args.BlockedReason is PerformanceBlockedReason.NotBlocked ? string.Empty : $" '{args.BlockedReason}'")
                     + $", so it is charged to {args.Charged}");
 
                 ok &= tool.Reset().IsAccepted;
@@ -3948,13 +3947,19 @@ internal static class Program
                 (string What, Action Do, int Hours)[] followed =
                 [
                     ("the machine starts a lot",
-                        () => flow.Performance.BeginTask(MachineModule, StartedProgram, PerformanceTaskTypes.Process),
+                        () => flow.Performance.BeginTask(MachineModule, StartedProgram, PerformanceTaskType.Process),
                         9),
                     ("the next carrier is late",
-                        () => flow.Performance.Block(MachineModule, "NO_MATERIAL", "the load port is empty"),
+                        () => flow.Performance.Block(
+                            MachineModule,
+                            PerformanceBlockedReason.Unknown,
+                            "no material: the load port is empty"),
                         3),
                     ("and then somebody opens the door",
-                        () => flow.Performance.Block(MachineModule, "INTERLOCK", "maintenance hatch"),
+                        () => flow.Performance.Block(
+                            MachineModule,
+                            PerformanceBlockedReason.SafetyThreshold,
+                            "maintenance hatch"),
                         1),
                     ("the door is shut again",
                         () => flow.Performance.Unblock(MachineModule),
@@ -3982,8 +3987,8 @@ internal static class Program
                     $"   available {followedReport.Availability:P1}, "
                     + $"{followedReport.Failures} failure(s), MTTR {followedReport.MeanTimeToRepair}");
 
-                // The interlock is the point. E116 never moved for it - a blocked module stays
-                // blocked - and E10 had to, because a door somebody opened is the tool's fault and
+                // The interlock is the point. The module was blocked before it and blocked after it,
+                // and E10 had to move, because a door somebody opened is the tool's fault and
                 // a late carrier is not.
                 ok &= followedReport.Total == TimeSpan.FromHours(24)
                     && followedReport.Productive == TimeSpan.FromHours(19)

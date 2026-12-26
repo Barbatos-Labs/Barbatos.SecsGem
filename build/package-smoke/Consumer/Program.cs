@@ -2841,7 +2841,7 @@ internal static class Program
             .AddSubstrateTracking(tracker => tracker.AddLocation("CHUCK"))
             .AddPerformanceTracking(tracker =>
             {
-                tracker.AddModule("EQUIPMENT");
+                tracker.AddModule("EQUIPMENT", new PerformanceModuleOptions { ElementType = PerformanceElementType.Equipment });
                 tracker.AddModule("PM1");
             });
 
@@ -2860,33 +2860,43 @@ internal static class Program
             providers.OfType<PerformanceObjectProvider>().Any(),
             "the E116 object provider is not among the registered providers");
 
-        Assert(tracker.BeginTask("PM1", "RECIPE-7", PerformanceTaskTypes.Process).IsAccepted, "the task could not begin");
-        Assert(!tracker.BeginTask("PM1", "RECIPE-8").IsAccepted, "a second task began on an executing module");
-        Assert(tracker.Block("PM1", "NO_MATERIAL", "waiting for the next wafer").IsAccepted, "the module could not be blocked");
+        Assert(tracker.BeginTask("PM1", "PURGE", PerformanceTaskType.Support).IsAccepted, "the task could not begin");
+        Assert(tracker.BeginTask("PM1", "RECIPE-7", PerformanceTaskType.Process).IsAccepted, "the next task could not follow it");
+        Assert(
+            tracker.FindModule("PM1")?.Transition == PerformanceTransition.BusyToBusy,
+            $"the second task came by {tracker.FindModule("PM1")?.Transition}");
+        Assert(tracker.Block("PM1", PerformanceBlockedReason.Paused, "by the operator").IsAccepted, "the module could not be blocked");
+        Assert(tracker.CombinedState() == PerformanceState.Blocked, $"the machine is {tracker.CombinedState()}, not Blocked");
         Assert(tracker.FindModule("PM1")?.HasTask == true, "the block threw away the task it interrupted");
-        Assert(!tracker.Block("PM1", "NO_MATERIAL").IsAccepted, "the same block was accepted twice");
+        Assert(!tracker.Block("PM1", PerformanceBlockedReason.Paused, "by the operator").IsAccepted, "the same block was accepted twice");
         Assert(tracker.Unblock("PM1").IsAccepted, "the module could not be unblocked");
         Assert(
-            tracker.FindModule("PM1")?.State == PerformanceState.Executing,
-            $"PM1 is {tracker.FindModule("PM1")?.State} after unblocking, not Executing");
+            tracker.FindModule("PM1")?.State == PerformanceState.Busy,
+            $"PM1 is {tracker.FindModule("PM1")?.State} after unblocking, not Busy");
         Assert(tracker.EndTask("PM1").IsAccepted, "the task could not end");
 
         var statistics = tracker.Statistics("PM1");
 
         Assert(statistics is not null, "a declared module has no statistics");
-        Assert(statistics!.TasksCompleted == 1, $"{statistics.TasksCompleted} task(s) completed, not one");
-        Assert(statistics.Total == statistics.TimeIdle + statistics.TimeExecuting + statistics.TimeBlocked,
+        Assert(statistics!.TasksCompleted == 2, $"{statistics.TasksCompleted} task(s) completed, not two");
+        Assert(statistics.Total == statistics.TimeIdle + statistics.TimeBusy + statistics.TimeBlocked,
             "the three times do not add up to the window");
 
-        // Read-only on purpose, and this is the one assertion in the file about a refusal that is
-        // a design decision rather than a state machine: a host that could set an EPT state could
+        // A module's name is the factory's and its state is not: a host that could set an EPT state could
         // record a chamber as productive while it stood empty.
         IObjectProvider module = new PerformanceObjectProvider(tracker);
 
         var refused = await module.WriteAsync(
-            new ObjectName(PerformanceObjectProvider.ModuleType, "PM1"),
-            [new ObjectAttribute { Name = "EPTState", Value = SecsItem.A("Executing") }],
+            new ObjectName(PerformanceObjectProvider.TrackerType, "PM1"),
+            [new ObjectAttribute { Name = "EPTState", Value = SecsItem.U1(1) }],
             CancellationToken.None).ConfigureAwait(false);
+
+        var named = await module.WriteAsync(
+            new ObjectName(PerformanceObjectProvider.TrackerType, "PM1"),
+            [new ObjectAttribute { Name = "EPTElementName", Value = SecsItem.A("ETCH-A") }],
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert(named is [] && tracker.FindModule("PM1")?.ElementName == "ETCH-A", "a host could not name a module");
 
         Assert(refused is [{ Code: ServiceErrorCodes.ReadOnlyAttribute }], "a host was allowed to set an EPT state");
     }
@@ -3045,7 +3055,7 @@ internal static class Program
             .AddProductivityTracking()
             .AddPerformanceProductivityBridge(
                 tool,
-                options => options.BlockedStates["NO_MATERIAL"] = EquipmentState.Standby);
+                options => options.BlockedStates[PerformanceBlockedReason.Paused] = EquipmentState.Standby);
 
         await using var provider = services.BuildServiceProvider();
 
@@ -3068,7 +3078,7 @@ internal static class Program
 
         clock.Tick(TimeSpan.FromHours(2));
         Assert(
-            performance.BeginTask(tool, "RECIPE-7", PerformanceTaskTypes.Process).IsAccepted,
+            performance.BeginTask(tool, "RECIPE-7", PerformanceTaskType.Process).IsAccepted,
             "the module could not begin its task");
 
         // The task type is the intent, so this needed no mapping at all.
@@ -3077,19 +3087,19 @@ internal static class Program
             $"a Process task left E10 in {productivity.State}, not Productive");
 
         clock.Tick(TimeSpan.FromHours(10));
-        Assert(performance.Block(tool, "NO_MATERIAL").IsAccepted, "the module could not be blocked");
+        Assert(performance.Block(tool, PerformanceBlockedReason.Paused).IsAccepted, "the module could not be blocked");
         Assert(
             productivity.State == EquipmentState.Standby,
-            $"a mapped NO_MATERIAL left E10 in {productivity.State}, not Standby");
+            $"a mapped Paused left E10 in {productivity.State}, not Standby");
 
         clock.Tick(TimeSpan.FromHours(2));
 
-        // And the reason changing, which E116 reports without moving - the half a bridge watching
-        // only transitions would miss entirely.
-        Assert(performance.Block(tool, "INTERLOCK").IsAccepted, "the reason could not change");
+        // And the reason changing, which leaves the module blocked - the half a bridge watching only
+        // the state would miss entirely.
+        Assert(performance.Block(tool, PerformanceBlockedReason.SafetyThreshold).IsAccepted, "the reason could not change");
         Assert(
             productivity.State == EquipmentState.UnscheduledDowntime,
-            $"an unmapped INTERLOCK left E10 in {productivity.State}, not UnscheduledDowntime");
+            $"an unmapped SafetyThreshold left E10 in {productivity.State}, not UnscheduledDowntime");
 
         Assert(missing == 1, $"{missing} mapping(s) reported missing, not one");
 
@@ -3274,7 +3284,7 @@ internal static class Program
         var performance = new PerformanceTracker(clock);
 
         performance.AddModule("PM1");
-        Assert(performance.BeginTask("PM1", "RECIPE-7", PerformanceTaskTypes.Process).IsAccepted, "PM1 could not start");
+        Assert(performance.BeginTask("PM1", "RECIPE-7", PerformanceTaskType.Process).IsAccepted, "PM1 could not start");
         clock.Tick(TimeSpan.FromHours(2));
 
         var shift = new ProductivityTracker(clock);
@@ -3299,8 +3309,8 @@ internal static class Program
             $"E116 reported {performanceReport.Unaccounted} unaccounted for, not three hours");
         Assert(statistics.TasksAbandoned == 1, $"{statistics.TasksAbandoned} task(s) abandoned, not one");
         Assert(
-            statistics.TimeExecuting == TimeSpan.FromHours(4),
-            $"E116 kept {statistics.TimeExecuting} of executing time, so the outage was charged to a state");
+            statistics.TimeBusy == TimeSpan.FromHours(4),
+            $"E116 kept {statistics.TimeBusy} of busy time, so the outage was charged to a state");
 
         var restartedShift = new ProductivityTracker(clock);
         var shiftReport = restartedShift.Restore(window);

@@ -19,7 +19,7 @@ public class PerformanceAccountingTests
 {
     private const string Chamber = "PM1";
     private const string Recipe = "RECIPE-7";
-    private const string NoMaterial = "NO_MATERIAL";
+    private const PerformanceBlockedReason Paused = PerformanceBlockedReason.Paused;
 
     private static readonly DateTimeOffset Start = new(2026, 3, 1, 6, 0, 0, TimeSpan.Zero);
 
@@ -49,7 +49,7 @@ public class PerformanceAccountingTests
         Assert.Equal(Start, statistics.Since);
         Assert.Equal(TimeSpan.FromHours(2), statistics.TimeIdle);
         Assert.Equal(TimeSpan.FromHours(2), statistics.TimeInState);
-        Assert.Equal(TimeSpan.Zero, statistics.TimeExecuting);
+        Assert.Equal(TimeSpan.Zero, statistics.TimeBusy);
         Assert.Equal(TimeSpan.Zero, statistics.TimeBlocked);
         AssertAddsUp(statistics, clock);
     }
@@ -62,11 +62,11 @@ public class PerformanceAccountingTests
         clock.Advance(TimeSpan.FromMinutes(10));
         AssertAddsUp(tracker.Statistics(Chamber)!, clock);
 
-        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskTypes.Process).IsAccepted);
+        Assert.True(tracker.BeginTask(Chamber, Recipe, PerformanceTaskType.Process).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(20));
         AssertAddsUp(tracker.Statistics(Chamber)!, clock);
 
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(5));
         AssertAddsUp(tracker.Statistics(Chamber)!, clock);
 
@@ -81,7 +81,7 @@ public class PerformanceAccountingTests
 
         AssertAddsUp(statistics, clock);
         Assert.Equal(TimeSpan.FromMinutes(50), statistics.TimeIdle);
-        Assert.Equal(TimeSpan.FromMinutes(45), statistics.TimeExecuting);
+        Assert.Equal(TimeSpan.FromMinutes(45), statistics.TimeBusy);
         Assert.Equal(TimeSpan.FromMinutes(5), statistics.TimeBlocked);
         Assert.Equal(TimeSpan.FromMinutes(40), statistics.TimeInState);
     }
@@ -96,7 +96,7 @@ public class PerformanceAccountingTests
         Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(10));
 
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(5));
 
         Assert.True(tracker.Unblock(Chamber).IsAccepted);
@@ -112,7 +112,7 @@ public class PerformanceAccountingTests
 
         var statistics = tracker.Statistics(Chamber)!;
 
-        Assert.Equal(TimeSpan.FromMinutes(15), statistics.TimeExecuting);
+        Assert.Equal(TimeSpan.FromMinutes(15), statistics.TimeBusy);
         Assert.Equal(TimeSpan.FromMinutes(5), statistics.TimeBlocked);
     }
 
@@ -128,7 +128,7 @@ public class PerformanceAccountingTests
         for (var i = 0; i < 2; i++)
         {
             clock.Advance(TimeSpan.FromMinutes(4));
-            Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+            Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
             clock.Advance(TimeSpan.FromMinutes(3));
             Assert.True(tracker.Unblock(Chamber).IsAccepted);
         }
@@ -145,17 +145,41 @@ public class PerformanceAccountingTests
     {
         var (tracker, clock) = Build();
 
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(6));
 
-        Assert.True(tracker.Block(Chamber, "INTERLOCK").IsAccepted);
+        Assert.True(tracker.Block(Chamber, PerformanceBlockedReason.SafetyThreshold).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(4));
 
         var statistics = tracker.Statistics(Chamber)!;
 
         // Ten minutes stuck, not four: the module never stopped being blocked, whatever it blames.
         Assert.Equal(TimeSpan.FromMinutes(10), statistics.TimeBlocked);
-        Assert.Equal(TimeSpan.FromMinutes(10), statistics.TimeInState);
+        AssertAddsUp(statistics, clock);
+
+        // The transition is another matter: E116 counts the new reason as one, so this is since then.
+        Assert.Equal(TimeSpan.FromMinutes(4), statistics.TimeInState);
+    }
+
+    [Fact]
+    public void A_task_that_follows_another_starts_its_own_account_and_the_module_keeps_one()
+    {
+        var (tracker, clock) = Build();
+        List<PerformanceTaskEndedEventArgs> ended = [];
+        tracker.TaskEnded += (_, e) => ended.Add(e);
+
+        Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
+        clock.Advance(TimeSpan.FromMinutes(10));
+        Assert.True(tracker.BeginTask(Chamber, "RECIPE-8").IsAccepted);
+        clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.True(tracker.EndTask(Chamber).IsAccepted);
+
+        Assert.Equal([TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(4)], ended.Select(one => one.Elapsed));
+
+        var statistics = tracker.Statistics(Chamber)!;
+
+        Assert.Equal(TimeSpan.FromMinutes(14), statistics.TimeBusy);
+        Assert.Equal(2, statistics.TasksCompleted);
         AssertAddsUp(statistics, clock);
     }
 
@@ -169,7 +193,7 @@ public class PerformanceAccountingTests
         Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(10));
 
-        Assert.True(tracker.Block(Chamber, NoMaterial).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(5));
 
         Assert.True(tracker.EndTask(Chamber).IsAccepted);
@@ -187,13 +211,13 @@ public class PerformanceAccountingTests
 
         var statistics = tracker.Statistics(Chamber)!;
 
-        Assert.Equal(TimeSpan.FromMinutes(10), statistics.TimeExecuting);
+        Assert.Equal(TimeSpan.FromMinutes(10), statistics.TimeBusy);
         Assert.Equal(TimeSpan.FromMinutes(12), statistics.TimeBlocked);
         AssertAddsUp(statistics, clock);
     }
 
     [Fact]
-    public void The_executing_share_is_the_number_the_standard_is_for()
+    public void The_busy_share_is_the_number_the_standard_is_for()
     {
         var (tracker, clock) = Build();
 
@@ -202,7 +226,7 @@ public class PerformanceAccountingTests
         Assert.True(tracker.EndTask(Chamber).IsAccepted);
         clock.Advance(TimeSpan.FromMinutes(30));
 
-        Assert.Equal(0.5d, tracker.Statistics(Chamber)!.ExecutingShare);
+        Assert.Equal(0.5d, tracker.Statistics(Chamber)!.BusyShare);
     }
 
     [Fact]
@@ -213,7 +237,7 @@ public class PerformanceAccountingTests
         var statistics = tracker.Statistics(Chamber)!;
 
         Assert.Equal(TimeSpan.Zero, statistics.Total);
-        Assert.Equal(0d, statistics.ExecutingShare);
+        Assert.Equal(0d, statistics.BusyShare);
     }
 
     [Fact]
@@ -258,7 +282,7 @@ public class PerformanceAccountingTests
 
         Assert.Equal(Start + TimeSpan.FromMinutes(30), statistics.Since);
         Assert.Equal(TimeSpan.FromMinutes(15), statistics.TimeIdle);
-        Assert.Equal(TimeSpan.Zero, statistics.TimeExecuting);
+        Assert.Equal(TimeSpan.Zero, statistics.TimeBusy);
         Assert.Equal(TimeSpan.FromMinutes(15), statistics.TimeInState);
         Assert.Equal(0, statistics.TasksCompleted);
         AssertAddsUp(statistics, clock);
@@ -290,6 +314,30 @@ public class PerformanceAccountingTests
         // that reported ten would be a lie about a wafer.
         Assert.Equal(TimeSpan.FromMinutes(20), report.Elapsed);
         Assert.Equal(TimeSpan.FromMinutes(10), tracker.Statistics(Chamber)!.Total);
+    }
+
+    [Fact]
+    public void A_block_running_across_a_reset_is_the_task_s_from_its_start()
+    {
+        var (tracker, clock) = Build();
+        List<PerformanceTaskEndedEventArgs> ended = [];
+        tracker.TaskEnded += (_, e) => ended.Add(e);
+
+        Assert.True(tracker.BeginTask(Chamber, Recipe).IsAccepted);
+        Assert.True(tracker.Block(Chamber, Paused).IsAccepted);
+        clock.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.True(tracker.ResetStatistics(Chamber).IsAccepted);
+        clock.Advance(TimeSpan.FromMinutes(5));
+
+        Assert.True(tracker.Unblock(Chamber).IsAccepted);
+
+        // What the module was in before is E116's figure and not the window's either.
+        Assert.Equal(TimeSpan.FromMinutes(15), tracker.FindModule(Chamber)!.PreviousStateTime);
+        Assert.True(tracker.EndTask(Chamber).IsAccepted);
+
+        Assert.Equal(TimeSpan.FromMinutes(15), Assert.Single(ended).Blocked);
+        Assert.Equal(TimeSpan.FromMinutes(5), tracker.Statistics(Chamber)!.TimeBlocked);
     }
 
     [Fact]
@@ -338,9 +386,9 @@ public class PerformanceAccountingTests
 
         var statistics = tracker.Statistics(Chamber)!;
 
-        Assert.Equal(TimeSpan.FromMinutes(30), statistics.TimeExecuting);
+        Assert.Equal(TimeSpan.FromMinutes(30), statistics.TimeBusy);
         Assert.Equal(TimeSpan.FromMinutes(30), statistics.TimeInState);
-        Assert.Equal(1d, statistics.ExecutingShare);
+        Assert.Equal(1d, statistics.BusyShare);
         Assert.Equal(startedAt, tracker.FindModule(Chamber)!.StateSince);
 
         // And a transition after the correction, which is the half this test did not cover until
@@ -354,7 +402,7 @@ public class PerformanceAccountingTests
 
         var after = tracker.Statistics(Chamber)!;
 
-        Assert.Equal(TimeSpan.FromMinutes(30), after.TimeExecuting);
+        Assert.Equal(TimeSpan.FromMinutes(30), after.TimeBusy);
         Assert.Equal(TimeSpan.FromMinutes(10), after.TimeIdle);
         Assert.Equal(TimeSpan.FromMinutes(40), after.Total);
     }

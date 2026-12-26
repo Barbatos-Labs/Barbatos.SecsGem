@@ -16,11 +16,19 @@ public sealed class PerformanceModuleSnapshot
     /// <summary>What the module is called.</summary>
     public required string ModuleId { get; init; }
 
+    /// <summary>What the factory called it, or <see langword="null"/> when nobody renamed it.</summary>
+    /// <remarks>
+    /// Restored, because a host said it. <see langword="null"/> for a name that came from the
+    /// declaration, so that a machine declared under another name after an upgrade gets the new one.
+    /// </remarks>
+    public string? ElementName { get; init; }
+
     /// <summary>What it was doing.</summary>
-    /// <remarks>Recorded, and not restored: a restarted machine is not executing anything.</remarks>
+    /// <remarks>Recorded, and not restored: a restarted machine is not doing anything.</remarks>
     public PerformanceState State { get; init; }
 
     /// <summary>What it was doing before that.</summary>
+    /// <remarks>Recorded, and not restored: what a restarted module was before is <see cref="PerformanceState.NoState"/>.</remarks>
     public PerformanceState PreviousState { get; init; }
 
     /// <summary>When it entered that state.</summary>
@@ -35,11 +43,11 @@ public sealed class PerformanceModuleSnapshot
     public string TaskName { get; init; } = string.Empty;
 
     /// <summary>What kind of task that was.</summary>
-    public string TaskType { get; init; } = string.Empty;
+    public PerformanceTaskType TaskType { get; init; }
 
     /// <summary>Why it was blocked, when it was.</summary>
     /// <remarks>Recorded, and not restored.</remarks>
-    public string BlockedReasonCode { get; init; } = string.Empty;
+    public PerformanceBlockedReason BlockedReasonCode { get; init; }
 
     /// <summary>What that reason said.</summary>
     public string BlockedReasonText { get; init; } = string.Empty;
@@ -48,7 +56,7 @@ public sealed class PerformanceModuleSnapshot
     public TimeSpan IdleTotal { get; init; }
 
     /// <summary>How long it has spent working.</summary>
-    public TimeSpan ExecutingTotal { get; init; }
+    public TimeSpan BusyTotal { get; init; }
 
     /// <summary>How long it has spent stopped by something.</summary>
     public TimeSpan BlockedTotal { get; init; }
@@ -96,7 +104,7 @@ public sealed class PerformanceRestoreReport
     /// <remarks>
     /// <para>
     /// The interval between <see cref="PerformanceTrackerSnapshot.CapturedAt"/> and the restore,
-    /// and <strong>it is charged to nothing</strong>. E116 has three states - idle, executing,
+    /// and <strong>it is charged to nothing</strong>. E116 has three states - idle, busy,
     /// blocked - and none of them means "switched off", so putting this time in any of them would
     /// be a figure somebody could act on and should not. It is handed back here instead, for the
     /// application to record wherever it records downtime.

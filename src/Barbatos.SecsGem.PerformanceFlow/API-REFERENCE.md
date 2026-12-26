@@ -19,10 +19,10 @@ is a third package live in [`README.md`](README.md); this page is member-by-memb
 | `ModuleId` | `string { get; }` | |
 | `Options` | `PerformanceProductivityOptions { get; }` | |
 | `IsAttached` | `bool { get; }` | |
-| `Attach` | `void Attach()` | Listens for the module moving, its blocked reason changing, and - when configured - its tasks ending. Twice does nothing. |
+| `Attach` | `void Attach()` | Listens for the module's transitions, being declared among them, and - when configured - its tasks ending. Twice does nothing. |
 | `Detach` | `void Detach()` | The tool stays where it was put. |
 | `Apply` | `PerformanceProductivityResult Apply()` | Brings the tool in line with where the module is now. |
-| `Map` | `(EquipmentState State, bool FromFallback) Map(PerformanceState state, string? taskType = null, string? blockedReason = null)` | The whole decision, with nothing moved. |
+| `Map` | `(EquipmentState State, bool FromFallback) Map(PerformanceState state, PerformanceTaskType taskType = NoTask, PerformanceBlockedReason blockedReason = NotBlocked, string taskName = "", string blockedReasonText = "")` | The whole decision, with nothing moved. |
 | `Applied` | `event EventHandler<PerformanceProductivityAppliedEventArgs>?` | After every move or attempt. |
 | `MappingMissing` | `event EventHandler<PerformanceProductivityMappingEventArgs>?` | Every time a fallback was used, not once. |
 
@@ -37,18 +37,20 @@ way, and nothing may start - the rule the two material joins follow.
 
 | Member | Type | Default |
 | --- | --- | --- |
-| `TaskStates` | `IDictionary<string, EquipmentState>` | `Process` → `Productive`, `Engineering` → `Engineering`. Ordinal keys. |
-| `BlockedStates` | `IDictionary<string, EquipmentState>` | **empty** - a blocked reason code is the machine's own vocabulary |
+| `TaskStateOf` | `Func<PerformanceTaskType, string, EquipmentState?>?` | `null` - given the type and the task's name, asked before `TaskStates`; `null` leaves it to that |
+| `TaskStates` | `IDictionary<PerformanceTaskType, EquipmentState>` | `Process` → `Productive` |
+| `BlockedStateOf` | `Func<PerformanceBlockedReason, string, EquipmentState?>?` | `null` - given the code and the text, asked before `BlockedStates` |
+| `BlockedStates` | `IDictionary<PerformanceBlockedReason, EquipmentState>` | **empty** |
 | `UnmappedTaskState` | `EquipmentState` | `UnscheduledDowntime` |
 | `UnmappedBlockedState` | `EquipmentState` | `UnscheduledDowntime` |
-| `UntypedTaskState` | `EquipmentState?` | `null` - falls through to `UnmappedTaskState` |
 | `IsScheduled` | `Func<bool>` | always scheduled, which reports the lower availability |
 | `CarriesReasons` | `bool` | `true` - the machine's own words reach E10's reason |
 | `CountsTasksAsCycles` | `bool` | `false` - a cycle is whatever the fab counts |
 
-`Support` and `Maintenance` are deliberately absent from `TaskStates`: a pump-down may be part of
-producing a lot or part of a setup, and a maintenance task may be a planned service or an
-emergency repair, which are different E10 states.
+The other task types are deliberately absent from `TaskStates`: a pump-down may be part of producing
+a lot or part of a setup, and a clean may be a planned service or the consequence of a fault, which
+are different E10 states. A task the machine gave no type is `Unspecified`, and can have an entry
+too.
 
 With `CarriesReasons` off, a downtime still gets a reason - E10 refuses one without - but it is the
 bridge's words rather than the machine's, which is worse and not broken.
@@ -66,7 +68,7 @@ reason it is already in it, and the bridge passes that straight on. `State` says
 | Type | Members |
 | --- | --- |
 | `PerformanceProductivityAppliedEventArgs` | `ModuleId`, `PerformanceState`, `Result` |
-| `PerformanceProductivityMappingEventArgs` | `ModuleId`, `PerformanceState`, `TaskType`, `BlockedReason`, `Charged` |
+| `PerformanceProductivityMappingEventArgs` | `ModuleId`, `PerformanceState`, `TaskType`, `TaskName`, `BlockedReason`, `BlockedReasonText`, `Charged` |
 
 Both are raised inside the performance tracker's lock while attached, so queue the work.
 
