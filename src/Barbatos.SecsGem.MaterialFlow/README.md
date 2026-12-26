@@ -321,7 +321,7 @@ the way the job ended - complete for a completed job, stopped for every other en
 ```csharp
 bridge.ClaimCarriers("CJ-1");            // both carriers InAccess
 // ... the lot runs, and the host aborts it ...
-jobs.Command("CJ-1", ControlJobCommands.Abort);
+jobs.Command("CJ-1", ControlJobCommand.Abort);
 bridge.ReleaseCarriers("CJ-1");          // both carriers CarrierStopped
 ```
 

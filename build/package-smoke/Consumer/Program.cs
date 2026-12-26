@@ -1055,7 +1055,7 @@ internal static class Program
             new DataSetOpening { Grant = DataSetGrant.Ok }.Length,
             new MaterialAtLocation { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
             GemExceptionRecoveryResult.Refuse(null, "parked").ErrorCode,
-            new ObjectAttributeError(null, "door open").Code,
+            new ServiceError(null, "door open").Code,
         ];
 
         Assert(notGiven.All(static number => number is null), "a packed type made a number up where none was given");
@@ -2303,7 +2303,10 @@ internal static class Program
         Assert(!asker.CanAnswer, "an end with no object provider says it can answer");
         Assert(
             !askRouter.TryGetHandler(14, 1, out _),
-            "an end with no objects declared S14F1, so it will answer GetAttr with an empty list instead of S9F5");
+            "an end with no objects declared S14F1, so it will refuse GetAttr instead of answering S9F5");
+        Assert(
+            askRouter.TryGetHandler(14, 21, out _),
+            "an end that can ask for a service will not hear how it ended");
 
         var withObjects = new ServiceCollection();
 
@@ -2318,20 +2321,15 @@ internal static class Program
 
         var router = objectProvider.GetRequiredService<ISecsMessageRouter>();
 
-        // Twelve since the gapless sweep: eleven of stream 14 - the seven reading primaries plus
-        // create, delete and the two actions - and S1F19, stream 1's one E39 row. That row is here
-        // rather than in the GEM package because its items are stream 14's, and it is served rather
-        // than refused as a duplicate of S14F1 because its reply can say why it failed.
+        // Every primary of stream 14 but the one that says a service has ended, and S1F19, stream 1's one
+        // row of E39.
         Assert(ObjectServices.HandledMessages.Count == 14, $"the stream declares {ObjectServices.HandledMessages.Count} primaries, not fourteen");
+        Assert(ObjectServices.HandledCompletions is [(14, 21)], "the packed object services do not declare S14F21");
 
-        Assert(
-            ObjectServices.HandledMessages.Contains(((byte)14, (byte)11))
-                && ObjectServices.HandledMessages.Contains(((byte)14, (byte)25)),
-            "the packed object services lost the attribute query or the error report");
-
-        Assert(
-            !ObjectServices.HandledMessages.Contains(((byte)14, (byte)23)),
-            "the packed object services declares S14F23, whose ENABLE has no definition at all");
+        for (var function = 1; function < 28; function += 2)
+        {
+            Assert(router.TryGetHandler(14, (byte)function, out _), $"S14F{function} has no handler");
+        }
 
         Assert(
             ObjectServices.HandledMessages.Contains(((byte)1, (byte)19)),
@@ -2352,20 +2350,19 @@ internal static class Program
         // so the thing worth checking is that a structure survives being stored and read back.
         var objects = (ObjectInMemoryProvider)objectProvider.GetRequiredService<IObjectProvider>();
 
-        objects.Add("CAR-SMOKE", "Carrier");
+        var carrier = new ObjectName("Carrier", "CAR-SMOKE");
+        objects.Add(carrier);
 
         using (var slotMap = SecsItem.L(SecsItem.A("1"), SecsItem.U1(1, 2, 3)))
         {
-            Assert(objects.Set("CAR-SMOKE", "SlotMap", slotMap), "the provider refused an attribute on an object it holds");
+            Assert(objects.Set(carrier, "SlotMap", slotMap), "the provider refused an attribute on an object it holds");
         }
 
-        var values = await objects.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = ["CAR-SMOKE"], Attributes = ["SlotMap"] },
-            CancellationToken.None).ConfigureAwait(false);
+        var values = await objects.ReadAsync(carrier, ["SlotMap"], CancellationToken.None).ConfigureAwait(false);
 
-        Assert(values.Count == 1, $"the provider returned {values.Count} object(s), not one");
+        Assert(values is { Count: 1 }, $"the provider returned {values?.Count} attribute(s), not one");
 
-        var attribute = values[0].Attributes[0];
+        var attribute = values![0];
 
         Assert(attribute.Name == "SlotMap", $"the attribute came back as {attribute.Name}");
         Assert(attribute.Value.IsList && attribute.Value.Count == 2, "the structure did not survive the store");
@@ -2379,7 +2376,7 @@ internal static class Program
     /// </summary>
     /// <remarks>
     /// Two things only a packaged assembly can check. One: registering the equipment declares both
-    /// halves of E87 - the six carrier primaries and the seven of object services - because a
+    /// halves of E87 - the six carrier primaries and those of object services - because a
     /// machine that declared only the first six would answer every action and never give up a
     /// slot map. Two: the state machines actually refuse, which is the whole of what this package
     /// is for and would be a silent no-op if the build had dropped something.
@@ -2539,15 +2536,13 @@ internal static class Program
             Assert(types.Contains(expected, StringComparer.Ordinal), $"stream 14 does not answer for {expected}");
         }
 
-        var values = await objects.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = ["W01"], Attributes = ["SubstrateProcessingState", "SlotID"] },
+        var read = await objects.ReadAsync(
+            new ObjectName(SubstrateObjectProvider.SubstrateType, "W01"),
+            ["SubstrateProcessingState", "SlotID"],
             CancellationToken.None).ConfigureAwait(false);
 
-        Assert(values.Count == 1, $"the substrate came back {values.Count} time(s)");
-
-        var read = values[0].Attributes;
-
-        Assert(read.Count == 2, $"the substrate answered {read.Count} attribute(s), not two");
+        Assert(read is not null, "the substrate did not come back");
+        Assert(read!.Count == 2, $"the substrate answered {read.Count} attribute(s), not two");
 
         foreach (var attribute in read)
         {
@@ -2608,25 +2603,18 @@ internal static class Program
             Assert(types.Contains(expected, StringComparer.Ordinal), $"stream 14 does not answer for {expected}");
         }
 
-        // And the actionable half, which is what E94 needed built: an action has to find the one
-        // provider of three that owns the object.
-        var acted = await objects.ActAsync(
-            new ObjectActionRequest { Objects = ["CJ-1"], Command = ControlJobCommands.Select },
-            CancellationToken.None).ConfigureAwait(false);
+        Assert(manager.Select("CJ-1").IsAccepted, "a queued job could not be selected");
 
-        Assert(acted.Count == 1, $"the action came back {acted.Count} time(s)");
-        Assert(acted[0].Acknowledgement == ObjectAcknowledgement.Successful, $"the action answered {acted[0].Acknowledgement}");
-        Assert(manager.Find("CJ-1")?.State == ControlJobState.Selected, "the command did not reach the state machine");
-
+        // And a create has to find the one provider of three that makes the object.
         var created = await objects.CreateAsync(
             new ObjectCreateRequest
             {
                 ObjectType = ControlJobObjectProvider.ControlJobType,
-                Attributes = [new ObjectAttribute { Name = "ObjID", Value = SecsItem.A("CJ-2") }],
+                ObjectId = "CJ-2",
             },
             CancellationToken.None).ConfigureAwait(false);
 
-        Assert(created.Acknowledgement == ObjectAcknowledgement.Successful, $"the create answered {created.Acknowledgement}");
+        Assert(created.Errors.Count == 0, "the create was refused");
         Assert(created.ObjectId == "CJ-2", $"the machine named the job '{created.ObjectId}'");
         Assert(manager.Find("CJ-2") is not null, "the created job is not in the manager");
     }
@@ -2705,13 +2693,14 @@ internal static class Program
 
         // And the state reads as PRSTATE's code, which is the one number in this package that
         // came out of the catalogue rather than out of a reading of it.
-        var values = await objects.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = ["PJ-1"], Attributes = ["PRSTATE"] },
+        var values = await objects.ReadAsync(
+            new ObjectName(ProcessJobObjectProvider.ProcessJobType, "PJ-1"),
+            ["PRSTATE"],
             CancellationToken.None).ConfigureAwait(false);
 
-        Assert(values.Count == 1, $"the job came back {values.Count} time(s)");
+        Assert(values is { Count: 1 }, "the job did not come back");
 
-        var attribute = values[0].Attributes[0];
+        var attribute = values![0];
 
         Assert(attribute.Name == "PRSTATE", $"the attribute came back as {attribute.Name}");
         Assert(
@@ -2883,20 +2872,14 @@ internal static class Program
         // Read-only on purpose, and this is the one assertion in the file about a refusal that is
         // a design decision rather than a state machine: a host that could set an EPT state could
         // record a chamber as productive while it stood empty.
-        var module = new PerformanceObjectProvider(tracker);
+        IObjectProvider module = new PerformanceObjectProvider(tracker);
 
-        var written = await module.SetAttributesAsync(
-            new ObjectAttributeWrite
-            {
-                Objects = ["PM1"],
-                ObjectType = PerformanceObjectProvider.ModuleType,
-                Attributes = [new ObjectAttribute { Name = "EPTState", Value = SecsItem.A("Executing") }],
-            },
+        var refused = await module.WriteAsync(
+            new ObjectName(PerformanceObjectProvider.ModuleType, "PM1"),
+            [new ObjectAttribute { Name = "EPTState", Value = SecsItem.A("Executing") }],
             CancellationToken.None).ConfigureAwait(false);
 
-        Assert(
-            written.Count == 1 && written[0].Acknowledgement == ObjectAcknowledgement.InvalidAttribute,
-            "a host was allowed to set an EPT state");
+        Assert(refused is [{ Code: ServiceErrorCodes.ReadOnlyAttribute }], "a host was allowed to set an EPT state");
     }
 
     private static async Task EnhancedServicesResolveAsync()
@@ -3197,7 +3180,7 @@ internal static class Program
             $"a stopped carrier left the job {jobs.Find(job)!.State}, not Executing");
 
         Assert(
-            jobs.Command(job, ControlJobCommands.Abort).IsAccepted,
+            jobs.Command(job, ControlJobCommand.Abort).IsAccepted,
             "the host could not abort the job");
 
         Assert(

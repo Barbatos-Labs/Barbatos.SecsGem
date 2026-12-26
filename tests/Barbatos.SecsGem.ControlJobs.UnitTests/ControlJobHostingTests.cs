@@ -7,6 +7,7 @@ using Barbatos.SecsGem.Carriers;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
 using Barbatos.SecsGem.Substrates;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
@@ -56,7 +57,7 @@ public class ControlJobHostingTests
         var manager = provider.GetRequiredService<ControlJobManager>();
 
         // Unusual but real: a machine that keeps its queue across a restart has jobs before any
-        // host has said anything. Everything else about E94 arrives as an S14F5.
+        // host has said anything. Everything else about E94 arrives as an S14F9.
         Assert.Equal(2, manager.Jobs.Count);
         Assert.Equal(["CJ-1", "CJ-2"], manager.Queue);
     }
@@ -135,9 +136,8 @@ public class ControlJobHostingTests
     /// to prove it was not fixed for exactly two.
     /// </para>
     /// <para>
-    /// It asserts the whole path from the outside: the type names, an instance of each, an
-    /// attribute read through the composite, and a control job command that reaches E94's state
-    /// machine while E87's and E90's objects are sitting on the same provider.
+    /// It asserts the whole path from the outside: the type names, an instance of each, and an
+    /// attribute read through the composite.
     /// </para>
     /// </remarks>
     [Fact]
@@ -186,24 +186,9 @@ public class ControlJobHostingTests
                 TestContext.Current.CancellationToken)));
 
         // An attribute through the composite, which is the read a host actually does.
-        var values = await objects.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = ["CJ-1"], Attributes = ["State"] },
-            TestContext.Current.CancellationToken);
-
         Assert.Equal(
             nameof(ControlJobState.Queued),
-            Assert.Single(Assert.Single(values).Attributes).Value.GetString());
-
-        // And an action, which is the half of stream 14 that E94 needed built: it has to find the
-        // one provider of three that owns the object.
-        var acted = await objects.ActAsync(
-            new ObjectActionRequest { Objects = ["CJ-1"], Command = ControlJobCommands.Select },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(ObjectAcknowledgement.Successful, Assert.Single(acted).Acknowledgement);
-        Assert.Equal(
-            ControlJobState.Selected,
-            provider.GetRequiredService<ControlJobManager>().Find("CJ-1")!.State);
+            (await objects.LookAsync(ControlJobObjectProvider.ControlJobType, "CJ-1", "State"))!["State"].GetString());
     }
 
     [Fact]
@@ -225,24 +210,14 @@ public class ControlJobHostingTests
 
         // E87's provider refuses a create - a host cannot make a load port by asking - so the
         // composite has to carry on to the next one rather than return the first answer it gets.
-        var result = await objects.CreateAsync(
-            new ObjectCreateRequest
-            {
-                ObjectType = ControlJobObjectProvider.ControlJobType,
-                Attributes = [new ObjectAttribute { Name = "ObjID", Value = SecsItem.A("CJ-9") }],
-            },
-            TestContext.Current.CancellationToken);
+        var result = await objects.MakeAsync(ControlJobObjectProvider.ControlJobType, "CJ-9");
 
-        Assert.Equal(ObjectAcknowledgement.Successful, result.Acknowledgement);
+        Assert.Empty(result.Errors);
         Assert.Equal("CJ-9", result.ObjectId);
         Assert.NotNull(provider.GetRequiredService<ControlJobManager>().Find("CJ-9"));
 
         // And a type nobody owns is still refused, which is the other half of that rule.
-        var refused = await objects.CreateAsync(
-            new ObjectCreateRequest { ObjectType = "Chamber" },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(ObjectAcknowledgement.InvalidObjectType, refused.Acknowledgement);
+        Assert.Equal([ServiceErrorCodes.UnknownObjectType], (await objects.MakeAsync("Chamber")).Errors.Codes());
     }
 
     [Fact]
@@ -251,7 +226,7 @@ public class ControlJobHostingTests
         var services = new ServiceCollection();
         var mine = new ObjectInMemoryProvider();
 
-        mine.Add("CHAMBER-A", "Chamber");
+        mine.Add(new ObjectName("Chamber", "CHAMBER-A"));
 
         services.AddSingleton<IObjectProvider>(mine);
 

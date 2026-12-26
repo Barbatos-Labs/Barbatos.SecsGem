@@ -5,29 +5,17 @@
 
 namespace Barbatos.SecsGem.Objects;
 
-/// <summary>
-/// Several object providers behind one, because stream 14 has one provider per connection.
-/// </summary>
+/// <summary>Several object providers behind one.</summary>
 /// <remarks>
 /// <para>
-/// A machine that does E87 and E90 has carriers, load ports, substrates and substrate locations,
-/// and they come from two packages that know nothing about each other. Stream 14 asks one
-/// provider, so something has to put them together - and leaving that to each application meant
-/// every application writing this class, or worse, discovering that the second registration
-/// silently did nothing.
+/// A machine that does E87 and E90 has carriers from one package and substrates from another, and a
+/// connection has one <see cref="ObjectServices"/>. <c>AddObjectProvider</c> puts what it is given behind
+/// one of these.
 /// </para>
 /// <para>
-/// <strong>How the answers combine.</strong> Object types are concatenated and de-duplicated, so
-/// two providers claiming the same type name produce one. Instances and attribute values are
-/// concatenated as they are: every provider in this stack already leaves out objects it does not
-/// have, which is what makes concatenation correct rather than merely convenient - and that is the
-/// contract <see cref="IObjectProvider.GetAttributesAsync"/> states.
-/// </para>
-/// <para>
-/// A set goes to the providers in turn and stops at the first that does not answer
-/// <see cref="ObjectAcknowledgement.InvalidObjectInstance"/> - that code being the one way a
-/// provider says "not mine". A write nobody owns comes back as that same code, which is what a
-/// single provider would have said.
+/// A question about a type goes to the provider that has the type. Two may have the same one: then their
+/// objects are listed together, and each question about an object goes to the provider that has it, the
+/// first where both do.
 /// </para>
 /// </remarks>
 public sealed class CompositeObjectProvider : IObjectProvider
@@ -37,199 +25,49 @@ public sealed class CompositeObjectProvider : IObjectProvider
     /// <summary>Puts several providers behind one.</summary>
     /// <param name="providers">The providers, asked in order.</param>
     /// <exception cref="ArgumentNullException"><paramref name="providers"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="providers"/> is empty, or contains a <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="providers"/> is empty, or has a <see langword="null"/>.</exception>
     public CompositeObjectProvider(params IObjectProvider[] providers)
     {
         ArgumentNullException.ThrowIfNull(providers);
 
-        if (providers.Length == 0)
+        if (providers.Length == 0 || Array.IndexOf(providers, null) >= 0)
         {
-            throw new ArgumentException("A composite of no providers answers nothing; pass at least one.", nameof(providers));
-        }
-
-        foreach (var provider in providers)
-        {
-            if (provider is null)
-            {
-                throw new ArgumentException("One of the providers is null.", nameof(providers));
-            }
+            throw new ArgumentException("At least one provider is needed, and none of them null.", nameof(providers));
         }
 
         _providers = [.. providers];
-    }
-
-    /// <summary>Puts several providers behind one.</summary>
-    /// <param name="providers">The providers, asked in order.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="providers"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="providers"/> is empty, or contains a <see langword="null"/>.</exception>
-    public CompositeObjectProvider(IEnumerable<IObjectProvider> providers)
-        : this(providers is null ? throw new ArgumentNullException(nameof(providers)) : [.. providers])
-    {
     }
 
     /// <summary>Gets the providers this one asks, in order.</summary>
     public IReadOnlyList<IObjectProvider> Providers => _providers;
 
     /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken cancellationToken)
-    {
-        List<string> types = [];
-        HashSet<string> seen = new(StringComparer.Ordinal);
+    public ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken cancellationToken)
+        => GatherAsync(_providers, provider => provider.GetObjectTypesAsync(cancellationToken));
 
-        foreach (var provider in _providers)
-        {
-            foreach (var type in await provider.GetObjectTypesAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (seen.Add(type))
-                {
-                    types.Add(type);
-                }
-            }
-        }
-
-        return types;
-    }
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
+        => await GatherAsync(
+            await HavingAsync(objectType, cancellationToken).ConfigureAwait(false),
+            provider => provider.GetAttributeNamesAsync(objectType, cancellationToken)).ConfigureAwait(false);
 
     /// <inheritdoc/>
     public async ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken cancellationToken)
-    {
-        List<string> instances = [];
-
-        foreach (var provider in _providers)
-        {
-            instances.AddRange(await provider.GetInstancesAsync(objectType, cancellationToken).ConfigureAwait(false));
-        }
-
-        return instances;
-    }
+        => await GatherAsync(
+            await HavingAsync(objectType, cancellationToken).ConfigureAwait(false),
+            provider => provider.GetInstancesAsync(objectType, cancellationToken)).ConfigureAwait(false);
 
     /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
+    public async ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+        ObjectName name,
+        IReadOnlyList<string> attributes,
         CancellationToken cancellationToken)
     {
-        // The first provider that has the object answers, because a namelist is about one object
-        // and concatenating two objects' attributes would advertise names the object does not have.
-        foreach (var provider in _providers)
+        foreach (var provider in await HavingAsync(name.ObjectType, cancellationToken).ConfigureAwait(false))
         {
-            var held = await provider
-                .GetAttributesAsync(
-                    new ObjectAttributeRequest { Objects = [objectSpecification], ObjectType = objectType, Attributes = [] },
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            if (held.Count > 0)
+            if (await provider.ReadAsync(name, attributes, cancellationToken).ConfigureAwait(false) is { } read)
             {
-                return await provider
-                    .GetAttributeNamesAsync(objectSpecification, objectType, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-        }
-
-        // Nobody has it. Asking the first provider anyway is how a host discovers what a type's
-        // attributes are before any instance of it exists, which S14F17 allows.
-        return await _providers[0]
-            .GetAttributeNamesAsync(objectSpecification, objectType, cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-        ObjectAttributeRequest request,
-        CancellationToken cancellationToken)
-    {
-        List<ObjectAttributeValues> values = [];
-
-        foreach (var provider in _providers)
-        {
-            values.AddRange(await provider.GetAttributesAsync(request, cancellationToken).ConfigureAwait(false));
-        }
-
-        return values;
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        ObjectAttributeWrite write,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(write);
-
-        List<ObjectSetResult> results = [];
-
-        foreach (var specification in write.Objects)
-        {
-            results.Add(await SetOneAsync(specification, write, cancellationToken).ConfigureAwait(false));
-        }
-
-        return results;
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(
-        ObjectActionRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        List<ObjectActionResult> results = [];
-
-        // Concatenated, because a provider answers only for the objects it has - the same contract
-        // that makes a get concatenate. An object nobody owns gets its answer from the caller of
-        // this, which fills the gaps.
-        foreach (var provider in _providers)
-        {
-            results.AddRange(await provider.ActAsync(request, cancellationToken).ConfigureAwait(false) ?? []);
-        }
-
-        return results;
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Each provider's own answer, concatenated. The interface's default would have filtered every
-    /// provider's instances here, by this library's comparison - so one that overrides the member
-    /// because it means something else by an ordering was never asked.
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<string>> FindAsync(
-        ObjectRelationRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        List<string> matched = [];
-
-        foreach (var provider in _providers)
-        {
-            matched.AddRange(await provider.FindAsync(request, cancellationToken).ConfigureAwait(false));
-        }
-
-        return matched;
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Asked of the providers that hold the object, and the first with something to say is the
-    /// answer. The interface's default reports no error, and this type used to inherit it - so a
-    /// fault one of its providers knew about was reported to a host as nothing wrong.
-    /// </remarks>
-    public async ValueTask<ObjectAttributeError?> GetErrorAsync(
-        string objectSpecification,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-
-        foreach (var provider in _providers)
-        {
-            var held = await provider
-                .GetAttributesAsync(new ObjectAttributeRequest { Objects = [objectSpecification] }, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (held.Count > 0
-                && await provider.GetErrorAsync(objectSpecification, cancellationToken).ConfigureAwait(false) is { } error)
-            {
-                return error;
+                return read;
             }
         }
 
@@ -237,86 +75,185 @@ public sealed class CompositeObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
-    public async ValueTask<ObjectCreateResult> CreateAsync(
-        ObjectCreateRequest request,
+    public async ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
         CancellationToken cancellationToken)
-    {
-        ObjectCreateResult? last = null;
+        => await HolderAsync(name, cancellationToken).ConfigureAwait(false) is { } holder
+            ? await holder.WriteAsync(name, attributes, cancellationToken).ConfigureAwait(false)
+            : [ObjectErrors.UnknownInstance(name.ObjectType, name.ObjectId)];
 
-        // The first provider that makes objects of that type wins. InvalidObjectType is how a
-        // provider says the type is not its, which is also the default for one that makes nothing.
+    /// <inheritdoc/>
+    public async ValueTask<IObjectProvider?> FindOwnerAsync(IReadOnlyList<ObjectName> owner, CancellationToken cancellationToken)
+    {
         foreach (var provider in _providers)
         {
-            last = await provider.CreateAsync(request, cancellationToken).ConfigureAwait(false);
-
-            if (last.Acknowledgement is not ObjectAcknowledgement.InvalidObjectType)
+            if (await provider.FindOwnerAsync(owner, cancellationToken).ConfigureAwait(false) is { } found)
             {
-                return last;
+                return found;
             }
         }
 
-        return last ?? new ObjectCreateResult { Acknowledgement = ObjectAcknowledgement.InvalidObjectType };
+        return null;
     }
 
     /// <inheritdoc/>
-    public async ValueTask<ObjectAcknowledgement> DeleteAsync(
-        ObjectDeleteRequest request,
-        CancellationToken cancellationToken)
+    /// <remarks>
+    /// Asked of each provider that has the type, until one makes it. One that does not make objects says
+    /// <see cref="ServiceErrorCodes.UnsupportedOption"/>, and only that passes the request on.
+    /// </remarks>
+    public async ValueTask<ObjectCreateResult> CreateAsync(ObjectCreateRequest request, CancellationToken cancellationToken)
     {
-        var last = ObjectAcknowledgement.InvalidObjectInstance;
+        ArgumentNullException.ThrowIfNull(request);
 
-        foreach (var provider in _providers)
+        var result = ObjectCreateResult.Refused(ObjectErrors.UnknownType(request.ObjectType));
+
+        foreach (var provider in await HavingAsync(request.ObjectType, cancellationToken).ConfigureAwait(false))
         {
-            last = await provider.DeleteAsync(request, cancellationToken).ConfigureAwait(false);
+            result = await provider.CreateAsync(request, cancellationToken).ConfigureAwait(false);
 
-            // Anything but "not mine" is an answer, and for a delete there are two ways to say
-            // that: the type is not this provider's, or the instance is not.
-            if (last is not (ObjectAcknowledgement.InvalidObjectType or ObjectAcknowledgement.InvalidObjectInstance))
+            if (result.Errors is not [{ Code: ServiceErrorCodes.UnsupportedOption }])
             {
-                return last;
+                return result;
             }
         }
 
-        return last;
+        return result;
     }
 
-    private async ValueTask<ObjectSetResult> SetOneAsync(
-        string specification,
-        ObjectAttributeWrite write,
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<ServiceError>> DeleteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
+        CancellationToken cancellationToken)
+        => await HolderAsync(name, cancellationToken).ConfigureAwait(false) is { } holder
+            ? await holder.DeleteAsync(name, attributes, cancellationToken).ConfigureAwait(false)
+            : [ObjectErrors.UnknownInstance(name.ObjectType, name.ObjectId)];
+
+    /// <inheritdoc/>
+    public async ValueTask<ObjectAttachResult> AttachAsync(ObjectAttachRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return await HolderAsync(request.Target, cancellationToken).ConfigureAwait(false) is { } holder
+            ? await holder.AttachAsync(request, cancellationToken).ConfigureAwait(false)
+            : ObjectAttachResult.Refused(ObjectErrors.UnknownInstance(request.Target.ObjectType, request.Target.ObjectId));
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ObjectActionResult> ActOnAttachedAsync(
+        ObjectAttachedActionRequest request,
         CancellationToken cancellationToken)
     {
-        var one = new ObjectAttributeWrite
-        {
-            Objects = [specification],
-            ObjectType = write.ObjectType,
-            Attributes = write.Attributes,
-        };
+        ArgumentNullException.ThrowIfNull(request);
 
-        ObjectSetResult? last = null;
+        return await HolderAsync(request.Target, cancellationToken).ConfigureAwait(false) is { } holder
+            ? await holder.ActOnAttachedAsync(request, cancellationToken).ConfigureAwait(false)
+            : ObjectActionResult.Refused(ObjectErrors.UnknownInstance(request.Target.ObjectType, request.Target.ObjectId));
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ObjectActionResult> ActOnSupervisedAsync(
+        ObjectSupervisedActionRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return await HolderAsync(request.Supervisor, cancellationToken).ConfigureAwait(false) is { } holder
+            ? await holder.ActOnSupervisedAsync(request, cancellationToken).ConfigureAwait(false)
+            : ObjectActionResult.Refused(ObjectErrors.UnknownInstance(request.Supervisor.ObjectType, request.Supervisor.ObjectId));
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> GetServiceNamesAsync(string objectType, CancellationToken cancellationToken)
+        => await GatherAsync(
+            await HavingAsync(objectType, cancellationToken).ConfigureAwait(false),
+            provider => provider.GetServiceNamesAsync(objectType, cancellationToken)).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async ValueTask<IReadOnlyList<string>> GetServiceParameterNamesAsync(
+        string objectType,
+        string service,
+        CancellationToken cancellationToken)
+        => await GatherAsync(
+            await HavingAsync(objectType, cancellationToken).ConfigureAwait(false),
+            provider => provider.GetServiceParameterNamesAsync(objectType, service, cancellationToken)).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// One about no object goes to each provider in turn, until one knows the service.
+    /// </remarks>
+    public async ValueTask<ObjectServiceResult> RequestServiceAsync(
+        ObjectServiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Target is { } target)
+        {
+            return await HolderAsync(target, cancellationToken).ConfigureAwait(false) is { } holder
+                ? await holder.RequestServiceAsync(request, cancellationToken).ConfigureAwait(false)
+                : ObjectServiceResult.From(
+                    ObjectServiceAcknowledgement.NoSuchObject,
+                    ObjectErrors.UnknownInstance(target.ObjectType, target.ObjectId));
+        }
 
         foreach (var provider in _providers)
         {
-            var results = await provider.SetAttributesAsync(one, cancellationToken).ConfigureAwait(false);
+            var result = await provider.RequestServiceAsync(request, cancellationToken).ConfigureAwait(false);
 
-            if (results.Count == 0)
+            if (result.Acknowledgement is not ObjectServiceAcknowledgement.UnknownService)
             {
-                continue;
-            }
-
-            last = results[0];
-
-            // Anything but "not mine" is an answer: the provider that owns the object has spoken,
-            // whether it took the write or refused it.
-            if (last.Acknowledgement is not ObjectAcknowledgement.InvalidObjectInstance)
-            {
-                return last;
+                return result;
             }
         }
 
-        return last ?? new ObjectSetResult
+        return ObjectServiceResult.From(ObjectServiceAcknowledgement.UnknownService);
+    }
+
+    private static async ValueTask<IReadOnlyList<string>> GatherAsync(
+        IEnumerable<IObjectProvider> providers,
+        Func<IObjectProvider, ValueTask<IReadOnlyList<string>>> ask)
+    {
+        List<string> all = [];
+
+        foreach (var provider in providers)
         {
-            ObjectSpecification = specification,
-            Acknowledgement = ObjectAcknowledgement.InvalidObjectInstance,
-        };
+            all.AddRange((await ask(provider).ConfigureAwait(false)).Except(all, StringComparer.Ordinal).ToArray());
+        }
+
+        return all;
+    }
+
+    /// <summary>The providers that have a type.</summary>
+    private async ValueTask<IReadOnlyList<IObjectProvider>> HavingAsync(string objectType, CancellationToken cancellationToken)
+    {
+        List<IObjectProvider> having = [];
+
+        foreach (var provider in _providers)
+        {
+            var types = await provider.GetObjectTypesAsync(cancellationToken).ConfigureAwait(false);
+
+            if (types.Contains(objectType, StringComparer.Ordinal))
+            {
+                having.Add(provider);
+            }
+        }
+
+        return having;
+    }
+
+    /// <summary>The provider that has an object.</summary>
+    private async ValueTask<IObjectProvider?> HolderAsync(ObjectName name, CancellationToken cancellationToken)
+    {
+        foreach (var provider in await HavingAsync(name.ObjectType, cancellationToken).ConfigureAwait(false))
+        {
+            if (await provider.ReadAsync(name, [], cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return provider;
+            }
+        }
+
+        return null;
     }
 }

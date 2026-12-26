@@ -30,20 +30,6 @@ public class EnhancedWireTests
     }
 
     [Fact]
-    public async Task A_command_answered_with_a_bare_code_is_still_read()
-    {
-        // The item list says L,2 and a machine that sends the code alone has still said what it
-        // meant. The dangerous direction is the other one, and the test above covers it.
-        await using var pair = EnhancedPair.Start(answer: _ => Reply(50, SecsItem.B(2)));
-        await pair.OpenAsync();
-
-        var result = await pair.Host.CommandAsync(Chamber, "START", cancellationToken: EnhancedPair.Token);
-
-        Assert.Equal(EnhancedCommandAcknowledgement.CannotPerformNow, result.Acknowledgement);
-        Assert.False(result.IsAccepted);
-    }
-
-    [Fact]
     public async Task A_command_code_in_a_numeric_format_is_still_read()
     {
         await using var pair = EnhancedPair.Start(answer: _ => Reply(
@@ -107,40 +93,5 @@ public class EnhancedWireTests
         Assert.Equal(
             (byte)EnhancedCommandAcknowledgement.InvalidParameter,
             reply.Item.Items[0].FirstValueOrDefault<byte>());
-    }
-
-    [Fact]
-    public async Task A_command_with_its_parameters_flat_rather_than_nested_is_still_read()
-    {
-        string? value = null;
-
-        await using var pair = EnhancedPair.Start(store => store.SetCommand(Chamber, "SET", request =>
-        {
-            value = request.Parameters.Count > 0 ? request.Parameters[0].Value : null;
-
-            return EnhancedCommandResult.From(EnhancedCommandAcknowledgement.Accepted);
-        }));
-
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(2, 49, replyExpected: true)
-        {
-            Item = SecsItem.L(
-                SecsItem.U4(1),
-                SecsItem.A(Chamber),
-                SecsItem.A("SET"),
-
-                // Flat pairs rather than two-element lists, and a numeric CPVAL where the
-                // catalogue says A - both of which the shared stream 14 reader already tolerates.
-                SecsItem.L(SecsItem.A("TEMP"), SecsItem.U4(450))),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, EnhancedPair.Token);
-
-        Assert.NotNull(reply.Item);
-        Assert.Equal(
-            (byte)EnhancedCommandAcknowledgement.Accepted,
-            reply.Item.Items[0].FirstValueOrDefault<byte>());
-        Assert.Equal("450", value);
     }
 }

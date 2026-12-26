@@ -47,7 +47,7 @@ One page per package, generated per release:
 | `Barbatos.SecsGem.Recipes` | Recipes | stream 15: the namespace directory, create and delete, the recipe download in two transactions, the upload, the delete, the rename, the copy, the lock and unlock, the select and the operation abort - thirteen pairs, nine of them needing no inference at all, with the recipe body as stream 7's own defined PPBODY |
 | `Barbatos.SecsGem.ItemTransfer` | ItemTransfer | stream 21: the item directory, an item's attributes, the transfer request and grant, the data send, the abort and the delete - from **one end type**, because every row travels either way, and with the payload as the encoded item that carried it |
 | `Barbatos.SecsGem.Material` | Material | streams 3 and 4: what a machine holds, found, lost and named material, the handshake at a port, transfer jobs, and what two machines say during one |
-| `Barbatos.SecsGem.Objects` | Objects | SEMI E39, both its streams: stream 14's GetAttr, SetAttr, namelists, create, delete and act - either direction - and S2F49, a remote command that carries an OBJSPEC |
+| `Barbatos.SecsGem.Objects` | Objects | SEMI E39: all of stream 14 in either direction - attributes, types, create, delete, attach, act, generic services - with S1F19, and S2F49, a remote command that carries an OBJSPEC |
 | `Barbatos.SecsGem.Carriers` | Carriers | SEMI E87: carriers, load ports and the buffer, their state machines, the actions and the tags of stream 3 |
 | `Barbatos.SecsGem.Substrates` | Substrates | SEMI E90: the substrate and location objects and their state machines; no messages of its own |
 | `Barbatos.SecsGem.ControlJobs` | ControlJobs | SEMI E94: the control job object, its state machine, and S16F27, which commands it, at both ends |

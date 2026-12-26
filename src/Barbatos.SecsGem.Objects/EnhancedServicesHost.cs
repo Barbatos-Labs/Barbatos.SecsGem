@@ -39,7 +39,7 @@ public sealed class EnhancedServicesHost
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The code, and anything wrong with a parameter.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> or <paramref name="command"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">S2F50 did not carry an acknowledgement.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
     /// <remarks>
     /// Read <see cref="EnhancedCommandResult.IsAccepted"/> rather than comparing the code to
     /// nought: <see cref="EnhancedCommandAcknowledgement.CompletionLater"/> is also a success, and
@@ -71,8 +71,8 @@ public sealed class EnhancedServicesHost
             },
             cancellationToken).ConfigureAwait(false);
 
-        return EnhancedCodec.TryReadCommandResult(reply.Item, _logger)
-            ?? throw new SecsException("S2F50 did not carry an acknowledgement.");
+        return EnhancedCodec.ReadCommandResult(reply.Item, _logger)
+            ?? throw new SecsException("S2F50 did not have the body it should, and nothing in it can be relied on.");
     }
 
     private async ValueTask<SecsMessage> RequestAsync(SecsMessage primary, CancellationToken cancellationToken)

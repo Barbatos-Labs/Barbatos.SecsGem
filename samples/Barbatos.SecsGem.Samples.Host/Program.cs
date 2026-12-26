@@ -272,7 +272,7 @@ internal static class Program
     /// <summary>The control job the host queues for this carrier.</summary>
     /// <remarks>
     /// A host may name a job or leave the machine to; this one asks, because a sample that printed
-    /// a generated name would not show that S14F6 carries the name back either way.
+    /// a generated name would not show that S14F10 carries the name back either way.
     /// </remarks>
     private const string JobName = "CJ-1";
 
@@ -800,11 +800,11 @@ internal static class Program
         // types and the attribute names are this machine's own - E5 does not define object types,
         // which is why no library can.
         var machineObjects = new ObjectInMemoryProvider();
-        machineObjects.Add(ChamberObject, ChamberType);
-        machineObjects.Set(ChamberObject, "Pressure", SecsItem.F8(1_013.25d));
-        machineObjects.Set(ChamberObject, "Setpoint", SecsItem.F8(1_013.25d));
-        machineObjects.Add("PORT-1", "LoadPort");
-        machineObjects.Set("PORT-1", "State", SecsItem.A("ReadyToLoad"));
+        machineObjects.Add(new ObjectName(ChamberType, ChamberObject));
+        machineObjects.Set(new ObjectName(ChamberType, ChamberObject), "Pressure", SecsItem.F8(1_013.25d));
+        machineObjects.Set(new ObjectName(ChamberType, ChamberObject), "Setpoint", SecsItem.F8(1_013.25d));
+        machineObjects.Add(new ObjectName("LoadPort", "PORT-1"));
+        machineObjects.Set(new ObjectName("LoadPort", "PORT-1"), "State", SecsItem.A("ReadyToLoad"));
 
         // S2F49: a command with an object in front, for a machine with more than one of something.
         var chamberData = new EnhancedInMemoryProvider();
@@ -822,7 +822,7 @@ internal static class Program
             "PP-SELECT",
             request => request.Parameters.Count == 0
                 ? EnhancedCommandResult.From(EnhancedCommandAcknowledgement.InvalidParameter)
-                : request.Parameters.All(p => p.Name != "PPID" || p.Value == StartedProgram)
+                : request.Parameters.All(p => p.Name != "PPID" || p.Text == StartedProgram)
                     ? EnhancedCommandResult.From(EnhancedCommandAcknowledgement.CompletionLater)
                     : new EnhancedCommandResult
                     {
@@ -856,7 +856,7 @@ internal static class Program
         substrateTracker.AddLocation(ChuckLocation);
 
         // E94's state machine. Empty, because a control job is a host's instruction: this one
-        // arrives as an S14F5 further down.
+        // arrives as an S14F9 further down.
         var controlJobs = new ControlJobManager();
 
         // E40's state machine, with room for four jobs. Empty for the same reason E94's is: a
@@ -3213,133 +3213,97 @@ internal static class Program
             // no objects of its own, so it only asks. The object types are the machine's own -
             // E5 does not restrict them, and a chamber with attributes is the stream used for
             // what it is.
-            var types = await objects.GetObjectTypesAsync(cancellationToken);
+            var types = await objects.GetObjectTypesAsync(cancellationToken: cancellationToken);
 
-            Console.WriteLine($"   S14F13 -> {(types.Count == 0 ? "no object types" : string.Join(", ", types))}");
-            ok &= types.Count > 0;
+            Console.WriteLine($"   S14F5  -> {(types.Names.Count == 0 ? "no object types" : string.Join(", ", types.Names))}");
+            ok &= types.Status.IsSuccessful && types.Names.Count > 0;
 
-            foreach (var type in types)
+            // What each type is made of, for every type at once: an empty list asks for all of them.
+            var names = await objects.GetAttributeNamesAsync(cancellationToken: cancellationToken);
+
+            foreach (var type in names.Lists)
             {
-                var instances = await objects.GetInstancesAsync(type, cancellationToken);
+                Console.WriteLine($"   S14F7  -> {type.Owner}: {string.Join(", ", type.Names)}");
+            }
+
+            ok &= names.Lists.Count == types.Names.Count;
+
+            foreach (var type in types.Names)
+            {
+                var instances = (await objects.GetObjectIdsAsync(type, cancellationToken: cancellationToken)).Names;
 
                 // Two per type is enough to show the shape. This machine has twenty-six substrate
                 // locations once the carrier is mapped, and a sample that printed them all would
                 // bury everything after it.
-                foreach (var instance in instances.Take(2))
+                if (instances.Count > 0)
                 {
-                    var names = await objects.GetAttributeNamesAsync(instance, type, cancellationToken);
-
-                    Console.WriteLine($"   S14F15 -> {type} {instance}: {string.Join(", ", names)}");
-                }
-
-                if (instances.Count > 2)
-                {
-                    Console.WriteLine($"   S14F15 -> {type}: and {instances.Count - 2} more");
+                    Console.WriteLine(
+                        $"   S14F1  -> {type}: {string.Join(", ", instances.Take(2))}"
+                        + (instances.Count > 2 ? $" and {instances.Count - 2} more" : string.Empty));
                 }
             }
 
             // One attribute, read and then written. ATTRDATA has no format of its own, so what
             // comes back is whatever the machine put there - here a float, printed as one.
-            var before = string.Empty;
-
             await objects.GetAttributesAsync(
+                ChamberType,
                 ChamberObject,
-                ChamberType,
                 ["Setpoint"],
-                values => before = Describe(values),
+                values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                 cancellationToken);
 
-            Console.WriteLine($"   S14F1  -> {before}");
-
-            // Stream 1's one E39 row, and the only attribute get in the reference that can say why
-            // it failed: S14F2 carries no acknowledgement at all, so a missing object comes back as
-            // an empty list with nothing to read. S1F20 carries an ERRCODE and an ERRTEXT.
-            var reason = await objects.GetAttributeAsync(
-                ChamberType,
-                "CHAMBER-NONE",
-                ["Setpoint"],
-                _ => { },
+            // The same with one that is not there. What there is comes back, and the errors say what
+            // there is not: a code and a sentence for each.
+            var some = await objects.GetAttributesAsync(
+                new ObjectAttributeRequest
+                {
+                    ObjectType = ChamberType,
+                    ObjectIds = [ChamberObject, "CHAMBER-NONE"],
+                    Attributes = ["Setpoint", "Colour"],
+                },
+                values => ok &= values.Count == 1,
                 cancellationToken);
 
-            Console.WriteLine($"   S1F19  -> {reason?.ToString() ?? "no error"}");
-            ok &= reason is not null;
+            Console.WriteLine($"   S14F1  -> OBJACK={some.Acknowledgement}: {string.Join("; ", some.Errors)}");
+            ok &= !some.IsSuccessful && some.Errors.Count == 2;
 
-            // The same question on S14F1, which can only say false.
-            ok &= !await objects.GetAttributesAsync(
-                "CHAMBER-NONE",
-                ChamberType,
-                ["Setpoint"],
-                _ => { },
-                cancellationToken);
-
-            // S14F11 asks which objects stand in a relation, where S14F15 only asks which exist.
-            // ATTRRELN arrives with its eight relations tabled, which is what let the row be
-            // served - and Present compares against nothing, which is the only way to ask whether
-            // an attribute is there at all.
-            var withSetpoint = await objects.FindObjectsAsync(
-                ChamberType,
-                "Setpoint",
-                ObjectAttributeRelation.Present,
-                cancellationToken: cancellationToken);
-
-            Console.WriteLine($"   S14F11 -> {withSetpoint.Count} object(s) have a setpoint at all");
-            ok &= withSetpoint.Contains(ChamberObject);
-
+            // Only the objects whose attribute stands to a value the way the host says. The relation is
+            // said of the value sent: nought is less than the setpoint.
             using (var zero = SecsItem.F8(0d))
             {
-                var above = await objects.FindObjectsAsync(
+                var above = await objects.GetObjectIdsAsync(
                     ChamberType,
-                    "Setpoint",
-                    ObjectAttributeRelation.GreaterThan,
-                    zero,
+                    [new ObjectQualifier { Name = "Setpoint", Relation = ObjectAttributeRelation.ValueIsLess, Value = zero }],
                     cancellationToken);
 
-                Console.WriteLine($"   S14F11 -> {above.Count} above zero");
-                ok &= above.Contains(ChamberObject);
+                Console.WriteLine($"   S14F1  -> {above.Names.Count} chamber(s) with a setpoint above nought");
+                ok &= above.Names.Contains(ChamberObject);
             }
 
-            // And what is wrong with an object. The same ERRCODE and ERRTEXT pair S1F20 carries,
-            // so the same type comes back - one item means one thing. Null is nothing wrong.
-            Console.WriteLine(
-                $"   S14F25 -> {(await objects.GetObjectErrorAsync(ChamberObject, cancellationToken))?.ToString() ?? "nothing wrong"}");
-
-            var missing = await objects.GetObjectErrorAsync("CHAMBER-NONE", cancellationToken);
-
-            Console.WriteLine($"   S14F25 -> {missing}");
-            ok &= missing is not null;
-
-            var acknowledgement = await objects.SetAttributesAsync(
-                ChamberObject,
+            // Stream 1's one row of E39, which is one row of values an object and no names.
+            var errors = await objects.GetAttributeDataAsync(
                 ChamberType,
-                [new ObjectAttribute { Name = "Setpoint", Value = SecsItem.F8(1_000d) }],
+                [ChamberObject],
+                ["Pressure", "Setpoint"],
+                rows => Console.WriteLine($"   S1F19  -> {rows.Count} row(s) of {rows[0].Count}"),
                 cancellationToken);
 
-            Console.WriteLine($"   S14F3  -> OBJACK={acknowledgement}");
-            ok &= acknowledgement == ObjectAcknowledgement.Successful;
+            ok &= errors.Count == 0;
 
+            // The reply to a set says what the attribute is now, so there is nothing to read again.
             var after = string.Empty;
-
-            await objects.GetAttributesAsync(
-                ChamberObject,
-                ChamberType,
-                ["Setpoint"],
-                values => after = Describe(values),
+            var status = await objects.SetAttributesAsync(
+                new ObjectAttributeWrite
+                {
+                    ObjectType = ChamberType,
+                    ObjectIds = [ChamberObject],
+                    Attributes = [new ObjectAttribute { Name = "Setpoint", Value = SecsItem.F8(1_000d) }],
+                },
+                values => after = Describe(values[0]),
                 cancellationToken);
 
-            Console.WriteLine($"   S14F1  -> {after}");
-            ok &= after.Contains("1000", StringComparison.Ordinal);
-
-            // An object the machine does not have is not a failure: S14F2 has no acknowledgement
-            // code in it, so an empty list is all it can say.
-            var found = await objects.GetAttributesAsync(
-                "CH-99",
-                ChamberType,
-                ["Setpoint"],
-                _ => { },
-                cancellationToken);
-
-            Console.WriteLine($"   S14F1  -> CH-99: {(found ? "found" : "no such object")}");
-            ok &= !found;
+            Console.WriteLine($"   S14F3  -> OBJACK={status.Acknowledgement}, {after}");
+            ok &= status.IsSuccessful && after.Contains("1000", StringComparison.Ordinal);
         }
 
         if (enhanced is not null)
@@ -3353,7 +3317,7 @@ internal static class Program
             var selected = await enhanced.CommandAsync(
                 SecondChamber,
                 "PP-SELECT",
-                [new ObjectParameter { Name = "PPID", Value = StartedProgram }],
+                [ObjectParameter.Of("PPID", StartedProgram)],
                 dataId: 1,
                 cancellationToken);
 
@@ -3374,7 +3338,7 @@ internal static class Program
             var unknown = await enhanced.CommandAsync(
                 SecondChamber,
                 "PP-SELECT",
-                [new ObjectParameter { Name = "PPID", Value = "RECIPE-404" }],
+                [ObjectParameter.Of("PPID", "RECIPE-404")],
                 dataId: 2,
                 cancellationToken);
 
@@ -3471,8 +3435,8 @@ internal static class Program
             if (objects is not null)
             {
                 await objects.GetAttributesAsync(
-                    CarrierName,
                     CarrierObjectProvider.CarrierType,
+                    CarrierName,
                     ["SlotMap", "SubstrateCount", "CarrierAccessingStatus", "LocationID"],
                     values =>
                     {
@@ -3533,10 +3497,8 @@ internal static class Program
                 Console.WriteLine("-- the host asks for the lot to run: E94 --");
                 Console.WriteLine();
 
-                // A control job is *created* rather than commanded into being, which is what the
-                // actionable half of stream 14 is for - and the only reason this library has it.
-                // E94 defines no message of its own, so this is the whole of how a lot is asked
-                // for: an object, a command, an attribute read.
+                // A control job is *created* rather than commanded into being: an object, whose attributes
+                // say what it is for.
                 var queued = await objects.CreateAsync(
                     "ControlJob",
                     [
@@ -3544,22 +3506,16 @@ internal static class Program
                         new ObjectAttribute { Name = "CarrierInputSpec", Value = SecsItem.L(SecsItem.A(CarrierName)) },
                         new ObjectAttribute { Name = "ProcessingCtrlSpec", Value = SecsItem.A(StartedProgram) },
                     ],
-                    cancellationToken);
-
-                Console.WriteLine($"   S14F5  -> OBJACK={queued.Acknowledgement}, the machine calls it {queued.ObjectId}");
-                ok &= queued.Acknowledgement == ObjectAcknowledgement.Successful && queued.ObjectId == JobName;
-
-                // RCMD is an A item, so a command is a string and the vocabulary is E94's.
-                var selected = await objects.ActAsync(
-                    JobName,
-                    "ControlJob",
-                    ControlJobCommands.Select,
                     cancellationToken: cancellationToken);
 
-                Console.WriteLine($"   S14F9  -> Select OBJACK={selected}");
-                ok &= selected == ObjectAcknowledgement.Successful;
+                Console.WriteLine($"   S14F9  -> OBJACK={queued.Status.Acknowledgement}, the machine calls it {queued.ObjectSpecification}");
+                ok &= queued.Status.IsSuccessful && queued.ObjectSpecification == ObjectName.Format(new ObjectName("ControlJob", JobName));
 
-                // And then the one transition no host command can stand in for: the carriers are
+                // The machine takes up the next job in its queue by itself. A host that wants another one
+                // first has a command for that, which moves it to the head of the queue.
+                ok &= flow.Jobs.Select(JobName).IsAccepted;
+
+                // Then the one transition no host command can stand in for: the carriers are
                 // in and the wafers are mapped. The E87-E94 join is what decides that, and this
                 // is the one case it cannot see for itself - this lot's carrier arrived long
                 // before anybody asked for the lot, so there is no carrier transition left to
@@ -3574,26 +3530,15 @@ internal static class Program
                 ok &= flow.CarrierJobs.Check(JobName).Count == 1;
 
                 await objects.GetAttributesAsync(
-                    JobName,
                     "ControlJob",
+                    JobName,
                     ["State", "Completion", "CarrierInputSpec", "ProcessingCtrlSpec"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
 
                 ok &= flow.Jobs.Find(JobName)?.State == ControlJobState.Executing;
 
-                // A command the state machine will not have, asked for twice. OBJACK cannot say "not from
-                // that state", so on stream 14 the reason stays on the machine. S16F27 is the message made
-                // for commanding a control job, and its answer carries what was wrong.
-                var refused = await objects.ActAsync(
-                    JobName,
-                    "ControlJob",
-                    ControlJobCommands.Start,
-                    cancellationToken: cancellationToken);
-
-                Console.WriteLine($"   S14F9  -> Start OBJACK={refused}, because it is already running");
-                ok &= refused == ObjectAcknowledgement.Error;
-
+                // A command the state machine will not have, and the answer says which state refused it.
                 var late = await flow.JobHost.CommandAsync(
                     JobName,
                     ControlJobCommand.Start,
@@ -3629,8 +3574,8 @@ internal static class Program
 
                 // And it is an object as well, so what it was given can be read back.
                 await objects.GetAttributesAsync(
-                    ProcessJobName,
                     ProcessJobObjectProvider.ProcessJobType,
+                    ProcessJobName,
                     ["PRSTATE", "RCPSPEC", "PRPROCESSSTART"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
@@ -3671,8 +3616,8 @@ internal static class Program
             if (objects is not null)
             {
                 await objects.GetAttributesAsync(
-                    Wafer,
                     "Substrate",
+                    Wafer,
                     ["SubstrateState", "SubstrateProcessingState", "SlotID", "LotID"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
@@ -3684,8 +3629,8 @@ internal static class Program
             if (objects is not null)
             {
                 await objects.GetAttributesAsync(
-                    Wafer,
                     "Substrate",
+                    Wafer,
                     ["SubstrateState", "SubstrateProcessingState"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
@@ -3787,18 +3732,18 @@ internal static class Program
                 ok &= flow.Jobs.MaterialFinished(JobName).IsAccepted;
 
                 await objects.GetAttributesAsync(
-                    JobName,
                     "ControlJob",
+                    JobName,
                     ["State", "Completion"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
 
                 // And only now can it be forgotten: deleting a live job would leave its material
                 // with nothing accounting for it.
-                var gone = await objects.DeleteAsync(JobName, "ControlJob", cancellationToken);
+                var gone = await objects.DeleteAsync(ObjectName.Format(new ObjectName("ControlJob", JobName)), cancellationToken: cancellationToken);
 
-                Console.WriteLine($"   S14F7  -> OBJACK={gone}, {flow.Jobs.Jobs.Count} job(s) left on the machine");
-                ok &= gone == ObjectAcknowledgement.Successful && flow.Jobs.Jobs.Count == 0;
+                Console.WriteLine($"   S14F11 -> OBJACK={gone.Acknowledgement}, {flow.Jobs.Jobs.Count} job(s) left on the machine");
+                ok &= gone.IsSuccessful && flow.Jobs.Jobs.Count == 0;
 
                 Console.WriteLine();
                 Console.WriteLine("-- and the machine says where its time went: E116 --");
@@ -3856,8 +3801,8 @@ internal static class Program
                 Console.WriteLine();
 
                 await objects.GetAttributesAsync(
-                    ChamberModule,
                     PerformanceObjectProvider.ModuleType,
+                    ChamberModule,
                     ["EPTState", "TimeExecuting", "TimeBlocked", "TimeIdle"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
@@ -3867,13 +3812,13 @@ internal static class Program
                 // host that could write Executing here could record this chamber as productive
                 // while it stood empty.
                 var told = await objects.SetAttributesAsync(
-                    ChamberModule,
                     PerformanceObjectProvider.ModuleType,
+                    ChamberModule,
                     [new ObjectAttribute { Name = "EPTState", Value = SecsItem.A("Executing") }],
                     cancellationToken);
 
-                Console.WriteLine($"   S14F3  -> OBJACK={told} - a module's state is observed, not assigned");
-                ok &= told == ObjectAcknowledgement.InvalidAttribute;
+                Console.WriteLine($"   S14F3  -> {told.Errors[0]}: a module's state is observed, not assigned");
+                ok &= told.Errors is [{ Code: ServiceErrorCodes.ReadOnlyAttribute }];
 
                 Console.WriteLine();
                 Console.WriteLine("-- and the shift adds up: E10, and E79's OEE on top of it --");
@@ -4100,7 +4045,7 @@ internal static class Program
                 // Which the host does, with the ending that tells the truth. On the machine side
                 // here rather than over an S16F27 - that path is two hundred lines up, and what
                 // this section is about is which of these calls nobody had to make.
-                ok &= flow.Jobs.Command(NextJob, ControlJobCommands.Abort).IsAccepted;
+                ok &= flow.Jobs.Command(NextJob, ControlJobCommand.Abort).IsAccepted;
 
                 Console.WriteLine($"   [cj] the host aborts it, and {NextJob} ended {flow.Jobs.Find(NextJob)?.Completion}");
                 ok &= flow.Jobs.Find(NextJob)?.Completion == ControlJobCompletion.Aborted;
@@ -4423,7 +4368,7 @@ internal static class Program
             }));
         }
 
-        return $"{values.ObjectSpecification}: {(parts.Count == 0 ? "no attributes" : string.Join(", ", parts))}";
+        return $"{values.ObjectId}: {(parts.Count == 0 ? "no attributes" : string.Join(", ", parts))}";
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, string what)

@@ -8,7 +8,7 @@ using Barbatos.SecsGem.Catalog;
 
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 
-/// <summary>The commands against <c>CTLJOBCMD</c>, the item S16F27 carries: the numbers and the words.</summary>
+/// <summary>The commands against <c>CTLJOBCMD</c>, the item S16F27 carries.</summary>
 public class ControlJobCommandsAgreeWithTheReferenceTests
 {
     [Fact]
@@ -25,40 +25,24 @@ public class ControlJobCommandsAgreeWithTheReferenceTests
             Enum.GetValues<ControlJobCommand>().Select(command =>
                 (((byte)command).ToString(CultureInfo.InvariantCulture), command.ToString().ToUpperInvariant())));
 
-        Assert.Equal(
-            Enum.GetValues<ControlJobCommand>().Select(command => command.ToString().ToUpperInvariant()),
-            [
-                ControlJobCommands.Start,
-                ControlJobCommands.Pause,
-                ControlJobCommands.Resume,
-                ControlJobCommands.Cancel,
-                ControlJobCommands.Deselect,
-                ControlJobCommands.Stop,
-                ControlJobCommands.Abort,
-                ControlJobCommands.HeadOfQueue,
-            ]);
-
-        // SELECT is this package's own: a machine selects the next job by itself in E94, and a
-        // host that wants another one first moves it to the head of the queue.
-        Assert.DoesNotContain(
-            item.Codes,
-            code => string.Equals(code.Meaning, ControlJobCommands.Select, StringComparison.OrdinalIgnoreCase));
+        // Selecting is none of them: a machine takes the next job by itself in E94, and a host that wants
+        // another one first moves it to the head of the queue.
+        Assert.DoesNotContain(item.Codes, static code => string.Equals(code.Meaning, "Select", StringComparison.OrdinalIgnoreCase));
     }
 
     [Theory]
-    [InlineData(ControlJobCommands.Start)]
-    [InlineData(ControlJobCommands.Pause)]
-    [InlineData(ControlJobCommands.Resume)]
-    [InlineData(ControlJobCommands.Cancel)]
-    [InlineData(ControlJobCommands.Deselect)]
-    [InlineData(ControlJobCommands.Stop)]
-    [InlineData(ControlJobCommands.Abort)]
-    [InlineData(ControlJobCommands.HeadOfQueue)]
-    [InlineData(ControlJobCommands.Select)]
-    public void Each_command_reaches_the_state_machine_rather_than_the_refusal(string command)
+    [InlineData(ControlJobCommand.Start)]
+    [InlineData(ControlJobCommand.Pause)]
+    [InlineData(ControlJobCommand.Resume)]
+    [InlineData(ControlJobCommand.Cancel)]
+    [InlineData(ControlJobCommand.Deselect)]
+    [InlineData(ControlJobCommand.Stop)]
+    [InlineData(ControlJobCommand.Abort)]
+    [InlineData(ControlJobCommand.HeadOfQueue)]
+    public void Each_command_reaches_the_state_machine_rather_than_the_refusal(ControlJobCommand command)
     {
         // Whether the machine then agrees is E94's business; what must not happen is this package
-        // having a constant it does not know.
+        // having a command it does not know.
         var manager = new ControlJobManager();
         Assert.True(manager.Create("CJ-1", ["LOT-1"]).IsAccepted);
 

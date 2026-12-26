@@ -27,8 +27,8 @@ a lot somebody asked for.
 ## How a host reaches one
 
 **One message commands it: S16F27**, with eight commands, and S16F28 says what was wrong. Everything
-else is the job as an *object*: a host **creates** one with S14F5, **reads** it with S14F1,
-**changes** a queued one with S14F3 and **forgets** a finished one with S14F7, through
+else is the job as an *object*: a host **creates** one with S14F9, **reads** it with S14F1,
+**changes** a queued one with S14F3 and **forgets** a finished one with S14F11, through
 [`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md).
 
 > **Check this against your host or machine before you use it.** The body of S16F27 and the eight
@@ -117,7 +117,7 @@ services.AddSecsGem(builder.Configuration)
 
 That registers the manager, S16F27, the object provider and the primaries of object services.
 `AddControlJobs(configure)` takes a callback for a machine that keeps its queue across a restart;
-usually it is left empty, because a control job arrives as an S14F5. `AddControlJobHost()` is the
+usually it is left empty, because a control job arrives as an S14F9. `AddControlJobHost()` is the
 other end.
 
 ```csharp
@@ -143,7 +143,7 @@ none. This library sends the pair with both items empty and reads an empty list 
 The rest of a job's life, on stream 14:
 
 ```csharp
-// Queue it - S14F5. The machine names it, unless the host asked for a name.
+// Queue it - S14F9. The machine names it, unless the host asked for a name.
 var created = await objects.CreateAsync("ControlJob",
 [
     new ObjectAttribute { Name = "ObjID", Value = SecsItem.A("CJ-1") },
@@ -152,12 +152,8 @@ var created = await objects.CreateAsync("ControlJob",
     new ObjectAttribute { Name = "ProcessingCtrlSpec", Value = SecsItem.A("RECIPE-A") },
 ]);
 
-// It can be driven there as well - S14F9.
-await objects.ActAsync(created.ObjectId, "ControlJob", ControlJobCommands.Select);
-await objects.ActAsync(created.ObjectId, "ControlJob", ControlJobCommands.Start);
-
 // Watch it - S14F1.
-await objects.GetAttributesAsync(created.ObjectId, "ControlJob", ["State", "Completion"], values =>
+await objects.GetAttributesAsync("ControlJob", "CJ-1", ["State", "Completion"], values =>
 {
     foreach (var attribute in values.Attributes)
     {
@@ -165,15 +161,12 @@ await objects.GetAttributesAsync(created.ObjectId, "ControlJob", ["State", "Comp
     }
 });
 
-// Several at once - S14F27, which carries no object type at all.
-await objects.ActAsync(["CJ-1", "CJ-2"], ControlJobCommands.Stop);
-
-// Forget it, once it is over - S14F7.
-await objects.DeleteAsync("CJ-1", "ControlJob");
+// Forget it, once it is over - S14F11.
+await objects.DeleteAsync(created.ObjectSpecification);
 ```
 
-Attributes: `ObjID`, `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`,
-`ProcessingCtrlSpec`. A host discovers them with S14F17 rather than assuming them - with E94's
+Attributes: `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`,
+`ProcessingCtrlSpec`. A host discovers them with S14F7 rather than assuming them - with E94's
 spelling unverifiable here, that is the only honest answer.
 
 A job that has not ended says so with a **zero-length** `Completion`, not with a word that would
@@ -181,29 +174,25 @@ read as an ending.
 
 **States are readable and not writable.** The settable attributes are `CarrierInputSpec`,
 `StartMethod`, `ProcessOrderMgmt` and `ProcessingCtrlSpec`, and only while the job is `Queued`;
-everything else is refused with `InvalidAttribute`. A host that could write `State` would start a
+everything else is refused as read-only. A host that could write `State` would start a
 job by saying it had started.
 
-**A value nobody can read refuses the set, and the create.** A `CarrierInputSpec` of n is n carriers,
-so one entry that is not a name is `Error`; it used to be left out, and a list of one number emptied
-the job of its material. A `StartMethod` that is neither of the two is `Error` as well; it used to be
-`Automatic`, so a host that misspelt `HostInitiated` had a job that started by itself. Leaving the
-attribute out of a create still means `Automatic`, and a zero-length list still means no carriers.
+**A set or a create is taken whole or not at all**, and refused where a value cannot be read. A
+`CarrierInputSpec` of n is n carriers, so one entry that is not a name refuses all of it, and a
+`StartMethod` that is neither of the two is refused as well. Leaving the attribute out of a create
+means `Automatic`, and a zero-length list means no carriers.
 
-A refusal of an object action comes back as `OBJACK = Error`, which cannot say which state refused.
-The reason stays on the equipment side, in `ControlJobResult.Reason`, where a log can have it.
-S16F28 carries it to the host, which is why S16F27 is the better way to command a job.
+What the manager refuses is the error the host is given, code and sentence, on S14F4, S14F10 and
+S14F12 as on S16F28.
+
+**Stream 14 does not command a job.** It has nothing to say "start" with; S16F27 does.
 
 ## Commands
 
 `ControlJobCommand` has the eight codes of `CTLJOBCMD`: start, pause, resume, cancel, deselect,
-stop, abort and head of queue.
-
-An object action is named with text, and no public source says which text. `ControlJobCommands`
-spells the same eight in capitals, as `CTLJOBCMD` names them, and adds `SELECT`, which is this
-library's own: a machine selects the next job by itself, and a host that wants another one first
-moves it to the head of the queue. Casing is forgiven and surrounding space is not. A word or a
-number the manager does not know is refused.
+stop, abort and head of queue. There is none for select: a machine selects the next job by itself,
+and a host that wants another one first moves it to the head of the queue.
+`ControlJobManager.Select` is the machine's own.
 
 ## With E87 and E90
 
@@ -286,9 +275,9 @@ lot - and a manager that already has jobs refuses.
 
 ## What is not here yet
 
-- **S14F5's relation to process jobs.** A control job names carriers and a specification in the
-  fab's own words; which [process jobs](../Barbatos.SecsGem.ProcessJobs/README.md) it runs is not
-  modelled.
+- **A control job's relation to process jobs.** A control job names carriers and a specification in
+  the fab's own words; which [process jobs](../Barbatos.SecsGem.ProcessJobs/README.md) it runs is
+  not modelled.
 - **A pause event.** E94 lets a host nominate an event that pauses a job when it happens; here a
   pause is something somebody asks for. The hook is there - handle the collection event and call
   `Pause` - and it is a few lines in an application that has a GEM layer, which is the same shape

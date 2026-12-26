@@ -17,12 +17,11 @@ namespace Barbatos.SecsGem.ProcessJobs;
 /// has no message for: the recipe of a queued job and the events that pause it.
 /// </para>
 /// <para>
-/// The attributes are named after the items they hold. A host discovers them with S14F17 rather than
+/// The attributes are named after the items they hold. A host discovers them with S14F7 rather than
 /// assuming them.
 /// </para>
 /// <para>
-/// <strong>No create and no delete.</strong> Stream 16 has S16F11 and S16F17 for those. An action works -
-/// a host with nothing but stream 14 can send a job's commands - but S16F5 says more about a refusal.
+/// <strong>No create, no delete and no commands.</strong> Stream 16 has S16F11, S16F17 and S16F5 for those.
 /// </para>
 /// </remarks>
 public sealed class ProcessJobObjectProvider : IObjectProvider
@@ -34,6 +33,14 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
     [
         "PRJOBID",
         "PRSTATE",
+        "RCPSPEC",
+        "PRRECIPEMETHOD",
+        "PRPROCESSSTART",
+        "PRPAUSEEVENT",
+    ];
+
+    private static readonly string[] SettableNames =
+    [
         "RCPSPEC",
         "PRRECIPEMETHOD",
         "PRPROCESSSTART",
@@ -57,81 +64,36 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(objectType);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == ProcessJobType ? AttributeNames : []);
+    }
+
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<string> instances = [];
-
-        if (IsMine(objectType))
-        {
-            foreach (var job in _manager.Jobs)
-            {
-                instances.Add(job.ProcessJobId);
-            }
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<string>>(instances);
+        return ValueTask.FromResult<IReadOnlyList<string>>(
+            objectType == ProcessJobType ? [.. _manager.Jobs.Select(static job => job.ProcessJobId)] : []);
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
+    public ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+        ObjectName name,
+        IReadOnlyList<string> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
+        ArgumentNullException.ThrowIfNull(attributes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var mine = objectType.Length > 0
-            ? IsMine(objectType)
-            : _manager.Find(objectSpecification) is not null;
-
-        return ValueTask.FromResult<IReadOnlyList<string>>(mine ? AttributeNames : []);
-    }
-
-    /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-        ObjectAttributeRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        List<ObjectAttributeValues> values = [];
-
-        if (!IsMine(request.ObjectType))
-        {
-            return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
-        }
-
-        foreach (var specification in request.Objects)
-        {
-            if (_manager.Find(specification) is not { } job)
-            {
-                continue;
-            }
-
-            List<ObjectAttribute> attributes = [];
-
-            foreach (var name in request.Attributes.Count == 0 ? AttributeNames : request.Attributes)
-            {
-                if (Read(job, name) is { } value)
-                {
-                    attributes.Add(new ObjectAttribute { Name = name, Value = value });
-                }
-            }
-
-            values.Add(new ObjectAttributeValues
-            {
-                ObjectSpecification = specification,
-                Attributes = attributes,
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
+        return ValueTask.FromResult(name.ObjectType == ProcessJobType && _manager.Find(name.ObjectId) is { } job
+            ? Collect(attributes, attribute => Read(job, attribute))
+            : null);
     }
 
     /// <inheritdoc/>
@@ -141,79 +103,30 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
     /// it had started. A set that names several is done in the order recipe, start method, pause events,
     /// which is the order they stop being settable in, so a job that refuses one has taken none.
     /// </remarks>
-    public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        ObjectAttributeWrite write,
+    public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(write);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<ObjectSetResult> results = [];
-
-        if (!IsMine(write.ObjectType))
-        {
-            return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
-        }
-
-        foreach (var specification in write.Objects)
-        {
-            if (_manager.Find(specification) is null)
-            {
-                continue;
-            }
-
-            results.Add(new ObjectSetResult
-            {
-                ObjectSpecification = specification,
-                Acknowledgement = Write(specification, write.Attributes),
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
+        return ValueTask.FromResult(Write(name.ObjectId, attributes));
     }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// The commands of a job, for a host that has stream 14 and not stream 16. A refusal comes back as
-    /// <see cref="ObjectAcknowledgement.Error"/>, which cannot say what was wrong. S16F6 can.
-    /// </remarks>
-    public ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(
-        ObjectActionRequest request,
-        CancellationToken cancellationToken)
+    private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
+        List<ObjectAttribute> attributes = new(names.Count);
 
-        List<ObjectActionResult> results = [];
-
-        if (!IsMine(request.ObjectType))
+        foreach (var name in names)
         {
-            return ValueTask.FromResult<IReadOnlyList<ObjectActionResult>>(results);
-        }
-
-        foreach (var specification in request.Objects)
-        {
-            if (_manager.Find(specification) is null)
+            if (read(name) is { } value)
             {
-                continue;
+                attributes.Add(new ObjectAttribute { Name = name, Value = value });
             }
-
-            var result = _manager.Command(specification, request.Command);
-
-            results.Add(new ObjectActionResult
-            {
-                ObjectSpecification = specification,
-                Acknowledgement = result.IsAccepted
-                    ? ObjectAcknowledgement.Successful
-                    : ObjectAcknowledgement.Error,
-            });
         }
 
-        return ValueTask.FromResult<IReadOnlyList<ObjectActionResult>>(results);
+        return attributes;
     }
-
-    private static bool IsMine(string objectType)
-        => objectType.Length == 0 || string.Equals(objectType, ProcessJobType, StringComparison.Ordinal);
 
     private static SecsItem? Read(ProcessJob job, string name) => name switch
     {
@@ -229,16 +142,13 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
         _ => null,
     };
 
-    private ObjectAcknowledgement Write(string specification, IReadOnlyList<ObjectAttribute> attributes)
+    private IReadOnlyList<ServiceError> Write(string processJobId, IReadOnlyList<ObjectAttribute> attributes)
     {
-        // Checked before anything is written, so a set naming one read-only attribute changes
-        // nothing - the rule every other provider in this stack follows.
-        foreach (var attribute in attributes)
+        // Every name and every value is checked before anything is written, so a set with one thing wrong
+        // changes nothing.
+        if (ObjectErrors.NotSettable(ProcessJobType, attributes, AttributeNames, SettableNames) is { Count: > 0 } refused)
         {
-            if (!IsSettable(attribute.Name))
-            {
-                return ObjectAcknowledgement.InvalidAttribute;
-            }
+            return refused;
         }
 
         string? recipeId = null;
@@ -246,7 +156,6 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
         bool? startsAutomatically = null;
         List<uint>? pauseEventIds = null;
 
-        // Every value is read before any is written, so one this end cannot read changes nothing.
         foreach (var attribute in attributes)
         {
             var value = attribute.Value;
@@ -260,23 +169,28 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
 
             if (!read)
             {
-                return ObjectAcknowledgement.Error;
+                return [ObjectErrors.InvalidValue(attribute.Name)];
             }
         }
 
         // Through the manager rather than onto the field, so a job the machine has taken up refuses
-        // the edit here exactly as it would anywhere else.
-        var isDone = (recipeId is null && recipeMethod is null
-                || _manager.Describe(specification, recipeId, recipeMethod).IsAccepted)
-            && (startsAutomatically is not { } automatically
-                || _manager.SetStartMethod(specification, automatically).IsAccepted)
-            && (pauseEventIds is null || _manager.SetPauseEvents(specification, pauseEventIds).IsAccepted);
+        // the edit here as it would anywhere else.
+        IReadOnlyList<ServiceError> errors = recipeId is null && recipeMethod is null
+            ? []
+            : _manager.Describe(processJobId, recipeId, recipeMethod).Errors;
 
-        return isDone ? ObjectAcknowledgement.Successful : ObjectAcknowledgement.Error;
+        if (errors.Count == 0 && startsAutomatically is { } automatically)
+        {
+            errors = _manager.SetStartMethod(processJobId, automatically).Errors;
+        }
+
+        if (errors.Count == 0 && pauseEventIds is not null)
+        {
+            errors = _manager.SetPauseEvents(processJobId, pauseEventIds).Errors;
+        }
+
+        return errors;
     }
-
-    private static bool IsSettable(string name)
-        => name is "RCPSPEC" or "PRRECIPEMETHOD" or "PRPROCESSSTART" or "PRPAUSEEVENT";
 
     private static ProcessJobRecipeMethod? ReadRecipeMethod(SecsItem item)
         => ServiceReplyItems.TryReadUnsigned(item, byte.MaxValue, out var code)

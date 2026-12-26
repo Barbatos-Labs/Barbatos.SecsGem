@@ -33,4 +33,8 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Carriers\Barbatos.SecsGem.Carriers.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\ObjectProbe.cs" Link="TestSupport\ObjectProbe.cs" />
+  </ItemGroup>
+
 </Project>

@@ -119,10 +119,10 @@ public class ControlJobStateTests
     {
         var manager = WithThreeQueuedJobs();
 
-        Assert.True(manager.Command(First, ControlJobCommands.Cancel).IsAccepted);
+        Assert.True(manager.Command(First, ControlJobCommand.Cancel).IsAccepted);
         Assert.True(manager.Select(Second).IsAccepted);
         Assert.True(manager.MaterialReady(Second).IsAccepted);
-        Assert.True(manager.Command(Second, ControlJobCommands.Stop).IsAccepted);
+        Assert.True(manager.Command(Second, ControlJobCommand.Stop).IsAccepted);
 
         var expected = manager.Find(Second)!.Completion;
 

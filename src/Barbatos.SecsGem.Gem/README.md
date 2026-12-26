@@ -1555,7 +1555,7 @@ not a wall in front of it.
 | S7F7, F9, F35 and the like from the machine | The catalogue lets either end ask. Here the host does |
 | S6F25 to F30 | S6F25 reports a change to a recipe and belongs to recipe management, `Barbatos.SecsGem.Recipes`' subject. S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
-| Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
+| Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services: each has a package of its own. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
 
 ## Documentation
 

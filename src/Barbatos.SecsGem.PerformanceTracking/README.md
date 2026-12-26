@@ -169,7 +169,7 @@ services.AddSecsGem(builder.Configuration)
     .RunAsHostedService();
 ```
 
-That registers the tracker, the object provider, and the eleven primaries of object services -
+That registers the tracker, the object provider, and the messages of object services -
 which are the only messages E116 has, because they are stream 14's. The tracker takes the
 container's `TimeProvider`, which `AddSecsGem` already registers as `TimeProvider.System` unless
 the application put its own there first.
@@ -177,7 +177,7 @@ the application put its own there first.
 A host reads a module the way it reads anything else on stream 14:
 
 ```csharp
-await objects.GetAttributesAsync("PM1", "EPTModule", ["EPTState", "TaskName", "TimeExecuting"], values =>
+await objects.GetAttributesAsync("EPTModule", "PM1", ["EPTState", "TaskName", "TimeExecuting"], values =>
 {
     foreach (var attribute in values.Attributes)
     {
@@ -186,20 +186,19 @@ await objects.GetAttributesAsync("PM1", "EPTModule", ["EPTState", "TaskName", "T
 });
 ```
 
-Module attributes: `ObjID`, `EPTState`, `PreviousEPTState`, `EPTStateEntryTime`,
+Module attributes: `EPTState`, `PreviousEPTState`, `EPTStateEntryTime`,
 `BlockedReasonCode`, `BlockedReasonText`, `TaskName`, `TaskType`, `TaskStartTime`, `TimeInState`,
 `TimeIdle`, `TimeExecuting`, `TimeBlocked`, `TasksCompleted`, `TasksAbandoned`. The times are whole
 seconds as `U4`; the two timestamps are the 16-character form the catalogue gives `TIMESTAMP`;
 everything a module does not have - no block, no task - comes back as a zero-length item rather
 than a word a host would have to know not to believe.
 
-**Nothing here is writable, and nothing here is actionable.** Every other provider in this stack has
+**Nothing here is writable.** Every other provider in this stack has
 at least a label a host owns; this one has none, and the refusal is the feature. A module's EPT
 state is an observation of a machine, not an instruction to it: a host that could set `EPTState`
 could record a chamber as executing while it stood empty, and then the utilisation this standard
-exists to produce would be a number the fab wrote down itself. A set is refused with
-`InvalidAttribute`, an action with `Error` - explicitly, rather than by answering nothing, because
-answering nothing means "no object of mine" and the module *is* this provider's.
+exists to produce would be a number the fab wrote down itself. A set is refused as read-only, and a
+create or a delete says that a module is not made that way: it is hardware.
 
 ## Events, and why this does not depend on GEM
 

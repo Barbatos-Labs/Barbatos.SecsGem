@@ -339,28 +339,28 @@ public sealed class ProcessJobPairTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_job_can_be_described_and_commanded_over_stream_14_as_well()
+    public async Task A_job_can_be_described_over_stream_14_as_well()
     {
         var token = TestContext.Current.CancellationToken;
         await using var pair = ProcessJobPair.Start(manager => manager.Create("PJ-1", Recipe));
         await pair.OpenAsync();
 
-        Assert.Equal(
-            ObjectAcknowledgement.Successful,
-            await pair.HostObjects.SetAttributesAsync(
-                "PJ-1",
-                ProcessJobObjectProvider.ProcessJobType,
-                [new ObjectAttribute { Name = "RCPSPEC", Value = SecsItem.A("RECIPE-9") }],
-                token));
+        async Task<ObjectStatus> SetAsync(string recipe) => await pair.HostObjects.SetAttributesAsync(
+            ProcessJobObjectProvider.ProcessJobType,
+            "PJ-1",
+            [new ObjectAttribute { Name = "RCPSPEC", Value = SecsItem.A(recipe) }],
+            token);
+
+        Assert.True((await SetAsync("RECIPE-9")).IsSuccessful);
         Assert.Equal("RECIPE-9", pair.Job().RecipeId);
 
-        Assert.Equal(
-            ObjectAcknowledgement.Successful,
-            await pair.HostObjects.ActAsync(
-                "PJ-1",
-                ProcessJobObjectProvider.ProcessJobType,
-                ProcessJobCommands.Cancel,
-                cancellationToken: token));
-        Assert.Equal(ProcessJobState.ProcessComplete, pair.Job().State);
+        Assert.True(pair.Manager.BeginSetup("PJ-1").IsAccepted);
+
+        // The state that refused it reaches the host, code and words.
+        var refused = Assert.Single((await SetAsync("RECIPE-10")).Errors);
+
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, refused.Code);
+        Assert.Contains(nameof(ProcessJobState.SettingUp), refused.Text, StringComparison.Ordinal);
+        Assert.Equal("RECIPE-9", pair.Job().RecipeId);
     }
 }

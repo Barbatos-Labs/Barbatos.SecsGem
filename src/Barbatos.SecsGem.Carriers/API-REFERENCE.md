@@ -197,8 +197,8 @@ A reply that cannot be read is a `SecsException`, never a yes or a no.
 
 The attributes are in the README. States and counts are `U1`, names `A`, `SlotMap` a list of `U1`
 and `ContentMap` a list of `{lot, substrate}`. `Reason` is a `U1` with no value for a map that never
-waited, because nought is a reason. A set is answered `InvalidAttribute`, and create, delete and
-action are not overridden.
+waited, because nought is a reason. A set is answered `ReadOnlyAttribute`, and a create or a
+delete `UnsupportedOption`.
 
 ## Events
 

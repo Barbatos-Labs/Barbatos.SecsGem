@@ -67,7 +67,7 @@ public class EnhancedServicesTests
             await asking.Host.CommandAsync(
                 Chamber,
                 "SET-TEMP",
-                [new ObjectParameter { Name = "TEMP", Value = "450" }],
+                [ObjectParameter.Of("TEMP", "450")],
                 dataId: 11,
                 EnhancedPair.Token);
         }
@@ -159,7 +159,7 @@ public class EnhancedServicesTests
         var result = await pair.Host.CommandAsync(
             Chamber,
             "SET-TEMP",
-            [new ObjectParameter { Name = "TEMP", Value = "9000" }],
+            [ObjectParameter.Of("TEMP", "9000")],
             dataId: 11,
             EnhancedPair.Token);
 
@@ -180,7 +180,7 @@ public class EnhancedServicesTests
         await using var pair = EnhancedPair.Start(store => store.SetCommand(Chamber, "SET-TEMP", request =>
         {
             name = request.Parameters[0].Name;
-            value = request.Parameters[0].Value;
+            value = request.Parameters[0].Text;
 
             return EnhancedCommandResult.From(EnhancedCommandAcknowledgement.Accepted);
         }));
@@ -190,7 +190,7 @@ public class EnhancedServicesTests
         await pair.Host.CommandAsync(
             Chamber,
             "SET-TEMP",
-            [new ObjectParameter { Name = "TEMP", Value = "450" }],
+            [ObjectParameter.Of("TEMP", "450")],
             cancellationToken: EnhancedPair.Token);
 
         Assert.Equal("TEMP", name);

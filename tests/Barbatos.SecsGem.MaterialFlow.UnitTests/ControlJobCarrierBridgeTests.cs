@@ -504,7 +504,7 @@ public class ControlJobCarrierBridgeTests
         // A whole life of the job, by hand.
         Assert.True(machine.Jobs.Pause(JobName).IsAccepted);
         Assert.True(machine.Jobs.Resume(JobName).IsAccepted);
-        Assert.True(machine.Jobs.Command(JobName, ControlJobCommands.Abort).IsAccepted);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Abort).IsAccepted);
         Assert.Equal(ControlJobState.Completed, machine.Jobs.Find(JobName)!.State);
 
         // And the carriers never felt any of it: the job is over and the machine still has its
@@ -627,7 +627,7 @@ public class ControlJobCarrierBridgeTests
         Assert.True(machine.Carriers.BeginAccess(Second).IsAccepted);
         Assert.True(machine.Carriers.EndAccess(Second).IsAccepted);
         Leave(machine, 2);
-        Assert.True(machine.Jobs.Command(JobName, ControlJobCommands.Abort).IsAccepted);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Abort).IsAccepted);
         Assert.True(machine.Jobs.Create("CJ-2", [Second]).IsAccepted);
         Assert.True(machine.Jobs.Select("CJ-2").IsAccepted);
 
@@ -857,7 +857,7 @@ public class ControlJobCarrierBridgeTests
         Arrive(machine, 2, Second);
         Assert.True(machine.Bridge.Ready(JobName).IsAccepted);
         machine.Bridge.ClaimCarriers(JobName);
-        Assert.True(machine.Jobs.Command(JobName, ControlJobCommands.Abort).IsAccepted);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Abort).IsAccepted);
 
         machine.Bridge.ReleaseCarriers(JobName);
 
@@ -876,7 +876,7 @@ public class ControlJobCarrierBridgeTests
         Arrive(machine, 2, Second);
         Assert.True(machine.Bridge.Ready(JobName).IsAccepted);
         machine.Bridge.ClaimCarriers(JobName);
-        Assert.True(machine.Jobs.Command(JobName, ControlJobCommands.Abort).IsAccepted);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Abort).IsAccepted);
 
         machine.Bridge.ReleaseCarriers(JobName);
 
@@ -890,7 +890,7 @@ public class ControlJobCarrierBridgeTests
 
         Arrive(machine, 1, First);
         Arrive(machine, 2, Second);
-        Assert.True(machine.Jobs.Command(JobName, ControlJobCommands.Cancel).IsAccepted);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Cancel).IsAccepted);
         Assert.Equal(ControlJobCompletion.Cancelled, machine.Jobs.Find(JobName)!.Completion);
 
         var answer = machine.Bridge.ReleaseCarriers(JobName);

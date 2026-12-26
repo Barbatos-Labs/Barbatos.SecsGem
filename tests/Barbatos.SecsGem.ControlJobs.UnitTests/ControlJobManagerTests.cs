@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Objects;
+
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 
 /// <summary>
@@ -144,8 +146,7 @@ public class ControlJobManagerTests
         Assert.Throws<ArgumentNullException>(() => manager.Describe(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Reorder(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Select(null!));
-        Assert.Throws<ArgumentNullException>(() => manager.Command(null!, ControlJobCommands.Start));
-        Assert.Throws<ArgumentNullException>(() => manager.Command("CJ-1", null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Command(null!, ControlJobCommand.Start));
     }
 
     [Fact]
@@ -166,7 +167,7 @@ public class ControlJobManagerTests
             manager.MaterialFinished("CJ-404"),
             manager.Delete("CJ-404"),
             manager.Describe("CJ-404", processOrder: "FIFO"),
-            manager.Command("CJ-404", ControlJobCommands.Abort),
+            manager.Command("CJ-404", ControlJobCommand.Abort),
         })
         {
             Assert.False(result.IsAccepted);
@@ -435,9 +436,9 @@ public class ControlJobManagerTests
     }
 
     [Theory]
-    [InlineData(ControlJobCommands.Abort, ControlJobCompletion.Aborted)]
-    [InlineData(ControlJobCommands.Stop, ControlJobCompletion.Stopped)]
-    public void A_running_job_can_be_aborted_or_stopped(string command, ControlJobCompletion expected)
+    [InlineData(ControlJobCommand.Abort, ControlJobCompletion.Aborted)]
+    [InlineData(ControlJobCommand.Stop, ControlJobCompletion.Stopped)]
+    public void A_running_job_can_be_aborted_or_stopped(ControlJobCommand command, ControlJobCompletion expected)
     {
         var manager = Executing();
 
@@ -450,9 +451,9 @@ public class ControlJobManagerTests
     }
 
     [Theory]
-    [InlineData(ControlJobCommands.Abort)]
-    [InlineData(ControlJobCommands.Stop)]
-    public void A_paused_job_can_be_aborted_or_stopped(string command)
+    [InlineData(ControlJobCommand.Abort)]
+    [InlineData(ControlJobCommand.Stop)]
+    public void A_paused_job_can_be_aborted_or_stopped(ControlJobCommand command)
     {
         var manager = Executing();
 
@@ -466,7 +467,7 @@ public class ControlJobManagerTests
     {
         var manager = Queued();
 
-        var refusal = manager.Command("CJ-1", ControlJobCommands.Abort);
+        var refusal = manager.Command("CJ-1", ControlJobCommand.Abort);
 
         // E94 keeping the record honest: an aborted job touched material, a cancelled one did not,
         // and a machine that reported the wrong one would have a host chasing wafers that were
@@ -475,7 +476,7 @@ public class ControlJobManagerTests
         Assert.Contains("cancel it rather than aborting", refusal.Reason, StringComparison.Ordinal);
         Assert.Equal(ControlJobState.Queued, Job(manager).State);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Cancel).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
         Assert.Equal(ControlJobCompletion.Cancelled, Job(manager).Completion);
     }
 
@@ -484,7 +485,7 @@ public class ControlJobManagerTests
     {
         var manager = Executing();
 
-        var refusal = manager.Command("CJ-1", ControlJobCommands.Cancel);
+        var refusal = manager.Command("CJ-1", ControlJobCommand.Cancel);
 
         Assert.False(refusal.IsAccepted);
         Assert.Contains("abort or stop it", refusal.Reason, StringComparison.Ordinal);
@@ -510,7 +511,7 @@ public class ControlJobManagerTests
         }
 
         Assert.Equal(from, Job(manager).State);
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Cancel).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
 
         Assert.Equal(ControlJobState.Completed, Job(manager).State);
         Assert.Equal(ControlJobCompletion.Cancelled, Job(manager).Completion);
@@ -523,7 +524,7 @@ public class ControlJobManagerTests
     {
         var manager = Executing();
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Abort).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Abort).IsAccepted);
 
         foreach (var result in new[]
         {
@@ -535,9 +536,9 @@ public class ControlJobManagerTests
             manager.Resume("CJ-1"),
             manager.MaterialFinished("CJ-1"),
             manager.Describe("CJ-1", processOrder: "FIFO"),
-            manager.Command("CJ-1", ControlJobCommands.Abort),
-            manager.Command("CJ-1", ControlJobCommands.Stop),
-            manager.Command("CJ-1", ControlJobCommands.Cancel),
+            manager.Command("CJ-1", ControlJobCommand.Abort),
+            manager.Command("CJ-1", ControlJobCommand.Stop),
+            manager.Command("CJ-1", ControlJobCommand.Cancel),
         })
         {
             Assert.False(result.IsAccepted);
@@ -772,29 +773,27 @@ public class ControlJobManagerTests
     // ------------------------------------------------------------------ commands
 
     [Fact]
-    public void Every_command_name_reaches_the_transition_it_names()
+    public void Every_command_reaches_the_transition_it_names()
     {
         var manager = Queued(startMethod: ControlJobStartMethod.HostInitiated);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Select).IsAccepted);
-        Assert.Equal(ControlJobState.Selected, Job(manager).State);
-
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Deselect).IsAccepted);
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Deselect).IsAccepted);
         Assert.Equal(ControlJobState.Queued, Job(manager).State);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Select).IsAccepted);
+        Assert.True(manager.Select("CJ-1").IsAccepted);
         Assert.True(manager.MaterialReady("CJ-1").IsAccepted);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Start).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Start).IsAccepted);
         Assert.Equal(ControlJobState.Executing, Job(manager).State);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Pause).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Pause).IsAccepted);
         Assert.Equal(ControlJobState.Paused, Job(manager).State);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Resume).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Resume).IsAccepted);
         Assert.Equal(ControlJobState.Executing, Job(manager).State);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Stop).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
         Assert.Equal(ControlJobCompletion.Stopped, Job(manager).Completion);
     }
 
@@ -803,58 +802,11 @@ public class ControlJobManagerTests
     {
         var manager = Executing();
 
-        var refusal = manager.Command("CJ-1", "Teleport");
+        var refusal = manager.Command("CJ-1", (ControlJobCommand)9);
 
-        // RCMD is free text, so a host is entitled to ask for something this library has never
-        // heard of - and entitled to a refusal rather than an exception in a message handler.
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("Teleport", refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal(ControlJobState.Executing, Job(manager).State);
-    }
-
-    /// <summary>The command names are the catalogue's, and this test is why they stay that way.</summary>
-    /// <remarks>
-    /// Asserted against literals rather than against the constants, which would assert nothing.
-    /// <c>CTLJOBCMD</c> defines six code values and these are them; <c>SELECT</c> and
-    /// <c>DESELECT</c> are the two E94 needs that it does not name. The first version of this
-    /// package spelled all eight in PascalCase, which no host would have sent.
-    /// </remarks>
-    [Fact]
-    public void The_six_commands_the_catalogue_defines_are_spelled_its_way()
-    {
-        Assert.Equal("START", ControlJobCommands.Start);
-        Assert.Equal("STOP", ControlJobCommands.Stop);
-        Assert.Equal("PAUSE", ControlJobCommands.Pause);
-        Assert.Equal("RESUME", ControlJobCommands.Resume);
-        Assert.Equal("CANCEL", ControlJobCommands.Cancel);
-        Assert.Equal("ABORT", ControlJobCommands.Abort);
-
-        Assert.Equal("SELECT", ControlJobCommands.Select);
-        Assert.Equal("DESELECT", ControlJobCommands.Deselect);
-    }
-
-    [Fact]
-    public void A_command_is_matched_by_its_spelling_and_not_by_its_casing()
-    {
-        var manager = Executing();
-
-        // Any casing of a defined spelling: a host sending PAUSE is sending the vocabulary's own
-        // word, and one sending Pause is sending the same word. There is nothing left to guess at.
-        Assert.True(manager.Command("CJ-1", "pause").IsAccepted);
-        Assert.True(manager.Command("CJ-1", "Resume").IsAccepted);
-        Assert.True(manager.Command("CJ-1", "PaUsE").IsAccepted);
-        Assert.Equal(ControlJobState.Paused, Job(manager).State);
-    }
-
-    [Fact]
-    public void Space_around_a_command_is_not_forgiven()
-    {
-        var manager = Executing();
-
-        // A different string, and trimming one would start a habit with no end: next comes the
-        // trailing null, then the fixed-width field padded to eight.
-        Assert.False(manager.Command("CJ-1", " PAUSE").IsAccepted);
-        Assert.False(manager.Command("CJ-1", "PAUSE ").IsAccepted);
+        // A number off the wire, so what it names is a host's to get wrong.
+        Assert.Equal(ServiceErrorCodes.InvalidCommand, refusal.Error!.Code);
+        Assert.Contains("9", refusal.Reason, StringComparison.Ordinal);
         Assert.Equal(ControlJobState.Executing, Job(manager).State);
     }
 
@@ -871,7 +823,7 @@ public class ControlJobManagerTests
         Assert.True(manager.Select("CJ-1").IsAccepted);
         Assert.True(manager.MaterialReady("CJ-1").IsAccepted);
         Assert.True(manager.Pause("CJ-1").IsAccepted);
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Abort).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Abort).IsAccepted);
 
         Assert.Equal(4, seen.Count);
 
@@ -907,7 +859,7 @@ public class ControlJobManagerTests
             }
         };
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommands.Cancel).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
 
         // Raised after the move, not before: a handler that read the job and saw Queued would
         // publish a report saying the job is queued at the moment it ended.
@@ -925,9 +877,9 @@ public class ControlJobManagerTests
 
         Assert.False(manager.Start("CJ-1").IsAccepted);
         Assert.False(manager.Pause("CJ-1").IsAccepted);
-        Assert.False(manager.Command("CJ-1", ControlJobCommands.Abort).IsAccepted);
+        Assert.False(manager.Command("CJ-1", ControlJobCommand.Abort).IsAccepted);
         Assert.False(manager.Delete("CJ-1").IsAccepted);
-        Assert.False(manager.Command("CJ-1", "Teleport").IsAccepted);
+        Assert.False(manager.Command("CJ-1", (ControlJobCommand)9).IsAccepted);
 
         Assert.Equal(0, moves);
     }

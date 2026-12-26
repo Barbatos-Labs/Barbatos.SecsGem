@@ -5,6 +5,7 @@
 
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Objects.UnitTests;
@@ -29,6 +30,7 @@ internal sealed class EnhancedPair : IAsyncDisposable
         EnhancedServicesHost host,
         EnhancedServicesEquipment equipment,
         EnhancedInMemoryProvider provider,
+        CatalogueWitness witness,
         ConcurrentQueue<(byte Stream, byte Function)> asked)
     {
         _active = active;
@@ -39,6 +41,7 @@ internal sealed class EnhancedPair : IAsyncDisposable
         Host = host;
         Equipment = equipment;
         Provider = provider;
+        Witness = witness;
 
         Running = Task.WhenAll(
             hostLink.RunAsync(_cts.Token),
@@ -53,6 +56,9 @@ internal sealed class EnhancedPair : IAsyncDisposable
 
     /// <summary>Gets the machine's per-object data.</summary>
     public EnhancedInMemoryProvider Provider { get; }
+
+    /// <summary>Gets what crossed the link, held against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
 
     /// <summary>Gets the host's connection.</summary>
     public HsmsConnection HostLink { get; }
@@ -131,8 +137,9 @@ internal sealed class EnhancedPair : IAsyncDisposable
             });
         }
 
-        var hostLink = new HsmsConnection(options, active, hostRoutes.Build(), clock);
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
+        CatalogueWitness witness = new();
+        var hostLink = new HsmsConnection(options, witness.Wrap(active), hostRoutes.Build(), clock);
+        var equipmentLink = new HsmsConnection(options, witness.Wrap(passive), equipmentRoutes.Build(), clock);
 
         pending = new EnhancedServicesEquipment(provider ?? store);
 
@@ -144,6 +151,7 @@ internal sealed class EnhancedPair : IAsyncDisposable
             new EnhancedServicesHost(hostLink, hostLogger),
             pending,
             store,
+            witness,
             asked);
     }
 

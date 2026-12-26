@@ -29,8 +29,7 @@ connection and no messages: nearly all of its tests never open a link.
 | `Find` | `ControlJob? Find(string controlJobId)` | |
 | `Reorder` | `ControlJobResult Reorder(IReadOnlyList<string> controlJobIds)` | Every queued job exactly once; naming one twice, leaving one out, or naming one that is not in the queue is refused. |
 | `Describe` | `ControlJobResult Describe(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod? startMethod = null, string? processOrder = null, string? processingSpecification = null)` | Only while `Queued`. A `null` argument means "leave it", not "clear it". |
-| `Command` | `ControlJobResult Command(string controlJobId, string command)` | Dispatches one of [`ControlJobCommands`](#the-commands). Any casing of a defined spelling; space around it is not trimmed. A command this library does not know is refused, not thrown. |
-| `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command)` | The same by number. |
+| `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command)` | Does what S16F27 asks. A number with no name is refused, not thrown. |
 | `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises nothing. |
 | `Select` | `ControlJobResult Select(string controlJobId)` | Only from `Queued`, and only when nothing else is selected, waiting or running. |
 | `Deselect` | `ControlJobResult Deselect(string controlJobId)` | Only from `Selected` or `WaitingForStart`. Goes back to the **front** of the queue. |
@@ -79,15 +78,12 @@ One terminal state, with the reason beside it in `ControlJob.Completion`.
 
 `sealed class`. `IsAccepted` (`required bool`), `Error` (`ServiceError?`, from
 `Barbatos.SecsGem.Objects`) and `Reason`, its text. `Error` is `null` when accepted, and on a host
-when a refusal said nothing at all. On stream 14 the provider maps a refusal to `OBJACK = Error`.
+when a refusal said nothing at all. On stream 14 the provider gives the host the same `Error`.
 
 ## The commands
 
 `ControlJobCommand : byte`: `Start = 1`, `Pause = 2`, `Resume = 3`, `Cancel = 4`, `Deselect = 5`,
 `Stop = 6`, `Abort = 7`, `HeadOfQueue = 8` - the codes of `CTLJOBCMD`.
-
-`ControlJobCommands`, `static class`: the same eight as `const string` for an object action -
-`START` … `ABORT`, `HEADOFQUEUE` - and `SELECT`, this library's own.
 
 `ControlJobCommandParameter(string name, SecsItem value)`: `Name`, and `CreateValue()`, a new item
 that is the caller's to dispose. The value is copied; an empty name and a list are refused.
@@ -116,16 +112,14 @@ that is the caller's to dispose. The value is copied; an empty name and a list a
 
 | Message | What it does |
 | --- | --- |
-| S14F5 | Creates a job, `Queued`. Named from an `ObjID`, `ObjectID` or `ControlJobID` attribute, else by the machine - S14F6 carries the name back. An unknown attribute refuses the whole create; so does a value this end cannot read, with `Error` - an `ObjID` that is not text included, where the machine used to name the job itself; and so does any object type but `ControlJob`, an empty one included. |
-| S14F7 | Deletes a finished job. `InvalidObjectInstance` for one nobody created, `Error` for one that is not over. |
-| S14F9, S14F27 | `RCMD` goes to `ControlJobManager.Command` unchanged. `Successful`, or `Error` when the state refuses it. |
-| S14F1, S14F19 | Reads `ObjID`, `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`. A job that has not ended reads a zero-length `Completion`. |
-| S14F3, S14F21 | Writes `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`, through the manager, so only while the job is `Queued`. Everything else is `InvalidAttribute` and a value this end cannot read is `Error`, both checked before anything is written; the four are taken in one call or not at all. |
-| S14F13, S14F15, S14F17 | The type, its instances - finished jobs included, until a host deletes them - and the attribute names. |
+| S14F9 | Creates a job, `Queued`, under the `ObjID` the host sent or a name the machine makes up. An unknown attribute or a value that cannot be read refuses all of it. |
+| S14F11 | Deletes a finished job. One that is not over is refused with `CommandNotValidForState`. |
+| S14F1, S1F19 | Reads `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`. A job that has not ended reads a zero-length `Completion`. |
+| S14F3 | Writes the last four, through the manager, so only while the job is `Queued`. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. The four are taken in one call or not at all. |
 
-An object this provider does not have is **left out** of its answers rather than refused, so a
-machine that also does E87 and E90 composes: each provider answers for its own objects, and
-`ObjectServices` reports the rest as `InvalidObjectInstance`.
+Finished jobs are among the instances until a host deletes them.
+
+A machine that also does E87 and E90 composes: each provider answers for its own types.
 
 Tolerant read, exact write. `CarrierInputSpec` is written as a list and read from a list or from a
 bare item, every entry a name; `StartMethod` is written as a name and read from a name or from 0 and

@@ -8,6 +8,7 @@ using Barbatos.SecsGem.ControlJobs;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
 using Barbatos.SecsGem.Substrates;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
@@ -218,28 +219,13 @@ public class ProcessJobHostingTests
                 TestContext.Current.CancellationToken)));
 
         // An attribute through the composite, from the fourth provider of four.
-        var values = await objects.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = ["PJ-1"], Attributes = ["PRSTATE"] },
-            TestContext.Current.CancellationToken);
-
         Assert.Equal(
             (byte)ProcessJobState.Queued,
-            Assert.Single(Assert.Single(values).Attributes).Value.FirstValueOrDefault<byte>());
+            (await objects.LookAsync(ProcessJobObjectProvider.ProcessJobType, "PJ-1", "PRSTATE"))!["PRSTATE"].FirstValueOrDefault<byte>());
 
-        // And an action, which has to find the one provider of four that owns the object - with a
-        // control job of the same shape sitting beside it.
-        var acted = await objects.ActAsync(
-            new ObjectActionRequest { Objects = ["PJ-1", "CJ-1"], Command = "CANCEL" },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(2, acted.Count);
-        Assert.All(acted, result => Assert.Equal(ObjectAcknowledgement.Successful, result.Acknowledgement));
-        Assert.Equal(
-            ProcessJobState.ProcessComplete,
-            provider.GetRequiredService<ProcessJobManager>().Find("PJ-1")!.State);
-        Assert.Equal(
-            ControlJobState.Completed,
-            provider.GetRequiredService<ControlJobManager>().Find("CJ-1")!.State);
+        // And a set, which has to find the one provider of four that owns the object.
+        Assert.Empty(await objects.TellAsync(ProcessJobObjectProvider.ProcessJobType, "PJ-1", ("RCPSPEC", SecsItem.A("RECIPE-9"))));
+        Assert.Equal("RECIPE-9", provider.GetRequiredService<ProcessJobManager>().Find("PJ-1")!.RecipeId);
     }
 
     [Fact]
@@ -270,7 +256,7 @@ public class ProcessJobHostingTests
         var services = new ServiceCollection();
         var mine = new ObjectInMemoryProvider();
 
-        mine.Add("CHAMBER-A", "Chamber");
+        mine.Add(new ObjectName("Chamber", "CHAMBER-A"));
 
         services.AddSingleton<IObjectProvider>(mine);
 

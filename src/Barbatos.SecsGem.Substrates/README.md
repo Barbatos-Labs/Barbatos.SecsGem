@@ -105,13 +105,13 @@ services.AddSecsGem(builder.Configuration)
     .RunAsHostedService();
 ```
 
-That registers the tracker, the object provider, and the eleven primaries of object services -
+That registers the tracker, the object provider, and the messages of object services -
 which are the only messages E90 has, because they are stream 14's.
 
 A host reads a substrate the way it reads anything else on stream 14:
 
 ```csharp
-await objects.GetAttributesAsync("W01", "Substrate", ["SubstrateState", "SubstrateProcessingState", "LotID"], values =>
+await objects.GetAttributesAsync("Substrate", "W01", ["SubstrateState", "SubstrateProcessingState", "LotID"], values =>
 {
     foreach (var attribute in values.Attributes)
     {
@@ -130,12 +130,11 @@ calls this wafer and the other is what is scribed on it. A fab discovers they di
 once, and then wants both.
 
 **States are readable and not writable.** Writing `SubstrateProcessingState` over S14F3 is refused
-with `InvalidAttribute` - it would mark a wafer processed without processing it. The settable
+as read-only - it would mark a wafer processed without processing it. The settable
 attributes are the labels a host owns: `LotID`, `SubstrateUsage`, `SubstrateType`,
 `SubstrateDestinationLocID` and `AcquiredID`. The destination goes through the tracker, so one that
 names no declared location is refused rather than stored - and the labels sent beside it are left
-alone. An empty label is a value a host may set, so one that arrives as a number or a list is
-`Error`, not empty: it used to clear the lot and answer `Successful`.
+alone. An empty label is a value a host may set; one that arrives as a number or a list is refused.
 
 ## With E87
 

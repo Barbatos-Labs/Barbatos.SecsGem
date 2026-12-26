@@ -7,348 +7,283 @@ using System.Globalization;
 
 namespace Barbatos.SecsGem.Objects;
 
-/// <summary>The answer to anything in stream 14 that is acknowledged - <c>OBJACK</c>.</summary>
+/// <summary>Whether a service of stream 14 was done - <c>OBJACK</c>.</summary>
 /// <remarks>
-/// Five codes, and unlike most acknowledgements in E5 they say something useful: three of them name
-/// which part of the request was wrong. A host asking for an attribute by the wrong name gets a
-/// different answer from one asking about an object that does not exist, and that is worth keeping.
+/// Yes or no, and nothing more. What was wrong is in the list of errors beside it: see
+/// <see cref="ObjectStatus.Errors"/>.
 /// </remarks>
 public enum ObjectAcknowledgement : byte
 {
-    /// <summary>It worked.</summary>
+    /// <summary>It was done, all of it.</summary>
     Successful = 0,
 
-    /// <summary>It did not, and the reason is not one of the three below.</summary>
+    /// <summary>Something was wrong. Part of it may still have been done.</summary>
     Error = 1,
 
-    /// <summary>Denied: that is not an object type this end knows.</summary>
-    InvalidObjectType = 2,
+    /// <summary>A code from 2 up, which is reserved. Never a yes.</summary>
+    Other = 2,
+}
 
-    /// <summary>Denied: that object type exists, but not that instance of it.</summary>
-    InvalidObjectInstance = 3,
+/// <summary>How a reply of stream 14 ends - <c>OBJACK</c> and the errors.</summary>
+/// <remarks>
+/// <strong>An error does not mean that nothing came back.</strong> A get that names three objects and one
+/// that does not exist answers with the three, <see cref="ObjectAcknowledgement.Error"/>, and why.
+/// </remarks>
+public sealed class ObjectStatus
+{
+    /// <summary>Whether it was done - <c>OBJACK</c>.</summary>
+    public required ObjectAcknowledgement Acknowledgement { get; init; }
 
-    /// <summary>Denied: that object exists, but not that attribute of it.</summary>
-    InvalidAttribute = 4,
+    /// <summary>What was wrong - <c>ERRCODE</c> and <c>ERRTEXT</c>. See <see cref="ServiceErrorCodes"/>.</summary>
+    public IReadOnlyList<ServiceError> Errors { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether all of it was done.</summary>
+    public bool IsSuccessful => Acknowledgement == ObjectAcknowledgement.Successful;
+
+    /// <summary>Returns the code and the errors.</summary>
+    /// <returns>For example <c>Error: 3 there is no Carrier called FOUP9</c>.</returns>
+    public override string ToString()
+        => Errors.Count == 0 ? Acknowledgement.ToString() : $"{Acknowledgement}: {string.Join("; ", Errors)}";
+}
+
+/// <summary>An object's type and identifier: what tells one object from every other at one end.</summary>
+/// <param name="ObjectType">What kind of object - <c>OBJTYPE</c>. Empty where a specifier leaves it out.</param>
+/// <param name="ObjectId">Which of them - <c>OBJID</c>.</param>
+/// <remarks>
+/// An <c>OBJSPEC</c> is a path of these: <c>type:id&gt;</c> for each, from the outside in. The type may be
+/// left out where the identifier says enough, and the last <c>&gt;</c> may be left out too. This library
+/// writes both.
+/// </remarks>
+public readonly record struct ObjectName(string ObjectType, string ObjectId)
+{
+    /// <summary>Writes a path as an <c>OBJSPEC</c>.</summary>
+    /// <param name="path">The objects, the outermost first.</param>
+    /// <returns>For example <c>Equipment:ETCH01&gt;ControlJob:CJ1&gt;</c>. Empty for no objects.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public static string Format(params ObjectName[] path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return string.Concat(path.Select(static name => name.ToString()));
+    }
+
+    /// <summary>Reads an <c>OBJSPEC</c>.</summary>
+    /// <param name="specification">The text.</param>
+    /// <param name="path">The objects, the outermost first. Empty for empty text.</param>
+    /// <returns><see langword="false"/> when a part of it has no identifier.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="specification"/> is <see langword="null"/>.</exception>
+    public static bool TryParse(string specification, out IReadOnlyList<ObjectName> path)
+    {
+        ArgumentNullException.ThrowIfNull(specification);
+
+        path = [];
+
+        if (specification.Length == 0)
+        {
+            return true;
+        }
+
+        var text = specification.EndsWith('>') ? specification[..^1] : specification;
+        List<ObjectName> names = [];
+
+        foreach (var part in text.Split('>'))
+        {
+            var colon = part.IndexOf(':', StringComparison.Ordinal);
+            var name = new ObjectName(colon < 0 ? string.Empty : part[..colon], part[(colon + 1)..]);
+
+            if (name.ObjectId.Length == 0)
+            {
+                return false;
+            }
+
+            names.Add(name);
+        }
+
+        path = names;
+        return true;
+    }
+
+    /// <summary>Returns the object as one part of an <c>OBJSPEC</c>.</summary>
+    /// <returns>For example <c>ControlJob:CJ1&gt;</c>.</returns>
+    public override string ToString()
+        => string.IsNullOrEmpty(ObjectType) ? $"{ObjectId}>" : $"{ObjectType}:{ObjectId}>";
 }
 
 /// <summary>An attribute of an object - <c>ATTRID</c> and <c>ATTRDATA</c>.</summary>
 /// <remarks>
 /// <para>
-/// <see cref="Value"/> is a whole <see cref="SecsItem"/>, and it has to be. <c>ATTRDATA</c> is the
-/// one item in E5 with no format of its own: an attribute is whatever the object model says it is -
-/// a string, a number, a list of structures - and stream 14 is the protocol for carrying it rather
-/// than a schema for it.
+/// <see cref="Value"/> is a whole <see cref="SecsItem"/>, because <c>ATTRDATA</c> has no format of its
+/// own: an attribute is whatever the object's own standard says it is, a list of structures included.
 /// </para>
 /// <para>
-/// <strong>Who owns the item.</strong> Two rules, and between them they cover all four
-/// directions - both are already used elsewhere in this library:
+/// <strong>Who owns the item</strong> depends on the direction, and the rule is the same for every item
+/// in this package:
 /// </para>
 /// <list type="bullet">
 /// <item>
 /// <description>
-/// <strong>A value you hand to this library becomes the library's</strong>, and is disposed with
-/// the message it travels in. That goes for a value returned from an
-/// <see cref="IObjectProvider"/> and for one passed to a set method on
-/// <see cref="ObjectServices"/>, so build a fresh item for each. This is the contract a GEM status
-/// variable's read delegate has.
+/// <strong>One you hand to this library becomes the library's</strong>, and is disposed with the message it
+/// travels in. Build a fresh one each time. That goes for a value an <see cref="IObjectProvider"/>
+/// returns and for one given to <see cref="ObjectServices"/>.
 /// </description>
 /// </item>
 /// <item>
 /// <description>
-/// <strong>A value this library hands you is a live view</strong> into the message it arrived in,
-/// and is gone when the call returns - inside a provider, when the handler returns; from a reply,
-/// when the method that read it returns. Copy anything kept past that. This is the contract every
-/// event argument in this library carries.
+/// <strong>One this library hands you is a view</strong> into the message it arrived in, and is gone when
+/// the call or the callback it came with returns. Copy what is kept.
 /// </description>
 /// </item>
 /// </list>
-/// <para>
-/// The one place the library copies a value for you is the echo in a set reply, which has to: see
-/// the remarks in the codec.
-/// </para>
 /// </remarks>
 public sealed class ObjectAttribute
 {
     /// <summary>What the attribute is called - <c>ATTRID</c>.</summary>
     public required string Name { get; init; }
 
-    /// <summary>What it is - <c>ATTRDATA</c>.</summary>
-    /// <remarks>See the remarks on this class for who disposes it; the answer depends on the direction.</remarks>
+    /// <summary>What it is - <c>ATTRDATA</c>. See the remarks on this class for who disposes it.</summary>
     public required SecsItem Value { get; init; }
 }
 
-/// <summary>
-/// How an attribute is compared in an S14F11 query - <c>ATTRRELN</c>, and the eight names are the
-/// table's own.
-/// </summary>
+/// <summary>How a value stands to an attribute, for a get that only wants some objects - <c>ATTRRELN</c>.</summary>
 /// <remarks>
-/// <para>
-/// Nothing here is inferred. <c>ATTRRELN</c> is a <c>U1</c> in the dictionary <em>with a table of
-/// eight values</em>, which is what let this row be served at all: the operator is quoted, and the
-/// last two need no value to compare against.
-/// </para>
-/// <para>
-/// The table names no reserved range, so there is no catch-all member and nothing to fold - the
-/// same position <c>COMMACK</c> is in. A relation this end cannot read is a query it cannot
-/// perform, which is a refusal rather than a value.
-/// </para>
+/// <strong>It is said of the value, not of the attribute.</strong> The item is the relation that the
+/// qualifying value has to the attribute's. To ask for the carriers with a capacity over 13, send 13 and
+/// <see cref="ValueIsLess"/>.
 /// </remarks>
 public enum ObjectAttributeRelation : byte
 {
-    /// <summary>Equal to the value given.</summary>
-    EqualTo = 0,
+    /// <summary>The value equals the attribute.</summary>
+    ValueEquals = 0,
 
-    /// <summary>Not equal to it.</summary>
-    NotEqualTo = 1,
+    /// <summary>The value differs from the attribute.</summary>
+    ValueDiffers = 1,
 
-    /// <summary>Less than it.</summary>
-    LessThan = 2,
+    /// <summary>The value is less than the attribute.</summary>
+    ValueIsLess = 2,
 
-    /// <summary>Less than or equal to it.</summary>
-    LessThanOrEqualTo = 3,
+    /// <summary>The value is the attribute's or less.</summary>
+    ValueIsLessOrEqual = 3,
 
-    /// <summary>Greater than it.</summary>
-    GreaterThan = 4,
+    /// <summary>The value is greater than the attribute.</summary>
+    ValueIsGreater = 4,
 
-    /// <summary>Greater than or equal to it.</summary>
-    GreaterThanOrEqualTo = 5,
+    /// <summary>The value is the attribute's or greater.</summary>
+    ValueIsGreaterOrEqual = 5,
 
-    /// <summary>The object has the attribute at all. Needs no value.</summary>
-    Present = 6,
+    /// <summary>The attribute is a set, and the value is in it.</summary>
+    ValueIsInSet = 6,
 
-    /// <summary>The object does not have it. Needs no value.</summary>
-    Absent = 7,
+    /// <summary>The attribute is a set, and the value is not in it.</summary>
+    ValueIsNotInSet = 7,
 }
 
-/// <summary>What an S14F11 query is asking - which objects of a type stand in a relation.</summary>
+/// <summary>One condition an object has to meet - <c>ATTRID</c>, <c>ATTRDATA</c> and <c>ATTRRELN</c>.</summary>
 /// <remarks>
-/// <para>
-/// A filtered instance namelist: S14F15 asks which objects of a type exist, and this asks which of
-/// them have an attribute standing in one of <see cref="ObjectAttributeRelation"/>'s eight
-/// relations to a value. The reply is the specifications that matched and nothing else - S14F12
-/// carries one item, <c>OBJSPEC</c>.
-/// </para>
-/// <para>
-/// <see cref="Value"/> is <see langword="null"/> for <see cref="ObjectAttributeRelation.Present"/>
-/// and <see cref="ObjectAttributeRelation.Absent"/>, which compare against nothing. For the other
-/// six it belongs to the caller on the way out and to the arriving message on the way in, which is
-/// the same contract every <c>ATTRDATA</c> in this package has.
-/// </para>
+/// Numbers are compared as numbers whatever their formats are, and text by its characters. A list or a
+/// <c>BOOLEAN</c> can only be the same as the attribute or not. Two that have no such relation, text and
+/// a number for one, are an error and not a "no".
 /// </remarks>
-public sealed class ObjectRelationRequest
+public sealed class ObjectQualifier
 {
-    /// <summary>Which type of object to look through - <c>OBJTYPE</c>.</summary>
-    public required string ObjectType { get; init; }
+    /// <summary>Which attribute - <c>ATTRID</c>.</summary>
+    public required string Name { get; init; }
 
-    /// <summary>Which attribute to compare - <c>ATTRID</c>.</summary>
-    public required string Attribute { get; init; }
+    /// <summary>What it is compared with - <c>ATTRDATA</c>. Owned as an attribute's value is.</summary>
+    public required SecsItem Value { get; init; }
 
-    /// <summary>How to compare it - <c>ATTRRELN</c>.</summary>
-    public required ObjectAttributeRelation Relation { get; init; }
-
-    /// <summary>What to compare against - <c>ATTRDATA</c>. Null for <c>Present</c> and <c>Absent</c>.</summary>
-    public SecsItem? Value { get; init; }
-
-    /// <summary>Returns the query in the order the row carries it.</summary>
-    /// <returns>For example <c>Carrier.SlotCount GreaterThan</c>.</returns>
-    public override string ToString() => $"{ObjectType}.{Attribute} {Relation}";
+    /// <summary>How the value stands to the attribute - <c>ATTRRELN</c>. Mind which way round it is.</summary>
+    public ObjectAttributeRelation Relation { get; init; }
 }
 
-/// <summary>What a get is asking for - S14F1 and S14F19.</summary>
-/// <remarks>
-/// One type for both, because the only difference is how many objects are named. S14F1 names one
-/// and carries an object type with it; S14F19 names several and carries none, since a request
-/// across several objects cannot assume they share a type.
-/// </remarks>
+/// <summary>What a get asks for - S14F1.</summary>
 public sealed class ObjectAttributeRequest
 {
-    /// <summary>Which objects - <c>OBJSPEC</c>.</summary>
-    public required IReadOnlyList<string> Objects { get; init; }
+    /// <summary>Whose objects - <c>OBJSPEC</c>. Empty for the other end's own.</summary>
+    public string ObjectSpecification { get; init; } = string.Empty;
 
-    /// <summary>What type they are - <c>OBJTYPE</c>. Empty for a multi-object request, which does not carry one.</summary>
-    public string ObjectType { get; init; } = string.Empty;
+    /// <summary>What kind of object - <c>OBJTYPE</c>.</summary>
+    public required string ObjectType { get; init; }
 
-    /// <summary>Which attributes are wanted - <c>ATTRID</c>. An empty list asks for all of them.</summary>
-    /// <remarks>
-    /// "All of them" is this library reading a standard that gives no explicit marker for it: a
-    /// zero-length <c>ATTRID</c> list is the only thing a request for everything can look like, and
-    /// a provider is free to treat it as an error instead.
-    /// </remarks>
+    /// <summary>Which of them - <c>OBJID</c>. <strong>Empty asks for every one.</strong></summary>
+    public IReadOnlyList<string> ObjectIds { get; init; } = [];
+
+    /// <summary>What they have to meet, all of it. Empty for no condition.</summary>
+    public IReadOnlyList<ObjectQualifier> Qualifiers { get; init; } = [];
+
+    /// <summary>Which attributes - <c>ATTRID</c>. <strong>Empty asks for every one.</strong></summary>
     public IReadOnlyList<string> Attributes { get; init; } = [];
 }
 
-/// <summary>What a set is asking for - S14F3 and S14F21.</summary>
+/// <summary>What a set asks for - S14F3.</summary>
 public sealed class ObjectAttributeWrite
 {
-    /// <summary>Which objects - <c>OBJSPEC</c>.</summary>
-    public required IReadOnlyList<string> Objects { get; init; }
+    /// <summary>Whose objects - <c>OBJSPEC</c>. Empty for the other end's own.</summary>
+    public string ObjectSpecification { get; init; } = string.Empty;
 
-    /// <summary>What type they are - <c>OBJTYPE</c>. Empty for a multi-object set.</summary>
-    public string ObjectType { get; init; } = string.Empty;
-
-    /// <summary>The attributes and their new values.</summary>
-    /// <remarks>Inside a provider these are live views into the message; see <see cref="ObjectAttribute"/>.</remarks>
-    public required IReadOnlyList<ObjectAttribute> Attributes { get; init; }
-}
-
-/// <summary>One object and its attributes, as a get answers - S14F2 and S14F20.</summary>
-public sealed class ObjectAttributeValues
-{
-    /// <summary>Which object - <c>OBJSPEC</c>.</summary>
-    public required string ObjectSpecification { get; init; }
-
-    /// <summary>Its attributes.</summary>
-    /// <remarks>
-    /// Returned from a provider, these become the reply's and are disposed with it. Read from a
-    /// reply, they are valid until the reply is disposed - which for every method on
-    /// <see cref="ObjectServices"/> is when that method returns, so copy what you keep.
-    /// </remarks>
-    public required IReadOnlyList<ObjectAttribute> Attributes { get; init; }
-}
-
-/// <summary>The reason S1F20 gives when an attribute get did not work.</summary>
-/// <remarks>
-/// <para>
-/// <strong>The only attribute get in the reference that can say why.</strong> S14F2 carries no
-/// acknowledgement at all, so an object the other end does not have comes back as an empty list
-/// and a caller cannot tell "no such object" from "no such attribute" from "I will not tell you".
-/// S1F19's reply carries an <c>ERRCODE</c> and an <c>ERRTEXT</c> beside the data, which is what
-/// makes that row worth serving rather than refusing as a second way to say one thing.
-/// </para>
-/// <para>
-/// Neither item is tabled, so neither is interpreted here: the code is a number this end passes
-/// through and the text is whatever the other end wrote. Equipment written to this library answers
-/// 1 with "no such object", which is its own choice and not a reading - 0 being what an answer
-/// that worked carries.
-/// </para>
-/// </remarks>
-public sealed class ObjectAttributeError
-{
-    /// <summary>Says what is wrong with an object.</summary>
-    /// <param name="code">
-    /// ERRCODE, in whatever numbering the two ends have agreed, or <see langword="null"/> to give
-    /// none - which goes out as a zero-length item.
-    /// </param>
-    /// <param name="text">ERRTEXT, for a person to read. May be empty.</param>
-    /// <remarks>
-    /// Public because <see cref="IObjectProvider.GetErrorAsync"/> is an application's to implement
-    /// and this is what it returns. It was internal, so a provider could only ever answer S14F25
-    /// with "nothing wrong".
-    /// </remarks>
-    public ObjectAttributeError(uint? code, string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-
-        Code = code;
-        Text = text;
-    }
-
-    /// <summary>
-    /// Gets ERRCODE, in whatever numbering the two ends have agreed, or <see langword="null"/> when
-    /// none was given or this end could not read the one that was.
-    /// </summary>
-    public uint? Code { get; }
-
-    /// <summary>Gets ERRTEXT, for a person to read. May be empty.</summary>
-    public string Text { get; }
-
-    /// <summary>Returns the code and the text.</summary>
-    /// <returns>For example <c>1 no such object</c>, or <c>no code</c> where the code could not be read.</returns>
-    public override string ToString()
-        => $"{Code?.ToString(CultureInfo.InvariantCulture) ?? "no code"} {Text}".TrimEnd();
-}
-
-/// <summary>What happened to one object in a set - S14F22.</summary>
-public sealed class ObjectSetResult
-{
-    /// <summary>Which object - <c>OBJSPEC</c>. Empty at the end that asked when it was not text.</summary>
-    public required string ObjectSpecification { get; init; }
-
-    /// <summary>Whether it took - <c>OBJACK</c>.</summary>
-    public required ObjectAcknowledgement Acknowledgement { get; init; }
-}
-
-/// <summary>A parameter of an action - <c>CPNAME</c> and <c>CPVAL</c>.</summary>
-/// <remarks>
-/// Both are <c>A</c> items in the catalogue, so a parameter is a pair of strings rather than a
-/// name and an item of any format. That is narrower than <c>ATTRDATA</c> deliberately: the
-/// catalogue says <c>A</c>, and a machine that sends a number sends its digits. The reader takes
-/// any format and reads its text form, so a <c>U4</c> arriving where text was expected is still
-/// understood.
-/// </remarks>
-public sealed class ObjectParameter
-{
-    /// <summary>What the parameter is called - <c>CPNAME</c>.</summary>
-    public required string Name { get; init; }
-
-    /// <summary>Its value - <c>CPVAL</c>.</summary>
-    public string Value { get; init; } = string.Empty;
-}
-
-/// <summary>Telling an object to do something - S14F9 and S14F27.</summary>
-/// <remarks>
-/// One type for both, as with a get: the only difference is how many objects are named. An action
-/// is a string because <c>RCMD</c> is an <c>A</c> item, which is the same reason the carrier
-/// actions in the E87 package are strings - the vocabulary belongs to whatever standard defines
-/// the object, and a library that made an enum of it would cap what its users can say.
-/// </remarks>
-public sealed class ObjectActionRequest
-{
-    /// <summary>Which objects - <c>OBJSPEC</c>.</summary>
-    public required IReadOnlyList<string> Objects { get; init; }
-
-    /// <summary>What type they are - <c>OBJTYPE</c>. Empty for a multi-object action, which does not carry one.</summary>
-    public string ObjectType { get; init; } = string.Empty;
-
-    /// <summary>What to do - <c>RCMD</c>.</summary>
-    public required string Command { get; init; }
-
-    /// <summary>What to do it with - <c>CPNAME</c> and <c>CPVAL</c>.</summary>
-    public IReadOnlyList<ObjectParameter> Parameters { get; init; } = [];
-}
-
-/// <summary>What happened to one object in an action - S14F10 and S14F28.</summary>
-public sealed class ObjectActionResult
-{
-    /// <summary>Which object - <c>OBJSPEC</c>. Empty at the end that asked when it was not text.</summary>
-    public required string ObjectSpecification { get; init; }
-
-    /// <summary>Whether it was done - <c>OBJACK</c>.</summary>
-    public required ObjectAcknowledgement Acknowledgement { get; init; }
-}
-
-/// <summary>Asking for an object to exist - S14F5.</summary>
-/// <remarks>
-/// The object is named by the equipment rather than by the asker: S14F6 carries an <c>OBJID</c>
-/// back. A host that wants a particular name sets it as an attribute and leaves the machine to
-/// agree or refuse.
-/// </remarks>
-public sealed class ObjectCreateRequest
-{
     /// <summary>What kind of object - <c>OBJTYPE</c>.</summary>
     public required string ObjectType { get; init; }
 
-    /// <summary>What it should start out as.</summary>
-    /// <remarks>Inside a provider these are live views into the message; see <see cref="ObjectAttribute"/>.</remarks>
-    public IReadOnlyList<ObjectAttribute> Attributes { get; init; } = [];
+    /// <summary>Which of them - <c>OBJID</c>. <strong>Empty sets every one.</strong></summary>
+    public IReadOnlyList<string> ObjectIds { get; init; } = [];
+
+    /// <summary>The attributes and what to make them.</summary>
+    public required IReadOnlyList<ObjectAttribute> Attributes { get; init; }
 }
 
-/// <summary>What the machine made, or why it did not - S14F6.</summary>
-public sealed class ObjectCreateResult
+/// <summary>One object and its attributes, as a get or a set answers - S14F2 and S14F4.</summary>
+public sealed class ObjectAttributeValues
 {
-    /// <summary>Whether it was made - <c>OBJACK</c>.</summary>
-    public required ObjectAcknowledgement Acknowledgement { get; init; }
+    /// <summary>Which object - <c>OBJID</c>.</summary>
+    public required string ObjectId { get; init; }
 
-    /// <summary>What it is called - <c>OBJID</c>. Empty when nothing was made, or the machine did not say.</summary>
-    public string ObjectId { get; init; } = string.Empty;
+    /// <summary>Its attributes. Empty in the answer to a set that named an object there is none of.</summary>
+    public required IReadOnlyList<ObjectAttribute> Attributes { get; init; }
+
+    /// <summary>Finds an attribute by name.</summary>
+    /// <param name="name">The name - <c>ATTRID</c>.</param>
+    /// <returns>Its value, or <see langword="null"/> when the answer has none.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    public SecsItem? Find(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return Attributes.FirstOrDefault(one => string.Equals(one.Name, name, StringComparison.Ordinal))?.Value;
+    }
 }
 
-/// <summary>Asking for an object to stop existing - S14F7.</summary>
-public sealed class ObjectDeleteRequest
+/// <summary>A name with a value of any format: <c>SPNAME</c> and <c>SPVAL</c>, or <c>CPNAME</c> and <c>CEPVAL</c>.</summary>
+/// <remarks>
+/// The value is owned as an attribute's is; see <see cref="ObjectAttribute"/>. A parameter that is defined
+/// as a list is always a list, one with one entry included.
+/// </remarks>
+public sealed class ObjectParameter
 {
-    /// <summary>What kind of object - <c>OBJTYPE</c>.</summary>
-    public string ObjectType { get; init; } = string.Empty;
+    /// <summary>What the parameter is called.</summary>
+    public required string Name { get; init; }
 
-    /// <summary>Which one - <c>OBJSPEC</c>.</summary>
-    public required string ObjectSpecification { get; init; }
+    /// <summary>What it is.</summary>
+    public required SecsItem Value { get; init; }
+
+    /// <summary>Gets the value as text: itself, or one number's digits.</summary>
+    /// <remarks><see langword="null"/> for a list, for several numbers, and for no value at all in a format that is not text.</remarks>
+    public string? Text => ObjectCodec.TryReadValue(Value, out var text) ? text : null;
+
+    /// <summary>Makes a parameter that is text.</summary>
+    /// <param name="name">What it is called.</param>
+    /// <param name="value">What it is.</param>
+    /// <returns>The parameter, for one message.</returns>
+    public static ObjectParameter Of(string name, string value)
+        => new() { Name = name, Value = SecsItem.A(value) };
+
+    /// <summary>Makes a parameter that is a number.</summary>
+    /// <param name="name">What it is called.</param>
+    /// <param name="value">What it is. Sent as a <c>U4</c>.</param>
+    /// <returns>The parameter, for one message.</returns>
+    public static ObjectParameter Of(string name, uint value)
+        => new() { Name = name, Value = SecsItem.U4(value) };
+
+    /// <summary>Returns the name and the value.</summary>
+    /// <returns>For example <c>Speed=450</c>.</returns>
+    public override string ToString()
+        => string.Create(CultureInfo.InvariantCulture, $"{Name}={Text ?? $"{Value.Format}[{Value.Count}]"}");
 }

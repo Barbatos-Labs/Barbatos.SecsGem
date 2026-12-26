@@ -26,8 +26,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Objects\Barbatos.SecsGem.Objects.csproj" />
-    <!-- The test's dependency, not the layer's: HCACK and CPACK are asserted against the reference. -->
+    <!-- The test's dependency, not the layer's: every body and every code is held against it. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Catalog\Barbatos.SecsGem.Catalog.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
   </ItemGroup>
 
 </Project>

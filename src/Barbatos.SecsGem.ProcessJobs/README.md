@@ -223,7 +223,7 @@ Two readings are this library's, because the rows do not say:
 A job is also an object on stream 14, so what it was given can be read back and changed there:
 
 ```csharp
-await objects.SetAttributesAsync("PJ-1", "ProcessJob",
+await objects.SetAttributesAsync("ProcessJob", "PJ-1",
 [
     new ObjectAttribute { Name = "RCPSPEC", Value = SecsItem.A("RECIPE-8") },
     new ObjectAttribute { Name = "PRPAUSEEVENT", Value = SecsItem.L(SecsItem.U4(2500u)) },
@@ -236,7 +236,8 @@ as long as the table above says. A set is taken whole or not at all: a value tha
 refuses it before anything is written, and the attribute with the least time left is written first,
 so a job that is past the recipe does not keep the pause event sent beside it.
 
-An action works, and says less than S16F5 does. Create and delete are refused: stream 16 does both.
+What the job's state refuses comes back with the code and the sentence S16F6 would have. Create and
+delete are refused: stream 16 does both, and commands the job as well.
 
 ## With E87, E90 and E94
 

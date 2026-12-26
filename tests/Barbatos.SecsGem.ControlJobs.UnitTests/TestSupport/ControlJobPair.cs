@@ -21,9 +21,8 @@ namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 /// </para>
 /// <para>
 /// The state machine itself is tested with none of this, in <c>ControlJobManagerTests</c>. What a
-/// link adds is the part a link can break: a body that does not decode, a command that has to
-/// survive being an <c>A</c> item and come back as an <c>OBJACK</c>, and an attribute that has to
-/// survive being an item at all.
+/// link adds is the part a link can break: a body that does not decode, a refusal that has to arrive
+/// with its words, and an attribute that has to survive being an item at all.
 /// </para>
 /// </remarks>
 internal sealed class ControlJobPair : IAsyncDisposable

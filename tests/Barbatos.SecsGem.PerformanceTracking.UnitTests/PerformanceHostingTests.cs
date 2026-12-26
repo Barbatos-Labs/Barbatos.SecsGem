@@ -124,7 +124,7 @@ public class PerformanceHostingTests
         // never ask.
         var store = Assert.Single(providers.OfType<ObjectInMemoryProvider>());
 
-        store.Add("THING-1", "Thing");
+        store.Add(new ObjectName("Thing", "THING-1"));
 
         var composed = new CompositeObjectProvider(providers);
 

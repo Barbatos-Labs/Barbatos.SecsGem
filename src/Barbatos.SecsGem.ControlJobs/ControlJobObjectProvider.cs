@@ -8,33 +8,21 @@ using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.ControlJobs;
 
-/// <summary>
-/// E94's control jobs as stream 14 objects - created, read, commanded and deleted over the wire.
-/// </summary>
+/// <summary>E94's control jobs as stream 14 objects: created, read, changed and deleted.</summary>
 /// <remarks>
 /// <para>
-/// Creating, reading, changing and deleting a control job all happen here; commanding one happens here
-/// and on <c>S16F27</c>, which is the message made for it. See <see cref="ControlJobEquipment"/>.
+/// Everything but commanding one, which is <c>S16F27</c>. See <see cref="ControlJobEquipment"/>.
 /// </para>
 /// <para>
-/// <strong>What a host can and cannot do.</strong> It creates a job, changes what a queued job is
-/// for, commands it, and deletes it once it is over. It cannot assign <c>State</c>: a job that a
-/// host declared <c>Executing</c> without the machine starting it would be a lie told in an
-/// attribute. Every state change goes through <see cref="ControlJobManager"/>, whose refusals
-/// become <see cref="ObjectAcknowledgement.Error"/> here - <c>OBJACK</c> has five codes and none of
-/// them means "not from that state", so the reason stays on this side, in
-/// <see cref="ControlJobResult.Reason"/>, where a log can have it.
+/// <strong>What a host can and cannot do.</strong> It creates a job, changes what a queued job is for, and
+/// deletes it once it is over. It cannot assign <c>State</c>: a job that a host declared <c>Executing</c>
+/// without the machine starting it would be a lie told in an attribute. Every change goes through
+/// <see cref="ControlJobManager"/>, and what it refuses is the error the host is given.
 /// </para>
 /// <para>
-/// <strong>On provenance.</strong> The attribute names are E94 as this library reads it and are not
-/// checked against anything: they are <c>ATTRID</c> values rather than data items, so no public source
-/// of messages settles them. A host discovers them with S14F17 rather than assuming them.
-/// </para>
-/// <para>
-/// An object this provider does not have is left out of its answers rather than refused, so a
-/// machine that also does E87 and E90 composes: each provider answers for its own objects and
-/// <see cref="ObjectServices"/> reports the rest as
-/// <see cref="ObjectAcknowledgement.InvalidObjectInstance"/>.
+/// <strong>On provenance.</strong> The attribute names are E94 as this library reads it: they are values and
+/// not data items, so the catalogue does not settle them. A host discovers them with S14F7 rather than
+/// assuming them.
 /// </para>
 /// </remarks>
 public sealed class ControlJobObjectProvider : IObjectProvider
@@ -44,9 +32,16 @@ public sealed class ControlJobObjectProvider : IObjectProvider
 
     private static readonly string[] AttributeNames =
     [
-        "ObjID",
         "State",
         "Completion",
+        "CarrierInputSpec",
+        "StartMethod",
+        "ProcessOrderMgmt",
+        "ProcessingCtrlSpec",
+    ];
+
+    private static readonly string[] SettableNames =
+    [
         "CarrierInputSpec",
         "StartMethod",
         "ProcessOrderMgmt",
@@ -71,314 +66,132 @@ public sealed class ControlJobObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(objectType);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == ControlJobType ? AttributeNames : []);
+    }
+
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<string> instances = [];
-
-        if (IsMine(objectType))
-        {
-            foreach (var job in _manager.Jobs)
-            {
-                instances.Add(job.ControlJobId);
-            }
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<string>>(instances);
+        return ValueTask.FromResult<IReadOnlyList<string>>(
+            objectType == ControlJobType ? [.. _manager.Jobs.Select(static job => job.ControlJobId)] : []);
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
+    public ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+        ObjectName name,
+        IReadOnlyList<string> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
+        ArgumentNullException.ThrowIfNull(attributes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // The type when it is given, the instance when it is not - and nothing when neither names
-        // a control job, because a provider that answered this for somebody else's object would
-        // tell a host a substrate has a StartMethod.
-        var mine = objectType.Length > 0
-            ? IsMine(objectType)
-            : _manager.Find(objectSpecification) is not null;
-
-        return ValueTask.FromResult<IReadOnlyList<string>>(mine ? AttributeNames : []);
-    }
-
-    /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-        ObjectAttributeRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        List<ObjectAttributeValues> values = [];
-
-        if (!IsMine(request.ObjectType))
-        {
-            return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
-        }
-
-        foreach (var specification in request.Objects)
-        {
-            if (_manager.Find(specification) is not { } job)
-            {
-                // Left out, which on S14F2 is the only way an absence can be said.
-                continue;
-            }
-
-            List<ObjectAttribute> attributes = [];
-
-            foreach (var name in request.Attributes.Count == 0 ? AttributeNames : request.Attributes)
-            {
-                if (Read(job, name) is { } value)
-                {
-                    attributes.Add(new ObjectAttribute { Name = name, Value = value });
-                }
-            }
-
-            values.Add(new ObjectAttributeValues
-            {
-                ObjectSpecification = specification,
-                Attributes = attributes,
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
+        return ValueTask.FromResult(name.ObjectType == ControlJobType && _manager.Find(name.ObjectId) is { } job
+            ? Collect(attributes, attribute => Read(job, attribute))
+            : null);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Four attributes are settable and only while the job is
-    /// <see cref="ControlJobState.Queued"/>: the material, who starts it, and the two strings that
-    /// say how. Everything else - its name, its state, how it ended - is the machine's.
+    /// Four attributes are settable, and only while the job is <see cref="ControlJobState.Queued"/>: the
+    /// material, who starts it, and the two strings that say how. Its state and how it ended are the
+    /// machine's.
     /// </remarks>
-    public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        ObjectAttributeWrite write,
+    public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(write);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<ObjectSetResult> results = [];
-
-        if (!IsMine(write.ObjectType))
-        {
-            return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
-        }
-
-        foreach (var specification in write.Objects)
-        {
-            if (_manager.Find(specification) is null)
-            {
-                continue;
-            }
-
-            results.Add(new ObjectSetResult
-            {
-                ObjectSpecification = specification,
-                Acknowledgement = Write(specification, write.Attributes),
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
+        return ValueTask.FromResult(Write(name.ObjectId, attributes));
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Where E94's commands arrive. <c>RCMD</c> goes to <see cref="ControlJobManager.Command(string, string)"/>
-    /// unchanged, so a command this library has never heard of is refused by the state machine
-    /// rather than rejected here, and a fab with a command of its own can subclass nothing and
-    /// still be understood by its own code.
-    /// </remarks>
-    public ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(
-        ObjectActionRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        List<ObjectActionResult> results = [];
-
-        if (!IsMine(request.ObjectType))
-        {
-            return ValueTask.FromResult<IReadOnlyList<ObjectActionResult>>(results);
-        }
-
-        foreach (var specification in request.Objects)
-        {
-            if (_manager.Find(specification) is null)
-            {
-                continue;
-            }
-
-            var result = _manager.Command(specification, request.Command);
-
-            results.Add(new ObjectActionResult
-            {
-                ObjectSpecification = specification,
-
-                // Error rather than a code naming the state, because OBJACK has no such code. The
-                // reason is in result.Reason on this side of the wire.
-                Acknowledgement = result.IsAccepted
-                    ? ObjectAcknowledgement.Successful
-                    : ObjectAcknowledgement.Error,
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectActionResult>>(results);
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// <para>
-    /// A host queues a control job by creating one, which is E94 working the way stream 14 was
-    /// built to be worked: the job starts <see cref="ControlJobState.Queued"/> with whatever
-    /// attributes the request carried.
-    /// </para>
-    /// <para>
-    /// The name comes from an <c>ObjID</c>, <c>ObjectID</c> or <c>ControlJobID</c> attribute when
-    /// the host supplied one, and otherwise the machine names it - which is what S14F6 carrying an
-    /// <c>OBJID</c> back is for.
-    /// </para>
+    /// The job starts <see cref="ControlJobState.Queued"/>. A host that gives no <c>ObjID</c> gets a job the
+    /// machine has named, and the reply says what it is called.
     /// </remarks>
     public ValueTask<ObjectCreateResult> CreateAsync(ObjectCreateRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!string.Equals(request.ObjectType, ControlJobType, StringComparison.Ordinal))
+        if (!TryReadDescription(request.Attributes, out var description, out var errors))
         {
-            // The one place an empty type is refused rather than taken as "mine": a create has to
-            // say what it is creating, and guessing would make every unnamed create a control job.
-            return ValueTask.FromResult(new ObjectCreateResult
-            {
-                Acknowledgement = ObjectAcknowledgement.InvalidObjectType,
-            });
+            // A job without the carrier or the start method the host asked for is not the job it asked for.
+            return ValueTask.FromResult(ObjectCreateResult.Refused([.. errors]));
         }
 
-        List<string>? carriers = null;
-        ControlJobStartMethod? startMethod = null;
-        string? processOrder = null;
-        string? processingSpecification = null;
-        string? name = null;
-
-        foreach (var attribute in request.Attributes)
-        {
-            bool read;
-
-            switch (attribute.Name)
-            {
-                // CTLJOBID is the catalogue's own name for a control job identifier, so a host
-                // that uses it is using the defined spelling rather than one of this library's.
-                case "ObjID" or "ObjectID" or "ControlJobID" or "CTLJOBID":
-                    read = TryReadText(attribute.Value, out name);
-                    break;
-
-                case "CarrierInputSpec":
-                    read = TryReadCarriers(attribute.Value, out carriers);
-                    break;
-
-                case "StartMethod":
-                    read = TryReadStartMethod(attribute.Value, out startMethod);
-                    break;
-
-                case "ProcessOrderMgmt":
-                    read = TryReadText(attribute.Value, out processOrder);
-                    break;
-
-                case "ProcessingCtrlSpec":
-                    read = TryReadText(attribute.Value, out processingSpecification);
-                    break;
-
-                default:
-                    // An attribute a control job does not have, refused before anything is queued:
-                    // a job created from a misspelt request is worse than no job.
-                    return ValueTask.FromResult(new ObjectCreateResult
-                    {
-                        Acknowledgement = ObjectAcknowledgement.InvalidAttribute,
-                    });
-            }
-
-            if (!read)
-            {
-                // A value this end cannot read is refused with the misspelt name and for its
-                // reason: a job queued without the carrier or the start method the host asked for
-                // is not the job it asked for. Error and not InvalidAttribute, because a control
-                // job does have the attribute.
-                return ValueTask.FromResult(new ObjectCreateResult
-                {
-                    Acknowledgement = ObjectAcknowledgement.Error,
-                });
-            }
-        }
-
-        if (name is null || name.Length == 0)
-        {
-            do
-            {
-                name = $"{ControlJobType}{Interlocked.Increment(ref _created)}";
-            }
-            while (_manager.Find(name) is not null);
-        }
-
+        var controlJobId = request.ObjectId ?? NextId();
         var result = _manager.Create(
-            name,
-            carriers,
-            startMethod ?? ControlJobStartMethod.Automatic,
-            processOrder ?? string.Empty,
-            processingSpecification ?? string.Empty);
+            controlJobId,
+            description.Carriers,
+            description.StartMethod ?? ControlJobStartMethod.Automatic,
+            description.ProcessOrder ?? string.Empty,
+            description.ProcessingSpecification ?? string.Empty);
 
-        return ValueTask.FromResult(result.IsAccepted
-            ? new ObjectCreateResult
-            {
-                Acknowledgement = ObjectAcknowledgement.Successful,
-                ObjectId = name,
-            }
-            : new ObjectCreateResult
-            {
-                // A name already taken, which is the only thing Create refuses a new job for.
-                Acknowledgement = ObjectAcknowledgement.InvalidObjectInstance,
-            });
+        return ValueTask.FromResult(result.Error is { } error
+            ? ObjectCreateResult.Refused(error)
+            : ObjectCreateResult.Created(controlJobId));
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Only a finished job, the manager's rule: deleting a running one would leave its material
-    /// with nothing accounting for it. A host that wants it gone sooner aborts, stops or cancels it
-    /// first, which is a decision rather than a tidy-up.
+    /// Only a finished job, the manager's rule: deleting a running one would leave its material with nothing
+    /// accounting for it. A host that wants it gone sooner aborts, stops or cancels it first. The attributes
+    /// sent with it mean nothing here and are not looked at.
     /// </remarks>
-    public ValueTask<ObjectAcknowledgement> DeleteAsync(ObjectDeleteRequest request, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<ServiceError>> DeleteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!IsMine(request.ObjectType))
-        {
-            return ValueTask.FromResult(ObjectAcknowledgement.InvalidObjectType);
-        }
-
-        if (_manager.Find(request.ObjectSpecification) is null)
-        {
-            return ValueTask.FromResult(ObjectAcknowledgement.InvalidObjectInstance);
-        }
-
-        return ValueTask.FromResult(_manager.Delete(request.ObjectSpecification).IsAccepted
-            ? ObjectAcknowledgement.Successful
-            : ObjectAcknowledgement.Error);
+        return ValueTask.FromResult(Errors(_manager.Delete(name.ObjectId)));
     }
 
-    private static bool IsMine(string objectType)
-        => objectType.Length == 0 || string.Equals(objectType, ControlJobType, StringComparison.Ordinal);
+    private string NextId()
+    {
+        string name;
+
+        do
+        {
+            name = $"{ControlJobType}{Interlocked.Increment(ref _created)}";
+        }
+        while (_manager.Find(name) is not null);
+
+        return name;
+    }
+
+    private static IReadOnlyList<ServiceError> Errors(ControlJobResult result)
+        => result.Error is { } error ? [error] : [];
+
+    private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
+    {
+        List<ObjectAttribute> attributes = new(names.Count);
+
+        foreach (var name in names)
+        {
+            if (read(name) is { } value)
+            {
+                attributes.Add(new ObjectAttribute { Name = name, Value = value });
+            }
+        }
+
+        return attributes;
+    }
 
     private static SecsItem? Read(ControlJob job, string name) => name switch
     {
-        "ObjID" or "ControlJobID" => SecsItem.A(job.ControlJobId),
         "State" => SecsItem.A(job.State.ToString()),
 
         // A job that has not ended says so with a zero-length item rather than with a word that
@@ -391,56 +204,75 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         _ => null,
     };
 
-    private ObjectAcknowledgement Write(string specification, IReadOnlyList<ObjectAttribute> attributes)
+    private IReadOnlyList<ServiceError> Write(string controlJobId, IReadOnlyList<ObjectAttribute> attributes)
+        => TryReadDescription(attributes, out var description, out var errors)
+
+            // Through the manager rather than onto the field, so a job that has been selected refuses the edit
+            // here as it would anywhere else - and in one call, so it is taken whole.
+            ? Errors(_manager.Describe(
+                controlJobId,
+                description.Carriers,
+                description.StartMethod,
+                description.ProcessOrder,
+                description.ProcessingSpecification))
+            : errors;
+
+    private readonly record struct Description(
+        List<string>? Carriers,
+        ControlJobStartMethod? StartMethod,
+        string? ProcessOrder,
+        string? ProcessingSpecification);
+
+    /// <summary>Reads what a job is for, every name and every value of it before anything is done.</summary>
+    private static bool TryReadDescription(
+        IReadOnlyList<ObjectAttribute> attributes,
+        out Description description,
+        out IReadOnlyList<ServiceError> errors)
     {
-        // Checked before anything is written, so a set naming one read-only attribute changes
-        // nothing - the rule every other provider in this stack follows.
-        foreach (var attribute in attributes)
+        description = default;
+        errors = ObjectErrors.NotSettable(ControlJobType, attributes, AttributeNames, SettableNames);
+
+        if (errors.Count > 0)
         {
-            if (!IsSettable(attribute.Name))
-            {
-                return ObjectAcknowledgement.InvalidAttribute;
-            }
+            return false;
         }
 
-        List<string>? carriers = null;
-        ControlJobStartMethod? startMethod = null;
-        string? processOrder = null;
-        string? processingSpecification = null;
-
-        // Every value is read before any is written, so one this end cannot read changes nothing
-        // either. It used to be read as empty, or as Automatic, so a carrier list holding one
-        // number emptied the job of its material and was answered Successful.
         foreach (var attribute in attributes)
         {
-            var read = attribute.Name switch
+            bool read;
+
+            switch (attribute.Name)
             {
-                "CarrierInputSpec" => TryReadCarriers(attribute.Value, out carriers),
-                "StartMethod" => TryReadStartMethod(attribute.Value, out startMethod),
-                "ProcessOrderMgmt" => TryReadText(attribute.Value, out processOrder),
-                _ => TryReadText(attribute.Value, out processingSpecification),
-            };
+                case "CarrierInputSpec":
+                    read = TryReadCarriers(attribute.Value, out var carriers);
+                    description = description with { Carriers = carriers };
+                    break;
+
+                case "StartMethod":
+                    read = TryReadStartMethod(attribute.Value, out var startMethod);
+                    description = description with { StartMethod = startMethod };
+                    break;
+
+                case "ProcessOrderMgmt":
+                    read = TryReadText(attribute.Value, out var processOrder);
+                    description = description with { ProcessOrder = processOrder };
+                    break;
+
+                default:
+                    read = TryReadText(attribute.Value, out var processingSpecification);
+                    description = description with { ProcessingSpecification = processingSpecification };
+                    break;
+            }
 
             if (!read)
             {
-                return ObjectAcknowledgement.Error;
+                errors = [ObjectErrors.InvalidValue(attribute.Name)];
+                return false;
             }
         }
 
-        if (attributes.Count == 0)
-        {
-            return ObjectAcknowledgement.Successful;
-        }
-
-        // Through the manager rather than onto the field, so a job that has been selected refuses
-        // the edit here exactly as it would anywhere else - and in one call, so it is taken whole.
-        return _manager.Describe(specification, carriers, startMethod, processOrder, processingSpecification).IsAccepted
-            ? ObjectAcknowledgement.Successful
-            : ObjectAcknowledgement.Error;
+        return true;
     }
-
-    private static bool IsSettable(string name)
-        => name is "CarrierInputSpec" or "StartMethod" or "ProcessOrderMgmt" or "ProcessingCtrlSpec";
 
     /// <summary>Reads text that may be empty, refusing an item that is there and is not text.</summary>
     private static bool TryReadText(SecsItem item, out string? text)

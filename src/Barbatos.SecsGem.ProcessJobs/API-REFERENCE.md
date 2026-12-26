@@ -207,13 +207,12 @@ Attributes: `PRJOBID` (`A`), `PRSTATE` (`U1`), `RCPSPEC` (`A`), `PRRECIPEMETHOD`
 `PRPROCESSSTART` (`BOOLEAN`), `PRPAUSEEVENT` (a list of `U4`).
 
 Settable: the last four, through the manager, so the state machine refuses what it would refuse
-anywhere. Everything else is `InvalidAttribute` and a value this end cannot read is `Error`, both
-checked before anything is written. They are applied in the order above, which is the order they
-stop being settable in, so a refused set changes nothing.
+anywhere. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a value that cannot
+be read `InvalidAttributeValue`, all checked before anything is written. They are applied in the
+order above, which is the order they stop being settable in, so a refused set changes nothing.
 
-`ActAsync` maps the commands; a refusal arrives as `Error`, which is why S16F5 is the better way
-round. `CreateAsync` and `DeleteAsync` are **not** overridden, so S14F5 and S14F7 answer
-`InvalidObjectType`.
+`CreateAsync` and `DeleteAsync` are **not** overridden, so S14F9 and S14F11 answer
+`UnsupportedOption`.
 
 ## Registration
 

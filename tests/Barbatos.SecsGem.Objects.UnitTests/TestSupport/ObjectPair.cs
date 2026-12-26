@@ -5,25 +5,17 @@
 
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.Objects.UnitTests;
 
-/// <summary>
-/// Two real <see cref="ObjectServices"/> on the two ends of one transport pair.
-/// </summary>
+/// <summary>Two real <see cref="ObjectServices"/> on the two ends of one transport pair.</summary>
 /// <remarks>
-/// <para>
-/// Stream 14 has no equipment and no host, so neither does this: there is an end that asks and an
-/// end that answers, and <see cref="Start"/> can give the asking end a provider too, which is how
-/// the claim that either end may do either gets tested rather than asserted in a comment.
-/// </para>
-/// <para>
-/// One end can be played by hand instead. With twenty-seven of this stream's twenty-eight
-/// catalogue rows marked as a representative subset, the shapes this library tolerates but does
-/// not write are most of what there is to test.
-/// </para>
+/// Stream 14 has no equipment and no host, so neither does this: there is an end that asks and an end that
+/// answers, and <see cref="Start"/> can give the asking end objects too. The answers can be written by the
+/// test instead, for a machine that is not this library.
 /// </remarks>
 internal sealed class ObjectPair : IAsyncDisposable
 {
@@ -39,7 +31,8 @@ internal sealed class ObjectPair : IAsyncDisposable
         HsmsConnection answererLink,
         ObjectServices asker,
         ObjectServices answerer,
-        ObjectInMemoryProvider provider,
+        IObjectProvider provider,
+        CatalogueWitness witness,
         ConcurrentQueue<(byte Stream, byte Function)> asked)
     {
         _active = active;
@@ -50,6 +43,7 @@ internal sealed class ObjectPair : IAsyncDisposable
         Asker = asker;
         Answerer = answerer;
         Provider = provider;
+        Witness = witness;
 
         Running = Task.WhenAll(
             askerLink.RunAsync(_cts.Token),
@@ -63,7 +57,10 @@ internal sealed class ObjectPair : IAsyncDisposable
     public ObjectServices Answerer { get; }
 
     /// <summary>Gets the objects the answering end has.</summary>
-    public ObjectInMemoryProvider Provider { get; }
+    public IObjectProvider Provider { get; }
+
+    /// <summary>Gets what crossed the link, held against the catalogue.</summary>
+    public CatalogueWitness Witness { get; }
 
     /// <summary>Gets the asking end's connection.</summary>
     public HsmsConnection AskerLink { get; }
@@ -84,12 +81,15 @@ internal sealed class ObjectPair : IAsyncDisposable
     /// <param name="provider">The answering end's objects. Null gives a fresh empty provider.</param>
     /// <param name="answer">Replaces the answering end with bodies the test writes itself.</param>
     /// <param name="askerProvider">Gives the asking end objects of its own, so it can be asked as well.</param>
+    /// <param name="answererLogger">Where the answering end logs.</param>
+    /// <param name="answers">What the answering end declares, when that is not every request.</param>
     /// <returns>The pair.</returns>
     public static ObjectPair Start(
-        ObjectInMemoryProvider? provider = null,
+        IObjectProvider? provider = null,
         Func<SecsTransaction, SecsMessage?>? answer = null,
         IObjectProvider? askerProvider = null,
-        ILogger<ObjectServices>? answererLogger = null)
+        ILogger<ObjectServices>? answererLogger = null,
+        IReadOnlyList<(byte Stream, byte Function)>? answers = null)
     {
         var options = new SecsGemOptions
         {
@@ -106,7 +106,15 @@ internal sealed class ObjectPair : IAsyncDisposable
         ObjectServices? pendingAnswerer = null;
 
         ConcurrentQueue<(byte Stream, byte Function)> asked = new();
+        CatalogueWitness witness = new();
         var askerRoutes = new SecsMessageRouterBuilder();
+
+        // Every end that can ask for a service is told of its end.
+        foreach (var (stream, function) in ObjectServices.HandledCompletions)
+        {
+            askerRoutes.OnPrimary(stream, function, (transaction, token) =>
+                pendingAsker!.HandleAsync(transaction, token));
+        }
 
         // The asking end declares the stream only when it has objects of its own, which is what
         // the registration does too.
@@ -121,7 +129,7 @@ internal sealed class ObjectPair : IAsyncDisposable
 
         var answererRoutes = new SecsMessageRouterBuilder();
 
-        foreach (var (stream, function) in ObjectServices.HandledMessages)
+        foreach (var (stream, function) in answers ?? ObjectServices.HandledMessages)
         {
             answererRoutes.OnPrimary(stream, function, async (transaction, token) =>
             {
@@ -150,8 +158,8 @@ internal sealed class ObjectPair : IAsyncDisposable
             });
         }
 
-        var askerLink = new HsmsConnection(options, active, askerRoutes.Build(), clock);
-        var answererLink = new HsmsConnection(options, passive, answererRoutes.Build(), clock);
+        var askerLink = new HsmsConnection(options, witness.Wrap(active), askerRoutes.Build(), clock);
+        var answererLink = new HsmsConnection(options, witness.Wrap(passive), answererRoutes.Build(), clock);
 
         pendingAsker = new ObjectServices(askerLink, askerProvider);
         pendingAnswerer = new ObjectServices(answererLink, objects, answererLogger);
@@ -164,7 +172,21 @@ internal sealed class ObjectPair : IAsyncDisposable
             pendingAsker,
             pendingAnswerer,
             objects,
+            witness,
             asked);
+    }
+
+    /// <summary>Sends a body the test wrote, and hands over the answer.</summary>
+    /// <param name="stream">The stream.</param>
+    /// <param name="function">The function.</param>
+    /// <param name="body">The body.</param>
+    /// <param name="token">Cancels the wait.</param>
+    /// <returns>The reply, the caller's to dispose.</returns>
+    public async Task<SecsMessage> AskAsync(byte stream, byte function, SecsItem? body, CancellationToken token)
+    {
+        using var primary = new SecsMessage(stream, function, replyExpected: true) { Item = body };
+
+        return await AskerLink.SendAsync(primary, token).ConfigureAwait(false);
     }
 
     /// <summary>Waits for both ends of the link to select.</summary>

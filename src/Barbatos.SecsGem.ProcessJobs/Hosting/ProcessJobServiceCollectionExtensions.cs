@@ -76,8 +76,7 @@ public static class ProcessJobServiceCollectionExtensions
     /// Registers <see cref="ProcessJobHost"/> and handlers for S16F7 and S16F9, the two the
     /// equipment sends unprompted, plus <c>AddObjectServices</c> so a host can read a job's
     /// attributes over stream 14. No provider: a host has no process jobs of its own, and an end
-    /// with no objects should answer S9F5 rather than answer every <c>GetAttr</c> with an empty
-    /// list.
+    /// with no objects should answer S9F5 rather than refuse every <c>GetAttr</c> with an error.
     /// </remarks>
     public static ISecsGemBuilder AddProcessJobHost(this ISecsGemBuilder builder)
     {

@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
+    <Compile Include="..\Shared\ObjectProbe.cs" Link="TestSupport\ObjectProbe.cs" />
   </ItemGroup>
 
 </Project>

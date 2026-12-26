@@ -27,4 +27,8 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.PerformanceTracking\Barbatos.SecsGem.PerformanceTracking.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\ObjectProbe.cs" Link="TestSupport\ObjectProbe.cs" />
+  </ItemGroup>
+
 </Project>

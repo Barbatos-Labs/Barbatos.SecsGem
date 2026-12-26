@@ -147,8 +147,8 @@ public sealed class ControlJob
 
 /// <summary>The answer to anything that would move a control job.</summary>
 /// <remarks>
-/// On <c>S16F28</c> the error goes back as it is. On stream 14 what goes back is <c>OBJACK</c>, whose
-/// codes cannot say which state refused; see <see cref="ControlJobObjectProvider"/>.
+/// The error goes back as it is: on <c>S16F28</c> for a command, and in the list beside <c>OBJACK</c> for a
+/// job that was to be created or deleted.
 /// </remarks>
 public sealed class ControlJobResult
 {
@@ -199,7 +199,11 @@ public sealed class ControlJobStateChangedEventArgs : EventArgs
 }
 
 /// <summary>What a host tells a control job to do - <c>CTLJOBCMD</c> on <c>S16F27</c>.</summary>
-/// <remarks>The eight the item prints. There is no reserved range and no nought.</remarks>
+/// <remarks>
+/// The eight the item prints. There is no reserved range and no nought, and there is no command to select
+/// a job: the machine takes the next one by itself, and a host that wants another first moves it to the
+/// head of the queue.
+/// </remarks>
 public enum ControlJobCommand : byte
 {
     /// <summary>Start it, for a job waiting on a host to say so.</summary>
@@ -225,50 +229,4 @@ public enum ControlJobCommand : byte
 
     /// <summary>Put it at the front of the queue, so that it is the next to run.</summary>
     HeadOfQueue = 8,
-}
-
-/// <summary>The same commands as words, for an object action on stream 14.</summary>
-/// <remarks>
-/// <para>
-/// <c>S16F27</c> is the message for this and carries a number, <see cref="ControlJobCommand"/>. An
-/// action on an object is named with text, and no public source says which text: these are the names
-/// <c>CTLJOBCMD</c> prints, in capitals and without spaces.
-/// </para>
-/// <para>
-/// <see cref="Select"/> is this library's own and is not one of the eight. A machine selects the next
-/// job by itself, and a host that wants another one first moves it to the head of the queue.
-/// </para>
-/// <para>
-/// <see cref="ControlJobManager.Command(string, string)"/> accepts any casing and refuses a word it
-/// does not know.
-/// </para>
-/// </remarks>
-public static class ControlJobCommands
-{
-    /// <summary>Choose this job to run next. This package's own, and not one of <c>CTLJOBCMD</c>'s eight.</summary>
-    public const string Select = "SELECT";
-
-    /// <summary>Put it back in the queue.</summary>
-    public const string Deselect = "DESELECT";
-
-    /// <summary>Start it, for a job waiting on a host to say so.</summary>
-    public const string Start = "START";
-
-    /// <summary>Hold it.</summary>
-    public const string Pause = "PAUSE";
-
-    /// <summary>Let it carry on.</summary>
-    public const string Resume = "RESUME";
-
-    /// <summary>End it now, without finishing what is in progress.</summary>
-    public const string Abort = "ABORT";
-
-    /// <summary>End it tidily: finish what is in progress, then stop.</summary>
-    public const string Stop = "STOP";
-
-    /// <summary>Call it off before it ever runs.</summary>
-    public const string Cancel = "CANCEL";
-
-    /// <summary>Put it at the front of the queue.</summary>
-    public const string HeadOfQueue = "HEADOFQUEUE";
 }

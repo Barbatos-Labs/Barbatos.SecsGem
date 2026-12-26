@@ -13,10 +13,10 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// No connection and no messages. A command arrives on <c>S16F27</c>, through
-/// <see cref="ControlJobEquipment"/>, or as an object action on stream 14, and either is translated
-/// before it gets here; so the state machine never sees a wire and can be tested exhaustively without
-/// one.
+/// No connection and no messages. A command arrives on <c>S16F27</c>, and a job is created and deleted as
+/// an object on stream 14; <see cref="ControlJobEquipment"/> and <see cref="ControlJobObjectProvider"/>
+/// translate both before they get here, so the state machine never sees a wire and can be tested
+/// exhaustively without one.
 /// </para>
 /// <para>
 /// <strong>What is enforced.</strong> A job can only be started from
@@ -98,7 +98,7 @@ public sealed class ControlJobManager
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// A job starts <see cref="ControlJobState.Queued"/>, which is the only state E94 lets one
-    /// begin in, and goes to the back of the queue. A host creates one over the wire with S14F5.
+    /// begin in, and goes to the back of the queue. A host creates one over the wire with S14F9.
     /// </remarks>
     public ControlJobResult Create(
         string controlJobId,
@@ -297,41 +297,6 @@ public sealed class ControlJobManager
     }
 
     // ------------------------------------------------------------- the commands
-
-    /// <summary>Performs a command named in words, as an object action names it.</summary>
-    /// <param name="controlJobId">Which job.</param>
-    /// <param name="command">What to do. See <see cref="ControlJobCommands"/>.</param>
-    /// <returns>Whether it was allowed, with the refusing state named when it was not.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// A command this method does not know is refused rather than thrown, because it is free text and a
-    /// host is entitled to ask for something this library has never heard of.
-    /// </remarks>
-    public ControlJobResult Command(string controlJobId, string command)
-    {
-        ArgumentNullException.ThrowIfNull(controlJobId);
-        ArgumentNullException.ThrowIfNull(command);
-
-        // Upper case is the vocabulary's own spelling, so a host that sends it unchanged matches
-        // the first comparison; the casing is forgiven because a command whose spelling is defined
-        // leaves nothing for a case fold to guess at. Surrounding space is not forgiven: that is a
-        // different string, and trimming one would start a habit this library has no end for.
-        return command.ToUpperInvariant() switch
-        {
-            ControlJobCommands.Select => Select(controlJobId),
-            ControlJobCommands.Deselect => Deselect(controlJobId),
-            ControlJobCommands.Start => Start(controlJobId),
-            ControlJobCommands.Pause => Pause(controlJobId),
-            ControlJobCommands.Resume => Resume(controlJobId),
-            ControlJobCommands.Abort => Finish(controlJobId, ControlJobCompletion.Aborted),
-            ControlJobCommands.Stop => Finish(controlJobId, ControlJobCompletion.Stopped),
-            ControlJobCommands.Cancel => Finish(controlJobId, ControlJobCompletion.Cancelled),
-            ControlJobCommands.HeadOfQueue => MoveToHead(controlJobId),
-            _ => ControlJobResult.Refused(
-                ServiceErrorCodes.InvalidCommand,
-                $"'{command}' is not a command this equipment knows."),
-        };
-    }
 
     /// <summary>Performs one of the eight commands of <c>CTLJOBCMD</c>.</summary>
     /// <param name="controlJobId">Which job.</param>

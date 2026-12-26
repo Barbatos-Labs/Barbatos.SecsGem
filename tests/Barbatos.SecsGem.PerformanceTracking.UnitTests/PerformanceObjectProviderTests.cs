@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.PerformanceTracking.UnitTests;
@@ -13,12 +14,13 @@ namespace Barbatos.SecsGem.PerformanceTracking.UnitTests;
 /// </summary>
 /// <remarks>
 /// E116 defines no messages, so there is nothing else a host can see. What makes this provider
-/// unlike every other one in the stack is that it is read-only and has no actions: a host that
+/// unlike every other one in the stack is that it is read-only: a host that
 /// could assign an EPT state could record a chamber as productive while it stood empty, so the
 /// refusals here are the feature and they have tests of their own.
 /// </remarks>
 public class PerformanceObjectProviderTests
 {
+    private const string Type = PerformanceObjectProvider.ModuleType;
     private const string Chamber = "PM1";
     private const string Recipe = "RECIPE-7";
 
@@ -35,29 +37,10 @@ public class PerformanceObjectProviderTests
         return (new PerformanceObjectProvider(tracker), tracker, clock);
     }
 
-    private static async Task<Dictionary<string, SecsItem>> ReadAsync(
-        PerformanceObjectProvider provider,
-        string specification,
-        params string[] attributes)
-    {
-        var values = await provider.GetAttributesAsync(
-            new ObjectAttributeRequest
-            {
-                Objects = [specification],
-                ObjectType = PerformanceObjectProvider.ModuleType,
-                Attributes = attributes,
-            },
-            TestContext.Current.CancellationToken);
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-        Dictionary<string, SecsItem> read = [];
-
-        foreach (var attribute in Assert.Single(values).Attributes)
-        {
-            read[attribute.Name] = attribute.Value;
-        }
-
-        return read;
-    }
+    private static async Task<Dictionary<string, SecsItem>> ReadAsync(PerformanceObjectProvider provider, string module, params string[] attributes)
+        => (await provider.LookAsync(Type, module, attributes))!;
 
     [Fact]
     public async Task There_is_one_object_type_whether_or_not_a_module_is_declared()
@@ -88,48 +71,24 @@ public class PerformanceObjectProviderTests
     {
         var (provider, _, _) = Build();
 
-        Assert.Empty(await provider.GetInstancesAsync("Carrier", TestContext.Current.CancellationToken));
-        Assert.Empty(await provider.GetAttributeNamesAsync(
-            "CAR-001",
-            "Carrier",
-            TestContext.Current.CancellationToken));
+        Assert.Empty(await provider.GetInstancesAsync("Carrier", Token));
+        Assert.Empty(await provider.GetAttributeNamesAsync("Carrier", Token));
+        Assert.Null(await provider.LookAsync("Carrier", Chamber));
+        Assert.Null(await provider.LookAsync(Type, "PM9"));
     }
 
     [Fact]
-    public async Task The_attribute_names_are_discoverable_rather_than_assumed()
+    public async Task Every_attribute_name_a_host_discovers_is_one_it_can_read()
     {
         var (provider, _, _) = Build();
 
-        var byType = await provider.GetAttributeNamesAsync(
-            string.Empty,
-            PerformanceObjectProvider.ModuleType,
-            TestContext.Current.CancellationToken);
+        var names = await provider.GetAttributeNamesAsync(Type, Token);
 
-        var byInstance = await provider.GetAttributeNamesAsync(
-            Chamber,
-            string.Empty,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(byType, byInstance);
-        Assert.Contains("EPTState", byType);
-        Assert.Contains("TaskName", byType);
-        Assert.Contains("BlockedReasonCode", byType);
-        Assert.Contains("TimeExecuting", byType);
-    }
-
-    [Fact]
-    public async Task An_empty_request_reads_everything_the_module_has()
-    {
-        var (provider, _, _) = Build();
-
-        var read = await ReadAsync(provider, Chamber);
-
-        var names = await provider.GetAttributeNamesAsync(
-            Chamber,
-            PerformanceObjectProvider.ModuleType,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(names.Count, read.Count);
+        Assert.Contains("EPTState", names);
+        Assert.Contains("TaskName", names);
+        Assert.Contains("BlockedReasonCode", names);
+        Assert.Contains("TimeExecuting", names);
+        Assert.Equal(names, (await ReadAsync(provider, Chamber)).Keys);
     }
 
     [Fact]
@@ -139,7 +98,6 @@ public class PerformanceObjectProviderTests
 
         var read = await ReadAsync(provider, Chamber);
 
-        Assert.Equal(Chamber, read["ObjID"].GetString());
         Assert.Equal(nameof(PerformanceState.Idle), read["EPTState"].GetString());
         Assert.Equal(nameof(PerformanceState.Idle), read["PreviousEPTState"].GetString());
 
@@ -226,20 +184,6 @@ public class PerformanceObjectProviderTests
     }
 
     [Fact]
-    public async Task A_module_nobody_declared_is_left_out_of_the_answer()
-    {
-        var (provider, _, _) = Build();
-
-        var values = await provider.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = [Chamber, "PM9"] },
-            TestContext.Current.CancellationToken);
-
-        // S14F2 and S14F20 carry no acknowledgement code, so leaving it out is the only way an
-        // absence can be said.
-        Assert.Equal(Chamber, Assert.Single(values).ObjectSpecification);
-    }
-
-    [Fact]
     public async Task An_attribute_nobody_defined_is_left_out_rather_than_invented()
     {
         var (provider, _, _) = Build();
@@ -253,109 +197,27 @@ public class PerformanceObjectProviderTests
     [Fact]
     public async Task Nothing_here_can_be_set()
     {
-        var (provider, _, _) = Build();
+        var (provider, tracker, _) = Build();
 
-        var names = await provider.GetAttributeNamesAsync(
-            Chamber,
-            PerformanceObjectProvider.ModuleType,
-            TestContext.Current.CancellationToken);
-
-        foreach (var name in names)
+        foreach (var name in await provider.GetAttributeNamesAsync(Type, Token))
         {
-            var results = await provider.SetAttributesAsync(
-                new ObjectAttributeWrite
-                {
-                    Objects = [Chamber],
-                    ObjectType = PerformanceObjectProvider.ModuleType,
-                    Attributes = [new ObjectAttribute { Name = name, Value = SecsItem.A("Executing") }],
-                },
-                TestContext.Current.CancellationToken);
-
-            Assert.Equal(ObjectAcknowledgement.InvalidAttribute, Assert.Single(results).Acknowledgement);
+            Assert.Equal([ServiceErrorCodes.ReadOnlyAttribute], await provider.TellAsync(Type, Chamber, (name, SecsItem.A("Executing"))));
         }
 
-        // Every one of them, and the state did not move while we tried.
-        Assert.NotEmpty(names);
-    }
-
-    [Fact]
-    public async Task A_set_on_a_module_nobody_declared_says_so_instead()
-    {
-        var (provider, _, _) = Build();
-
-        var results = await provider.SetAttributesAsync(
-            new ObjectAttributeWrite
-            {
-                Objects = ["PM9"],
-                Attributes = [new ObjectAttribute { Name = "EPTState", Value = SecsItem.A("Idle") }],
-            },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(ObjectAcknowledgement.InvalidObjectInstance, Assert.Single(results).Acknowledgement);
-    }
-
-    [Fact]
-    public async Task An_action_on_a_module_is_refused_and_not_ignored()
-    {
-        var (provider, _, _) = Build();
-
-        var results = await provider.ActAsync(
-            new ObjectActionRequest
-            {
-                Objects = [Chamber],
-                ObjectType = PerformanceObjectProvider.ModuleType,
-                Command = "GoIdle",
-            },
-            TestContext.Current.CancellationToken);
-
-        // Not an empty list, which the library reads as "no object of mine": the module is this
-        // provider's and the answer is no.
-        var result = Assert.Single(results);
-
-        Assert.Equal(Chamber, result.ObjectSpecification);
-        Assert.Equal(ObjectAcknowledgement.Error, result.Acknowledgement);
-    }
-
-    [Fact]
-    public async Task An_action_on_somebody_else_object_is_left_to_them()
-    {
-        var (provider, _, _) = Build();
-
-        var results = await provider.ActAsync(
-            new ObjectActionRequest { Objects = ["CAR-001"], Command = "ProceedWithCarrier" },
-            TestContext.Current.CancellationToken);
-
-        Assert.Empty(results);
+        Assert.Equal([ServiceErrorCodes.UnknownAttributeName], await provider.TellAsync(Type, Chamber, ("Temperature", SecsItem.U1(1))));
+        Assert.Equal(PerformanceState.Idle, tracker.FindModule(Chamber)!.State);
     }
 
     [Fact]
     public async Task A_module_cannot_be_created_or_deleted_by_asking()
     {
-        var (provider, _, _) = Build();
-        IObjectProvider contract = provider;
+        // The interface's own refusals, deliberately left alone: a module is hardware, and a host cannot
+        // bring a chamber into existence by asking for one.
+        IObjectProvider provider = Build().Provider;
 
-        var created = await contract.CreateAsync(
-            new ObjectCreateRequest { ObjectType = PerformanceObjectProvider.ModuleType },
-            TestContext.Current.CancellationToken);
-
-        var deleted = await contract.DeleteAsync(
-            new ObjectDeleteRequest
-            {
-                ObjectType = PerformanceObjectProvider.ModuleType,
-                ObjectSpecification = Chamber,
-            },
-            TestContext.Current.CancellationToken);
-
-        // The interface defaults, deliberately left alone: a module is hardware, and a host
-        // cannot bring a chamber into existence by asking for one.
-        Assert.Equal(ObjectAcknowledgement.InvalidObjectType, created.Acknowledgement);
-        Assert.Equal(ObjectAcknowledgement.InvalidObjectType, deleted);
-
-        var remaining = await provider.GetInstancesAsync(
-            PerformanceObjectProvider.ModuleType,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(2, remaining.Count);
+        Assert.Equal([ServiceErrorCodes.UnsupportedOption], (await provider.MakeAsync(Type)).Errors.Codes());
+        Assert.Equal([ServiceErrorCodes.UnsupportedOption], await provider.DropAsync(Type, Chamber));
+        Assert.Equal(2, (await provider.GetInstancesAsync(Type, Token)).Count);
     }
 
     [Fact]
@@ -363,16 +225,9 @@ public class PerformanceObjectProviderTests
     {
         var (provider, _, _) = Build();
 
-        Assert.Throws<ArgumentNullException>(() => new PerformanceObjectProvider(null!));
-        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await provider.GetInstancesAsync(null!, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await provider.GetAttributeNamesAsync(null!, string.Empty, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await provider.GetAttributesAsync(null!, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await provider.SetAttributesAsync(null!, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-            await provider.ActAsync(null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(static () => new PerformanceObjectProvider(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await provider.GetInstancesAsync(null!, Token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await provider.GetAttributeNamesAsync(null!, Token));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await provider.ReadAsync(new ObjectName(Type, Chamber), null!, Token));
     }
 }

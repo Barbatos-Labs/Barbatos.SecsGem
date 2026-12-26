@@ -25,7 +25,7 @@ public static class PerformanceServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Registers <see cref="PerformanceTracker"/>, <see cref="PerformanceObjectProvider"/> as an
-    /// <see cref="Barbatos.SecsGem.Objects.IObjectProvider"/>, and the eleven primaries of object
+    /// <see cref="Barbatos.SecsGem.Objects.IObjectProvider"/>, and the requests of object
     /// services - which are the only messages E116 has, because they are stream 14's.
     /// </para>
     /// <para>

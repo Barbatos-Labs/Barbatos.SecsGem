@@ -63,6 +63,9 @@ internal static class Program
     /// <summary>And its type, which is this machine's own vocabulary rather than E5's.</summary>
     internal const string ChamberType = "Chamber";
 
+    /// <summary>The chamber as stream 14 names it.</summary>
+    internal static readonly ObjectName Chamber = new(ChamberType, ChamberObject);
+
     /// <summary>The map of a wafer this machine has just finished with.</summary>
     /// <param name="lotId">The lot, which stands in for a wafer identifier here.</param>
     /// <returns>A three-by-four map as map data type 1.</returns>
@@ -688,12 +691,12 @@ internal sealed class ChamberRunner(
 
         // The machine as objects, for stream 14: a chamber with two attributes. The type and the
         // names are this machine's own - E5 does not define object types, which is why no library
-        // can - and a host that asks S14F13 finds them without being told they exist.
+        // can - and a host that asks S14F5 finds them without being told they exist.
         if (objects is ObjectInMemoryProvider model)
         {
-            model.Add(Program.ChamberObject, Program.ChamberType);
-            model.Set(Program.ChamberObject, "Pressure", SecsItem.F8(chamber.Pressure));
-            model.Set(Program.ChamberObject, "Setpoint", SecsItem.F8(chamber.Setpoint));
+            model.Add(Program.Chamber);
+            model.Set(Program.Chamber, "Pressure", SecsItem.F8(chamber.Pressure));
+            model.Set(Program.Chamber, "Setpoint", SecsItem.F8(chamber.Setpoint));
         }
 
         while (!stoppingToken.IsCancellationRequested)
@@ -714,8 +717,8 @@ internal sealed class ChamberRunner(
             // host reading CH-1 Pressure over stream 14 should see what the pressure is now.
             if (objects is ObjectInMemoryProvider current)
             {
-                current.Set(Program.ChamberObject, "Pressure", SecsItem.F8(chamber.Pressure));
-                current.Set(Program.ChamberObject, "Setpoint", SecsItem.F8(chamber.Setpoint));
+                current.Set(Program.Chamber, "Pressure", SecsItem.F8(chamber.Pressure));
+                current.Set(Program.Chamber, "Setpoint", SecsItem.F8(chamber.Setpoint));
             }
 
             // The moment a value changed, which is the moment to check it against whatever band

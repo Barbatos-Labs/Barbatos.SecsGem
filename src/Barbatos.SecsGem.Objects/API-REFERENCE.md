@@ -1,251 +1,189 @@
 # Barbatos.SecsGem.Objects - API reference
 
-Namespace `Barbatos.SecsGem.Objects`, except where noted. Concepts, worked examples and the
-provenance note live in [`README.md`](README.md); this page is member-by-member.
+Namespace `Barbatos.SecsGem.Objects`, except where noted. Concepts and worked examples are in
+[`README.md`](README.md); this page is member-by-member.
 
 - [`ObjectServices`](#objectservices)
+  - [What the methods return](#what-the-methods-return)
 - [The objects](#the-objects)
   - [`IObjectProvider`](#iobjectprovider)
   - [`ObjectInMemoryProvider`](#objectinmemoryprovider)
   - [`CompositeObjectProvider`](#compositeobjectprovider)
+  - [`ObjectErrors`](#objecterrors)
 - [The model](#the-model)
-  - [`ObjectAttribute`](#objectattribute)
-  - [`ObjectAttributeRequest`](#objectattributerequest)
-  - [`ObjectAttributeWrite`](#objectattributewrite)
-  - [`ObjectAttributeValues`](#objectattributevalues)
-  - [`ObjectSetResult`](#objectsetresult)
-  - [`ObjectParameter`](#objectparameter)
-  - [`ObjectActionRequest`](#objectactionrequest)
-  - [`ObjectActionResult`](#objectactionresult)
-  - [`ObjectCreateRequest`](#objectcreaterequest)
-  - [`ObjectCreateResult`](#objectcreateresult)
-  - [`ObjectDeleteRequest`](#objectdeleterequest)
-  - [`ObjectAcknowledgement`](#objectacknowledgement)
+  - [Names and attributes](#names-and-attributes)
+  - [What a provider gets and gives](#what-a-provider-gets-and-gives)
+  - [Services](#services)
+  - [The codes](#the-codes)
 - [`ServiceError`, `ServiceErrorCodes`](#serviceerror-serviceerrorcodes)
 - [S2F49, the enhanced remote command](#s2f49-the-enhanced-remote-command)
-  - [`EnhancedServicesHost`](#enhancedserviceshost)
-  - [`EnhancedServicesEquipment`](#enhancedservicesequipment)
-  - [`IEnhancedServiceProvider`](#ienhancedserviceprovider)
-  - [`EnhancedInMemoryProvider`](#enhancedinmemoryprovider)
-  - [The enhanced model](#the-enhanced-model)
 - [Registration](#registration)
 
 ## `ObjectServices`
 
-`sealed class`. Asks and answers; one class because E5 gives stream 14 no sides. Not disposable -
-no state, no timer, nothing to release.
+`sealed class`. Asks and answers; one class because every message of stream 14 travels both ways.
+Not disposable. Every method ends with an optional `CancellationToken`, left out below.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
 | constructor | `ObjectServices(HsmsConnection connection, IObjectProvider? provider = null, ILogger<ObjectServices>? logger = null)` | A `null` provider makes an end that only asks. |
-| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | Eleven primaries: S14F1, F3, F5, F7, F9, F13, F15, F17, F19, F21, F27. Declare them only on an end that has a provider. |
+| `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | Fourteen: every primary of stream 14 but S14F21, and S1F19. For an end that has a provider. |
+| `HandledCompletions` | `static IReadOnlyList<(byte Stream, byte Function)>` | S14F21, for every end that asks for services. |
 | `CanAnswer` | `bool { get; }` | Whether a provider was given. |
-| `Provider` | `IObjectProvider? { get; }` | The provider this end answers out of, so a composition is observable. |
-| `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | Answers out of the provider. With no provider it logs and replies nothing. |
-| `GetObjectTypesAsync` | `ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken = default)` | S14F13. |
-| `GetInstancesAsync` | `ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken = default)` | S14F15. |
-| `GetAttributeNamesAsync` | `ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectSpecification, string objectType, CancellationToken = default)` | S14F17. An empty specification asks about the type. |
-| `GetAttributesAsync` | `ValueTask<bool> GetAttributesAsync(string objectSpecification, string objectType, IReadOnlyList<string> attributes, Action<ObjectAttributeValues> read, CancellationToken = default)` | S14F1. `false` means the other end does not have that object - and that is all it can mean, because S14F2 carries no acknowledgement. |
-| `GetAttributeAsync` | `ValueTask<ObjectAttributeError?> GetAttributeAsync(string objectType, string objectId, IReadOnlyList<string> attributes, Action<ObjectAttributeValues> read, CancellationToken = default)` | S1F19, **stream 1's one E39 row**. `null` means no error; a code that is there and cannot be read is an error with a `null` `Code`. Not a duplicate of S14F1: its reply carries an `ERRCODE` and an `ERRTEXT`, which makes it the only attribute get in the reference that can say *why* - where S14F2 can only send an empty list. Names its object with an `OBJID` where S14F1 uses an `OBJSPEC`, and this package does not reconcile them. |
-| `FindObjectsAsync` | `ValueTask<IReadOnlyList<string>> FindObjectsAsync(string objectType, string attribute, ObjectAttributeRelation relation, SecsItem? value = null, CancellationToken = default)` | S14F11 - a filtered instance namelist. `ATTRRELN` arrives with its eight relations tabled, which is what let the row be served; how two `ATTRDATA` items stand in one is this library's decision and the package README tabulates it. The value is ignored for `Present` and `Absent`, and belongs to the caller. **S14F12 has no acknowledgement**, so a query this end could not read is the same empty list as one that matched nothing - the machine logs which. |
-| `GetObjectErrorAsync` | `ValueTask<ObjectAttributeError?> GetObjectErrorAsync(string objectSpecification, CancellationToken = default)` | S14F25. `null` means nothing wrong, which is also what a provider keeping no errors reports. An object the other end does not have at all comes back as an error, because a host needs to tell that from silence. The same `ERRCODE`/`ERRTEXT` pair S1F20 carries, so the same type - one item means one thing. |
-| `GetAttributesAsync` | `ValueTask<int> GetAttributesAsync(IReadOnlyList<string> objectSpecifications, IReadOnlyList<string> attributes, Action<ObjectAttributeValues> read, CancellationToken = default)` | S14F19. Returns how many objects came back. One left out is one the other end does not have, so read the entries by `ObjectSpecification` and not by place. |
-| `SetAttributesAsync` | `ValueTask<ObjectAcknowledgement> SetAttributesAsync(string objectSpecification, string objectType, IReadOnlyList<ObjectAttribute> attributes, CancellationToken = default)` | S14F3. |
-| `SetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(IReadOnlyList<string> objectSpecifications, IReadOnlyList<ObjectAttribute> attributes, CancellationToken = default)` | S14F21. One result per object the other end reported on; one it left out has none, so look each up by name. |
-| `ActAsync` | `ValueTask<ObjectAcknowledgement> ActAsync(string objectSpecification, string objectType, string command, IReadOnlyList<ObjectParameter>? parameters = null, CancellationToken = default)` | S14F9. |
-| `ActAsync` | `ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(IReadOnlyList<string> objectSpecifications, string command, IReadOnlyList<ObjectParameter>? parameters = null, CancellationToken = default)` | S14F27, which carries no `OBJTYPE`. One result per object; an object the other end did not answer for reads as `InvalidObjectInstance`. |
-| `CreateAsync` | `ValueTask<ObjectCreateResult> CreateAsync(string objectType, IReadOnlyList<ObjectAttribute>? attributes = null, CancellationToken = default)` | S14F5. The equipment names the object; S14F6 carries the name back. `SecsException` with no `OBJACK`, or when the object was made under an `OBJID` that is there and is not text. |
-| `DeleteAsync` | `ValueTask<ObjectAcknowledgement> DeleteAsync(string objectSpecification, string objectType = "", CancellationToken = default)` | S14F7. |
+| `Provider` | `IObjectProvider? { get; }` | What this end answers out of: the composite of them all where several packages brought one. |
+| `AnswerMultiBlockInquiry` | `Func<uint, uint, ObjectServiceGrant> { get; set; }` | Answers S14F23, given the `DATAID` and the length. Grants everything by default. |
+| `ServiceCompleted` | `event EventHandler<ObjectServiceCompletedEventArgs>?` | S14F21 arrived. Never raised for one that could not be read. With nobody listening the answer is `UnknownDataId`. |
+| `HandleAsync` | `ValueTask HandleAsync(SecsTransaction)` | Answers a request. |
+| `GetObjectTypesAsync` | `ValueTask<ObjectListReply> (string objectSpecification = "")` | S14F5. |
+| `GetObjectIdsAsync` | `ValueTask<ObjectListReply> (string objectType, IReadOnlyList<ObjectQualifier>? qualifiers = null)` | S14F1, asking for nothing but `ObjID`. |
+| `GetAttributeNamesAsync` | `ValueTask<ObjectNamesReply> (IReadOnlyList<string>? objectTypes = null, string objectSpecification = "")` | S14F7. No type named is every type. |
+| `GetAttributesAsync` | `ValueTask<ObjectStatus> (ObjectAttributeRequest request, Action<IReadOnlyList<ObjectAttributeValues>> read)` | S14F1. An object there is none of is an error in the status, and not among the objects. |
+| `GetAttributesAsync` | `ValueTask<ObjectStatus> (string objectType, string objectId, IReadOnlyList<string> attributes, Action<ObjectAttributeValues> read)` | S14F1 for one object. `read` is not called when there is none. A reply about another object throws. |
+| `SetAttributesAsync` | `ValueTask<ObjectStatus> (ObjectAttributeWrite write, Action<IReadOnlyList<ObjectAttributeValues>>? read = null)` | S14F3. `read` gets the attributes as they are now, set or not. |
+| `SetAttributesAsync` | `ValueTask<ObjectStatus> (string objectType, string objectId, IReadOnlyList<ObjectAttribute> attributes)` | S14F3 for one object. |
+| `GetAttributeDataAsync` | `ValueTask<IReadOnlyList<ServiceError>> (string objectType, IReadOnlyList<string> objectIds, IReadOnlyList<string> attributes, Action<IReadOnlyList<IReadOnlyList<SecsItem>>> read)` | S1F19: a row for each object, a value for each attribute, no names. Another number of either than was asked for throws. |
+| `CreateAsync` | `ValueTask<ObjectCreateReply> (string objectType, IReadOnlyList<ObjectAttribute> attributes, Action<IReadOnlyList<ObjectAttribute>>? read = null, string objectSpecification = "")` | S14F9. An `ObjID` among the attributes asks for a name. |
+| `DeleteAsync` | `ValueTask<ObjectStatus> (string objectSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F11. |
+| `AttachAsync` | `ValueTask<ObjectAttachReply> (string objectSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F13. A yes with no token throws. |
+| `ActOnAttachedAsync` | `ValueTask<ObjectStatus> (string objectSpecification, ObjectCommand command, uint token, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F15. |
+| `ActOnSupervisedAsync` | `ValueTask<ObjectStatus> (string objectSpecification, ObjectCommand command, string targetSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F17. |
+| `RequestServiceAsync` | `ValueTask<ObjectServiceReply> (ObjectServiceRequest request, Action<IReadOnlyList<ObjectParameter>>? read = null)` | S14F19. S14F20 has its `SVCACK` twice, and two that differ throw. |
+| `CompleteServiceAsync` | `ValueTask<ObjectDataAcknowledgement> (ObjectServiceCompletion completion)` | S14F21, from the end that did the service. |
+| `InquireAsync` | `ValueTask<ObjectServiceGrant> (uint dataId, uint length)` | S14F23. Not needed on HSMS. |
+| `GetServiceNamesAsync` | `ValueTask<ObjectNamesReply> (IReadOnlyList<string>? objectTypes = null, string objectSpecification = "")` | S14F25. |
+| `GetServiceParameterNamesAsync` | `ValueTask<ObjectNamesReply> (string objectType, IReadOnlyList<string>? services = null, string objectSpecification = "")` | S14F27. |
 
-**The callback on a get** is not a style choice. An attribute value is a view into the reply, and
-the reply is disposed when the method returns, so values cannot be handed back - everything a
-caller keeps, it copies inside the callback.
+An `objectSpecification` says whose objects are meant, and empty is the other end's own.
 
-**A get cannot fail.** S14F2 and S14F20 carry attributes and no acknowledgement code, so an object
-that could not be read is absent from the answer. A reply that is not attribute data at all is a
-`SecsException`; so is a set reply with no `OBJACK` in it, which is never read as success, and so
-are attributes under an `OBJSPEC` that is there and is not text - `read` is then not called. S14F22
-and S14F28 are one verdict per object, so there such an entry keeps its place with an empty name.
+**What `read` is given is gone when it returns.** A value is a view into the reply, and the reply is
+disposed with the call. Copy inside the callback.
+
+**A reply that cannot be read throws `SecsException`**, with `read` not called.
+
+### What the methods return
+
+| Type | Members |
+| --- | --- |
+| `ObjectStatus` | `Acknowledgement` (`OBJACK`), `Errors` (`IReadOnlyList<ServiceError>`), `IsSuccessful` |
+| `ObjectListReply` | `Names`, `Status` |
+| `ObjectNamesReply` | `Lists` (of `ObjectNameList`: `Owner`, `Names`), `Status`, and `[owner]` for one owner's names, empty when the reply does not have it |
+| `ObjectAttributeValues` | `ObjectId`, `Attributes`, `Find(name)` - the value, or `null` |
+| `ObjectCreateReply` | `ObjectSpecification` - what to call the object from now on - and `Status` |
+| `ObjectAttachReply` | `Token` (`uint?`), `Status` |
+| `ObjectServiceReply` | `Acknowledgement` (`SVCACK`), `LinkId` (`uint?`), `Errors`, `IsAccepted` - done or begun |
 
 ## The objects
 
 ### `IObjectProvider`
 
-`interface`. Five methods to implement and three with defaults, and they are where the objects
-live. Each is awaited inside a transaction, so none should take long.
+`interface`. Four members to write; the others refuse until they are overridden. Each is awaited
+inside a transaction, so none should take long.
 
-| Member | Signature | Message |
+| Member | Signature | For |
 | --- | --- | --- |
-| `GetObjectTypesAsync` | `ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken)` | S14F13 |
-| `GetInstancesAsync` | `ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken)` | S14F15 |
-| `GetAttributeNamesAsync` | `ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectSpecification, string objectType, CancellationToken)` | S14F17 |
-| `GetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(ObjectAttributeRequest, CancellationToken)` | S14F1, S14F19 **and S1F19** - one provider method for all three, since what they ask for is the same thing. An empty `Attributes` is the host's own zero-length list and nothing else: an `ATTRID` list holding anything that is not text never reaches here, because skipping the element would have left the request for every attribute |
-| `FindAsync` | `ValueTask<IReadOnlyList<string>> FindAsync(ObjectRelationRequest, CancellationToken)` | S14F11. **Has a default**, which answers the query out of `GetInstancesAsync` and `GetAttributesAsync` - so every provider already written gets it for nothing, and one with an index over its attributes overrides it and does the work where the work is cheap |
-| `GetErrorAsync` | `ValueTask<ObjectAttributeError?> GetErrorAsync(string objectSpecification, CancellationToken)` | S14F25. **Has a default** reporting none, which is the honest answer from a provider that keeps no errors. An object the provider does not have is answered by `ObjectServices` and never reaches here. Build the answer with `new ObjectAttributeError(code, text)`, whose `code` is a `uint?` |
-| `SetAttributesAsync` | `ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(ObjectAttributeWrite, CancellationToken)` | S14F3 and S14F21 |
-| `ActAsync` | `ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(ObjectActionRequest, CancellationToken)` | S14F9 and S14F27. Default: an empty list, read as "no object of mine". |
-| `CreateAsync` | `ValueTask<ObjectCreateResult> CreateAsync(ObjectCreateRequest, CancellationToken)` | S14F5. Default: `InvalidObjectType`. |
-| `DeleteAsync` | `ValueTask<ObjectAcknowledgement> DeleteAsync(ObjectDeleteRequest, CancellationToken)` | S14F7. Default: `InvalidObjectType`. |
+| `GetObjectTypesAsync` | `ValueTask<IReadOnlyList<string>> (CancellationToken)` | Every type, those with no object at the moment included. |
+| `GetAttributeNamesAsync` | `ValueTask<IReadOnlyList<string>> (string objectType, CancellationToken)` | Every attribute of a type, without `ObjType` and `ObjID`. |
+| `GetInstancesAsync` | `ValueTask<IReadOnlyList<string>> (string objectType, CancellationToken)` | The identifiers. |
+| `ReadAsync` | `ValueTask<IReadOnlyList<ObjectAttribute>?> (ObjectName name, IReadOnlyList<string> attributes, CancellationToken)` | `null` when there is no such object. Here an empty list **is** none, and asks whether the object exists. |
+| `WriteAsync` | `ValueTask<IReadOnlyList<ServiceError>> (ObjectName name, IReadOnlyList<ObjectAttribute> attributes, CancellationToken)` | S14F3. All of it or none of it. Default: each attribute is read-only. |
+| `CreateAsync` | `ValueTask<ObjectCreateResult> (ObjectCreateRequest, CancellationToken)` | S14F9. Default: `UnsupportedOption`. |
+| `DeleteAsync` | `ValueTask<IReadOnlyList<ServiceError>> (ObjectName name, IReadOnlyList<ObjectAttribute> attributes, CancellationToken)` | S14F11. Default: `UnsupportedOption`. |
+| `FindOwnerAsync` | `ValueTask<IObjectProvider?> (IReadOnlyList<ObjectName> owner, CancellationToken)` | The objects inside another object. Default: there are none. |
+| `AttachAsync` | `ValueTask<ObjectAttachResult> (ObjectAttachRequest, CancellationToken)` | S14F13. Default: refuses. |
+| `ActOnAttachedAsync` | `ValueTask<ObjectActionResult> (ObjectAttachedActionRequest, CancellationToken)` | S14F15. Default: refuses. The token is the provider's to check. |
+| `ActOnSupervisedAsync` | `ValueTask<ObjectActionResult> (ObjectSupervisedActionRequest, CancellationToken)` | S14F17. Default: refuses. |
+| `GetServiceNamesAsync` | `ValueTask<IReadOnlyList<string>> (string objectType, CancellationToken)` | S14F25. Default: none. |
+| `GetServiceParameterNamesAsync` | `ValueTask<IReadOnlyList<string>> (string objectType, string service, CancellationToken)` | S14F27. Default: none. |
+| `RequestServiceAsync` | `ValueTask<ObjectServiceResult> (ObjectServiceRequest, CancellationToken)` | S14F19. Default: `UnknownService`. |
 
-One interface serves the single-object and multi-object messages both: the single one arrives as a
-request naming one object. An object left out of a get's answer is one this end does not have; an
-object with no result in a set reads as `Error`, and one with no result in an action reads as
-`InvalidObjectInstance`.
-
-An empty `ObjectType` is the host's own "whichever has it", and an empty specification a name it
-wrote: an `OBJTYPE` or `OBJSPEC` that is there and is not text never reaches here.
-
-**The last three have defaults**, and the defaults are the honest answer for a provider whose
-objects are the machine's own hardware: most object types have no actions, and a host cannot create
-a load port by asking. A provider that has actions overrides `ActAsync`; one that does not is not
-obliged to write a method saying so. They are default interface methods rather than new members, so
-a provider written before they existed still compiles.
+`ObjectServices` settles everything that is the same for every provider before it asks one: a name
+is known, an object exists, a condition is met. `ObjectAttributeNames` has the two attributes it
+answers for itself, `ObjectType` (`"ObjType"`) and `ObjectId` (`"ObjID"`).
 
 ### `ObjectInMemoryProvider`
 
-`sealed class : IObjectProvider`. Keyed by object specification, compared with
-`StringComparer.Ordinal`. Attribute values are held as encoded bytes, because an item belongs to
-its message and a store outlives every message it sees.
+`sealed class : IObjectProvider`. Values are kept as encoded bytes, because an item belongs to its
+message and a store outlives every message.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `Add` | `void Add(string objectSpecification, string objectType)` | Adds or replaces an object. |
-| `Set` | `bool Set(string objectSpecification, string attribute, SecsItem value)` | `false` when there is no such object. The item stays the caller's. |
+| `AddType` | `void AddType(string objectType)` | For a type that has no object yet. A host can create only an object of a declared type. |
+| `Add` | `void Add(ObjectName name)` | Adds an object with no attributes, or replaces one. Declares its type. |
+| `Set` | `bool Set(ObjectName name, string attribute, SecsItem value)` | `false` when there is no such object. The item is copied and stays the caller's. |
 | `Clear` | `void Clear()` | |
 | `Count` | `int { get; }` | |
-| `AllowNewAttributes` | `bool { get; set; }` | `false` by default: a set cannot invent an attribute. |
-
-Refusals name the part that was wrong: an unknown type is `InvalidObjectType`, an unknown instance
-`InvalidObjectInstance`, an unknown attribute `InvalidAttribute`. Every attribute of a set is
-checked before any of them is written, so a set that names one bad attribute changes nothing.
-
-It overrides `CreateAsync` and `DeleteAsync`, because a generic store can honestly make and remove
-an object: the name comes from an `ObjectID` or `ObjID` attribute when the asker supplied one, and
-otherwise from the type and a number. It does not override `ActAsync` - a bag of attributes has no
-behaviour to drive.
+| `AllowNewAttributes` | `bool { get; set; }` | `false` by default: a host cannot set an attribute the object does not have. |
 
 ### `CompositeObjectProvider`
 
-`sealed class : IObjectProvider`. Several providers answering one stream.
+`sealed class : IObjectProvider`. `CompositeObjectProvider(params IObjectProvider[] providers)`;
+`Providers` has them in order.
 
-| Member | Signature | Notes |
-| --- | --- | --- |
-| constructor | `CompositeObjectProvider(params IObjectProvider[] providers)` | Also takes an `IEnumerable<IObjectProvider>`. |
-| `Providers` | `IReadOnlyList<IObjectProvider> { get; }` | In registration order. |
+A question about a type goes to the provider that has the type. Where two have the same one their
+objects are listed together, and a question about an object goes to the first that has it. A create
+is offered to each provider of the type until one does not answer `UnsupportedOption`.
 
-Reads and sets concatenate, so each provider answers for its own objects and leaves the rest alone.
-`FindAsync` concatenates each provider's own answer, so an override of the comparison is kept, and
-`GetErrorAsync` asks only the providers that hold the object and gives the first error one reports.
-A create or a delete goes to the first provider that does not say "not mine" - a refusal of
-`InvalidObjectType` - so one provider refusing does not end the search.
+### `ObjectErrors`
 
-This is what makes a machine doing E87, E90 and E94 possible on one link: three packages each
-register a provider, and the registration composes them instead of keeping the first and dropping
-the rest.
+`static class`. The errors a provider needs, with the code and a sentence: `UnknownType(type)`,
+`UnknownInstance(type, id)`, `UnknownAttribute(type, name)`, `ReadOnly(name)`, `InvalidValue(name)`,
+`Unsupported(what)`, and `NotSettable(type, attributes, known, settable)`, which gives one for each
+attribute that is unknown or read-only.
 
 ## The model
 
-### `ObjectAttribute`
+### Names and attributes
 
-`sealed class`. `Name` (`required string`, `ATTRID`) and `Value` (`required SecsItem`, `ATTRDATA`).
+| Type | Members |
+| --- | --- |
+| `ObjectName` | `readonly record struct (string ObjectType, string ObjectId)`. `static Format(params ObjectName[] path)` writes an `OBJSPEC` and `static TryParse(string, out IReadOnlyList<ObjectName>)` reads one, `false` when a part has no identifier. |
+| `ObjectAttribute` | `Name` (`ATTRID`), `Value` (`ATTRDATA`, a whole `SecsItem`) |
+| `ObjectQualifier` | `Name`, `Value`, `Relation` - a condition an object has to meet |
+| `ObjectAttributeRequest` | `ObjectType`, `ObjectIds`, `Qualifiers`, `Attributes`, `ObjectSpecification`. Empty lists ask for every one. |
+| `ObjectAttributeWrite` | `ObjectType`, `ObjectIds`, `Attributes`, `ObjectSpecification`. No object named sets every one. |
+| `ObjectParameter` | `Name`, `Value` (`SecsItem`), `Text` - the value as text, or `null` for a list or several numbers - and `static Of(name, string)`, `Of(name, uint)` |
 
-Ownership, in two rules: a value you hand this library becomes the library's and is disposed with
-the message it travels in; a value this library hands you is a live view that ends when the call
-returns. The one place the library copies a value for you is the echo in a set reply, which has to.
+Ownership, in two rules: a value you give this library is disposed with the message it travels in; a
+value it gives you is a view that ends when the call returns.
 
-### `ObjectAttributeRelation`
+### What a provider gets and gives
 
-`enum : byte` - `ATTRRELN`, and the eight names are the table's own: `EqualTo = 0`,
-`NotEqualTo = 1`, `LessThan = 2`, `LessThanOrEqualTo = 3`, `GreaterThan = 4`,
-`GreaterThanOrEqualTo = 5`, `Present = 6`, `Absent = 7`.
+| Type | Members |
+| --- | --- |
+| `ObjectCreateRequest` | `ObjectType`, `ObjectId` (`null` when none was sent), `Attributes` without those two |
+| `ObjectCreateResult` | `static Created(id)`, `static Refused(errors)`; `ObjectId`, `Errors` |
+| `ObjectAttachRequest` | `Target`, `Attributes` |
+| `ObjectAttachResult` | `static Attached(token, attributes?)`, `static Refused(errors)`; `Token`, `Attributes`, `Errors` |
+| `ObjectAttachedActionRequest` | `Target`, `Command`, `Token`, `Attributes` |
+| `ObjectSupervisedActionRequest` | `Supervisor`, `Command`, `TargetSpecification`, `Attributes` |
+| `ObjectActionResult` | `static Done(attributes?)`, `static Refused(errors)`; `Attributes`, `Errors` |
 
-The last two compare against nothing, so a query using them carries no value. The table names no
-reserved range, so there is **no catch-all member and nothing to fold** - the same position
-`COMMACK` is in, and the reason a relation outside the table is a refusal rather than a value: a
-query whose relation cannot be read is a query that cannot be performed.
+A `Refused` with no error throws: a refusal says why.
 
----
+### Services
 
-### `ObjectRelationRequest`
+| Type | Members |
+| --- | --- |
+| `ObjectServiceRequest` | `Service`, `Parameters`, `ObjectSpecification`, `OperationId`, `DataId`, and `Target`, filled in for a provider after the object was found |
+| `ObjectServiceResult` | `Acknowledgement`, `LinkId`, `Parameters`, `Errors`, `static From(code, errors)` |
+| `ObjectServiceCompletion` | `OperationId`, `LinkId`, `Acknowledgement`, `Parameters`, `Errors`, `DataId` |
+| `ObjectServiceCompletedEventArgs` | `Completion`, and `Acknowledgement` to set - what S14F22 says, `Accepted` unless a handler says otherwise |
 
-`public sealed class` - what an S14F11 query is asking. `ObjectType` (`required string`),
-`Attribute` (`required string`), `Relation` (`required ObjectAttributeRelation`) and `Value`
-(`SecsItem?`, null for `Present` and `Absent`), with a `ToString()` of `Carrier.SlotCount
-GreaterThan`.
+### The codes
 
----
-
-### `ObjectAttributeRequest`
-
-`sealed class`. `Objects` (`required IReadOnlyList<string>`, `OBJSPEC`), `ObjectType` (`string`,
-`OBJTYPE` - empty for a multi-object request, which carries none) and `Attributes`
-(`IReadOnlyList<string>`, `ATTRID` - empty asks for all of them).
-
-### `ObjectAttributeWrite`
-
-`sealed class`. `Objects`, `ObjectType`, and `Attributes`
-(`required IReadOnlyList<ObjectAttribute>`).
-
-### `ObjectAttributeValues`
-
-`sealed class`. `ObjectSpecification` (`required string`) and `Attributes`
-(`required IReadOnlyList<ObjectAttribute>`).
-
-### `ObjectSetResult`
-
-`sealed class`. `ObjectSpecification` (`required string`) and `Acknowledgement`
-(`required ObjectAcknowledgement`).
-
-### `ObjectParameter`
-
-`sealed class`. `Name` (`required string`, `CPNAME`) and `Value` (`string`, `CPVAL`).
-
-Two strings rather than a name and an item of any format, because the catalogue says `A` for both.
-The reader takes any format and reads its text form, so a `U4` arriving where text was expected is
-still understood.
-
-### `ObjectActionRequest`
-
-`sealed class`. `Objects` (`required IReadOnlyList<string>`, `OBJSPEC`), `ObjectType` (`string`,
-`OBJTYPE` - empty for a multi-object action, which carries none), `Command`
-(`required string`, `RCMD`) and `Parameters` (`IReadOnlyList<ObjectParameter>`).
-
-`Command` is a string because `RCMD` is an `A` item: the vocabulary belongs to whatever standard
-defines the object, and an enum here would cap what a caller can say.
-
-### `ObjectActionResult`
-
-`sealed class`. `ObjectSpecification` (`required string`) and `Acknowledgement`
-(`required ObjectAcknowledgement`).
-
-### `ObjectCreateRequest`
-
-`sealed class`. `ObjectType` (`required string`) and `Attributes`
-(`IReadOnlyList<ObjectAttribute>` - what the object should start out as).
-
-### `ObjectCreateResult`
-
-`sealed class`. `Acknowledgement` (`required ObjectAcknowledgement`) and `ObjectId` (`string`,
-`OBJID` - empty when nothing was made, or the machine did not say).
-
-The equipment names the object, not the asker: a host that wants a particular name sets it as an
-attribute and leaves the machine to agree or refuse.
-
-### `ObjectDeleteRequest`
-
-`sealed class`. `ObjectType` (`string` - empty leaves it unsaid) and `ObjectSpecification`
-(`required string`).
-
-### `ObjectAcknowledgement`
-
-`enum : byte` - `OBJACK`. `Successful = 0`, `Error = 1`, `InvalidObjectType = 2`,
-`InvalidObjectInstance = 3`, `InvalidAttribute = 4`. A code E5 does not define reads as `Error`,
-never as `Successful`.
+| Enum | Members |
+| --- | --- |
+| `ObjectAcknowledgement` | `OBJACK`: `Successful` 0, `Error` 1, `Other` 2 - every reserved code |
+| `ObjectAttributeRelation` | `ATTRRELN`, said of the value sent: `ValueEquals` 0, `ValueDiffers` 1, `ValueIsLess` 2, `ValueIsLessOrEqual` 3, `ValueIsGreater` 4, `ValueIsGreaterOrEqual` 5, `ValueIsInSet` 6, `ValueIsNotInSet` 7. A relation that is none of these is an error. |
+| `ObjectCommand` | `OBJCMD`: `Attach` 1, `Detach` 2, `Reattach` 3, `SetAttributes` 4. Not confirmed by a second source. |
+| `ObjectServiceAcknowledgement` | `SVCACK`: `Completed` 0, `UnknownService` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `NotCompleted` 5, `NoSuchObject` 6, `Other` 7 |
+| `ObjectDataAcknowledgement` | `DATAACK`: `Accepted` 0, `UnknownDataId` 1, `InvalidParameter` 2 |
+| `ObjectServiceGrant` | `GRANT`: `Granted` 0, `Busy` 1, `NoSpace` 2, `DuplicateDataId` 3, `Other` 4 |
 
 ## `ServiceError`, `ServiceErrorCodes`
 
-What is wrong, as a service of the material standards says it: an `ERRCODE` and an `ERRTEXT`. Here
-because stream 14 uses the pair, and shared by the packages for process jobs and control jobs.
+What is wrong, as a service says it: an `ERRCODE` and an `ERRTEXT`. Shared by the packages for the
+material standards.
 
 `ServiceError(uint? code, string text)`, `sealed class`: `Code`, `null` when none was given or it
 could not be read, and `Text`.
@@ -266,7 +204,7 @@ it has two classes rather than one.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | constructor | `EnhancedServicesHost(HsmsConnection connection, ILogger<EnhancedServicesHost>? logger = null)` | |
-| `CommandAsync` | `ValueTask<EnhancedCommandResult> CommandAsync(string objectSpecification, string command, IReadOnlyList<ObjectParameter>? parameters = null, uint dataId = 0, CancellationToken = default)` | S2F49. Read `IsAccepted`, not the code: `CompletionLater` is a success. `Parameters` keeps every entry of S2F50's list in order: a numeric name as its digits, a missing, unreadable or reserved `CEPACK` as `Error` (a reserved one logged). An `HCACK` that cannot be read throws `SecsException`; a reserved one is `Other`, logged. |
+| `CommandAsync` | `ValueTask<EnhancedCommandResult> CommandAsync(string objectSpecification, string command, IReadOnlyList<ObjectParameter>? parameters = null, uint dataId = 0, CancellationToken = default)` | S2F49. Read `IsAccepted`, not the code: `CompletionLater` is a success. `Parameters` keeps every entry of S2F50's list in order. An `HCACK` that cannot be read throws `SecsException`; a reserved one is `Other`, logged. |
 
 ### `EnhancedServicesEquipment`
 
@@ -308,9 +246,9 @@ An undeclared object gets `NoSuchObject` and an unregistered command `InvalidCom
 
 | Type | Members |
 | --- | --- |
-| `EnhancedCommandRequest` | `ObjectSpecification`, `Command`, `DataId`, `Parameters` (`ObjectParameter`, shared with S14F9). Only a request read whole reaches a provider: an entry of more than two items, a `CEPVAL` that is a list or several values, a name with no value or a numeric name is refused with `HCACK` 3 and named in S2F50 (`CEPACK` 3, or 1 for the number, named by its digits); so is a `DATAID` that is not a `U4`, with nothing named |
+| `EnhancedCommandRequest` | `ObjectSpecification`, `Command`, `DataId`, `Parameters` (`ObjectParameter`, whose value is any item) |
 | `EnhancedCommandResult` | `Acknowledgement`, `Parameters`, `IsAccepted`, `static From(code)` |
-| `EnhancedParameterResult` | `Name`, `Acknowledgement` |
+| `EnhancedParameterResult` | `Name` (`string?`, `null` only for a part that has none), `Acknowledgement`, `Parts` - the answer for each part of a value that was a list |
 
 | Enum | Members |
 | --- | --- |
@@ -318,9 +256,9 @@ An undeclared object gets `NoSuchObject` and an unregistered command `InvalidCom
 | `EnhancedParameterAcknowledgement` | `CEPACK`: `Accepted` 0, `NameDoesNotExist` 1, `IllegalValue` 2, `IllegalFormat` 3, `NotValidAsUsed` 4, `Error` 5 - the first reserved code, so every reserved code and an unreadable one read as it |
 
 `EnhancedCommandAcknowledgement` is spelled like GEM's `GemHostCommandAcknowledgement` on purpose,
-and is a second enum rather than a reference because this package does not depend on GEM. Its sixth
-code is the one GEM can never produce. Both it and `EnhancedParameterAcknowledgement` are asserted
-against the reference's tables in `EnhancedCodesAgreeWithTheReferenceTests`.
+and is a second enum because this package does not depend on GEM. Its code 6 is the one GEM can
+never produce. Both enums are held against the catalogue's tables in
+`ObjectsAgainstTheCatalogueTests`.
 
 ## Registration
 
@@ -328,22 +266,15 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extensions on `ISecsGemBui
 
 | Method | What it adds |
 | --- | --- |
-| `AddObjectServices()` | `ObjectServices` for an end that only asks. Declares nothing. |
-| `AddObjectProvider()` | The same plus `ObjectInMemoryProvider`, and handlers for all eleven primaries. |
+| `AddObjectServices()` | `ObjectServices` for an end that only asks, and a handler for S14F21. |
+| `AddObjectProvider()` | The same with `ObjectInMemoryProvider`, and handlers for all of `HandledMessages`. |
 | `AddObjectProvider<TProvider>()` | The same with a provider of your own. |
-| `AddEnhancedServices()` | `EnhancedServicesHost`, for a host. Declares nothing: S2F49 goes from host to equipment. |
+| `AddEnhancedServices()` | `EnhancedServicesHost`, for a host. Declares nothing. |
 | `AddEnhancedServiceProvider<TProvider>()` | `EnhancedServicesEquipment` over your provider, and a handler for S2F49. |
 
-**The enhanced registration takes one provider, not several**: a command goes to one application. A
-second call with a different provider keeps the first. Calling it twice is not a start-up failure.
+**Object providers compose.** Each call adds one beside those already there, the same type only
+once, and `ObjectServices` gets them all behind a `CompositeObjectProvider`. The messages are
+declared once however many there are.
 
-Both ends of one link may use either registration: stream 14 is symmetric, and two ends that both
-have providers can each ask the other.
-
-**Providers compose.** Calling `AddObjectProvider` more than once - which is what a machine doing
-E87, E90 and E94 does, one call per package - wraps every registered provider in a
-`CompositeObjectProvider` rather than keeping one and dropping the rest. The same provider type
-added twice is added once, and the eleven primaries are declared once however many providers there
-are - through the builder's `DeclareOnce`, which this package had its own marker type for before
-that rule moved where every capability could use it. An application that wants only its own simply
-does not call the other registrations.
+**The enhanced registration takes one provider**: a command goes to one application. A second call
+with a different one keeps the first.

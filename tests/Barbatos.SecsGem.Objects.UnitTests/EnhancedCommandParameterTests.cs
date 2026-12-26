@@ -12,13 +12,6 @@ namespace Barbatos.SecsGem.Objects.UnitTests;
 /// S2F49 read whole at the equipment and S2F50 read whole at the host, and the identifiers on the
 /// enhanced rows read as what the host sent or not at all.
 /// </summary>
-/// <remarks>
-/// Chapter 99 made GEM's S2F41 run with what the host sent or not at all, and chapter 100 made the
-/// two hosts that read S2F42 and S18F2 keep every entry of the fault list. This package serves the
-/// same pair one stream over and had all of both defects: an entry of three items read as its first
-/// two, a list <c>CPVAL</c> read as the empty string, an unreadable <c>DATAID</c> read as nought and
-/// a wide one clamped - and at the host, a zero-length <c>HCACK</c> read as success.
-/// </remarks>
 public class EnhancedCommandParameterTests
 {
     private const string Chamber = "PM1";
@@ -63,41 +56,92 @@ public class EnhancedCommandParameterTests
 
     [Theory(Timeout = 15_000)]
     [InlineData("an entry of three items")]
-    [InlineData("a value that is a list")]
-    [InlineData("a value of several numbers")]
     [InlineData("a name with no value")]
-    [InlineData("a flat run ending in a name")]
-    [InlineData("a flat run with a list for a value")]
+    [InlineData("a name among pairs")]
     public async Task A_parameter_this_end_cannot_read_is_named_and_nothing_runs(string shape)
     {
         var parameters = shape switch
         {
             "an entry of three items" => SecsItem.L(SecsItem.L(SecsItem.A("TEMP"), SecsItem.A("450"), SecsItem.A("C"))),
-            "a value that is a list" => SecsItem.L(SecsItem.L(SecsItem.A("TEMP"), SecsItem.L(SecsItem.A("450")))),
-            "a value of several numbers" => SecsItem.L(SecsItem.L(SecsItem.A("TEMP"), SecsItem.U4(450, 451))),
             "a name with no value" => SecsItem.L(SecsItem.L(SecsItem.A("TEMP"))),
-            "a flat run ending in a name" => SecsItem.L(SecsItem.A("RATE"), SecsItem.A("2"), SecsItem.A("TEMP")),
-            _ => SecsItem.L(SecsItem.A("TEMP"), SecsItem.L()),
+            _ => SecsItem.L(SecsItem.L(SecsItem.A("RATE"), SecsItem.A("2")), SecsItem.A("TEMP")),
         };
 
         var (hcack, faults, ran) = await SendAsync(Command(parameters), TestContext.Current.CancellationToken);
 
-        // CEPACK 3, an illegal format for CEPVAL. The first two shapes
-        // are the tolerances HANDOVER named: the three-item entry used to run as its first two, and
-        // the list value as the empty string.
         Assert.Equal((byte)EnhancedCommandAcknowledgement.InvalidParameter, hcack);
         Assert.Equal([("TEMP", (byte)EnhancedParameterAcknowledgement.IllegalFormat)], faults);
         Assert.Null(ran);
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_numeric_name_is_named_by_its_digits_as_a_name_that_does_not_exist()
+    public async Task A_value_may_be_a_list_or_several_numbers_and_a_name_may_be_a_number()
     {
-        var (hcack, faults, ran) = await SendAsync(Command(SecsItem.L(SecsItem.L(SecsItem.U4(7), SecsItem.A("450")))), TestContext.Current.CancellationToken);
+        var token = TestContext.Current.CancellationToken;
+        List<string> read = [];
 
-        Assert.Equal((byte)EnhancedCommandAcknowledgement.InvalidParameter, hcack);
-        Assert.Equal([("7", (byte)EnhancedParameterAcknowledgement.NameDoesNotExist)], faults);
-        Assert.Null(ran);
+        await using var pair = EnhancedPair.Start(store => store.SetCommand(Chamber, "SET", request =>
+        {
+            // Read here: the values are gone when the handler returns.
+            read.AddRange(request.Parameters.Select(static one => $"{one.Name} {one.Value.Format} {one.Value.Count}"));
+            return EnhancedCommandResult.From(EnhancedCommandAcknowledgement.Accepted);
+        }));
+        await pair.OpenAsync();
+
+        using var primary = new SecsMessage(2, 49, replyExpected: true)
+        {
+            Item = Command(SecsItem.L(
+                SecsItem.L(SecsItem.U4(7), SecsItem.A("450")),
+                SecsItem.L(SecsItem.A("ZONES"), SecsItem.U4(450, 451)),
+                SecsItem.L(SecsItem.A("LIST"), SecsItem.L(SecsItem.A("a"), SecsItem.A("b"), SecsItem.A("c"))),
+                SecsItem.L(SecsItem.A("NESTED"), SecsItem.L(SecsItem.L(SecsItem.A("GAS"), SecsItem.A("N2")))))),
+        };
+        using var reply = await pair.HostLink.SendAsync(primary, token);
+
+        Assert.Equal((byte)EnhancedCommandAcknowledgement.Accepted, reply.Item!.Items[0].FirstValue<byte>());
+        Assert.Equal(["7 ASCII 3", "ZONES U4 2", "LIST List 3", "NESTED List 1"], read);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task The_answer_to_a_list_has_the_shape_of_the_list()
+    {
+        static EnhancedParameterResult Part(string? name, EnhancedParameterAcknowledgement code) => new() { Name = name, Acknowledgement = code };
+
+        await using var pair = EnhancedPair.Start(store => store.SetCommand(Chamber, "SET", static _ => new EnhancedCommandResult
+        {
+            Acknowledgement = EnhancedCommandAcknowledgement.InvalidParameter,
+            Parameters =
+            [
+                new EnhancedParameterResult
+                {
+                    Name = "ZONES",
+                    Acknowledgement = EnhancedParameterAcknowledgement.Error,
+                    Parts = [Part(null, EnhancedParameterAcknowledgement.Accepted), Part(null, EnhancedParameterAcknowledgement.IllegalValue)],
+                },
+                new EnhancedParameterResult
+                {
+                    Name = "GASES",
+                    Acknowledgement = EnhancedParameterAcknowledgement.Error,
+                    Parts = [Part("N2", EnhancedParameterAcknowledgement.Accepted), Part("AR", EnhancedParameterAcknowledgement.NameDoesNotExist)],
+                },
+                new EnhancedParameterResult
+                {
+                    Name = "FINE",
+                    Acknowledgement = EnhancedParameterAcknowledgement.Accepted,
+                    Parts = [Part(null, EnhancedParameterAcknowledgement.Accepted)],
+                },
+            ],
+        }));
+        await pair.OpenAsync();
+
+        var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken);
+
+        static string Say(EnhancedParameterResult one)
+            => $"{one.Name ?? "-"}={(byte)one.Acknowledgement}{(one.Parts.Count == 0 ? "" : $"({string.Join(' ', one.Parts.Select(Say))})")}";
+
+        // The message has no code for a list as a whole, so the host is given the first that is not fine.
+        Assert.Equal(["ZONES=2(-=0 -=2)", "GASES=1(N2=0 AR=1)", "FINE=0(-=0)"], result.Parameters.Select(Say));
+        Assert.Empty(pair.Witness.Mismatches);
     }
 
     [Fact(Timeout = 15_000)]
@@ -105,7 +149,7 @@ public class EnhancedCommandParameterTests
     {
         var (hcack, faults, ran) = await SendAsync(Command(SecsItem.L(
             SecsItem.L(SecsItem.A("GOOD"), SecsItem.A("1")),
-            SecsItem.L(SecsItem.A("TEMP"), SecsItem.L()),
+            SecsItem.L(SecsItem.A("TEMP")),
             SecsItem.L(SecsItem.A("RATE"), SecsItem.A("2")))), TestContext.Current.CancellationToken);
 
         Assert.Equal((byte)EnhancedCommandAcknowledgement.InvalidParameter, hcack);
@@ -115,14 +159,12 @@ public class EnhancedCommandParameterTests
 
     [Theory(Timeout = 15_000)]
     [InlineData("an empty entry")]
-    [InlineData("a bare item among entries")]
     [InlineData("a name that is a list")]
     public async Task A_pair_with_nothing_to_name_it_by_refuses_the_command_with_an_empty_list(string shape)
     {
         var bad = shape switch
         {
             "an empty entry" => SecsItem.L(),
-            "a bare item among entries" => SecsItem.A("TEMP"),
             _ => SecsItem.L(SecsItem.L(SecsItem.A("TEMP")), SecsItem.A("450")),
         };
 
@@ -131,25 +173,6 @@ public class EnhancedCommandParameterTests
         Assert.Equal((byte)EnhancedCommandAcknowledgement.InvalidParameter, hcack);
         Assert.Empty(faults);
         Assert.Null(ran);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_single_value_of_any_format_and_an_empty_one_are_still_read()
-    {
-        var (hcack, faults, ran) = await SendAsync(Command(SecsItem.L(
-            SecsItem.L(SecsItem.A("TEMP"), SecsItem.U4(450)),
-            SecsItem.L(SecsItem.A("NOTE"), SecsItem.U4(Array.Empty<uint>())),
-            SecsItem.L(SecsItem.A("PURGE"), SecsItem.Boolean(true)),
-            SecsItem.L(SecsItem.A("TEMP"), SecsItem.A("455")))), TestContext.Current.CancellationToken);
-
-        // The tolerances that lose nothing stay: one number is its digits, an empty item is the
-        // empty value, and a repeated name is kept twice because the handler gets a list.
-        Assert.Equal((byte)EnhancedCommandAcknowledgement.Accepted, hcack);
-        Assert.Empty(faults);
-        Assert.NotNull(ran);
-        Assert.Equal(
-            [("TEMP", "450"), ("NOTE", ""), ("PURGE", "True"), ("TEMP", "455")],
-            ran.Parameters.Select(parameter => (parameter.Name, parameter.Value)));
     }
 
     [Theory(Timeout = 15_000)]
@@ -237,8 +260,8 @@ public class EnhancedCommandParameterTests
         // The reserved codes that arrived are logged. A missing code was never a code.
         Assert.Collection(
             log.From(LogLevel.Warning),
-            warning => Assert.Contains("CEPACK 40 for 'TEMP'", warning, StringComparison.Ordinal),
-            warning => Assert.Contains("CEPACK 5 for 'NEXT'", warning, StringComparison.Ordinal));
+            warning => Assert.Contains("CEPACK 40 for TEMP", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("CEPACK 5 for NEXT", warning, StringComparison.Ordinal));
     }
 
     [Theory(Timeout = 15_000)]
@@ -263,24 +286,37 @@ public class EnhancedCommandParameterTests
             await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    [Theory(Timeout = 15_000)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_reserved_HCACK_has_a_name_and_is_logged_rather_than_being_a_cast(bool bare)
+    [Fact(Timeout = 15_000)]
+    public async Task A_reserved_HCACK_has_a_name_and_is_logged_rather_than_being_a_cast()
     {
         var log = new RecordingLogger<EnhancedServicesHost>();
 
-        await using var pair = EnhancedPair.Start(
-            answer: _ => Reply(50, bare ? SecsItem.B(7) : SecsItem.L(SecsItem.B(40), SecsItem.L())),
-            hostLogger: log);
-
+        await using var pair = EnhancedPair.Start(answer: _ => Reply(50, SecsItem.L(SecsItem.B(40), SecsItem.L())), hostLogger: log);
         await pair.OpenAsync();
 
         var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(EnhancedCommandAcknowledgement.Other, result.Acknowledgement);
         Assert.False(result.IsAccepted);
-        Assert.Contains(bare ? "HCACK 7" : "HCACK 40", Assert.Single(log.From(LogLevel.Warning)), StringComparison.Ordinal);
+        Assert.Contains("HCACK 40", Assert.Single(log.From(LogLevel.Warning)), StringComparison.Ordinal);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("a bare code")]
+    [InlineData("no list")]
+    [InlineData("nothing")]
+    public async Task A_reply_of_another_shape_is_no_answer(string shape)
+    {
+        await using var pair = EnhancedPair.Start(answer: _ => Reply(50, shape switch
+        {
+            "a bare code" => SecsItem.B(0),
+            "no list" => SecsItem.L(SecsItem.B(0), SecsItem.A("x")),
+            _ => SecsItem.L(),
+        }));
+        await pair.OpenAsync();
+
+        await Assert.ThrowsAsync<SecsException>(async () =>
+            await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact(Timeout = 15_000)]
@@ -292,74 +328,5 @@ public class EnhancedCommandParameterTests
         var result = await pair.Host.CommandAsync(Chamber, "SET", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(EnhancedCommandAcknowledgement.NoSuchObject, result.Acknowledgement);
-    }
-
-    // ------------------------------------------ the same reader on stream 14
-
-    private sealed class ActingProvider : IObjectProvider
-    {
-        public List<ObjectActionRequest> Acted { get; } = [];
-
-        public ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<string>>([]);
-
-        public ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<string>>([]);
-
-        public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-            string objectSpecification,
-            string objectType,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<string>>([]);
-
-        public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-            ObjectAttributeRequest request,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>([]);
-
-        public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-            ObjectAttributeWrite write,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>([]);
-
-        public ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(
-            ObjectActionRequest request,
-            CancellationToken cancellationToken)
-        {
-            Acted.Add(request);
-
-            return ValueTask.FromResult<IReadOnlyList<ObjectActionResult>>(
-                [.. request.Objects.Select(name => new ObjectActionResult
-                {
-                    ObjectSpecification = name,
-                    Acknowledgement = ObjectAcknowledgement.Successful,
-                })]);
-        }
-    }
-
-    [Theory(Timeout = 15_000)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_object_action_with_a_parameter_of_three_items_is_refused_and_not_performed(bool malformed)
-    {
-        var provider = new ActingProvider();
-
-        // The asking end has a provider, so it answers stream 14 too, and the other end sends.
-        await using var pair = ObjectPair.Start(askerProvider: provider);
-        await pair.OpenAsync();
-
-        var parameter = malformed
-            ? SecsItem.L(SecsItem.A("TEMP"), SecsItem.A("450"), SecsItem.A("C"))
-            : SecsItem.L(SecsItem.A("TEMP"), SecsItem.A("450"));
-
-        using var primary = new SecsMessage(14, 9, replyExpected: true)
-        {
-            Item = SecsItem.L(SecsItem.A("JOB-1"), SecsItem.A("ControlJob"), SecsItem.A("Start"), SecsItem.L(parameter)),
-        };
-
-        using var reply = await pair.AnswererLink.SendAsync(primary, TestContext.Current.CancellationToken);
-
-        // The well-formed half is the control: the same action with a pair of two is performed.
-        Assert.Equal(malformed ? 0 : 1, provider.Acted.Count);
     }
 }

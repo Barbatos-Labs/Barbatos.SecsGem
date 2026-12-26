@@ -185,7 +185,7 @@ public class CarrierHostingTests
         var services = new ServiceCollection();
         var mine = new ObjectInMemoryProvider();
 
-        mine.Add("JOB-7", "ControlJob");
+        mine.Add(new ObjectName("ControlJob", "JOB-7"));
 
         services.AddSingleton<IObjectProvider>(mine);
 

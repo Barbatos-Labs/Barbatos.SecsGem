@@ -64,9 +64,9 @@ public enum EnhancedCommandAcknowledgement : byte
 /// <c>CEPACK</c> - what was wrong with one parameter of an enhanced remote command, S2F50.
 /// </summary>
 /// <remarks>
-/// <strong>Not <c>CPACK</c>.</strong> S2F42 answers with that, a binary with three codes and no
-/// nought; this is a <c>U1</c> with a nought for a parameter that was fine and a fourth code. This
-/// package had the one for the other for eighty chapters, so its 4 meant something else here.
+/// <strong>Not <c>CPACK</c>.</strong> S2F42 answers with that, a binary with three codes and no nought. This
+/// is a <c>U1</c>, or a list where the value was one, with a nought for a parameter that was fine and a
+/// fourth code.
 /// </remarks>
 public enum EnhancedParameterAcknowledgement : byte
 {
@@ -113,9 +113,8 @@ public sealed class EnhancedCommandRequest
 
     /// <summary>What to do it with - <c>CPNAME</c> and <c>CEPVAL</c>.</summary>
     /// <remarks>
-    /// Text on the way out, and any single value read as text on the way in. <c>CEPVAL</c> may also
-    /// be a list, which this package does not write and refuses with
-    /// <see cref="EnhancedParameterAcknowledgement.IllegalFormat"/>.
+    /// A value of any format, lists of values and lists of further names with values included. For a handler
+    /// they are gone when it returns; see <see cref="ObjectAttribute"/> for who owns them.
     /// </remarks>
     public IReadOnlyList<ObjectParameter> Parameters { get; init; } = [];
 }
@@ -156,11 +155,22 @@ public sealed class EnhancedCommandResult
 /// <summary>What was wrong with one parameter - <c>CPNAME</c> and <c>CEPACK</c>.</summary>
 public sealed class EnhancedParameterResult
 {
-    /// <summary>Which parameter - <c>CPNAME</c>.</summary>
-    public required string Name { get; init; }
+    /// <summary>Which parameter - <c>CPNAME</c>. <see langword="null"/> only for a part that has none.</summary>
+    public required string? Name { get; init; }
 
     /// <summary>What was wrong with it - <c>CEPACK</c>.</summary>
+    /// <remarks>
+    /// With <see cref="Parts"/> the message carries only theirs. A host that reads one finds here the first
+    /// that is not <see cref="EnhancedParameterAcknowledgement.Accepted"/>.
+    /// </remarks>
     public required EnhancedParameterAcknowledgement Acknowledgement { get; init; }
+
+    /// <summary>The answer for each part of a value that was a list, in the same order. Empty for one that was not.</summary>
+    /// <remarks>
+    /// <c>CEPACK</c> has the shape of the <c>CEPVAL</c> it answers: a list of values is answered by a list of
+    /// codes, whose parts have no name, and a list of names with values by names with codes.
+    /// </remarks>
+    public IReadOnlyList<EnhancedParameterResult> Parts { get; init; } = [];
 }
 
 /// <summary>

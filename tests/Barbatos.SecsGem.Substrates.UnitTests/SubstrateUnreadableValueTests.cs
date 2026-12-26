@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 
 namespace Barbatos.SecsGem.Substrates.UnitTests;
 
@@ -35,18 +36,7 @@ public class SubstrateUnreadableValueTests
 
     private static readonly string[] Original = ["LOT-7", "Product", "Wafer", "SLOT-OUT", "READ-1"];
 
-    private static async Task<ObjectAcknowledgement> SetAsync(
-        SubstrateObjectProvider provider,
-        string specification,
-        CancellationToken token,
-        params (string Name, SecsItem Value)[] attributes)
-        => Assert.Single(await provider.SetAttributesAsync(
-            new ObjectAttributeWrite
-            {
-                Objects = [specification],
-                Attributes = [.. attributes.Select(pair => new ObjectAttribute { Name = pair.Name, Value = pair.Value })],
-            },
-            token)).Acknowledgement;
+    private const string Type = SubstrateObjectProvider.SubstrateType;
 
     /// <summary>Items that are there and are not text.</summary>
     private static SecsItem Shape(string shape) => shape switch
@@ -58,60 +48,50 @@ public class SubstrateUnreadableValueTests
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [InlineData("a number")]
     [InlineData("a list")]
     [InlineData("a float")]
     [InlineData("bytes")]
     public async Task A_label_that_is_not_text_is_refused_and_leaves_every_label_alone(string shape)
     {
-        var token = TestContext.Current.CancellationToken;
         var (tracker, provider) = Loaded();
 
         foreach (var name in (string[])["LotID", "SubstrateUsage", "SubstrateType", "SubstrateDestinationLocID", "AcquiredID"])
         {
-            Assert.Equal(ObjectAcknowledgement.Error, await SetAsync(provider, "W01", token, (name, Shape(shape))));
+            Assert.Equal([ServiceErrorCodes.InvalidAttributeValue], await provider.TellAsync(Type, "W01", (name, Shape(shape))));
             Assert.Equal(Original, Labels(tracker));
         }
 
         // The one before it is not written either.
         Assert.Equal(
-            ObjectAcknowledgement.Error,
-            await SetAsync(provider, "W01", token, ("LotID", SecsItem.A("LOT-9")), ("AcquiredID", Shape(shape))));
+            [ServiceErrorCodes.InvalidAttributeValue],
+            await provider.TellAsync(Type, "W01", ("LotID", SecsItem.A("LOT-9")), ("AcquiredID", Shape(shape))));
 
         Assert.Equal(Original, Labels(tracker));
     }
 
-    [Fact(Timeout = 15_000)]
+    [Fact]
     public async Task A_refused_destination_leaves_the_label_beside_it_alone()
     {
-        var token = TestContext.Current.CancellationToken;
         var (tracker, provider) = Loaded();
 
         Assert.Equal(
-            ObjectAcknowledgement.InvalidAttribute,
-            await SetAsync(
-                provider,
-                "W01",
-                token,
-                ("LotID", SecsItem.A("LOT-9")),
+            [ServiceErrorCodes.InvalidAttributeValue],
+            await provider.TellAsync(Type, "W01", ("LotID", SecsItem.A("LOT-9")),
                 ("SubstrateDestinationLocID", SecsItem.A("NOWHERE"))));
 
         Assert.Equal(Original, Labels(tracker));
     }
 
-    [Fact(Timeout = 15_000)]
+    [Fact]
     public async Task An_empty_label_is_still_a_value_whatever_it_is_empty_of()
     {
-        var token = TestContext.Current.CancellationToken;
         var (tracker, provider) = Loaded();
 
-        Assert.Equal(
-            ObjectAcknowledgement.Successful,
-            await SetAsync(
-                provider,
+        Assert.Empty(await provider.TellAsync(
+                Type,
                 "W01",
-                token,
                 ("LotID", SecsItem.A(string.Empty)),
                 ("SubstrateUsage", SecsItem.L()),
                 ("SubstrateDestinationLocID", SecsItem.U4())));

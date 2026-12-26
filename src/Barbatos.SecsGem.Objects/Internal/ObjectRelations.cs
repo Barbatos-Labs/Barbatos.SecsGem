@@ -5,203 +5,139 @@
 
 namespace Barbatos.SecsGem.Objects;
 
-/// <summary>
-/// Answers an S14F11 query out of the three reading members every provider already has.
-/// </summary>
+/// <summary>How two values stand to each other, for the conditions of S14F1.</summary>
 /// <remarks>
 /// <para>
-/// This is <see cref="IObjectProvider.FindAsync"/>'s default, lifted into a type of its own
-/// because a default interface member cannot be tested through anything but an implementation -
-/// and what is worth testing here is the comparison, not the plumbing. <c>ATTRRELN</c> arrives
-/// with its eight relations quoted from the reference; how two <c>ATTRDATA</c> items stand in one
-/// of them is a decision this library had to make, because that item has no format of its own.
+/// <c>ATTRDATA</c> has no format of its own, so what "less than" means between two of them is settled
+/// here: numbers as numbers whatever their formats are, text by its characters, and anything else equal
+/// or not.
 /// </para>
 /// <para>
-/// <strong>The decision, in full.</strong> Two numeric items are compared as numbers whatever
-/// widths they arrived in - a <c>U1</c> of 25 is greater than a <c>U4</c> of 13 - because a host
-/// asking for "slot count greater than 13" is asking about a number and not about an encoding. Two
-/// text items are compared ordinally, which is this repository's comparison for everything off a
-/// wire. Two binaries are compared for equality of their bytes and stand in no ordering. Anything
-/// else - a list, or two different formats - matches nothing at all: this library claims no
-/// comparison it cannot describe, and the honest answer to a query it cannot perform is that no
-/// object matched rather than a guess about which did.
-/// </para>
-/// <para>
-/// A provider that means something else by an ordering overrides the member and never reaches
-/// here, which is the point of the default being a default.
+/// Two that have no such relation are neither a yes nor a no. A host that compared a capacity with a word
+/// is told so, where "no object matched" would have read as an answer.
 /// </para>
 /// </remarks>
 internal static class ObjectRelations
 {
-    /// <summary>Runs the query against a provider's instances.</summary>
-    /// <param name="provider">The provider.</param>
-    /// <param name="request">The query.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The specifications that matched.</returns>
-    internal static async ValueTask<IReadOnlyList<string>> FindAsync(
-        IObjectProvider provider,
-        ObjectRelationRequest request,
-        CancellationToken cancellationToken)
+    /// <summary>Whether a value stands in a relation to an attribute.</summary>
+    /// <param name="value">What the request gave.</param>
+    /// <param name="relation">The relation, said of <paramref name="value"/>.</param>
+    /// <param name="attribute">What the object has.</param>
+    /// <returns><see langword="null"/> when the two cannot be compared that way.</returns>
+    internal static bool? Matches(SecsItem value, ObjectAttributeRelation relation, SecsItem attribute)
     {
-        ArgumentNullException.ThrowIfNull(provider);
-        ArgumentNullException.ThrowIfNull(request);
-
-        var instances = await provider
-            .GetInstancesAsync(request.ObjectType, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (instances.Count == 0)
+        if (relation is ObjectAttributeRelation.ValueIsInSet or ObjectAttributeRelation.ValueIsNotInSet)
         {
-            return [];
+            return IsInSet(value, attribute) is { } isIn ? isIn == (relation is ObjectAttributeRelation.ValueIsInSet) : null;
         }
 
-        // One read for every instance, with the attribute named - so a provider that holds a
-        // hundred objects reads one attribute a hundred times rather than everything once. That is
-        // the cost of answering this out of the existing members, and it is why the member is
-        // overridable.
-        var values = await provider
-            .GetAttributesAsync(
-                new ObjectAttributeRequest
-                {
-                    Objects = instances,
-                    ObjectType = request.ObjectType,
-                    Attributes = [request.Attribute],
-                },
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        List<string> matched = [];
-
-        foreach (var entry in values)
+        if (relation is ObjectAttributeRelation.ValueEquals or ObjectAttributeRelation.ValueDiffers)
         {
-            var held = entry.Attributes.FirstOrDefault(attribute =>
-                string.Equals(attribute.Name, request.Attribute, StringComparison.Ordinal));
+            return AreEqual(value, attribute) is { } same ? same == (relation is ObjectAttributeRelation.ValueEquals) : null;
+        }
 
-            if (Matches(held?.Value, request.Relation, request.Value))
+        return Order(value, attribute) is { } order
+            ? relation switch
             {
-                matched.Add(entry.ObjectSpecification);
+                ObjectAttributeRelation.ValueIsLess => order < 0,
+                ObjectAttributeRelation.ValueIsLessOrEqual => order <= 0,
+                ObjectAttributeRelation.ValueIsGreater => order > 0,
+                ObjectAttributeRelation.ValueIsGreaterOrEqual => order >= 0,
+                _ => null,
             }
-        }
-
-        return matched;
+            : null;
     }
 
-    /// <summary>Whether one value stands in a relation to another.</summary>
-    /// <param name="held">What the object has, or null when it has not got the attribute.</param>
-    /// <param name="relation">The relation.</param>
-    /// <param name="wanted">What to compare against, or null for <c>Present</c> and <c>Absent</c>.</param>
-    /// <returns>Whether it matched.</returns>
-    /// <remarks>
-    /// <c>Present</c> and <c>Absent</c> are answered first and from <paramref name="held"/> alone,
-    /// because they are the two relations that compare against nothing - and an attribute the
-    /// object has not got matches no other relation at all. "Not equal to" is deliberately false
-    /// for a missing attribute rather than true: an object that has no slot count is not an object
-    /// whose slot count differs.
-    /// </remarks>
-    internal static bool Matches(SecsItem? held, ObjectAttributeRelation relation, SecsItem? wanted)
+    private static bool? IsInSet(SecsItem value, SecsItem set)
     {
-        if (relation == ObjectAttributeRelation.Present)
+        if (set.IsList)
         {
-            return held is not null;
+            // An entry of another kind is not the value, and does not stop the rest from being it.
+            return set.Items.ToArray().Any(entry => AreEqual(value, entry) is true);
         }
 
-        if (relation == ObjectAttributeRelation.Absent)
-        {
-            return held is null;
-        }
-
-        if (held is null || wanted is null)
-        {
-            return false;
-        }
-
-        if (TryNumber(held, out var left) && TryNumber(wanted, out var right))
-        {
-            return relation switch
-            {
-                ObjectAttributeRelation.EqualTo => left == right,
-                ObjectAttributeRelation.NotEqualTo => left != right,
-                ObjectAttributeRelation.LessThan => left < right,
-                ObjectAttributeRelation.LessThanOrEqualTo => left <= right,
-                ObjectAttributeRelation.GreaterThan => left > right,
-                ObjectAttributeRelation.GreaterThanOrEqualTo => left >= right,
-                _ => false,
-            };
-        }
-
-        if (held.Format.IsText() && wanted.Format.IsText())
-        {
-            var order = string.CompareOrdinal(Text(held), Text(wanted));
-
-            return relation switch
-            {
-                ObjectAttributeRelation.EqualTo => order == 0,
-                ObjectAttributeRelation.NotEqualTo => order != 0,
-                ObjectAttributeRelation.LessThan => order < 0,
-                ObjectAttributeRelation.LessThanOrEqualTo => order <= 0,
-                ObjectAttributeRelation.GreaterThan => order > 0,
-                ObjectAttributeRelation.GreaterThanOrEqualTo => order >= 0,
-                _ => false,
-            };
-        }
-
-        // Two binaries: equality of the bytes, and nothing else. A slot map equals a slot map with
-        // the same bytes in it, and stands in no ordering - "less than" over a byte array is not a
-        // thing the reference names or this library will invent.
-        if (held.Format == SecsFormat.Binary
-            && wanted.Format == SecsFormat.Binary
-            && held.TryGetSpan<byte>(out var heldBytes)
-            && wanted.TryGetSpan<byte>(out var wantedBytes))
-        {
-            var same = heldBytes.SequenceEqual(wantedBytes);
-
-            return relation switch
-            {
-                ObjectAttributeRelation.EqualTo => same,
-                ObjectAttributeRelation.NotEqualTo => !same,
-                _ => false,
-            };
-        }
-
-        // Anything else - a list against a list, or a format against a different one - matches
-        // nothing. This library claims no comparison it cannot describe, and a query that reaches
-        // here has asked one it cannot: the honest answer is that no object matched, not a guess
-        // about which did. A provider that can compare its own structures overrides FindAsync and
-        // never arrives here.
-        return false;
+        return Numbers(set) is { } numbers && Numbers(value) is [var one] ? numbers.Any(number => Compare(one, number) == 0) : null;
     }
 
-    /// <summary>Reads any numeric item as a double, whatever width it arrived in.</summary>
-    /// <remarks>
-    /// A double rather than the widest integer, because <c>ATTRDATA</c> may be an <c>F4</c> or an
-    /// <c>F8</c> and a query over a setpoint is as ordinary as one over a slot count. The cost is
-    /// that two integers past 2^53 compare equal when they are not - which is a price this
-    /// comparison pays and a provider with an index does not, since it never reaches here.
-    /// </remarks>
-    private static bool TryNumber(SecsItem item, out double value)
+    private static bool? AreEqual(SecsItem left, SecsItem right)
     {
-        value = 0;
-
-        if (item.Count == 0)
+        if (left.Format.IsText() && right.Format.IsText())
         {
-            return false;
+            return string.Equals(Text(left), Text(right), StringComparison.Ordinal);
         }
 
-        switch (item.Format)
+        if (Numbers(left) is { } some && Numbers(right) is { } others)
         {
-            case SecsFormat.U1: value = item.FirstValueOrDefault<byte>(); return true;
-            case SecsFormat.U2: value = item.FirstValueOrDefault<ushort>(); return true;
-            case SecsFormat.U4: value = item.FirstValueOrDefault<uint>(); return true;
-            case SecsFormat.U8: value = item.FirstValueOrDefault<ulong>(); return true;
-            case SecsFormat.I1: value = item.FirstValueOrDefault<sbyte>(); return true;
-            case SecsFormat.I2: value = item.FirstValueOrDefault<short>(); return true;
-            case SecsFormat.I4: value = item.FirstValueOrDefault<int>(); return true;
-            case SecsFormat.I8: value = item.FirstValueOrDefault<long>(); return true;
-            case SecsFormat.F4: value = item.FirstValueOrDefault<float>(); return true;
-            case SecsFormat.F8: value = item.FirstValueOrDefault<double>(); return true;
-            default: return false;
+            return some.Count == others.Count && some.Zip(others, static (a, b) => Compare(a, b) == 0).All(static same => same);
         }
+
+        return left.Format == right.Format ? left.ToByteArray().AsSpan().SequenceEqual(right.ToByteArray()) : null;
+    }
+
+    private static int? Order(SecsItem left, SecsItem right)
+    {
+        if (left.Format.IsText() && right.Format.IsText())
+        {
+            return string.CompareOrdinal(Text(left), Text(right));
+        }
+
+        return Numbers(left) is [var one] && Numbers(right) is [var other] ? Compare(one, other) : null;
+    }
+
+    /// <summary>Compares two numbers, and whole ones exactly: two identifiers past 2^53 are not the same.</summary>
+    private static int? Compare(Number left, Number right)
+    {
+        if (left.Whole is { } a && right.Whole is { } b)
+        {
+            return a.CompareTo(b);
+        }
+
+        return double.IsNaN(left.Value) || double.IsNaN(right.Value) ? null : left.Value.CompareTo(right.Value);
+    }
+
+    private static List<Number>? Numbers(SecsItem item) => item.Format switch
+    {
+        SecsFormat.Binary or SecsFormat.U1 => Whole(item.GetSpan<byte>()),
+        SecsFormat.U2 => Whole(item.GetSpan<ushort>()),
+        SecsFormat.U4 => Whole(item.GetSpan<uint>()),
+        SecsFormat.U8 => Whole(item.GetSpan<ulong>()),
+        SecsFormat.I1 => Whole(item.GetSpan<sbyte>()),
+        SecsFormat.I2 => Whole(item.GetSpan<short>()),
+        SecsFormat.I4 => Whole(item.GetSpan<int>()),
+        SecsFormat.I8 => Whole(item.GetSpan<long>()),
+        SecsFormat.F4 => Real(item.GetSpan<float>()),
+        SecsFormat.F8 => Real(item.GetSpan<double>()),
+        _ => null,
+    };
+
+    private static List<Number> Whole<T>(ReadOnlySpan<T> values)
+        where T : unmanaged, System.Numerics.IBinaryInteger<T>
+    {
+        List<Number> numbers = new(values.Length);
+
+        foreach (var value in values)
+        {
+            var whole = Int128.CreateChecked(value);
+            numbers.Add(new Number(whole, (double)whole));
+        }
+
+        return numbers;
+    }
+
+    private static List<Number> Real<T>(ReadOnlySpan<T> values)
+        where T : unmanaged, System.Numerics.IFloatingPoint<T>
+    {
+        List<Number> numbers = new(values.Length);
+
+        foreach (var value in values)
+        {
+            numbers.Add(new Number(null, double.CreateChecked(value)));
+        }
+
+        return numbers;
     }
 
     private static string Text(SecsItem item) => item.Count == 0 ? string.Empty : item.GetString();
+
+    private readonly record struct Number(Int128? Whole, double Value);
 }

@@ -18,21 +18,16 @@ namespace Barbatos.SecsGem.PerformanceTracking;
 /// host sees is whichever collection events the equipment chose to define for the transitions.
 /// </para>
 /// <para>
-/// <strong>Nothing here is writable, and nothing here is actionable.</strong> Every other provider
-/// in this stack has at least a label a host owns; this one has none, and the refusal is the
-/// feature. A module's EPT state is an observation of a machine, not an instruction to it - a host
-/// that could set <c>EPTState</c> could record a chamber as executing while it stood empty, and
-/// then the utilisation this standard exists to produce would be a number the fab wrote down
-/// itself. So a set is refused with
-/// <see cref="ObjectAcknowledgement.InvalidAttribute"/> and an action with
-/// <see cref="ObjectAcknowledgement.Error"/>, and a host that wants the machine to do something
-/// tells it to do that something - a remote command, a process job - and reads the consequence
-/// here afterwards.
+/// <strong>Nothing here is writable.</strong> A module's EPT state is an observation of a machine, not an
+/// instruction to it. A host that could set <c>EPTState</c> could record a chamber as executing while it stood
+/// empty, and the utilisation this standard exists to produce would be a number the fab wrote down itself.
+/// So every attribute is refused as read-only. A host that wants the machine to do something tells it to -
+/// a remote command, a process job - and reads the consequence here.
 /// </para>
 /// <para>
 /// <strong>On the attribute names.</strong> E116 is not in the catalogue - not a message, not an
 /// item - so these are this library's spelling of E116's concepts rather than quoted item names,
-/// and a host discovers them with S14F17 rather than assuming them. A fab whose host expects
+/// and a host discovers them with S14F7 rather than assuming them. A fab whose host expects
 /// different spellings changes them in this one file.
 /// </para>
 /// <para>
@@ -57,7 +52,6 @@ public sealed class PerformanceObjectProvider : IObjectProvider
 
     private static readonly string[] ModuleAttributeNames =
     [
-        "ObjID",
         "EPTState",
         "PreviousEPTState",
         "EPTStateEntryTime",
@@ -110,128 +104,51 @@ public sealed class PerformanceObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
-        CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // One type, so there is nothing to disambiguate: a question about any other type is not
-        // this provider's, and an empty answer is how the composite says so.
-        var mine = string.Equals(objectType, ModuleType, StringComparison.Ordinal)
-            || (objectType.Length == 0 && _tracker.FindModule(objectSpecification) is not null);
-
-        return ValueTask.FromResult<IReadOnlyList<string>>(mine ? ModuleAttributeNames : []);
+        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == ModuleType ? ModuleAttributeNames : []);
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-        ObjectAttributeRequest request,
+    public ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+        ObjectName name,
+        IReadOnlyList<string> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(attributes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<ObjectAttributeValues> values = [];
-
-        foreach (var specification in request.Objects)
+        if (name.ObjectType != ModuleType
+            || _tracker.Statistics(name.ObjectId) is not { } statistics
+            || _tracker.FindModule(name.ObjectId) is not { } module)
         {
-            if (_tracker.Statistics(specification) is not { } statistics
-                || _tracker.FindModule(specification) is not { } module)
-            {
-                // Left out rather than reported, which on S14F2 and S14F20 is the only way an
-                // absence can be said: neither carries an acknowledgement code.
-                continue;
-            }
-
-            List<ObjectAttribute> attributes = [];
-
-            foreach (var name in request.Attributes.Count == 0 ? ModuleAttributeNames : request.Attributes)
-            {
-                if (Read(module, statistics, name) is { } value)
-                {
-                    attributes.Add(new ObjectAttribute { Name = name, Value = value });
-                }
-            }
-
-            values.Add(new ObjectAttributeValues
-            {
-                ObjectSpecification = specification,
-                Attributes = attributes,
-            });
+            return ValueTask.FromResult<IReadOnlyList<ObjectAttribute>?>(null);
         }
 
-        return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
+        return ValueTask.FromResult<IReadOnlyList<ObjectAttribute>?>(
+            Collect(attributes, attribute => Read(module, statistics, attribute)));
     }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Always a refusal for a module this provider has, because a module has nothing a host may
-    /// set: see the remarks on the class. Checked before anything is written, which here is
-    /// trivially true - there is nothing to write.
-    /// </remarks>
-    public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        ObjectAttributeWrite write,
-        CancellationToken cancellationToken)
+    private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
     {
-        ArgumentNullException.ThrowIfNull(write);
-        cancellationToken.ThrowIfCancellationRequested();
+        List<ObjectAttribute> attributes = new(names.Count);
 
-        List<ObjectSetResult> results = [];
-
-        foreach (var specification in write.Objects)
+        foreach (var name in names)
         {
-            results.Add(new ObjectSetResult
+            if (read(name) is { } value)
             {
-                ObjectSpecification = specification,
-                Acknowledgement = _tracker.FindModule(specification) is null
-                    ? ObjectAcknowledgement.InvalidObjectInstance
-                    : ObjectAcknowledgement.InvalidAttribute,
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Overridden to refuse rather than left at the default, and the difference matters: the
-    /// default answers nothing, which the library reads as "no object of mine", and that would be
-    /// a lie here. The module <em>is</em> this provider's and the answer is no - E116 has no
-    /// actions, because its state follows what the machine does rather than what it is told.
-    /// </remarks>
-    public ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(
-        ObjectActionRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        List<ObjectActionResult> results = [];
-
-        foreach (var specification in request.Objects)
-        {
-            if (_tracker.FindModule(specification) is null)
-            {
-                continue;
+                attributes.Add(new ObjectAttribute { Name = name, Value = value });
             }
-
-            results.Add(new ObjectActionResult
-            {
-                ObjectSpecification = specification,
-                Acknowledgement = ObjectAcknowledgement.Error,
-            });
         }
 
-        return ValueTask.FromResult<IReadOnlyList<ObjectActionResult>>(results);
+        return attributes;
     }
 
     private static SecsItem? Read(PerformanceModule module, PerformanceStatistics statistics, string name) => name switch
     {
-        "ObjID" => SecsItem.A(module.ModuleId),
         "EPTState" => SecsItem.A(module.State.ToString()),
         "PreviousEPTState" => SecsItem.A(module.PreviousState.ToString()),
         "EPTStateEntryTime" => Stamp(module.StateSince),

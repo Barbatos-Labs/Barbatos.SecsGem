@@ -27,7 +27,7 @@ namespace Barbatos.SecsGem.Substrates;
 /// exist is refused rather than stored.
 /// </para>
 /// <para>
-/// The attribute names are spelled the way E90 spells them, and a host discovers them with S14F17
+/// The attribute names are spelled the way E90 spells them, and a host discovers them with S14F7
 /// rather than assuming them.
 /// </para>
 /// </remarks>
@@ -59,6 +59,15 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstrateLocID",
         "SubstrateLocState",
         "SubstrateID",
+    ];
+
+    private static readonly string[] SettableNames =
+    [
+        "LotID",
+        "SubstrateUsage",
+        "SubstrateType",
+        "SubstrateDestinationLocID",
+        "AcquiredID",
     ];
 
     private readonly SubstrateTracker _tracker;
@@ -104,100 +113,59 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
-        CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // A substrate and a location can share a name as far as this package knows, so the type
-        // decides when it is given and the substrates win when it is not - which is the commoner
-        // question by a long way.
-        var wantsLocation = string.Equals(objectType, SubstrateLocationType, StringComparison.Ordinal)
-            || (objectType.Length == 0
-                && _tracker.FindSubstrate(objectSpecification) is null
-                && _tracker.FindLocation(objectSpecification) is not null);
-
-        return ValueTask.FromResult<IReadOnlyList<string>>(
-            wantsLocation ? LocationAttributeNames : SubstrateAttributeNames);
+        return ValueTask.FromResult<IReadOnlyList<string>>(objectType switch
+        {
+            SubstrateType => SubstrateAttributeNames,
+            SubstrateLocationType => LocationAttributeNames,
+            _ => [],
+        });
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-        ObjectAttributeRequest request,
+    public ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+        ObjectName name,
+        IReadOnlyList<string> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(attributes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var wantsLocation = string.Equals(request.ObjectType, SubstrateLocationType, StringComparison.Ordinal);
-        List<ObjectAttributeValues> values = [];
-
-        foreach (var specification in request.Objects)
+        return ValueTask.FromResult(name.ObjectType switch
         {
-            var attributes = Read(specification, request.Attributes, wantsLocation);
-
-            if (attributes is null)
-            {
-                // Left out, which on S14F2 is the only way an absence can be said.
-                continue;
-            }
-
-            values.Add(new ObjectAttributeValues
-            {
-                ObjectSpecification = specification,
-                Attributes = attributes,
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
+            SubstrateType when _tracker.FindSubstrate(name.ObjectId) is { } substrate
+                => Collect(attributes, attribute => SubstrateAttribute(substrate, attribute)),
+            SubstrateLocationType when _tracker.FindLocation(name.ObjectId) is { } location
+                => Collect(attributes, attribute => LocationAttribute(location, attribute)),
+            _ => null,
+        });
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        ObjectAttributeWrite write,
+    /// <remarks>
+    /// A location has nothing a host may set: its occupancy follows the substrates, and its name is its name.
+    /// </remarks>
+    public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(write);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<ObjectSetResult> results = [];
-
-        foreach (var specification in write.Objects)
-        {
-            results.Add(new ObjectSetResult
-            {
-                ObjectSpecification = specification,
-                Acknowledgement = Write(specification, write.Attributes),
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
+        return ValueTask.FromResult(name.ObjectType == SubstrateLocationType
+            ? ObjectErrors.NotSettable(name.ObjectType, attributes, LocationAttributeNames, settable: [])
+            : Write(name.ObjectId, attributes));
     }
 
-    private List<ObjectAttribute>? Read(string specification, IReadOnlyList<string> wanted, bool wantsLocation)
+    private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
     {
-        if (!wantsLocation && _tracker.FindSubstrate(specification) is { } substrate)
-        {
-            return Collect(wanted, SubstrateAttributeNames, name => SubstrateAttribute(substrate, name));
-        }
+        List<ObjectAttribute> attributes = new(names.Count);
 
-        return _tracker.FindLocation(specification) is { } location
-            ? Collect(wanted, LocationAttributeNames, name => LocationAttribute(location, name))
-            : null;
-    }
-
-    private static List<ObjectAttribute> Collect(
-        IReadOnlyList<string> wanted,
-        IReadOnlyList<string> all,
-        Func<string, SecsItem?> read)
-    {
-        List<ObjectAttribute> attributes = [];
-
-        foreach (var name in wanted.Count == 0 ? all : wanted)
+        foreach (var name in names)
         {
             if (read(name) is { } value)
             {
@@ -235,26 +203,13 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         _ => null,
     };
 
-    private ObjectAcknowledgement Write(string specification, IReadOnlyList<ObjectAttribute> attributes)
+    private IReadOnlyList<ServiceError> Write(string substrateId, IReadOnlyList<ObjectAttribute> attributes)
     {
-        if (_tracker.FindSubstrate(specification) is null)
+        // Every name and every value is checked before anything is written, so a set with one thing wrong
+        // changes nothing.
+        if (ObjectErrors.NotSettable(SubstrateType, attributes, SubstrateAttributeNames, SettableNames) is { Count: > 0 } refused)
         {
-            return _tracker.FindLocation(specification) is null
-                ? ObjectAcknowledgement.InvalidObjectInstance
-
-                // A location has nothing a host may set: its occupancy follows the substrates, and
-                // its name is its name.
-                : ObjectAcknowledgement.InvalidAttribute;
-        }
-
-        // Checked before anything is written, so a set naming one read-only attribute changes
-        // nothing - the same rule every other provider in this stack follows.
-        foreach (var attribute in attributes)
-        {
-            if (!IsSettable(attribute.Name))
-            {
-                return ObjectAcknowledgement.InvalidAttribute;
-            }
+            return refused;
         }
 
         string? lotId = null;
@@ -263,9 +218,6 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         string? destination = null;
         string? acquiredId = null;
 
-        // Every value is read before any is written, so one this end cannot read changes nothing
-        // either. It used to be read as the empty string, which is a label a host may set: a lot
-        // sent as a number cleared the lot and was answered Successful.
         foreach (var attribute in attributes)
         {
             var read = attribute.Name switch
@@ -279,16 +231,15 @@ public sealed class SubstrateObjectProvider : IObjectProvider
 
             if (!read)
             {
-                return ObjectAcknowledgement.Error;
+                return [ObjectErrors.InvalidValue(attribute.Name)];
             }
         }
 
-        // Through the tracker rather than onto the field, so a destination that names no declared
-        // location is refused here exactly as it would be anywhere else - and in one call, so a
-        // refused destination leaves the labels beside it alone too.
-        return _tracker.Describe(specification, lotId, usage, substrateType, destination, acquiredId).IsAccepted
-            ? ObjectAcknowledgement.Successful
-            : ObjectAcknowledgement.InvalidAttribute;
+        // Through the tracker rather than onto the field, so a destination that names no declared location is
+        // refused here as anywhere else - and in one call, so it leaves the labels beside it alone too.
+        var result = _tracker.Describe(substrateId, lotId, usage, substrateType, destination, acquiredId);
+
+        return result.IsAccepted ? [] : [new ServiceError(ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
     }
 
     /// <summary>Reads text that may be empty, refusing an item that is there and is not text.</summary>
@@ -298,11 +249,4 @@ public sealed class SubstrateObjectProvider : IObjectProvider
 
         return item.Count == 0 || item.Format.IsText();
     }
-
-    private static bool IsSettable(string name)
-        => name is "LotID"
-            or "SubstrateUsage"
-            or "SubstrateType"
-            or "SubstrateDestinationLocID"
-            or "AcquiredID";
 }

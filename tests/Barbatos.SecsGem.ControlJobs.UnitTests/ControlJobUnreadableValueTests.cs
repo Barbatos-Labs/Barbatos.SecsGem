@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 
 namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 
@@ -75,36 +76,23 @@ public class ControlJobUnreadableValueTests
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
 
-    private static async Task<ObjectAcknowledgement> SetAsync(
-        ControlJobObjectProvider provider,
-        string specification,
-        CancellationToken token,
-        params (string Name, SecsItem Value)[] attributes)
-        => Assert.Single(await provider.SetAttributesAsync(
-            new ObjectAttributeWrite
-            {
-                Objects = [specification],
-                Attributes = [.. attributes.Select(pair => new ObjectAttribute { Name = pair.Name, Value = pair.Value })],
-            },
-            token)).Acknowledgement;
+    private const string Type = ControlJobObjectProvider.ControlJobType;
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [MemberData(nameof(Unreadable))]
     public async Task A_value_that_cannot_be_read_is_refused_and_leaves_the_job_alone(string name, string shape)
     {
-        var token = TestContext.Current.CancellationToken;
         var (manager, provider) = Loaded();
 
-        Assert.Equal(ObjectAcknowledgement.Error, await SetAsync(provider, "CJ-1", token, (name, Shape(shape))));
+        Assert.Equal([ServiceErrorCodes.InvalidAttributeValue], await provider.TellAsync(Type, "CJ-1", (name, Shape(shape))));
         AssertUntouched(manager);
 
         // The ones before it are not written either.
         Assert.Equal(
-            ObjectAcknowledgement.Error,
-            await SetAsync(
-                provider,
+            [ServiceErrorCodes.InvalidAttributeValue],
+            await provider.TellAsync(
+                Type,
                 "CJ-1",
-                token,
                 ("ProcessOrderMgmt", SecsItem.A("LIFO")),
                 ("ProcessingCtrlSpec", SecsItem.A("RECIPE-B")),
                 (name, Shape(shape))));
@@ -112,90 +100,42 @@ public class ControlJobUnreadableValueTests
         AssertUntouched(manager);
     }
 
-    [Theory(Timeout = 15_000)]
+    [Theory]
     [MemberData(nameof(Unreadable))]
     public async Task A_create_carrying_one_queues_no_job(string name, string shape)
     {
-        var token = TestContext.Current.CancellationToken;
         var (manager, provider) = Loaded();
 
-        var created = await provider.CreateAsync(
-            new ObjectCreateRequest
-            {
-                ObjectType = ControlJobObjectProvider.ControlJobType,
-                Attributes =
-                [
-                    new ObjectAttribute { Name = "ObjID", Value = SecsItem.A("CJ-2") },
-                    new ObjectAttribute { Name = name, Value = Shape(shape) },
-                ],
-            },
-            token);
+        var made = await provider.MakeAsync(Type, "CJ-2", (name, Shape(shape)));
 
-        Assert.Equal(ObjectAcknowledgement.Error, created.Acknowledgement);
-        Assert.Equal(string.Empty, created.ObjectId);
+        Assert.Equal([ServiceErrorCodes.InvalidAttributeValue], made.Errors.Codes());
+        Assert.Equal(string.Empty, made.ObjectId);
         AssertUntouched(manager);
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_job_named_by_a_number_is_not_named_by_the_machine_instead()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var (manager, provider) = Loaded();
-
-        var created = await provider.CreateAsync(
-            new ObjectCreateRequest
-            {
-                ObjectType = ControlJobObjectProvider.ControlJobType,
-                Attributes = [new ObjectAttribute { Name = "ObjID", Value = SecsItem.U4(17) }],
-            },
-            token);
-
-        Assert.Equal(ObjectAcknowledgement.Error, created.Acknowledgement);
-        AssertUntouched(manager);
-    }
-
-    [Fact(Timeout = 15_000)]
+    [Fact]
     public async Task What_the_host_left_out_or_left_empty_keeps_its_meaning()
     {
-        var token = TestContext.Current.CancellationToken;
         var (manager, provider) = Loaded();
 
-        var created = await provider.CreateAsync(
-            new ObjectCreateRequest { ObjectType = ControlJobObjectProvider.ControlJobType, Attributes = [] },
-            token);
-
         // A create that names no start method is an automatic job, E94's own default here.
-        var job = manager.Find(created.ObjectId)!;
+        var job = manager.Find((await provider.MakeAsync(Type)).ObjectId)!;
 
-        Assert.Equal(ObjectAcknowledgement.Successful, created.Acknowledgement);
         Assert.Equal(ControlJobStartMethod.Automatic, job.StartMethod);
         Assert.Empty(job.Carriers);
         Assert.Equal((string.Empty, string.Empty), (job.ProcessOrder, job.ProcessingSpecification));
 
-        Assert.Equal(
-            ObjectAcknowledgement.Successful,
-            await SetAsync(
-                provider,
-                "CJ-1",
-                token,
-                ("CarrierInputSpec", SecsItem.A(string.Empty)),
-                ("ProcessOrderMgmt", SecsItem.L()),
-                ("StartMethod", SecsItem.U8(0))));
+        Assert.Empty(await provider.TellAsync(
+            Type,
+            "CJ-1",
+            ("CarrierInputSpec", SecsItem.A(string.Empty)),
+            ("ProcessOrderMgmt", SecsItem.L()),
+            ("StartMethod", SecsItem.U8(0))));
 
         job = manager.Find("CJ-1")!;
 
         Assert.Empty(job.Carriers);
         Assert.Equal((string.Empty, "RECIPE-A"), (job.ProcessOrder, job.ProcessingSpecification));
         Assert.Equal(ControlJobStartMethod.Automatic, job.StartMethod);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task A_set_naming_no_attribute_is_nothing_to_refuse()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var (manager, provider) = Loaded();
-
-        Assert.True(manager.Select("CJ-1").IsAccepted);
-        Assert.Equal(ObjectAcknowledgement.Successful, await SetAsync(provider, "CJ-1", token));
     }
 }

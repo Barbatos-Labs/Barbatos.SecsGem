@@ -19,8 +19,7 @@ namespace Barbatos.SecsGem.Carriers;
 /// <para>
 /// <strong>Nothing here is writable.</strong> What a host says about a carrier goes with S3F17, and what it
 /// wants of a port with S3F25 and S3F27, where a refusal can say why. Setting a state over stream 14 would
-/// go around every rule in <see cref="CarrierManager"/>, so each such write is refused with
-/// <see cref="ObjectAcknowledgement.InvalidAttribute"/>.
+/// go around every rule in <see cref="CarrierManager"/>, so each attribute is refused as read-only.
 /// </para>
 /// <para>
 /// <strong>The carrier is the standard's object, and the other two are this library's.</strong> E87 reports
@@ -41,8 +40,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static readonly string[] CarrierAttributeNames =
     [
-        "ObjType",
-        "ObjID",
         CarrierCodec.Capacity,
         CarrierCodec.SubstrateCount,
         CarrierCodec.ContentMap,
@@ -57,8 +54,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static readonly string[] PortAttributeNames =
     [
-        "ObjType",
-        "ObjID",
         "PTN",
         "LocationID",
         "CarrierID",
@@ -70,8 +65,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static readonly string[] StorageAttributeNames =
     [
-        "ObjType",
-        "ObjID",
         "LocationID",
         "CarrierID",
     ];
@@ -129,12 +122,8 @@ public sealed class CarrierObjectProvider : IObjectProvider
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
-        CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -143,102 +132,58 @@ public sealed class CarrierObjectProvider : IObjectProvider
             CarrierType => CarrierAttributeNames,
             LoadPortType => PortAttributeNames,
             StorageLocationType => StorageAttributeNames,
-            "" when Find(objectSpecification, objectType) is { } found => found.Names,
             _ => [],
         });
     }
 
     /// <inheritdoc/>
-    public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-        ObjectAttributeRequest request,
+    public ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+        ObjectName name,
+        IReadOnlyList<string> attributes,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(attributes);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<ObjectAttributeValues> values = [];
-
-        foreach (var specification in request.Objects)
-        {
-            // Left out, which on S14F2 is the only thing an absence can be said with.
-            if (Find(specification, request.ObjectType) is not { } found)
-            {
-                continue;
-            }
-
-            List<ObjectAttribute> attributes = [];
-
-            foreach (var name in request.Attributes.Count == 0 ? found.Names : request.Attributes)
-            {
-                if (found.Read(name) is { } value)
-                {
-                    attributes.Add(new ObjectAttribute { Name = name, Value = value });
-                }
-            }
-
-            values.Add(new ObjectAttributeValues
-            {
-                ObjectSpecification = specification,
-                Attributes = attributes,
-            });
-        }
-
-        return ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>(values);
+        return ValueTask.FromResult(Reader(name) is { } read ? Collect(attributes, read) : null);
     }
 
-    /// <inheritdoc/>
-    /// <remarks>Refused for every attribute of every object here. See the remarks on this type.</remarks>
-    public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        ObjectAttributeWrite write,
-        CancellationToken cancellationToken)
+    private Func<string, SecsItem?>? Reader(ObjectName name)
     {
-        ArgumentNullException.ThrowIfNull(write);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        List<ObjectSetResult> results = [];
-
-        foreach (var specification in write.Objects)
+        switch (name.ObjectType)
         {
-            if (Find(specification, write.ObjectType) is not null)
+            case CarrierType when _manager.FindCarrier(name.ObjectId) is { } carrier:
+                return attribute => Read(carrier, attribute);
+
+            case LoadPortType when _manager.Ports.FirstOrDefault(port => PortSpecification(port.PortId) == name.ObjectId) is { } port:
+                return attribute => Read(port, attribute);
+
+            case StorageLocationType when _manager.StorageLocations
+                .FirstOrDefault(place => StorageSpecification(place.LocationId) == name.ObjectId) is { } place:
+                return attribute => Read(place, attribute);
+
+            default:
+                return null;
+        }
+    }
+
+    private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
+    {
+        List<ObjectAttribute> attributes = new(names.Count);
+
+        foreach (var name in names)
+        {
+            if (read(name) is { } value)
             {
-                results.Add(new ObjectSetResult
-                {
-                    ObjectSpecification = specification,
-                    Acknowledgement = ObjectAcknowledgement.InvalidAttribute,
-                });
+                attributes.Add(new ObjectAttribute { Name = name, Value = value });
             }
         }
 
-        return ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>(results);
-    }
-
-    /// <summary>The object a specification names, among those of a type or among all of them.</summary>
-    private (string[] Names, Func<string, SecsItem?> Read)? Find(string specification, string objectType)
-    {
-        if (objectType is "" or CarrierType && _manager.FindCarrier(specification) is { } carrier)
-        {
-            return (CarrierAttributeNames, name => Read(carrier, name));
-        }
-
-        if (objectType is "" or LoadPortType
-            && _manager.Ports.FirstOrDefault(port => PortSpecification(port.PortId) == specification) is { } port)
-        {
-            return (PortAttributeNames, name => Read(port, name));
-        }
-
-        if (objectType is "" or StorageLocationType
-            && _manager.StorageLocations.FirstOrDefault(place => StorageSpecification(place.LocationId) == specification) is { } place)
-        {
-            return (StorageAttributeNames, name => Read(place, name));
-        }
-
-        return null;
+        return attributes;
     }
 
     private static SecsItem? Read(Carrier carrier, string name) => name switch
     {
-        "ObjType" => SecsItem.A(CarrierType),
-        "ObjID" => SecsItem.A(carrier.CarrierId),
         CarrierCodec.Capacity => SecsItem.U1(carrier.Capacity),
         CarrierCodec.SubstrateCount => SecsItem.U1(carrier.SubstrateCount),
         CarrierCodec.ContentMap => CarrierCodec.ContentMapItem(carrier.ContentMap),
@@ -256,8 +201,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static SecsItem? Read(LoadPort port, string name) => name switch
     {
-        "ObjType" => SecsItem.A(LoadPortType),
-        "ObjID" => SecsItem.A(PortSpecification(port.PortId)),
         "PTN" => SecsItem.U1(port.PortId),
         "LocationID" => SecsItem.A(port.LocationId),
         "CarrierID" => SecsItem.A(port.AssociatedCarrierId ?? string.Empty),
@@ -270,8 +213,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static SecsItem? Read(CarrierStorageLocation place, string name) => name switch
     {
-        "ObjType" => SecsItem.A(StorageLocationType),
-        "ObjID" => SecsItem.A(StorageSpecification(place.LocationId)),
         "LocationID" => SecsItem.A(place.LocationId),
         "CarrierID" => SecsItem.A(place.CarrierId ?? string.Empty),
         _ => null,

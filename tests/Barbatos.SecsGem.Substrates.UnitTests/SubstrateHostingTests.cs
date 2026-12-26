@@ -6,6 +6,7 @@
 using Barbatos.SecsGem.Carriers;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Barbatos.SecsGem.Substrates.UnitTests;
@@ -127,11 +128,9 @@ public class SubstrateHostingTests
 
         Assert.Equal("W01", Assert.Single(substrates));
 
-        var values = await objects.GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = ["W01"], Attributes = ["SlotID"] },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, Assert.Single(Assert.Single(values).Attributes).Value.FirstValueOrDefault<byte>());
+        Assert.Equal(
+            1,
+            (await objects.LookAsync(SubstrateObjectProvider.SubstrateType, "W01", "SlotID"))!["SlotID"].FirstValueOrDefault<byte>());
     }
 
     [Fact]
@@ -140,7 +139,7 @@ public class SubstrateHostingTests
         var services = new ServiceCollection();
         var mine = new ObjectInMemoryProvider();
 
-        mine.Add("JOB-7", "ControlJob");
+        mine.Add(new ObjectName("ControlJob", "JOB-7"));
 
         services.AddSingleton<IObjectProvider>(mine);
 

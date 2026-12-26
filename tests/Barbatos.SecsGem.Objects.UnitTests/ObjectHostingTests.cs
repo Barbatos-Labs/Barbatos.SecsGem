@@ -18,24 +18,17 @@ public class ObjectHostingTests
         public ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken cancellationToken)
             => ValueTask.FromResult<IReadOnlyList<string>>([]);
 
+        public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(string objectType, CancellationToken cancellationToken)
+            => ValueTask.FromResult<IReadOnlyList<string>>([]);
+
         public ValueTask<IReadOnlyList<string>> GetInstancesAsync(string objectType, CancellationToken cancellationToken)
             => ValueTask.FromResult<IReadOnlyList<string>>([]);
 
-        public ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-            string objectSpecification,
-            string objectType,
+        public ValueTask<IReadOnlyList<ObjectAttribute>?> ReadAsync(
+            ObjectName name,
+            IReadOnlyList<string> attributes,
             CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<string>>([]);
-
-        public ValueTask<IReadOnlyList<ObjectAttributeValues>> GetAttributesAsync(
-            ObjectAttributeRequest request,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<ObjectAttributeValues>>([]);
-
-        public ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-            ObjectAttributeWrite write,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<ObjectSetResult>>([]);
+            => ValueTask.FromResult<IReadOnlyList<ObjectAttribute>?>(null);
     }
 
     private static ServiceProvider Build(bool withProvider)
@@ -81,9 +74,8 @@ public class ObjectHostingTests
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
         Assert.True(provider.GetRequiredService<ObjectServices>().CanAnswer);
-        Assert.Equal(14, ObjectServices.HandledMessages.Count);
 
-        foreach (var (stream, function) in ObjectServices.HandledMessages)
+        foreach (var (stream, function) in ObjectServices.HandledMessages.Concat(ObjectServices.HandledCompletions))
         {
             Assert.True(
                 router.TryGetHandler(stream, function, out var handler),
@@ -94,15 +86,18 @@ public class ObjectHostingTests
     }
 
     [Fact]
-    public async Task An_end_without_a_provider_declares_none_of_them()
+    public async Task An_end_without_a_provider_declares_only_the_end_of_what_it_asked_for()
     {
         await using var provider = Build(withProvider: false);
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        // An end with no objects should answer S9F5 rather than answer every GetAttr with an
-        // empty list, which is the whole difference between the two registrations.
+        // An end with no objects should answer S9F5 rather than an error for every request, which is the
+        // whole difference between the two registrations.
         Assert.False(provider.GetRequiredService<ObjectServices>().CanAnswer);
+
+        // It may have asked for a service, and then it is the one that is told how it ended.
+        Assert.True(router.TryGetHandler(14, 21, out _));
 
         foreach (var (stream, function) in ObjectServices.HandledMessages)
         {
@@ -177,7 +172,7 @@ public class ObjectHostingTests
         await using var provider = Build(withProvider: true);
 
         Assert.All(
-            ObjectServices.HandledMessages,
+            ObjectServices.HandledMessages.Concat(ObjectServices.HandledCompletions),
             message => Assert.True(message.Function % 2 == 1, $"S14F{message.Function} is not a primary"));
 
         Assert.Equal(ObjectServices.HandledMessages.Count, ObjectServices.HandledMessages.Distinct().Count());

@@ -4,50 +4,38 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Barbatos.SecsGem.Objects;
 
-/// <summary>
-/// Object services: <c>GetAttr</c>, <c>SetAttr</c> and the three namelists, in both directions.
-/// </summary>
+/// <summary>Object services (E39): what objects the other end has, what they are, and what can be done with them.</summary>
 /// <remarks>
 /// <para>
-/// One class rather than an equipment and a host, because stream 14 does not have those. E5 marks
-/// the attribute messages as travelling either way: a host reads a carrier's attributes from a
-/// machine, and a machine reads a control job's attributes from the host, and neither is the
-/// passive end. So this class asks and answers, and an entity that only asks is one built without
-/// a provider.
+/// One class and not an equipment and a host, because every message of stream 14 travels both ways: a host
+/// reads a carrier from a machine, and a machine may read an object from a host. An end that only asks is
+/// one without a provider.
 /// </para>
 /// <para>
-/// The three namelists are the exception: E5 has them travel host to equipment, so an entity
-/// answering S14F13 is playing the equipment. Nothing here enforces that - the stream is generic
-/// and so is this - but it is worth knowing which way round the standard expects them.
+/// <strong>What this package does not define is the objects.</strong> A carrier is E87's, a substrate E90's
+/// and a control job E94's; they come in through <see cref="IObjectProvider"/>.
 /// </para>
 /// <para>
-/// <strong>What this package does not define.</strong> The objects. Stream 14 is a protocol over
-/// an object model that other standards own - E87 names a carrier, E90 a substrate, E94 a control
-/// job - so the five methods of <see cref="IObjectProvider"/> are where the objects live, and they
-/// are the application's. That is not a shortcut: a library that shipped its own object types
-/// would be shipping a guess at somebody else's standard.
-/// </para>
-/// <para>
-/// <strong>A get cannot fail.</strong> S14F2 and S14F20 carry attributes and no acknowledgement
-/// code - the item lists have none - so an object that could not be read is simply absent from the
-/// answer, and a caller compares what came back against what it asked for. The two set messages do
-/// carry <c>OBJACK</c>, and three of its five codes name which part of the request was wrong.
+/// Every reply says how it ended, in an <see cref="ObjectStatus"/>. Read it: a get that could not find one
+/// of three objects still brings the other two.
 /// </para>
 /// </remarks>
 public sealed class ObjectServices
 {
     private readonly HsmsConnection _connection;
     private readonly IObjectProvider? _provider;
+    private readonly ObjectResponder? _responder;
     private readonly ILogger _logger;
 
     /// <summary>Initialises object services over a connection.</summary>
     /// <param name="connection">The link. This object does not run it; it only uses it.</param>
-    /// <param name="provider">The objects this end has. <see langword="null"/> for an entity that only asks.</param>
+    /// <param name="provider">The objects this end has. <see langword="null"/> for an end that only asks.</param>
     /// <param name="logger">Diagnostics. <see langword="null"/> discards them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="connection"/> is <see langword="null"/>.</exception>
     public ObjectServices(
@@ -58,33 +46,44 @@ public sealed class ObjectServices
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
         _provider = provider;
         _logger = logger ?? NullLogger<ObjectServices>.Instance;
+        _responder = provider is null ? null : new ObjectResponder(provider, _logger);
     }
 
-    /// <summary>Every primary this class can answer - the eleven in the implemented subset.</summary>
+    /// <summary>The other end finished a service it had begun - S14F21.</summary>
     /// <remarks>
-    /// Declare these only on an entity that has a provider. An entity that only asks and declares
-    /// them answers every <c>GetAttr</c> with an empty list, which is worse than the S9F5 it would
-    /// otherwise have sent.
+    /// Raised while the other end waits for its answer, and never for a message that could not be read.
+    /// With nobody listening the answer is <see cref="ObjectDataAcknowledgement.UnknownDataId"/>.
+    /// </remarks>
+    public event EventHandler<ObjectServiceCompletedEventArgs>? ServiceCompleted;
+
+    /// <summary>The requests this class answers out of a provider.</summary>
+    /// <remarks>
+    /// Declare them only on an end that has one: an end with no objects is right to answer S9F5. S1F19 is the
+    /// one request about objects outside stream 14.
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> HandledMessages { get; } =
     [
-        // Stream 1's one E39 row, which belongs here rather than in Barbatos.SecsGem.Gem for the
-        // reason the enhanced half of stream 2 does: its vocabulary is E39's - OBJTYPE, OBJID,
-        // ATTRID, ATTRDATA - and Gem must not depend on this package.
         (1, 19),    // Get Attribute
-        (14, 1),    // GetAttr Request
-        (14, 3),    // SetAttr Request
-        (14, 5),    // Create Object Request
-        (14, 7),    // Delete Object Request
-        (14, 9),    // Object Action Request
-        (14, 11),   // Object Attribute Relation Request
-        (14, 13),   // Object Type Namelist Request
-        (14, 15),   // Object Instance Namelist Request
-        (14, 17),   // Object Attribute Namelist Request
-        (14, 19),   // Multi-Object GetAttr Request
-        (14, 21),   // Multi-Object SetAttr Request
-        (14, 25),   // Object Error Report Request
-        (14, 27),   // Object Multi-Action Request
+        (14, 1),    // GetAttr
+        (14, 3),    // SetAttr
+        (14, 5),    // GetType
+        (14, 7),    // GetAttrName
+        (14, 9),    // Create Object
+        (14, 11),   // Delete Object
+        (14, 13),   // Object Attach
+        (14, 15),   // Attached Object Action
+        (14, 17),   // Supervised Object Action
+        (14, 19),   // Generic Service
+        (14, 23),   // Multi-block Generic Service Data Inquire
+        (14, 25),   // Get Service Name
+        (14, 27),   // Get Service Parameter Name
+    ];
+
+    /// <summary>The message that comes back to the end that asked, after a service it asked for has ended.</summary>
+    /// <remarks>For every end that uses <see cref="RequestServiceAsync"/>, with a provider or without.</remarks>
+    public static IReadOnlyList<(byte Stream, byte Function)> HandledCompletions { get; } =
+    [
+        (14, 21),   // Generic Service Completion Information
     ];
 
     /// <summary>Gets a value indicating whether this end can answer as well as ask.</summary>
@@ -92,22 +91,22 @@ public sealed class ObjectServices
 
     /// <summary>Gets the objects this end answers out of, or <see langword="null"/> for an end that only asks.</summary>
     /// <remarks>
-    /// <para>
-    /// Worth having for two reasons. An application that wants to read its own objects in process -
-    /// to log them, to show them on a screen - should not have to resolve and compose the providers
-    /// again to do it. And when several packages each contribute objects, this is the
-    /// <see cref="CompositeObjectProvider"/> that resulted, which is the only place the composition
-    /// is visible: resolving <see cref="IObjectProvider"/> from a container gives whichever was
-    /// registered last, not all of them.
-    /// </para>
-    /// <para>
-    /// Reading through it is reading the machine's own objects, so the ownership rules on
-    /// <see cref="ObjectAttribute"/> apply: a value it hands back is fresh and yours to dispose.
-    /// </para>
+    /// Where several packages brought objects this is the <see cref="CompositeObjectProvider"/> of them all.
+    /// Asking a container for an <see cref="IObjectProvider"/> gives only the last one registered.
     /// </remarks>
     public IObjectProvider? Provider => _provider;
 
-    /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
+    /// <summary>Gets or sets what answers S14F23, given the <c>DATAID</c> and the length. Grants everything by default.</summary>
+    /// <remarks>
+    /// The inquiry is for SECS-I, where a long message goes in blocks. HSMS has none, so there is nothing to
+    /// save space for.
+    /// </remarks>
+    public Func<uint, uint, ObjectServiceGrant> AnswerMultiBlockInquiry { get; set; }
+        = static (_, _) => ObjectServiceGrant.Granted;
+
+    // -------------------------------------------------------------- answering
+
+    /// <summary>Answers one of <see cref="HandledMessages"/> or <see cref="HandledCompletions"/>.</summary>
     /// <param name="transaction">The transaction.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>A task that completes once the reply is on the wire.</returns>
@@ -116,987 +115,755 @@ public sealed class ObjectServices
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        if (_provider is null)
-        {
-            _logger.LogWarning(
-                "S{S}F{F} arrived but this end has no object provider, so there is nothing to answer it with.",
-                transaction.S,
-                transaction.F);
+        var (stream, function, body) = (transaction.S, transaction.F, transaction.Message.Item);
 
-            return;
-        }
-
-        var reply = transaction.S switch
+        var answer = (stream, function) switch
         {
-            14 => await BuildReplyAsync(transaction, _provider, cancellationToken).ConfigureAwait(false),
-            1 when transaction.F == 19 =>
-                await BuildAttributeReplyAsync(transaction, _provider, cancellationToken).ConfigureAwait(false),
+            (14, 21) => SecsItem.B((byte)Completed(body)).Named("DATAACK"),
+            (14, 23) => SecsItem.B((byte)Inquired(body)).Named("GRANT"),
+            _ when _responder is not null =>
+                await _responder.AnswerAsync(stream, function, body, cancellationToken).ConfigureAwait(false),
             _ => null,
         };
 
-        if (reply is null)
+        if (answer is null)
         {
-            _logger.LogWarning(
-                "S{S}F{F} reached the object services handler with nothing to answer it.",
-                transaction.S,
-                transaction.F);
-
+            _logger.LogWarning("S{S}F{F} reached object services with nothing to answer it.", stream, function);
             return;
         }
 
-        using (reply)
+        using var reply = new SecsMessage(stream, (byte)(function + 1), replyExpected: false)
         {
-            if (transaction.ReplyExpected)
-            {
-                await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
-            }
+            Name = NameOf(stream, function + 1),
+            Item = answer,
+        };
+
+        if (transaction.ReplyExpected)
+        {
+            await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    // ---------------------------------------------------------------- namelists
-
-    /// <summary>Asks which object types the other end has - S14F13, answered by S14F14.</summary>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The type names.</returns>
-    /// <exception cref="SecsException">The reply was not a namelist.</exception>
-    public async ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken cancellationToken = default)
+    private ObjectDataAcknowledgement Completed(SecsItem? body)
     {
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 13, replyExpected: true) { Name = "ObjectTypeNamelistRequest" },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadNameList(reply.Item, out var names))
+        // OPID and LINKID say what has ended. Without both of them there is nothing to raise.
+        if (body is not { IsList: true, Count: 5 }
+            || !ServiceReplyItems.TryReadUnsigned(body.Items[0], uint.MaxValue, out var dataId)
+            || !ServiceReplyItems.TryReadUnsigned(body.Items[1], ulong.MaxValue, out var operationId)
+            || !ServiceReplyItems.TryReadUnsigned(body.Items[2], uint.MaxValue, out var linkId)
+            || !ObjectCodec.TryReadParameters(body.Items[3], out var parameters)
+            || ReadServiceStatus(body.Items[4]) is not { } status)
         {
-            throw new SecsException("S14F14 did not carry a list of object types.");
+            _logger.LogWarning("S14F21 arrived with a body this end could not read. Nothing was raised.");
+            return ObjectDataAcknowledgement.InvalidParameter;
         }
 
-        return names;
+        if (ServiceCompleted is not { } raise)
+        {
+            _logger.LogWarning("Operation {Operation} ended, and nobody here listens for it.", operationId);
+            return ObjectDataAcknowledgement.UnknownDataId;
+        }
+
+        var args = new ObjectServiceCompletedEventArgs(new ObjectServiceCompletion
+        {
+            DataId = (uint)dataId,
+            OperationId = operationId,
+            LinkId = (uint)linkId,
+            Acknowledgement = status.Acknowledgement,
+            Parameters = parameters,
+            Errors = status.Errors,
+        });
+
+        raise(this, args);
+
+        return args.Acknowledgement;
     }
 
-    /// <summary>Asks which instances of a type exist - S14F15, answered by S14F16.</summary>
-    /// <param name="objectType">The type.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The object specifications.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="objectType"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a namelist.</exception>
-    public async ValueTask<IReadOnlyList<string>> GetInstancesAsync(
-        string objectType,
-        CancellationToken cancellationToken = default)
+    private ObjectServiceGrant Inquired(SecsItem? body)
     {
-        ArgumentNullException.ThrowIfNull(objectType);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 15, replyExpected: true)
-            {
-                Name = "ObjectInstanceNamelistRequest",
-                Item = ObjectCodec.TextBody(objectType, "OBJTYPE"),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadNameList(reply.Item, out var names))
+        // DATAID names the message the grant is for, so one that cannot be read is granted nothing. A length
+        // no U4 holds is more than there is room for.
+        if (body is not { IsList: true, Count: 2 }
+            || !ServiceReplyItems.TryReadUnsigned(body.Items[0], uint.MaxValue, out var dataId)
+            || !ServiceReplyItems.TryReadUnsigned(body.Items[1], ulong.MaxValue, out var length))
         {
-            throw new SecsException("S14F16 did not carry a list of object instances.");
+            _logger.LogWarning("S14F23 arrived with a body this end could not read. Nothing was granted.");
+            return ObjectServiceGrant.DuplicateDataId;
         }
 
-        return names;
+        return length > uint.MaxValue ? ObjectServiceGrant.NoSpace : AnswerMultiBlockInquiry((uint)dataId, (uint)length);
     }
 
-    /// <summary>Asks which attributes an object has - S14F17, answered by S14F18.</summary>
-    /// <param name="objectSpecification">The object, or an empty string to ask about the type.</param>
-    /// <param name="objectType">The type.</param>
+    // ----------------------------------------------------- what there is
+
+    /// <summary>Asks what kinds of object the other end has - S14F5.</summary>
+    /// <param name="objectSpecification">Whose - <c>OBJSPEC</c>. Empty for the other end's own.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The attribute names.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a namelist.</exception>
-    public async ValueTask<IReadOnlyList<string>> GetAttributeNamesAsync(
-        string objectSpecification,
-        string objectType,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 17, replyExpected: true)
-            {
-                Name = "ObjectAttributeNamelistRequest",
-                Item = ObjectCodec.AttributeNamesRequestBody(objectSpecification, objectType),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadNameList(reply.Item, out var names))
-        {
-            throw new SecsException("S14F18 did not carry a list of attribute names.");
-        }
-
-        return names;
-    }
-
-    // ----------------------------------------------------------- queries and errors
-
-    /// <summary>Finds the objects of a type whose attribute stands in a relation - S14F11.</summary>
-    /// <param name="objectType">OBJTYPE.</param>
-    /// <param name="attribute">ATTRID - which attribute to compare.</param>
-    /// <param name="relation">ATTRRELN.</param>
-    /// <param name="value">ATTRDATA. Ignored for <c>Present</c> and <c>Absent</c>, which compare against nothing.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The <c>OBJSPEC</c> of every object that matched.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="objectType"/> or <paramref name="attribute"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a list of specifications.</exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>A filtered instance namelist.</strong> S14F15 asks which objects of a type exist;
-    /// this asks which of them have an attribute standing in one of eight relations to a value, and
-    /// S14F12 answers with the specifications and nothing else. For a machine holding several
-    /// hundred carriers that is one transaction where the alternative is one listing and a get per
-    /// object.
-    /// </para>
-    /// <para>
-    /// <c>ATTRRELN</c> arrives with its eight relations tabled in the reference, which is what let
-    /// this row be served. How two <c>ATTRDATA</c> items stand in one of them is this library's
-    /// decision, because that item has no format - numbers as numbers, text ordinally, binaries for
-    /// equality alone, and anything else matches nothing. A provider with an index over its
-    /// attributes overrides <c>IObjectProvider.FindAsync</c> and decides for itself.
-    /// </para>
-    /// <para>
-    /// The value belongs to the caller and is placed in the request, which is disposed with it -
-    /// the same contract every other <c>ATTRDATA</c> this type sends has.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<IReadOnlyList<string>> FindObjectsAsync(
-        string objectType,
-        string attribute,
-        ObjectAttributeRelation relation,
-        SecsItem? value = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(objectType);
-        ArgumentNullException.ThrowIfNull(attribute);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 11, replyExpected: true)
-            {
-                Name = "ObjectAttributeRelationRequest",
-                Item = ObjectCodec.RelationRequestBody(new ObjectRelationRequest
-                {
-                    ObjectType = objectType,
-                    Attribute = attribute,
-                    Relation = relation,
-                    Value = value,
-                }),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadNameList(reply.Item, out var matched))
-        {
-            throw new SecsException("S14F12 did not carry a list of object specifications.");
-        }
-
-        return matched;
-    }
-
-    /// <summary>Asks what is wrong with an object - S14F25, answered by S14F26.</summary>
-    /// <param name="objectSpecification">OBJSPEC.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The error, or <see langword="null"/> when the other end reports none.</returns>
+    /// <returns>The types.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not an error report.</exception>
-    /// <remarks>
-    /// <para>
-    /// The same <c>ERRCODE</c> and <c>ERRTEXT</c> pair S1F20 carries, so the same type comes back:
-    /// one item means one thing, and a second type for the same two fields would be two ways to
-    /// read one reading. Neither is tabled, so what a code means is between the two ends.
-    /// </para>
-    /// <para>
-    /// <see langword="null"/> is "nothing wrong", which is also what an object the other end holds
-    /// and has nothing to say about reports. An object it does not have at all comes back as an
-    /// error, because that is something a host needs to tell apart from silence.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<ObjectAttributeError?> GetObjectErrorAsync(
-        string objectSpecification,
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectListReply> GetObjectTypesAsync(
+        string objectSpecification = "",
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objectSpecification);
 
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 25, replyExpected: true)
-            {
-                Name = "ObjectErrorReportRequest",
-                Item = SecsItem.A(objectSpecification).Named("OBJSPEC"),
-            },
-            cancellationToken).ConfigureAwait(false);
+        using var reply = await AskAsync(14, 5, SecsItem.A(objectSpecification).Named("OBJSPEC"), cancellationToken)
+            .ConfigureAwait(false);
 
-        if (reply.Item is not { IsList: true, Count: >= 1 } body)
-        {
-            throw new SecsException("S14F26 did not carry an error report.");
-        }
-
-        return EnhancedCodec.ReadError(body[0], body.Count >= 2 ? body[1] : null);
+        return reply.Item is { IsList: true, Count: 2 } body
+            && ObjectCodec.TryReadNames(body.Items[0], out var types)
+            && ObjectCodec.ReadStatus(body.Items[1]) is { } status
+                ? new ObjectListReply { Names = types, Status = status }
+                : throw Unreadable(14, 6);
     }
 
-    // ------------------------------------------------------- stream 1's one E39 row
-
-    /// <summary>Reads attributes of one object by identifier - S1F19, answered by S1F20.</summary>
-    /// <param name="objectType">OBJTYPE.</param>
-    /// <param name="objectId">OBJID.</param>
-    /// <param name="attributes">Which attributes - ATTRID. An empty list asks for all of them.</param>
-    /// <param name="read">Called with the attributes while the reply is alive. Copy anything kept past it.</param>
+    /// <summary>Asks which objects of a type there are - S14F1, asking for nothing but <c>ObjID</c>.</summary>
+    /// <param name="objectType">The type - <c>OBJTYPE</c>.</param>
+    /// <param name="qualifiers">What they have to meet. <see langword="null"/> for no condition.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The error the other end reported, or <see langword="null"/> when it reported none.</returns>
+    /// <returns>The identifiers.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objectType"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    /// <remarks>Stream 14 has no message for this. A get that names no object asks for all of them.</remarks>
+    public async ValueTask<ObjectListReply> GetObjectIdsAsync(
+        string objectType,
+        IReadOnlyList<ObjectQualifier>? qualifiers = null,
+        CancellationToken cancellationToken = default)
+    {
+        List<string> objectIds = [];
+
+        var status = await GetAttributesAsync(
+            new ObjectAttributeRequest
+            {
+                ObjectType = objectType,
+                Qualifiers = qualifiers ?? [],
+                Attributes = [ObjectAttributeNames.ObjectId],
+            },
+            objects => objectIds.AddRange(objects.Select(static one => one.ObjectId)),
+            cancellationToken).ConfigureAwait(false);
+
+        return new ObjectListReply { Names = objectIds, Status = status };
+    }
+
+    /// <summary>Asks what attributes types have - S14F7.</summary>
+    /// <param name="objectTypes">Which types - <c>OBJTYPE</c>. <see langword="null"/> or empty for every one.</param>
+    /// <param name="objectSpecification">Whose - <c>OBJSPEC</c>. Empty for the other end's own.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The names, a list for each type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ObjectNamesReply> GetAttributeNamesAsync(
+        IReadOnlyList<string>? objectTypes = null,
+        string objectSpecification = "",
+        CancellationToken cancellationToken = default)
+        => NamesAsync(7, SpecifiedBody(objectSpecification, ObjectCodec.Names(objectTypes ?? [], "OBJTYPE")), cancellationToken);
+
+    /// <summary>Asks what services types have, for <see cref="RequestServiceAsync"/> - S14F25.</summary>
+    /// <param name="objectTypes">Which types - <c>OBJTYPE</c>. <see langword="null"/> or empty for every one.</param>
+    /// <param name="objectSpecification">Whose - <c>OBJSPEC</c>. Empty for the other end's own.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The names, a list for each type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ObjectNamesReply> GetServiceNamesAsync(
+        IReadOnlyList<string>? objectTypes = null,
+        string objectSpecification = "",
+        CancellationToken cancellationToken = default)
+        => NamesAsync(25, SpecifiedBody(objectSpecification, ObjectCodec.Names(objectTypes ?? [], "OBJTYPE")), cancellationToken);
+
+    /// <summary>Asks what the services of a type take - S14F27.</summary>
+    /// <param name="objectType">Which type - <c>OBJTYPE</c>.</param>
+    /// <param name="services">Which services - <c>SVCNAME</c>. <see langword="null"/> or empty for every one.</param>
+    /// <param name="objectSpecification">Whose - <c>OBJSPEC</c>. Empty for the other end's own.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The names, a list for each service.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not attribute data.</exception>
-    /// <remarks>
-    /// <para>
-    /// <strong>Not a second way to say S14F1, and the difference is the one that matters: S1F20 can
-    /// say why.</strong> S14F2 has no acknowledgement at all, so an object the other end does not
-    /// have comes back as an empty list and a caller cannot tell "no such object" from "no such
-    /// attribute" from "I will not tell you". This row carries an <c>ERRCODE</c> and an
-    /// <c>ERRTEXT</c> beside the data, which makes it the only attribute get in the reference with
-    /// a reason in it. That is why it is served rather than refused as a duplicate.
-    /// </para>
-    /// <para>
-    /// It names its object with an <c>OBJID</c> where S14F1 uses an <c>OBJSPEC</c>, and asks about
-    /// one object where S14F19 asks about several. Neither item is tabled and this package does not
-    /// reconcile them: an identifier and a specification are what the two rows call the thing, and
-    /// a provider sees whichever string arrived.
-    /// </para>
-    /// </remarks>
-    public async ValueTask<ObjectAttributeError?> GetAttributeAsync(
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ObjectNamesReply> GetServiceParameterNamesAsync(
+        string objectType,
+        IReadOnlyList<string>? services = null,
+        string objectSpecification = "",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(objectType);
+
+        return NamesAsync(
+            27,
+            SpecifiedBody(objectSpecification, SecsItem.A(objectType).Named("OBJTYPE"), ObjectCodec.Names(services ?? [], "SVCNAME")),
+            cancellationToken);
+    }
+
+    // ---------------------------------------------------------- attributes
+
+    /// <summary>Reads attributes of objects - S14F1.</summary>
+    /// <param name="request">Which objects, and which attributes. <strong>An empty list is every one.</strong></param>
+    /// <param name="read">Called once with the objects, while the reply is alive. Copy what is kept.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>How it ended. An object there is none of is not among the objects, and is an error here.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectStatus> GetAttributesAsync(
+        ObjectAttributeRequest request,
+        Action<IReadOnlyList<ObjectAttributeValues>> read,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(read);
+
+        using var reply = await AskAsync(
+            14,
+            1,
+            SpecifiedBody(
+                request.ObjectSpecification,
+                SecsItem.A(request.ObjectType).Named("OBJTYPE"),
+                ObjectCodec.Names(request.ObjectIds, "OBJID"),
+                ObjectCodec.Qualifiers(request.Qualifiers),
+                ObjectCodec.Names(request.Attributes, "ATTRID")),
+            cancellationToken).ConfigureAwait(false);
+
+        return Values(reply, 2, read);
+    }
+
+    /// <summary>Reads attributes of one object - S14F1.</summary>
+    /// <param name="objectType">Its type - <c>OBJTYPE</c>.</param>
+    /// <param name="objectId">Which one - <c>OBJID</c>.</param>
+    /// <param name="attributes">Which attributes - <c>ATTRID</c>. <strong>Empty asks for every one.</strong></param>
+    /// <param name="read">Called with the object while the reply is alive, and not at all when there is none.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read, or was about another object.</exception>
+    public ValueTask<ObjectStatus> GetAttributesAsync(
         string objectType,
         string objectId,
         IReadOnlyList<string> attributes,
         Action<ObjectAttributeValues> read,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(objectType);
         ArgumentNullException.ThrowIfNull(objectId);
-        ArgumentNullException.ThrowIfNull(attributes);
         ArgumentNullException.ThrowIfNull(read);
 
-        var identifiers = new SecsItem[attributes.Count];
-
-        for (var i = 0; i < attributes.Count; i++)
-        {
-            identifiers[i] = SecsItem.A(attributes[i]).Named("ATTRID");
-        }
-
-        using var reply = await RequestAsync(
-            new SecsMessage(1, 19, replyExpected: true)
-            {
-                Name = "GetAttribute",
-                Item = SecsItem.L(
-                    SecsItem.A(objectType).Named("OBJTYPE"),
-                    SecsItem.A(objectId).Named("OBJID"),
-                    SecsItem.L(identifiers)),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (reply.Item is not { IsList: true, Count: >= 1 } body
-            || !ObjectCodec.TryReadAttributeList(body[0], out var values))
-        {
-            throw new SecsException("S1F20 did not carry attribute data.");
-        }
-
-        read(new ObjectAttributeValues
-        {
-            ObjectSpecification = objectId,
-            Attributes = values,
-        });
-
-        if (body.Count < 2)
-        {
-            return null;
-        }
-
-        return EnhancedCodec.ReadError(body[1], body.Count >= 3 ? body[2] : null);
+        return GetAttributesAsync(
+            new ObjectAttributeRequest { ObjectType = objectType, ObjectIds = [objectId], Attributes = attributes },
+            objects => OnlyOne(objects, objectId, 2, read),
+            cancellationToken);
     }
 
-    // -------------------------------------------------------------------- gets
-
-    /// <summary>Reads attributes of one object - S14F1, answered by S14F2.</summary>
-    /// <param name="objectSpecification">The object.</param>
-    /// <param name="objectType">Its type.</param>
-    /// <param name="attributes">Which attributes, or an empty list for all of them.</param>
-    /// <param name="read">Called with the attributes while the reply is alive. Copy anything kept past it.</param>
+    /// <summary>Sets attributes of objects - S14F3.</summary>
+    /// <param name="write">Which objects and what to make them. <strong>No object named is every one.</strong></param>
+    /// <param name="read">Called with what the attributes are now, while the reply is alive.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns><see langword="false"/> when the other end answered an empty list, which means it does not have that object.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not attribute data.</exception>
-    /// <remarks>
-    /// The callback is what keeps the item contract honest. An attribute value is a view into the
-    /// reply, and the reply is disposed when this method returns - so handing the values back would
-    /// be handing back memory that has gone. Everything a caller needs to keep, it copies inside
-    /// the callback.
-    /// </remarks>
-    public async ValueTask<bool> GetAttributesAsync(
-        string objectSpecification,
-        string objectType,
-        IReadOnlyList<string> attributes,
-        Action<ObjectAttributeValues> read,
+    /// <returns>How it ended. With an error some of the objects may still have been set: see what they are now.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="write"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectStatus> SetAttributesAsync(
+        ObjectAttributeWrite write,
+        Action<IReadOnlyList<ObjectAttributeValues>>? read = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
-        ArgumentNullException.ThrowIfNull(attributes);
-        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(write);
 
-        var request = new ObjectAttributeRequest
-        {
-            Objects = [objectSpecification],
-            ObjectType = objectType,
-            Attributes = attributes,
-        };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 1, replyExpected: true)
-            {
-                Name = "GetAttrRequest",
-                Item = ObjectCodec.GetRequestBody(request),
-            },
+        using var reply = await AskAsync(
+            14,
+            3,
+            SpecifiedBody(
+                write.ObjectSpecification,
+                SecsItem.A(write.ObjectType).Named("OBJTYPE"),
+                ObjectCodec.Names(write.ObjectIds, "OBJID"),
+                ObjectCodec.Attributes(write.Attributes)),
             cancellationToken).ConfigureAwait(false);
 
-        if (!ObjectCodec.TryReadGetData(reply.Item, out var values))
-        {
-            throw new SecsException("S14F2 did not carry attribute data.");
-        }
-
-        if (values is null)
-        {
-            return false;
-        }
-
-        read(values);
-        return true;
+        return Values(reply, 4, read);
     }
 
-    /// <summary>Reads attributes of several objects - S14F19, answered by S14F20.</summary>
-    /// <param name="objectSpecifications">The objects.</param>
-    /// <param name="attributes">Which attributes, or an empty list for all of them.</param>
-    /// <param name="read">Called with each object's attributes while the reply is alive.</param>
+    /// <summary>Sets attributes of one object - S14F3.</summary>
+    /// <param name="objectType">Its type - <c>OBJTYPE</c>.</param>
+    /// <param name="objectId">Which one - <c>OBJID</c>.</param>
+    /// <param name="attributes">The attributes and what to make them.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>
-    /// How many objects came back. An object left out is one the other end does not have, and each
-    /// entry carries the name the other end wrote, so read them by name and not by place.
-    /// </returns>
+    /// <returns>How it ended.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not attribute data.</exception>
-    public async ValueTask<int> GetAttributesAsync(
-        IReadOnlyList<string> objectSpecifications,
-        IReadOnlyList<string> attributes,
-        Action<ObjectAttributeValues> read,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(objectSpecifications);
-        ArgumentNullException.ThrowIfNull(attributes);
-        ArgumentNullException.ThrowIfNull(read);
-
-        var request = new ObjectAttributeRequest { Objects = objectSpecifications, Attributes = attributes };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 19, replyExpected: true)
-            {
-                Name = "MultiObjectGetAttrRequest",
-                Item = ObjectCodec.MultiGetRequestBody(request),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadMultiGetData(reply.Item, out var values))
-        {
-            throw new SecsException("S14F20 did not carry attribute data.");
-        }
-
-        foreach (var entry in values)
-        {
-            read(entry);
-        }
-
-        return values.Count;
-    }
-
-    // -------------------------------------------------------------------- sets
-
-    /// <summary>Writes attributes of one object - S14F3, answered by S14F4.</summary>
-    /// <param name="objectSpecification">The object.</param>
-    /// <param name="objectType">Its type.</param>
-    /// <param name="attributes">The attributes and their new values, which become this library's and are disposed with the message.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether it took, and if not, which part was wrong.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public async ValueTask<ObjectAcknowledgement> SetAttributesAsync(
-        string objectSpecification,
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public ValueTask<ObjectStatus> SetAttributesAsync(
         string objectType,
+        string objectId,
         IReadOnlyList<ObjectAttribute> attributes,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
-        ArgumentNullException.ThrowIfNull(attributes);
+        ArgumentNullException.ThrowIfNull(objectId);
 
-        var write = new ObjectAttributeWrite
-        {
-            Objects = [objectSpecification],
-            ObjectType = objectType,
-            Attributes = attributes,
-        };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 3, replyExpected: true)
-            {
-                Name = "SetAttrRequest",
-                Item = ObjectCodec.SetRequestBody(write),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        var code = ObjectCodec.TryReadSetData(reply.Item)
-            ?? throw new SecsException("S14F4 carried no OBJACK.");
-
-        return ObjectCodec.Acknowledgement(code);
+        return SetAttributesAsync(
+            new ObjectAttributeWrite { ObjectType = objectType, ObjectIds = [objectId], Attributes = attributes },
+            read: null,
+            cancellationToken);
     }
 
-    /// <summary>Writes the same attributes on several objects - S14F21, answered by S14F22.</summary>
-    /// <param name="objectSpecifications">The objects.</param>
-    /// <param name="attributes">The attributes and their new values, which become this library's.</param>
+    /// <summary>Reads attributes of objects with the message of stream 1 - S1F19.</summary>
+    /// <param name="objectType">The type - <c>OBJTYPE</c>.</param>
+    /// <param name="objectIds">Which objects - <c>OBJID</c>. <strong>Empty asks for every one.</strong></param>
+    /// <param name="attributes">Which attributes - <c>ATTRID</c>. <strong>Empty asks for every one.</strong></param>
+    /// <param name="read">
+    /// Called with a row for each object and in it a value for each attribute, in the order they were asked
+    /// for. The row is empty for an object there is none of.
+    /// </param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>One result per object the other end reported on.</returns>
+    /// <returns>What was wrong. Empty when nothing was.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a list of acknowledgements.</exception>
+    /// <exception cref="SecsException">The reply could not be read, or has another number of rows or values than were asked for.</exception>
     /// <remarks>
-    /// One set of attribute values across every object named, which is what the message is for: the
-    /// same recipe identifier onto four carriers in one transaction rather than four. An object the
-    /// other end left out has no result, so look each one up by its name: that every result is a
-    /// success is not that every object was written.
+    /// <strong>The reply names nothing.</strong> Which object a row is and which attribute a value is can only
+    /// be told by their place, so ask for things by name here, or use S14F1, which says.
     /// </remarks>
-    public async ValueTask<IReadOnlyList<ObjectSetResult>> SetAttributesAsync(
-        IReadOnlyList<string> objectSpecifications,
+    public async ValueTask<IReadOnlyList<ServiceError>> GetAttributeDataAsync(
+        string objectType,
+        IReadOnlyList<string> objectIds,
+        IReadOnlyList<string> attributes,
+        Action<IReadOnlyList<IReadOnlyList<SecsItem>>> read,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(objectType);
+        ArgumentNullException.ThrowIfNull(objectIds);
+        ArgumentNullException.ThrowIfNull(attributes);
+        ArgumentNullException.ThrowIfNull(read);
+
+        using var reply = await AskAsync(
+            1,
+            19,
+            SecsItem.L(
+                SecsItem.A(objectType).Named("OBJTYPE"),
+                ObjectCodec.Names(objectIds, "OBJID"),
+                ObjectCodec.Names(attributes, "ATTRID")),
+            cancellationToken).ConfigureAwait(false);
+
+        if (reply.Item is not { IsList: true, Count: 2 } body
+            || body.Items[0] is not { IsList: true } rows
+            || rows.Items.ToArray().Any(static row => !row.IsList)
+            || ServiceReplyItems.ReadErrors(body.Items[1]) is not { } errors)
+        {
+            throw Unreadable(1, 20);
+        }
+
+        // No rows at all says that the type is not known.
+        if (rows.Count > 0 && objectIds.Count > 0 && rows.Count != objectIds.Count)
+        {
+            throw new SecsException($"S1F20 has {rows.Count} objects for the {objectIds.Count} asked for, and names none.");
+        }
+
+        if (attributes.Count > 0 && rows.Items.ToArray().FirstOrDefault(row => row.Count > 0 && row.Count != attributes.Count) is { } odd)
+        {
+            throw new SecsException($"S1F20 has {odd.Count} values for the {attributes.Count} attributes asked for, and names none.");
+        }
+
+        read([.. rows.Items.ToArray().Select(static row => (IReadOnlyList<SecsItem>)row.Items.ToArray())]);
+
+        return errors;
+    }
+
+    // ------------------------------------------------------------- objects
+
+    /// <summary>Asks for an object to be made - S14F9.</summary>
+    /// <param name="objectType">What kind - <c>OBJTYPE</c>.</param>
+    /// <param name="attributes">What it should start out as. An <see cref="ObjectAttributeNames.ObjectId"/> among them is its name.</param>
+    /// <param name="read">Called with what it is, while the reply is alive.</param>
+    /// <param name="objectSpecification">Where - <c>OBJSPEC</c>. Empty for the other end itself.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>What it is called, and how it ended.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectCreateReply> CreateAsync(
+        string objectType,
         IReadOnlyList<ObjectAttribute> attributes,
+        Action<IReadOnlyList<ObjectAttribute>>? read = null,
+        string objectSpecification = "",
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(objectSpecifications);
+        ArgumentNullException.ThrowIfNull(objectType);
         ArgumentNullException.ThrowIfNull(attributes);
 
-        var write = new ObjectAttributeWrite { Objects = objectSpecifications, Attributes = attributes };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 21, replyExpected: true)
-            {
-                Name = "MultiObjectSetAttrRequest",
-                Item = ObjectCodec.MultiSetRequestBody(write),
-            },
+        using var reply = await AskAsync(
+            14,
+            9,
+            SpecifiedBody(objectSpecification, SecsItem.A(objectType).Named("OBJTYPE"), ObjectCodec.Attributes(attributes)),
             cancellationToken).ConfigureAwait(false);
 
-        if (!ObjectCodec.TryReadMultiSetData(reply.Item, out var results))
+        if (reply.Item is not { IsList: true, Count: 3 } body
+            || !ObjectCodec.TryReadText(body.Items[0], out var made)
+            || !ObjectCodec.TryReadAttributes(body.Items[1], out var values)
+            || ObjectCodec.ReadStatus(body.Items[2]) is not { } status)
         {
-            throw new SecsException("S14F22 did not carry a list of acknowledgements.");
+            throw Unreadable(14, 10);
         }
 
-        return results;
+        read?.Invoke(values);
+
+        return new ObjectCreateReply { ObjectSpecification = made, Status = status };
     }
 
-    // ------------------------------------------------------------------ actions
-
-    /// <summary>Tells one object to do something - S14F9, answered by S14F10.</summary>
-    /// <param name="objectSpecification">Which object.</param>
-    /// <param name="objectType">Its type.</param>
-    /// <param name="command">What to do - <c>RCMD</c>.</param>
-    /// <param name="parameters">What to do it with.</param>
+    /// <summary>Asks for an object to be removed - S14F11.</summary>
+    /// <param name="objectSpecification">Which object - <c>OBJSPEC</c>. See <see cref="ObjectName"/>.</param>
+    /// <param name="attributes">What to send with it. <see langword="null"/> for nothing.</param>
+    /// <param name="read">Called with what it was, while the reply is alive.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether it was done, and if not, which part was wrong.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    /// <remarks>
-    /// The message that makes stream 14 more than a property bag. An object with a state machine
-    /// behind it - a control job, a carrier - is driven with this rather than by having its state
-    /// assigned, which is why the providers in this stack refuse a write of a state attribute.
-    /// </remarks>
-    public async ValueTask<ObjectAcknowledgement> ActAsync(
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectStatus> DeleteAsync(
         string objectSpecification,
-        string objectType,
-        string command,
-        IReadOnlyList<ObjectParameter>? parameters = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
-        ArgumentNullException.ThrowIfNull(command);
-
-        var request = new ObjectActionRequest
-        {
-            Objects = [objectSpecification],
-            ObjectType = objectType,
-            Command = command,
-            Parameters = parameters ?? [],
-        };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 9, replyExpected: true)
-            {
-                Name = "ObjectActionRequest",
-                Item = ObjectCodec.ActionBody(request),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadActionResults(reply.Item, out var results) || results.Count == 0)
-        {
-            throw new SecsException("S14F10 carried no OBJACK.");
-        }
-
-        return results[0].Acknowledgement;
-    }
-
-    /// <summary>Tells several objects to do the same thing - S14F27, answered by S14F28.</summary>
-    /// <param name="objectSpecifications">Which objects.</param>
-    /// <param name="command">What to do - <c>RCMD</c>.</param>
-    /// <param name="parameters">What to do it with.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>One result per object the other end reported on.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply was not a list of acknowledgements.</exception>
-    public async ValueTask<IReadOnlyList<ObjectActionResult>> ActAsync(
-        IReadOnlyList<string> objectSpecifications,
-        string command,
-        IReadOnlyList<ObjectParameter>? parameters = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(objectSpecifications);
-        ArgumentNullException.ThrowIfNull(command);
-
-        var request = new ObjectActionRequest
-        {
-            Objects = objectSpecifications,
-            Command = command,
-            Parameters = parameters ?? [],
-        };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 27, replyExpected: true)
-            {
-                Name = "ObjectMultiActionRequest",
-                Item = ObjectCodec.MultiActionBody(request),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (!ObjectCodec.TryReadActionResults(reply.Item, out var results))
-        {
-            throw new SecsException("S14F28 did not carry a list of acknowledgements.");
-        }
-
-        return results;
-    }
-
-    // ------------------------------------------------------- making and unmaking
-
-    /// <summary>Asks for an object to exist - S14F5, answered by S14F6.</summary>
-    /// <param name="objectType">What kind.</param>
-    /// <param name="attributes">What it should start out as. These become this library's and are disposed with the message.</param>
-    /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>What was made, or why not.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">
-    /// The reply carried no acknowledgement code, or said the object was made and named it with
-    /// something that is not text. Then there is an object this end cannot address.
-    /// </exception>
-    /// <remarks>
-    /// The object is named by the other end: S14F6 carries an <c>OBJID</c> back, and
-    /// <see cref="ObjectCreateResult.ObjectId"/> is what to use afterwards. A caller that wants a
-    /// particular name passes it as an attribute and leaves the machine to agree or refuse -
-    /// which is also how E94 gives a control job its identifier.
-    /// </remarks>
-    public async ValueTask<ObjectCreateResult> CreateAsync(
-        string objectType,
         IReadOnlyList<ObjectAttribute>? attributes = null,
+        Action<IReadOnlyList<ObjectAttribute>>? read = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(objectType);
-
-        var request = new ObjectCreateRequest { ObjectType = objectType, Attributes = attributes ?? [] };
-
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 5, replyExpected: true)
-            {
-                Name = "CreateObjectRequest",
-                Item = ObjectCodec.CreateBody(request),
-            },
+        using var reply = await AskAsync(
+            14,
+            11,
+            SpecifiedBody(objectSpecification, ObjectCodec.Attributes(attributes ?? [])),
             cancellationToken).ConfigureAwait(false);
 
-        return ObjectCodec.TryReadCreateResult(reply.Item)
-            ?? throw new SecsException(
-                "S14F6 carried no OBJACK, or said the object was made and gave it an OBJID that is not text.");
+        return Described(reply, 12, read);
     }
 
-    /// <summary>Asks for an object to stop existing - S14F7, answered by S14F8.</summary>
-    /// <param name="objectSpecification">Which one.</param>
-    /// <param name="objectType">Its type, or an empty string to leave it unsaid.</param>
+    /// <summary>Asks to be attached to an object - S14F13.</summary>
+    /// <param name="objectSpecification">Which object - <c>OBJSPEC</c>.</param>
+    /// <param name="attributes">What to send with it. <see langword="null"/> for nothing.</param>
+    /// <param name="read">Called with what the reply says of the object, while it is alive.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>Whether it is gone.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="SecsException">The reply carried no acknowledgement code.</exception>
-    public async ValueTask<ObjectAcknowledgement> DeleteAsync(
+    /// <returns>The token for <see cref="ActOnAttachedAsync"/>, and how it ended.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read, or was a yes with no token.</exception>
+    public async ValueTask<ObjectAttachReply> AttachAsync(
         string objectSpecification,
-        string objectType = "",
+        IReadOnlyList<ObjectAttribute>? attributes = null,
+        Action<IReadOnlyList<ObjectAttribute>>? read = null,
         CancellationToken cancellationToken = default)
+    {
+        using var reply = await AskAsync(
+            14,
+            13,
+            SpecifiedBody(objectSpecification, ObjectCodec.Attributes(attributes ?? [])),
+            cancellationToken).ConfigureAwait(false);
+
+        if (reply.Item is not { IsList: true, Count: 3 } body
+            || !ObjectCodec.TryReadAttributes(body.Items[1], out var values)
+            || ObjectCodec.ReadStatus(body.Items[2]) is not { } status)
+        {
+            throw Unreadable(14, 14);
+        }
+
+        uint? token = ServiceReplyItems.TryReadUnsigned(body.Items[0], uint.MaxValue, out var given) ? (uint)given : null;
+
+        if (token is null && status.IsSuccessful)
+        {
+            throw new SecsException("S14F14 says that this end is attached, and has no OBJTOKEN this end can read.");
+        }
+
+        read?.Invoke(values);
+
+        return new ObjectAttachReply { Token = token, Status = status };
+    }
+
+    /// <summary>Has an object this end is attached to do something - S14F15.</summary>
+    /// <param name="objectSpecification">Which object - <c>OBJSPEC</c>.</param>
+    /// <param name="command">What to do - <c>OBJCMD</c>.</param>
+    /// <param name="token">What <see cref="AttachAsync"/> gave - <c>OBJTOKEN</c>.</param>
+    /// <param name="attributes">What to send with it. <see langword="null"/> for nothing.</param>
+    /// <param name="read">Called with what the reply says of the object, while it is alive.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectStatus> ActOnAttachedAsync(
+        string objectSpecification,
+        ObjectCommand command,
+        uint token,
+        IReadOnlyList<ObjectAttribute>? attributes = null,
+        Action<IReadOnlyList<ObjectAttribute>>? read = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var reply = await AskAsync(
+            14,
+            15,
+            SpecifiedBody(
+                objectSpecification,
+                SecsItem.U1((byte)command).Named("OBJCMD"),
+                SecsItem.U4(token).Named("OBJTOKEN"),
+                ObjectCodec.Attributes(attributes ?? [])),
+            cancellationToken).ConfigureAwait(false);
+
+        return Described(reply, 16, read);
+    }
+
+    /// <summary>Has an object make another do something - S14F17.</summary>
+    /// <param name="objectSpecification">The object that supervises - <c>OBJSPEC</c>.</param>
+    /// <param name="command">What to do - <c>OBJCMD</c>.</param>
+    /// <param name="targetSpecification">The object it is done to - <c>TARGETSPEC</c>.</param>
+    /// <param name="attributes">What to send with it. <see langword="null"/> for nothing.</param>
+    /// <param name="read">Called with what the reply says of the object, while it is alive.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectStatus> ActOnSupervisedAsync(
+        string objectSpecification,
+        ObjectCommand command,
+        string targetSpecification,
+        IReadOnlyList<ObjectAttribute>? attributes = null,
+        Action<IReadOnlyList<ObjectAttribute>>? read = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(targetSpecification);
+
+        using var reply = await AskAsync(
+            14,
+            17,
+            SpecifiedBody(
+                objectSpecification,
+                SecsItem.U1((byte)command).Named("OBJCMD"),
+                SecsItem.A(targetSpecification).Named("TARGETSPEC"),
+                ObjectCodec.Attributes(attributes ?? [])),
+            cancellationToken).ConfigureAwait(false);
+
+        return Described(reply, 18, read);
+    }
+
+    // ------------------------------------------------------ generic services
+
+    /// <summary>Asks an object for a service that has no message of its own - S14F19.</summary>
+    /// <param name="request">Which object, what is wanted, and what with.</param>
+    /// <param name="read">Called with what the service gave, while the reply is alive.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>What came of it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read, or said two different things.</exception>
+    /// <remarks>
+    /// After <see cref="ObjectServiceAcknowledgement.CompletionLater"/> the end of it comes with
+    /// <see cref="ServiceCompleted"/>, under the same <see cref="ObjectServiceReply.LinkId"/>. It may come before
+    /// this method has returned.
+    /// </remarks>
+    public async ValueTask<ObjectServiceReply> RequestServiceAsync(
+        ObjectServiceRequest request,
+        Action<IReadOnlyList<ObjectParameter>>? read = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        using var reply = await AskAsync(
+            14,
+            19,
+            SecsItem.L(
+                SecsItem.U4(request.DataId).Named("DATAID"),
+                ObjectCodec.Number(request.OperationId).Named("OPID"),
+                SecsItem.A(request.ObjectSpecification).Named("OBJSPEC"),
+                SecsItem.A(request.Service).Named("SVCNAME"),
+                ObjectCodec.Parameters(request.Parameters, "SPNAME")),
+            cancellationToken).ConfigureAwait(false);
+
+        if (reply.Item is not { IsList: true, Count: 4 } body
+            || !ServiceReplyItems.TryReadUnsigned(body.Items[0], byte.MaxValue, out var code)
+            || !ObjectCodec.TryReadParameters(body.Items[2], out var parameters)
+            || ReadServiceStatus(body.Items[3]) is not { } status)
+        {
+            throw Unreadable(14, 20);
+        }
+
+        // The same item in two places. Two answers to one question is no answer.
+        if (ReadServiceCode((byte)code) != status.Acknowledgement)
+        {
+            throw new SecsException($"S14F20 has the SVCACK {code} and, beside the errors, {(byte)status.Acknowledgement}.");
+        }
+
+        read?.Invoke(parameters);
+
+        return new ObjectServiceReply
+        {
+            Acknowledgement = status.Acknowledgement,
+            LinkId = ServiceReplyItems.TryReadUnsigned(body.Items[1], uint.MaxValue, out var linkId) ? (uint)linkId : null,
+            Errors = status.Errors,
+        };
+    }
+
+    /// <summary>Says that a service which began has ended - S14F21.</summary>
+    /// <param name="completion">Which one, and how.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>What the other end made of it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="completion"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    public async ValueTask<ObjectDataAcknowledgement> CompleteServiceAsync(
+        ObjectServiceCompletion completion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+
+        using var reply = await AskAsync(
+            14,
+            21,
+            SecsItem.L(
+                SecsItem.U4(completion.DataId).Named("DATAID"),
+                ObjectCodec.Number(completion.OperationId).Named("OPID"),
+                SecsItem.U4(completion.LinkId).Named("LINKID"),
+                ObjectCodec.Parameters(completion.Parameters, "SPNAME"),
+                SecsItem.L(
+                    SecsItem.B((byte)completion.Acknowledgement).Named("SVCACK"),
+                    ServiceReplyItems.Errors(completion.Errors))),
+            cancellationToken).ConfigureAwait(false);
+
+        return reply.Item is { } item
+            && ServiceReplyItems.TryReadUnsigned(item, (byte)ObjectDataAcknowledgement.InvalidParameter, out var code)
+                ? (ObjectDataAcknowledgement)code
+                : throw Unreadable(14, 22);
+    }
+
+    /// <summary>Asks whether there is room for a long S14F19 or S14F21 - S14F23.</summary>
+    /// <param name="dataId">The number that message will have - <c>DATAID</c>.</param>
+    /// <param name="length">How long it is, in bytes - <c>DATALENGTH</c>.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The answer.</returns>
+    /// <exception cref="SecsException">The reply could not be read.</exception>
+    /// <remarks>
+    /// Not needed on HSMS, and one of the catalogue's sources advises against implementing it. It is here for a
+    /// machine that insists on being asked.
+    /// </remarks>
+    public async ValueTask<ObjectServiceGrant> InquireAsync(
+        uint dataId,
+        uint length,
+        CancellationToken cancellationToken = default)
+    {
+        using var reply = await AskAsync(
+            14,
+            23,
+            SecsItem.L(SecsItem.U4(dataId).Named("DATAID"), SecsItem.U4(length).Named("DATALENGTH")),
+            cancellationToken).ConfigureAwait(false);
+
+        return reply.Item is { } item && ServiceReplyItems.TryReadUnsigned(item, byte.MaxValue, out var code)
+            ? (ObjectServiceGrant)Math.Min((byte)code, (byte)ObjectServiceGrant.Other)
+            : throw Unreadable(14, 24);
+    }
+
+    // ----------------------------------------------------------- the pieces
+
+    private async ValueTask<ObjectNamesReply> NamesAsync(byte function, SecsItem request, CancellationToken cancellationToken)
+    {
+        using var reply = await AskAsync(14, function, request, cancellationToken).ConfigureAwait(false);
+
+        return reply.Item is { IsList: true, Count: 2 } body
+            && ObjectCodec.TryReadNameLists(body.Items[0], out var lists)
+            && ObjectCodec.ReadStatus(body.Items[1]) is { } status
+                ? new ObjectNamesReply { Lists = lists, Status = status }
+                : throw Unreadable(14, (byte)(function + 1));
+    }
+
+    private static ObjectStatus Values(SecsMessage reply, byte function, Action<IReadOnlyList<ObjectAttributeValues>>? read)
+    {
+        if (reply.Item is not { IsList: true, Count: 2 } body
+            || !ObjectCodec.TryReadValues(body.Items[0], out var values)
+            || ObjectCodec.ReadStatus(body.Items[1]) is not { } status)
+        {
+            throw Unreadable(14, function);
+        }
+
+        read?.Invoke(values);
+
+        return status;
+    }
+
+    private static ObjectStatus Described(SecsMessage reply, byte function, Action<IReadOnlyList<ObjectAttribute>>? read)
+    {
+        if (reply.Item is not { IsList: true, Count: 2 } body
+            || !ObjectCodec.TryReadAttributes(body.Items[0], out var attributes)
+            || ObjectCodec.ReadStatus(body.Items[1]) is not { } status)
+        {
+            throw Unreadable(14, function);
+        }
+
+        read?.Invoke(attributes);
+
+        return status;
+    }
+
+    private static void OnlyOne(
+        IReadOnlyList<ObjectAttributeValues> objects,
+        string objectId,
+        byte function,
+        Action<ObjectAttributeValues> read)
+    {
+        if (objects.Count == 0)
+        {
+            return;
+        }
+
+        if (objects is not [var one] || !string.Equals(one.ObjectId, objectId, StringComparison.Ordinal))
+        {
+            throw new SecsException(
+                $"S14F{function} is about {string.Join(", ", objects.Select(static each => each.ObjectId))}, and {objectId} was asked for.");
+        }
+
+        read(one);
+    }
+
+    private readonly record struct ServiceStatus(ObjectServiceAcknowledgement Acknowledgement, IReadOnlyList<ServiceError> Errors);
+
+    private static ServiceStatus? ReadServiceStatus(SecsItem item)
+        => item is { IsList: true, Count: 2 }
+            && ServiceReplyItems.TryReadUnsigned(item.Items[0], byte.MaxValue, out var code)
+            && ServiceReplyItems.ReadErrors(item.Items[1]) is { } errors
+                ? new ServiceStatus(ReadServiceCode((byte)code), errors)
+                : null;
+
+    private static ObjectServiceAcknowledgement ReadServiceCode(byte code)
+        => (ObjectServiceAcknowledgement)Math.Min(code, (byte)ObjectServiceAcknowledgement.Other);
+
+    private static SecsItem SpecifiedBody(string objectSpecification, params SecsItem[] rest)
     {
         ArgumentNullException.ThrowIfNull(objectSpecification);
-        ArgumentNullException.ThrowIfNull(objectType);
 
-        var request = new ObjectDeleteRequest
+        return SecsItem.L([SecsItem.A(objectSpecification).Named("OBJSPEC"), .. rest]);
+    }
+
+    private async ValueTask<SecsMessage> AskAsync(byte stream, byte function, SecsItem body, CancellationToken cancellationToken)
+    {
+        using var primary = new SecsMessage(stream, function, replyExpected: true)
         {
-            ObjectType = objectType,
-            ObjectSpecification = objectSpecification,
+            Name = NameOf(stream, function),
+            Item = body,
         };
 
-        using var reply = await RequestAsync(
-            new SecsMessage(14, 7, replyExpected: true)
-            {
-                Name = "DeleteObjectRequest",
-                Item = ObjectCodec.DeleteBody(request),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return ObjectCodec.TryReadDeleteResult(reply.Item)
-            ?? throw new SecsException("S14F8 carried no OBJACK.");
+        return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
     }
 
-    // --------------------------------------------------------------- the pieces
+    private static SecsException Unreadable(byte stream, byte function)
+        => new($"S{stream}F{function} did not have the body it should, and nothing in it can be relied on.");
 
-    /// <summary>Answers S1F19 out of the provider.</summary>
-    /// <remarks>
-    /// The one row here that can report a reason, so it does: an object the provider does not have
-    /// comes back with an empty attribute list <em>and</em> an <c>ERRCODE</c> of 1 with text saying
-    /// so, where S14F2 can only send the empty list. The code is this library's choice - the item
-    /// is untabled - and it is 1 rather than 0 because 0 is what an answer that worked carries.
-    /// </remarks>
-    private static async ValueTask<SecsMessage?> BuildAttributeReplyAsync(
-        SecsTransaction transaction,
-        IObjectProvider provider,
-        CancellationToken cancellationToken)
+    private static string NameOf(byte stream, int function) => (stream, function) switch
     {
-        if (transaction.Message.Item is not { IsList: true, Count: >= 2 } body)
-        {
-            return AttributeReply([], 1, "S1F19 did not carry an object type and an identifier");
-        }
-
-        if (!ObjectCodec.TryReadField(body[0], out var objectType) || !ObjectCodec.TryReadField(body[1], out var objectId))
-        {
-            return AttributeReply([], 1, "S1F19's object type or identifier is not text");
-        }
-
-        // No ATTRID list at all reads as the empty one, every attribute. A list that is there and
-        // cannot be read is refused with a reason - it used to become the empty list too, so a
-        // list of one numeric ATTRID answered with every attribute the object has.
-        List<string> names = [];
-
-        if (body.Count >= 3 && !ObjectCodec.TryReadNameList(body[2], out names))
-        {
-            return AttributeReply([], 1, "S1F19's ATTRID list is not a list of names");
-        }
-
-        var request = new ObjectAttributeRequest
-        {
-            Objects = [objectId],
-            ObjectType = objectType,
-            Attributes = names,
-        };
-
-        var values = await provider.GetAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-
-        return values.Count == 0
-            ? AttributeReply([], 1, "no such object")
-            : AttributeReply(values[0].Attributes, 0, string.Empty);
-
-        static SecsMessage AttributeReply(
-            IReadOnlyList<ObjectAttribute> attributes,
-            uint errorCode,
-            string errorText)
-            => new(1, 20, replyExpected: false)
-            {
-                Name = "AttributeData",
-                Item = ObjectCodec.AttributeDataBody(attributes, errorCode, errorText),
-            };
-    }
-
-    private async ValueTask<SecsMessage?> BuildReplyAsync(
-        SecsTransaction transaction,
-        IObjectProvider provider,
-        CancellationToken cancellationToken)
-    {
-        switch (transaction.F)
-        {
-            case 1:
-            {
-                if (!ObjectCodec.TryReadGetRequest(transaction.Message.Item, out var request) || request is null)
-                {
-                    return Empty(2, "GetAttrData", "S14F1");
-                }
-
-                var values = await provider.GetAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-
-                // No OBJACK on S14F2, so an object this end does not have is an empty list. The
-                // asking end reads that as "not here" rather than as a failure.
-                return Reply(2, "GetAttrData", ObjectCodec.GetDataBody(values.Count > 0 ? values[0] : null));
-            }
-
-            case 11:
-            {
-                // A zero-length list for a query this end could not read, which is the refusal
-                // S14F12 has: the row carries one item and no acknowledgement, so "no objects
-                // matched" is the only thing it can say. A relation outside the table reaches here.
-                if (!ObjectCodec.TryReadRelationRequest(transaction.Message.Item, out var query)
-                    || query is null)
-                {
-                    return Empty(12, "ObjectAttributeRelationData", "S14F11");
-                }
-
-                var matched = await provider.FindAsync(query, cancellationToken).ConfigureAwait(false);
-
-                return Reply(12, "ObjectAttributeRelationData", ObjectCodec.NameListBody(matched, "OBJSPEC"));
-            }
-
-            case 25:
-            {
-                var specification = ObjectCodec.TryReadText(transaction.Message.Item);
-
-                if (string.IsNullOrEmpty(specification))
-                {
-                    return Reply(
-                        26,
-                        "ObjectErrorReportData",
-                        ObjectCodec.ErrorReportBody(new ObjectAttributeError(1, "S14F25 named no object")));
-                }
-
-                // An object this provider does not have at all is an error rather than silence,
-                // because a host needs to tell "nothing wrong" from "not here" - and the provider
-                // never has to check that itself, which is why its default can simply report none.
-                // GetAttributesAsync and not GetAttributeNamesAsync, which a sample run found the
-                // hard way: the namelist member takes an object type as well as a specification,
-                // and what it does with an empty one is the provider's business - a composite over
-                // several providers answered for an object nobody held. This member's contract is
-                // the one already written down and already relied on by S14F1: an empty result
-                // means the provider has not got that object.
-                var known = await provider
-                    .GetAttributesAsync(
-                        new ObjectAttributeRequest { Objects = [specification] },
-                        cancellationToken)
-                    .ConfigureAwait(false);
-
-                var error = known.Count == 0
-                    ? new ObjectAttributeError(1, "no such object")
-                    : await provider.GetErrorAsync(specification, cancellationToken).ConfigureAwait(false);
-
-                return Reply(26, "ObjectErrorReportData", ObjectCodec.ErrorReportBody(error));
-            }
-
-            case 3:
-            {
-                if (!ObjectCodec.TryReadSetRequest(transaction.Message.Item, out var write) || write is null)
-                {
-                    return Reply(4, "SetAttrData", ObjectCodec.SetDataBody([], ObjectAcknowledgement.Error));
-                }
-
-                var results = await provider.SetAttributesAsync(write, cancellationToken).ConfigureAwait(false);
-
-                return Reply(
-                    4,
-                    "SetAttrData",
-                    ObjectCodec.SetDataBody(
-                        write.Attributes,
-                        results.Count > 0 ? results[0].Acknowledgement : ObjectAcknowledgement.Error));
-            }
-
-            case 5:
-            {
-                if (!ObjectCodec.TryReadCreate(transaction.Message.Item, out var create) || create is null)
-                {
-                    return Reply(
-                        6,
-                        "CreateObjectAcknowledge",
-                        ObjectCodec.CreateResultBody(new ObjectCreateResult
-                        {
-                            Acknowledgement = ObjectAcknowledgement.InvalidObjectType,
-                        }));
-                }
-
-                var made = await provider.CreateAsync(create, cancellationToken).ConfigureAwait(false);
-
-                return Reply(6, "CreateObjectAcknowledge", ObjectCodec.CreateResultBody(made));
-            }
-
-            case 7:
-            {
-                if (!ObjectCodec.TryReadDelete(transaction.Message.Item, out var delete) || delete is null)
-                {
-                    return Reply(
-                        8,
-                        "DeleteObjectAcknowledge",
-                        ObjectCodec.DeleteResultBody(string.Empty, ObjectAcknowledgement.InvalidObjectInstance));
-                }
-
-                var gone = await provider.DeleteAsync(delete, cancellationToken).ConfigureAwait(false);
-
-                return Reply(8, "DeleteObjectAcknowledge", ObjectCodec.DeleteResultBody(delete.ObjectSpecification, gone));
-            }
-
-            case 9:
-            {
-                if (!ObjectCodec.TryReadAction(transaction.Message.Item, out var action) || action is null)
-                {
-                    return Reply(10, "ObjectActionAcknowledge", ObjectCodec.ActionResultBody(
-                    [
-                        new ObjectActionResult
-                        {
-                            ObjectSpecification = string.Empty,
-                            Acknowledgement = ObjectAcknowledgement.Error,
-                        },
-                    ]));
-                }
-
-                return Reply(10, "ObjectActionAcknowledge", await ActedAsync(provider, action, cancellationToken).ConfigureAwait(false));
-            }
-
-            case 27:
-            {
-                if (!ObjectCodec.TryReadMultiAction(transaction.Message.Item, out var action) || action is null)
-                {
-                    return Empty(28, "ObjectMultiActionAcknowledge", "S14F27");
-                }
-
-                return Reply(28, "ObjectMultiActionAcknowledge", await ActedAsync(provider, action, cancellationToken).ConfigureAwait(false));
-            }
-
-            case 13:
-            {
-                var types = await provider.GetObjectTypesAsync(cancellationToken).ConfigureAwait(false);
-
-                return Reply(14, "ObjectTypeNamelistData", ObjectCodec.NameListBody(types ?? [], "OBJTYPE"));
-            }
-
-            case 15:
-            {
-                var objectType = ObjectCodec.TryReadText(transaction.Message.Item);
-
-                if (objectType is null)
-                {
-                    return Empty(16, "ObjectInstanceNamelistData", "S14F15");
-                }
-
-                var instances = await provider.GetInstancesAsync(objectType, cancellationToken).ConfigureAwait(false);
-
-                return Reply(16, "ObjectInstanceNamelistData", ObjectCodec.NameListBody(instances ?? [], "OBJSPEC"));
-            }
-
-            case 17:
-            {
-                if (!ObjectCodec.TryReadAttributeNamesRequest(
-                        transaction.Message.Item,
-                        out var specification,
-                        out var type))
-                {
-                    return Empty(18, "ObjectAttributeNamelistData", "S14F17");
-                }
-
-                var names = await provider
-                    .GetAttributeNamesAsync(specification, type, cancellationToken)
-                    .ConfigureAwait(false);
-
-                return Reply(18, "ObjectAttributeNamelistData", ObjectCodec.NameListBody(names ?? [], "ATTRID"));
-            }
-
-            case 19:
-            {
-                if (!ObjectCodec.TryReadMultiGetRequest(transaction.Message.Item, out var request) || request is null)
-                {
-                    return Empty(20, "MultiObjectGetAttrData", "S14F19");
-                }
-
-                var values = await provider.GetAttributesAsync(request, cancellationToken).ConfigureAwait(false);
-
-                return Reply(20, "MultiObjectGetAttrData", ObjectCodec.MultiGetDataBody(values ?? []));
-            }
-
-            case 21:
-            {
-                if (!ObjectCodec.TryReadMultiSetRequest(transaction.Message.Item, out var write) || write is null)
-                {
-                    return Empty(22, "MultiObjectSetAttrData", "S14F21");
-                }
-
-                var results = await provider.SetAttributesAsync(write, cancellationToken).ConfigureAwait(false);
-
-                return Reply(
-                    22,
-                    "MultiObjectSetAttrData",
-                    ObjectCodec.MultiSetDataBody(results ?? [], write.Attributes));
-            }
-
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>Asks the provider to act, and makes sure every object named gets an answer.</summary>
-    /// <remarks>
-    /// A provider answers only for the objects it has, so an object nobody owns would otherwise
-    /// come back with no result at all - and a host reading a shorter list than it sent has to
-    /// work out which one is missing. Filling the gaps with
-    /// <see cref="ObjectAcknowledgement.InvalidObjectInstance"/> says it directly.
-    /// </remarks>
-    private static async ValueTask<SecsItem> ActedAsync(
-        IObjectProvider provider,
-        ObjectActionRequest request,
-        CancellationToken cancellationToken)
-    {
-        var results = await provider.ActAsync(request, cancellationToken).ConfigureAwait(false) ?? [];
-
-        List<ObjectActionResult> answered = [];
-
-        foreach (var specification in request.Objects)
-        {
-            var found = false;
-
-            foreach (var result in results)
-            {
-                if (string.Equals(result.ObjectSpecification, specification, StringComparison.Ordinal))
-                {
-                    answered.Add(result);
-                    found = true;
-
-                    break;
-                }
-            }
-
-            if (!found)
-            {
-                answered.Add(new ObjectActionResult
-                {
-                    ObjectSpecification = specification,
-                    Acknowledgement = ObjectAcknowledgement.InvalidObjectInstance,
-                });
-            }
-        }
-
-        return ObjectCodec.ActionResultBody(answered);
-    }
-
-    private async ValueTask<SecsMessage> RequestAsync(SecsMessage primary, CancellationToken cancellationToken)
-    {
-        // The primary is disposed here, and with it every attribute value the caller handed over.
-        // That is the contract on ObjectAttribute: what you give this library, it owns.
-        using (primary)
-        {
-            return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private static SecsMessage Reply(byte function, string name, SecsItem body)
-        => new(14, function, replyExpected: false) { Name = name, Item = body };
-
-    private SecsMessage Empty(byte function, string name, string primary)
-    {
-        _logger.LogWarning(
-            "{Primary} arrived with a body this end could not read, and its reply has no code to say so; answering a zero-length list.",
-            primary);
-
-        return Reply(function, name, SecsItem.L());
-    }
+        (1, 19) => "GetAttribute",
+        (1, 20) => "AttributeData",
+        (14, 1) => "GetAttrRequest",
+        (14, 2) => "GetAttrData",
+        (14, 3) => "SetAttrRequest",
+        (14, 4) => "SetAttrData",
+        (14, 5) => "GetTypeRequest",
+        (14, 6) => "GetTypeData",
+        (14, 7) => "GetAttrNameRequest",
+        (14, 8) => "GetAttrNameData",
+        (14, 9) => "CreateObjectRequest",
+        (14, 10) => "CreateObjectAcknowledge",
+        (14, 11) => "DeleteObjectRequest",
+        (14, 12) => "DeleteObjectAcknowledge",
+        (14, 13) => "ObjectAttachRequest",
+        (14, 14) => "ObjectAttachAcknowledge",
+        (14, 15) => "AttachedObjectActionRequest",
+        (14, 16) => "AttachedObjectActionAcknowledge",
+        (14, 17) => "SupervisedObjectActionRequest",
+        (14, 18) => "SupervisedObjectActionAcknowledge",
+        (14, 19) => "GenericServiceRequest",
+        (14, 20) => "GenericServiceAcknowledge",
+        (14, 21) => "GenericServiceCompletion",
+        (14, 22) => "GenericServiceCompletionAcknowledge",
+        (14, 23) => "GenericServiceDataInquire",
+        (14, 24) => "GenericServiceDataGrant",
+        (14, 25) => "GetServiceNameRequest",
+        (14, 26) => "GetServiceNameData",
+        (14, 27) => "GetServiceParameterNameRequest",
+        _ => "GetServiceParameterNameData",
+    };
 }

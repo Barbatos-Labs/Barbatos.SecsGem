@@ -113,11 +113,8 @@ a host maps the reason to whatever code that message has.
 | constructor | `PerformanceObjectProvider(PerformanceTracker tracker)` | |
 | `ModuleType` | `const string` = `"EPTModule"` | The `OBJTYPE` on the wire. |
 
-Readable attributes are listed in the README. **Writable: none.** A set on a module is
-`InvalidAttribute`, a set on anything else `InvalidObjectInstance`, an action `Error` - returned
-explicitly rather than by answering nothing, because answering nothing means "no object of mine".
-`CreateAsync` and `DeleteAsync` are the interface defaults (`InvalidObjectType`): a module is
-hardware.
+Readable attributes are listed in the README. **Writable: none.** Each attribute of a
+set is `ReadOnlyAttribute`, and a create or a delete `UnsupportedOption`: a module is hardware.
 
 ## Events
 

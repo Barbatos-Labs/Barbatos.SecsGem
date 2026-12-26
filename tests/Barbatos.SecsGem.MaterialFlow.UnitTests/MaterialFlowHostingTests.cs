@@ -107,6 +107,7 @@ public class MaterialFlowHostingTests
         [
             .. CarrierEquipment.HandledMessages,
             .. ObjectServices.HandledMessages,
+            .. ObjectServices.HandledCompletions,
         ];
 
         Assert.NotEmpty(declared);

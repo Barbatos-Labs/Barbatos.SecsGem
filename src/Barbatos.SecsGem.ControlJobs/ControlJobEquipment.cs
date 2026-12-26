@@ -19,8 +19,7 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </para>
 /// <para>
 /// A job is created, read and deleted as an object on stream 14, by
-/// <see cref="ControlJobObjectProvider"/>. It can be commanded there as well, and the answer there is a
-/// code that cannot say why; this one can.
+/// <see cref="ControlJobObjectProvider"/>. Stream 14 has no command for one.
 /// </para>
 /// </remarks>
 public sealed class ControlJobEquipment

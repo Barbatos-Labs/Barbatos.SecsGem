@@ -83,11 +83,11 @@ a host maps the reason to whatever code that message has.
 | `SubstrateType` | `const string` = `"Substrate"` | |
 | `SubstrateLocationType` | `const string` = `"SubstrateLocation"` | |
 
-Readable attributes are listed in the README. Writable: `LotID`, `SubstrateUsage`,
-`SubstrateType`, `SubstrateDestinationLocID` and `AcquiredID`, all through the tracker. Everything
-else is `InvalidAttribute` and a value that is neither text nor zero-length is `Error`, both checked
-before anything is written; the five are taken in one call, so a refused set changes nothing. A
-location has nothing a host may set.
+Readable attributes are listed in the README. Writable: `LotID`, `SubstrateUsage`, `SubstrateType`,
+`SubstrateDestinationLocID` and `AcquiredID`, all through the tracker. Everything else is
+`ReadOnlyAttribute` or `UnknownAttributeName`, and a value that is neither text nor zero-length
+`InvalidAttributeValue`, all checked before anything is written; the five are taken in one call, so
+a refused set changes nothing. A location has nothing a host may set.
 
 ## Events
 
@@ -103,7 +103,7 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extension on `ISecsGemBuil
 
 | Method | What it adds |
 | --- | --- |
-| `AddSubstrateTracking(Action<SubstrateTracker>? configure = null)` | `SubstrateTracker` (locations declared in `configure`), `SubstrateObjectProvider` as an `IObjectProvider`, and the eleven primaries of object services. |
+| `AddSubstrateTracking(Action<SubstrateTracker>? configure = null)` | `SubstrateTracker` (locations declared in `configure`), `SubstrateObjectProvider` as an `IObjectProvider`, and the messages of object services. |
 
 One method, because E90 has one side. It composes with `AddCarrierEquipment` and `AddControlJobs`:
 every provider answers, through `CompositeObjectProvider`.

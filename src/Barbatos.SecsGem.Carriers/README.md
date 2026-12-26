@@ -226,7 +226,7 @@ the port.
 ## The attributes, over stream 14
 
 ```csharp
-await objects.GetAttributesAsync("CAR-001", "Carrier", ["SlotMap", "ContentMap"], read => …);
+await objects.GetAttributesAsync("Carrier", "CAR-001", ["SlotMap", "ContentMap"], read => …);
 ```
 
 | Object | Called | Attributes |

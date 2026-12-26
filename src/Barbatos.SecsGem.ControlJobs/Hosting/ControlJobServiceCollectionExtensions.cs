@@ -31,7 +31,7 @@ public static class ControlJobServiceCollectionExtensions
     /// <para>
     /// Unlike E87's ports and E90's locations, <paramref name="configure"/> usually leaves the
     /// manager empty: a control job is a host's instruction, not the machine's furniture, and it
-    /// arrives as an S14F5. Pre-queueing one is for a machine that keeps its queue across a restart.
+    /// arrives as an S14F9. Pre-queueing one is for a machine that keeps its queue across a restart.
     /// </para>
     /// <para>
     /// This composes with <c>AddCarrierEquipment</c> and <c>AddSubstrateTracking</c>: a machine

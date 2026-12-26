@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.Testing;
 using static Barbatos.SecsGem.Carriers.UnitTests.Machine;
 
 namespace Barbatos.SecsGem.Carriers.UnitTests;
@@ -13,13 +14,13 @@ public sealed class CarrierObjectProviderTests
 {
     private static readonly string[] CarrierNames =
     [
-        "ObjType", "ObjID", "Capacity", "SubstrateCount", "ContentMap", "SlotMap", "Usage", "CarrierIDStatus",
+        "Capacity", "SubstrateCount", "ContentMap", "SlotMap", "Usage", "CarrierIDStatus",
         "CarrierAccessingStatus", "SlotMapStatus", "LocationID", "Reason",
     ];
 
     private static readonly string[] PortNames =
     [
-        "ObjType", "ObjID", "PTN", "LocationID", "CarrierID", "PortTransferState", "AccessMode",
+        "PTN", "LocationID", "CarrierID", "PortTransferState", "AccessMode",
         "PortAssociationState", "LoadPortReservationState",
     ];
 
@@ -35,29 +36,15 @@ public sealed class CarrierObjectProviderTests
         return manager;
     }
 
-    private static async Task<Dictionary<string, SecsItem>> ReadAsync(
-        CarrierManager manager,
-        string specification,
-        string type = "",
-        params string[] names)
-    {
-        var values = Assert.Single(await new CarrierObjectProvider(manager).GetAttributesAsync(
-            new ObjectAttributeRequest { Objects = [specification], ObjectType = type, Attributes = names },
-            TestContext.Current.CancellationToken));
-
-        Assert.Equal(specification, values.ObjectSpecification);
-
-        return values.Attributes.ToDictionary(one => one.Name, one => one.Value);
-    }
+    private static async Task<Dictionary<string, SecsItem>> ReadAsync(CarrierManager manager, string type, string id, params string[] names)
+        => (await new CarrierObjectProvider(manager).LookAsync(type, id, names))!;
 
     [Fact]
     public async Task A_carrier_is_read_with_everything_known_about_it()
     {
-        var read = await ReadAsync(Occupied(), Name);
+        var read = await ReadAsync(Occupied(), "Carrier", Name);
 
         Assert.Equal(CarrierNames, read.Keys);
-        Assert.Equal("Carrier", read["ObjType"].GetString());
-        Assert.Equal(Name, read["ObjID"].GetString());
         Assert.Equal((byte)4, read["Capacity"].FirstValueOrDefault<byte>());
         Assert.Equal((byte)4, read["SubstrateCount"].FirstValueOrDefault<byte>());
         Assert.Equal("PRODUCT", read["Usage"].GetString());
@@ -81,7 +68,7 @@ public sealed class CarrierObjectProviderTests
         var manager = WithPorts(1);
         manager.Land();
 
-        var read = await ReadAsync(manager, Name, CarrierObjectProvider.CarrierType, "Reason");
+        var read = await ReadAsync(manager, CarrierObjectProvider.CarrierType, Name, "Reason");
 
         Assert.Equal(0, read["Reason"].Count);
         Assert.False(read["Reason"].IsList);
@@ -93,13 +80,11 @@ public sealed class CarrierObjectProviderTests
         var manager = Occupied();
         Accepted(manager.DoAtPort(PortActions.ReserveAtPort, 2));
 
-        var first = await ReadAsync(manager, "LoadPort1");
-        var second = await ReadAsync(manager, CarrierObjectProvider.PortSpecification(2), CarrierObjectProvider.LoadPortType);
-        var shelf = await ReadAsync(manager, "StorageLocation:BUFFER-1");
+        var first = await ReadAsync(manager, "LoadPort", "LoadPort1");
+        var second = await ReadAsync(manager, CarrierObjectProvider.LoadPortType, CarrierObjectProvider.PortSpecification(2));
+        var shelf = await ReadAsync(manager, "StorageLocation", "StorageLocation:BUFFER-1");
 
         Assert.Equal(PortNames, first.Keys);
-        Assert.Equal("LoadPort", first["ObjType"].GetString());
-        Assert.Equal("LoadPort1", first["ObjID"].GetString());
         Assert.Equal((byte)1, first["PTN"].FirstValueOrDefault<byte>());
         Assert.Equal("LP1", first["LocationID"].GetString());
         Assert.Equal(Name, first["CarrierID"].GetString());
@@ -109,12 +94,12 @@ public sealed class CarrierObjectProviderTests
         Assert.Equal((byte)PortReservationState.Reserved, second["LoadPortReservationState"].FirstValueOrDefault<byte>());
         Assert.Equal(string.Empty, second["CarrierID"].GetString());
 
-        Assert.Equal(["ObjType", "ObjID", "LocationID", "CarrierID"], shelf.Keys);
+        Assert.Equal(["LocationID", "CarrierID"], shelf.Keys);
         Assert.Equal("BUFFER-1", shelf["LocationID"].GetString());
         Assert.Equal(string.Empty, shelf["CarrierID"].GetString());
 
         Accepted(manager.StoreCarrier("BUFFER-1", Name));
-        Assert.Equal(Name, (await ReadAsync(manager, "StorageLocation:BUFFER-1"))["CarrierID"].GetString());
+        Assert.Equal(Name, (await ReadAsync(manager, "StorageLocation", "StorageLocation:BUFFER-1"))["CarrierID"].GetString());
         Assert.Throws<ArgumentNullException>(() => CarrierObjectProvider.StorageSpecification(null!));
     }
 
@@ -130,28 +115,28 @@ public sealed class CarrierObjectProviderTests
         Assert.Equal(["LoadPort1", "LoadPort2"], await provider.GetInstancesAsync("LoadPort", token));
         Assert.Equal(["StorageLocation:BUFFER-1"], await provider.GetInstancesAsync("StorageLocation", token));
         Assert.Empty(await provider.GetInstancesAsync("Substrate", token));
-        Assert.Equal(CarrierNames, await provider.GetAttributeNamesAsync(string.Empty, "Carrier", token));
-        Assert.Equal(PortNames, await provider.GetAttributeNamesAsync(string.Empty, "LoadPort", token));
-        Assert.Equal(4, (await provider.GetAttributeNamesAsync(string.Empty, "StorageLocation", token)).Count);
-        Assert.Equal(PortNames, await provider.GetAttributeNamesAsync("LoadPort2", string.Empty, token));
-        Assert.Empty(await provider.GetAttributeNamesAsync("CAR-404", string.Empty, token));
+        Assert.Equal(CarrierNames, await provider.GetAttributeNamesAsync("Carrier", token));
+        Assert.Equal(PortNames, await provider.GetAttributeNamesAsync("LoadPort", token));
+        Assert.Equal(["LocationID", "CarrierID"], await provider.GetAttributeNamesAsync("StorageLocation", token));
+        Assert.Empty(await provider.GetAttributeNamesAsync("Substrate", token));
     }
 
     [Fact]
     public async Task An_object_or_an_attribute_there_is_none_of_is_left_out()
     {
-        var token = TestContext.Current.CancellationToken;
         var manager = Occupied();
         var provider = new CarrierObjectProvider(manager);
 
-        foreach (var (name, type) in ((string, string)[])[("CAR-404", ""), (Name, "LoadPort"), ("LoadPort1", "Carrier"), ("LoadPort9", ""), ("BUFFER-1", "")])
+        foreach (var (type, name) in new[]
         {
-            Assert.Empty(await provider.GetAttributesAsync(
-                new ObjectAttributeRequest { Objects = [name], ObjectType = type },
-                token));
+            ("Carrier", "CAR-404"), ("LoadPort", Name), ("Carrier", "LoadPort1"), ("LoadPort", "LoadPort9"),
+            ("StorageLocation", "BUFFER-1"), ("Substrate", Name),
+        })
+        {
+            Assert.Null(await provider.LookAsync(type, name));
         }
 
-        Assert.Equal(["Usage"], (await ReadAsync(manager, Name, "Carrier", "Usage", "Colour")).Keys);
+        Assert.Equal(["Usage"], (await ReadAsync(manager, "Carrier", Name, "Usage", "Colour")).Keys);
     }
 
     [Fact]
@@ -160,19 +145,20 @@ public sealed class CarrierObjectProviderTests
         var manager = Occupied();
         var before = manager.Picture();
 
-        using var value = SecsItem.A("TEST");
+        var provider = new CarrierObjectProvider(manager);
 
-        var results = await new CarrierObjectProvider(manager).SetAttributesAsync(
-            new ObjectAttributeWrite
+        foreach (var type in await provider.GetObjectTypesAsync(TestContext.Current.CancellationToken))
+        {
+            foreach (var name in await provider.GetAttributeNamesAsync(type, TestContext.Current.CancellationToken))
             {
-                Objects = [Name, "CAR-404", "LoadPort1"],
-                ObjectType = string.Empty,
-                Attributes = [new ObjectAttribute { Name = "Usage", Value = value }],
-            },
-            TestContext.Current.CancellationToken);
+                Assert.Equal(
+                    [ServiceErrorCodes.ReadOnlyAttribute],
+                    await provider.TellAsync(type, type == "Carrier" ? Name : "LoadPort1", (name, SecsItem.A("TEST"))));
+            }
+        }
 
-        Assert.Equal([Name, "LoadPort1"], results.Select(one => one.ObjectSpecification));
-        Assert.All(results, one => Assert.Equal(ObjectAcknowledgement.InvalidAttribute, one.Acknowledgement));
+        Assert.Equal([ServiceErrorCodes.UnknownAttributeName], await provider.TellAsync("Carrier", Name, ("Colour", SecsItem.A("red"))));
+        Assert.Equal([ServiceErrorCodes.UnsupportedOption], (await ((IObjectProvider)provider).MakeAsync("LoadPort")).Errors.Codes());
         Assert.Equal(before, manager.Picture());
     }
 
@@ -187,12 +173,12 @@ public sealed class CarrierObjectProviderTests
 
         var slots = 0;
 
-        Assert.True(await pair.HostObjects.GetAttributesAsync(
-            Name,
+        Assert.True((await pair.HostObjects.GetAttributesAsync(
             "Carrier",
+            Name,
             ["SlotMap"],
             read => slots = Assert.Single(read.Attributes).Value.Count,
-            TestContext.Current.CancellationToken));
+            TestContext.Current.CancellationToken)).IsSuccessful);
         Assert.Equal(4, slots);
     }
 }

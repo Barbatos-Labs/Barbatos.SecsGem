@@ -153,6 +153,7 @@ was reworded.
 - 128. A carrier the host can speak about
 - 129. Material is found, lost and handed over
 - 130. A field that is always empty was never checked
+- 131. An object is what stream 14 says it is
 
 ## 0. The repository and its build
 
@@ -5063,7 +5064,7 @@ Also: the note at the top of Carriers' README had lost its line starts.
 
 ## 130. A field that is always empty was never checked
 
-feat! - its hash is added by the next chapter
+`97adbb0` - feat!
 
 S1F10 carries TSIP and TSOP, what a machine's input port and output port are doing. The catalogue
 has had them as binary since chapter 117, and this library sent two strings of the application's
@@ -5090,3 +5091,38 @@ belong to streams 15, 19 and 20, whose packages come next.
 
 17 controls, each caught. The first run of them printed "missed or broken: 0" having run none,
 since the list had not been exported; the runner now counts its results.
+
+## 131. An object is what stream 14 says it is
+
+feat! - its hash is added by the next chapter
+
+Stream 14 is done over again. From S14F5 up this package had sent nearly every message under
+another one's number: S14F5 created an object, S14F7 deleted one, S14F9 told one to act, where the
+rows have the list of types, the list of attributes and the create. The first four were the right
+messages in another shape. All fourteen pairs, S1F19 and S2F49 fit their rows now, and the witness
+holds both ends to it with every field filled.
+
+What the rows can say and the old package could not: a get names several objects, or a condition
+that they have to meet; every reply says how it ended and lists its errors with a code and a
+sentence; an object can be attached to and commanded with the token that gave; and a service can
+answer that it will end later and be completed by a message of its own, from the end that did it.
+ObjectAttributeError is gone and ServiceError, which the other packages already use, is in its
+place.
+
+What the rows cannot say is gone. There is no message that tells an object to do something by a
+word, so a control job is commanded with S16F27 only, and the text names of its commands with it.
+
+ObjectServices settles what is the same for every provider before it asks one: whether a name
+means anything, whether the object exists, whether it meets the condition, and the two attributes
+that every object has. A provider answers four small questions and refuses the rest unless it is
+overridden. The five packages that bring one are changed to that. They take a set whole or not at
+all, and give the host the error their manager gives.
+
+An attribute's name and a condition's are looked up before any object is, since a type with no
+objects has nobody to miss them. The first run of the controls showed that no test asked for that,
+and that a guard beside it did nothing; the test is there now and the guard is not.
+
+The type and attribute names those five put on the wire were guessed as well. A public manual
+prints the real ones, and they are the next chapter.
+
+57 controls, each caught.

@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 130. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 131. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -44,9 +44,18 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 5. **`Material`** (stream 3 to F16, and stream 4) is done, in chapter 129. S4F27 has an eleventh
    entry that no source names; the package sends an empty text and lets the application put
    something else there.
-6. **`Objects`** (stream 14) is next. `ObjectAttributeError` becomes `ServiceError`, and from S14F5
-   up it sends each message under another one's number.
-7. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
+6. **`Objects`** (stream 14, S1F19, S2F49) is done, in chapter 131, and
+   `ObjectsAgainstTheCatalogueTests` holds it there. `ObjectServices` settles what is the same for
+   every provider; a provider answers small questions, and `tests/Shared/ObjectProbe.cs` asks them
+   in the tests of the five that bring one.
+7. **The type and attribute names of those five providers** are next. They were guessed. The
+   Mitsubishi manual named below prints them for E87, E90, E94 and E40 in its object tables: the
+   location type is `SubstLoc` and its state `SubstLocState`, where this library says
+   `SubstrateLocation` and `SubstrateLocState`, and states are numbers there and words here. Names
+   that repeat the object's own identifier can go, and so can `LoadPort1` and
+   `StorageLocation:BUFFER-1` as identifiers: they avoided a clash between types that can no longer
+   happen, because every request names its type.
+8. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
    the messages. The durable record directory and most of each store can stay. Decide then what to
    do about streams 17, 19 and 20, which nothing serves properly.
 
