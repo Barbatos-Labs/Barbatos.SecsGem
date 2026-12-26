@@ -12,17 +12,24 @@ public class ControlJobWireTests
 {
     private const string Type = ControlJobObjectProvider.ControlJobType;
 
+    private static ObjectAttribute Processing(string processJobId)
+    {
+        var (name, value) = TestJob.Processing(processJobId);
+
+        return new ObjectAttribute { Name = name, Value = value };
+    }
+
     private static ObjectAttribute Text(string name, string value) => new() { Name = name, Value = SecsItem.A(value) };
 
-    private static async Task<string> ReadAsync(ControlJobPair pair, string attribute, CancellationToken token)
+    private static async Task<SecsItem> ReadAsync(ControlJobPair pair, string attribute, CancellationToken token)
     {
-        var value = string.Empty;
+        SecsItem value = SecsItem.L();
 
         var status = await pair.Host.GetAttributesAsync(
             Type,
             "CJ-1",
             [attribute],
-            read => value = Assert.Single(read.Attributes).Value.GetString(),
+            read => value = SecsItem.Decode(Assert.Single(read.Attributes).Value.ToByteArray()),
             token);
 
         Assert.True(status.IsSuccessful);
@@ -42,8 +49,8 @@ public class ControlJobWireTests
             [
                 Text("ObjID", "CJ-1"),
                 new ObjectAttribute { Name = "CarrierInputSpec", Value = SecsItem.L(SecsItem.A("CAR-001"), SecsItem.A("CAR-002")) },
-                Text("StartMethod", "HostInitiated"),
-                Text("ProcessingCtrlSpec", "RECIPE-A"),
+                new ObjectAttribute { Name = "StartMethod", Value = SecsItem.Boolean(false) },
+                Processing("PJ-1"),
             ],
             cancellationToken: token);
 
@@ -55,7 +62,7 @@ public class ControlJobWireTests
         // Taking the job up and seeing its carriers arrive are the machine's, and no message stands for them.
         Assert.True(pair.Manager.Select("CJ-1").IsAccepted);
         Assert.True(pair.Manager.MaterialReady("CJ-1").IsAccepted);
-        Assert.Equal(nameof(ControlJobState.WaitingForStart), await ReadAsync(pair, "State", token));
+        Assert.Equal(SecsItem.U1(2), await ReadAsync(pair, "State", token));
 
         foreach (var command in new[] { ControlJobCommand.Start, ControlJobCommand.Pause, ControlJobCommand.Resume })
         {
@@ -64,7 +71,7 @@ public class ControlJobWireTests
 
         Assert.Equal(ControlJobState.Executing, pair.Job().State);
         Assert.True(pair.Manager.MaterialFinished("CJ-1").IsAccepted);
-        Assert.Equal(nameof(ControlJobCompletion.Completed), await ReadAsync(pair, "Completion", token));
+        Assert.Equal(SecsItem.A("Completed"), await ReadAsync(pair, "Completion", token));
 
         Assert.True((await pair.Host.DeleteAsync("ControlJob:CJ-1>", cancellationToken: token)).IsSuccessful);
         Assert.Empty(pair.Manager.Jobs);
@@ -82,19 +89,19 @@ public class ControlJobWireTests
         await using var pair = ControlJobPair.Start(static manager => Assert.True(manager.Create("CJ-1", ["CAR-001"]).IsAccepted));
         await pair.OpenAsync();
 
-        Assert.True((await pair.Host.SetAttributesAsync(Type, "CJ-1", [Text("ProcessingCtrlSpec", "RECIPE-B")], token)).IsSuccessful);
-        Assert.Equal("RECIPE-B", pair.Job().ProcessingSpecification);
+        Assert.True((await pair.Host.SetAttributesAsync(Type, "CJ-1", [Processing("PJ-2")], token)).IsSuccessful);
+        Assert.Equal("PJ-2", Assert.Single(pair.Job().Processing).ProcessJobId);
 
         Assert.True(pair.Manager.Select("CJ-1").IsAccepted);
 
-        var refused = await pair.Host.SetAttributesAsync(Type, "CJ-1", [Text("ProcessingCtrlSpec", "RECIPE-C")], token);
+        var refused = await pair.Host.SetAttributesAsync(Type, "CJ-1", [Processing("PJ-3")], token);
         var error = Assert.Single(refused.Errors);
 
-        // The recipe under a job whose carriers are being brought in is not a thing a host may change, and
+        // What runs in a job whose carriers are being brought in is not a thing a host may change, and
         // the words that say so reach it.
         Assert.Equal(ServiceErrorCodes.CommandNotValidForState, error.Code);
         Assert.Contains(nameof(ControlJobState.Selected), error.Text, StringComparison.Ordinal);
-        Assert.Equal("RECIPE-B", pair.Job().ProcessingSpecification);
+        Assert.Equal("PJ-2", Assert.Single(pair.Job().Processing).ProcessJobId);
 
         // Nor may one start a job by saying that it has started.
         refused = await pair.Host.SetAttributesAsync(Type, "CJ-1", [Text("State", "Executing")], token);
@@ -138,8 +145,9 @@ public class ControlJobWireTests
         }
 
         Assert.Equal(ServiceErrorCodes.UnknownObjectType, await CreateAsync("Chamber"));
-        Assert.Equal(ServiceErrorCodes.ObjectIdentifierInUse, await CreateAsync(Type, Text("ObjID", "CJ-1")));
-        Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, await CreateAsync(Type, Text("StartMethod", "HostInitated")));
+        Assert.Equal(ServiceErrorCodes.ObjectIdentifierInUse, await CreateAsync(Type, Text("ObjID", "CJ-1"), Processing("PJ-1")));
+        Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, await CreateAsync(Type, Text("StartMethod", "HostInitiated"), Processing("PJ-1")));
+        Assert.Equal(ServiceErrorCodes.InsufficientParameters, await CreateAsync(Type));
         Assert.Single(pair.Manager.Jobs);
     }
 }

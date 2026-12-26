@@ -70,14 +70,14 @@ public class MaterialFlowHostingTests
         await using var provider = Build(options =>
         {
             options.SubstrateName = (carrier, slot) => $"{carrier}.{slot}";
-            options.SubstrateType = "300mm Si";
+            options.SubstrateKind = SubstrateKind.FlatPanel;
             options.ReturnsToItsOwnSlot = false;
         });
 
         var bridge = provider.GetRequiredService<CarrierSubstrateBridge>();
 
         Assert.Equal("CAR-001.3", bridge.Options.SubstrateName("CAR-001", 3));
-        Assert.Equal("300mm Si", bridge.Options.SubstrateType);
+        Assert.Equal(SubstrateKind.FlatPanel, bridge.Options.SubstrateKind);
         Assert.False(bridge.Options.ReturnsToItsOwnSlot);
 
         // And the options object in the container is the one the bridge is using, so an

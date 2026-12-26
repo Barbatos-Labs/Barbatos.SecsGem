@@ -5,6 +5,7 @@ live in [`README.md`](README.md); this page is member-by-member.
 
 - [`ControlJobManager`](#controljobmanager)
 - [`ControlJob`](#controljob)
+- [`ControlJobProperties`](#controljobproperties)
 - [The states](#the-states)
 - [`ControlJobResult`](#controljobresult)
 - [The commands](#the-commands)
@@ -24,11 +25,13 @@ connection and no messages: nearly all of its tests never open a link.
 | `Jobs` | `IReadOnlyCollection<ControlJob> { get; }` | A snapshot, taken under the lock. |
 | `Queue` | `IReadOnlyList<string> { get; }` | The jobs waiting their turn, in the order they will be offered. A snapshot. |
 | `Current` | `ControlJob? { get; }` | The one that is selected, waiting or running. At most one: a machine runs one control job at a time. |
-| `Create` | `ControlJobResult Create(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod startMethod = Automatic, string processOrder = "", string processingSpecification = "")` | Starts a job `Queued`, at the back of the queue. Refused for a name already taken or an empty one. The carrier list is copied. |
+| `Create` | `ControlJobResult Create(string controlJobId, ControlJobProperties properties)` | Starts a job `Queued`, at the back of the queue. Refused for a name already taken or an empty one, a blank carrier, a start method or an order there is none of, and whatever `CheckProperties` says. Every list is copied. |
+| `Create` | `ControlJobResult Create(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod startMethod = Automatic)` | The same for a machine that has carriers and nothing more to say. |
+| `CheckProperties` | `Func<string, ControlJobProperties, ServiceError?>? { get; set; }` | The machine's own objection, asked by `Create` and `Describe` with the job's name and what was said. Called inside the lock. |
 | `Delete` | `ControlJobResult Delete(string controlJobId)` | Only a finished job. |
 | `Find` | `ControlJob? Find(string controlJobId)` | |
 | `Reorder` | `ControlJobResult Reorder(IReadOnlyList<string> controlJobIds)` | Every queued job exactly once; naming one twice, leaving one out, or naming one that is not in the queue is refused. |
-| `Describe` | `ControlJobResult Describe(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod? startMethod = null, string? processOrder = null, string? processingSpecification = null)` | Only while `Queued`. A `null` argument means "leave it", not "clear it". |
+| `Describe` | `ControlJobResult Describe(string controlJobId, ControlJobProperties properties)` | Only while `Queued`. A property that is `null` is left as it is; an empty list is none. |
 | `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command)` | Does what S16F27 asks. A number with no name is refused, not thrown. |
 | `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises nothing. |
 | `Select` | `ControlJobResult Select(string controlJobId)` | Only from `Queued`, and only when nothing else is selected, waiting or running. |
@@ -59,10 +62,33 @@ the manager.
 | `Completion` | `ControlJobCompletion?` | `null` while it has not ended. |
 | `Carriers` | `IReadOnlyList<string>` | E94's carrier input specification. Identifiers, deliberately not E87 objects. |
 | `StartMethod` | `ControlJobStartMethod` | |
-| `ProcessOrder` | `string` | E94's process order management, in the fab's own words. |
-| `ProcessingSpecification` | `string` | The recipe or process job specification. |
+| `ProcessOrder` | `ControlJobProcessOrder` | `List` unless said. |
+| `Processing` | `IReadOnlyList<ControlJobProcessing>` | The process jobs, by name, each with its rules. |
+| `MaterialOutput` | `IReadOnlyList<ControlJobMaterialMove>` | Empty is everything back where it came from. |
+| `MaterialOutputByStatus` | `IReadOnlyList<ControlJobStatusOutput>` | |
+| `PauseEventIds` | `IReadOnlyList<uint>` | Kept, not watched for. |
+| `DataCollectionPlan` | `string` | |
 | `IsFinished` | `bool` | `State is Completed`. |
 | `IsActive` | `bool` | `Executing` or `Paused` - a paused job still owns its material. |
+
+## `ControlJobProperties`
+
+`sealed class`. What a host says about a job: `Processing`, `Carriers`, `StartMethod`,
+`ProcessOrder`, `MaterialOutput`, `MaterialOutputByStatus`, `PauseEventIds` and
+`DataCollectionPlan`, all `init` and all nullable. `null` is what was not said: a create takes the
+default and a change leaves it.
+
+| Type | Members |
+| --- | --- |
+| `ControlJobProcessing(string processJobId, controlRules?, outputRules?)` | `ProcessJobId`, `ControlRules`, `OutputRules`. An empty name throws. |
+| `ControlJobControlRule` | `Name`, `Value` (one encoded item), `static Of(string name, SecsItem value)`, `CreateValue()` |
+| `ControlJobOutputRule` | `MaterialStatus` (`byte`), `Value`, `static Of(byte materialStatus, SecsItem value)`, `CreateValue()` |
+| `ControlJobSlots(string carrierId, IReadOnlyList<byte>? slots = null)` | `CarrierId`, `Slots`. None is any slot. |
+| `ControlJobMaterialMove(ControlJobSlots? source, ControlJobSlots? destination)` | `Source`, `Destination`. `null` is a side that was left empty. |
+| `ControlJobStatusOutput(byte materialStatus, ControlJobSlots? destination)` | `MaterialStatus`, `Destination` |
+
+A rule copies its value, so the item is still the caller's; `CreateValue()` makes a new one each
+time, which is the caller's to dispose. A value that is a list throws.
 
 ## The states
 
@@ -71,6 +97,7 @@ the manager.
 | `ControlJobState` | `Queued`, `Selected`, `WaitingForStart`, `Executing`, `Paused`, `Completed` |
 | `ControlJobCompletion` | `Completed`, `Aborted`, `Stopped`, `Cancelled` |
 | `ControlJobStartMethod` | `Automatic`, `HostInitiated` |
+| `ControlJobProcessOrder : byte` | `Arrival = 1`, `Optimize = 2`, `List = 3` |
 
 One terminal state, with the reason beside it in `ControlJob.Completion`.
 
@@ -112,18 +139,17 @@ that is the caller's to dispose. The value is copied; an empty name and a list a
 
 | Message | What it does |
 | --- | --- |
-| S14F9 | Creates a job, `Queued`, under the `ObjID` the host sent or a name the machine makes up. An unknown attribute or a value that cannot be read refuses all of it. |
+| S14F9 | Creates a job, `Queued`, under the `ObjID` the host sent or a name the machine makes up. Without `ProcessingCtrlSpec` it is `InsufficientParameters`. An unknown attribute or a value that cannot be read refuses all of it. |
 | S14F11 | Deletes a finished job. One that is not over is refused with `CommandNotValidForState`. |
-| S14F1, S1F19 | Reads `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`, `ProcessingCtrlSpec`. A job that has not ended reads a zero-length `Completion`. |
-| S14F3 | Writes the last four, through the manager, so only while the job is `Queued`. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. The four are taken in one call or not at all. |
+| S14F1, S1F19 | Reads the ten attributes in the [README](README.md#over-the-wire). A job that has not ended reads a zero-length `Completion`. |
+| S14F3 | Writes seven of them, through the manager, so only while the job is `Queued`. `State`, `Completion` and `StartMethod` are `ReadOnlyAttribute`, any other name `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. They are taken in one call or not at all. |
 
 Finished jobs are among the instances until a host deletes them.
 
 A machine that also does E87 and E90 composes: each provider answers for its own types.
 
-Tolerant read, exact write. `CarrierInputSpec` is written as a list and read from a list or from a
-bare item, every entry a name; `StartMethod` is written as a name and read from a name or from 0 and
-1 in any integer format. Anything else is not read.
+Numbers are read from any integer format. A list has to be a list, a name has to be text that is not
+blank, and `StartMethod` one flag.
 
 ## Events
 

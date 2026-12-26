@@ -19,10 +19,10 @@ that insisted on carriers would be useless to a machine that does not implement 
 
 ## What a control job is
 
-A host's instruction to run some material: *these carriers, in this order, with that recipe*. The
-state machine is how a host and a machine agree on whether it has started, whether it may be
-paused, and whether it is over. It is the piece that turns E87's carriers and E90's substrates into
-a lot somebody asked for.
+A host's instruction to run some process jobs: *these, in this order, over the material in those
+carriers, and put it there afterwards*. The state machine is how a host and a machine agree on
+whether it has started, whether it may be paused, and whether it is over. It is the piece that turns
+E87's carriers and E90's substrates into a lot somebody asked for.
 
 ## How a host reaches one
 
@@ -33,8 +33,9 @@ else is the job as an *object*: a host **creates** one with S14F9, **reads** it 
 
 > **Check this against your host or machine before you use it.** The body of S16F27 and the eight
 > codes of its command come from the [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two
-> public sources print both; neither is SEMI E5. Which state each command is allowed from, and what
-> the attributes are called, is E94 as this library understands it, held by tests alone;
+> public sources print both; neither is SEMI E5. The attributes, their shapes and their codes are
+> what the manuals of two equipment suites print; neither is SEMI E94. Which state each command is
+> allowed from is E94 as this library understands it, held by tests alone;
 > [`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab disagrees.
 
 ## The state machine
@@ -148,39 +149,58 @@ var created = await objects.CreateAsync("ControlJob",
 [
     new ObjectAttribute { Name = "ObjID", Value = SecsItem.A("CJ-1") },
     new ObjectAttribute { Name = "CarrierInputSpec", Value = SecsItem.L(SecsItem.A("CAR-001")) },
-    new ObjectAttribute { Name = "StartMethod", Value = SecsItem.A("HostInitiated") },
-    new ObjectAttribute { Name = "ProcessingCtrlSpec", Value = SecsItem.A("RECIPE-A") },
+    new ObjectAttribute { Name = "StartMethod", Value = SecsItem.Boolean(false) },
+    new ObjectAttribute
+    {
+        // Each process job, its control rules and its output rules.
+        Name = "ProcessingCtrlSpec",
+        Value = SecsItem.L(SecsItem.L(SecsItem.A("PJ-1"), SecsItem.L(), SecsItem.L())),
+    },
 ]);
 
 // Watch it - S14F1.
-await objects.GetAttributesAsync("ControlJob", "CJ-1", ["State", "Completion"], values =>
+await objects.GetAttributesAsync("ControlJob", "CJ-1", ["State"], values =>
 {
-    foreach (var attribute in values.Attributes)
-    {
-        Console.WriteLine($"{attribute.Name} = {attribute.Value.GetString()}");
-    }
+    Console.WriteLine((ControlJobState)values.Attributes[0].Value.FirstValueOrDefault<byte>());
 });
 
 // Forget it, once it is over - S14F11.
 await objects.DeleteAsync(created.ObjectSpecification);
 ```
 
-Attributes: `State`, `Completion`, `CarrierInputSpec`, `StartMethod`, `ProcessOrderMgmt`,
-`ProcessingCtrlSpec`. A host discovers them with S14F7 rather than assuming them - with E94's
-spelling unverifiable here, that is the only honest answer.
+| Attribute | Format | |
+| --- | --- | --- |
+| `State` | `U1` | `ControlJobState`, 0 to 5 |
+| `StartMethod` | `BOOLEAN` | True starts by itself, false waits for a host. Said when the job is created, and not changed after |
+| `ProcessingCtrlSpec` | list of `{PRJobID, {{name, value}…}, {{MaterialStatus, value}…}}` | The process jobs, each with its control rules and its output rules. At least one |
+| `CarrierInputSpec` | list of `A` | The carriers its material comes in |
+| `ProcessOrderMgmt` | `U1` | `ControlJobProcessOrder`: 1 as material arrives, 2 as the machine finds best, 3 as listed |
+| `MtrlOutSpec` | list of `{source, destination}` | Slot for slot, each side `{CarrierID, {slot…}}` or an empty list. None is everything back where it came from |
+| `MtrlOutByStatus` | list of `{MaterialStatus, destination}` | Where material goes by what became of it. No slots is any slot |
+| `PauseEvent` | list of `U4` | The collection events that pause it |
+| `DataCollectionPlan` | `A` | |
+| `Completion` | `A` | **This library's own**: how it ended, as a word. Zero-length until it has |
 
-A job that has not ended says so with a **zero-length** `Completion`, not with a word that would
-read as an ending.
+**States are readable and not writable.** `State` and `Completion` are the machine's: a host that
+could write `State` would start a job by saying it had started. `StartMethod` is given in a create
+and is read-only after it. The rest can be set while the job is `Queued`. That is stricter than one
+source, a vendor's page that lets a host change where material goes once the job is running.
 
-**States are readable and not writable.** The settable attributes are `CarrierInputSpec`,
-`StartMethod`, `ProcessOrderMgmt` and `ProcessingCtrlSpec`, and only while the job is `Queued`;
-everything else is refused as read-only. A host that could write `State` would start a
-job by saying it had started.
+**A create names the process jobs.** One without `ProcessingCtrlSpec` is `InsufficientParameters`,
+and an empty one `InvalidAttributeValue`; everything else has a default. The process jobs need not
+exist yet. This package has none, so a machine that wants them there, or knows which rules it can
+follow, says so in `ControlJobManager.CheckProperties`, and its error is the one the host is given.
 
-**A set or a create is taken whole or not at all**, and refused where a value cannot be read. A
-`CarrierInputSpec` of n is n carriers, so one entry that is not a name refuses all of it, and a
-`StartMethod` that is neither of the two is refused as well. Leaving the attribute out of a create
-means `Automatic`, and a zero-length list means no carriers.
+**A set or a create is taken whole or not at all**, and refused where a value cannot be read. A list
+of n is n, so one entry that is not what it should be refuses all of it.
+
+**A rule's value is kept as it was sent**, format included, and goes back out the same. This package
+acts on none of it: which rules there are, and what a material status means, are the machine's.
+
+One of the two manuals spells `MtrlOutByStatus` with a small b, and names are compared exactly: a
+host written for that spelling is told that there is no such attribute. Both print two more
+attributes, `CurrentPRJob` and `PRJobStatusList`, about the process jobs that are running, which
+this package does not know.
 
 What the manager refuses is the error the host is given, code and sentence, on S14F4, S14F10 and
 S14F12 as on S16F28.
@@ -247,10 +267,10 @@ var snapshot = jobs.Capture();
 var report = jobs.Restore(snapshot);
 ```
 
-A job's definition is a host instruction, so all of it comes back - the carriers it names, the
-start method, the process order, the recipe - and so does **the order of the queue**, which is the
-whole reason a queue is worth writing down: a machine that came back with its lots in a different
-order would run the wrong one next.
+A job's definition is a host instruction, so all of it comes back - the carriers it names, the start
+method, the process jobs with their rules and order, where the material goes - and so does **the
+order of the queue**, which is the whole reason a queue is worth writing down: a machine that came
+back with its lots in a different order would run the wrong one next.
 
 ### A lot that was running does not come back running
 
@@ -275,13 +295,11 @@ lot - and a manager that already has jobs refuses.
 
 ## What is not here yet
 
-- **A control job's relation to process jobs.** A control job names carriers and a specification in
-  the fab's own words; which [process jobs](../Barbatos.SecsGem.ProcessJobs/README.md) it runs is
-  not modelled.
-- **A pause event.** E94 lets a host nominate an event that pauses a job when it happens; here a
-  pause is something somebody asks for. The hook is there - handle the collection event and call
-  `Pause` - and it is a few lines in an application that has a GEM layer, which is the same shape
-  the events below have.
+- **Running the process jobs it names.** `ControlJob.Processing` and `ProcessOrder` say which and in
+  what order; taking them up is the machine's, with
+  [`ProcessJobs`](../Barbatos.SecsGem.ProcessJobs/README.md) or without.
+- **Watching for the pause event.** `PauseEventIds` is kept and reported. A `CEID` belongs to the
+  application's GEM layer: handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`
   and `STOP` over S2F41; mapping those onto this manager is a few lines in an application that has
   both.

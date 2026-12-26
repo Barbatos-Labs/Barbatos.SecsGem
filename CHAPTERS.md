@@ -154,6 +154,7 @@ was reworded.
 - 129. Material is found, lost and handed over
 - 130. A field that is always empty was never checked
 - 131. An object is what stream 14 says it is
+- 132. The attributes two manuals print
 
 ## 0. The repository and its build
 
@@ -5094,7 +5095,7 @@ since the list had not been exported; the runner now counts its results.
 
 ## 131. An object is what stream 14 says it is
 
-feat! - its hash is added by the next chapter
+`7b1f0dd` - feat!
 
 Stream 14 is done over again. From S14F5 up this package had sent nearly every message under
 another one's number: S14F5 created an object, S14F7 deleted one, S14F9 told one to act, where the
@@ -5126,3 +5127,39 @@ The type and attribute names those five put on the wire were guessed as well. A 
 prints the real ones, and they are the next chapter.
 
 57 controls, each caught.
+
+## 132. The attributes two manuals print
+
+feat! - its hash is added by the next chapter
+
+What a host reads of a substrate, its location, a control job and a process job over stream 14 had
+names this library made up, and states in words. It has the names, formats and codes now that the
+manuals of two equipment suites print. The two were written by different makers and agree on nearly
+all of it, and the READMEs name where they do not. Neither is a SEMI standard.
+
+A substrate's location is a SubstLoc, its state is a number, and its kind and its usage are codes
+too. Nought is a wafer and nought is product, so what nobody said is an empty item. A host may set
+the lot, the kind and the usage; the destination and the acquired identifier are read-only in both
+manuals, and are here.
+
+A control job had two texts where the manuals print a structure. It says now which process jobs it
+runs and under which rules, in what order, in which carriers its material comes, where the
+material goes slot by slot or by what became of it, which events pause it and which data
+collection plan it uses. A create has to name a process job. Every list is taken whole: one entry
+that cannot be read refuses the job, because a job with the other entries is another job. A
+machine that knows which process jobs or rules there are objects in CheckProperties.
+
+A process job is read on stream 14 and changed on stream 16, as both manuals have it, so nothing
+of it can be set there any more. Its state has two codes that PRSTATE does not: an aborted job
+reads 11 where S16F20 can only say that it is complete.
+
+A load port is an object called by its number and a place in the buffer by its name. The longer
+identifiers kept two types from clashing, which they cannot now that every request names the type.
+
+A carrier's usage is a word and a substrate's a code, so MaterialFlow translates the words it
+knows and leaves the rest unsaid.
+
+E116's module is the next chapter. Its type, states, transitions and task types are all different
+in the manuals, which is a change to the state machine and not to its names.
+
+59 controls, each caught.

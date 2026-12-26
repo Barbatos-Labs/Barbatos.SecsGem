@@ -120,7 +120,7 @@ public class SubstrateHostingTests
             CarrierObjectProvider.LoadPortType,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(CarrierObjectProvider.PortSpecification(1), Assert.Single(ports));
+        Assert.Equal(CarrierObjectProvider.PortObjectId(1), Assert.Single(ports));
 
         var substrates = await objects.GetInstancesAsync(
             SubstrateObjectProvider.SubstrateType,
@@ -129,8 +129,8 @@ public class SubstrateHostingTests
         Assert.Equal("W01", Assert.Single(substrates));
 
         Assert.Equal(
-            1,
-            (await objects.LookAsync(SubstrateObjectProvider.SubstrateType, "W01", "SlotID"))!["SlotID"].FirstValueOrDefault<byte>());
+            SecsItem.U1(0),
+            (await objects.LookAsync(SubstrateObjectProvider.SubstrateType, "W01", "SubstState"))!["SubstState"]);
     }
 
     [Fact]

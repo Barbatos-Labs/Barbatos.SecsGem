@@ -105,8 +105,8 @@ them is a convention rather than a rule:
 | `IsOccupied` | anything but `Undefined` and `Empty` | Which `CarrierSlotState` means a wafer is there |
 | `ReturnsToItsOwnSlot` | `true` | Whether the wafer's destination is the slot it came out of |
 | `CopiesLotId` | `true` | Whether the lot the host gave for a slot goes onto the wafer in it |
-| `CopiesUsage` | `true` | Whether its usage does |
-| `SubstrateType` | empty | What kind of substrate these are, in the fab's own words |
+| `UsageOf` | by the word | What the carrier's usage makes its substrates for |
+| `SubstrateKind` | `null` | What kind of substrate these are |
 | `OpensWhenSlotMapVerified` | `true` | Whether a verified map creates the substrates by itself |
 | `ClosesWhenCarrierFinished` | `false` | Whether a finished carrier forgets them |
 | `ClosesWhenCarrierRemoved` | `true` | Whether a carrier that has left the machine does |
@@ -117,7 +117,7 @@ them is a convention rather than a rule:
     options.SlotLocationName = (carrier, slot) => $"{carrier}/{slot}";
     options.SubstrateName = (carrier, slot) => $"W{slot:00}@{carrier}";
     options.IsOccupied = state => state is CarrierSlotState.CorrectlyOccupied;
-    options.SubstrateType = "300mm Si";
+    options.SubstrateKind = SubstrateKind.Wafer;
 })
 ```
 
@@ -136,8 +136,13 @@ make the wafer `AtDestination` on the spot, because a destination is where a waf
 E90 derives the transport state from a move. A machine that sorts wafers into other carriers turns
 this off and sets each destination itself.
 
-**`SubstrateType` is empty, not `"Wafer"`.** E90 does not define the vocabulary, and a package that
-guessed would put its guess in a host's reports.
+**`UsageOf` turns a word into a code**, because E87's usage is a word and E90's is a number:
+`PRODUCT`, `TEST`, `FILLER` or `DUMMY`, and `CLEANING`, in any case. Another word leaves the usage
+unsaid. A fab with words of its own sets this, and one that wants nothing copied has it answer
+`null`.
+
+**`SubstrateKind` is `null`, not a wafer.** A package that guessed would put its guess in a host's
+reports.
 
 **`ClosesWhenCarrierFinished` is off**, which is the cautious way round: a finished carrier still
 has its records, and plenty of applications want them. Turned on, the substrates still have to be

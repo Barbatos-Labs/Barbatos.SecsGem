@@ -170,9 +170,10 @@ numbers, and which do not:
 | `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6), formatted process programs with their check (S7F17 to F34), and which program is for which material (S7F7 to F16, S7F35). Large programs as data sets (S7F37 to F44) wait for `DataSets`. |
 | `WaferMap` | Every message of stream 12 fits its row, and every code table is the item's own. |
 | `Material` | Every message of stream 3 to F16 and of stream 4 fits its row, and every code table is the item's own. One entry of S4F27 has no name in any source. |
-| `Substrates`, `PerformanceTracking`, `Productivity`, the two join packages | The state machines do not depend on message numbers; what they put on stream 14 fits its rows. The names of the attributes are being checked next. |
-| `ProcessJobs`, `ControlJobs` | Every message of stream 16 they send fits its row. S16F13 and F14, duplicating a job, are not served: no source says what is in them. The names of a job's attributes on stream 14 are being checked next. |
-| `Carriers` | Every message of stream 3 it sends fits its row. Port groups (S3F21 to F24) are not served: no source says what their actions do. The names of a carrier's attributes on stream 14 are being checked next. |
+| `Substrates`, `MaterialFlow` | E90 has no messages. Its attributes, their formats and their codes are what two manuals print. |
+| `PerformanceTracking`, `Productivity`, `PerformanceFlow` | The state machines do not depend on message numbers; what they put on stream 14 fits its rows. The names of E116's attributes and its codes are being corrected next. |
+| `ProcessJobs`, `ControlJobs` | Every message of stream 16 they send fits its row. S16F13 and F14, duplicating a job, are not served: no source says what is in them. A job's attributes on stream 14 are what two manuals print. |
+| `Carriers` | Every message of stream 3 it sends fits its row. Port groups (S3F21 to F24) are not served: no source says what their actions do. A carrier's attributes on stream 14 are what two manuals print. |
 | `Objects` | Every message of stream 14, S1F19 and S2F49 fits its row, and every code table is the item's own. `OBJCMD` has only one source. |
 | `Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems` | **Do not build on these yet.** Their messages are not the standard's. |
 
@@ -245,7 +246,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 129 | **Material is found, lost and handed over.** S3F9 to F13 say that one piece has two names and ask what is at a port; this library had used them for a search and a transfer, and S3F35 for a movement, which it is not. A transfer job is many movements, its id is one byte and its acknowledgement a BOOLEAN. What two machines say to each other has a type of its own. | Done |
 | 130 | **A field that is always empty was never checked.** S1F10's two statuses are codes of one byte, and went out as text: the test that holds `Gem` against the catalogue sent them empty, and an empty item fits any row. The witness names such fields now, and all six rewritten packages fill every one. The catalogue has 28 more code tables. | Done |
 | 131 | **An object is what stream 14 says it is.** Nearly every message from S14F5 up had gone out under another one's number, and the first four in another shape. All fourteen pairs are the rows' now: a get names several objects or a condition, every reply says how it ended, and an object can be attached to and asked for a service that ends later. A provider answers four small questions and the library does the rest. A control job is commanded with S16F27 only. | Done |
-| next | **The packages, against the new catalogue**: the attribute names of the material standards, then the five packages whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
+| 132 | **The attributes two manuals print.** A substrate, its location, a control job and a process job had guessed names and states in words. They have the names, formats and codes of two equipment manuals now, and a control job says which process jobs it runs, under which rules, in what order, and where the material goes. A process job is read on stream 14 and changed on stream 16. | Done |
+| next | **The packages, against the new catalogue**: E116's module, then the five packages whose messages have to be replaced. See [Coverage](#coverage-and-what-is-not-here) above and [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

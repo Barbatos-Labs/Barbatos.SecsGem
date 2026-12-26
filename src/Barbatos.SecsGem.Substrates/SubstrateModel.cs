@@ -17,7 +17,7 @@ namespace Barbatos.SecsGem.Substrates;
 /// nobody has to go through is a diagram rather than a guarantee.
 /// </para>
 /// <para>
-/// The labels - lot, usage, type - are set when the substrate is created and through
+/// The labels - lot, usage, kind - are set when the substrate is created and through
 /// <see cref="SubstrateTracker.Describe"/>, because they are what a host tells the machine rather
 /// than what the machine works out.
 /// </para>
@@ -45,22 +45,25 @@ public sealed class Substrate
     /// <remarks>Empty until a host says, and a substrate with no destination goes back where it came from.</remarks>
     public string DestinationLocationId { get; internal set; } = string.Empty;
 
-    /// <summary>Which slot of its carrier it came out of - <c>SLOTID</c>.</summary>
+    /// <summary>Which slot of its carrier it came out of.</summary>
     /// <remarks>
-    /// The one field in this package that the catalogue does define, as a <c>U1</c>. A substrate
-    /// that never came out of a carrier leaves it at zero, which is why this is a plain byte
-    /// rather than something that pretends not to know.
+    /// For the application, and not an attribute a host reads: E90 has none for it, and says where a
+    /// substrate came from with the location it started at. A substrate that never came out of a carrier
+    /// leaves it at zero.
     /// </remarks>
     public byte SlotId { get; internal set; }
 
     /// <summary>The lot it belongs to.</summary>
     public string LotId { get; internal set; } = string.Empty;
 
-    /// <summary>What it is for, in the fab's own words.</summary>
-    public string Usage { get; internal set; } = string.Empty;
+    /// <summary>What it is for, or <see langword="null"/> when nobody said.</summary>
+    /// <remarks>
+    /// A number <see cref="SubstrateUsage"/> has no name for is a usage of the fab's own, and is kept.
+    /// </remarks>
+    public SubstrateUsage? Usage { get; internal set; }
 
-    /// <summary>What kind of substrate it is.</summary>
-    public string SubstrateType { get; internal set; } = string.Empty;
+    /// <summary>What kind of substrate it is, or <see langword="null"/> when nobody said.</summary>
+    public SubstrateKind? Kind { get; internal set; }
 
     /// <summary>The identifier read off the substrate itself, when one was read.</summary>
     /// <remarks>

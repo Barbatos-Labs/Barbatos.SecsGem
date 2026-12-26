@@ -29,7 +29,7 @@ public class SubstrateObjectProviderTests
         tracker.AddLocation("SLOT-OUT");
 
         tracker.Add("W01", "SLOT-1", slotId: 3);
-        tracker.Describe("W01", lotId: "LOT-7", substrateType: "Wafer", destinationLocationId: "SLOT-OUT");
+        tracker.Describe("W01", lotId: "LOT-7", usage: SubstrateUsage.Test, kind: SubstrateKind.FlatPanel, destinationLocationId: "SLOT-OUT", acquiredId: "SCRIBE-1");
         tracker.MoveTo("W01", "CHUCK");
         tracker.BeginProcessing("W01");
 
@@ -58,21 +58,65 @@ public class SubstrateObjectProviderTests
 
         var read = (await provider.LookAsync(Substrate, "W01"))!;
 
-        // Every name a host discovers is one it can read.
+        // Names, order and formats as two manuals print them, and by number rather than by this library's
+        // own enums: both ends of it would agree with each other whatever they said.
+        Assert.Equal(
+            ["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "LotID", "SubstType", "SubstUsage", "AcquiredID"],
+            await provider.GetAttributeNamesAsync(Substrate, Token));
         Assert.Equal(await provider.GetAttributeNamesAsync(Substrate, Token), read.Keys);
-
-        Assert.Equal("W01", read["SubstrateID"].GetString());
 
         // E90 calls the transport state the substrate state on the wire, and this is where that
         // naming is honoured.
-        Assert.Equal(nameof(SubstrateTransportState.AtWork), read["SubstrateState"].GetString());
-        Assert.Equal(nameof(SubstrateProcessingState.InProcess), read["SubstrateProcessingState"].GetString());
-        Assert.Equal("CHUCK", read["SubstrateLocID"].GetString());
-        Assert.Equal("SLOT-1", read["SubstrateSourceLocID"].GetString());
-        Assert.Equal("SLOT-OUT", read["SubstrateDestinationLocID"].GetString());
-        Assert.Equal(3, read["SlotID"].FirstValueOrDefault<byte>());
-        Assert.Equal("LOT-7", read["LotID"].GetString());
-        Assert.Equal("Wafer", read["SubstrateType"].GetString());
+        Assert.Equal(SecsItem.U1(1), read["SubstState"]);
+        Assert.Equal(SecsItem.U1(1), read["SubstProcState"]);
+        Assert.Equal(SecsItem.A("CHUCK"), read["SubstLocID"]);
+        Assert.Equal(SecsItem.A("SLOT-1"), read["SubstSource"]);
+        Assert.Equal(SecsItem.A("SLOT-OUT"), read["SubstDestination"]);
+        Assert.Equal(SecsItem.A("LOT-7"), read["LotID"]);
+        Assert.Equal(SecsItem.U1(1), read["SubstType"]);
+        Assert.Equal(SecsItem.U1(1), read["SubstUsage"]);
+        Assert.Equal(SecsItem.A("SCRIBE-1"), read["AcquiredID"]);
+    }
+
+    [Fact]
+    public void The_codes_are_the_ones_the_manuals_print()
+    {
+        Assert.Equal(
+            [
+                (SubstrateTransportState.AtSource, 0), (SubstrateTransportState.AtWork, 1), (SubstrateTransportState.AtDestination, 2),
+            ],
+            Enum.GetValues<SubstrateTransportState>().Select(static one => (one, (int)one)));
+        Assert.Equal(
+            [
+                (SubstrateProcessingState.NeedsProcessing, 0), (SubstrateProcessingState.InProcess, 1),
+                (SubstrateProcessingState.Processed, 2), (SubstrateProcessingState.Aborted, 3),
+                (SubstrateProcessingState.Stopped, 4), (SubstrateProcessingState.Rejected, 5),
+                (SubstrateProcessingState.Lost, 6), (SubstrateProcessingState.Skipped, 7),
+            ],
+            Enum.GetValues<SubstrateProcessingState>().Select(static one => (one, (int)one)));
+        Assert.Equal(
+            [(SubstrateKind.Wafer, 0), (SubstrateKind.FlatPanel, 1), (SubstrateKind.CompactDisc, 2), (SubstrateKind.MaskOrReticle, 3)],
+            Enum.GetValues<SubstrateKind>().Select(static one => (one, (int)one)));
+        Assert.Equal(
+            [(SubstrateUsage.Product, 0), (SubstrateUsage.Test, 1), (SubstrateUsage.Filler, 2), (SubstrateUsage.Cleaning, 3)],
+            Enum.GetValues<SubstrateUsage>().Select(static one => (one, (int)one)));
+        Assert.Equal(
+            [(SubstrateLocationState.Unoccupied, 0), (SubstrateLocationState.Occupied, 1)],
+            Enum.GetValues<SubstrateLocationState>().Select(static one => (one, (int)one)));
+    }
+
+    [Fact]
+    public async Task A_kind_and_a_usage_nobody_gave_are_empty_and_not_nought()
+    {
+        var (tracker, provider) = Loaded();
+
+        tracker.Add("W02", "SLOT-1");
+
+        // Nought is a wafer, and nought is product: either would be a claim nobody made.
+        var read = (await provider.LookAsync(Substrate, "W02"))!;
+
+        Assert.Equal(SecsItem.U1(), read["SubstType"]);
+        Assert.Equal(SecsItem.U1(), read["SubstUsage"]);
     }
 
     [Fact]
@@ -82,15 +126,15 @@ public class SubstrateObjectProviderTests
 
         var chuck = (await provider.LookAsync(Location, "CHUCK"))!;
 
-        Assert.Equal(await provider.GetAttributeNamesAsync(Location, Token), chuck.Keys);
-        Assert.Equal("CHUCK", chuck["SubstrateLocID"].GetString());
-        Assert.Equal(nameof(SubstrateLocationState.Occupied), chuck["SubstrateLocState"].GetString());
-        Assert.Equal("W01", chuck["SubstrateID"].GetString());
+        Assert.Equal(["SubstLocState", "SubstID"], await provider.GetAttributeNamesAsync(Location, Token));
+        Assert.Equal(["SubstLocState", "SubstID"], chuck.Keys);
+        Assert.Equal(SecsItem.U1(1), chuck["SubstLocState"]);
+        Assert.Equal(SecsItem.A("W01"), chuck["SubstID"]);
 
         var slot = (await provider.LookAsync(Location, "SLOT-1"))!;
 
-        Assert.Equal(nameof(SubstrateLocationState.Unoccupied), slot["SubstrateLocState"].GetString());
-        Assert.Equal(string.Empty, slot["SubstrateID"].GetString());
+        Assert.Equal(SecsItem.U1(0), slot["SubstLocState"]);
+        Assert.Equal(SecsItem.A(string.Empty), slot["SubstID"]);
     }
 
     [Fact]
@@ -114,11 +158,16 @@ public class SubstrateObjectProviderTests
             Substrate,
             "W01",
             ("LotID", SecsItem.A("LOT-9")),
-            ("AcquiredID", SecsItem.A("SCRIBE-123"))));
+            ("SubstType", SecsItem.U1(3)),
+            ("SubstUsage", SecsItem.U1(9))));
 
         var substrate = tracker.FindSubstrate("W01")!;
 
-        Assert.Equal(("LOT-9", "SCRIBE-123"), (substrate.LotId, substrate.AcquiredId));
+        // Nine has no name here: a usage past the last one printed is the fab's own.
+        Assert.Equal(
+            ("LOT-9", SubstrateKind.MaskOrReticle, (SubstrateUsage)9),
+            (substrate.LotId, substrate.Kind, substrate.Usage));
+        Assert.Equal(SecsItem.U1(9), (await provider.LookAsync(Substrate, "W01", "SubstUsage"))!["SubstUsage"]);
     }
 
     [Fact]
@@ -127,7 +176,7 @@ public class SubstrateObjectProviderTests
         var (tracker, provider) = Loaded();
 
         // Marking a wafer processed without processing it would make the state machine decoration.
-        foreach (var name in (string[])["SubstrateID", "SubstrateState", "SubstrateProcessingState", "SubstrateLocID", "SubstrateSourceLocID", "SlotID"])
+        foreach (var name in (string[])["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "AcquiredID"])
         {
             Assert.Equal(
                 [ServiceErrorCodes.ReadOnlyAttribute],
@@ -139,27 +188,13 @@ public class SubstrateObjectProviderTests
         var substrate = tracker.FindSubstrate("W01")!;
 
         Assert.Equal(("LOT-7", SubstrateProcessingState.InProcess), (substrate.LotId, substrate.ProcessingState));
+        Assert.Equal(("SLOT-OUT", "SCRIBE-1"), (substrate.DestinationLocationId, substrate.AcquiredId));
 
         // A location has nothing at all: its occupancy follows the substrates and its name is its name.
         foreach (var name in await provider.GetAttributeNamesAsync(Location, Token))
         {
             Assert.Equal([ServiceErrorCodes.ReadOnlyAttribute], await provider.TellAsync(Location, "CHUCK", (name, SecsItem.A("x"))));
         }
-    }
-
-    [Fact]
-    public async Task Writing_a_destination_goes_through_the_tracker_and_is_refused_when_it_names_nowhere()
-    {
-        var (tracker, provider) = Loaded();
-
-        Assert.Empty(await provider.TellAsync(Substrate, "W01", ("SubstrateDestinationLocID", SecsItem.A("SLOT-1"))));
-        Assert.Equal("SLOT-1", tracker.FindSubstrate("W01")!.DestinationLocationId);
-
-        // The rule lives in the tracker, so it holds whichever way the destination is set.
-        Assert.Equal(
-            [ServiceErrorCodes.InvalidAttributeValue],
-            await provider.TellAsync(Substrate, "W01", ("SubstrateDestinationLocID", SecsItem.A("NOWHERE"))));
-        Assert.Equal("SLOT-1", tracker.FindSubstrate("W01")!.DestinationLocationId);
     }
 
     [Fact]

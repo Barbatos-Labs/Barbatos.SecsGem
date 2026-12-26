@@ -65,7 +65,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static readonly string[] StorageAttributeNames =
     [
-        "LocationID",
         "CarrierID",
     ];
 
@@ -77,24 +76,14 @@ public sealed class CarrierObjectProvider : IObjectProvider
     public CarrierObjectProvider(CarrierManager manager)
         => _manager = manager ?? throw new ArgumentNullException(nameof(manager));
 
-    /// <summary>What a load port is called as an object: the type and the number.</summary>
+    /// <summary>What a load port is called as an object: its number.</summary>
     /// <param name="portId">The port.</param>
-    /// <returns>For example <c>LoadPort1</c>.</returns>
-    /// <remarks>A bare number would collide with a carrier called "1".</remarks>
-    public static string PortSpecification(byte portId)
-        => LoadPortType + portId.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>What a place in the buffer is called as an object: the type, a colon and its name.</summary>
-    /// <param name="locationId">The place.</param>
-    /// <returns>For example <c>StorageLocation:BUFFER-3</c>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="locationId"/> is <see langword="null"/>.</exception>
-    /// <remarks>A bare name would collide with a carrier that has the same one.</remarks>
-    public static string StorageSpecification(string locationId)
-    {
-        ArgumentNullException.ThrowIfNull(locationId);
-
-        return $"{StorageLocationType}:{locationId}";
-    }
+    /// <returns>For example <c>1</c>.</returns>
+    /// <remarks>
+    /// A carrier may be called "1" as well, and the two are not confused: an object is asked for by its
+    /// type and its identifier.
+    /// </remarks>
+    public static string PortObjectId(byte portId) => portId.ToString(CultureInfo.InvariantCulture);
 
     /// <inheritdoc/>
     public ValueTask<IReadOnlyList<string>> GetObjectTypesAsync(CancellationToken cancellationToken)
@@ -115,8 +104,8 @@ public sealed class CarrierObjectProvider : IObjectProvider
         return ValueTask.FromResult<IReadOnlyList<string>>(objectType switch
         {
             CarrierType => [.. _manager.Carriers.Select(static carrier => carrier.CarrierId)],
-            LoadPortType => [.. _manager.Ports.Select(static port => PortSpecification(port.PortId))],
-            StorageLocationType => [.. _manager.StorageLocations.Select(static place => StorageSpecification(place.LocationId))],
+            LoadPortType => [.. _manager.Ports.Select(static port => PortObjectId(port.PortId))],
+            StorageLocationType => [.. _manager.StorageLocations.Select(static place => place.LocationId)],
             _ => [],
         });
     }
@@ -155,11 +144,10 @@ public sealed class CarrierObjectProvider : IObjectProvider
             case CarrierType when _manager.FindCarrier(name.ObjectId) is { } carrier:
                 return attribute => Read(carrier, attribute);
 
-            case LoadPortType when _manager.Ports.FirstOrDefault(port => PortSpecification(port.PortId) == name.ObjectId) is { } port:
+            case LoadPortType when _manager.Ports.FirstOrDefault(port => PortObjectId(port.PortId) == name.ObjectId) is { } port:
                 return attribute => Read(port, attribute);
 
-            case StorageLocationType when _manager.StorageLocations
-                .FirstOrDefault(place => StorageSpecification(place.LocationId) == name.ObjectId) is { } place:
+            case StorageLocationType when _manager.StorageLocations.FirstOrDefault(place => place.LocationId == name.ObjectId) is { } place:
                 return attribute => Read(place, attribute);
 
             default:
@@ -213,7 +201,6 @@ public sealed class CarrierObjectProvider : IObjectProvider
 
     private static SecsItem? Read(CarrierStorageLocation place, string name) => name switch
     {
-        "LocationID" => SecsItem.A(place.LocationId),
         "CarrierID" => SecsItem.A(place.CarrierId ?? string.Empty),
         _ => null,
     };

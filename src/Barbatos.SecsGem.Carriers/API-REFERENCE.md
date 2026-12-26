@@ -192,8 +192,7 @@ A reply that cannot be read is a `SecsException`, never a yes or a no.
 | --- | --- | --- |
 | constructor | `CarrierObjectProvider(CarrierManager manager)` | |
 | `CarrierType`, `LoadPortType`, `StorageLocationType` | `const string` | `Carrier`, `LoadPort`, `StorageLocation`. The third is a type only where there is a buffer. |
-| `PortSpecification` | `static string PortSpecification(byte portId)` | `LoadPort1` |
-| `StorageSpecification` | `static string StorageSpecification(string locationId)` | `StorageLocation:BUFFER-1` |
+| `PortObjectId` | `static string PortObjectId(byte portId)` | `1`. A place in the buffer is called by its own name. |
 
 The attributes are in the README. States and counts are `U1`, names `A`, `SlotMap` a list of `U1`
 and `ContentMap` a list of `{lot, substrate}`. `Reason` is a `U1` with no value for a map that never

@@ -3498,17 +3498,33 @@ internal static class Program
                 Console.WriteLine();
 
                 // A control job is *created* rather than commanded into being: an object, whose attributes
-                // say what it is for.
+                // say what it is for. The process job it names is created further down; the two may arrive in
+                // either order. What goes wrong, which this machine numbers 4, goes to a carrier of its own.
                 var queued = await objects.CreateAsync(
                     "ControlJob",
                     [
                         new ObjectAttribute { Name = "ObjID", Value = SecsItem.A(JobName) },
                         new ObjectAttribute { Name = "CarrierInputSpec", Value = SecsItem.L(SecsItem.A(CarrierName)) },
-                        new ObjectAttribute { Name = "ProcessingCtrlSpec", Value = SecsItem.A(StartedProgram) },
+                        new ObjectAttribute
+                        {
+                            Name = "ProcessingCtrlSpec",
+                            Value = SecsItem.L(SecsItem.L(SecsItem.A(ProcessJobName), SecsItem.L(), SecsItem.L())),
+                        },
+                        new ObjectAttribute
+                        {
+                            Name = "MtrlOutByStatus",
+                            Value = SecsItem.L(SecsItem.L(SecsItem.U1(4), SecsItem.L(SecsItem.A("REJECTS"), SecsItem.L()))),
+                        },
                     ],
                     cancellationToken: cancellationToken);
 
                 Console.WriteLine($"   S14F9  -> OBJACK={queued.Status.Acknowledgement}, the machine calls it {queued.ObjectSpecification}");
+                ok &= flow.Jobs.Find(JobName) is
+                {
+                    Processing: [{ ProcessJobId: ProcessJobName }],
+                    MaterialOutputByStatus: [{ MaterialStatus: 4, Destination.CarrierId: "REJECTS" }],
+                    ProcessOrder: ControlJobProcessOrder.List,
+                };
                 ok &= queued.Status.IsSuccessful && queued.ObjectSpecification == ObjectName.Format(new ObjectName("ControlJob", JobName));
 
                 // The machine takes up the next job in its queue by itself. A host that wants another one
@@ -3532,7 +3548,7 @@ internal static class Program
                 await objects.GetAttributesAsync(
                     "ControlJob",
                     JobName,
-                    ["State", "Completion", "CarrierInputSpec", "ProcessingCtrlSpec"],
+                    ["State", "Completion", "StartMethod", "ProcessOrderMgmt", "ProcessingCtrlSpec"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
 
@@ -3572,11 +3588,12 @@ internal static class Program
                 Console.WriteLine($"   S16F11 -> accepted={queuedJob.IsAccepted}, {ProcessJobName} is queued for {flow.Processes.Find(ProcessJobName)?.Material}");
                 ok &= queuedJob.IsAccepted;
 
-                // And it is an object as well, so what it was given can be read back.
+                // And it is an object as well, so what it was given can be read back - and only read: what a
+                // host may change of a process job has a message on stream 16.
                 await objects.GetAttributesAsync(
                     ProcessJobObjectProvider.ProcessJobType,
                     ProcessJobName,
-                    ["PRSTATE", "RCPSPEC", "PRPROCESSSTART"],
+                    ["PRJobState", "RecID", "PRMtlNameList", "PRProcessStart"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
 
@@ -3608,7 +3625,7 @@ internal static class Program
             Console.WriteLine($"   [machine] work refused: {early.Reason}");
             ok &= !early.IsAccepted;
 
-            substrates.Describe(Wafer, lotId: StartedLot, substrateType: "Wafer");
+            substrates.Describe(Wafer, lotId: StartedLot, kind: SubstrateKind.Wafer);
 
             ok &= substrates.MoveTo(Wafer, ChuckLocation).IsAccepted;
             ok &= substrates.BeginProcessing(Wafer).IsAccepted;
@@ -3618,7 +3635,7 @@ internal static class Program
                 await objects.GetAttributesAsync(
                     "Substrate",
                     Wafer,
-                    ["SubstrateState", "SubstrateProcessingState", "SlotID", "LotID"],
+                    ["SubstState", "SubstProcState", "SubstLocID", "SubstType", "LotID"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
             }
@@ -3631,7 +3648,7 @@ internal static class Program
                 await objects.GetAttributesAsync(
                     "Substrate",
                     Wafer,
-                    ["SubstrateState", "SubstrateProcessingState"],
+                    ["SubstState", "SubstProcState"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
             }
@@ -4358,6 +4375,7 @@ internal static class Program
                 // stack says a value is absent - E94's Completion while a job is still running,
                 // for one - and a blank after an equals sign reads like a bug.
                 SecsFormat.ASCII => value.Count == 0 ? "(none)" : value.GetString(),
+                SecsFormat.Boolean => value.FirstValueOrDefault<bool>() ? "true" : "false",
                 SecsFormat.U1 or SecsFormat.Binary => value.Count == 0
                     ? "(none)"
                     : value.FirstValueOrDefault<byte>().ToString(CultureInfo.InvariantCulture),

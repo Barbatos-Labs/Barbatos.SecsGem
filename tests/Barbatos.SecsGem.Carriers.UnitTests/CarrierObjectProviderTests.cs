@@ -80,9 +80,9 @@ public sealed class CarrierObjectProviderTests
         var manager = Occupied();
         Accepted(manager.DoAtPort(PortActions.ReserveAtPort, 2));
 
-        var first = await ReadAsync(manager, "LoadPort", "LoadPort1");
-        var second = await ReadAsync(manager, CarrierObjectProvider.LoadPortType, CarrierObjectProvider.PortSpecification(2));
-        var shelf = await ReadAsync(manager, "StorageLocation", "StorageLocation:BUFFER-1");
+        var first = await ReadAsync(manager, "LoadPort", "1");
+        var second = await ReadAsync(manager, CarrierObjectProvider.LoadPortType, CarrierObjectProvider.PortObjectId(2));
+        var shelf = await ReadAsync(manager, "StorageLocation", "BUFFER-1");
 
         Assert.Equal(PortNames, first.Keys);
         Assert.Equal((byte)1, first["PTN"].FirstValueOrDefault<byte>());
@@ -94,13 +94,11 @@ public sealed class CarrierObjectProviderTests
         Assert.Equal((byte)PortReservationState.Reserved, second["LoadPortReservationState"].FirstValueOrDefault<byte>());
         Assert.Equal(string.Empty, second["CarrierID"].GetString());
 
-        Assert.Equal(["LocationID", "CarrierID"], shelf.Keys);
-        Assert.Equal("BUFFER-1", shelf["LocationID"].GetString());
+        Assert.Equal(["CarrierID"], shelf.Keys);
         Assert.Equal(string.Empty, shelf["CarrierID"].GetString());
 
         Accepted(manager.StoreCarrier("BUFFER-1", Name));
-        Assert.Equal(Name, (await ReadAsync(manager, "StorageLocation", "StorageLocation:BUFFER-1"))["CarrierID"].GetString());
-        Assert.Throws<ArgumentNullException>(() => CarrierObjectProvider.StorageSpecification(null!));
+        Assert.Equal(Name, (await ReadAsync(manager, "StorageLocation", "BUFFER-1"))["CarrierID"].GetString());
     }
 
     [Fact]
@@ -112,12 +110,12 @@ public sealed class CarrierObjectProviderTests
         Assert.Equal(["Carrier", "LoadPort", "StorageLocation"], await provider.GetObjectTypesAsync(token));
         Assert.Equal(["Carrier", "LoadPort"], await new CarrierObjectProvider(WithPorts(1)).GetObjectTypesAsync(token));
         Assert.Equal([Name], await provider.GetInstancesAsync("Carrier", token));
-        Assert.Equal(["LoadPort1", "LoadPort2"], await provider.GetInstancesAsync("LoadPort", token));
-        Assert.Equal(["StorageLocation:BUFFER-1"], await provider.GetInstancesAsync("StorageLocation", token));
+        Assert.Equal(["1", "2"], await provider.GetInstancesAsync("LoadPort", token));
+        Assert.Equal(["BUFFER-1"], await provider.GetInstancesAsync("StorageLocation", token));
         Assert.Empty(await provider.GetInstancesAsync("Substrate", token));
         Assert.Equal(CarrierNames, await provider.GetAttributeNamesAsync("Carrier", token));
         Assert.Equal(PortNames, await provider.GetAttributeNamesAsync("LoadPort", token));
-        Assert.Equal(["LocationID", "CarrierID"], await provider.GetAttributeNamesAsync("StorageLocation", token));
+        Assert.Equal(["CarrierID"], await provider.GetAttributeNamesAsync("StorageLocation", token));
         Assert.Empty(await provider.GetAttributeNamesAsync("Substrate", token));
     }
 
@@ -129,8 +127,8 @@ public sealed class CarrierObjectProviderTests
 
         foreach (var (type, name) in new[]
         {
-            ("Carrier", "CAR-404"), ("LoadPort", Name), ("Carrier", "LoadPort1"), ("LoadPort", "LoadPort9"),
-            ("StorageLocation", "BUFFER-1"), ("Substrate", Name),
+            ("Carrier", "CAR-404"), ("LoadPort", Name), ("Carrier", "1"), ("LoadPort", "9"),
+            ("StorageLocation", "BUFFER-9"), ("Substrate", Name),
         })
         {
             Assert.Null(await provider.LookAsync(type, name));
@@ -153,7 +151,7 @@ public sealed class CarrierObjectProviderTests
             {
                 Assert.Equal(
                     [ServiceErrorCodes.ReadOnlyAttribute],
-                    await provider.TellAsync(type, type == "Carrier" ? Name : "LoadPort1", (name, SecsItem.A("TEST"))));
+                    await provider.TellAsync(type, type switch { "Carrier" => Name, "LoadPort" => "1", _ => "BUFFER-1" }, (name, SecsItem.A("TEST"))));
             }
         }
 

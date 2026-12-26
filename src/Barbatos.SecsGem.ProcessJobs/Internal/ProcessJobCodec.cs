@@ -90,15 +90,19 @@ internal static class ProcessJobCodec
     [
         SecsItem.A(definition.ProcessJobId ?? string.Empty).Named("PRJOBID"),
         MaterialFormat(definition.Material),
-        definition.Material.Format is ProcessJobMaterialFormat.Carriers
-            ? SecsItem.L([.. definition.Material.Carriers.Select(static carrier => SecsItem.L(
-                SecsItem.A(carrier.CarrierId).Named("CARRIERID"),
-                SecsItem.L([.. carrier.Slots.Select(static slot => SecsItem.U1(slot).Named("SLOTID"))])))])
-            : SecsItem.L([.. definition.Material.MaterialIds.Select(static name => SecsItem.A(name).Named("MID"))]),
+        MaterialList(definition.Material),
         Recipe(definition),
         StartMethod(definition.StartsAutomatically),
         SecsItem.L([.. definition.PauseEventIds.Select(static id => SecsItem.U4(id))]).Named("PRPAUSEEVENT"),
     ];
+
+    /// <summary>Writes the material: each carrier with its slots, or each piece by name.</summary>
+    internal static SecsItem MaterialList(ProcessJobMaterial material)
+        => material.Format is ProcessJobMaterialFormat.Carriers
+            ? SecsItem.L([.. material.Carriers.Select(static carrier => SecsItem.L(
+                SecsItem.A(carrier.CarrierId).Named("CARRIERID"),
+                SecsItem.L([.. carrier.Slots.Select(static slot => SecsItem.U1(slot).Named("SLOTID"))])))])
+            : SecsItem.L([.. material.MaterialIds.Select(static name => SecsItem.A(name).Named("MID"))]);
 
     private static IEnumerable<string> Names(ProcessJobMaterial material)
         => material.Format is ProcessJobMaterialFormat.Carriers
@@ -264,7 +268,7 @@ internal static class ProcessJobCodec
         return numbers;
     }
 
-    private static SecsItem Parameters(IReadOnlyList<ProcessJobParameter> parameters, string name, string value)
+    internal static SecsItem Parameters(IReadOnlyList<ProcessJobParameter> parameters, string name, string value)
         => SecsItem.L([.. parameters.Select(parameter => SecsItem.L(
             SecsItem.A(parameter.Name).Named(name),
             parameter.CreateValue().Named(value)))]);

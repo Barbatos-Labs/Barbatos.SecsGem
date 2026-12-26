@@ -29,11 +29,23 @@ public sealed class ControlJobSnapshot
     /// <summary>Who starts it once its material is ready.</summary>
     public ControlJobStartMethod StartMethod { get; init; }
 
-    /// <summary>How the material is to be worked through.</summary>
-    public string ProcessOrder { get; init; } = string.Empty;
+    /// <summary>In what order its process jobs start.</summary>
+    public ControlJobProcessOrder ProcessOrder { get; init; } = ControlJobProcessOrder.List;
 
-    /// <summary>What recipe it carries.</summary>
-    public string ProcessingSpecification { get; init; } = string.Empty;
+    /// <summary>The process jobs it runs, each with its rules.</summary>
+    public IReadOnlyList<ControlJobProcessing> Processing { get; init; } = [];
+
+    /// <summary>Which slots its material goes to afterwards.</summary>
+    public IReadOnlyList<ControlJobMaterialMove> MaterialOutput { get; init; } = [];
+
+    /// <summary>Where its material goes by what became of it.</summary>
+    public IReadOnlyList<ControlJobStatusOutput> MaterialOutputByStatus { get; init; } = [];
+
+    /// <summary>The collection events that pause it.</summary>
+    public IReadOnlyList<uint> PauseEventIds { get; init; } = [];
+
+    /// <summary>The data collection plan to use while it runs.</summary>
+    public string DataCollectionPlan { get; init; } = string.Empty;
 }
 
 /// <summary>Everything <see cref="ControlJobManager"/> holds, as one value.</summary>

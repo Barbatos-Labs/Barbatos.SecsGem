@@ -2425,9 +2425,9 @@ internal static class Program
             types.Contains(CarrierObjectProvider.StorageLocationType),
             $"the object types are [{string.Join(", ", types)}], with no storage location among them");
 
-        Assert(
-            CarrierObjectProvider.StorageSpecification("BUFFER-1") == "StorageLocation:BUFFER-1",
-            $"the objspec convention came out as '{CarrierObjectProvider.StorageSpecification("BUFFER-1")}'");
+        var places = await carrierObjects.GetInstancesAsync(CarrierObjectProvider.StorageLocationType, CancellationToken.None).ConfigureAwait(false);
+
+        Assert(places is ["BUFFER-1"], $"the storage locations are [{string.Join(", ", places)}]");
 
         // And the rules, through the packaged assembly: a carrier nobody has verified cannot be
         // accessed, and the refusal says which state refused it.
@@ -2531,14 +2531,14 @@ internal static class Program
 
         var types = await objects.GetObjectTypesAsync(CancellationToken.None).ConfigureAwait(false);
 
-        foreach (var expected in new[] { "Carrier", "LoadPort", "Substrate", "SubstrateLocation" })
+        foreach (var expected in new[] { "Carrier", "LoadPort", "Substrate", "SubstLoc" })
         {
             Assert(types.Contains(expected, StringComparer.Ordinal), $"stream 14 does not answer for {expected}");
         }
 
         var read = await objects.ReadAsync(
             new ObjectName(SubstrateObjectProvider.SubstrateType, "W01"),
-            ["SubstrateProcessingState", "SlotID"],
+            ["SubstProcState", "SubstType"],
             CancellationToken.None).ConfigureAwait(false);
 
         Assert(read is not null, "the substrate did not come back");
@@ -2546,15 +2546,15 @@ internal static class Program
 
         foreach (var attribute in read)
         {
-            if (attribute.Name == "SlotID")
+            if (attribute.Name == "SubstType")
             {
-                Assert(attribute.Value.FirstValueOrDefault<byte>() == 3, "the slot came back wrong");
+                Assert(attribute.Value.Count == 0, "a substrate nobody described came back as some kind of one");
             }
             else
             {
                 Assert(
-                    attribute.Value.GetString() == nameof(SubstrateProcessingState.InProcess),
-                    $"the processing state came back as {attribute.Value.GetString()}");
+                    attribute.Value.FirstValueOrDefault<byte>() == (byte)SubstrateProcessingState.InProcess,
+                    $"the processing state came back as {attribute.Value.FirstValueOrDefault<byte>()}");
             }
 
             attribute.Value.Dispose();
@@ -2598,7 +2598,7 @@ internal static class Program
 
         var types = await objects!.GetObjectTypesAsync(CancellationToken.None).ConfigureAwait(false);
 
-        foreach (var expected in new[] { "Carrier", "LoadPort", "Substrate", "SubstrateLocation", "ControlJob" })
+        foreach (var expected in new[] { "Carrier", "LoadPort", "Substrate", "SubstLoc", "ControlJob" })
         {
             Assert(types.Contains(expected, StringComparer.Ordinal), $"stream 14 does not answer for {expected}");
         }
@@ -2611,12 +2611,22 @@ internal static class Program
             {
                 ObjectType = ControlJobObjectProvider.ControlJobType,
                 ObjectId = "CJ-2",
+                Attributes =
+                [
+                    new ObjectAttribute
+                    {
+                        Name = "ProcessingCtrlSpec",
+                        Value = SecsItem.L(SecsItem.L(SecsItem.A("PJ-1"), SecsItem.L(), SecsItem.L())),
+                    },
+                ],
             },
             CancellationToken.None).ConfigureAwait(false);
 
         Assert(created.Errors.Count == 0, "the create was refused");
         Assert(created.ObjectId == "CJ-2", $"the machine named the job '{created.ObjectId}'");
-        Assert(manager.Find("CJ-2") is not null, "the created job is not in the manager");
+        Assert(
+            manager.Find("CJ-2")?.Processing is [{ ProcessJobId: "PJ-1" }],
+            "the created job does not have the process job it was created for");
     }
 
     private static async Task ProcessJobsResolveAsync()
@@ -2683,7 +2693,7 @@ internal static class Program
             "Carrier",
             "LoadPort",
             "Substrate",
-            "SubstrateLocation",
+            "SubstLoc",
             "ControlJob",
             ProcessJobObjectProvider.ProcessJobType,
         })
@@ -2691,18 +2701,17 @@ internal static class Program
             Assert(types.Contains(expected, StringComparer.Ordinal), $"stream 14 does not answer for {expected}");
         }
 
-        // And the state reads as PRSTATE's code, which is the one number in this package that
-        // came out of the catalogue rather than out of a reading of it.
+        // And the state is a code, under the name the object has for it.
         var values = await objects.ReadAsync(
             new ObjectName(ProcessJobObjectProvider.ProcessJobType, "PJ-1"),
-            ["PRSTATE"],
+            ["PRJobState"],
             CancellationToken.None).ConfigureAwait(false);
 
         Assert(values is { Count: 1 }, "the job did not come back");
 
         var attribute = values![0];
 
-        Assert(attribute.Name == "PRSTATE", $"the attribute came back as {attribute.Name}");
+        Assert(attribute.Name == "PRJobState", $"the attribute came back as {attribute.Name}");
         Assert(
             attribute.Value.FirstValueOrDefault<byte>() == (byte)ProcessJobState.Paused,
             $"the state came back as {attribute.Value.FirstValueOrDefault<byte>()}, not {(byte)ProcessJobState.Paused}");
@@ -2723,7 +2732,7 @@ internal static class Program
                 manager.SetServiceStatus(1, inService: true);
             })
             .AddSubstrateTracking(tracker => tracker.AddLocation("CHUCK"))
-            .AddCarrierSubstrateBridge(options => options.SubstrateType = "300mm Si");
+            .AddCarrierSubstrateBridge(options => options.SubstrateKind = SubstrateKind.Wafer);
 
         await using var provider = services.BuildServiceProvider();
 
@@ -2734,7 +2743,7 @@ internal static class Program
         // Attached as soon as it resolves, which a ProjectReference build cannot tell apart from
         // a registration that packed wrong.
         Assert(bridge.IsAttached, "the bridge resolved detached");
-        Assert(bridge.Options.SubstrateType == "300mm Si", "the registration's options did not reach the bridge");
+        Assert(bridge.Options.SubstrateKind == SubstrateKind.Wafer, "the registration's options did not reach the bridge");
 
         Assert(carriers.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted, "port 1 would not take a carrier");
         Assert(
@@ -2764,7 +2773,7 @@ internal static class Program
         Assert(wafer is not null, "slot four's wafer is not there under the name the convention gives it");
         Assert(wafer!.LocationId == "CAR-001-SLOT-04", $"it is at {wafer.LocationId}");
         Assert(wafer.DestinationLocationId == "CAR-001-SLOT-04", "it has nowhere to go back to");
-        Assert(wafer.SubstrateType == "300mm Si", $"its type is '{wafer.SubstrateType}'");
+        Assert(wafer.Kind == SubstrateKind.Wafer, $"its kind is '{wafer.Kind}'");
         Assert(substrates.FindSubstrate("CAR-001-03") is null, "the empty slot became a wafer");
     }
 

@@ -42,7 +42,7 @@ public class SubstrateStateTests
         var tracker = Build();
 
         Assert.True(tracker.Add(Wafer, Slot, slotId: 1).IsAccepted);
-        Assert.True(tracker.Describe(Wafer, lotId: "LOT-7", substrateType: "300mm", destinationLocationId: Slot).IsAccepted);
+        Assert.True(tracker.Describe(Wafer, lotId: "LOT-7", usage: SubstrateUsage.Filler, kind: SubstrateKind.MaskOrReticle, destinationLocationId: Slot).IsAccepted);
         Assert.True(tracker.MoveTo(Wafer, Chuck).IsAccepted);
         Assert.True(tracker.BeginProcessing(Wafer).IsAccepted);
 
@@ -66,7 +66,7 @@ public class SubstrateStateTests
         Assert.Equal(Slot, wafer.SourceLocationId);
         Assert.Equal(Slot, wafer.DestinationLocationId);
         Assert.Equal("LOT-7", wafer.LotId);
-        Assert.Equal("300mm", wafer.SubstrateType);
+        Assert.Equal((SubstrateUsage.Filler, SubstrateKind.MaskOrReticle), (wafer.Usage, wafer.Kind));
         Assert.Equal((byte)1, wafer.SlotId);
     }
 

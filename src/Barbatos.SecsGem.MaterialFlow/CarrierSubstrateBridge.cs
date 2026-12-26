@@ -338,8 +338,8 @@ public sealed class CarrierSubstrateBridge
             lotId: Options.CopiesLotId && index < carrier.ContentMap.Count && carrier.ContentMap[index].LotId is { Length: > 0 } lotId
                 ? lotId
                 : null,
-            usage: Options.CopiesUsage ? carrier.Usage : null,
-            substrateType: Options.SubstrateType.Length > 0 ? Options.SubstrateType : null,
+            usage: Options.UsageOf(carrier.Usage),
+            kind: Options.SubstrateKind,
 
             // Its own slot, which is where a wafer usually goes back to - and a destination is
             // where it is going, so this does not put it there.

@@ -220,12 +220,14 @@ public class ProcessJobHostingTests
 
         // An attribute through the composite, from the fourth provider of four.
         Assert.Equal(
-            (byte)ProcessJobState.Queued,
-            (await objects.LookAsync(ProcessJobObjectProvider.ProcessJobType, "PJ-1", "PRSTATE"))!["PRSTATE"].FirstValueOrDefault<byte>());
+            SecsItem.U1(0),
+            (await objects.LookAsync(ProcessJobObjectProvider.ProcessJobType, "PJ-1", "PRJobState"))!["PRJobState"]);
 
-        // And a set, which has to find the one provider of four that owns the object.
-        Assert.Empty(await objects.TellAsync(ProcessJobObjectProvider.ProcessJobType, "PJ-1", ("RCPSPEC", SecsItem.A("RECIPE-9"))));
-        Assert.Equal("RECIPE-9", provider.GetRequiredService<ProcessJobManager>().Find("PJ-1")!.RecipeId);
+        // And a set, which has to find the one provider of four that knows the type: any of the others would
+        // answer that there is no such type.
+        Assert.Equal(
+            [ServiceErrorCodes.ReadOnlyAttribute],
+            await objects.TellAsync(ProcessJobObjectProvider.ProcessJobType, "PJ-1", ("RecID", SecsItem.A("RECIPE-9"))));
     }
 
     [Fact]

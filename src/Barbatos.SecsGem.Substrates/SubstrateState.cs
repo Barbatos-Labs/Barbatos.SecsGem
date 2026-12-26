@@ -40,10 +40,10 @@ public sealed class SubstrateSnapshot
     public string LotId { get; init; } = string.Empty;
 
     /// <summary>What it is for.</summary>
-    public string Usage { get; init; } = string.Empty;
+    public SubstrateUsage? Usage { get; init; }
 
     /// <summary>What kind of substrate it is.</summary>
-    public string SubstrateType { get; init; } = string.Empty;
+    public SubstrateKind? Kind { get; init; }
 
     /// <summary>The identifier read off the substrate itself.</summary>
     public string AcquiredId { get; init; } = string.Empty;

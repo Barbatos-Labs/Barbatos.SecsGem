@@ -12,8 +12,8 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A control job is a host's instruction to run some material: these carriers, in this order,
-/// with that recipe. The state machine is how a host and a machine agree on whether it has started,
+/// A control job is a host's instruction to run some process jobs, in some order, over the material in
+/// some carriers. The state machine is how a host and a machine agree on whether it has started,
 /// whether it can be paused, and whether it is over.
 /// </para>
 /// <code>
@@ -127,12 +127,28 @@ public sealed class ControlJob
     /// <summary>Who starts it once its material is ready.</summary>
     public ControlJobStartMethod StartMethod { get; internal set; }
 
-    /// <summary>How the material is to be worked through, in the fab's own words.</summary>
-    /// <remarks>E94's process order management. Free text, because the vocabulary is the fab's.</remarks>
-    public string ProcessOrder { get; internal set; } = string.Empty;
+    /// <summary>In what order its process jobs start.</summary>
+    public ControlJobProcessOrder ProcessOrder { get; internal set; } = ControlJobProcessOrder.List;
 
-    /// <summary>What recipe or process job specification it carries, in the fab's own words.</summary>
-    public string ProcessingSpecification { get; internal set; } = string.Empty;
+    /// <summary>The process jobs it runs, each with its rules.</summary>
+    /// <remarks>
+    /// Names, for the reason <see cref="Carriers"/> are: this package has no process jobs of its own, and
+    /// starting them is the machine's.
+    /// </remarks>
+    public IReadOnlyList<ControlJobProcessing> Processing { get; internal set; } = [];
+
+    /// <summary>Which slots its material goes to afterwards. None is each piece going back where it came from.</summary>
+    public IReadOnlyList<ControlJobMaterialMove> MaterialOutput { get; internal set; } = [];
+
+    /// <summary>Where its material goes by what became of it.</summary>
+    public IReadOnlyList<ControlJobStatusOutput> MaterialOutputByStatus { get; internal set; } = [];
+
+    /// <summary>The collection events that pause it.</summary>
+    /// <remarks>Kept and reported, and not watched for: a machine that has the event calls <c>Pause</c>.</remarks>
+    public IReadOnlyList<uint> PauseEventIds { get; internal set; } = [];
+
+    /// <summary>The data collection plan to use while it runs. Empty for none.</summary>
+    public string DataCollectionPlan { get; internal set; } = string.Empty;
 
     /// <summary>Gets a value indicating whether the job is over.</summary>
     public bool IsFinished => State is ControlJobState.Completed;

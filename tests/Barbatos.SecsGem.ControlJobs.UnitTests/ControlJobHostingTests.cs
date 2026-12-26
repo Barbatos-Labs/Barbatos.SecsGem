@@ -187,8 +187,8 @@ public class ControlJobHostingTests
 
         // An attribute through the composite, which is the read a host actually does.
         Assert.Equal(
-            nameof(ControlJobState.Queued),
-            (await objects.LookAsync(ControlJobObjectProvider.ControlJobType, "CJ-1", "State"))!["State"].GetString());
+            SecsItem.U1(0),
+            (await objects.LookAsync(ControlJobObjectProvider.ControlJobType, "CJ-1", "State"))!["State"]);
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public class ControlJobHostingTests
 
         // E87's provider refuses a create - a host cannot make a load port by asking - so the
         // composite has to carry on to the next one rather than return the first answer it gets.
-        var result = await objects.MakeAsync(ControlJobObjectProvider.ControlJobType, "CJ-9");
+        var result = await objects.MakeAsync(ControlJobObjectProvider.ControlJobType, "CJ-9", TestJob.Processing());
 
         Assert.Empty(result.Errors);
         Assert.Equal("CJ-9", result.ObjectId);

@@ -232,12 +232,13 @@ await objects.GetAttributesAsync("Carrier", "CAR-001", ["SlotMap", "ContentMap"]
 | Object | Called | Attributes |
 | --- | --- | --- |
 | `Carrier` | its identifier | `Capacity`, `SubstrateCount`, `ContentMap`, `SlotMap`, `Usage`, `CarrierIDStatus`, `CarrierAccessingStatus`, `SlotMapStatus`, `LocationID`, `Reason` |
-| `LoadPort` | `LoadPort1` | `PTN`, `LocationID`, `CarrierID`, `PortTransferState`, `AccessMode`, `PortAssociationState`, `LoadPortReservationState` |
-| `StorageLocation` | `StorageLocation:BUFFER-1` | `LocationID`, `CarrierID` |
+| `LoadPort` | its number | `PTN`, `LocationID`, `CarrierID`, `PortTransferState`, `AccessMode`, `PortAssociationState`, `LoadPortReservationState` |
+| `StorageLocation` | its name | `CarrierID` |
 
-All three have `ObjType` and `ObjID`. The carrier is the standard's object; the other two are this
-library's, for a host that would rather ask than keep status variables. **None can be set**: what a
-host decides about a carrier it says with S3F17, where an answer has a reason.
+All three have `ObjType` and `ObjID`. The carrier's attributes are what the manuals of two equipment
+suites print, which agree; neither is SEMI E87. Each prints load ports of its own, so the other two
+are this library's, for a host that would rather ask than keep status variables. **None can be
+set**: what a host decides about a carrier it says with S3F17, where an answer has a reason.
 
 ## Telling a host what happened
 

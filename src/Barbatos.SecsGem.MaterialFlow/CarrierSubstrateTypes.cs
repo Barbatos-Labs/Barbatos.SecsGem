@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using Barbatos.SecsGem.Carriers;
+using Barbatos.SecsGem.Substrates;
 
 namespace Barbatos.SecsGem.MaterialFlow;
 
@@ -79,17 +80,28 @@ public sealed class CarrierSubstrateOptions
     /// </remarks>
     public bool CopiesLotId { get; set; } = true;
 
-    /// <summary>Whether the carrier's usage is copied onto each substrate.</summary>
-    /// <remarks>Default <see langword="true"/>. Both standards spell it <c>Usage</c> and mean the same thing by it: production, engineering, a dummy.</remarks>
-    public bool CopiesUsage { get; set; } = true;
-
-    /// <summary>What kind of substrate these are, in the fab's own words.</summary>
+    /// <summary>What a carrier's usage makes its substrates for, or <see langword="null"/> to leave that unsaid.</summary>
     /// <remarks>
-    /// Empty by default, and deliberately not <c>"Wafer"</c>: E90 does not define the vocabulary,
-    /// and a package that guessed would put its guess in a host's reports. A fab that has a word
-    /// sets it here.
+    /// E87's usage is a word and E90's is a number. Default: <c>PRODUCT</c>, <c>TEST</c>, <c>FILLER</c> and
+    /// <c>CLEANING</c> in any case, with <c>DUMMY</c> the other word for a filler. Any other word leaves the
+    /// usage unsaid, because a guess here is read by a host as a fact. A fab with words of its own sets
+    /// this, and one that wants nothing copied has it answer <see langword="null"/>.
     /// </remarks>
-    public string SubstrateType { get; set; } = string.Empty;
+    public Func<string, SubstrateUsage?> UsageOf { get; set; } = static usage => usage.ToUpperInvariant() switch
+    {
+        "PRODUCT" => SubstrateUsage.Product,
+        "TEST" => SubstrateUsage.Test,
+        "FILLER" or "DUMMY" => SubstrateUsage.Filler,
+        "CLEANING" => SubstrateUsage.Cleaning,
+        _ => null,
+    };
+
+    /// <summary>What kind of substrate these are, or <see langword="null"/> to leave that unsaid.</summary>
+    /// <remarks>
+    /// <see langword="null"/> by default, and deliberately not <see cref="SubstrateKind.Wafer"/>: a package
+    /// that guessed would put its guess in a host's reports.
+    /// </remarks>
+    public SubstrateKind? SubstrateKind { get; set; }
 
     /// <summary>Whether a verified slot map creates the substrates by itself.</summary>
     /// <remarks>

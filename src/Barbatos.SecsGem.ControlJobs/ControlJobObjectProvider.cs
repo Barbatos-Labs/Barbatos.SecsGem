@@ -3,7 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
+using Barbatos.SecsGem.ControlJobs.Internal;
 using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.ControlJobs;
@@ -20,9 +21,11 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <see cref="ControlJobManager"/>, and what it refuses is the error the host is given.
 /// </para>
 /// <para>
-/// <strong>On provenance.</strong> The attribute names are E94 as this library reads it: they are values and
-/// not data items, so the catalogue does not settle them. A host discovers them with S14F7 rather than
-/// assuming them.
+/// <strong>On provenance.</strong> The attributes, their shapes, their codes and which of them a host may
+/// set are what the manuals of two equipment suites print, which agree but for one letter: one of them
+/// writes <c>MtrlOutbyStatus</c>. Neither is SEMI E94.
+/// <c>Completion</c> is this library's own. The two attributes about process jobs that are running,
+/// <c>CurrentPRJob</c> and <c>PRJobStatusList</c>, are not here, because this package does not know.
 /// </para>
 /// </remarks>
 public sealed class ControlJobObjectProvider : IObjectProvider
@@ -32,21 +35,21 @@ public sealed class ControlJobObjectProvider : IObjectProvider
 
     private static readonly string[] AttributeNames =
     [
-        "State",
-        "Completion",
-        "CarrierInputSpec",
-        "StartMethod",
-        "ProcessOrderMgmt",
-        "ProcessingCtrlSpec",
+        ControlJobAttributes.State,
+        ControlJobAttributes.Completion,
+        ControlJobAttributes.StartMethod,
+        ControlJobAttributes.Processing,
+        ControlJobAttributes.Carriers,
+        ControlJobAttributes.ProcessOrder,
+        ControlJobAttributes.MaterialOutput,
+        ControlJobAttributes.MaterialOutputByStatus,
+        ControlJobAttributes.PauseEvent,
+        ControlJobAttributes.DataCollectionPlan,
     ];
 
-    private static readonly string[] SettableNames =
-    [
-        "CarrierInputSpec",
-        "StartMethod",
-        "ProcessOrderMgmt",
-        "ProcessingCtrlSpec",
-    ];
+    // The machine's own two come first, then the one a host says once.
+    private static readonly string[] CreatableNames = AttributeNames[2..];
+    private static readonly string[] SettableNames = AttributeNames[3..];
 
     private readonly ControlJobManager _manager;
     private int _created;
@@ -94,15 +97,14 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         cancellationToken.ThrowIfCancellationRequested();
 
         return ValueTask.FromResult(name.ObjectType == ControlJobType && _manager.Find(name.ObjectId) is { } job
-            ? Collect(attributes, attribute => Read(job, attribute))
+            ? Collect(attributes, attribute => ControlJobAttributes.Write(job, attribute))
             : null);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Four attributes are settable, and only while the job is <see cref="ControlJobState.Queued"/>: the
-    /// material, who starts it, and the two strings that say how. Its state and how it ended are the
-    /// machine's.
+    /// What the job is for, and only while it is <see cref="ControlJobState.Queued"/>. Its state and how it
+    /// ended are the machine's, and who starts it is said once, when it is created.
     /// </remarks>
     public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
         ObjectName name,
@@ -111,12 +113,17 @@ public sealed class ControlJobObjectProvider : IObjectProvider
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(Write(name.ObjectId, attributes));
+        // Through the manager rather than onto the field, so a job that has been selected refuses the edit
+        // here as it would anywhere else - and in one call, so it is taken whole.
+        return ValueTask.FromResult(TryRead(attributes, SettableNames, out var properties, out var errors)
+            ? Errors(_manager.Describe(name.ObjectId, properties))
+            : errors);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The job starts <see cref="ControlJobState.Queued"/>. A host that gives no <c>ObjID</c> gets a job the
+    /// The job starts <see cref="ControlJobState.Queued"/>. It has to name the process jobs it runs, in
+    /// <c>ProcessingCtrlSpec</c>; the rest has defaults. A host that gives no <c>ObjID</c> gets a job the
     /// machine has named, and the reply says what it is called.
     /// </remarks>
     public ValueTask<ObjectCreateResult> CreateAsync(ObjectCreateRequest request, CancellationToken cancellationToken)
@@ -124,19 +131,21 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!TryReadDescription(request.Attributes, out var description, out var errors))
+        if (!TryRead(request.Attributes, CreatableNames, out var properties, out var errors))
         {
             // A job without the carrier or the start method the host asked for is not the job it asked for.
             return ValueTask.FromResult(ObjectCreateResult.Refused([.. errors]));
         }
 
+        if (properties.Processing is null)
+        {
+            return ValueTask.FromResult(ObjectCreateResult.Refused(new ServiceError(
+                ServiceErrorCodes.InsufficientParameters,
+                $"a control job needs the process jobs it runs, in {ControlJobAttributes.Processing}")));
+        }
+
         var controlJobId = request.ObjectId ?? NextId();
-        var result = _manager.Create(
-            controlJobId,
-            description.Carriers,
-            description.StartMethod ?? ControlJobStartMethod.Automatic,
-            description.ProcessOrder ?? string.Empty,
-            description.ProcessingSpecification ?? string.Empty);
+        var result = _manager.Create(controlJobId, properties);
 
         return ValueTask.FromResult(result.Error is { } error
             ? ObjectCreateResult.Refused(error)
@@ -190,159 +199,27 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         return attributes;
     }
 
-    private static SecsItem? Read(ControlJob job, string name) => name switch
-    {
-        "State" => SecsItem.A(job.State.ToString()),
-
-        // A job that has not ended says so with a zero-length item rather than with a word that
-        // would read as an ending, which is the rule this library follows for every absent value.
-        "Completion" => SecsItem.A(job.Completion?.ToString()),
-        "CarrierInputSpec" => SecsItem.L(job.Carriers.Select(carrier => SecsItem.A(carrier))),
-        "StartMethod" => SecsItem.A(job.StartMethod.ToString()),
-        "ProcessOrderMgmt" => SecsItem.A(job.ProcessOrder),
-        "ProcessingCtrlSpec" => SecsItem.A(job.ProcessingSpecification),
-        _ => null,
-    };
-
-    private IReadOnlyList<ServiceError> Write(string controlJobId, IReadOnlyList<ObjectAttribute> attributes)
-        => TryReadDescription(attributes, out var description, out var errors)
-
-            // Through the manager rather than onto the field, so a job that has been selected refuses the edit
-            // here as it would anywhere else - and in one call, so it is taken whole.
-            ? Errors(_manager.Describe(
-                controlJobId,
-                description.Carriers,
-                description.StartMethod,
-                description.ProcessOrder,
-                description.ProcessingSpecification))
-            : errors;
-
-    private readonly record struct Description(
-        List<string>? Carriers,
-        ControlJobStartMethod? StartMethod,
-        string? ProcessOrder,
-        string? ProcessingSpecification);
-
     /// <summary>Reads what a job is for, every name and every value of it before anything is done.</summary>
-    private static bool TryReadDescription(
+    private static bool TryRead(
         IReadOnlyList<ObjectAttribute> attributes,
-        out Description description,
+        string[] settable,
+        [NotNullWhen(true)] out ControlJobProperties? properties,
         out IReadOnlyList<ServiceError> errors)
     {
-        description = default;
-        errors = ObjectErrors.NotSettable(ControlJobType, attributes, AttributeNames, SettableNames);
+        properties = null;
+        errors = ObjectErrors.NotSettable(ControlJobType, attributes, AttributeNames, settable);
 
         if (errors.Count > 0)
         {
             return false;
         }
 
-        foreach (var attribute in attributes)
+        if (!ControlJobAttributes.TryRead(attributes, out properties, out var unreadable))
         {
-            bool read;
-
-            switch (attribute.Name)
-            {
-                case "CarrierInputSpec":
-                    read = TryReadCarriers(attribute.Value, out var carriers);
-                    description = description with { Carriers = carriers };
-                    break;
-
-                case "StartMethod":
-                    read = TryReadStartMethod(attribute.Value, out var startMethod);
-                    description = description with { StartMethod = startMethod };
-                    break;
-
-                case "ProcessOrderMgmt":
-                    read = TryReadText(attribute.Value, out var processOrder);
-                    description = description with { ProcessOrder = processOrder };
-                    break;
-
-                default:
-                    read = TryReadText(attribute.Value, out var processingSpecification);
-                    description = description with { ProcessingSpecification = processingSpecification };
-                    break;
-            }
-
-            if (!read)
-            {
-                errors = [ObjectErrors.InvalidValue(attribute.Name)];
-                return false;
-            }
+            errors = [ObjectErrors.InvalidValue(unreadable)];
+            return false;
         }
 
         return true;
-    }
-
-    /// <summary>Reads text that may be empty, refusing an item that is there and is not text.</summary>
-    private static bool TryReadText(SecsItem item, out string? text)
-    {
-        text = item.Format.IsText() && item.Count > 0 ? item.GetString().TrimEnd() : string.Empty;
-
-        return item.Count == 0 || item.Format.IsText();
-    }
-
-    /// <summary>Reads a carrier input specification from a list, or from a bare item.</summary>
-    /// <returns><see langword="false"/> when an entry names no carrier this end can read.</returns>
-    /// <remarks>
-    /// Tolerant read: E94 says a list, and a host that sends one carrier as one item means one
-    /// carrier. <strong>A list of n carriers is n</strong>: an entry that was not text, or was
-    /// blank, used to be left out, and the shorter list is a job for less material than the host
-    /// named. Only the host's own zero-length item is no carriers.
-    /// </remarks>
-    private static bool TryReadCarriers(SecsItem item, out List<string>? carriers)
-    {
-        carriers = new(item.Count);
-
-        if (item.Count == 0)
-        {
-            return true;
-        }
-
-        foreach (var entry in item.IsList ? item.Items : [item])
-        {
-            if (!TryReadText(entry, out var carrier) || carrier is not { Length: > 0 })
-            {
-                return false;
-            }
-
-            carriers.Add(carrier);
-        }
-
-        return true;
-    }
-
-    /// <summary>Reads a start method from its name, or from a number.</summary>
-    /// <remarks>
-    /// Tolerant read again: the name is what this package writes, and a host that sends E94's
-    /// code - 0 automatic, 1 host-initiated - is still understood. Anything else is not read, where
-    /// it used to be <see cref="ControlJobStartMethod.Automatic"/>: a host that misspelt
-    /// <c>HostInitiated</c> had a job that started by itself.
-    /// </remarks>
-    private static bool TryReadStartMethod(SecsItem item, out ControlJobStartMethod? method)
-    {
-        var text = item.IsList || item.Count != 1 && !item.Format.IsText()
-            ? null
-            : item.Format switch
-            {
-                SecsFormat.Binary or SecsFormat.U1 => item.FirstValueOrDefault<byte>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.U2 => item.FirstValueOrDefault<ushort>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.U4 => item.FirstValueOrDefault<uint>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.U8 => item.FirstValueOrDefault<ulong>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.I1 => item.FirstValueOrDefault<sbyte>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.I2 => item.FirstValueOrDefault<short>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.I4 => item.FirstValueOrDefault<int>().ToString(CultureInfo.InvariantCulture),
-                SecsFormat.I8 => item.FirstValueOrDefault<long>().ToString(CultureInfo.InvariantCulture),
-                _ => TryReadText(item, out var word) ? word : null,
-            };
-
-        method = text switch
-        {
-            "0" or nameof(ControlJobStartMethod.Automatic) => ControlJobStartMethod.Automatic,
-            "1" or nameof(ControlJobStartMethod.HostInitiated) => ControlJobStartMethod.HostInitiated,
-            _ => null,
-        };
-
-        return method is not null;
     }
 }

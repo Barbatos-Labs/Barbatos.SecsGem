@@ -27,7 +27,7 @@ public class ControlJobStateTests
     {
         var manager = new ControlJobManager();
 
-        Assert.True(manager.Create(First, ["CAR-001"], ControlJobStartMethod.HostInitiated, "ARRIVAL", "RECIPE-7").IsAccepted);
+        Assert.True(manager.Create(First, TestJob.Everything).IsAccepted);
         Assert.True(manager.Create(Second, ["CAR-002"]).IsAccepted);
         Assert.True(manager.Create(Third, ["CAR-003"]).IsAccepted);
 
@@ -52,10 +52,7 @@ public class ControlJobStateTests
         var job = restarted.Find(First)!;
 
         Assert.Equal(ControlJobState.Queued, job.State);
-        Assert.Equal("CAR-001", Assert.Single(job.Carriers));
-        Assert.Equal(ControlJobStartMethod.HostInitiated, job.StartMethod);
-        Assert.Equal("ARRIVAL", job.ProcessOrder);
-        Assert.Equal("RECIPE-7", job.ProcessingSpecification);
+        TestJob.AssertEverything(job);
     }
 
     [Theory]

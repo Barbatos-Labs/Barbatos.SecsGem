@@ -28,11 +28,11 @@ So there is no codec in this package, no equipment end answering primaries and n
 them. There is a state machine that keeps the truth, and `SubstrateObjectProvider`, which is E90's
 entire wire presence.
 
-It also means the provenance caveat is the strongest in this repository. The catalogue that checks
-every message in this stack **contains no mention of a substrate at all** - not a message, not an
-item. These states and transitions are E90 as this library understands it, checked by tests rather
-than against reference data, and [`SubstrateTracker.cs`](SubstrateTracker.cs) is the one file to
-change when a fab disagrees.
+It also means that no catalogue of messages can say whether any of this is right. What an attribute
+is called, its format, its codes and which of them a host may set are what the manuals of two
+equipment suites print, and they agree; **neither is SEMI E90**. Which transition may follow which
+is E90 as this library understands it, checked by tests alone, and
+[`SubstrateTracker.cs`](SubstrateTracker.cs) is the one file to change when a fab disagrees.
 
 ## The state machines
 
@@ -111,30 +111,43 @@ which are the only messages E90 has, because they are stream 14's.
 A host reads a substrate the way it reads anything else on stream 14:
 
 ```csharp
-await objects.GetAttributesAsync("Substrate", "W01", ["SubstrateState", "SubstrateProcessingState", "LotID"], values =>
+await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values =>
 {
-    foreach (var attribute in values.Attributes)
-    {
-        Console.WriteLine($"{attribute.Name} = {attribute.Value.GetString()}");
-    }
+    var state = (SubstrateProcessingState)values.Attributes[0].Value.FirstValueOrDefault<byte>();
+
+    Console.WriteLine($"{values.ObjectId} is {state}");
 });
 ```
 
-Substrate attributes: `SubstrateID`, `SubstrateState` (the transport state, as E90 names it on the
-wire), `SubstrateProcessingState`, `SubstrateLocID`, `SubstrateSourceLocID`,
-`SubstrateDestinationLocID`, `SlotID`, `LotID`, `SubstrateUsage`, `SubstrateType`, `AcquiredID`.
-Location attributes: `SubstrateLocID`, `SubstrateLocState`, `SubstrateID`.
+| `Substrate` | Format | |
+| --- | --- | --- |
+| `SubstState` | `U1` | The transport state, which E90 calls the substrate state: 0 at source, 1 at work, 2 at destination |
+| `SubstProcState` | `U1` | The processing state: 0 needs processing, 1 in process, 2 processed, 3 aborted, 4 stopped, 5 rejected, 6 lost, 7 skipped |
+| `SubstLocID`, `SubstSource`, `SubstDestination` | `A` | Where it is, came from and is going. An empty destination is none given |
+| `LotID` | `A` | A host may set it |
+| `SubstType` | `U1` | `SubstrateKind`: 0 wafer, 1 flat panel, 2 compact disc, 3 mask or reticle. A host may set it |
+| `SubstUsage` | `U1` | `SubstrateUsage`: 0 product, 1 test, 2 filler, 3 cleaning, and a fab's own past those. A host may set it |
+| `AcquiredID` | `A` | What was read off it |
 
-`AcquiredID` is not `SubstrateID`, and E90 keeps them apart for a reason: one is what the system
+| `SubstLoc` | Format | |
+| --- | --- | --- |
+| `SubstLocState` | `U1` | 0 unoccupied, 1 occupied |
+| `SubstID` | `A` | Who is in it. Empty when nobody is |
+
+Both have `ObjType` and `ObjID`, which is the substrate's identifier or the location's name.
+
+**A kind and a usage nobody gave are an empty item**, because nought is a wafer and nought is
+product. Of the two manuals one prints code 3 for cleaning; the other leaves it to the fab.
+
+`AcquiredID` is not `ObjID`, and E90 keeps them apart for a reason: one is what the system
 calls this wafer and the other is what is scribed on it. A fab discovers they disagree exactly
 once, and then wants both.
 
-**States are readable and not writable.** Writing `SubstrateProcessingState` over S14F3 is refused
-as read-only - it would mark a wafer processed without processing it. The settable
-attributes are the labels a host owns: `LotID`, `SubstrateUsage`, `SubstrateType`,
-`SubstrateDestinationLocID` and `AcquiredID`. The destination goes through the tracker, so one that
-names no declared location is refused rather than stored - and the labels sent beside it are left
-alone. An empty label is a value a host may set; one that arrives as a number or a list is refused.
+**States are readable and not writable.** Writing `SubstProcState` over S14F3 is refused as
+read-only - it would mark a wafer processed without processing it. So are the destination and the
+acquired identifier, which are the machine's: an application gives them to
+`SubstrateTracker.Describe`. An empty lot is a value a host may set; a lot that arrives as a number,
+or a code that is not one code, is refused, and the labels sent beside it are left alone.
 
 ## With E87
 
@@ -149,10 +162,8 @@ services.AddSecsGem(builder.Configuration)
     .RunAsHostedService();
 ```
 
-This did not work before this package existed, and the reason is worth knowing: stream 14 has one
-provider per connection, and the registration used to keep the first provider and drop the second
-silently. It now composes them - see `CompositeObjectProvider` in the object services package - and
-a test in this one registers both standards and asserts that each answers.
+Stream 14 has one provider for each connection, and the registrations compose theirs into it: see
+`CompositeObjectProvider` in the object services package.
 
 The two standards stay independent in code. A carrier's slot map is what the machine *read*; a
 substrate is what the machine is *tracking*; correlating them is the application's business, and a
@@ -228,12 +239,12 @@ Restoring raises nothing and is refused for a tracker that already has substrate
 
 ## What is not here yet
 
+- **What the manuals print and this package does not track**: where a substrate stands in a batch
+  (`BatchLocID`, `SubstPosInBatch`), whether its identifier was verified (`SubstIDStatus`, in one of
+  the two), its `MaterialStatus`, and switching a location's events off (`DisableEvents`).
 - **Substrate history.** E90 defines one; this package keeps the current state and raises an event
   per transition, which is what an application needs to build a history in whatever it already
   stores.
-- **E40 process jobs**, which is what gives a substrate its recipe. Another object model over the
-  same stream 14. E94 control jobs - a substrate's place in a lot - now have a package of their
-  own: [`Barbatos.SecsGem.ControlJobs`](../Barbatos.SecsGem.ControlJobs/README.md).
 - Writing the snapshot anywhere. `Capture` hands back a plain object and this package depends on no
   serializer; where it goes is the application's.
 

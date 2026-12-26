@@ -485,17 +485,39 @@ public class SubstrateTrackerTests
         Assert.True(tracker.Describe(
             "W01",
             lotId: "LOT-7",
-            usage: "Production",
-            substrateType: "Wafer",
+            usage: SubstrateUsage.Product,
+            kind: SubstrateKind.Wafer,
             acquiredId: "SCRIBE-123").IsAccepted);
 
         var substrate = tracker.FindSubstrate("W01");
 
         Assert.NotNull(substrate);
         Assert.Equal("LOT-7", substrate.LotId);
-        Assert.Equal("Production", substrate.Usage);
-        Assert.Equal("Wafer", substrate.SubstrateType);
+        Assert.Equal(SubstrateUsage.Product, substrate.Usage);
+        Assert.Equal(SubstrateKind.Wafer, substrate.Kind);
         Assert.Equal("SCRIBE-123", substrate.AcquiredId);
+    }
+
+    [Fact]
+    public void A_kind_there_is_none_of_is_refused_and_a_usage_of_the_fabs_own_is_not()
+    {
+        var tracker = Loaded();
+
+        Assert.True(tracker.Describe("W01", usage: (SubstrateUsage)200).IsAccepted);
+
+        var refusal = tracker.Describe("W01", lotId: "LOT-7", kind: (SubstrateKind)4);
+
+        Assert.False(refusal.IsAccepted);
+        Assert.Contains("4 is no kind", refusal.Reason, StringComparison.Ordinal);
+
+        var substrate = tracker.FindSubstrate("W01")!;
+
+        Assert.Equal((string.Empty, (SubstrateUsage)200, null), (substrate.LotId, substrate.Usage, substrate.Kind));
+
+        // And what is not said is left.
+        Assert.True(tracker.Describe("W01", kind: SubstrateKind.CompactDisc).IsAccepted);
+        Assert.True(tracker.Describe("W01", lotId: "LOT-7").IsAccepted);
+        Assert.Equal(((SubstrateUsage)200, SubstrateKind.CompactDisc), (substrate.Usage, substrate.Kind));
     }
 
     [Fact]

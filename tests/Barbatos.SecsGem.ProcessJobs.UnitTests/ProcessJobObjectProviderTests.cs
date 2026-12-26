@@ -3,17 +3,17 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using Barbatos.SecsGem.Catalog;
 using Barbatos.SecsGem.Objects;
 using Barbatos.SecsGem.Testing;
 
 namespace Barbatos.SecsGem.ProcessJobs.UnitTests;
 
 /// <summary>
-/// A job described, as against driven.
+/// A job read, as against driven.
 /// </summary>
 /// <remarks>
-/// Every attribute is named after the item it holds, and is written in that item's format.
+/// The names and the formats are held against what two equipment manuals print for a process job. They are not
+/// the names of the items on stream 16.
 /// </remarks>
 public class ProcessJobObjectProviderTests
 {
@@ -45,17 +45,6 @@ public class ProcessJobObjectProviderTests
     }
 
     [Fact]
-    public async Task Every_attribute_name_is_a_data_item_the_catalogue_defines()
-    {
-        var (_, provider) = Loaded();
-
-        var names = await provider.GetAttributeNamesAsync(Type, Token);
-
-        Assert.Equal(["PRJOBID", "PRSTATE", "RCPSPEC", "PRRECIPEMETHOD", "PRPROCESSSTART", "PRPAUSEEVENT"], names);
-        Assert.All(names, name => Assert.True(SecsCatalog.TryGetDataItem(name, out _), name));
-    }
-
-    [Fact]
     public async Task Somebody_elses_object_type_gets_nothing()
     {
         var (_, provider) = Loaded();
@@ -83,27 +72,126 @@ public class ProcessJobObjectProviderTests
     // ------------------------------------------------------------------ reading
 
     [Fact]
-    public async Task A_job_reads_as_the_formats_the_catalogue_gives_its_items()
+    public async Task A_job_reads_as_the_manuals_print_it()
     {
-        var (manager, provider) = Loaded();
+        var manager = new ProcessJobManager();
+        var provider = new ProcessJobObjectProvider(manager);
 
-        Assert.True(manager.Describe("PJ-1", recipeMethod: ProcessJobRecipeMethod.WithVariableTuning).IsAccepted);
-        Assert.True(manager.SetPauseEvents("PJ-1", [2_500, 7]).IsAccepted);
+        Assert.True(manager.Create(new ProcessJobDefinition
+        {
+            ProcessJobId = "PJ-1",
+            RecipeId = Recipe,
+            Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-001", [1, 3]), new ProcessJobCarrier("CAR-002")),
+            RecipeMethod = ProcessJobRecipeMethod.WithVariableTuning,
+            Parameters = [new ProcessJobParameter("PRESSURE", SecsItem.F4(1.5f))],
+            StartsAutomatically = false,
+            PauseEventIds = [2_500, 7],
+        }).IsAccepted);
 
         var read = (await provider.LookAsync(Type, "PJ-1"))!;
 
-        foreach (var (name, value) in read)
+        (string Name, SecsItem Value)[] expected =
+        [
+            ("PRJobState", SecsItem.U1(0)),
+            ("PRMtlType", SecsItem.B(0x0D)),
+            ("PRMtlNameList", SecsItem.L(
+                SecsItem.L(SecsItem.A("CAR-001"), SecsItem.L(SecsItem.U1(1), SecsItem.U1(3))),
+                SecsItem.L(SecsItem.A("CAR-002"), SecsItem.L()))),
+            ("RecID", SecsItem.A(Recipe)),
+            ("PRRecipeMethod", SecsItem.U1(2)),
+            ("RecVariableList", SecsItem.L(SecsItem.L(SecsItem.A("PRESSURE"), SecsItem.F4(1.5f)))),
+            ("PRProcessStart", SecsItem.Boolean(false)),
+            ("PauseEvent", SecsItem.L(SecsItem.U4(2_500), SecsItem.U4(7))),
+        ];
+
+        Assert.Equal(expected.Select(static one => one.Name), await provider.GetAttributeNamesAsync(Type, Token));
+        Assert.Equal(expected.Select(static one => one.Name), read.Keys);
+        Assert.All(expected, one => Assert.Equal(one.Value, read[one.Name]));
+    }
+
+    [Fact]
+    public async Task Material_by_name_is_a_list_of_names_and_no_material_is_no_kind_of_it()
+    {
+        var (manager, provider) = Loaded();
+
+        Assert.True(manager.Create("PJ-2", Recipe).IsAccepted);
+
+        var pieces = (await provider.LookAsync(Type, "PJ-1", "PRMtlType", "PRMtlNameList"))!;
+        var none = (await provider.LookAsync(Type, "PJ-2", "PRMtlType", "PRMtlNameList"))!;
+
+        Assert.Equal((SecsItem.B(0x0E), SecsItem.L(SecsItem.A("W01"))), (pieces["PRMtlType"], pieces["PRMtlNameList"]));
+        Assert.Equal((SecsItem.B(), SecsItem.L()), (none["PRMtlType"], none["PRMtlNameList"]));
+    }
+
+    [Fact]
+    public async Task A_state_is_the_code_the_manuals_print()
+    {
+        var (manager, provider) = Loaded();
+
+        async Task<int> StateAsync() => (await provider.LookAsync(Type, "PJ-1", "PRJobState"))!["PRJobState"].FirstValueOrDefault<byte>();
+
+        List<int> seen = [await StateAsync()];
+
+        foreach (var step in new Func<ProcessJobResult>[]
         {
-            Assert.True(SecsCatalog.TryGetDataItem(name, out var item));
-            Assert.Contains(value.Format, item!.Formats);
+            () => manager.BeginSetup("PJ-1"),
+            () => manager.SetupComplete("PJ-1"),
+            () => manager.Pause("PJ-1"),
+            () => manager.PauseComplete("PJ-1"),
+            () => manager.Resume("PJ-1"),
+            () => manager.Stop("PJ-1"),
+        })
+        {
+            Assert.True(step().IsAccepted);
+            seen.Add(await StateAsync());
         }
 
-        Assert.Equal("PJ-1", read["PRJOBID"].GetString());
-        Assert.Equal(Recipe, read["RCPSPEC"].GetString());
-        Assert.Equal((byte)ProcessJobState.Queued, read["PRSTATE"].FirstValueOrDefault<byte>());
-        Assert.Equal(2u, read["PRRECIPEMETHOD"].FirstValueOrDefault<uint>());
-        Assert.True(read["PRPROCESSSTART"].FirstValueOrDefault<bool>());
-        Assert.Equal([2_500u, 7u], read["PRPAUSEEVENT"].Items.ToArray().Select(id => id.FirstValueOrDefault<uint>()));
+        // Queued, setting up, processing, pausing, paused, processing again, stopping.
+        Assert.Equal([0, 1, 3, 6, 7, 3, 8], seen);
+    }
+
+    [Theory]
+    [InlineData("completed", 4)]
+    [InlineData("cancelled", 4)]
+    [InlineData("stopped", 10)]
+    [InlineData("aborted", 11)]
+    public async Task How_a_job_ended_is_part_of_its_state(string ending, byte code)
+    {
+        var (manager, provider) = Loaded();
+
+        // S16F20 says 4 of all four, because PRSTATE has no code past aborting. The attribute has two more.
+        End(manager, ending);
+
+        Assert.Equal(ProcessJobState.ProcessComplete, manager.Find("PJ-1")!.State);
+        Assert.Equal(SecsItem.U1(code), (await provider.LookAsync(Type, "PJ-1", "PRJobState"))!["PRJobState"]);
+    }
+
+    private static void End(ProcessJobManager manager, string ending)
+    {
+        if (ending is "cancelled")
+        {
+            Assert.True(manager.Cancel("PJ-1").IsAccepted);
+            return;
+        }
+
+        Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
+        Assert.True(manager.SetupComplete("PJ-1").IsAccepted);
+
+        Assert.True((ending switch
+        {
+            "stopped" => manager.Stop("PJ-1"),
+            "aborted" => manager.Abort("PJ-1"),
+            _ => manager.MaterialProcessed("PJ-1"),
+        }).IsAccepted);
+
+        if (ending is "stopped")
+        {
+            Assert.True(manager.StopComplete("PJ-1").IsAccepted);
+        }
+        else if (ending is "aborted")
+        {
+            Assert.True(manager.AbortComplete("PJ-1").IsAccepted);
+        }
     }
 
     [Fact]
@@ -111,141 +199,28 @@ public class ProcessJobObjectProviderTests
     {
         var (_, provider) = Loaded();
 
-        var read = (await provider.LookAsync(Type, "PJ-1", "PRSTATE", "SlotMap"))!;
+        var read = (await provider.LookAsync(Type, "PJ-1", "PRJobState", "SlotMap"))!;
 
         // And an attribute a process job does not have is left out rather than answered empty.
-        Assert.Equal("PRSTATE", Assert.Single(read).Key);
+        Assert.Equal("PRJobState", Assert.Single(read).Key);
     }
 
     // ------------------------------------------------------------------ writing
 
     [Fact]
-    public async Task The_four_settable_attributes_go_through_the_manager()
+    public async Task Nothing_here_is_a_hosts_to_set_over_stream_14()
     {
         var (manager, provider) = Loaded();
 
-        var results = await provider.TellAsync(
-            Type,
-            "PJ-1",
-            ("RCPSPEC", SecsItem.A("RECIPE-9")),
-            ("PRRECIPEMETHOD", SecsItem.U1(2)),
-            ("PRPROCESSSTART", SecsItem.Boolean(false)),
-            ("PRPAUSEEVENT", SecsItem.L(SecsItem.U2(2_500), SecsItem.U4(0u))));
-
-        Assert.Empty(results);
-
-        var job = manager.Find("PJ-1")!;
-
-        Assert.Equal("RECIPE-9", job.RecipeId);
-        Assert.Equal(ProcessJobRecipeMethod.WithVariableTuning, job.RecipeMethod);
-        Assert.False(job.StartsAutomatically);
-        Assert.Equal([2_500u, 0u], job.PauseEventIds);
-    }
-
-    [Fact]
-    public async Task A_job_that_refuses_the_recipe_does_not_keep_what_was_sent_beside_it()
-    {
-        var (manager, provider) = Loaded();
-
-        Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
-
-        var results = await provider.TellAsync(
-            Type,
-            "PJ-1",
-            ("PRPAUSEEVENT", SecsItem.L(SecsItem.U4(7))),
-            ("PRPROCESSSTART", SecsItem.Boolean(false)),
-            ("RCPSPEC", SecsItem.A("RECIPE-9")));
-
-        Assert.Equal([ServiceErrorCodes.CommandNotValidForState], results);
-        Assert.Empty(manager.Find("PJ-1")!.PauseEventIds);
-        Assert.True(manager.Find("PJ-1")!.StartsAutomatically);
-    }
-
-    /// <summary>A value that cannot be read is refused, and nothing beside it is written.</summary>
-    [Theory]
-    [InlineData("RCPSPEC", "number")]
-    [InlineData("RCPSPEC", "blank")]
-    [InlineData("PRRECIPEMETHOD", "nought")]
-    [InlineData("PRRECIPEMETHOD", "three")]
-    [InlineData("PRPROCESSSTART", "number")]
-    [InlineData("PRPAUSEEVENT", "number")]
-    [InlineData("PRPAUSEEVENT", "text in a list")]
-    public async Task A_value_that_cannot_be_read_changes_nothing(string name, string shape)
-    {
-        var (manager, provider) = Loaded();
-        var sent = shape switch
+        // Not even what stream 16 lets it change: a host that could write the state would start a job by
+        // saying it had started, and the rest of it has a message of its own.
+        foreach (var name in await provider.GetAttributeNamesAsync(Type, Token))
         {
-            "number" => SecsItem.U4(7),
-            "blank" => SecsItem.A(string.Empty),
-            "nought" => SecsItem.U4(0),
-            "three" => SecsItem.U4(3),
-            _ => SecsItem.L(SecsItem.U4(7), SecsItem.A("X")),
-        };
+            Assert.Equal([ServiceErrorCodes.ReadOnlyAttribute], await provider.TellAsync(Type, "PJ-1", (name, SecsItem.A("RECIPE-9"))));
+        }
 
-        var results = await provider.TellAsync(
-            Type,
-            "PJ-1",
-            name == "RCPSPEC" ? ("PRRECIPEMETHOD", SecsItem.U1(2)) : ("RCPSPEC", SecsItem.A("RECIPE-9")),
-            (name, sent));
-
-        // A blank is read, and it is the manager that will not have a job without a recipe.
-        Assert.Equal([shape == "blank" ? ServiceErrorCodes.InsufficientParameters : ServiceErrorCodes.InvalidAttributeValue], results);
-
-        var job = manager.Find("PJ-1")!;
-
-        Assert.Equal(Recipe, job.RecipeId);
-        Assert.Equal(ProcessJobRecipeMethod.RecipeOnly, job.RecipeMethod);
-        Assert.True(job.StartsAutomatically);
-        Assert.Empty(job.PauseEventIds);
-    }
-
-    [Theory]
-    [InlineData("PRSTATE")]
-    [InlineData("PRJOBID")]
-    [InlineData("SlotMap")]
-    public async Task Nothing_else_is_settable(string attribute)
-    {
-        var (manager, provider) = Loaded();
-
-        var results = await provider.TellAsync(Type, "PJ-1", (attribute, SecsItem.A("anything")));
-
-        // The refusal every provider in this stack makes: a host that could write the state would
-        // start a job by saying it had started.
-        Assert.Equal([attribute == "SlotMap" ? ServiceErrorCodes.UnknownAttributeName : ServiceErrorCodes.ReadOnlyAttribute], results);
-        Assert.Equal(ProcessJobState.Queued, manager.Find("PJ-1")!.State);
-    }
-
-    [Fact]
-    public async Task One_read_only_attribute_stops_the_whole_set()
-    {
-        var (manager, provider) = Loaded();
-
-        var results = await provider.TellAsync(
-            Type,
-            "PJ-1",
-            ("RCPSPEC", SecsItem.A("RECIPE-9")),
-            ("PRSTATE", SecsItem.U1(3)));
-
-        Assert.Equal([ServiceErrorCodes.ReadOnlyAttribute], results);
-
-        // Checked before anything is written: a set that half applied would leave a host with no
-        // way of knowing what took.
-        Assert.Equal(Recipe, manager.Find("PJ-1")!.RecipeId);
-    }
-
-    [Fact]
-    public async Task A_set_on_a_job_the_machine_has_taken_up_is_refused()
-    {
-        var (manager, provider) = Loaded();
-
-        Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
-
-        var results = await provider.TellAsync(Type, "PJ-1", ("RCPSPEC", SecsItem.A("RECIPE-9")));
-
-        // Through the manager, so the state machine refuses it here exactly as it would anywhere
-        // else, and the state is the code.
-        Assert.Equal([ServiceErrorCodes.CommandNotValidForState], results);
-        Assert.Equal(Recipe, manager.Find("PJ-1")!.RecipeId);
+        Assert.Equal([ServiceErrorCodes.UnknownAttributeName], await provider.TellAsync(Type, "PJ-1", ("PRSTATE", SecsItem.U1(3))));
+        Assert.Equal((Recipe, ProcessJobState.Queued), (manager.Find("PJ-1")!.RecipeId, manager.Find("PJ-1")!.State));
     }
 
     // -------------------------------------------------------- create and delete

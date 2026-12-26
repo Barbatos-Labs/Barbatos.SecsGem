@@ -27,7 +27,7 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | `FindSubstrate` | `Substrate? FindSubstrate(string substrateId)` | |
 | `FindLocation` | `SubstrateLocation? FindLocation(string locationId)` | |
 | `Add` | `SubstrateResult Add(string substrateId, string sourceLocationId, byte slotId = 0)` | Starts a substrate `AtSource` and `NeedsProcessing`. Refused for an unknown or occupied location, or a substrate already tracked. |
-| `Describe` | `SubstrateResult Describe(string substrateId, string? lotId = null, string? usage = null, string? substrateType = null, string? destinationLocationId = null, string? acquiredId = null)` | The labels a host owns, settable at any time. A destination naming no declared location is refused. |
+| `Describe` | `SubstrateResult Describe(string substrateId, string? lotId = null, SubstrateUsage? usage = null, SubstrateKind? kind = null, string? destinationLocationId = null, string? acquiredId = null)` | The labels, settable at any time; `null` leaves one as it is. A destination naming no declared location is refused, and so is a kind that is none. |
 | `MoveTo` | `SubstrateResult MoveTo(string substrateId, string locationId)` | Derives the transport state from where it went. Refused while `InProcess`, once `AtDestination`, once `Lost`, or into an occupied location. |
 | `BeginProcessing` | `SubstrateResult BeginProcessing(string substrateId)` | Only from `NeedsProcessing` and only while `AtWork`. |
 | `EndProcessing` | `SubstrateResult EndProcessing(string substrateId, SubstrateProcessingState state)` | Only from `InProcess`. `state` must be `Processed`, `Aborted`, `Stopped` or `Rejected`; anything else throws `ArgumentOutOfRangeException`. |
@@ -48,9 +48,9 @@ the tracker - the events are raised under its lock.
 the tracker.
 
 `SubstrateId`, `TransportState`, `ProcessingState`, `LocationId`, `SourceLocationId`,
-`DestinationLocationId`, `SlotId` (`byte`, `SLOTID` - the one field in this package the catalogue
-defines), `LotId`, `Usage`, `SubstrateType`, `AcquiredId`, and `IsFinished` - true for every ending
-E90 names, `Skipped` and `Lost` included.
+`DestinationLocationId`, `SlotId` (`byte`, for the application: a host has no attribute for it),
+`LotId`, `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, and `IsFinished` -
+true for every ending E90 names, `Skipped` and `Lost` included.
 
 ### `SubstrateLocation`
 
@@ -64,6 +64,8 @@ state follows the substrates and cannot be assigned.
 | `SubstrateTransportState` | `AtSource`, `AtWork`, `AtDestination` |
 | `SubstrateProcessingState` | `NeedsProcessing`, `InProcess`, `Processed`, `Aborted`, `Stopped`, `Rejected`, `Lost`, `Skipped` |
 | `SubstrateLocationState` | `Unoccupied`, `Occupied` |
+| `SubstrateKind : byte` | `Wafer = 0`, `FlatPanel = 1`, `CompactDisc = 2`, `MaskOrReticle = 3` |
+| `SubstrateUsage : byte` | `Product = 0`, `Test = 1`, `Filler = 2`, `Cleaning = 3`. Any other number is a usage of the fab's own |
 | `SubstrateStateMachine` | `TransportState`, `ProcessingState` - which enum an event's states belong to |
 
 ## `SubstrateResult`
@@ -81,13 +83,13 @@ a host maps the reason to whatever code that message has.
 | --- | --- | --- |
 | constructor | `SubstrateObjectProvider(SubstrateTracker tracker)` | |
 | `SubstrateType` | `const string` = `"Substrate"` | |
-| `SubstrateLocationType` | `const string` = `"SubstrateLocation"` | |
+| `SubstrateLocationType` | `const string` = `"SubstLoc"` | |
 
-Readable attributes are listed in the README. Writable: `LotID`, `SubstrateUsage`, `SubstrateType`,
-`SubstrateDestinationLocID` and `AcquiredID`, all through the tracker. Everything else is
-`ReadOnlyAttribute` or `UnknownAttributeName`, and a value that is neither text nor zero-length
-`InvalidAttributeValue`, all checked before anything is written; the five are taken in one call, so
-a refused set changes nothing. A location has nothing a host may set.
+The attributes, their formats and their codes are in the
+[README](README.md#attributes-over-stream-14). A host may set `LotID`, `SubstType` and `SubstUsage`,
+all through the tracker. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a
+value that cannot be read `InvalidAttributeValue`, all checked before anything is written; the three
+are taken in one call, so a refused set changes nothing. A location has nothing a host may set.
 
 ## Events
 

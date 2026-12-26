@@ -27,12 +27,10 @@ namespace Barbatos.SecsGem.Substrates;
 /// the machine's to move.
 /// </para>
 /// <para>
-/// <strong>On provenance, and it is thinner here than anywhere else in this repository.</strong>
-/// The catalogue that checks every message in this stack contains no mention of a substrate at
-/// all - not a message, not an item - because E90 defines an object model and no messages. So
-/// these states and transitions are E90 as this library understands it, checked by tests rather
-/// than against reference data, and <see cref="SubstrateTracker"/> is the one file to change when
-/// a fab disagrees.
+/// <strong>On provenance.</strong> E90 defines an object model and no messages, so there is no message
+/// for a second source to print. The states and their numbers are what the manuals of two equipment
+/// suites print. Which transition may follow which is E90 as this library understands it, checked by
+/// tests alone, and <see cref="SubstrateTracker"/> is the one file to change when a fab disagrees.
 /// </para>
 /// </remarks>
 public enum SubstrateTransportState
@@ -129,4 +127,40 @@ public enum SubstrateStateMachine
 
     /// <summary>The states are <see cref="SubstrateProcessingState"/>.</summary>
     ProcessingState = 1,
+}
+
+/// <summary>What kind of substrate a substrate is - E90's <c>SubstType</c>.</summary>
+public enum SubstrateKind : byte
+{
+    /// <summary>A wafer.</summary>
+    Wafer = 0,
+
+    /// <summary>A flat panel.</summary>
+    FlatPanel = 1,
+
+    /// <summary>A compact disc.</summary>
+    CompactDisc = 2,
+
+    /// <summary>A mask, or a reticle.</summary>
+    MaskOrReticle = 3,
+}
+
+/// <summary>What a substrate is for - E90's <c>SubstUsage</c>.</summary>
+/// <remarks>
+/// Open on purpose: the numbers past these are a fab's own, so a value with no name here is a usage and
+/// not a mistake. Of the two manuals the codes come from only one prints <see cref="Cleaning"/>.
+/// </remarks>
+public enum SubstrateUsage : byte
+{
+    /// <summary>Product.</summary>
+    Product = 0,
+
+    /// <summary>A test substrate.</summary>
+    Test = 1,
+
+    /// <summary>A filler, there to make the load whole.</summary>
+    Filler = 2,
+
+    /// <summary>One that cleans the machine.</summary>
+    Cleaning = 3,
 }

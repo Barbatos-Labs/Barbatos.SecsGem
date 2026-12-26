@@ -154,7 +154,7 @@ public sealed class SubstrateTracker
                     SlotId = substrate.SlotId,
                     LotId = substrate.LotId,
                     Usage = substrate.Usage,
-                    SubstrateType = substrate.SubstrateType,
+                    Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
                 })],
             };
@@ -246,7 +246,7 @@ public sealed class SubstrateTracker
                     SlotId = substrate.SlotId,
                     LotId = substrate.LotId,
                     Usage = substrate.Usage,
-                    SubstrateType = substrate.SubstrateType,
+                    Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
                 };
 
@@ -332,11 +332,11 @@ public sealed class SubstrateTracker
         }
     }
 
-    /// <summary>Sets the labels a host owns: the lot, the usage, the type, the destination, the acquired identifier.</summary>
+    /// <summary>Sets the labels a host owns: the lot, the usage, the kind, the destination, the acquired identifier.</summary>
     /// <param name="substrateId">Which substrate.</param>
     /// <param name="lotId">The lot, or <see langword="null"/> to leave it.</param>
     /// <param name="usage">What it is for, or <see langword="null"/> to leave it.</param>
-    /// <param name="substrateType">What kind it is, or <see langword="null"/> to leave it.</param>
+    /// <param name="kind">What kind it is, or <see langword="null"/> to leave it.</param>
     /// <param name="destinationLocationId">Where it is going, or <see langword="null"/> to leave it.</param>
     /// <param name="acquiredId">What was read off the substrate, or <see langword="null"/> to leave it.</param>
     /// <returns>Whether the substrate is there.</returns>
@@ -345,13 +345,14 @@ public sealed class SubstrateTracker
     /// Labels rather than states, which is why they are settable at all and why they are settable
     /// at any time: a host that learns the lot after the wafer has come out of the carrier is the
     /// normal case, not a protocol error. A destination that names no declared location is refused,
-    /// because a substrate cannot be sent somewhere that does not exist.
+    /// because a substrate cannot be sent somewhere that does not exist, and so is a kind that is none of
+    /// <see cref="SubstrateKind"/>. A usage may be any number: those past the last name are the fab's own.
     /// </remarks>
     public SubstrateResult Describe(
         string substrateId,
         string? lotId = null,
-        string? usage = null,
-        string? substrateType = null,
+        SubstrateUsage? usage = null,
+        SubstrateKind? kind = null,
         string? destinationLocationId = null,
         string? acquiredId = null)
     {
@@ -371,9 +372,14 @@ public sealed class SubstrateTracker
                 return SubstrateResult.Refused($"there is no location '{destinationLocationId}'.");
             }
 
+            if (kind is { } one && !Enum.IsDefined(one))
+            {
+                return SubstrateResult.Refused($"{(byte)one} is no kind of substrate.");
+            }
+
             substrate.LotId = lotId ?? substrate.LotId;
             substrate.Usage = usage ?? substrate.Usage;
-            substrate.SubstrateType = substrateType ?? substrate.SubstrateType;
+            substrate.Kind = kind ?? substrate.Kind;
             substrate.DestinationLocationId = destinationLocationId ?? substrate.DestinationLocationId;
             substrate.AcquiredId = acquiredId ?? substrate.AcquiredId;
 

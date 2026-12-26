@@ -81,19 +81,71 @@ public class ControlJobManagerTests
     {
         var manager = new ControlJobManager();
 
-        Assert.True(manager.Create(
-            "CJ-7",
-            ["CAR-001", "CAR-002"],
-            ControlJobStartMethod.HostInitiated,
-            "FIFO",
-            "RECIPE-A").IsAccepted);
+        Assert.True(manager.Create("CJ-7", TestJob.Everything).IsAccepted);
+        TestJob.AssertEverything(Job(manager, "CJ-7"));
+    }
 
-        var job = Job(manager, "CJ-7");
+    [Fact]
+    public void What_was_not_said_takes_its_default()
+    {
+        var manager = new ControlJobManager();
 
-        Assert.Equal(2, job.Carriers.Count);
-        Assert.Equal(ControlJobStartMethod.HostInitiated, job.StartMethod);
-        Assert.Equal("FIFO", job.ProcessOrder);
-        Assert.Equal("RECIPE-A", job.ProcessingSpecification);
+        Assert.True(manager.Create("CJ-1", new ControlJobProperties()).IsAccepted);
+
+        var job = Job(manager);
+
+        Assert.Equal((ControlJobStartMethod.Automatic, ControlJobProcessOrder.List), (job.StartMethod, job.ProcessOrder));
+        Assert.Equal(string.Empty, job.DataCollectionPlan);
+        Assert.Empty(job.Carriers);
+        Assert.Empty(job.Processing);
+        Assert.Empty(job.MaterialOutput);
+        Assert.Empty(job.MaterialOutputByStatus);
+        Assert.Empty(job.PauseEventIds);
+    }
+
+    public static TheoryData<ControlJobProperties> Impossible => new()
+    {
+        new ControlJobProperties { Carriers = ["CAR-001", string.Empty] },
+        new ControlJobProperties { StartMethod = (ControlJobStartMethod)7 },
+        new ControlJobProperties { ProcessOrder = 0 },
+        new ControlJobProperties { ProcessOrder = (ControlJobProcessOrder)4 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Impossible))]
+    public void What_no_job_can_be_is_refused_at_a_create_and_at_a_change(ControlJobProperties properties)
+    {
+        var manager = Queued();
+
+        Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, manager.Create("CJ-2", properties).Error?.Code);
+        Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, manager.Describe("CJ-1", properties).Error?.Code);
+        Assert.Equal("CAR-001", Assert.Single(Assert.Single(manager.Jobs).Carriers));
+    }
+
+    [Fact]
+    public void A_machine_with_an_objection_of_its_own_is_asked_each_time()
+    {
+        var manager = Queued();
+        List<string> asked = [];
+
+        manager.CheckProperties = (id, said) =>
+        {
+            asked.Add(id);
+
+            return said.Processing is [{ ProcessJobId: "PJ-404" }]
+                ? new ServiceError(ServiceErrorCodes.UnknownObjectInstance, "there is no PJ-404")
+                : null;
+        };
+
+        var nobody = new ControlJobProperties { Processing = [new ControlJobProcessing("PJ-404")] };
+        var somebody = new ControlJobProperties { Processing = [new ControlJobProcessing("PJ-1")] };
+
+        Assert.Equal("there is no PJ-404", manager.Create("CJ-2", nobody).Error?.Text);
+        Assert.Equal("there is no PJ-404", manager.Describe("CJ-1", nobody).Error?.Text);
+        Assert.Empty(Job(manager).Processing);
+        Assert.True(manager.Create("CJ-3", somebody).IsAccepted);
+        Assert.True(manager.Describe("CJ-1", somebody).IsAccepted);
+        Assert.Equal(["CJ-2", "CJ-1", "CJ-3", "CJ-1"], asked);
     }
 
     [Fact]
@@ -143,7 +195,7 @@ public class ControlJobManagerTests
         Assert.Throws<ArgumentNullException>(() => manager.Create(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Find(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Delete(null!));
-        Assert.Throws<ArgumentNullException>(() => manager.Describe(null!));
+        Assert.Throws<ArgumentNullException>(() => manager.Describe(null!, new ControlJobProperties()));
         Assert.Throws<ArgumentNullException>(() => manager.Reorder(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Select(null!));
         Assert.Throws<ArgumentNullException>(() => manager.Command(null!, ControlJobCommand.Start));
@@ -166,7 +218,7 @@ public class ControlJobManagerTests
             manager.Resume("CJ-404"),
             manager.MaterialFinished("CJ-404"),
             manager.Delete("CJ-404"),
-            manager.Describe("CJ-404", processOrder: "FIFO"),
+            manager.Describe("CJ-404", new ControlJobProperties { ProcessOrder = ControlJobProcessOrder.Arrival }),
             manager.Command("CJ-404", ControlJobCommand.Abort),
         })
         {
@@ -535,7 +587,7 @@ public class ControlJobManagerTests
             manager.Pause("CJ-1"),
             manager.Resume("CJ-1"),
             manager.MaterialFinished("CJ-1"),
-            manager.Describe("CJ-1", processOrder: "FIFO"),
+            manager.Describe("CJ-1", new ControlJobProperties { ProcessOrder = ControlJobProcessOrder.Arrival }),
             manager.Command("CJ-1", ControlJobCommand.Abort),
             manager.Command("CJ-1", ControlJobCommand.Stop),
             manager.Command("CJ-1", ControlJobCommand.Cancel),
@@ -701,37 +753,27 @@ public class ControlJobManagerTests
     {
         var manager = Queued();
 
-        Assert.True(manager.Describe(
-            "CJ-1",
-            carriers: ["CAR-009", "CAR-010"],
-            startMethod: ControlJobStartMethod.HostInitiated,
-            processOrder: "SEQUENTIAL",
-            processingSpecification: "RECIPE-B").IsAccepted);
-
-        var job = Job(manager);
-
-        Assert.Equal(["CAR-009", "CAR-010"], job.Carriers);
-        Assert.Equal(ControlJobStartMethod.HostInitiated, job.StartMethod);
-        Assert.Equal("SEQUENTIAL", job.ProcessOrder);
-        Assert.Equal("RECIPE-B", job.ProcessingSpecification);
+        Assert.True(manager.Describe("CJ-1", TestJob.Everything).IsAccepted);
+        TestJob.AssertEverything(Job(manager));
     }
 
     [Fact]
     public void Describing_changes_only_what_it_names()
     {
-        var manager = Queued();
+        var manager = new ControlJobManager();
 
-        Assert.True(manager.Describe("CJ-1", processOrder: "FIFO").IsAccepted);
+        Assert.True(manager.Create("CJ-1", TestJob.Everything).IsAccepted);
 
-        var job = Job(manager);
+        // What is null is "leave it", not "clear it", which is the difference between a host setting one
+        // attribute and a host wiping a job's material by naming one.
+        Assert.True(manager.Describe("CJ-1", new ControlJobProperties()).IsAccepted);
+        TestJob.AssertEverything(Job(manager));
 
-        Assert.Equal("FIFO", job.ProcessOrder);
-
-        // The null arguments are "leave it", not "clear it", which is the difference between a
-        // host setting one attribute and a host wiping a job's material by naming one.
-        Assert.Equal("CAR-001", Assert.Single(job.Carriers));
-        Assert.Equal(ControlJobStartMethod.Automatic, job.StartMethod);
-        Assert.Equal(string.Empty, job.ProcessingSpecification);
+        // And an empty list is said, and means none.
+        Assert.True(manager.Describe("CJ-1", new ControlJobProperties { PauseEventIds = [], MaterialOutput = [] }).IsAccepted);
+        Assert.Empty(Job(manager).PauseEventIds);
+        Assert.Empty(Job(manager).MaterialOutput);
+        Assert.Equal(2, Job(manager).Carriers.Count);
     }
 
     [Fact]
@@ -741,7 +783,7 @@ public class ControlJobManagerTests
 
         Assert.True(manager.Select("CJ-1").IsAccepted);
 
-        var refusal = manager.Describe("CJ-1", carriers: ["CAR-009"]);
+        var refusal = manager.Describe("CJ-1", new ControlJobProperties { Carriers = ["CAR-009"] });
 
         // Changing the material under a job whose carriers are being brought in is the kind of
         // edit that loses wafers.
@@ -764,7 +806,7 @@ public class ControlJobManagerTests
         // the application touched its own collection.
         Assert.Equal("CAR-001", Assert.Single(Job(manager).Carriers));
 
-        Assert.True(manager.Describe("CJ-1", carriers: carriers).IsAccepted);
+        Assert.True(manager.Describe("CJ-1", new ControlJobProperties { Carriers = carriers }).IsAccepted);
         carriers.Clear();
 
         Assert.Equal(2, Job(manager).Carriers.Count);
@@ -892,7 +934,7 @@ public class ControlJobManagerTests
 
         manager.JobStateChanged += (_, _) => moves++;
 
-        Assert.True(manager.Describe("CJ-1", processOrder: "FIFO").IsAccepted);
+        Assert.True(manager.Describe("CJ-1", TestJob.Everything).IsAccepted);
 
         Assert.Equal(0, moves);
     }

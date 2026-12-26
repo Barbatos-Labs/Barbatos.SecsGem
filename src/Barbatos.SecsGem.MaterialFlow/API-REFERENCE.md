@@ -61,8 +61,8 @@ the work, which attached means inside that lock: queue the work.
 | `IsOccupied` | `Func<CarrierSlotState, bool>` | anything but `Undefined` and `Empty` |
 | `ReturnsToItsOwnSlot` | `bool` | `true` |
 | `CopiesLotId` | `bool` | `true` - the lot of the slot, out of the carrier's content map |
-| `CopiesUsage` | `bool` | `true` |
-| `SubstrateType` | `string` | empty - not `"Wafer"` |
+| `UsageOf` | `Func<string, SubstrateUsage?>` | `PRODUCT`, `TEST`, `FILLER` or `DUMMY`, and `CLEANING`, in any case; `null` for another word |
+| `SubstrateKind` | `SubstrateKind?` | `null` - not a wafer |
 | `OpensWhenSlotMapVerified` | `bool` | `true` |
 | `ClosesWhenCarrierFinished` | `bool` | `false` |
 | `ClosesWhenCarrierRemoved` | `bool` | `true` |

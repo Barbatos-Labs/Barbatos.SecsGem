@@ -20,12 +20,7 @@ public class ControlJobObjectProviderTests
     {
         var manager = new ControlJobManager();
 
-        Assert.True(manager.Create(
-            "CJ-1",
-            ["CAR-001", "CAR-002"],
-            ControlJobStartMethod.HostInitiated,
-            "FIFO",
-            "RECIPE-A").IsAccepted);
+        Assert.True(manager.Create("CJ-1", TestJob.Everything).IsAccepted);
 
         return (manager, new ControlJobObjectProvider(manager));
     }
@@ -71,11 +66,31 @@ public class ControlJobObjectProviderTests
         var read = (await provider.LookAsync(Type, "CJ-1"))!;
 
         Assert.Equal(await provider.GetAttributeNamesAsync(Type, Token), read.Keys);
-        Assert.Equal(nameof(ControlJobState.Queued), read["State"].GetString());
-        Assert.Equal(nameof(ControlJobStartMethod.HostInitiated), read["StartMethod"].GetString());
-        Assert.Equal("FIFO", read["ProcessOrderMgmt"].GetString());
-        Assert.Equal("RECIPE-A", read["ProcessingCtrlSpec"].GetString());
-        Assert.Equal(["CAR-001", "CAR-002"], read["CarrierInputSpec"].Items.ToArray().Select(static one => one.GetString()));
+        Assert.Equal(["State", "Completion", "StartMethod", .. TestJob.Attributes().Select(static one => one.Name)], read.Keys);
+        Assert.Equal(SecsItem.U1(0), read["State"]);
+        Assert.Equal(SecsItem.Boolean(false), read["StartMethod"]);
+        Assert.All(TestJob.Attributes(), one => Assert.Equal(one.Value, read[one.Name]));
+    }
+
+    [Fact]
+    public async Task A_state_is_the_code_the_manuals_print()
+    {
+        // Held by number and not by name, because both ends of this library would agree on any of them.
+        Assert.Equal(
+            [
+                (ControlJobState.Queued, 0),
+                (ControlJobState.Selected, 1),
+                (ControlJobState.WaitingForStart, 2),
+                (ControlJobState.Executing, 3),
+                (ControlJobState.Paused, 4),
+                (ControlJobState.Completed, 5),
+            ],
+            Enum.GetValues<ControlJobState>().Select(static state => (state, (int)state)));
+
+        var (manager, provider) = Loaded();
+
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
+        Assert.Equal(SecsItem.U1(5), (await provider.LookAsync(Type, "CJ-1", "State"))!["State"]);
     }
 
     [Fact]
@@ -97,28 +112,20 @@ public class ControlJobObjectProviderTests
     // ------------------------------------------------------------------ writing
 
     [Fact]
-    public async Task The_four_settable_attributes_go_through_the_manager()
+    public async Task Everything_a_host_may_set_goes_through_the_manager()
     {
-        var (manager, provider) = Loaded();
+        var manager = new ControlJobManager();
+        var provider = new ControlJobObjectProvider(manager);
 
-        Assert.Empty(await provider.TellAsync(
-            Type,
-            "CJ-1",
-            ("CarrierInputSpec", SecsItem.L(SecsItem.A("CAR-009"), SecsItem.A("CAR-010"))),
-            ("StartMethod", SecsItem.A(nameof(ControlJobStartMethod.Automatic))),
-            ("ProcessOrderMgmt", SecsItem.A("SEQUENTIAL")),
-            ("ProcessingCtrlSpec", SecsItem.A("RECIPE-B"))));
-
-        var job = manager.Find("CJ-1")!;
-
-        Assert.Equal(["CAR-009", "CAR-010"], job.Carriers);
-        Assert.Equal(ControlJobStartMethod.Automatic, job.StartMethod);
-        Assert.Equal(("SEQUENTIAL", "RECIPE-B"), (job.ProcessOrder, job.ProcessingSpecification));
+        Assert.True(manager.Create("CJ-1", ["CAR-009"], ControlJobStartMethod.HostInitiated).IsAccepted);
+        Assert.Empty(await provider.TellAsync(Type, "CJ-1", TestJob.Attributes()));
+        TestJob.AssertEverything(manager.Find("CJ-1")!);
     }
 
     [Theory]
     [InlineData("State", ServiceErrorCodes.ReadOnlyAttribute)]
     [InlineData("Completion", ServiceErrorCodes.ReadOnlyAttribute)]
+    [InlineData("StartMethod", ServiceErrorCodes.ReadOnlyAttribute)]
     [InlineData("SlotMap", ServiceErrorCodes.UnknownAttributeName)]
     public async Task Nothing_else_is_settable_and_one_of_them_stops_the_whole_set(string attribute, uint code)
     {
@@ -130,9 +137,10 @@ public class ControlJobObjectProviderTests
             await provider.TellAsync(
                 Type,
                 "CJ-1",
-                ("ProcessOrderMgmt", SecsItem.A("SEQUENTIAL")),
-                (attribute, SecsItem.A(nameof(ControlJobState.Executing)))));
-        Assert.Equal((ControlJobState.Queued, "FIFO"), (manager.Find("CJ-1")!.State, manager.Find("CJ-1")!.ProcessOrder));
+                ("ProcessOrderMgmt", SecsItem.U1(1)),
+                (attribute, SecsItem.U1(3))));
+        Assert.Equal(ControlJobState.Queued, manager.Find("CJ-1")!.State);
+        TestJob.AssertEverything(manager.Find("CJ-1")!);
     }
 
     [Fact]
@@ -143,39 +151,8 @@ public class ControlJobObjectProviderTests
         Assert.True(manager.Select("CJ-1").IsAccepted);
         Assert.Equal(
             [ServiceErrorCodes.CommandNotValidForState],
-            await provider.TellAsync(Type, "CJ-1", ("ProcessingCtrlSpec", SecsItem.A("RECIPE-B"))));
-        Assert.Equal("RECIPE-A", manager.Find("CJ-1")!.ProcessingSpecification);
-    }
-
-    [Fact]
-    public async Task The_carriers_can_arrive_as_a_list_or_as_one_item()
-    {
-        var (manager, provider) = Loaded();
-
-        // E94 says a list, and a host that sends one carrier as one item means one carrier.
-        Assert.Empty(await provider.TellAsync(Type, "CJ-1", ("CarrierInputSpec", SecsItem.A("CAR-009"))));
-        Assert.Equal(["CAR-009"], manager.Find("CJ-1")!.Carriers);
-
-        Assert.Empty(await provider.TellAsync(Type, "CJ-1", ("CarrierInputSpec", SecsItem.L())));
-        Assert.Empty(manager.Find("CJ-1")!.Carriers);
-    }
-
-    [Fact]
-    public async Task A_start_method_is_read_from_its_name_or_from_its_number()
-    {
-        var (manager, provider) = Loaded();
-
-        foreach (var (sent, expected) in new[]
-        {
-            (SecsItem.A("Automatic"), ControlJobStartMethod.Automatic),
-            (SecsItem.A("HostInitiated"), ControlJobStartMethod.HostInitiated),
-            (SecsItem.I4(0), ControlJobStartMethod.Automatic),
-            (SecsItem.U1(1), ControlJobStartMethod.HostInitiated),
-        })
-        {
-            Assert.Empty(await provider.TellAsync(Type, "CJ-1", ("StartMethod", sent)));
-            Assert.Equal(expected, manager.Find("CJ-1")!.StartMethod);
-        }
+            await provider.TellAsync(Type, "CJ-1", TestJob.Processing("PJ-9")));
+        TestJob.AssertEverything(manager.Find("CJ-1")!);
     }
 
     // ------------------------------------------------------- created and deleted
@@ -185,24 +162,47 @@ public class ControlJobObjectProviderTests
     {
         var (manager, provider) = Loaded();
 
-        var made = await provider.MakeAsync(
-            Type,
-            "CJ-9",
-            ("CarrierInputSpec", SecsItem.L(SecsItem.A("CAR-003"))),
-            ("StartMethod", SecsItem.A("HostInitiated")),
-            ("ProcessOrderMgmt", SecsItem.A("LIFO")),
-            ("ProcessingCtrlSpec", SecsItem.A("RECIPE-B")));
+        var made = await provider.MakeAsync(Type, "CJ-9", [.. TestJob.Attributes(), ("StartMethod", SecsItem.Boolean(false))]);
 
         Assert.Empty(made.Errors);
         Assert.Equal("CJ-9", made.ObjectId);
-
-        var job = manager.Find("CJ-9")!;
-
-        Assert.Equal(ControlJobState.Queued, job.State);
-        Assert.Equal(["CAR-003"], job.Carriers);
-        Assert.Equal(ControlJobStartMethod.HostInitiated, job.StartMethod);
-        Assert.Equal(("LIFO", "RECIPE-B"), (job.ProcessOrder, job.ProcessingSpecification));
+        Assert.Equal(ControlJobState.Queued, manager.Find("CJ-9")!.State);
+        TestJob.AssertEverything(manager.Find("CJ-9")!);
         Assert.Equal(["CJ-1", "CJ-9"], manager.Queue);
+    }
+
+    [Fact]
+    public async Task A_create_names_the_process_jobs_and_may_leave_out_the_rest()
+    {
+        var (manager, provider) = Loaded();
+
+        // The one attribute a create may not leave out: a job that runs nothing is not one.
+        Assert.Equal(
+            [ServiceErrorCodes.InsufficientParameters],
+            (await provider.MakeAsync(Type, "CJ-9", ("ProcessOrderMgmt", SecsItem.U1(1)))).Errors.Codes());
+        Assert.Single(manager.Jobs);
+
+        Assert.Empty((await provider.MakeAsync(Type, "CJ-9", TestJob.Processing(), ("StartMethod", SecsItem.Boolean(true)))).Errors);
+        Assert.Empty((await provider.MakeAsync(Type, "CJ-10", TestJob.Processing())).Errors);
+
+        foreach (var job in new[] { manager.Find("CJ-9")!, manager.Find("CJ-10")! })
+        {
+            Assert.Equal((ControlJobStartMethod.Automatic, ControlJobProcessOrder.List), (job.StartMethod, job.ProcessOrder));
+            Assert.Equal("PJ-1", Assert.Single(job.Processing).ProcessJobId);
+        }
+    }
+
+    [Theory]
+    [InlineData("State")]
+    [InlineData("Completion")]
+    public async Task A_create_may_not_say_what_only_the_machine_knows(string attribute)
+    {
+        var (manager, provider) = Loaded();
+
+        Assert.Equal(
+            [ServiceErrorCodes.ReadOnlyAttribute],
+            (await provider.MakeAsync(Type, "CJ-9", TestJob.Processing(), (attribute, SecsItem.U1(3)))).Errors.Codes());
+        Assert.Single(manager.Jobs);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class ControlJobObjectProviderTests
 
         for (var index = 0; index < 3; index++)
         {
-            named.Add((await provider.MakeAsync(Type)).ObjectId);
+            named.Add((await provider.MakeAsync(Type, null, TestJob.Processing())).ObjectId);
         }
 
         Assert.Equal(["ControlJob1", "ControlJob3", "ControlJob4"], named);
@@ -227,8 +227,8 @@ public class ControlJobObjectProviderTests
     {
         var (manager, provider) = Loaded();
 
-        Assert.Equal([ServiceErrorCodes.ObjectIdentifierInUse], (await provider.MakeAsync(Type, "CJ-1")).Errors.Codes());
-        Assert.Equal("FIFO", Assert.Single(manager.Jobs).ProcessOrder);
+        Assert.Equal([ServiceErrorCodes.ObjectIdentifierInUse], (await provider.MakeAsync(Type, "CJ-1", TestJob.Processing("PJ-9"))).Errors.Codes());
+        TestJob.AssertEverything(Assert.Single(manager.Jobs));
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class ControlJobObjectProviderTests
         // asked for something.
         Assert.Equal(
             [ServiceErrorCodes.UnknownAttributeName],
-            (await provider.MakeAsync(Type, "CJ-9", ("ProcessOrderMgt", SecsItem.A("FIFO")))).Errors.Codes());
+            (await provider.MakeAsync(Type, "CJ-9", TestJob.Processing(), ("ProcessOrderMgt", SecsItem.U1(1)))).Errors.Codes());
         Assert.Single(manager.Jobs);
     }
 

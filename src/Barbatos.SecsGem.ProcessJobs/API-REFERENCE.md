@@ -203,16 +203,9 @@ Each says what could not be read rather than guessing it.
 | constructor | `ProcessJobObjectProvider(ProcessJobManager manager)` | |
 | `ProcessJobType` | `const string` = `"ProcessJob"` | |
 
-Attributes: `PRJOBID` (`A`), `PRSTATE` (`U1`), `RCPSPEC` (`A`), `PRRECIPEMETHOD` (`U4`),
-`PRPROCESSSTART` (`BOOLEAN`), `PRPAUSEEVENT` (a list of `U4`).
-
-Settable: the last four, through the manager, so the state machine refuses what it would refuse
-anywhere. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a value that cannot
-be read `InvalidAttributeValue`, all checked before anything is written. They are applied in the
-order above, which is the order they stop being settable in, so a refused set changes nothing.
-
-`CreateAsync` and `DeleteAsync` are **not** overridden, so S14F9 and S14F11 answer
-`UnsupportedOption`.
+The attributes are in the [README](README.md#the-job-as-an-object). A set is `ReadOnlyAttribute`, or
+`UnknownAttributeName` for a name that is not one of them, and a create or a delete
+`UnsupportedOption`: stream 16 does all of it.
 
 ## Registration
 

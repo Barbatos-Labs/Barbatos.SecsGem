@@ -21,4 +21,8 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Objects\Barbatos.SecsGem.Objects.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="$(RepositoryDirectory)src\Shared\ServiceReplyItems.cs" Link="Internal\ServiceReplyItems.cs" />
+  </ItemGroup>
+
 </Project>

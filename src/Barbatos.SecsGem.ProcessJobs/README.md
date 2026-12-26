@@ -220,24 +220,34 @@ Two readings are this library's, because the rows do not say:
 
 ## The job as an object
 
-A job is also an object on stream 14, so what it was given can be read back and changed there:
+A job is also an object on stream 14, so what it was given can be read back:
 
 ```csharp
-await objects.SetAttributesAsync("ProcessJob", "PJ-1",
-[
-    new ObjectAttribute { Name = "RCPSPEC", Value = SecsItem.A("RECIPE-8") },
-    new ObjectAttribute { Name = "PRPAUSEEVENT", Value = SecsItem.L(SecsItem.U4(2500u)) },
-]);
+await objects.GetAttributesAsync("ProcessJob", "PJ-1", ["PRJobState", "RecID"], values => …);
 ```
 
-Attributes: `PRJOBID`, `PRSTATE`, `RCPSPEC`, `PRRECIPEMETHOD`, `PRPROCESSSTART`, `PRPAUSEEVENT`,
-each named after the item it holds and written in that item's format. The last four can be set, for
-as long as the table above says. A set is taken whole or not at all: a value that cannot be read
-refuses it before anything is written, and the attribute with the least time left is written first,
-so a job that is past the recipe does not keep the pause event sent beside it.
+| Attribute | Format | |
+| --- | --- | --- |
+| `PRJobState` | `U1` | `PRSTATE`'s numbers, and two more: 10 stopped, 11 aborted |
+| `PRMtlType` | `B` | 13 carriers and their slots, 14 pieces by name. Empty for a job with no material |
+| `PRMtlNameList` | list | `{CarrierID, {slot…}}` for each carrier, or a name for each piece |
+| `RecID` | `A` | |
+| `PRRecipeMethod` | `U1` | 1 the recipe as it is, 2 with its variables |
+| `RecVariableList` | list of `{name, value}` | Each value in the format it was sent in |
+| `PRProcessStart` | `BOOLEAN` | True starts by itself |
+| `PauseEvent` | list of `U4` | |
 
-What the job's state refuses comes back with the code and the sentence S16F6 would have. Create and
-delete are refused: stream 16 does both, and commands the job as well.
+**Nothing here can be set.** What a host may change of a job has a message on stream 16: the recipe
+variables, the start method and the order of the queue. A host that wants another recipe takes the
+queued job out and creates another. Create and delete are refused for the same reason.
+
+**The attribute says how a job ended, and `PRSTATE` does not.** S16F20 lists a job that was aborted
+as complete, because its table has nothing past aborting; `PRJobState` reads 11. A job called off
+before it ran has no number in either, and reads as complete.
+
+The names and formats are what the manuals of two equipment suites print; neither is SEMI E40. They
+differ on a job with no material, whose `PRMtlType` is empty in one and nought in the other, and
+here it is empty. They are not the names of the items on stream 16.
 
 ## With E87, E90 and E94
 

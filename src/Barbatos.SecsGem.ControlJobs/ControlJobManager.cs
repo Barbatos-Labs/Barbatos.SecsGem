@@ -47,6 +47,14 @@ public sealed class ControlJobManager
     /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
     public event EventHandler<ControlJobStateChangedEventArgs>? JobStateChanged;
 
+    /// <summary>What a machine has to say about a job before it is created or changed, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// Given the job's name and what was said about it. An error refuses it, and is the one the host is
+    /// told: a process job this machine does not have, a rule it does not know. Called inside the manager's
+    /// lock, and must not call back in.
+    /// </remarks>
+    public Func<string, ControlJobProperties, ServiceError?>? CheckProperties { get; set; }
+
     /// <summary>Gets the jobs this machine knows about.</summary>
     public IReadOnlyCollection<ControlJob> Jobs
     {
@@ -88,26 +96,32 @@ public sealed class ControlJobManager
         }
     }
 
-    /// <summary>Creates a control job, queued.</summary>
+    /// <summary>Creates a control job for some carriers, queued.</summary>
     /// <param name="controlJobId">What to call it.</param>
-    /// <param name="carriers">The material it is for.</param>
+    /// <param name="carriers">The carriers its material comes in.</param>
     /// <param name="startMethod">Who starts it once its material is ready.</param>
-    /// <param name="processOrder">How the material is to be worked through.</param>
-    /// <param name="processingSpecification">What recipe it carries.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// A job starts <see cref="ControlJobState.Queued"/>, which is the only state E94 lets one
-    /// begin in, and goes to the back of the queue. A host creates one over the wire with S14F9.
-    /// </remarks>
     public ControlJobResult Create(
         string controlJobId,
         IReadOnlyList<string>? carriers = null,
-        ControlJobStartMethod startMethod = ControlJobStartMethod.Automatic,
-        string processOrder = "",
-        string processingSpecification = "")
+        ControlJobStartMethod startMethod = ControlJobStartMethod.Automatic)
+        => Create(controlJobId, new ControlJobProperties { Carriers = carriers, StartMethod = startMethod });
+
+    /// <summary>Creates a control job, queued.</summary>
+    /// <param name="controlJobId">What to call it.</param>
+    /// <param name="properties">What it is for. What is not said there takes its default.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// A job starts <see cref="ControlJobState.Queued"/>, which is the only state E94 lets one
+    /// begin in, and goes to the back of the queue. A host creates one over the wire with S14F9, and has to
+    /// name a process job there; a machine that has no process jobs creates one here without.
+    /// </remarks>
+    public ControlJobResult Create(string controlJobId, ControlJobProperties properties)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
+        ArgumentNullException.ThrowIfNull(properties);
 
         if (controlJobId.Length == 0)
         {
@@ -125,14 +139,15 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' already exists.");
             }
 
-            _jobs[controlJobId] = new ControlJob(controlJobId)
+            if (Check(controlJobId, properties) is { } error)
             {
-                Carriers = carriers is null ? [] : [.. carriers],
-                StartMethod = startMethod,
-                ProcessOrder = processOrder,
-                ProcessingSpecification = processingSpecification,
-            };
+                return new ControlJobResult { IsAccepted = false, Error = error };
+            }
 
+            var job = new ControlJob(controlJobId);
+
+            Apply(job, properties);
+            _jobs[controlJobId] = job;
             _queue.Add(controlJobId);
 
             return ControlJobResult.Ok;
@@ -237,10 +252,7 @@ public sealed class ControlJobManager
 
     /// <summary>Changes what a queued job is for.</summary>
     /// <param name="controlJobId">Which job.</param>
-    /// <param name="carriers">The material it is for, or <see langword="null"/> to leave it.</param>
-    /// <param name="startMethod">Who starts it, or <see langword="null"/> to leave it.</param>
-    /// <param name="processOrder">How the material is worked through, or <see langword="null"/> to leave it.</param>
-    /// <param name="processingSpecification">What recipe it carries, or <see langword="null"/> to leave it.</param>
+    /// <param name="properties">What it is for now. What is not said there is left as it is.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
@@ -249,12 +261,7 @@ public sealed class ControlJobManager
     /// already being brought in is the kind of edit that loses wafers, so it is refused. This is
     /// what the settable attributes on <see cref="ControlJobObjectProvider"/> go through.
     /// </remarks>
-    public ControlJobResult Describe(
-        string controlJobId,
-        IReadOnlyList<string>? carriers = null,
-        ControlJobStartMethod? startMethod = null,
-        string? processOrder = null,
-        string? processingSpecification = null)
+    public ControlJobResult Describe(string controlJobId, ControlJobProperties properties)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
 
@@ -272,25 +279,12 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be changed.");
             }
 
-            if (carriers is not null)
+            if (Check(controlJobId, properties) is { } error)
             {
-                job.Carriers = [.. carriers];
+                return new ControlJobResult { IsAccepted = false, Error = error };
             }
 
-            if (startMethod is { } method)
-            {
-                job.StartMethod = method;
-            }
-
-            if (processOrder is not null)
-            {
-                job.ProcessOrder = processOrder;
-            }
-
-            if (processingSpecification is not null)
-            {
-                job.ProcessingSpecification = processingSpecification;
-            }
+            Apply(job, properties);
 
             return ControlJobResult.Ok;
         }
@@ -603,7 +597,11 @@ public sealed class ControlJobManager
                     Carriers = [.. job.Carriers],
                     StartMethod = job.StartMethod,
                     ProcessOrder = job.ProcessOrder,
-                    ProcessingSpecification = job.ProcessingSpecification,
+                    Processing = [.. job.Processing],
+                    MaterialOutput = [.. job.MaterialOutput],
+                    MaterialOutputByStatus = [.. job.MaterialOutputByStatus],
+                    PauseEventIds = [.. job.PauseEventIds],
+                    DataCollectionPlan = job.DataCollectionPlan,
                 })],
                 Queue = [.. _queue],
             };
@@ -617,7 +615,7 @@ public sealed class ControlJobManager
     /// <remarks>
     /// <para>
     /// A job's definition is a host instruction, so all of it comes back: the carriers it names,
-    /// the start method, the process order, the recipe, and the order of the queue. A machine that
+    /// the start method, the process jobs and their order, where the material goes, and the order of the queue. A machine that
     /// came back with its lots in a different order would run the wrong one next.
     /// </para>
     /// <para>
@@ -691,7 +689,11 @@ public sealed class ControlJobManager
                     Carriers = [.. job.Carriers],
                     StartMethod = job.StartMethod,
                     ProcessOrder = job.ProcessOrder,
-                    ProcessingSpecification = job.ProcessingSpecification,
+                    Processing = [.. job.Processing],
+                    MaterialOutput = [.. job.MaterialOutput],
+                    MaterialOutputByStatus = [.. job.MaterialOutputByStatus],
+                    PauseEventIds = [.. job.PauseEventIds],
+                    DataCollectionPlan = job.DataCollectionPlan,
                 };
 
                 if (state != job.State)
@@ -727,6 +729,42 @@ public sealed class ControlJobManager
     }
 
     // --------------------------------------------------------------- the pieces
+
+    /// <summary>What is wrong with what was said about a job, or <see langword="null"/>.</summary>
+    private ServiceError? Check(string controlJobId, ControlJobProperties properties)
+    {
+        if (properties.Carriers is { } carriers && carriers.Any(string.IsNullOrEmpty))
+        {
+            return new ServiceError(ServiceErrorCodes.InvalidAttributeValue, "a carrier needs an identifier.");
+        }
+
+        if (properties.StartMethod is { } startMethod && !Enum.IsDefined(startMethod))
+        {
+            return new ServiceError(ServiceErrorCodes.InvalidAttributeValue, $"{(int)startMethod} is no start method.");
+        }
+
+        if (properties.ProcessOrder is { } processOrder && !Enum.IsDefined(processOrder))
+        {
+            return new ServiceError(ServiceErrorCodes.InvalidAttributeValue, $"{(byte)processOrder} is no process order.");
+        }
+
+        return CheckProperties?.Invoke(controlJobId, properties);
+    }
+
+    /// <summary>Puts on a job what was said about it, copying every list.</summary>
+    private static void Apply(ControlJob job, ControlJobProperties said)
+    {
+        job.Carriers = said.Carriers is null ? job.Carriers : [.. said.Carriers];
+        job.StartMethod = said.StartMethod ?? job.StartMethod;
+        job.ProcessOrder = said.ProcessOrder ?? job.ProcessOrder;
+        job.Processing = said.Processing is null ? job.Processing : [.. said.Processing];
+        job.MaterialOutput = said.MaterialOutput is null ? job.MaterialOutput : [.. said.MaterialOutput];
+        job.MaterialOutputByStatus = said.MaterialOutputByStatus is null
+            ? job.MaterialOutputByStatus
+            : [.. said.MaterialOutputByStatus];
+        job.PauseEventIds = said.PauseEventIds is null ? job.PauseEventIds : [.. said.PauseEventIds];
+        job.DataCollectionPlan = said.DataCollectionPlan ?? job.DataCollectionPlan;
+    }
 
     private ControlJobResult Finish(string controlJobId, ControlJobCompletion completion)
     {

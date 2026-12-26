@@ -353,34 +353,44 @@ public class CarrierSubstrateBridgeTests
 
         // The lot of its own slot, not of the carrier.
         Assert.Equal("LOT-8", copied.Substrates.FindSubstrate("CAR-001-21")?.LotId);
-        Assert.Equal("PRODUCT", copied.Substrates.FindSubstrate("CAR-001-03")?.Usage);
+        Assert.Equal(SubstrateUsage.Product, copied.Substrates.FindSubstrate("CAR-001-03")?.Usage);
 
         var kept = Build(options =>
         {
             options.CopiesLotId = false;
-            options.CopiesUsage = false;
+            options.UsageOf = static _ => null;
         });
 
         Assert.True(kept.Bridge.Open(CarrierName).IsAccepted);
         Assert.Equal(string.Empty, kept.Substrates.FindSubstrate("CAR-001-03")?.LotId);
-        Assert.Equal(string.Empty, kept.Substrates.FindSubstrate("CAR-001-03")?.Usage);
+        Assert.Null(kept.Substrates.FindSubstrate("CAR-001-03")!.Usage);
     }
 
+    [Theory]
+    [InlineData("PRODUCT", SubstrateUsage.Product)]
+    [InlineData("Test", SubstrateUsage.Test)]
+    [InlineData("filler", SubstrateUsage.Filler)]
+    [InlineData("DUMMY", SubstrateUsage.Filler)]
+    [InlineData("CLEANING", SubstrateUsage.Cleaning)]
+    [InlineData("MONITOR", null)]
+    [InlineData("", null)]
+    public void A_carriers_usage_is_a_word_and_a_substrates_is_a_code(string word, SubstrateUsage? expected)
+        => Assert.Equal(expected, new CarrierSubstrateOptions().UsageOf(word));
+
     [Fact]
-    public void The_substrate_type_is_whatever_the_fab_calls_it_and_nothing_by_default()
+    public void The_substrates_are_of_no_kind_until_somebody_says()
     {
         var unnamed = Build();
 
         Assert.True(unnamed.Bridge.Open(CarrierName).IsAccepted);
 
-        // Not "Wafer": E90 does not define the vocabulary, and a package that guessed would put
-        // its guess in a host's reports.
-        Assert.Equal(string.Empty, unnamed.Substrates.FindSubstrate("CAR-001-03")?.SubstrateType);
+        // Not a wafer: a package that guessed would put its guess in a host's reports.
+        Assert.Null(unnamed.Substrates.FindSubstrate("CAR-001-03")!.Kind);
 
-        var named = Build(options => options.SubstrateType = "300mm Si");
+        var named = Build(options => options.SubstrateKind = SubstrateKind.Wafer);
 
         Assert.True(named.Bridge.Open(CarrierName).IsAccepted);
-        Assert.Equal("300mm Si", named.Substrates.FindSubstrate("CAR-001-03")?.SubstrateType);
+        Assert.Equal(SubstrateKind.Wafer, named.Substrates.FindSubstrate("CAR-001-03")!.Kind);
     }
 
     // ------------------------------------------------------------- the lifecycle
@@ -812,8 +822,7 @@ public class CarrierSubstrateBridgeTests
         Assert.True(bridge.Options.ClosesWhenCarrierRemoved);
         Assert.True(bridge.Options.ReturnsToItsOwnSlot);
         Assert.True(bridge.Options.CopiesLotId);
-        Assert.True(bridge.Options.CopiesUsage);
-        Assert.Equal(string.Empty, bridge.Options.SubstrateType);
+        Assert.Null(bridge.Options.SubstrateKind);
         Assert.False(bridge.IsAttached);
 
         // The two defaults a fab is most likely to disagree with, asserted as values rather than

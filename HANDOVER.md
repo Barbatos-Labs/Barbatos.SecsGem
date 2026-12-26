@@ -48,13 +48,15 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    `ObjectsAgainstTheCatalogueTests` holds it there. `ObjectServices` settles what is the same for
    every provider; a provider answers small questions, and `tests/Shared/ObjectProbe.cs` asks them
    in the tests of the five that bring one.
-7. **The type and attribute names of those five providers** are next. They were guessed. The
-   Mitsubishi manual named below prints them for E87, E90, E94 and E40 in its object tables: the
-   location type is `SubstLoc` and its state `SubstLocState`, where this library says
-   `SubstrateLocation` and `SubstrateLocState`, and states are numbers there and words here. Names
-   that repeat the object's own identifier can go, and so can `LoadPort1` and
-   `StorageLocation:BUFFER-1` as identifiers: they avoided a clash between types that can no longer
-   happen, because every request names its type.
+7. **The attributes of those five providers** come from two manuals that agree on nearly all of it:
+   the Mitsubishi one named below, and Tektronix KIGEM-901-01 Rev. B,
+   https://download.tek.com/manual/KIGEM-901-01B_Sep_2019.pdf. `Substrates`, `ControlJobs`,
+   `ProcessJobs` and `Carriers` are done, in chapter 132. **`PerformanceTracking` is next**, and is
+   more than names: the type is `EPTTracker`, its states are idle, busy and blocked with a fourth
+   value for the state before power up, a transition is a number from 1 to 9, `EPTStateTime` is how
+   long the previous state lasted, and task types and blocked reasons are codes where this library
+   has words. `PerformanceFlow` follows. A control job names its process jobs now, so a bridge
+   between the two belongs in `MaterialFlow`; nobody has written it.
 8. **`Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`**: replace
    the messages. The durable record directory and most of each store can stay. Decide then what to
    do about streams 17, 19 and 20, which nothing serves properly.

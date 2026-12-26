@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Internal;
 using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.Substrates;
@@ -19,16 +20,14 @@ namespace Barbatos.SecsGem.Substrates;
 /// </para>
 /// <para>
 /// <strong>States are readable and not writable.</strong> A host moves a substrate by telling the
-/// machine to do something - a remote command, a process job - not by assigning
-/// <c>SubstrateProcessingState</c> over S14F3, which would mark a wafer processed without
-/// processing it. The settable attributes are the labels a host owns: <c>LotID</c>,
-/// <c>SubstrateUsage</c>, <c>SubstrateType</c>, <c>SubstrateDestinationLocID</c> and
-/// <c>AcquiredID</c>, and the destination goes through the tracker so a location that does not
-/// exist is refused rather than stored.
+/// machine to do something - a remote command, a process job - not by assigning <c>SubstProcState</c>
+/// over S14F3, which would mark a wafer processed without processing it. Where a substrate is, where it
+/// is going and what was read off it are the machine's as well. What a host may set is what it knows and
+/// the machine cannot: <c>LotID</c>, <c>SubstType</c> and <c>SubstUsage</c>.
 /// </para>
 /// <para>
-/// The attribute names are spelled the way E90 spells them, and a host discovers them with S14F7
-/// rather than assuming them.
+/// <strong>On provenance.</strong> The attribute names, their formats, their codes and which of them a
+/// host may set are what the manuals of two equipment suites print, which agree. Neither is SEMI E90.
 /// </para>
 /// </remarks>
 public sealed class SubstrateObjectProvider : IObjectProvider
@@ -37,37 +36,32 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     public const string SubstrateType = "Substrate";
 
     /// <summary>The object type a substrate location is.</summary>
-    public const string SubstrateLocationType = "SubstrateLocation";
+    public const string SubstrateLocationType = "SubstLoc";
 
     private static readonly string[] SubstrateAttributeNames =
     [
-        "SubstrateID",
-        "SubstrateState",
-        "SubstrateProcessingState",
-        "SubstrateLocID",
-        "SubstrateSourceLocID",
-        "SubstrateDestinationLocID",
-        "SlotID",
+        "SubstState",
+        "SubstProcState",
+        "SubstLocID",
+        "SubstSource",
+        "SubstDestination",
         "LotID",
-        "SubstrateUsage",
-        "SubstrateType",
+        "SubstType",
+        "SubstUsage",
         "AcquiredID",
     ];
 
     private static readonly string[] LocationAttributeNames =
     [
-        "SubstrateLocID",
-        "SubstrateLocState",
-        "SubstrateID",
+        "SubstLocState",
+        "SubstID",
     ];
 
     private static readonly string[] SettableNames =
     [
         "LotID",
-        "SubstrateUsage",
-        "SubstrateType",
-        "SubstrateDestinationLocID",
-        "AcquiredID",
+        "SubstType",
+        "SubstUsage",
     ];
 
     private readonly SubstrateTracker _tracker;
@@ -178,28 +172,26 @@ public sealed class SubstrateObjectProvider : IObjectProvider
 
     private static SecsItem? SubstrateAttribute(Substrate substrate, string name) => name switch
     {
-        "SubstrateID" => SecsItem.A(substrate.SubstrateId),
-
         // E90 calls the transport state the substrate state, and this package calls it what E90
         // calls it on the wire while naming it for what it is in code.
-        "SubstrateState" => SecsItem.A(substrate.TransportState.ToString()),
-        "SubstrateProcessingState" => SecsItem.A(substrate.ProcessingState.ToString()),
-        "SubstrateLocID" => SecsItem.A(substrate.LocationId),
-        "SubstrateSourceLocID" => SecsItem.A(substrate.SourceLocationId),
-        "SubstrateDestinationLocID" => SecsItem.A(substrate.DestinationLocationId),
-        "SlotID" => SecsItem.U1(substrate.SlotId),
+        "SubstState" => SecsItem.U1((byte)substrate.TransportState),
+        "SubstProcState" => SecsItem.U1((byte)substrate.ProcessingState),
+        "SubstLocID" => SecsItem.A(substrate.LocationId),
+        "SubstSource" => SecsItem.A(substrate.SourceLocationId),
+        "SubstDestination" => SecsItem.A(substrate.DestinationLocationId),
         "LotID" => SecsItem.A(substrate.LotId),
-        "SubstrateUsage" => SecsItem.A(substrate.Usage),
-        "SubstrateType" => SecsItem.A(substrate.SubstrateType),
+
+        // Nought is a wafer and nought is product, so what nobody said is an empty item and not a zero.
+        "SubstType" => substrate.Kind is { } kind ? SecsItem.U1((byte)kind) : SecsItem.U1(),
+        "SubstUsage" => substrate.Usage is { } usage ? SecsItem.U1((byte)usage) : SecsItem.U1(),
         "AcquiredID" => SecsItem.A(substrate.AcquiredId),
         _ => null,
     };
 
     private static SecsItem? LocationAttribute(SubstrateLocation location, string name) => name switch
     {
-        "SubstrateLocID" => SecsItem.A(location.LocationId),
-        "SubstrateLocState" => SecsItem.A(location.State.ToString()),
-        "SubstrateID" => SecsItem.A(location.SubstrateId ?? string.Empty),
+        "SubstLocState" => SecsItem.U1((byte)location.State),
+        "SubstID" => SecsItem.A(location.SubstrateId ?? string.Empty),
         _ => null,
     };
 
@@ -213,20 +205,16 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         }
 
         string? lotId = null;
-        string? usage = null;
-        string? substrateType = null;
-        string? destination = null;
-        string? acquiredId = null;
+        SubstrateUsage? usage = null;
+        SubstrateKind? kind = null;
 
         foreach (var attribute in attributes)
         {
             var read = attribute.Name switch
             {
                 "LotID" => TryReadText(attribute.Value, out lotId),
-                "SubstrateUsage" => TryReadText(attribute.Value, out usage),
-                "SubstrateType" => TryReadText(attribute.Value, out substrateType),
-                "SubstrateDestinationLocID" => TryReadText(attribute.Value, out destination),
-                _ => TryReadText(attribute.Value, out acquiredId),
+                "SubstType" => (kind = (SubstrateKind?)Code(attribute.Value)) is not null,
+                _ => (usage = (SubstrateUsage?)Code(attribute.Value)) is not null,
             };
 
             if (!read)
@@ -235,12 +223,16 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             }
         }
 
-        // Through the tracker rather than onto the field, so a destination that names no declared location is
-        // refused here as anywhere else - and in one call, so it leaves the labels beside it alone too.
-        var result = _tracker.Describe(substrateId, lotId, usage, substrateType, destination, acquiredId);
+        // Through the tracker rather than onto the field, so a kind there is none of is refused here as
+        // anywhere else - and in one call, so it leaves the labels beside it alone too.
+        var result = _tracker.Describe(substrateId, lotId, usage, kind);
 
         return result.IsAccepted ? [] : [new ServiceError(ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
     }
+
+    /// <summary>Reads one code, or <see langword="null"/> when there is none to read.</summary>
+    private static byte? Code(SecsItem item)
+        => ServiceReplyItems.TryReadUnsigned(item, byte.MaxValue, out var code) ? (byte)code : null;
 
     /// <summary>Reads text that may be empty, refusing an item that is there and is not text.</summary>
     private static bool TryReadText(SecsItem item, out string? text)
