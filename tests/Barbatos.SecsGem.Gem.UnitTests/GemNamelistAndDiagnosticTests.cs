@@ -237,6 +237,19 @@ public class GemNamelistAndDiagnosticTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task A_loopback_sent_as_text_comes_back_byte_for_byte()
+    {
+        await using var pair = GemPair.Start(Model);
+        await pair.OpenAsync();
+
+        using var primary = new SecsMessage(2, 25, replyExpected: true) { Item = SecsItem.A("caf\u00E9") };
+        using var reply = await pair.EquipmentLink.SendAsync(primary, GemPair.Token);
+
+        // The host answers in the item's own format, whatever it was sent.
+        Assert.Equal<byte[]>([0x63, 0x61, 0x66, 0xE9], [.. reply.Item!.GetMemory<byte>().Span]);
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task An_empty_loopback_is_still_an_answer()
     {
         await using var pair = GemPair.Start(Model);

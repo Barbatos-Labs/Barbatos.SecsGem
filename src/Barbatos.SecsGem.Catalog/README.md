@@ -88,7 +88,7 @@ deliver to a fab. This is compiled from public material, and it says how firm ea
 | [`secsgem`](https://github.com/bparzella/secsgem) for Python, 0.3.0 | another opinion on bodies, and most of the code tables |
 | [Ignition's SECS/GEM module](https://www.docs.inductiveautomation.com), its default SDL file | another opinion on bodies and code tables |
 
-**500 of the messages are confirmed**: a second source prints the same body for the same number,
+**501 of the messages are confirmed**: a second source prints the same body for the same number,
 layer for layer. `SecsMessageInfo.IsConfirmed` says which, and `SecsStreamInfo.ConfirmedCount` adds
 them up.
 
@@ -110,7 +110,7 @@ them up.
 | S15 Recipe Management | 54 | 53 |
 | S16 Processing Management | 30 | 28 |
 | S17 Equipment Control and Diagnostics | 14 | 14 |
-| S18 Subsystem Control and Data | 16 | 15 |
+| S18 Subsystem Control and Data | 16 | 16 |
 | S19 Recipe and Parameter Management | 20 | 19 |
 | S20 Secured Foundation of Recipe Management System | 34 | 32 |
 | S21 Item Transfer | 20 | 18 |
@@ -119,7 +119,7 @@ Two that agree are still not the standard. The first two were typed from it by d
 one keeps scanning errors the other does not have - but both print `S4F27` as a list of eleven and
 name ten entries, so a slip in the document they read would be in both. Here the eleventh is `?`.
 
-**The fourteen rows nobody confirms**, and what to know before using one:
+**The thirteen rows nobody confirms**, and what to know before using one:
 
 | Row | Why |
 | --- | --- |
@@ -128,7 +128,6 @@ name ten entries, so a slip in the document they read would be in both. Here the
 | `S4F33`, `S15F18` | the second has a layer less, or more, where its other rows have none |
 | `S7F22` | they differ inside the parameter list, which is `?` here |
 | `S16F13`, `S16F14` | the second does not have them |
-| `S18F2` | three entries, or four with a status list at the end |
 | `S19F13` | the container and the result in front of the list, or the list alone |
 | `S20F13` | any number of recipes, or one |
 | `S20F30` | the same layout with another acknowledgement code at its end |
@@ -137,6 +136,8 @@ name ten entries, so a slip in the document they read would be in both. Here the
 Seven bodies were wrong here until the second source was read. `S3F9`, `S13F2`, `S21F3` and `S21F12`
 each had one wrong item, against the first source's own index of which message carries which;
 `S13F1` and `S13F7` were lists of any number and are lists of one; and `S4F27` was an entry short.
+`S18F2` was an entry short as well, until a carrier ID reader's manual printed the status list that
+the second source has at its end.
 
 **137 of the items have a table of values, and 85 of those tables are confirmed**
 (`SecsDataItemInfo.AreCodesConfirmed`). Check the others with the standard first. The commonest

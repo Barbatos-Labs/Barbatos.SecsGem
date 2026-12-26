@@ -445,7 +445,7 @@
 17|13|Trace Reset Request|H|P|14|1|{*TRID}
 17|14|Trace Report Reset Acknowledge|E|S|13|1|{ACKA,{*{TRID,ERRCODE,ERRTEXT}}}
 18|1|Read Attribute Request|H|P|2|1|{TARGETID,{*ATTRID}}
-18|2|Read Attribute Data|E|S|1|0|{TARGETID,SSACK,{*ATTRDATA}}
+18|2|Read Attribute Data|E|S|1|1|{TARGETID,SSACK,{*ATTRDATA},{*STATUS}}
 18|3|Write Attribute Request|H|P|4|1|{TARGETID,{*{ATTRID,ATTRDATA}}}
 18|4|Write Attribute Acknowledge|E|S|3|1|{TARGETID,SSACK,{*STATUS}}
 18|5|Read Request|H|P|6|1|{TARGETID,DATASEG,DATALENGTH}

@@ -3,290 +3,138 @@
 Namespace `Barbatos.SecsGem.Subsystems`, except where noted. Concepts and worked examples live in
 [`README.md`](README.md); this page is member-by-member.
 
-- [The two ends](#the-two-ends)
-  - [`SubsystemEquipment`](#subsystemequipment)
-  - [`SubsystemHost`](#subsystemhost)
-- [The store](#the-store)
-  - [`ISubsystemStore`](#isubsystemstore)
-  - [`SubsystemInMemoryStore`](#subsysteminmemorystore)
-- [The identifier](#the-identifier)
-  - [`SubsystemId`](#subsystemid)
-- [Bodies](#bodies)
-  - [`Subsystem`](#subsystem)
-  - [`SubsystemCommand`](#subsystemcommand)
-  - [`SubsystemCommandResult`](#subsystemcommandresult)
-  - [`SubsystemParameter`](#subsystemparameter)
-  - [`SubsystemParameterFault`](#subsystemparameterfault)
-  - [`SubsystemVariable`](#subsystemvariable)
-  - [`SubsystemEvent`](#subsystemevent)
-  - [`SubsystemAlarm`](#subsystemalarm)
-  - [`SubsystemCodeCondition`](#subsystemcodecondition)
-- [Codes](#codes)
-  - [`SubsystemAcknowledgement`](#subsystemacknowledgement)
-  - [`SubsystemCommandAcknowledgement`](#subsystemcommandacknowledgement)
-  - [`SubsystemParameterAcknowledgement`](#subsystemparameteracknowledgement)
-  - [`SubsystemAlarmCategory`](#subsystemalarmcategory)
-- [Events](#events)
+- [`SubsystemHost`](#subsystemhost)
+- [`SubsystemEquipment`](#subsystemequipment)
+- [`ISubsystemService`](#isubsystemservice)
+- [`SubsystemInMemoryService`](#subsysteminmemoryservice)
+- [`SubsystemResult`](#subsystemresult)
+- [`SubsystemStatus`](#subsystemstatus)
+- [`SubsystemCommand`](#subsystemcommand)
+- [Requests and answers](#requests-and-answers)
 - [Registration](#registration)
-- [What is not here](#what-is-not-here)
 
-## The two ends
+## `SubsystemHost`
 
-Both send primaries, and the two sets are disjoint - six at the equipment, two at the host.
+`sealed class SubsystemHost` - the end that asks. It answers nothing.
 
-### `SubsystemEquipment`
-
-`sealed class SubsystemEquipment`
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `SubsystemEquipment(ISubsystemStore store, HsmsConnection connection, ILogger<SubsystemEquipment>? logger = null)` | Throws `ArgumentNullException` for a null store or connection. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S18F1, F3, F5, F7, F9 and F15. |
-| `ValueTask<SubsystemAcknowledgement> ReportEventAsync(SubsystemEvent report, CancellationToken = default)` | S18F11. How a command answered `CompletionLater` says it has finished. |
-| `ValueTask<SubsystemAcknowledgement> ReportAlarmAsync(SubsystemAlarm alarm, CancellationToken = default)` | S18F13, for an alarm set **or** cleared. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the six. The store is asked before the reply bit is looked at. |
+| `SubsystemHost(HsmsConnection connection)` | |
+| `ValueTask<SubsystemReply> ReadAttributesAsync(string targetId, IReadOnlyList<string> attributeIds, Action<IReadOnlyList<SecsItem>> read, CancellationToken cancellationToken = default)` | S18F1. Calls `read` once with the values while the reply is alive, and only when the result is `Normal`. No names is every attribute. Throws when there are names and another number of values. |
+| `ValueTask<SubsystemReply> WriteAttributesAsync(string targetId, IReadOnlyList<SubsystemAttribute> attributes, CancellationToken cancellationToken = default)` | S18F3. |
+| `ValueTask<SubsystemData> ReadDataAsync(SubsystemDataRequest request, CancellationToken cancellationToken = default)` | S18F5. |
+| `ValueTask<SubsystemReply> WriteDataAsync(SubsystemDataWrite write, CancellationToken cancellationToken = default)` | S18F7. |
+| `ValueTask<SubsystemIdentifier> ReadIdAsync(string targetId, CancellationToken cancellationToken = default)` | S18F9. |
+| `ValueTask<SubsystemReply> WriteIdAsync(string targetId, string id, CancellationToken cancellationToken = default)` | S18F11. |
+| `ValueTask<SubsystemReply> CommandAsync(SubsystemCommand command, CancellationToken cancellationToken = default)` | S18F13. |
+| `ValueTask<SubsystemCodeCondition> ReadCodeConditionAsync(string targetId, CancellationToken cancellationToken = default)` | S18F15. |
 
-### `SubsystemHost`
+All of them throw `SecsException` for a reply that cannot be read, for an `SSACK` that is none of
+the five, and for a `Normal` answer that names another target. A refusal may name any target. What a
+refusal carries in place of data or an identifier is not looked at.
 
-`sealed class SubsystemHost`
+## `SubsystemEquipment`
 
-| Member | Notes |
+`sealed class SubsystemEquipment` - the subsystem's end. It sends no primary.
+
+| Member | |
 | --- | --- |
-| `SubsystemHost(HsmsConnection connection, ILogger<SubsystemHost>? logger = null)` | Throws `ArgumentNullException` for a null connection. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S18F11 and F13. |
-| `SubsystemAcknowledgement ReportAcknowledgement { get; set; }` | What this end answers a report it could read with. `Accepted` by default - the only code in `SSACK`'s table that means anything here. A report it could not read is answered `Other` whatever this says. |
-| `ValueTask<SubsystemCommandResult> CommandAsync(SubsystemCommand command, CancellationToken = default)` | S18F1. `SecsException` when the reply carries no `HCACK`, or echoes an `SSID` past any `U4`. |
-| `ValueTask<string?> StatusAsync(SubsystemId id, CancellationToken = default)` | S18F3. `null` when there is no such subsystem - S18F4 has no code to say it with, so an empty `SSSTATE` does. `SecsException` when the reply echoes an `SSID` past any `U4`, or its `SSSTATE` is there and is neither text nor an unsigned number. |
-| `ValueTask<string?> ReadAsync(SubsystemId id, uint variableId, CancellationToken = default)` | S18F5. `null` for an unknown variable, which **cannot** be refused where a write can. `SecsException` when the reply echoes an `SSID` or `VID` past any `U4`, or its `SV` is there and is neither text nor an unsigned number. |
-| `ValueTask<SubsystemAcknowledgement> WriteAsync(SubsystemVariable variable, CancellationToken = default)` | S18F7. The one transaction `SSACK`'s table was written for. |
-| `ValueTask<IReadOnlyList<Subsystem>> ListAsync(CancellationToken = default)` | S18F9. `SecsException` when an entry cannot be read - short of three fields, a flat run with fields left over, an `SSID` past any `U4` - because a shorter list is a different answer. The empty listing is "none". |
-| `ValueTask<SubsystemCodeCondition> ReadCodeAsync(string targetId, CancellationToken = default)` | S18F15. `SecsException` when the reply is not a code condition - including a `STATUS` that is there and is text, a list or past 255, and a `TARGETID` or a `MID` that is there and is not a word. A missing or zero-length `STATUS` is status nought, and such a `MID` is no code found. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Raises the report, then acknowledges with `ReportAcknowledgement`. A report it could not read - an `SSID`, `CEID` or `ALID` past any `U4`, or not a number - is **still** answered, with `Other`, and nothing is raised. |
+| `SubsystemEquipment(ISubsystemService service, ILogger<SubsystemEquipment>? logger = null)` | |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | Eight: S18F1, F3, F5, F7, F9, F11, F13 and F15. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Answers one of `HandledMessages`. A body that cannot be read is logged and answered `CE`, and the service is not called. A request with W=0 is carried out and not answered. Any other message is logged and not answered. |
 
-A state and a value come back without the names they were sent under, so an S18F4 or an S18F6 about
-another subsystem or another variable throws `SecsException`. A machine that writes 9 back as `"9"`
-has named the same subsystem, and one that left the name empty did not say: both are logged and
-read. A command result and a code condition carry the name themselves, so another one there is
-logged and returned as the machine wrote it.
+## `ISubsystemService`
 
-## The store
+What answers. Each method is called once for each request, while the host waits.
 
-### `ISubsystemStore`
-
-`interface ISubsystemStore`
-
-| Member | Message |
+| Member | |
 | --- | --- |
-| `ValueTask<SubsystemCommandResult> CommandAsync(SubsystemCommand command, CancellationToken)` | S18F1 |
-| `ValueTask<string?> StatusAsync(SubsystemId id, CancellationToken)` | S18F3 - `null` goes out as an empty `SSSTATE` |
-| `ValueTask<string?> ReadAsync(SubsystemId id, uint variableId, CancellationToken)` | S18F5 - `null` goes out as an empty `SV` |
-| `ValueTask<SubsystemAcknowledgement> WriteAsync(SubsystemVariable variable, CancellationToken)` | S18F7 |
-| `ValueTask<IReadOnlyList<Subsystem>> ListAsync(CancellationToken)` | S18F9 |
-| `ValueTask<SubsystemCodeCondition?> ReadCodeAsync(string targetId, CancellationToken)` | S18F15 - `null` goes out as `SSACK` `Other` |
+| `ValueTask<SubsystemAttributeValues> ReadAttributesAsync(string targetId, IReadOnlyList<string> attributeIds, CancellationToken cancellationToken)` | S18F1. No names is every attribute. |
+| `ValueTask<SubsystemReply> WriteAttributesAsync(string targetId, IReadOnlyList<SubsystemAttribute> attributes, CancellationToken cancellationToken)` | S18F3. One result for all of them. |
+| `ValueTask<SubsystemData> ReadDataAsync(SubsystemDataRequest request, CancellationToken cancellationToken)` | S18F5. |
+| `ValueTask<SubsystemReply> WriteDataAsync(SubsystemDataWrite write, CancellationToken cancellationToken)` | S18F7. |
+| `ValueTask<SubsystemIdentifier> ReadIdAsync(string targetId, CancellationToken cancellationToken)` | S18F9. |
+| `ValueTask<SubsystemReply> WriteIdAsync(string targetId, string id, CancellationToken cancellationToken)` | S18F11. |
+| `ValueTask<SubsystemReply> CommandAsync(SubsystemCommand command, CancellationToken cancellationToken)` | S18F13. |
+| `ValueTask<SubsystemCodeCondition> ReadCodeConditionAsync(string targetId, CancellationToken cancellationToken)` | S18F15. |
 
-Three of the six have nowhere to refuse, because S18F4, S18F6 and S18F10 carry no acknowledgement
-code at all.
+## `SubsystemInMemoryService`
 
-An `SSID` or `VID` this end cannot read - text where a number belongs is a *name*, but a number past
-any `U4` is nothing - is **never handed to the store**: S18F2 answers `InvalidParameter`, S18F8
-`UnknownVariable`, and S18F4 and S18F6 answer as for a subsystem or variable that does not exist.
-Each used to be clamped onto 4294967295 and asked about, which is another subsystem's number.
+`sealed class SubsystemInMemoryService : ISubsystemService` - a reader made of memory. Safe to use
+from several threads.
 
-### `SubsystemInMemoryStore`
-
-`sealed class SubsystemInMemoryStore : ISubsystemStore`
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `SubsystemCommandAcknowledgement UnhandledCommand { get; set; }` | `InvalidCommand` by default - not `Accepted`, which would claim a machine did something nobody implemented. |
-| `Func<SubsystemCommand, SubsystemCommandResult>? AnswerCommand { get; set; }` | What answers a command. Null answers every one with `UnhandledCommand`. |
-| `int Count { get; }` | Subsystems declared. |
-| `void Add(SubsystemId id, string name = "", string state = "")` | Declares one. Stream 18 has no message that creates a subsystem. |
-| `Subsystem? Find(SubsystemId id)` | What is declared. |
-| `bool SetState(SubsystemId id, string state)` | Changes a state. Raises nothing - an event report is a decision. |
-| `bool Set(SubsystemId id, uint variableId, string value, bool isReadOnly = false)` | Sets a variable without a transaction. |
-| `void SetCodeCondition(SubsystemCodeCondition condition)` | Declares what a 2D code read of a target finds. |
+| `Func<SubsystemCommand, SubsystemReply?>? AnswerCommand { get; set; }` | Every command but `GetStatus`, for a target there is. Called outside the lock. `null`, either way, is `CE`. A `Normal` answer with no status is sent with the target's. |
+| `SubsystemInMemoryService AddTarget(string targetId, SubsystemStatus? status = null)` | Returns itself. The status is `NE`, `0`, `IDLE`, `IDLE` unless given. Throws `ArgumentException` for a second of one name. |
+| `void SetStatus(string targetId, SubsystemStatus status)` | |
+| `void SetAttribute(string targetId, string name, string value, bool isReadOnly = true)` | |
+| `string? Attribute(string targetId, string name)` | `null` when there is none. |
+| `void SetId(string targetId, string? id)` | `null` is that there is no tag. |
+| `string? Id(string targetId)` | |
+| `void SetData(string targetId, string segment, ReadOnlyMemory<byte> data)` | The length of the data is the segment's. Throws `ArgumentException` for an empty name. |
+| `byte[]? Data(string targetId, string segment)` | A copy. |
+| `void SetCodeCondition(string targetId, IReadOnlyList<string>? conditions)` | `null`, as it starts, is that the target reads no 2D codes. |
 
-A command to a subsystem it does not have is answered `NoSuchSubsystem`; a write to an unknown
-variable `UnknownVariable`; a write to a read-only one `ReadOnlyVariable`. The listing comes back
-numbered identifiers first, then named ones, so a host can diff two listings.
+The setters throw `KeyNotFoundException` when there is no such target. To a host, a target,
+attribute or segment there is none of is `CE`, as are a write of a read-only attribute, a length
+beyond the segment and data of another length than was said. A head with no tag is `TE`. Attributes
+are written all or none. A length of nought is the whole segment, as no length is.
 
-## The identifier
+## `SubsystemResult`
 
-### `SubsystemId`
+`SSACK`: `Normal` (`NO`), `ExecutionError` (`EE`), `CommunicationError` (`CE`), `HardwareError`
+(`HE`), `TagError` (`TE`).
 
-`readonly struct SubsystemId : IEquatable<SubsystemId>`
+## `SubsystemStatus`
 
-`SSID`, which the dictionary does not define - so this type carries either reading rather than
-choosing one. See the README for the measurement that failed to settle it.
+`sealed class SubsystemStatus` - the list of `STATUS`.
 
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `static SubsystemId Named(string? name)` | Travels as an `A`. Null becomes empty. |
-| `static SubsystemId Numbered(uint number)` | Travels as a `U4`. |
-| `bool IsNumber { get; }` | Which reading. **False for the default value**, which is the empty name and not the number zero. |
-| `uint Number { get; }` | The number, or zero for a name. |
-| `string Name { get; }` | The name, or the number in decimal. Always usable; **not** an identity. |
-| `bool Equals(SubsystemId)`, `==`, `!=`, `GetHashCode()` | Strict on kind **and** value: `Numbered(7) != Named("7")`. |
-| `override string ToString()` | `#7` for a number, the name itself for a name. |
+| `SubsystemStatus(params string[] values)`, `SubsystemStatus(IReadOnlyList<string> values)` | Copies them. |
+| `static SubsystemStatus None` | An empty list. |
+| `IReadOnlyList<string> Values` | As sent. |
+| `string? Maintenance`, `Alarm`, `Operational`, `Head` | The first four entries, or `null` for one that was not sent. |
 
-Reading off the wire goes **by format and never by content**: an `A` carrying "7" is the name "7".
+## `SubsystemCommand`
 
-## Bodies
+`sealed class SubsystemCommand`
 
-### `Subsystem`
-
-One subsystem, as S18F10 lists it.
-
-| Member | Item |
+| Member | |
 | --- | --- |
-| `required SubsystemId Id` | `SSID` |
-| `string Name` | `SSNAME` - undefined in the dictionary, written `A` |
-| `string State` | `SSSTATE` - undefined, written `A`; see the README |
+| `required string TargetId` | `TARGETID`. |
+| `required string Name` | `SSCMD`. |
+| `IReadOnlyList<SecsItem> Parameters` | `CPVAL`, by place. Disposed with the message. A parameter that is a list is refused with `CE`. |
+| `static SubsystemCommand ChangeState(string targetId, string state)` | |
+| `static SubsystemCommand GetStatus(string targetId)`, `PerformDiagnostics(string targetId)`, `Reset(string targetId)` | |
+| `const string ChangeStateName`, `GetStatusName`, `PerformDiagnosticsName`, `ResetName` | `ChangeState`, `GetStatus`, `PerformDiagnostics`, `Reset`. |
+| `const string Operating`, `Maintenance` | `OP`, `MT`. |
 
-### `SubsystemCommand`
+## Requests and answers
 
-| Member | Item |
+| Type | Members |
 | --- | --- |
-| `required SubsystemId Subsystem` | `SSID` |
-| `required string Command` | `RCMD` |
-| `IReadOnlyList<SubsystemParameter> Parameters` | the `CPNAME` / `CPVAL` pairs - every one the host sent, in order and repeats included. A command with a pair the equipment cannot read never reaches the store: it is answered `InvalidParameter` with that pair in `Faults` |
+| `SubsystemReply` | `required SubsystemResult Result`, `SubsystemStatus Status`, `bool IsNormal`; `static Done(SubsystemStatus? status = null)`, `static Refused(SubsystemResult result)` |
+| `SubsystemAttribute` | `required string Name`, `required SecsItem Value`; `static Of(string name, string value)` |
+| `SubsystemAttributeValues` | `required SubsystemResult Result`, `IReadOnlyList<SecsItem> Values`, `SubsystemStatus Status`. The values are disposed with the reply. |
+| `SubsystemDataRequest` | `required string TargetId`, `string Segment`, `uint? Length`. An empty segment is all of them; a `null` length is all of the segment. |
+| `SubsystemDataWrite` | The same, and `required ReadOnlyMemory<byte> Data`. |
+| `SubsystemData` | `required SubsystemResult Result`, `ReadOnlyMemory<byte> Data`, `SubsystemStatus Status` |
+| `SubsystemIdentifier` | `required SubsystemResult Result`, `string Id`, `SubsystemStatus Status` |
+| `SubsystemCodeCondition` | The same, and `IReadOnlyList<string> Conditions`. |
 
-### `SubsystemCommandResult`
-
-| Member | Item |
-| --- | --- |
-| `required SubsystemId Subsystem` | `SSID` |
-| `required SubsystemCommandAcknowledgement Acknowledgement` | `HCACK` |
-| `IReadOnlyList<SubsystemParameterFault> Faults` | the `CPNAME` / `CPACK` pairs - at the host, every entry the machine sent, in order: one with no `CPACK` reads as `Other` and a name echoed as a number as its digits |
-| `bool IsAccepted` | **two codes are successes**: `Accepted` and `CompletionLater` |
-
-### `SubsystemParameter`
-
-`readonly record struct SubsystemParameter(string Name, string Value)` - `CPNAME` and `CPVAL`, both
-`A` in the dictionary.
-
-### `SubsystemParameterFault`
-
-`readonly record struct SubsystemParameterFault(string Name, SubsystemParameterAcknowledgement Acknowledgement)`
-- only the parameters that were **wrong** appear.
-
-### `SubsystemVariable`
-
-| Member | Item |
-| --- | --- |
-| `required SubsystemId Subsystem` | `SSID` |
-| `required uint VariableId` | `VID`, a `U4` |
-| `string Value` | `SV`, an `A` here - narrower than E30, so a number arrives as its digits |
-
-### `SubsystemEvent`
-
-| Member | Item |
-| --- | --- |
-| `required SubsystemId Subsystem` | `SSID` |
-| `required uint EventId` | `CEID`, a `U4` |
-| `string Time` | `TIME`, an `A[16]`, carried as text and not parsed |
-
-Carries **no report data**: GEM's S6F11 has the linked reports and stream 18's event stops at the
-timestamp.
-
-### `SubsystemAlarm`
-
-| Member | Item |
-| --- | --- |
-| `required SubsystemId Subsystem` | `SSID` |
-| `required uint AlarmId` | `ALID`, a `U4` |
-| `required bool IsSet` | the top bit of `ALCD` - **false is the same message reporting a clear** |
-| `SubsystemAlarmCategory Category` | the low seven bits of `ALCD` |
-| `string Text` | `ALTX`, an `A[120]`; written truncated rather than refused |
-
-### `SubsystemCodeCondition`
-
-The one pair in stream 18 that is not GEM's message set re-addressed, and the only pair whose every
-item name the dictionary defines.
-
-| Member | Item |
-| --- | --- |
-| `required string TargetId` | `TARGETID`, an `A` |
-| `required SubsystemAcknowledgement Acknowledgement` | `SSACK` |
-| `string MaterialId` | `MID`, an `A` |
-| `byte Status` | `STATUS`, a `U1` with **no table of values**, so a bare number |
-| `string Condition` | `CONDITION`, an `A` |
-| `bool IsRead` | `Acknowledgement == Accepted` |
-
-## Codes
-
-### `SubsystemAcknowledgement`
-
-`SSACK`, quoted. One item, four replies, and a table written for one of them.
-
-| Member | Value | Notes |
-| --- | --- | --- |
-| `Accepted` | 0 | |
-| `UnknownVariable` | 1 | a write only |
-| `ValueOutOfRange` | 2 | a write only |
-| `ReadOnlyVariable` | 3 | a write only |
-| `Other` | 4 | the table's own reserved range, 4 to 63 |
-
-### `SubsystemCommandAcknowledgement`
-
-`HCACK` - the same dictionary entry `GemHostCommandAcknowledgement` quotes, and a test asserts the
-two agree member for member.
-
-| Member | Value |
-| --- | --- |
-| `Accepted` | 0 |
-| `InvalidCommand` | 1 |
-| `CannotPerformNow` | 2 |
-| `InvalidParameter` | 3 |
-| `CompletionLater` | 4 - **a success** |
-| `AlreadyInDesiredCondition` | 5 |
-| `NoSuchSubsystem` | 6 |
-| `Other` | 7 - the table's reserved range, 7 to 63 |
-
-### `SubsystemParameterAcknowledgement`
-
-`CPACK`. **No success member**, because the table starts at 1 and the list carries what was wrong.
-
-| Member | Value |
-| --- | --- |
-| `UnknownName` | 1 |
-| `IllegalValue` | 2 |
-| `IllegalFormat` | 3 |
-| `Other` | 4 - the reserved range, and a zero reads as this one and is logged |
-
-### `SubsystemAlarmCategory`
-
-The low bits of `ALCD`, quoted: `None` 0, `PersonalSafety` 1, `EquipmentSafety` 2,
-`ParameterControlWarning` 3, `ParameterControlError` 4, `IrrecoverableError` 5,
-`EquipmentStatusWarning` 6, `AttentionFlags` 7, `DataIntegrity` 8, `Other` 9 for the 9-to-127 range
-the table leaves to the equipment.
-
-## Events
-
-| Event | Raised on |
-| --- | --- |
-| `SubsystemHost.EventReported` → `SubsystemEventArgs.Report` | S18F11 |
-| `SubsystemHost.AlarmReported` → `SubsystemAlarmEventArgs.Alarm` | S18F13, set **or** cleared |
-
-Raised before the acknowledgement goes out, so a handler that throws leaves the machine on its T3.
+`Id` is as it was sent, spaces at its end included.
 
 ## Registration
 
-Namespace `Microsoft.Extensions.DependencyInjection`.
+Namespace `Microsoft.Extensions.DependencyInjection`, class `SubsystemServiceCollectionExtensions`.
 
-| Member | Notes |
+| Method | Registers |
 | --- | --- |
-| `ISecsGemBuilder AddSubsystemEquipment(this ISecsGemBuilder)` | The equipment side with `SubsystemInMemoryStore`. |
-| `ISecsGemBuilder AddSubsystemEquipment<TStore>(this ISecsGemBuilder)` | With a store of your own. `TryAdd`, so one already in the container wins. Declares the six. |
-| `ISecsGemBuilder AddSubsystemHost(this ISecsGemBuilder)` | The host side. Declares the two. |
+| `AddSubsystemHost(this ISecsGemBuilder builder)` | `SubsystemHost`. It declares no message. |
+| `AddSubsystemEquipment(this ISecsGemBuilder builder, ISubsystemService service)` | `SubsystemEquipment` over a service you built. |
+| `AddSubsystemEquipment<TService>(this ISecsGemBuilder builder)` | `SubsystemEquipment` over a service the container builds. |
 
-Either end, never both on one builder - and the routing table will **not** catch it, because the two
-sets are disjoint.
-
-## What is not here
-
-- Nothing of stream 18. All sixteen rows are implemented at both ends.
-- A bridge to SEMI E39, whose S2F49 and stream 14 cover most of these pairs by another route.
-  Serve one or the other; the README says which is on firmer ground and why.
-- A durable store. `ISubsystemStore` is the mechanism, and there is no snapshot pair on purpose.
+The last two declare the eight primaries, once however often they are called. The service is added
+with `TryAdd`, so an `ISubsystemService` already in the container is the one used.

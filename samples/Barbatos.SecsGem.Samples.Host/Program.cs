@@ -115,17 +115,6 @@ internal static class Program
         PerformanceProductivityBridge Flow,
         ControlJobCarrierBridge CarrierJobs);
 
-    /// <summary>
-    /// The two ends of stream 18, which is the second stream here where both ends send primaries.
-    /// </summary>
-    /// <param name="Host">The end that asks, and that is told about events and alarms.</param>
-    /// <param name="Equipment">
-    /// The end the sub-parts are on. Null over a socket, where it lives in the other process - and
-    /// that asymmetry is the whole point of the type: this sample can drive the host half either
-    /// way, and only in one process can it make the machine half report something.
-    /// </param>
-    private sealed record SubsystemDemo(SubsystemHost Host, SubsystemEquipment? Equipment);
-
     /// <summary>The two ends of stream 8, which are the same type.</summary>
     /// <param name="Host">This process's end.</param>
     /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
@@ -550,14 +539,7 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingDataSets!.HandleAsync(transaction, token));
         }
 
-        // And stream 18, which splits: six primaries arrive at the machine and two arrive here.
-        // The two sets have nothing in common, so declaring the wrong one would not be refused by
-        // the routing table - it would just make this end answer its own questions.
-        //
-        // Both halves have to be registered, and leaving one out is quiet in exactly the way the
-        // package warns about: the first version of this sample declared the machine's six and not
-        // the host's two, so the alarm the machine raises below reached a host with no handler,
-        // came back S9F5, and timed out on T3 forty-five seconds later.
+        // And stream 18, which goes the same way: a host asks a subsystem and never the reverse.
         SubsystemEquipment? pendingSubsystems = null;
 
         foreach (var (stream, function) in SubsystemEquipment.HandledMessages)
@@ -576,8 +558,8 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostPrograms!.HandleAsync(transaction, token));
         }
 
-        // And stream 21, where the same six pairs go into both routing tables as well. Stream 18 split
-        // into two disjoint halves and stream 13 put everything on one side; here either end may ask the other, so leaving one table out
+        // And stream 21, where the same six pairs go into both routing tables as well. Streams 13 and 18
+        // put everything on one side; here either end may ask the other, so leaving one table out
         // would not look like a missing half - it would look like a working link that goes quiet
         // the first time the conversation runs the other way.
         ItemTransferPeer? pendingMachineItems = null;
@@ -597,15 +579,6 @@ internal static class Program
         foreach (var (stream, function) in RecipeEquipment.HandledMessages)
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingRecipes!.HandleAsync(transaction, token));
-        }
-
-        // The host's half of stream 18: the two primaries a machine sends about one of its
-        // sub-parts, an event and an alarm.
-        SubsystemHost? pendingSubsystemHost = null;
-
-        foreach (var (stream, function) in SubsystemHost.HandledMessages)
-        {
-            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingSubsystemHost!.HandleAsync(transaction, token));
         }
 
         // And two of stream 16: a job reached a milestone, and something happened to one.
@@ -701,33 +674,35 @@ internal static class Program
         var dataSetEquipment = new DataSetEquipment(dataSetStore);
         var dataSetHost = new DataSetHost(hostLink);
 
-        // The machine's sub-parts, for stream 18. One named and one numbered, because SSID has no
-        // dictionary entry and this library writes whichever reading it is handed.
-        var subsystemStore = new SubsystemInMemoryStore();
+        // The machine's carrier ID reader, for stream 18: itself, and the head at its one port.
+        var carrierReader = new SubsystemInMemoryService()
+            .AddTarget("00", new SubsystemStatus("NE", "0", "IDLE", string.Empty))
+            .AddTarget("01");
 
-        subsystemStore.Add(SubsystemId.Named("CHAMBER-A"), "Process chamber A", "Idle");
-        subsystemStore.Set(SubsystemId.Named("CHAMBER-A"), 1001, "23.9");
-        subsystemStore.Set(SubsystemId.Named("CHAMBER-A"), 1002, "4.1", isReadOnly: true);
-        subsystemStore.Add(SubsystemId.Numbered(2), "Load lock", "Vented");
+        carrierReader.SetId("01", "FOUP-0042");
+        carrierReader.SetData("01", "LOT", "LOT-7   "u8.ToArray());
+        carrierReader.SetAttribute("01", "HeadID", "01");
+        carrierReader.SetAttribute("01", "HeadCondition", "NO");
 
-        subsystemStore.SetCodeCondition(new SubsystemCodeCondition
+        carrierReader.AnswerCommand = command =>
         {
-            TargetId = "READER-1",
-            Acknowledgement = SubsystemAcknowledgement.Accepted,
-            MaterialId = "W01-2026",
-            Status = 0,
-            Condition = "read first time",
-        });
+            if (command.Name != SubsystemCommand.ChangeStateName)
+            {
+                return null;
+            }
 
-        subsystemStore.AnswerCommand = command => new SubsystemCommandResult
-        {
-            Subsystem = command.Subsystem,
-            Acknowledgement = command.Command == "PUMP"
-                ? SubsystemCommandAcknowledgement.CompletionLater
-                : SubsystemCommandAcknowledgement.InvalidCommand,
+            var isMaintained = command.Parameters is [var state]
+                && state.Format.IsText()
+                && state.GetString() == SubsystemCommand.Maintenance;
+
+            carrierReader.SetStatus(
+                command.TargetId,
+                new SubsystemStatus("NE", "0", isMaintained ? "MANT" : "IDLE", string.Empty));
+
+            return SubsystemReply.Done();
         };
 
-        var subsystemEquipment = new SubsystemEquipment(subsystemStore, equipmentLink);
+        var subsystemEquipment = new SubsystemEquipment(carrierReader);
         var subsystemHost = new SubsystemHost(hostLink);
 
         // What the machine runs, for the host to fetch, and the new boot program the host has for the
@@ -1003,7 +978,6 @@ internal static class Program
         pendingSendingEnd = sendingEnd;
         pendingDataSets = dataSetEquipment;
         pendingSubsystems = subsystemEquipment;
-        pendingSubsystemHost = subsystemHost;
         pendingMachinePrograms = machinePrograms;
         pendingHostPrograms = hostPrograms;
         pendingMachineItems = machineItemEnd;
@@ -1054,7 +1028,7 @@ internal static class Program
                 etcher,
                 vehicle,
                 dataSetHost,
-                new SubsystemDemo(subsystemHost, subsystemEquipment),
+                subsystemHost,
                 new ProgramDemo(hostPrograms, machinePrograms),
                 new ItemDemo(hostItemEnd, machineItemEnd, machineItems, hostItems),
                 new RecipeDemo(recipeHost, recipeStore),
@@ -1183,9 +1157,8 @@ internal static class Program
             // below drives the whole stream from here.
             .AddDataSetHost()
 
-            // And the host half of stream 18: the two primaries the machine sends about one of its
-            // sub-parts. The other six are the machine's to answer, and over a socket they are
-            // answered by the equipment sample.
+            // And the end of stream 18 that asks. Nothing in that stream comes to a host unasked, so this
+            // declares no message.
             .AddSubsystemHost()
 
             // And stream 8, which declares the same two messages at either end. This host has no
@@ -1243,9 +1216,7 @@ internal static class Program
                 // data set and waits to be asked.
                 dataSets: provider.GetRequiredService<DataSetHost>(),
 
-                // Over a socket only the host half lives here; the two primaries the machine sends
-                // arrive from the other sample, which raises them on its own end.
-                subsystems: new SubsystemDemo(provider.GetRequiredService<SubsystemHost>(), null),
+                subsystems: provider.GetRequiredService<SubsystemHost>(),
 
                 // Over a socket the machine's end of stream 8 is in the other process, so this host
                 // asks and nobody makes the machine ask back.
@@ -1330,7 +1301,7 @@ internal static class Program
         MaterialTransferPartner? etcher,
         MaterialTransferPartner? vehicle,
         DataSetHost? dataSets,
-        SubsystemDemo? subsystems,
+        SubsystemHost? subsystems,
         ProgramDemo? controlPrograms,
         ItemDemo? items,
         RecipeDemo? recipes,
@@ -2377,105 +2348,50 @@ internal static class Program
         if (subsystems is not null)
         {
             Console.WriteLine();
-            Console.WriteLine("-- and drives one sub-part of the machine, which is stream 18 --");
+            Console.WriteLine("-- and reads a carrier's tag, which is stream 18 --");
             Console.WriteLine();
 
-            SubsystemAlarm? subsystemAlarm = null;
-            subsystems.Host.AlarmReported += (_, args) => subsystemAlarm = args.Alarm;
+            // The head at the port. A reader never says that a carrier has come, so a host asks.
+            var carrier = await subsystems.ReadIdAsync("01", cancellationToken);
 
-            // What there is. Stream 18 has no message that announces a subsystem, so a host asks -
-            // and gets the names and the states in one reply, which is more than S18F3 gives.
-            var parts = await subsystems.Host.ListAsync(cancellationToken);
+            Console.WriteLine($"   S18F9  -> {carrier.Result}: {carrier.Id}, and the head is {carrier.Status.Head}");
+            ok &= carrier.Id == "FOUP-0042";
 
-            Console.WriteLine($"   S18F9  -> {parts.Count} subsystem(s)");
+            var nobody = await subsystems.ReadIdAsync("09", cancellationToken);
 
-            foreach (var part in parts)
-            {
-                Console.WriteLine($"             {part}");
-            }
+            Console.WriteLine($"   S18F9  -> {nobody.Result} for a head there is none of");
+            ok &= nobody.Result == SubsystemResult.CommunicationError;
 
-            ok &= parts.Count == 2;
-
-            // One named and one numbered on the same link, which is the whole reason SubsystemId
-            // carries both readings: SSID has no dictionary entry, and the eight identifier-and-
-            // name pairs the catalogue does define split five to three on what one looks like.
-            var chamber = SubsystemId.Named("CHAMBER-A");
-            var loadLock = SubsystemId.Numbered(2);
-
-            Console.WriteLine($"   S18F3  -> {chamber} is {await subsystems.Host.StatusAsync(chamber, cancellationToken)}");
-            Console.WriteLine($"   S18F3  -> {loadLock} is {await subsystems.Host.StatusAsync(loadLock, cancellationToken)}");
-
-            // And a number is not the name that reads the same. Read by format, never by content.
-            var mistaken = await subsystems.Host.StatusAsync(SubsystemId.Named("2"), cancellationToken);
-
-            Console.WriteLine($"   S18F3  -> the name \"2\" is {mistaken ?? "nobody"}, which is not subsystem #2");
-            ok &= mistaken is null;
-
-            Console.WriteLine($"   S18F5  -> VID 1001 = {await subsystems.Host.ReadAsync(chamber, 1001, cancellationToken)}");
-
-            var written = await subsystems.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = chamber, VariableId = 1001, Value = "24.5" },
+            // A value comes back with no name beside it, so the names that were asked for are what says
+            // which is which.
+            await subsystems.ReadAttributesAsync(
+                "01",
+                ["HeadID", "HeadCondition"],
+                values => Console.WriteLine($"   S18F1  -> head {values[0].GetString()} is {values[1].GetString()}"),
                 cancellationToken);
 
-            Console.WriteLine($"   S18F7  -> SSACK={written}");
-            ok &= written == SubsystemAcknowledgement.Accepted;
-
-            // The one transaction in this stream whose refusals carry a reason - SSACK's table was
-            // written for exactly this message, and a read of the same variable cannot be refused
-            // at all.
-            var refused = await subsystems.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = chamber, VariableId = 1002, Value = "9.9" },
+            var wrote = await subsystems.WriteDataAsync(
+                new SubsystemDataWrite { TargetId = "01", Segment = "LOT", Data = "LOT-8   "u8.ToArray() },
+                cancellationToken);
+            var lot = await subsystems.ReadDataAsync(
+                new SubsystemDataRequest { TargetId = "01", Segment = "LOT" },
                 cancellationToken);
 
-            Console.WriteLine($"   S18F7  -> SSACK={refused} for a read-only variable");
-            ok &= refused == SubsystemAcknowledgement.ReadOnlyVariable;
+            Console.WriteLine($"   S18F7  -> {wrote.Result}, and S18F5 reads {Encoding.ASCII.GetString(lot.Data.Span)}");
+            ok &= wrote.IsNormal && lot.Data.Span.SequenceEqual("LOT-8   "u8);
 
-            var pumped = await subsystems.Host.CommandAsync(
-                new SubsystemCommand
-                {
-                    Subsystem = chamber,
-                    Command = "PUMP",
-                    Parameters = [new SubsystemParameter("TARGET", "4.0")],
-                },
+            var changed = await subsystems.CommandAsync(
+                SubsystemCommand.ChangeState("00", SubsystemCommand.Maintenance),
                 cancellationToken);
 
-            // HCACK 4 is a success: accepted, and not finished. The same table GEM's S2F42 uses.
-            Console.WriteLine($"   S18F1  -> {pumped}, accepted={pumped.IsAccepted}");
-            ok &= pumped.IsAccepted;
+            Console.WriteLine($"   S18F13 -> {changed.Result}, and the reader is {changed.Status.Operational}");
+            ok &= changed.Status.Operational == "MANT";
 
-            var unknown = await subsystems.Host.CommandAsync(
-                new SubsystemCommand { Subsystem = SubsystemId.Named("NOPE"), Command = "PUMP" },
+            var working = await subsystems.CommandAsync(
+                SubsystemCommand.ChangeState("00", SubsystemCommand.Operating),
                 cancellationToken);
 
-            Console.WriteLine($"   S18F1  -> {unknown}");
-            ok &= unknown.Acknowledgement == SubsystemCommandAcknowledgement.NoSuchSubsystem;
-
-            // The one pair in stream 18 that is not a GEM row re-addressed, and the only one whose
-            // every item the dictionary defines.
-            var code = await subsystems.Host.ReadCodeAsync("READER-1", cancellationToken);
-
-            Console.WriteLine($"   S18F15 -> {code}");
-            ok &= code.IsRead && code.MaterialId == "W01-2026";
-
-            if (subsystems.Equipment is { } machine)
-            {
-                // And the half that goes the other way: the machine reporting about its own
-                // sub-part. Stream 5 says the tool has a problem; this says which part of it does.
-                var taken = await machine.ReportAlarmAsync(
-                    new SubsystemAlarm
-                    {
-                        Subsystem = chamber,
-                        AlarmId = 9_000,
-                        IsSet = true,
-                        Category = SubsystemAlarmCategory.ParameterControlError,
-                        Text = "Chamber pressure out of range",
-                    },
-                    cancellationToken);
-
-                Console.WriteLine($"   S18F13 <- {subsystemAlarm} (SSACK={taken})");
-                ok &= subsystemAlarm?.IsSet == true
-                    && subsystemAlarm.Category == SubsystemAlarmCategory.ParameterControlError;
-            }
+            ok &= working.Status.Operational == "IDLE";
         }
 
         if (controlPrograms is not null)

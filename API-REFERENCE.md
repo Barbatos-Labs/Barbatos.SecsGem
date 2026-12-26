@@ -42,7 +42,7 @@ One page per package, generated per release:
 | `Barbatos.SecsGem.Gem` | Gem | GEM state models, object model and equipment service |
 | `Barbatos.SecsGem.WaferMap` | WaferMap | stream 12: setup data, the three map data formats, both ends |
 | `Barbatos.SecsGem.DataSets` | DataSets | stream 13: open, send, get, directory, close and status, both ends - and the payload as the encoded item that carried it, because `DSDATA` is defined nowhere |
-| `Barbatos.SecsGem.Subsystems` | Subsystems | stream 18: command, status, variable read and write, listing, events, alarms and the 2D code read, both ends - and `SubsystemId`, which carries either reading of an `SSID` the dictionary never defines |
+| `Barbatos.SecsGem.Subsystems` | Subsystems | stream 18: identifiers, tag data, attributes, commands and the 2D code condition of a carrier or wafer ID reader, both ends |
 | `Barbatos.SecsGem.ControlPrograms` | ControlPrograms | stream 8: the boot program and the executive program, asked for and given by either end |
 | `Barbatos.SecsGem.Recipes` | Recipes | stream 15: the namespace directory, create and delete, the recipe download in two transactions, the upload, the delete, the rename, the copy, the lock and unlock, the select and the operation abort - thirteen pairs, nine of them needing no inference at all, with the recipe body as stream 7's own defined PPBODY |
 | `Barbatos.SecsGem.ItemTransfer` | ItemTransfer | stream 21: the item directory, an item's attributes, the transfer request and grant, the data send, the abort and the delete - from **one end type**, because every row travels either way, and with the payload as the encoded item that carried it |

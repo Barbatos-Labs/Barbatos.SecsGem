@@ -124,8 +124,8 @@ whether the source is still there. That is as true of the rename and the copy, w
 same one code and are served - so it was never the reason, and
 [S20F15 is served](#the-rename-that-moves-s20f15).
 
-So the first two are one capability under a second stream number - the position
-`Barbatos.SecsGem.Subsystems` describes for stream 18, **serve one or the other**.
+So the first two are one capability under a second stream number: **serve one or the
+other**.
 
 That used to be argued from the **routing table** as well: declaring three rows of stream 20 would
 make the connection answer S9F5 for the other fourteen functions where silence answers S9F3. A later

@@ -28,16 +28,16 @@ public class SecsCatalogSourcesTests
             new Dictionary<byte, int>
             {
                 [1] = 22, [2] = 64, [3] = 36, [4] = 25, [5] = 18, [6] = 30, [7] = 43, [8] = 4, [9] = 7,
-                [10] = 9, [12] = 19, [13] = 16, [14] = 28, [15] = 53, [16] = 28, [17] = 14, [18] = 15,
+                [10] = 9, [12] = 19, [13] = 16, [14] = 28, [15] = 53, [16] = 28, [17] = 14, [18] = 16,
                 [19] = 19, [20] = 32, [21] = 18,
             },
             confirmed);
 
-        Assert.Equal(500, SecsCatalog.Messages.Count(message => message.IsConfirmed));
+        Assert.Equal(501, SecsCatalog.Messages.Count(message => message.IsConfirmed));
     }
 
     [Fact]
-    public void The_rows_nobody_confirms_are_the_fourteen_the_README_explains()
+    public void The_rows_nobody_confirms_are_the_thirteen_the_README_explains()
     {
         var unconfirmed = SecsCatalog.Messages
             .Where(message => !message.IsConfirmed)
@@ -46,13 +46,13 @@ public class SecsCatalogSourcesTests
 
         Assert.Equal(
             [
-                "S1F6", "S1F8", "S4F27", "S4F33", "S7F22", "S15F18", "S16F13", "S16F14", "S18F2",
+                "S1F6", "S1F8", "S4F27", "S4F33", "S7F22", "S15F18", "S16F13", "S16F14",
                 "S19F13", "S20F13", "S20F30", "S21F19", "S21F20",
             ],
             unconfirmed);
 
         var readme = Readme();
-        var table = readme[readme.IndexOf("**The fourteen rows", StringComparison.Ordinal)..];
+        var table = readme[readme.IndexOf("**The thirteen rows", StringComparison.Ordinal)..];
         table = table[..table.IndexOf("Seven bodies", StringComparison.Ordinal)];
 
         Assert.Equal(
@@ -78,6 +78,7 @@ public class SecsCatalogSourcesTests
     }
 
     [Theory]
+    [InlineData(18, 2, "{TARGETID,SSACK,{*ATTRDATA},{*STATUS}}")]
     [InlineData(18, 4, "{TARGETID,SSACK,{*STATUS}}")]
     [InlineData(18, 16, "{TARGETID,SSACK,MID,{*STATUS},{*CONDITION}}")]
     [InlineData(20, 25, "{OBJID,OBJTYPE,{*MAXNUMBER},MAXTIME,PRCPREEXECHK}")]

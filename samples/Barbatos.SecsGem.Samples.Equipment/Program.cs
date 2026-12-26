@@ -66,6 +66,40 @@ internal static class Program
     /// <summary>The chamber as stream 14 names it.</summary>
     internal static readonly ObjectName Chamber = new(ChamberType, ChamberObject);
 
+    /// <summary>The carrier ID reader at this machine's load port: itself, and its one head.</summary>
+    /// <returns>A reader with a tag in front of it.</returns>
+    internal static SubsystemInMemoryService CarrierReader()
+    {
+        var reader = new SubsystemInMemoryService()
+            .AddTarget("00", new SubsystemStatus("NE", "0", "IDLE", string.Empty))
+            .AddTarget("01");
+
+        reader.SetId("01", "FOUP-0042");
+        reader.SetData("01", "LOT", "LOT-7   "u8.ToArray());
+        reader.SetAttribute("01", "HeadID", "01");
+        reader.SetAttribute("01", "HeadCondition", "NO");
+
+        // Asked for every command but GetStatus, which the reader answers itself. Anything answered with
+        // null is refused.
+        reader.AnswerCommand = command =>
+        {
+            if (command.Name != SubsystemCommand.ChangeStateName)
+            {
+                return null;
+            }
+
+            var isMaintained = command.Parameters is [var state]
+                && state.Format.IsText()
+                && state.GetString() == SubsystemCommand.Maintenance;
+
+            reader.SetStatus(command.TargetId, new SubsystemStatus("NE", "0", isMaintained ? "MANT" : "IDLE", string.Empty));
+
+            return SubsystemReply.Done();
+        };
+
+        return reader;
+    }
+
     /// <summary>The map of a wafer this machine has just finished with.</summary>
     /// <param name="lotId">The lot, which stands in for a wafer identifier here.</param>
     /// <returns>A three-by-four map as map data type 1.</returns>
@@ -349,11 +383,9 @@ internal static class Program
             // again.
             .AddDataSetFileEquipment(Path.Combine(AppContext.BaseDirectory, "datasets"))
 
-            // And stream 18, which is this machine's own sub-parts: the chamber and the load lock,
-            // each commandable and readable on its own. Six primaries arrive here and two go the
-            // other way - the events and alarms a sub-part raises - so this is the second stream
-            // in the stack where both ends send.
-            .AddSubsystemEquipment()
+            // And stream 18, which is this machine's carrier ID reader. A real one implements
+            // ISubsystemService over the reader; this one is made of memory.
+            .AddSubsystemEquipment(Program.CarrierReader())
 
             // And stream 8, which is firmware rather than recipes: what this machine starts from and what
             // it runs, for whoever asks. A real machine implements IControlProgramSource over the files
@@ -475,8 +507,6 @@ internal sealed class ChamberRunner(
     MaterialEquipment material,
     IMaterialSource inventory,
     IDataSetStore dataSets,
-    SubsystemEquipment subsystems,
-    ISubsystemStore subsystemStore,
     IItemStore items,
     IRecipeStore recipes,
     IGemServiceProgramStore servicePrograms,
@@ -616,39 +646,6 @@ internal sealed class ChamberRunner(
             }
         }
 
-        // The machine's sub-parts, which stream 18 has no message to create - so they come from
-        // configuration here, the way ports and modules do everywhere else in this repository.
-        // One is named and one is numbered, because SSID has no dictionary entry and a real fab
-        // has both kinds of machine on the floor.
-        if (subsystemStore is SubsystemInMemoryStore parts)
-        {
-            parts.Add(SubsystemId.Named("CHAMBER-A"), "Process chamber A", "Idle");
-            parts.Set(SubsystemId.Named("CHAMBER-A"), 1001, "23.9");
-            parts.Set(SubsystemId.Named("CHAMBER-A"), 1002, "4.1", isReadOnly: true);
-
-            parts.Add(SubsystemId.Numbered(2), "Load lock", "Vented");
-
-            parts.SetCodeCondition(new SubsystemCodeCondition
-            {
-                TargetId = "READER-1",
-                Acknowledgement = SubsystemAcknowledgement.Accepted,
-                MaterialId = "W01-2026",
-                Status = 0,
-                Condition = "read first time",
-            });
-
-            parts.AnswerCommand = command => new SubsystemCommandResult
-            {
-                Subsystem = command.Subsystem,
-
-                // PUMP is slow, so it is accepted and not claimed as finished - which is what
-                // HCACK 4 is for, and the code in this stream most easily read backwards.
-                Acknowledgement = command.Command == "PUMP"
-                    ? SubsystemCommandAcknowledgement.CompletionLater
-                    : SubsystemCommandAcknowledgement.InvalidCommand,
-            };
-        }
-
         // One data set for a host to fetch, and seeded through the store rather than through a
         // transaction because stream 13 has no message that announces one. Asked for first, so a
         // second start over the same directory leaves whatever the last host left - a seed that
@@ -712,33 +709,6 @@ internal sealed class ChamberRunner(
                     alarmRaised ? "set" : "cleared",
                     chamber.Pressure,
                     sent);
-
-                // The same alarm again, about the chamber as a sub-part rather than about the
-                // machine: stream 5 says this tool has a problem and stream 18 says which part of
-                // it does. The second is the half of stream 18 this end initiates, and the same
-                // message carries the clear.
-                if (equipment.IsCommunicating)
-                {
-                    try
-                    {
-                        await subsystems.ReportAlarmAsync(
-                            new SubsystemAlarm
-                            {
-                                Subsystem = SubsystemId.Named("CHAMBER-A"),
-                                AlarmId = (uint)Program.PressureAlarm,
-                                IsSet = alarmRaised,
-                                Category = SubsystemAlarmCategory.ParameterControlError,
-                                Text = "Chamber pressure out of range",
-                            },
-                            stoppingToken).ConfigureAwait(false);
-                    }
-                    catch (SecsException exception)
-                    {
-                        // A host that never registered stream 18 answers S9F3 and no secondary, so
-                        // this end waits out T3. Worth logging and not worth stopping over.
-                        logger.LogWarning("The host did not take the subsystem alarm: {Reason}", exception.Message);
-                    }
-                }
             }
 
             if (!chamber.IsRunning)
@@ -751,14 +721,6 @@ internal sealed class ChamberRunner(
             if (inventory is MaterialInMemorySource holdings)
             {
                 holdings.Load(ProcessLocation, chamber.LotId, quantity: 25);
-            }
-
-            // And the chamber's own state follows the chamber, so a host asking S18F3 sees what
-            // the part is doing rather than what the machine is doing.
-            if (subsystemStore is SubsystemInMemoryStore running)
-            {
-                running.SetState(SubsystemId.Named("CHAMBER-A"), "Processing");
-                running.Set(SubsystemId.Named("CHAMBER-A"), 1001, chamber.Pressure.ToString("F2", CultureInfo.InvariantCulture));
             }
 
             if (await equipment.TriggerEventAsync(Program.ProcessEndEvent, stoppingToken).ConfigureAwait(false))

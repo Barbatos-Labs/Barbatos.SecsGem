@@ -13,87 +13,70 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Adds subsystem control and data - SECS-II stream 18 - to a connection built by <c>AddSecsGem</c>.</summary>
 /// <remarks>
-/// <para>
-/// Either end, never both on one builder - and the reason is worth knowing, because it is not the
-/// one the routing table enforces. The two registrations declare <strong>disjoint</strong> sets:
-/// six primaries at the equipment and two at the host. So two calls would not collide and nothing
-/// would complain; what would be wrong is the machine answering questions it is the one that asks.
-/// Two connections in one process means two builders.
-/// </para>
-/// <para>
-/// Stream 18 shares no stream and function pair with any other package here, so either
-/// registration sits happily beside GEM, stream 14's object services and the rest.
-/// </para>
+/// The two ends are not alike: the host asks all eight questions and the subsystem answers them. No other
+/// package here answers stream 18.
 /// </remarks>
 public static class SubsystemServiceCollectionExtensions
 {
-    /// <summary>Adds the equipment side, backed by the in-memory store.</summary>
+    /// <summary>Adds the subsystem's end over a service you have already built.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
+    /// <param name="service">What answers.</param>
     /// <returns>The builder, for chaining.</returns>
-    /// <remarks>Enough for a simulator or a controller that passes requests straight on. A machine whose subsystems are real hardware writes its own store.</remarks>
-    public static ISecsGemBuilder AddSubsystemEquipment(this ISecsGemBuilder builder)
-        => builder.AddSubsystemEquipment<SubsystemInMemoryStore>();
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> or <paramref name="service"/> is <see langword="null"/>.</exception>
+    public static ISecsGemBuilder AddSubsystemEquipment(this ISecsGemBuilder builder, ISubsystemService service)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(service);
 
-    /// <summary>Adds the equipment side, backed by a store of your own.</summary>
-    /// <typeparam name="TStore">The store.</typeparam>
+        builder.Services.TryAddSingleton(service);
+
+        return builder.Declare();
+    }
+
+    /// <summary>Adds the subsystem's end over a service the container builds.</summary>
+    /// <typeparam name="TService">The service.</typeparam>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para>
-    /// Registers <see cref="SubsystemEquipment"/>, the store as a singleton, and a handler for
-    /// every pair in <see cref="SubsystemEquipment.HandledMessages"/> - the six primaries a host
-    /// sends.
-    /// </para>
-    /// <para>
-    /// The store is registered with <c>TryAdd</c>, so an <see cref="ISubsystemStore"/> already in
-    /// the container wins. That is what lets an application register its own store with its own
-    /// dependencies and still call this.
-    /// </para>
+    /// Registered with <c>TryAdd</c>, so an <see cref="ISubsystemService"/> that is already in the container
+    /// is the one that is used.
     /// </remarks>
     public static ISecsGemBuilder AddSubsystemEquipment<
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStore>(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>(
         this ISecsGemBuilder builder)
-        where TStore : class, ISubsystemStore
+        where TService : class, ISubsystemService
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.TryAddSingleton<ISubsystemStore, TStore>();
+        builder.Services.TryAddSingleton<ISubsystemService, TService>();
 
-        // Built by hand for the same reason the GEM layer is: the logger is optional, and an
-        // application that never called AddLogging should still get a working end.
-        builder.Services.TryAddSingleton(provider => new SubsystemEquipment(
-            provider.GetRequiredService<ISubsystemStore>(),
-            provider.GetRequiredService<HsmsConnection>(),
-            provider.GetService<ILogger<SubsystemEquipment>>()));
-
-        // Resolved inside the handler rather than inside the factory, the same cycle every other
-        // end in this repository solves the same way: the end needs the connection, the connection
-        // needs the router, and the router is what this is being registered into.
-        builder.DeclareOnce(SubsystemEquipment.HandledMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<SubsystemEquipment>().HandleAsync(transaction, token));
-
-        return builder;
+        return builder.Declare();
     }
 
-    /// <summary>Adds the host side: the end that asks, and that is told.</summary>
+    /// <summary>Adds the host's end, which has nothing to answer and so declares no message.</summary>
     /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
     /// <returns>The builder, for chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// Registers <see cref="SubsystemHost"/> and a handler for the two primaries that arrive at a
-    /// host - the event report and the alarm report. Everything else this end does, it initiates.
-    /// </remarks>
     public static ISecsGemBuilder AddSubsystemHost(this ISecsGemBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.TryAddSingleton(provider => new SubsystemHost(
-            provider.GetRequiredService<HsmsConnection>(),
-            provider.GetService<ILogger<SubsystemHost>>()));
+        builder.Services.TryAddSingleton(provider => new SubsystemHost(provider.GetRequiredService<HsmsConnection>()));
 
-        builder.DeclareOnce(SubsystemHost.HandledMessages, static provider =>
-            (transaction, token) => provider.GetRequiredService<SubsystemHost>().HandleAsync(transaction, token));
+        return builder;
+    }
+
+    private static ISecsGemBuilder Declare(this ISecsGemBuilder builder)
+    {
+        // Built by hand because the logger is optional: an application that never called AddLogging still
+        // gets a working end.
+        builder.Services.TryAddSingleton(provider => new SubsystemEquipment(
+            provider.GetRequiredService<ISubsystemService>(),
+            provider.GetService<ILogger<SubsystemEquipment>>()));
+
+        builder.DeclareOnce(SubsystemEquipment.HandledMessages, static provider =>
+            (transaction, token) => provider.GetRequiredService<SubsystemEquipment>().HandleAsync(transaction, token));
 
         return builder;
     }

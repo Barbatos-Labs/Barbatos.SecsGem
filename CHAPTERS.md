@@ -157,6 +157,7 @@ was reworded.
 - 132. The attributes two manuals print
 - 133. E116 in its own codes
 - 134. Stream 8 is two questions
+- 135. Stream 18 is a carrier ID reader
 
 ## 0. The repository and its build
 
@@ -5204,7 +5205,7 @@ blocked time that its task had run up so far.
 
 ## 134. Stream 8 is two questions
 
-feat! - its hash is added by the next chapter
+`fe8f800` - feat!
 
 Stream 8 is four messages: one end asks for the other's boot program or its executive program, and
 gets it. This package served sixteen, with named programs, blocks, a directory, an abort and a
@@ -5228,3 +5229,32 @@ DataSets, ItemTransfer and Recipes code still compares itself with the old strea
 that prose goes when those packages are rewritten.
 
 29 controls, each caught.
+
+## 135. Stream 18 is a carrier ID reader
+
+feat! - its hash is added by the next chapter
+
+Stream 18 reads and writes a carrier's tag. SEMI E99 describes the reader, and the sixteen messages
+are its identifiers, tag data, attributes and commands, with a wafer's 2D code at the end. This
+package had made it GEM addressed to a part of a machine, with variables, events, alarms and a list
+of parts, and most of its function numbers meant something else. That is all deleted.
+
+SubsystemHost has a method for each of the eight questions. SubsystemEquipment answers them out of
+an ISubsystemService, and SubsystemInMemoryService is one, for simulators and tests. Every question
+is the host's: a reader never says that a carrier has come. A refusal is a result, because SSACK
+has a code for each kind, and what throws is a reply that cannot be read, a code there is none of,
+or a yes from another target.
+
+What the fields hold is in no message table, so it comes from the manual of one maker's reader:
+which target is the reader and which are its heads, what each refusal is for, the four commands,
+and which of the four texts in STATUS is which. Nothing found explains CONDITION, so it is handed
+over as text. The README says which is which.
+
+The same manual settled a row of the catalogue. S18F2 ends with a status list, as one source has it
+and the other does not. It is confirmed now, and 501 of the 514 are.
+
+DATA is a text item with any byte in it, and that found a defect in Core. An A item was read and
+written as ASCII, so every byte above 7F became a question mark, in both directions and without a
+word. The default is Latin-1 now, which is one character to a byte and the same thing below 80.
+
+74 controls, each caught.

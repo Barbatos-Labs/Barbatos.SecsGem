@@ -1509,14 +1509,13 @@ on numbers the machine never sent, and a length of nought fits any room. The lin
 arguments can say. A time S6F1 cannot parse still raises the group,
 with `SampledAt` null: when is metadata and the values are the news.
 
-**So are stream 5's alarm and stream 10's two primaries**, which that rule had stopped short of and
-which `Barbatos.SecsGem.Subsystems`' S18F13 - this alarm re-addressed - is how it was found. An S5F1
-without an `ALCD` that fits a byte or an `ALID` that is a number is answered `ACKC5` 1, where it
-used to raise alarm nought, category nought, cleared - a real alarm being cleared. An S10F1 without
-a `TID` that fits a byte is answered `ACKC10` 1, will not be displayed, where it used to raise a
-blank message from terminal nought, the operator's own console. And an S10F7 with no readable `TID`
-is logged and nothing else, because the row has no reply to refuse with - it used to report the main
-terminal gone.
+**So are stream 5's alarm and stream 10's two primaries**, which that rule had stopped short of. An
+S5F1 without an `ALCD` that fits a byte or an `ALID` that is a number is answered `ACKC5` 1, where
+it used to raise alarm nought, category nought, cleared - a real alarm being cleared. An S10F1
+without a `TID` that fits a byte is answered `ACKC10` 1, will not be displayed, where it used to
+raise a blank message from terminal nought, the operator's own console. And an S10F7 with no
+readable `TID` is logged and nothing else, because the row has no reply to refuse with - it used to
+report the main terminal gone.
 
 **And a reply list is n entries or no answer.** Every listing this host reads - S1F12, S1F22, S1F24,
 S2F12, S2F30, S2F48, S5F6, S5F8, S6F22, S7F8, S7F20 and S7F36 - throws `SecsException` for an

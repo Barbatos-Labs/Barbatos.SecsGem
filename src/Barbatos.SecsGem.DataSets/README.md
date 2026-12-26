@@ -31,7 +31,7 @@ Six streams in this stack, four answers to the question of who begins:
 | | who sends the primaries |
 | --- | --- |
 | Stream 3, material status | both ends |
-| Stream 18, subsystem control | both ends - six at the equipment and two at the host |
+| Stream 18, subsystem control | the host, and only the host |
 | Stream 4, material handoff | either end - every row travels both ways |
 | Stream 12, wafer mapping | the equipment |
 | **Stream 13, data set transfer** | **the host, and only the host** |

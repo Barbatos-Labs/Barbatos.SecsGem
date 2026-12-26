@@ -1,17 +1,16 @@
 # Barbatos.SecsGem.Subsystems
 
-Subsystem control and data - SECS-II stream 18 - for **.NET 8, 9 and 10**: commanding one subsystem
-inside a machine, reading and writing its variables, its status, the list of them, the events and
-alarms it raises, and the 2D code condition read.
+Subsystem control and data - SECS-II **stream 18**, all sixteen messages of it - for **.NET 8, 9 and
+10**: reading and writing carrier identifiers and tag data, the attributes of a reader, its
+commands, and the condition of a wafer's 2D code.
 
-> Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
-> for .NET 8, 9 and 10.
+> Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern,
+> allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
-> **Do not build on this package yet: it is being rewritten.** Its messages were read from a
-> reference that turned out to be wrong about stream 18, and most of these function numbers mean
-> something else in SECS-II: S18F1 reads attributes, S18F5 reads data and S18F9 reads a carrier or
-> substrate identifier. Two ends built on this package understand each other and nothing else
-> will. See [what the catalogue replaced](../Barbatos.SecsGem.Catalog/README.md#what-it-replaced).
+> **Check this against your reader or your host before you use it.** The messages are those of the
+> [catalogue](../Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5 or E99. Two or more
+> public sources print every body. What the fields hold comes from the manual of one maker's reader,
+> and [the last section](#what-the-messages-do-not-say) says what is in no source.
 
 ## Install
 
@@ -19,288 +18,166 @@ alarms it raises, and the 2D code condition read.
 dotnet add package Barbatos.SecsGem.Subsystems
 ```
 
-It depends on `Barbatos.SecsGem.Hsms` and **not** on `Barbatos.SecsGem.Gem`. Stream 18 is E5 and no
-part of E30, and the independence is the point: a subsystem controller - a mark reader, a pump
-module, a gas box with a serial link of its own - need not implement GEM to be driven this way.
+Depends on `Barbatos.SecsGem.Hsms` and **not on GEM**: a carrier ID reader does not implement SEMI
+E30. No other package here answers stream 18, so this one goes beside any of them.
 
-## Read this before you use it: stream 18 is GEM's message set, re-addressed
+## Eight questions, all from one side
 
-Six of stream 18's eight pairs are a GEM transaction with an `SSID` in front:
+A **subsystem** is a device a machine has inside it or beside it. In practice it is a carrier ID
+reader - SEMI E99 describes one - or a wafer ID reader. The end that asks is called the host, and is
+often the machine that the reader is on.
 
-| stream 18 | the GEM row it mirrors | what changed |
+| Out | In | What | Method of `SubsystemHost` |
+| --- | --- | --- | --- |
+| S18F1 | S18F2 | read attributes | `ReadAttributesAsync` |
+| S18F3 | S18F4 | write attributes | `WriteAttributesAsync` |
+| S18F5 | S18F6 | read data from a tag | `ReadDataAsync` |
+| S18F7 | S18F8 | write data to a tag | `WriteDataAsync` |
+| S18F9 | S18F10 | read an identifier | `ReadIdAsync` |
+| S18F11 | S18F12 | write an identifier | `WriteIdAsync` |
+| S18F13 | S18F14 | carry out a command | `CommandAsync` |
+| S18F15 | S18F16 | read a 2D code and its condition | `ReadCodeConditionAsync` |
+
+**A subsystem never speaks first.** There is no event, no alarm and no "a carrier has arrived" in
+this stream, so a host asks when something else tells it that a carrier is there. Nothing here lists
+the targets of a subsystem either: they are known beforehand.
+
+## Asking
+
+```csharp
+services.AddSecsGem(builder.Configuration)
+    .UseTcp()
+    .AddSubsystemHost()
+    .RunAsHostedService();
+```
+
+```csharp
+var reader = provider.GetRequiredService<SubsystemHost>();
+
+var carrier = await reader.ReadIdAsync("01");
+
+switch (carrier.Result)
+{
+    case SubsystemResult.Normal:
+        Console.WriteLine($"{carrier.Id}, and the head is {carrier.Status.Head}");
+        break;
+
+    case SubsystemResult.TagError:
+        // Nothing there, or nothing that could be read.
+        break;
+}
+```
+
+Every message names a **target**. On the reader whose manual was read, `00` is the reader itself and
+`01` and up are its heads.
+
+**A refusal is a result, not an exception.** `SubsystemResult` is `SSACK`, two letters on the wire:
+
+| Code | Member | |
 | --- | --- | --- |
-| S18F1 / F2 subsystem command | S2F41 / F42 host command | an `SSID` in front, same `HCACK` and `CPACK` |
-| S18F3 / F4 subsystem status | — | the one state transaction of its own |
-| S18F5 / F6 data read | S1F3 / F4 selected status | an `SSID`, and the `VID` echoed back |
-| S18F7 / F8 data write | S2F15 / F16 new constant | **a write, with an acknowledgement of its own** |
-| S18F9 / F10 subsystem list | S1F11 / F12 namelist | names and states instead of names and units |
-| S18F11 / F12 event report | S6F11 / F12 | an `SSID`, a `TIME`, and **no report data** |
-| S18F13 / F14 alarm report | S5F1 / F2 | an `SSID`, and `SSACK` in place of `ACKC5` |
-| S18F15 / F16 2D code condition | — | nothing like it anywhere in the catalogue |
+| `NO` | `Normal` | It was done. |
+| `EE` | `ExecutionError` | It was understood and could not be carried out. |
+| `CE` | `CommunicationError` | It is not a request this subsystem takes: a target, attribute, segment or command it does not have. |
+| `HE` | `HardwareError` | The hardware failed. |
+| `TE` | `TagError` | The tag could not be read or written, or there is none. |
 
-So if your machine implements **SEMI E39** and this stack's `Barbatos.SecsGem.Objects`, you have
-most of this by another route: S2F49 commands one object, and stream 14 reads and writes its
-attributes, both addressed by an `OBJSPEC`. **Serve one or the other, not both** - a machine with
-two ways to be asked the same question has two places for the answer to be wrong. E39 is the route
-to prefer while this package's messages are not the standard's.
+What throws `SecsException` is a reply that cannot be read, a code that is none of these, and a
+normal answer from another target than the one that was asked.
 
-## Why it is here at all, when stream 17 was refused
-
-The chapter before last refused a stream outright. The measurement that separates the two is worth
-stating, because the surface resemblance is close - both streams look like another stream's rows
-with the letters changed.
-
-Stream 17 failed two checks. Every row in its control job half was stream 16's process job set with
-`PJ` rewritten to `CJ`, and its own key items - `CJID`, `CJACK`, `CJSTATE` - were defined nowhere,
-while the two control job items the dictionary *does* define were named by no message at all. Two
-halves of one reference disagreeing about one standard.
-
-Stream 18 passes both. Its rows are drawn from **five different** GEM streams rather than copied
-from one, which is a composition and not a template. And **`SSACK` is defined**, with a table of
-four codes whose three refusals *name stream 18's own data-write transaction*: "unknown VID (data-
-write context)", "value out of range (data-write context)", "read-only variable (data-write
-context)". A stream nobody meant does not get an acknowledgement item of its own with its own
-transaction written into the code descriptions. Seventeen of the twenty item names it uses are
-defined.
-
-## Both ends send primaries
-
-Stream 18 is the second stream in this stack to work that way, after stream 3:
-
-- the **equipment** answers six - command, status, read, write, list, code read;
-- the **host** answers two - the event report and the alarm report.
-
-The two sets are **disjoint**, which matters more than it looks. Elsewhere in this repository the
-routing table refuses a second registration that claims a message, so calling both ends' setup on
-one builder is caught. Here it would not be: nothing collides. What would be wrong is the machine
-answering questions it is the one that asks, and there is no runtime check for that - so it is a
-test instead.
-
-## The host
+### Attributes
 
 ```csharp
-services
-    .AddSecsGem(configure: link =>
-    {
-        link.DeviceId = 0;
-        link.Mode = HsmsConnectionMode.Active;
-    })
-    .UseTcpTransport("192.168.0.30", 5000)
-    .AddSubsystemHost();
-```
-
-```csharp
-var host = provider.GetRequiredService<SubsystemHost>();
-
-host.AlarmReported += (_, args) => log.LogWarning("{Alarm}", args.Alarm);
-host.EventReported += (_, args) => log.LogInformation("{Report}", args.Report);
-
-foreach (var subsystem in await host.ListAsync(cancellationToken))
+await reader.ReadAttributesAsync("01", ["HeadID", "HeadCondition"], values =>
 {
-    log.LogInformation("{Subsystem}", subsystem);      // CHAMBER-A Process chamber A (Idle)
-}
+    // One for each name, in that order, and only while the reply is alive.
+    Console.WriteLine($"{values[0].GetString()} is {values[1].GetString()}");
+});
 
-var pressure = await host.ReadAsync(SubsystemId.Named("CHAMBER-A"), 1001, cancellationToken);
+await reader.WriteAttributesAsync("01", [SubsystemAttribute.Of("HeadDateInstalled", "20261226")]);
+```
 
-var result = await host.CommandAsync(
-    new SubsystemCommand
-    {
-        Subsystem = SubsystemId.Named("CHAMBER-A"),
-        Command = "PUMP",
-        Parameters = [new SubsystemParameter("TARGET", "4.0")],
-    },
-    cancellationToken);
+**Ask by name.** A value comes back with no name beside it. When the number of values is not the
+number of names, nothing says which is whose, and the call throws. An empty list of names asks for
+every attribute, and a reader leaves out of the answer what it does not support, so that answer can
+only be read by somebody who knows the reader.
 
-if (!result.IsAccepted)
+### Data
+
+```csharp
+var all = await reader.ReadDataAsync(new() { TargetId = "01" });                    // every segment
+var one = await reader.ReadDataAsync(new() { TargetId = "01", Segment = "LOT" });   // a whole one
+var part = await reader.ReadDataAsync(new() { TargetId = "01", Segment = "LOT", Length = 8 });
+
+await reader.WriteDataAsync(new() { TargetId = "01", Segment = "LOT", Data = bytes });
+```
+
+`DATA` is a text item, and what is on a tag is not always text. It is given and taken as bytes here,
+and each byte is one character on the wire, whichever it is.
+
+### Commands
+
+```csharp
+var status = await reader.CommandAsync(SubsystemCommand.GetStatus("01"));
+
+await reader.CommandAsync(SubsystemCommand.ChangeState("00", SubsystemCommand.Maintenance));
+await reader.WriteIdAsync("01", "FOUP-0042       ");     // some readers write only in maintenance
+await reader.CommandAsync(SubsystemCommand.ChangeState("00", SubsystemCommand.Operating));
+```
+
+`ChangeState`, `GetStatus`, `PerformDiagnostics` and `Reset` are the four a carrier ID reader takes.
+`SSCMD` is any text, so another subsystem may have others: build a `SubsystemCommand` for those.
+
+## Being the subsystem
+
+```csharp
+services.AddSecsGem(builder.Configuration)
+    .UseTcp()
+    .AddSubsystemEquipment<MyReader>()       // : ISubsystemService
+    .RunAsHostedService();
+```
+
+`ISubsystemService` has a method for each of the eight messages, and every answer can refuse. A
+carrier ID reader has no 2D codes and answers that one with `CommunicationError`.
+
+A request that cannot be read never reaches the service. It is answered `CE`, with the target it
+named if that much could be read, and logged. An attribute name may arrive as a number, which the
+service is given as its digits.
+
+`SubsystemInMemoryService` is a reader made of memory, for a simulator or a test:
+
+```csharp
+var reader = new SubsystemInMemoryService().AddTarget("00").AddTarget("01");
+
+reader.SetId("01", "FOUP-0042");
+reader.SetData("01", "LOT", "LOT-7   "u8.ToArray());
+reader.SetAttribute("01", "HeadCondition", "NO");
+
+reader.AnswerCommand = command =>
 {
-    // Two codes are successes: 0 means done and 4 means accepted and not yet finished.
-}
-```
-
-## The equipment
-
-```csharp
-services
-    .AddSecsGem(configure: link => link.Mode = HsmsConnectionMode.Passive)
-    .UseTcpTransport(listenPort: 5000)
-    .AddSubsystemEquipment();                   // or AddSubsystemEquipment<MyStore>()
-```
-
-`ISubsystemStore` is six methods, one per primary: `CommandAsync`, `StatusAsync`, `ReadAsync`,
-`WriteAsync`, `ListAsync`, `ReadCodeAsync`. Each is awaited inside the transaction the host is
-waiting on, so none should be slow. There is no event beside them - an application that cares about
-a request needs the request, and a store method already has it, can refuse it, and is awaited
-before the reply goes back.
-
-The two primaries this end sends are methods on `SubsystemEquipment`:
-
-```csharp
-await equipment.ReportEventAsync(
-    new SubsystemEvent { Subsystem = chamber, EventId = 2001, Time = "2026112100000000" },
-    cancellationToken);
-
-await equipment.ReportAlarmAsync(
-    new SubsystemAlarm
+    if (command.Name != SubsystemCommand.ChangeStateName)
     {
-        Subsystem = chamber,
-        AlarmId = 3001,
-        IsSet = true,
-        Category = SubsystemAlarmCategory.EquipmentSafety,
-        Text = "chamber pressure high",
-    },
-    cancellationToken);
+        return null;                          // refused with CE
+    }
+
+    reader.SetStatus("00", new SubsystemStatus("NE", "0", "MANT", ""));
+    return SubsystemReply.Done();
+};
 ```
 
-Subsystems come from configuration, the way ports and modules do everywhere else here: stream 18
-has no message that creates one, so a machine's subsystems are a fact about the machine.
+It answers `GetStatus` itself. `SetId("01", null)` takes the tag away, and a read of it is then a
+`TagError`.
 
-## `SSID` has two readings and this library picks neither
+## What the messages do not say
 
-`SSID` is the spine of the stream - eleven of its sixteen rows carry one - and it has **no
-dictionary entry**. Unlike stream 13's payload it cannot just be passed through, because it is a
-key, and a key this library cannot compare is of no use.
-
-So the measurement, and why it does not settle it. Eight items in the catalogue are an identifier
-beside a name:
-
-```
-CEID / CENAME        U4 / A
-DSID / DSNAME        U4 / A
-ECID / ECNAME        U4 / A
-SPID / SPNAME        U4 / A
-SVID / SVNAME        U4 / A
-EQID / EQNAME        A  / A
-RCPID / RCPNAME      A  / A
-TRJOBID / TRJOBNAME  A  / A
-```
-
-Five against three is not a rule. Stream 18 does not settle it from inside either: `TARGETID`, the
-only other identifier in the stream, is an `A`, and `ALID`, also in it, is a `U4`.
-
-A wrong guess is total rather than partial - text cannot be read as a number or the other way
-round - so a single choice would make this package useless against half the machines in the world.
-`SubsystemId` therefore carries **either** reading. The caller says which, this library writes
-exactly that, and either arrives back:
-
-```csharp
-SubsystemId.Named("CHAMBER-A")   // travels as A
-SubsystemId.Numbered(2)          // travels as U4
-```
-
-**Equality is strict, and it is read by format rather than by content.** `Numbered(7)` and
-`Named("7")` are two different subsystems, and an `A` carrying "7" arrives as the *name* "7".
-Nothing in E5 says a machine means them as one.
-
-The default value is the **empty name**, not the number zero. That is deliberate and it is the
-mistake this type made first: with the discriminator inferred from a null name, an unset
-`SubsystemId` addressed subsystem number 0 - and some machine somewhere numbers its subsystems from
-zero. No machine has a subsystem called nothing.
-
-## `SSSTATE` is written as text, and that is an inference this package owns
-
-`SSSTATE` has no dictionary entry either - and neither does any other item a message uses whose
-name ends in `STATE`: `CJSTATE`, `JOBSTATE` and `RCPSTATE` are all undefined too, **four for four**,
-so the gap is the source's habit rather than anything about stream 18. (`PRSTATE` *is* defined, with
-ten codes, and no message in the catalogue names it.)
-
-Text, for two reasons about this item rather than about taste: it sits beside `SSNAME` in the one
-row carrying both, which is text; and E5 names no states for a subsystem, so there is no table for a
-number to be a code *of*. Reading is tolerant - a machine that sends a code arrives here as that
-code's digits - and only the equipment end originates a state, so only it has to write one.
-
-## What can be refused, and what cannot
-
-The differences are E5's, not this package's, and they are sharper here than anywhere else in the
-stack:
-
-- **S18F2** carries an `HCACK`, so a command is refused with a reason - including `NoSuchSubsystem`,
-  which is more than most of this stack gets. An unreadable body is answered `InvalidParameter`, not
-  `InvalidCommand`: the command may well exist and what went wrong was the body. An `RCMD` that is
-  there and is not text is one of those, where the store used to be asked to run a command called
-  nothing; and an S18F15 `TARGETID` that is not a word is answered with an empty body, where the
-  store used to be asked for a target called nothing. **So is a parameter this end cannot read**,
-  and the store is never asked: an entry with no value, a value that is a list or not text, a flat
-  run with a name left over, a name that is not text. Each comes back in the reply's list with its
-  `CPACK` - `IllegalFormat` for the value, `UnknownName` for the name, echoed as it arrived - and
-  the store sees every pair the host sent or none, because a command that ran with three of four
-  parameters would be one the host never sent. A name given twice is not refused:
-  `SubsystemCommand.Parameters` is a list, so the store sees both and decides.
-- **S18F8** carries an `SSACK`, so a write is refused with a reason. An `SV` this end cannot read -
-  a list, a float, a negative number - is `ValueOutOfRange`, with the subsystem named. It used to
-  read as the empty string, so the write cleared the variable and was answered `Accepted`.
-- **S18F4, S18F6 and S18F10** carry **no code at all**. A status, a variable and a listing are data
-  and nothing else, so a subsystem that does not exist and a variable that does not exist both come
-  back as an empty value - and `StatusAsync` and `ReadAsync` return `null` for one. A value that is
-  there and cannot be read throws, because `null` is the machine saying it has no such thing. **A
-  listing is
-  n subsystems or no answer**: an entry short of its three fields, a flat run with fields left over
-  or an `SSID` this end cannot read makes `ListAsync` throw, where it used to drop the entry and
-  report a machine with three subsystems as having two. The empty listing is the one that says
-  "none".
-- **S18F16** carries an `SSACK` whose named codes are all about writing a variable, so a failed
-  code read is `Other`. Inventing a meaning for 1, 2 or 3 would put a write's vocabulary on a
-  reader. An empty `MID` is a reader that found no code, so one that is there and is not a word
-  throws at the host rather than reading as that; a `CONDITION` nobody can read costs itself.
-
-The asymmetry worth remembering: **a write can be refused and a read of the same variable cannot.**
-
-## A number is read as itself or not at all
-
-Every number in this stream is **matched**: an `SSID` that travels as a `U4`, a `VID`, a `CEID`, an
-`ALID` and S18F16's `STATUS` each name something. So one wider than its field is not read, at either
-end, where every one of them used to be clamped onto the field's maximum - which did not hide the
-subsystem the sender's bug was about, it named a different one. The equipment refuses with the code
-the row already has for a body it cannot read, and the store is never asked; the host throws on a
-reply and answers `Other` to a report. A field that is absent keeps its documented default - an
-S18F16 with no `STATUS` is status nought, and so is a zero-length one - but a `STATUS` that is there
-and is text, a list or past 255 fails the read.
-
-## `SSACK` serves four replies and its table was written for one
-
-`SSACK` is the whole of S18F12 and S18F14, half of S18F8 and part of S18F16. Its three refusals -
-unknown variable, value out of range, read-only variable - only mean anything in a write.
-Acknowledging an event report with "value out of range" would be noise, so in the other three
-transactions the honest answers are `Accepted` and `Other`, and that is what `SubsystemHost`
-offers.
-
-A host that cannot read a report **still answers it, with `Other`, and raises nothing**. Leaving
-the machine unanswered leaves it on its T3 - which a negative control demonstrated by hanging the
-test suite rather than failing it - so a reply always goes. It used to be `ReportAcknowledgement`,
-`Accepted` by default, with the event or alarm raised as whatever the reader had managed: an
-`SSID` it could not read became the empty name and a `CEID` past any `U4` became event 4294967295,
-so the machine was told a report had landed that nobody had seen. `SSACK` has no code for "that made
-no sense", and `Other` is the one code in its table that claims nothing.
-
-`CPACK` has a quirk of its own: **its table starts at 1 and has no code zero**, because the list in
-S18F2 carries the parameters that were *wrong* and not the ones that were fine. So
-`SubsystemParameterAcknowledgement` has no success member, deliberately, and a machine that sends a
-zero is logged and read as `Other`. `Barbatos.SecsGem.Gem` reads the same item for S2F42 with an
-enum of the same four names.
-
-**And `SubsystemHost` keeps every entry the machine sent**, nested or as a flat run. It used to keep
-only the entries of two with a code it could read, and read a name echoed as a number as the empty
-string - so a machine that refused `TEMP` without a code beside it was reported as having refused
-the others alone. An entry with no code reads as `Other` now, and a numeric name as its digits.
-
-## It closed a hole in the GEM package
-
-`HCACK` is one dictionary entry, and this package is the second to quote it. That made a
-discrepancy visible: `GemHostCommandAcknowledgement` stopped at 6 while the table reserves 7 to 63,
-and `GemHost` cast the arriving byte straight to the enum - so an equipment-specific
-acknowledgement used to come back as a value with no name on it. It was never the dangerous
-direction, since an unnamed code is not a success either way, but one item cannot be read two ways
-in one repository. `GemHostCommandAcknowledgement.Other` now exists and both packages read the
-range the same way.
-
-## What is not here yet
-
-- **Nothing of stream 18 is missing.** All sixteen rows are implemented at both ends.
-- A store that outlives the process, and deliberately no snapshot: a subsystem's state is something
-  the machine observes about its own hardware, and the rule across this repository is that what the
-  machine observed does not come back from a snapshot. A restart re-reads the hardware.
-- Any bridge to E39. A subsystem is not an E39 object - it has no `OBJTYPE`, no attributes and no
-  stream 14 presence - and a package that mapped one onto the other would be inventing the
-  correspondence rather than implementing it.
+- **Which `STATUS` is which.** It is a list of texts with no names. The four properties of
+  `SubsystemStatus` - `Maintenance`, `Alarm`, `Operational` and `Head` - are the order in the manual
+  of one maker's reader. `Values` is always what was sent. A property is `null` when its place was
+  not sent.
+- **What a `CONDITION` means.** S18F16 is a list of texts and no source here explains one, so
+  `SubsystemCodeCondition.Conditions` is the texts.
+- **Whether S18F2 ends with a status.** Two sources print it, one of them a manual, and one does
+  not. This package sends it and reads a reply with or without it.
+- **Which names the attributes and segments have.** They are the reader's own; read its manual.
 
 ## Documentation
 

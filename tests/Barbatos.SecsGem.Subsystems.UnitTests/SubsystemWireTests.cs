@@ -3,517 +3,328 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using Microsoft.Extensions.Logging;
+using Barbatos.SecsGem.Catalog;
 
 namespace Barbatos.SecsGem.Subsystems.UnitTests;
 
-/// <summary>
-/// The shapes this package tolerates but does not write, and the ones it refuses.
-/// </summary>
-/// <remarks>
-/// Both ends are played by hand here, because two real ends can only exercise what this library
-/// itself emits. Stream 18 needs it at each end, since each end reads replies the other writes.
-/// </remarks>
+/// <summary>What each end does with a body the other should not have sent, or that somebody else's end would.</summary>
 public sealed class SubsystemWireTests
 {
-    private static readonly SubsystemId Chamber = SubsystemId.Named("CHAMBER-A");
-
-    [Fact]
-    public async Task An_identifier_sent_as_text_reads_as_a_name_even_when_it_is_digits()
+    public static TheoryData<int, string, string> Unreadable => new()
     {
-        await using var pair = SubsystemPair.Start(answerEquipment: null);
-        await pair.OpenAsync();
+        { 1, "nothing", "" },
+        { 1, "one entry", "01" },
+        { 1, "attributes that are not a list", "01" },
+        { 1, "an attribute that is a list", "01" },
+        { 1, "an attribute that is a signed number", "01" },
+        { 1, "a target that is a number", "" },
+        { 3, "a pair of one", "01" },
+        { 3, "a pair with no name", "01" },
+        { 3, "not a list", "01" },
+        { 5, "two entries", "01" },
+        { 5, "a segment that is a number", "01" },
+        { 5, "a length below nought", "01" },
+        { 5, "a length above the largest", "01" },
+        { 5, "two lengths", "01" },
+        { 5, "a length that is text", "01" },
+        { 7, "data that is binary", "01" },
+        { 7, "three entries", "01" },
+        { 9, "a list", "" },
+        { 9, "nothing", "" },
+        { 11, "an identifier that is a number", "01" },
+        { 13, "parameters that are not a list", "01" },
+        { 13, "a parameter that is a list", "01" },
+        { 13, "a command that is a number", "01" },
+        { 15, "a list", "" },
+    };
 
-        pair.Memory.Add(SubsystemId.Named("7"), "named seven", "Idle");
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(Unreadable))]
+    public async Task A_request_nobody_can_read_is_answered_CE_and_does_nothing(int function, string what, string target)
+    {
+        var service = new RecordingService();
 
-        // A machine whose SSID is the text "7". Read by format and never by content, which is the
-        // one rule this package will not bend: the carrier chapter's Enum.TryParse read a number
-        // where a name was promised and put a port into the wrong access mode.
-        using var primary = new SecsMessage(18, 3, replyExpected: true)
-        {
-            Name = "SubsystemStatusRequest",
-            Item = SecsItem.A("7").Named("SSID"),
-        };
+        await using var pair = await SubsystemPair.OpenAsync(service);
+        using var reply = await pair.SendAsync((byte)function, Body(function, what), TestContext.Current.CancellationToken);
 
-        using var reply = await pair.HostLink.SendAsync(primary, SubsystemPair.Token);
-
-        Assert.Equal(4, reply.F);
-        Assert.Equal("Idle", reply.Item?.Items[1].GetString());
+        Assert.Equal((18, function + 1), (reply.S, reply.F));
+        Assert.Equal(target, reply.Item![0].GetString());
+        Assert.Equal("CE", reply.Item[1].GetString());
+        Assert.True(SecsCatalog.TryGetMessage(18, (byte)(function + 1), out var row));
+        Assert.Null(row!.FindMismatch(reply));
+        Assert.Empty(service.Asked);
+        Assert.Contains(pair.MachineLog.Entries, entry => entry.Message.Contains($"S18F{function} ", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task An_identifier_sent_as_a_number_does_not_find_a_name()
+    [Fact(Timeout = 15_000)]
+    public async Task What_a_request_may_be_written_in_is_read()
     {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
+        var token = TestContext.Current.CancellationToken;
+        var service = new RecordingService();
 
-        pair.Memory.Add(SubsystemId.Named("7"), "named seven", "Idle");
+        await using var pair = await SubsystemPair.OpenAsync(service);
 
-        using var primary = new SecsMessage(18, 3, replyExpected: true)
-        {
-            Name = "SubsystemStatusRequest",
-            Item = SecsItem.U4(7).Named("SSID"),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, SubsystemPair.Token);
-
-        // The mirror of the test above, and the reason both are here: the two readings cross the
-        // wire differently and must not meet in the middle.
-        Assert.Equal(string.Empty, reply.Item?.Items[1].GetString());
-    }
-
-    [Fact]
-    public async Task An_identifier_in_any_numeric_format_is_still_that_number()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        pair.Memory.Add(SubsystemId.Numbered(7), "numbered seven", "Running");
-
-        // Tolerant about width and strict about kind: a U1 and a U4 are the same identifier, a
-        // string is not.
-        foreach (var item in new[] { SecsItem.U1(7), SecsItem.U2(7), SecsItem.U4(7), SecsItem.I4(7) })
-        {
-            using var primary = new SecsMessage(18, 3, replyExpected: true)
-            {
-                Name = "SubsystemStatusRequest",
-                Item = item.Named("SSID"),
-            };
-
-            using var reply = await pair.HostLink.SendAsync(primary, SubsystemPair.Token);
-
-            Assert.Equal("Running", reply.Item?.Items[1].GetString());
-        }
-    }
-
-    [Fact]
-    public async Task A_state_sent_as_a_number_is_read_as_its_digits()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 4, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("CHAMBER-A").Named("SSID"),
-                SecsItem.U1(3).Named("SSSTATE")),
-        });
-
-        await pair.OpenAsync();
-
-        // SSSTATE has no dictionary entry, so a machine may well send a code where this package
-        // writes a word. Reading is tolerant; writing follows the one inference this package owns.
-        Assert.Equal("3", await pair.Host.StatusAsync(Chamber, SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_reserved_command_code_reads_as_other()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("CHAMBER-A").Named("SSID"),
-                SecsItem.B(40).Named("HCACK"),
-                SecsItem.L()),
-        });
-
-        await pair.OpenAsync();
-
-        var result = await pair.Host.CommandAsync(
-            new SubsystemCommand { Subsystem = Chamber, Command = "PUMP" },
-            SubsystemPair.Token);
-
-        // The table reserves 7 to 63, and none of them is the zero of this enum - which would turn
-        // somebody else's refusal into "done".
-        Assert.Equal(SubsystemCommandAcknowledgement.Other, result.Acknowledgement);
-        Assert.False(result.IsAccepted);
-    }
-
-    [Fact]
-    public async Task A_parameter_code_of_zero_is_reported_rather_than_believed()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("CHAMBER-A").Named("SSID"),
-                SecsItem.B(3).Named("HCACK"),
-                SecsItem.L(SecsItem.L(
-                    SecsItem.A("TARGET").Named("CPNAME"),
-                    SecsItem.B(0).Named("CPACK")))),
-        });
-
-        await pair.OpenAsync();
-
-        var result = await pair.Host.CommandAsync(
-            new SubsystemCommand { Subsystem = Chamber, Command = "PUMP" },
-            SubsystemPair.Token);
-
-        // CPACK's table starts at 1, so a zero says nothing the item has a meaning for. It reads
-        // as Other and is logged, rather than being invented into a success.
-        Assert.Equal(SubsystemParameterAcknowledgement.Other, Assert.Single(result.Faults).Acknowledgement);
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Information),
-            message => message.Contains("CPACK 0", StringComparison.Ordinal)
-                && message.Contains("starts at 1", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_reply_about_another_subsystem_is_no_answer()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 4, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.A("SOMETHING-ELSE").Named("SSID"),
-                SecsItem.A("Idle").Named("SSSTATE")),
-        });
-
-        await pair.OpenAsync();
-
-        // "Idle" comes back with no name beside it, so a host would have filed it under this one.
-        var thrown = await Assert.ThrowsAsync<SecsException>(
-            async () => await pair.Host.StatusAsync(Chamber, SubsystemPair.Token));
-
-        Assert.Contains("SOMETHING-ELSE", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("CHAMBER-A", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_listing_whose_entries_are_laid_out_flat_is_read()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 10, replyExpected: false)
-        {
-            // Nesting is the one thing a flat item list cannot pin down, so a machine that laid
-            // three fields per subsystem end to end is reading the same row differently.
-            Item = SecsItem.L(
-                SecsItem.A("A").Named("SSID"),
-                SecsItem.A("first").Named("SSNAME"),
-                SecsItem.A("Idle").Named("SSSTATE"),
-                SecsItem.A("B").Named("SSID"),
-                SecsItem.A("second").Named("SSNAME"),
-                SecsItem.A("Running").Named("SSSTATE")),
-        });
-
-        await pair.OpenAsync();
-
-        var subsystems = await pair.Host.ListAsync(SubsystemPair.Token);
-
-        Assert.Equal(2, subsystems.Count);
-        Assert.Equal(SubsystemId.Named("A"), subsystems[0].Id);
-        Assert.Equal("Running", subsystems[1].State);
-    }
-
-    [Fact]
-    public async Task A_listing_entry_short_of_its_three_fields_fails_the_listing()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 10, replyExpected: false)
-        {
-            Item = SecsItem.L(
-                SecsItem.L(
-                    SecsItem.A("A").Named("SSID"),
-                    SecsItem.A("first").Named("SSNAME"),
-                    SecsItem.A("Idle").Named("SSSTATE")),
-                SecsItem.L(SecsItem.A("B").Named("SSID"))),
-        });
-
-        await pair.OpenAsync();
-
-        // Neither padded nor dropped. Padding would put a state on something nobody described; this
-        // used to drop it instead, and a listing of one is a machine that does not have subsystem B
-        // - which a host acts on by never asking about B again. A list of n is n, or no answer.
-        await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.ListAsync(SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_listing_with_a_body_nothing_can_be_read_from_is_no_answer()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 10, replyExpected: false)
-        {
-            Item = SecsItem.A("not a listing at all"),
-        });
-
-        await pair.OpenAsync();
-
-        // It used to come back empty with a warning, on the ground that a listing that could not be
-        // parsed and a machine with no subsystems were not worth an exception between them. The
-        // empty list is the answer that says "none", so it cannot also be the one for "unreadable".
-        var thrown = await Assert.ThrowsAsync<SecsException>(async () => await pair.Host.ListAsync(SubsystemPair.Token));
-        Assert.Contains("S18F10", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_write_acknowledged_with_a_bare_code_is_read()
-    {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 8, replyExpected: false)
-        {
-            // A machine that left the echoed identifier off. This end already knows which
-            // subsystem it asked, so the code is the part that matters.
-            Item = SecsItem.B((byte)SubsystemAcknowledgement.ValueOutOfRange).Named("SSACK"),
-        });
-
-        await pair.OpenAsync();
+        (await pair.SendAsync(1, SecsItem.L(SecsItem.A("01 "), SecsItem.L(SecsItem.A("HeadID"), SecsItem.U1(7), SecsItem.U8(ulong.MaxValue))), token)).Dispose();
+        (await pair.SendAsync(3, SecsItem.L(SecsItem.A("01"), SecsItem.L(SecsItem.L(SecsItem.U2(300), SecsItem.L(SecsItem.A("x"))))), token)).Dispose();
+        (await pair.SendAsync(5, SecsItem.L(SecsItem.A("01"), SecsItem.A(""), SecsItem.U4()), token)).Dispose();
+        (await pair.SendAsync(5, SecsItem.L(SecsItem.A("01"), SecsItem.A(""), SecsItem.A("")), token)).Dispose();
+        (await pair.SendAsync(5, SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.I8(uint.MaxValue)), token)).Dispose();
+        (await pair.SendAsync(11, SecsItem.L(SecsItem.A("01"), SecsItem.B(0x46, 0xE9)), token)).Dispose();
+        (await pair.SendAsync(13, SecsItem.L(SecsItem.A("01"), SecsItem.A("Reset"), SecsItem.L(SecsItem.U4(1), SecsItem.Boolean(true))), token)).Dispose();
 
         Assert.Equal(
-            SubsystemAcknowledgement.ValueOutOfRange,
-            await pair.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = Chamber, VariableId = 1, Value = "x" },
-                SubsystemPair.Token));
+            [
+                "attributes 01 HeadID,7,18446744073709551615",
+                "write 01 300",
+                "data 01 '' ",
+                "data 01 '' ",
+                "data 01 '1' 4294967295",
+                "id 01 Fé",
+                "command 01 Reset U4,Boolean",
+            ],
+            service.Asked);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_write_that_wants_no_answer_is_still_done()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var service = new RecordingService();
+
+        await using var pair = await SubsystemPair.OpenAsync(service);
+
+        using var primary = new SecsMessage(18, 11, replyExpected: false) { Item = SecsItem.L(SecsItem.A("01"), SecsItem.A("X")) };
+
+        await pair.HostLink.PostAsync(primary, token);
+        await SubsystemPair.WaitUntilAsync(() => service.Asked.Count == 1, "the write");
+
+        Assert.Single(pair.Witness.Seen);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_message_of_somebody_elses_is_left_alone()
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var pair = await SubsystemPair.OpenAsync(new RecordingService(), alsoRoute: (18, 17));
+
+        using var primary = new SecsMessage(18, 17, replyExpected: false);
+
+        await pair.HostLink.PostAsync(primary, token);
+        await SubsystemPair.WaitUntilAsync(() => pair.Strangers == 1, "the handler to have been given it");
+
+        Assert.Contains(pair.MachineLog.Entries, static entry => entry.Message.Contains("does not answer it", StringComparison.Ordinal));
+        Assert.Single(pair.Witness.Seen);
+    }
+
+    // ------------------------------------------------------------------ the host's end
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("NO", SubsystemResult.Normal)]
+    [InlineData("NO ", SubsystemResult.Normal)]
+    [InlineData("EE", SubsystemResult.ExecutionError)]
+    [InlineData("CE", SubsystemResult.CommunicationError)]
+    [InlineData("HE", SubsystemResult.HardwareError)]
+    [InlineData("TE", SubsystemResult.TagError)]
+    public async Task Each_code_is_read_as_itself(string code, SubsystemResult result)
+    {
+        await using var pair = await SubsystemPair.OpenScriptedAsync(() => Acknowledge("01", code));
+
+        Assert.Equal(result, (await pair.Host.WriteIdAsync("01", "X", TestContext.Current.CancellationToken)).Result);
     }
 
     [Fact]
-    public async Task A_command_reply_with_no_code_throws()
+    public void The_codes_are_the_items_own_table()
     {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 2, replyExpected: false)
-        {
-            Item = SecsItem.L(SecsItem.A("CHAMBER-A").Named("SSID")),
-        });
+        Assert.True(SecsCatalog.TryGetDataItem("SSACK", out var item));
+        Assert.True(item!.AreCodesConfirmed);
+        Assert.Equal(["NO", "EE", "CE", "HE", "TE"], item.Codes.Select(static code => code.Value));
+        Assert.Equal(item.Codes.Count, Enum.GetValues<SubsystemResult>().Length);
+    }
 
-        await pair.OpenAsync();
+    [Theory(Timeout = 15_000)]
+    [InlineData("OK")]
+    [InlineData("no")]
+    [InlineData("")]
+    public async Task A_code_there_is_none_of_throws_and_says_it(string code)
+    {
+        await using var pair = await SubsystemPair.OpenScriptedAsync(() => Acknowledge("01", code));
 
         var thrown = await Assert.ThrowsAsync<SecsException>(
-            () => pair.Host.CommandAsync(
-                new SubsystemCommand { Subsystem = Chamber, Command = "PUMP" },
-                SubsystemPair.Token).AsTask());
+            () => pair.Host.WriteIdAsync("01", "X", TestContext.Current.CancellationToken).AsTask());
 
-        Assert.Contains("HCACK", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains($"\"{code}\"", thrown.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_status_reply_that_is_not_a_status_throws()
+    [Fact(Timeout = 15_000)]
+    public async Task A_yes_from_another_target_throws_and_a_no_does_not()
     {
-        await using var pair = SubsystemPair.Start(answerEquipment: _ => new SecsMessage(18, 4, replyExpected: false)
+        var token = TestContext.Current.CancellationToken;
+        var code = "NO";
+
+        await using var pair = await SubsystemPair.OpenScriptedAsync(() => Acknowledge("02", code));
+
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.WriteIdAsync("01", "X", token).AsTask());
+
+        code = "CE";
+        Assert.Equal(SubsystemResult.CommunicationError, (await pair.Host.WriteIdAsync("01", "X", token)).Result);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Attributes_without_a_status_are_read_and_have_none()
+    {
+        await using var pair = await SubsystemPair.OpenScriptedAsync(
+            static () => SecsItem.L(SecsItem.A("01"), SecsItem.A("NO"), SecsItem.L(SecsItem.U4(5))));
+
+        uint read = 0;
+        var answer = await pair.Host.ReadAttributesAsync(
+            "01", ["Cycles"], values => read = values[0].FirstValueOrDefault<uint>(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(5u, read);
+        Assert.Empty(answer.Status.Values);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task Another_number_of_values_than_of_attributes_throws(int values)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var pair = await SubsystemPair.OpenScriptedAsync(() => SecsItem.L(
+            SecsItem.A("01"), SecsItem.A("NO"), SecsItem.L([.. Enumerable.Range(0, values).Select(static _ => SecsItem.A("x"))]), SecsItem.L()));
+
+        var isRead = false;
+
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.ReadAttributesAsync("01", ["A", "B"], _ => isRead = true, token).AsTask());
+        Assert.False(isRead);
+
+        // Asked for every one, there is no number to hold it to.
+        await pair.Host.ReadAttributesAsync("01", [], _ => isRead = true, token);
+        Assert.True(isRead);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("nothing")]
+    [InlineData("two entries")]
+    [InlineData("a status that is not a list")]
+    [InlineData("a status with a number in it")]
+    [InlineData("a target that is a number")]
+    [InlineData("a code that is a number")]
+    public async Task A_reply_nobody_can_read_throws_whichever_it_is(string what)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        SecsItem? Reply() => what switch
         {
-            Item = SecsItem.A("no status here"),
+            "nothing" => null,
+            "two entries" => SecsItem.L(SecsItem.A("01"), SecsItem.A("CE")),
+            _ => SecsItem.L(
+                what == "a target that is a number" ? SecsItem.U1(1) : SecsItem.A("01"),
+                what == "a code that is a number" ? SecsItem.U1(0) : SecsItem.A("CE"),
+                what switch
+                {
+                    "a status that is not a list" => SecsItem.A("NE"),
+                    "a status with a number in it" => SecsItem.L(SecsItem.A("NE"), SecsItem.U1(0)),
+                    _ => SecsItem.L(),
+                }),
+        };
+
+        await using var pair = await SubsystemPair.OpenScriptedAsync(Reply);
+
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.WriteAttributesAsync("01", [], token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.WriteDataAsync(new() { TargetId = "01", Data = default }, token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.WriteIdAsync("01", "X", token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.CommandAsync(SubsystemCommand.Reset("01"), token).AsTask());
+
+        // Three entries are the acknowledgement's and nobody else's.
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.ReadDataAsync(new() { TargetId = "01" }, token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.ReadIdAsync("01", token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => pair.Host.ReadCodeConditionAsync("01", token).AsTask());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task What_a_normal_answer_brings_has_to_be_readable_and_a_refusals_does_not()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var code = "NO";
+
+        await using var four = await SubsystemPair.OpenScriptedAsync(
+            () => SecsItem.L(SecsItem.A("01"), SecsItem.A(code), SecsItem.U4(7), SecsItem.L()));
+        await using var five = await SubsystemPair.OpenScriptedAsync(
+            () => SecsItem.L(SecsItem.A("01"), SecsItem.A(code), SecsItem.U4(7), SecsItem.L(), SecsItem.L()));
+
+        await Assert.ThrowsAsync<SecsException>(() => four.Host.ReadIdAsync("01", token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => four.Host.ReadDataAsync(new() { TargetId = "01" }, token).AsTask());
+        await Assert.ThrowsAsync<SecsException>(() => five.Host.ReadCodeConditionAsync("01", token).AsTask());
+
+        code = "TE";
+        Assert.Equal(SubsystemResult.TagError, (await four.Host.ReadIdAsync("01", token)).Result);
+        Assert.Equal(SubsystemResult.TagError, (await four.Host.ReadDataAsync(new() { TargetId = "01" }, token)).Result);
+        Assert.Equal(SubsystemResult.TagError, (await five.Host.ReadCodeConditionAsync("01", token)).Result);
+
+        await Assert.ThrowsAsync<SecsException>(() => four.Host.ReadAttributesAsync("01", ["A"], static _ => { }, token).AsTask());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_condition_that_is_not_text_throws()
+    {
+        await using var pair = await SubsystemPair.OpenScriptedAsync(static () => SecsItem.L(
+            SecsItem.A("01"), SecsItem.A("NO"), SecsItem.A("W1"), SecsItem.L(), SecsItem.L(SecsItem.U1(1))));
+
+        await Assert.ThrowsAsync<SecsException>(
+            () => pair.Host.ReadCodeConditionAsync("01", TestContext.Current.CancellationToken).AsTask());
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(null, SecsFormat.U2, 0)]
+    [InlineData(65535u, SecsFormat.U2, 1)]
+    [InlineData(65536u, SecsFormat.U4, 1)]
+    public async Task A_length_is_sent_in_two_bytes_until_it_needs_four(uint? length, SecsFormat format, int count)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        (SecsFormat, int) sent = default;
+
+        await using var pair = await SubsystemPair.OpenScriptedAsync(request =>
+        {
+            sent = (request![2].Format, request[2].Count);
+
+            return SecsItem.L(SecsItem.A("01"), SecsItem.A("NO"), SecsItem.A(""), SecsItem.L());
         });
 
-        await pair.OpenAsync();
+        await pair.Host.ReadDataAsync(new() { TargetId = "01", Length = length }, token);
 
-        var thrown = await Assert.ThrowsAsync<SecsException>(
-            () => pair.Host.StatusAsync(Chamber, SubsystemPair.Token).AsTask());
-
-        Assert.Contains("S18F4", thrown.Message, StringComparison.Ordinal);
+        Assert.Equal((format, count), sent);
     }
 
-    [Fact]
-    public async Task An_unreadable_command_is_refused_as_a_bad_parameter()
+    private static SecsItem Acknowledge(string target, string code)
+        => SecsItem.L(SecsItem.A(target), SecsItem.A(code), SecsItem.L());
+
+    private static SecsItem? Body(int function, string what) => (function, what) switch
     {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(18, 1, replyExpected: true)
-        {
-            Name = "SubsystemCommandSend",
-            Item = SecsItem.A("not a command body"),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, SubsystemPair.Token);
-
-        // HCACK 3 and not 1: the command may well exist, and what went wrong was the body. HCACK
-        // has no code for "that made no sense", which is the nearest it has.
-        Assert.Equal(2, reply.F);
-        Assert.Equal<byte?>(
-            (byte)SubsystemCommandAcknowledgement.InvalidParameter,
-            reply.Item?.Items[1].FirstValueOrDefault<byte>());
-    }
-
-    [Fact]
-    public async Task An_unreadable_status_request_is_answered_with_nothing()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(18, 3, replyExpected: true)
-        {
-            Name = "SubsystemStatusRequest",
-            Item = SecsItem.L(SecsItem.A("x"), SecsItem.A("y")),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, SubsystemPair.Token);
-
-        // S18F4 has nowhere to put a refusal, and naming a subsystem this end could not read would
-        // answer a question nobody asked.
-        Assert.Equal(4, reply.F);
-        Assert.NotNull(reply.Item);
-        Assert.True(reply.Item.IsList);
-        Assert.Equal(0, reply.Item.Count);
-    }
-
-    [Fact]
-    public async Task An_unreadable_write_is_refused_as_an_unknown_variable()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(18, 7, replyExpected: true)
-        {
-            Name = "SubsystemDataWriteRequest",
-            Item = SecsItem.L(SecsItem.A("CHAMBER-A").Named("SSID")),
-        };
-
-        using var reply = await pair.HostLink.SendAsync(primary, SubsystemPair.Token);
-
-        Assert.Equal(8, reply.F);
-        Assert.Equal<byte?>(
-            (byte)SubsystemAcknowledgement.UnknownVariable,
-            reply.Item?.Items[^1].FirstValueOrDefault<byte>());
-    }
-
-    [Fact]
-    public async Task An_alarm_category_the_table_leaves_to_the_equipment_reads_as_other()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        SubsystemAlarm? heard = null;
-        pair.Host.AlarmReported += (_, args) => heard = args.Alarm;
-
-        // ALCD 0x80 | 42: set, and a category the table does not name.
-        using var primary = new SecsMessage(18, 13, replyExpected: true)
-        {
-            Name = "SubsystemAlarmReportSend",
-            Item = SecsItem.L(
-                SecsItem.A("CHAMBER-A").Named("SSID"),
-                SecsItem.B(0x80 | 42).Named("ALCD"),
-                SecsItem.U4(3001).Named("ALID"),
-                SecsItem.A("something vendor specific").Named("ALTX")),
-        };
-
-        using var reply = await pair.EquipmentLink.SendAsync(primary, SubsystemPair.Token);
-
-        Assert.Equal(14, reply.F);
-        Assert.True(heard?.IsSet);
-        Assert.Equal(SubsystemAlarmCategory.Other, heard?.Category);
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Information),
-            message => message.Contains("category 42", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task An_alarm_text_longer_than_the_dictionary_allows_is_truncated_not_refused()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        SubsystemAlarm? heard = null;
-        pair.Host.AlarmReported += (_, args) => heard = args.Alarm;
-
-        await pair.Equipment.ReportAlarmAsync(
-            new SubsystemAlarm
-            {
-                Subsystem = Chamber,
-                AlarmId = 1,
-                IsSet = true,
-                Text = new string('x', 200),
-            },
-            SubsystemPair.Token);
-
-        // ALTX is an A[120]. An alarm with a long description is still an alarm, so it is cut
-        // rather than dropped.
-        Assert.Equal(120, heard?.Text.Length);
-    }
-
-    [Fact]
-    public async Task An_event_this_end_cannot_read_is_still_answered_but_not_as_accepted()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        var raised = false;
-        pair.Host.EventReported += (_, _) => raised = true;
-
-        using var primary = new SecsMessage(18, 11, replyExpected: true)
-        {
-            Name = "SubsystemEventReportSend",
-            Item = SecsItem.A("not an event report"),
-        };
-
-        using var reply = await pair.EquipmentLink.SendAsync(primary, SubsystemPair.Token);
-
-        // Answered, because leaving it unanswered would hang the machine on its T3 - but with Other,
-        // SSACK's one code that is not Accepted in a report's reply. It used to be Accepted, which
-        // told the machine its report had landed when nothing was raised to anybody.
-        Assert.Equal(12, reply.F);
-        Assert.Equal<byte?>(
-            (byte)SubsystemAcknowledgement.Other,
-            reply.Item?.FirstValueOrDefault<byte>());
-
-        Assert.False(raised);
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("S18F11", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_host_that_refuses_reports_says_so_with_the_one_code_it_has()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        pair.Host.ReportAcknowledgement = SubsystemAcknowledgement.Other;
-
-        Assert.Equal(
-            SubsystemAcknowledgement.Other,
-            await pair.Equipment.ReportEventAsync(
-                new SubsystemEvent { Subsystem = Chamber, EventId = 1 },
-                SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_function_outside_the_six_is_logged_and_left_alone()
-    {
-        // Only reachable if an application routes a function the package does not declare, since
-        // the router answers S9F5 for anything undeclared - so the harness routes one.
-        await using var pair = SubsystemPair.Start(alsoRouteEquipment: [(18, 17)]);
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(18, 17, replyExpected: false)
-        {
-            Name = "NotInStream18AtAll",
-            Item = SecsItem.L(),
-        };
-
-        // Posted from the host, because the equipment is the end being tested: a message sent on
-        // the equipment's own link goes the other way, which is how the first version of this test
-        // waited seventy-five seconds for something that was never coming.
-        await pair.HostLink.PostAsync(primary, SubsystemPair.Token);
-        await SubsystemPair.WaitUntilAsync(() => pair.AskedEquipment.Count > 0, "the equipment to be asked");
-
-        // And then for the LOG, which is what the assertion reads. The harness records the message
-        // in the route BEFORE calling the end under test, so a wait on that queue is a wait on the
-        // wrong thing - the handler may not have written its line yet. This package was missed by
-        // the sweep that added these second waits elsewhere, and the race showed up once in
-        // twenty-four parallel runs of this project.
-        await SubsystemPair.WaitUntilAsync(
-            () => pair.EquipmentLog.From(LogLevel.Warning).Count > 0,
-            "the equipment to say why");
-
-        Assert.Contains(
-            pair.EquipmentLog.From(LogLevel.Warning),
-            message => message.Contains("S18F17", StringComparison.Ordinal)
-                && message.Contains("nothing to answer it", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_primary_the_host_does_not_answer_is_logged_and_left_alone()
-    {
-        // The same guard at the other end, and worth having separately: the host's six primaries
-        // are the equipment's to answer, so one arriving here is a machine with a mixed-up
-        // registration.
-        await using var pair = SubsystemPair.Start(alsoRouteHost: [(18, 1)]);
-        await pair.OpenAsync();
-
-        using var primary = new SecsMessage(18, 1, replyExpected: false)
-        {
-            Name = "SubsystemCommandSend",
-            Item = SecsItem.L(),
-        };
-
-        await pair.EquipmentLink.PostAsync(primary, SubsystemPair.Token);
-        await SubsystemPair.WaitUntilAsync(() => pair.AskedHost.Count > 0, "the host to be asked");
-
-        await SubsystemPair.WaitUntilAsync(
-            () => pair.HostLog.From(LogLevel.Warning).Count > 0,
-            "the host to say why");
-
-        Assert.Contains(
-            pair.HostLog.From(LogLevel.Warning),
-            message => message.Contains("S18F1", StringComparison.Ordinal)
-                && message.Contains("nothing to answer it", StringComparison.Ordinal));
-    }
+        (_, "nothing") => null,
+        (9 or 15, "a list") => SecsItem.L(SecsItem.A("01")),
+        (1, "one entry") => SecsItem.L(SecsItem.A("01")),
+        (1, "attributes that are not a list") => SecsItem.L(SecsItem.A("01"), SecsItem.A("HeadID")),
+        (1, "an attribute that is a list") => SecsItem.L(SecsItem.A("01"), SecsItem.L(SecsItem.A("HeadID"), SecsItem.L())),
+        (1, "an attribute that is a signed number") => SecsItem.L(SecsItem.A("01"), SecsItem.L(SecsItem.I4(1))),
+        (1, "a target that is a number") => SecsItem.L(SecsItem.U1(1), SecsItem.L()),
+        (3, "a pair of one") => SecsItem.L(SecsItem.A("01"), SecsItem.L(SecsItem.L(SecsItem.A("X")))),
+        (3, "a pair with no name") => SecsItem.L(SecsItem.A("01"), SecsItem.L(SecsItem.L(SecsItem.L(), SecsItem.A("X")))),
+        (3, "not a list") => SecsItem.L(SecsItem.A("01"), SecsItem.A("X")),
+        (5, "two entries") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1")),
+        (5, "a segment that is a number") => SecsItem.L(SecsItem.A("01"), SecsItem.U1(1), SecsItem.U2()),
+        (5, "a length below nought") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.I2(-1)),
+        (5, "a length above the largest") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.U8(uint.MaxValue + 1ul)),
+        (5, "two lengths") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.U2(1, 2)),
+        (5, "a length that is text") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.A("4")),
+        (7, "data that is binary") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.U2(1), SecsItem.B(1)),
+        (7, "three entries") => SecsItem.L(SecsItem.A("01"), SecsItem.A("1"), SecsItem.A("x")),
+        (11, "an identifier that is a number") => SecsItem.L(SecsItem.A("01"), SecsItem.U4(1)),
+        (13, "parameters that are not a list") => SecsItem.L(SecsItem.A("01"), SecsItem.A("Reset"), SecsItem.A("")),
+        (13, "a parameter that is a list") => SecsItem.L(SecsItem.A("01"), SecsItem.A("Reset"), SecsItem.L(SecsItem.L())),
+        (13, "a command that is a number") => SecsItem.L(SecsItem.A("01"), SecsItem.U1(1), SecsItem.L()),
+        _ => throw new ArgumentOutOfRangeException(nameof(what), what, "No such body."),
+    };
 }

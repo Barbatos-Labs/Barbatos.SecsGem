@@ -123,9 +123,7 @@ public class GemAcknowledgementsAgreeWithTheReferenceTests
         // CPACK is the one acknowledgement in the reference with no code zero - S2F42's list
         // carries the parameters that were wrong - so it cannot sit in the Guarded table, whose
         // arithmetic assumes the names run from zero. This package reads it since GemHost started
-        // handing S2F42's list back, and Barbatos.SecsGem.Subsystems reads it for S18F2 the same way,
-        // member for member and name for name. Each asserts the reference's own table, which is
-        // what keeps the two in step.
+        // handing S2F42's list back.
         Assert.True(SecsCatalog.TryGetDataItem("CPACK", out var cpack));
         Assert.Equal(4, cpack!.Codes.Count);
         Assert.Equal("1", cpack.Codes[0].Value);

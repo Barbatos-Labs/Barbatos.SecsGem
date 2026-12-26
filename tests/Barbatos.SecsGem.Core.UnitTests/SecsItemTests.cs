@@ -58,6 +58,22 @@ public sealed class SecsItemTests
         Assert.Equal([0b0100_0001, 0x00], SecsItem.A(string.Empty).ToByteArray());
     }
 
+    [Theory]
+    [InlineData(256)]
+    [InlineData(2048)]
+    public void Every_byte_of_a_text_item_comes_back(int length)
+    {
+        // The item is meant to be printable text, and what a reader puts in one is a tag's bytes.
+        byte[] every = [.. Enumerable.Range(0, length).Select(static value => (byte)value)];
+
+        using var text = SecsItem.A(System.Text.Encoding.Latin1.GetString(every));
+        using var read = SecsItem.Decode(text.ToByteArray());
+
+        Assert.Equal(every, text.ToByteArray()[^length..]);
+        Assert.Equal(text, read);
+        Assert.Equal(every, System.Text.Encoding.Latin1.GetBytes(read.GetString()));
+    }
+
     [Fact]
     public void Naming_a_shared_empty_item_gives_a_copy()
     {

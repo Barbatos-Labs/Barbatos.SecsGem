@@ -354,7 +354,7 @@ internal static class GemItems
         }
 
         return item.Format.IsText()
-            ? System.Text.Encoding.ASCII.GetBytes(item.GetString())
+            ? System.Text.Encoding.Latin1.GetBytes(item.GetString())
             : default;
     }
 

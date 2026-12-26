@@ -633,8 +633,6 @@ zero-length item; an acceptance has nought, and sends no reason at all. `ERRCODE
 | `ToString` | `string ToString()` | `InvalidParameter, 2 bad parameter(s)` |
 
 What `SendHostCommandAsync` returns: S2F42 whole, where `SendCommandAsync` returns its code.
-`Barbatos.SecsGem.Subsystems`' `SubsystemCommandResult` is the same shape for S18F2, less the
-`SSID`.
 
 ### `GemCommandParameterFault`
 
@@ -1879,8 +1877,8 @@ truthiness rather than for zero has it exactly backwards.
 | `GemDefineReportAcknowledgement` | S2F34 DRACK | `Accepted` 0, `InsufficientSpace` 1, `InvalidFormat` 2, `ReportAlreadyDefined` 3, `UnknownVariable` 4 |
 | `GemLinkReportAcknowledgement` | S2F36 LRACK | `Accepted` 0, `InsufficientSpace` 1, `InvalidFormat` 2, `LinkAlreadyDefined` 3, `UnknownEvent` 4, `UnknownReport` 5 |
 | `GemEnableEventAcknowledgement` | S2F38 ERACK | `Accepted` 0, `UnknownEvent` 1 |
-| `GemHostCommandAcknowledgement` | S2F42 HCACK | `Accepted` 0, `InvalidCommand` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `AlreadyInDesiredCondition` 5, `NoSuchObject` 6, `Other` 7 - E5's reserved range 7 to 63, added once `Barbatos.SecsGem.Subsystems` served the same item for S18F2 |
-| `GemCommandParameterAcknowledgement` | S2F42 CPACK | `UnknownName` 1, `IllegalValue` 2, `IllegalFormat` 3, `Other` 4 - **no member at zero**, because the table has none: the list carries the parameters that were wrong. `Barbatos.SecsGem.Subsystems`' S18F2 enum, name for name. The equipment writes 1 for a name that is not text, 2 for a name given twice, 3 for a pair with no value or more than one |
+| `GemHostCommandAcknowledgement` | S2F42 HCACK | `Accepted` 0, `InvalidCommand` 1, `CannotPerformNow` 2, `InvalidParameter` 3, `CompletionLater` 4, `AlreadyInDesiredCondition` 5, `NoSuchObject` 6, `Other` 7 - E5's reserved range 7 to 63 |
+| `GemCommandParameterAcknowledgement` | S2F42 CPACK | `UnknownName` 1, `IllegalValue` 2, `IllegalFormat` 3, `Other` 4 - **no member at zero**, because the table has none: the list carries the parameters that were wrong. The equipment writes 1 for a name that is not text, 2 for a name given twice, 3 for a pair with no value or more than one |
 | `GemRemoteCommandAcknowledgement` | S2F22 and S2F28 CMDA | `Performed` 0, `DoesNotExist` 1, `CannotPerformNow` 2, `Other` 3 - and the three are what a handler's seven `HCACK` codes narrow onto |
 | `GemMultiBlockGrant` | S6F6 GRANT6 | `Ok` 0, `Busy` 1, `NoSpace` 2, `Other` 3 - the same four names `Barbatos.SecsGem.DataSets` gives the same item. Not `GRANT`, which has five |
 | `GemAlarmAcknowledgement` | ACKC5 | `Accepted` 0, `Error` 1 |

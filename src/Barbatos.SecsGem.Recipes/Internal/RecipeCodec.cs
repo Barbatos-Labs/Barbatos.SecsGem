@@ -1653,7 +1653,7 @@ internal static class RecipeCodec
         }
 
         return item.Format.IsText()
-            ? Encoding.ASCII.GetBytes(item.GetString())
+            ? Encoding.Latin1.GetBytes(item.GetString())
             : default;
     }
 

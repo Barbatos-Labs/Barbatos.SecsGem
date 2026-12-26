@@ -93,7 +93,7 @@ internal static class Program
         await Run("gem: the host side resolves on a builder of its own", GemHostResolvesAsync).ConfigureAwait(false);
         await Run("wafermap: stream 12 resolves at both ends without the gem package", WaferMapResolvesAsync).ConfigureAwait(false);
         await Run("datasets: stream 13 resolves at both ends, and the host declares nothing", DataSetsResolveAsync).ConfigureAwait(false);
-        await Run("subsystems: stream 18 resolves at both ends, which declare disjoint sets", SubsystemsResolveAsync).ConfigureAwait(false);
+        await Run("subsystems: stream 18 is asked by one end and answered by the other", SubsystemsResolveAsync).ConfigureAwait(false);
         await Run("controlprograms: stream 8 resolves from one registration, and either end fetches a program", ControlProgramsResolveAsync).ConfigureAwait(false);
         await Run("itemtransfer: stream 21 resolves from one registration both ends call", ItemTransferResolvesAsync).ConfigureAwait(false);
         await Run("recipes: stream 15 resolves at both ends, and a recipe is bytes with a namespace", RecipesResolveAsync).ConfigureAwait(false);
@@ -1950,111 +1950,79 @@ internal static class Program
     }
 
     /// <summary>
-    /// The subsystem package, whose two ends declare disjoint sets.
+    /// The subsystem package: one end asks stream 18's eight questions and the other answers them.
     /// </summary>
     /// <remarks>
-    /// Two claims only a restore from the real <c>.nupkg</c> can check. One is the dependency:
-    /// stream 18 is E5 and no part of E30, so a subsystem controller that never references Gem has
-    /// to work. The other is the split - six primaries at the equipment and two at the host, with
-    /// nothing in common - because nothing at runtime would complain if a machine declared the
-    /// wrong one.
+    /// Two claims only a restore from the real <c>.nupkg</c> can check. One is the dependency: a carrier
+    /// ID reader does not implement GEM, so the package has to work without it. The other is a question
+    /// and its answer over a link, with a byte in it that is not ASCII.
     /// </remarks>
     private static async Task SubsystemsResolveAsync()
     {
-        var equipmentServices = new ServiceCollection();
+        var reader = new SubsystemInMemoryService().AddTarget("01");
 
-        equipmentServices
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddSubsystemEquipment();
+        reader.SetId("01", "FOUP-0042");
+        reader.SetData("01", "RAW", new byte[] { 0x00, 0x7F, 0x80, 0xFF });
 
-        await using var equipmentProvider = equipmentServices.BuildServiceProvider();
+        var (hostSide, readerSide) = InMemorySecsTransport.CreatePair();
 
-        _ = equipmentProvider.GetRequiredService<SubsystemEquipment>();
-
-        var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
-
-        Assert(
-            SubsystemEquipment.HandledMessages.Count == 6,
-            $"the equipment declares {SubsystemEquipment.HandledMessages.Count} message(s), not six");
-
-        foreach (var (stream, function) in SubsystemEquipment.HandledMessages)
-        {
-            Assert(
-                equipmentRouter.TryGetHandler(stream, function, out _),
-                $"the router has no handler for S{stream}F{function}, so AddSubsystemEquipment did not declare it");
-        }
+        var readerServices = new ServiceCollection();
+        readerServices.AddSingleton<ISecsTransport>(readerSide);
+        readerServices.AddSecsGem().AddSubsystemEquipment(reader);
 
         var hostServices = new ServiceCollection();
+        hostServices.AddSingleton<ISecsTransport>(hostSide);
+        hostServices.AddSecsGem().AddSubsystemHost();
 
-        hostServices
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddSubsystemHost();
-
+        await using var readerProvider = readerServices.BuildServiceProvider();
         await using var hostProvider = hostServices.BuildServiceProvider();
 
-        _ = hostProvider.GetRequiredService<SubsystemHost>();
-
+        var readerRouter = readerProvider.GetRequiredService<ISecsMessageRouter>();
         var hostRouter = hostProvider.GetRequiredService<ISecsMessageRouter>();
 
         Assert(
-            SubsystemHost.HandledMessages.Count == 2,
-            $"the host declares {SubsystemHost.HandledMessages.Count} message(s), not two");
-
-        foreach (var (stream, function) in SubsystemHost.HandledMessages)
-        {
-            Assert(
-                hostRouter.TryGetHandler(stream, function, out _),
-                $"the router has no handler for S{stream}F{function}, so AddSubsystemHost did not declare it");
-
-            Assert(
-                !equipmentRouter.TryGetHandler(stream, function, out _),
-                $"the equipment claimed S{stream}F{function}, which it is the one that sends");
-        }
+            SubsystemEquipment.HandledMessages.Count == 8,
+            $"the subsystem declares {SubsystemEquipment.HandledMessages.Count} message(s), not eight");
 
         foreach (var (stream, function) in SubsystemEquipment.HandledMessages)
         {
-            Assert(
-                !hostRouter.TryGetHandler(stream, function, out _),
-                $"the host claimed S{stream}F{function}, which it is the one that sends");
+            Assert(readerRouter.TryGetHandler(stream, function, out _), $"nothing answers S{stream}F{function}");
+            Assert(!hostRouter.TryGetHandler(stream, function, out _), $"the host claimed S{stream}F{function}, which it sends");
         }
 
-        // And the identifier, which is the package's answer to an SSID the dictionary never
-        // defines: a number and a name that read alike are two subsystems.
-        var store = equipmentProvider.GetRequiredService<ISubsystemStore>();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        Assert(
-            SubsystemId.Numbered(7) != SubsystemId.Named("7"),
-            "a numbered identifier compared equal to a name that reads the same");
+        var hostLink = hostProvider.GetRequiredService<HsmsConnection>();
+        var readerLink = readerProvider.GetRequiredService<HsmsConnection>();
+        var running = Task.WhenAll(hostLink.RunAsync(cts.Token), readerLink.RunAsync(cts.Token));
 
-        Assert(!default(SubsystemId).IsNumber, "the default identifier is a number, so an unset one addresses subsystem zero");
-
-        if (store is SubsystemInMemoryStore memory)
+        while (!hostLink.IsSelected || !readerLink.IsSelected)
         {
-            memory.Add(SubsystemId.Named("CHAMBER-A"), "Process chamber A", "Idle");
-            memory.Set(SubsystemId.Named("CHAMBER-A"), 1001, "23.9");
+            await Task.Delay(5, cts.Token).ConfigureAwait(false);
+        }
 
-            var listed = await memory.ListAsync(CancellationToken.None).ConfigureAwait(false);
+        var host = hostProvider.GetRequiredService<SubsystemHost>();
+        var carrier = await host.ReadIdAsync("01", cts.Token).ConfigureAwait(false);
 
-            Assert(listed.Count == 1, $"the store listed {listed.Count} subsystem(s), not one");
-            Assert(listed[0].State == "Idle", $"the store reported the state as '{listed[0].State}'");
+        Assert(carrier.Id == "FOUP-0042" && carrier.Status.Head == "IDLE", $"the tag came back as {carrier.Result} '{carrier.Id}' ({carrier.Status})");
 
-            var written = await memory.WriteAsync(
-                new SubsystemVariable { Subsystem = SubsystemId.Named("CHAMBER-A"), VariableId = 1001, Value = "25.0" },
-                CancellationToken.None).ConfigureAwait(false);
+        var raw = await host.ReadDataAsync(new SubsystemDataRequest { TargetId = "01", Segment = "RAW" }, cts.Token).ConfigureAwait(false);
 
-            Assert(
-                written == SubsystemAcknowledgement.Accepted,
-                $"the store refused a write to a variable it has: {written}");
+        Assert(raw.Data.Span.SequenceEqual(new byte[] { 0x00, 0x7F, 0x80, 0xFF }), $"the data came back as {Convert.ToHexString(raw.Data.Span)}");
 
-            var unknown = await memory.WriteAsync(
-                new SubsystemVariable { Subsystem = SubsystemId.Numbered(7), VariableId = 1, Value = "x" },
-                CancellationToken.None).ConfigureAwait(false);
+        var nobody = await host.ReadIdAsync("09", cts.Token).ConfigureAwait(false);
 
-            Assert(
-                unknown == SubsystemAcknowledgement.UnknownVariable,
-                $"the store accepted a write to a subsystem it does not have: {unknown}");
+        Assert(nobody.Result == SubsystemResult.CommunicationError, $"a head there is none of answered {nobody.Result}");
+
+        await cts.CancelAsync().ConfigureAwait(false);
+
+        try
+        {
+            await running.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // That is how the loops stop.
         }
     }
 

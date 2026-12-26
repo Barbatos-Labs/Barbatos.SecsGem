@@ -261,7 +261,7 @@ initialiser.
 | Member | Signature | Default | Notes |
 | --- | --- | --- | --- |
 | `Default` | `static SecsCodecOptions { get; }` | | Shared. |
-| `AsciiEncoding` | `Encoding { get; init; }` | `Encoding.ASCII` | |
+| `AsciiEncoding` | `Encoding { get; init; }` | `Encoding.Latin1` | One byte to a character both ways, so an `A` item with bytes above 7F comes back as it was. |
 | `Jis8Encoding` | `Encoding { get; init; }` | `Encoding.UTF8` | Real JIS-8 needs a code-page provider; UTF-8 is the safe default. |
 | `PooledPayloadThreshold` | `int { get; init; }` | `1024` | At or above this, a decoded payload comes from `ArrayPool` and the item owns it. |
 | `PooledStringThreshold` | `int { get; init; }` | `256` | The same line for text items. |

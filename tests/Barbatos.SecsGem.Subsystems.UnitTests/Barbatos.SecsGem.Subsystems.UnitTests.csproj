@@ -12,8 +12,6 @@
     <!-- Stream 18 has no timer of its own, but the connection underneath it does - T3 above all -
          and a test that lets a wall clock drive those is a test that fails on a busy agent. -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-    <!-- The hosting test resolves the whole graph, which is the only way to prove that two ends declare
-         disjoint sets - six primaries and two - which the routing table cannot catch. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
@@ -25,9 +23,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\CatalogueWitness.cs" Link="TestSupport\CatalogueWitness.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Subsystems\Barbatos.SecsGem.Subsystems.csproj" />
-    <!-- The catalogue, for the test that checks this package's code tables against the
-         reference's own - the only way several packages serving one item can be made to agree. -->
+    <!-- What every message here is held against. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Catalog\Barbatos.SecsGem.Catalog.csproj" />
   </ItemGroup>
 

@@ -3,465 +3,320 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Catalog;
+
 namespace Barbatos.SecsGem.Subsystems.UnitTests;
 
-/// <summary>
-/// Stream 18 end to end: a real host and a real equipment over one link.
-/// </summary>
+/// <summary>The eight questions of stream 18, from this library's host to its own subsystem.</summary>
 public sealed class SubsystemTests
 {
-    private static readonly SubsystemId Chamber = SubsystemId.Named("CHAMBER-A");
+    private static readonly string[] Idle = ["NE", "0", "IDLE", "IDLE"];
 
-    private static SubsystemInMemoryStore Machine()
+    [Fact(Timeout = 15_000)]
+    public async Task Every_message_is_the_row_the_catalogue_has()
     {
-        var store = new SubsystemInMemoryStore();
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
 
-        store.Add(Chamber, "Process chamber A", "Idle");
-        store.Set(Chamber, 1001, "23.9");
-        store.Set(Chamber, 1002, "4.1", isReadOnly: true);
-        store.Add(SubsystemId.Numbered(2), "Load lock", "Vented");
+        reader.SetCodeCondition("01", ["clear"]);
+        reader.AnswerCommand = static _ => SubsystemReply.Done();
 
-        return store;
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        Assert.True((await pair.Host.ReadAttributesAsync("01", ["HeadID"], static _ => { }, token)).IsNormal);
+        Assert.True((await pair.Host.WriteAttributesAsync("01", [SubsystemAttribute.Of("DateInstalled", "20261226")], token)).IsNormal);
+        Assert.Equal(SubsystemResult.Normal, (await pair.Host.ReadDataAsync(new() { TargetId = "01", Segment = "1", Length = 4 }, token)).Result);
+        Assert.True((await pair.Host.WriteDataAsync(new() { TargetId = "01", Segment = "1", Length = 4, Data = "WXYZ"u8.ToArray() }, token)).IsNormal);
+        Assert.Equal(SubsystemResult.Normal, (await pair.Host.ReadIdAsync("01", token)).Result);
+        Assert.True((await pair.Host.WriteIdAsync("01", "FOUP-9", token)).IsNormal);
+        Assert.True((await pair.Host.CommandAsync(SubsystemCommand.ChangeState("01", SubsystemCommand.Maintenance), token)).IsNormal);
+        Assert.Equal(SubsystemResult.Normal, (await pair.Host.ReadCodeConditionAsync("01", token)).Result);
+
+        Assert.Empty(pair.Witness.Mismatches);
+        Assert.Empty(pair.Witness.NeverFilled);
+        Assert.Empty(pair.Witness.EmptyInAnotherFormat);
+        Assert.Equal(Enumerable.Range(1, 16), pair.Witness.Seen.Select(static sighting => (int)sighting.Function));
     }
 
     [Fact]
-    public async Task A_command_reaches_the_subsystem_and_two_codes_are_successes()
+    public void The_subsystem_answers_every_primary_of_the_stream_and_they_are_all_a_hosts()
     {
-        var store = Machine();
-        SubsystemCommand? heard = null;
+        var rows = SecsCatalog.Messages.Where(static row => row.Stream == 18 && row.IsPrimary).ToList();
 
-        store.AnswerCommand = command =>
+        Assert.Equal(rows.Select(static row => (row.Stream, row.Function)), SubsystemEquipment.HandledMessages);
+        Assert.All(rows, static row => Assert.Equal(SecsMessageDirection.HostToEquipment, row.Direction));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Attributes_come_back_in_the_order_they_were_asked_for()
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var pair = await SubsystemPair.OpenAsync(Reader());
+
+        string[] some = [], all = [];
+
+        var answer = await pair.Host.ReadAttributesAsync("01", ["DateInstalled", "HeadID"], values => some = Texts(values), token);
+        await pair.Host.ReadAttributesAsync("01", [], values => all = Texts(values), token);
+
+        Assert.Equal(["20250101", "01"], some);
+        Assert.Equal(["01", "20250101"], all);
+        Assert.Equal(Idle, answer.Status.Values);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("09", "HeadID")]
+    [InlineData("01", "Colour")]
+    public async Task An_attribute_or_a_target_there_is_none_of_refuses_the_whole_question(string targetId, string attribute)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var pair = await SubsystemPair.OpenAsync(Reader());
+
+        var isRead = false;
+        var answer = await pair.Host.ReadAttributesAsync(targetId, ["HeadID", attribute], _ => isRead = true, token);
+
+        Assert.Equal(SubsystemResult.CommunicationError, answer.Result);
+        Assert.Empty(answer.Status.Values);
+        Assert.False(isRead);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Attributes_are_written_together_or_not_at_all()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        var readOnly = await pair.Host.WriteAttributesAsync(
+            "01", [SubsystemAttribute.Of("DateInstalled", "20261226"), SubsystemAttribute.Of("HeadID", "02")], token);
+        var unknown = await pair.Host.WriteAttributesAsync(
+            "01", [SubsystemAttribute.Of("DateInstalled", "20261226"), SubsystemAttribute.Of("Colour", "red")], token);
+        var number = await pair.Host.WriteAttributesAsync(
+            "01", [new() { Name = "DateInstalled", Value = SecsItem.U4(20261226) }], token);
+
+        Assert.All([readOnly, unknown, number], static answer => Assert.Equal(SubsystemResult.CommunicationError, answer.Result));
+        Assert.Equal("20250101", reader.Attribute("01", "DateInstalled"));
+
+        Assert.True((await pair.Host.WriteAttributesAsync("01", [SubsystemAttribute.Of("DateInstalled", "20261226")], token)).IsNormal);
+        Assert.Equal("20261226", reader.Attribute("01", "DateInstalled"));
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("", null, "ABCDEFGHij")]
+    [InlineData("1", null, "ABCDEFGH")]
+    [InlineData("2", null, "ij")]
+    [InlineData("1", 3u, "ABC")]
+    [InlineData("1", 8u, "ABCDEFGH")]
+    [InlineData("", 9u, "ABCDEFGHi")]
+    [InlineData("1", 0u, "ABCDEFGH")]
+    [InlineData("1", 9u, null)]
+    [InlineData("3", null, null)]
+    public async Task Data_is_read_by_segment_and_length(string segment, uint? length, string? expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var pair = await SubsystemPair.OpenAsync(Reader());
+
+        var answer = await pair.Host.ReadDataAsync(new() { TargetId = "01", Segment = segment, Length = length }, token);
+
+        Assert.Equal(expected is null ? SubsystemResult.CommunicationError : SubsystemResult.Normal, answer.Result);
+        Assert.Equal(expected ?? string.Empty, System.Text.Encoding.ASCII.GetString(answer.Data.Span));
+        Assert.Equal(expected is null ? [] : Idle, answer.Status.Values);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("", null, "0123456789", "01234567", "89")]
+    [InlineData("1", 2u, "01", "01CDEFGH", "ij")]
+    [InlineData("", 9u, "012345678", "01234567", "8j")]
+    [InlineData("1", null, "0123", null, null)]
+    [InlineData("1", 4u, "012", null, null)]
+    [InlineData("2", 3u, "012", null, null)]
+    public async Task Data_is_written_by_segment_and_length(string segment, uint? length, string data, string? first, string? second)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        var answer = await pair.Host.WriteDataAsync(
+            new() { TargetId = "01", Segment = segment, Length = length, Data = System.Text.Encoding.ASCII.GetBytes(data) }, token);
+
+        Assert.Equal(first is null ? SubsystemResult.CommunicationError : SubsystemResult.Normal, answer.Result);
+        Assert.Equal(first ?? "ABCDEFGH", System.Text.Encoding.ASCII.GetString(reader.Data("01", "1")!));
+        Assert.Equal(second ?? "ij", System.Text.Encoding.ASCII.GetString(reader.Data("01", "2")!));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Any_byte_may_be_in_the_data()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+        byte[] every = [.. Enumerable.Range(0, 256).Select(static value => (byte)value)];
+
+        reader.SetData("01", "raw", new byte[256]);
+
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        Assert.True((await pair.Host.WriteDataAsync(new() { TargetId = "01", Segment = "raw", Data = every }, token)).IsNormal);
+        Assert.Equal(every, reader.Data("01", "raw"));
+        Assert.Equal(every, (await pair.Host.ReadDataAsync(new() { TargetId = "01", Segment = "raw" }, token)).Data.ToArray());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_identifier_is_read_and_written_as_it_is()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        Assert.Equal("FOUP-1", (await pair.Host.ReadIdAsync("01", token)).Id);
+        Assert.True((await pair.Host.WriteIdAsync("01", "FOUP-2  ", token)).IsNormal);
+        Assert.Equal("FOUP-2  ", reader.Id("01"));
+
+        var answer = await pair.Host.ReadIdAsync("01", token);
+
+        Assert.Equal("FOUP-2  ", answer.Id);
+        Assert.Equal(Idle, answer.Status.Values);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task No_tag_is_another_answer_than_no_head()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+
+        reader.SetId("01", null);
+        reader.SetCodeCondition("01", ["clear"]);
+
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        Assert.Equal(SubsystemResult.TagError, (await pair.Host.ReadIdAsync("01", token)).Result);
+        Assert.Equal(SubsystemResult.TagError, (await pair.Host.WriteIdAsync("01", "FOUP-2", token)).Result);
+        Assert.Equal(SubsystemResult.TagError, (await pair.Host.ReadCodeConditionAsync("01", token)).Result);
+        Assert.Null(reader.Id("01"));
+
+        Assert.Equal(SubsystemResult.CommunicationError, (await pair.Host.ReadIdAsync("09", token)).Result);
+        Assert.Equal(SubsystemResult.CommunicationError, (await pair.Host.WriteIdAsync("09", "FOUP-2", token)).Result);
+        Assert.Equal(SubsystemResult.CommunicationError, (await pair.Host.ReadCodeConditionAsync("09", token)).Result);
+        Assert.Equal(SubsystemResult.CommunicationError, (await pair.Host.ReadCodeConditionAsync("00", token)).Result);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_command_is_the_applications_and_the_status_is_the_targets()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+        List<string> asked = [];
+
+        reader.AnswerCommand = command =>
         {
-            heard = command;
+            asked.Add($"{command.TargetId} {command.Name}({string.Join(",", command.Parameters.Select(static value => value.GetString()))})");
 
-            return new SubsystemCommandResult
+            if (command.Name != SubsystemCommand.ChangeStateName)
             {
-                Subsystem = command.Subsystem,
-                Acknowledgement = SubsystemCommandAcknowledgement.CompletionLater,
-            };
+                return command.Name == SubsystemCommand.ResetName
+                    ? SubsystemReply.Refused(SubsystemResult.HardwareError)
+                    : null;
+            }
+
+            reader.SetStatus(command.TargetId, new SubsystemStatus("NE", "0", "MANT", "NOOP"));
+
+            return SubsystemReply.Done();
         };
 
-        await using var pair = SubsystemPair.Start(store);
-        await pair.OpenAsync();
+        await using var pair = await SubsystemPair.OpenAsync(reader);
 
-        var result = await pair.Host.CommandAsync(
-            new SubsystemCommand
-            {
-                Subsystem = Chamber,
-                Command = "PUMP",
-                Parameters = [new SubsystemParameter("TARGET", "4.0")],
-            },
-            SubsystemPair.Token);
+        var changed = await pair.Host.CommandAsync(SubsystemCommand.ChangeState("01", SubsystemCommand.Maintenance), token);
+        var status = await pair.Host.CommandAsync(SubsystemCommand.GetStatus("01"), token);
+        var reset = await pair.Host.CommandAsync(SubsystemCommand.Reset("01"), token);
+        var diagnosed = await pair.Host.CommandAsync(SubsystemCommand.PerformDiagnostics("01"), token);
+        var nobody = await pair.Host.CommandAsync(SubsystemCommand.Reset("09"), token);
 
-        Assert.Equal("PUMP", heard?.Command);
-        Assert.Equal("TARGET", heard?.Parameters[0].Name);
-        Assert.Equal("4.0", heard?.Parameters[0].Value);
+        Assert.Equal("MANT", changed.Status.Operational);
+        Assert.Equal("NE", status.Status.Maintenance);
+        Assert.Equal("0", status.Status.Alarm);
+        Assert.Equal("MANT", status.Status.Operational);
+        Assert.Equal("NOOP", status.Status.Head);
+        Assert.Equal(SubsystemResult.HardwareError, reset.Result);
+        Assert.Empty(reset.Status.Values);
+        Assert.Equal(SubsystemResult.CommunicationError, diagnosed.Result);
+        Assert.Equal(SubsystemResult.CommunicationError, nobody.Result);
+        Assert.Equal(["01 ChangeState(MT)", "01 Reset()", "01 PerformDiagnostics()"], asked);
+    }
 
-        // HCACK 4 is a success: accepted and not yet finished. This is the acknowledgement in the
-        // stream most likely to be read backwards.
-        Assert.Equal(SubsystemCommandAcknowledgement.CompletionLater, result.Acknowledgement);
-        Assert.True(result.IsAccepted);
-        Assert.Equal(Chamber, result.Subsystem);
+    [Fact(Timeout = 15_000)]
+    public async Task Without_an_application_only_the_status_can_be_asked_for()
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        await using var pair = await SubsystemPair.OpenAsync(Reader());
+
+        Assert.Equal(Idle, (await pair.Host.CommandAsync(SubsystemCommand.GetStatus("01"), token)).Status.Values);
+        Assert.Equal(SubsystemResult.CommunicationError, (await pair.Host.CommandAsync(SubsystemCommand.Reset("01"), token)).Result);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_codes_condition_comes_with_its_identifier()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var reader = Reader();
+
+        reader.SetCodeCondition("01", ["clear", "2"]);
+
+        await using var pair = await SubsystemPair.OpenAsync(reader);
+
+        var answer = await pair.Host.ReadCodeConditionAsync("01", token);
+
+        Assert.Equal("FOUP-1", answer.Id);
+        Assert.Equal(["clear", "2"], answer.Conditions);
+        Assert.Equal(Idle, answer.Status.Values);
     }
 
     [Fact]
-    public async Task A_command_to_a_subsystem_that_is_not_there_says_so_by_name()
+    public void A_status_that_was_not_sent_is_not_an_empty_one()
     {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
+        var status = new SubsystemStatus("NE", "1", string.Empty);
 
-        var result = await pair.Host.CommandAsync(
-            new SubsystemCommand { Subsystem = SubsystemId.Named("NOPE"), Command = "PUMP" },
-            SubsystemPair.Token);
-
-        // HCACK has a code for exactly this, which is more than most of this stack gets.
-        Assert.Equal(SubsystemCommandAcknowledgement.NoSuchSubsystem, result.Acknowledgement);
-        Assert.False(result.IsAccepted);
+        Assert.Equal("1", status.Alarm);
+        Assert.Equal(string.Empty, status.Operational);
+        Assert.Null(status.Head);
+        Assert.Null(SubsystemStatus.None.Maintenance);
+        Assert.Equal("Normal", SubsystemReply.Done().ToString());
+        Assert.Equal("Normal (NE, 1, )", SubsystemReply.Done(status).ToString());
     }
 
     [Fact]
-    public async Task A_command_nobody_implemented_is_refused_rather_than_claimed()
+    public void The_memory_says_what_it_does_not_have()
     {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
+        var reader = Reader();
 
-        var result = await pair.Host.CommandAsync(
-            new SubsystemCommand { Subsystem = Chamber, Command = "PUMP" },
-            SubsystemPair.Token);
+        Assert.Throws<KeyNotFoundException>(() => reader.SetId("09", "X"));
+        Assert.Throws<ArgumentException>(() => reader.AddTarget("01"));
+        Assert.Throws<ArgumentException>("segment", () => reader.SetData("01", string.Empty, default));
+        Assert.Null(reader.Id("09"));
+        Assert.Null(reader.Data("01", "9"));
+        Assert.Null(reader.Attribute("01", "Colour"));
 
-        // The store's default, and not Accepted: claiming a machine did something nobody wrote is
-        // the one answer here that cannot be right.
-        Assert.Equal(SubsystemCommandAcknowledgement.InvalidCommand, result.Acknowledgement);
+        // What is handed out is a copy, so changing it changes nothing.
+        reader.Data("01", "2")![0] = 0;
+        Assert.Equal("ij"u8.ToArray(), reader.Data("01", "2"));
     }
 
-    [Fact]
-    public async Task A_bad_parameter_comes_back_named()
+    private static string[] Texts(IReadOnlyList<SecsItem> values) => [.. values.Select(static value => value.GetString())];
+
+    private static SubsystemInMemoryService Reader()
     {
-        var store = Machine();
-
-        store.AnswerCommand = command => new SubsystemCommandResult
-        {
-            Subsystem = command.Subsystem,
-            Acknowledgement = SubsystemCommandAcknowledgement.InvalidParameter,
-            Faults = [new SubsystemParameterFault("TARGET", SubsystemParameterAcknowledgement.IllegalValue)],
-        };
-
-        await using var pair = SubsystemPair.Start(store);
-        await pair.OpenAsync();
-
-        var result = await pair.Host.CommandAsync(
-            new SubsystemCommand
-            {
-                Subsystem = Chamber,
-                Command = "PUMP",
-                Parameters = [new SubsystemParameter("TARGET", "not a pressure")],
-            },
-            SubsystemPair.Token);
-
-        Assert.Equal(SubsystemCommandAcknowledgement.InvalidParameter, result.Acknowledgement);
-
-        var fault = Assert.Single(result.Faults);
-        Assert.Equal("TARGET", fault.Name);
-        Assert.Equal(SubsystemParameterAcknowledgement.IllegalValue, fault.Acknowledgement);
-    }
-
-    [Fact]
-    public async Task A_status_comes_back_and_a_subsystem_that_is_not_there_comes_back_empty()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        Assert.Equal("Idle", await pair.Host.StatusAsync(Chamber, SubsystemPair.Token));
-
-        // S18F4 has no acknowledgement code at all, so "no such subsystem" arrives as an empty
-        // state in an otherwise ordinary reply.
-        Assert.Null(await pair.Host.StatusAsync(SubsystemId.Named("NOPE"), SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_numbered_subsystem_and_a_named_one_both_answer()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        // The whole reason SubsystemId carries both readings: one machine, one link, two formats
-        // of SSID on the wire, and neither of them chosen by this library.
-        Assert.Equal("Idle", await pair.Host.StatusAsync(Chamber, SubsystemPair.Token));
-        Assert.Equal("Vented", await pair.Host.StatusAsync(SubsystemId.Numbered(2), SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_number_does_not_find_the_subsystem_whose_name_is_that_number()
-    {
-        var store = new SubsystemInMemoryStore();
-        store.Add(SubsystemId.Named("2"), "named two", "Running");
-
-        await using var pair = SubsystemPair.Start(store);
-        await pair.OpenAsync();
-
-        Assert.Equal("Running", await pair.Host.StatusAsync(SubsystemId.Named("2"), SubsystemPair.Token));
-
-        // Strictness end to end rather than only in the struct: the identifier crosses the wire as
-        // a U4, arrives as a number, and does not match the name.
-        Assert.Null(await pair.Host.StatusAsync(SubsystemId.Numbered(2), SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_variable_is_read_and_an_unknown_one_cannot_be_refused()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        Assert.Equal("23.9", await pair.Host.ReadAsync(Chamber, 1001, SubsystemPair.Token));
-
-        // S18F6 carries no code, so this is the same shape as a successful read with nothing in
-        // it - while the write below gets a reason. That asymmetry is E5's.
-        Assert.Null(await pair.Host.ReadAsync(Chamber, 9999, SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_variable_is_written_and_an_unknown_one_is_refused_with_a_reason()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        Assert.Equal(
-            SubsystemAcknowledgement.Accepted,
-            await pair.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = Chamber, VariableId = 1001, Value = "25.0" },
-                SubsystemPair.Token));
-
-        Assert.Equal("25.0", await pair.Host.ReadAsync(Chamber, 1001, SubsystemPair.Token));
-
-        // The three codes SSACK's table was actually written for.
-        Assert.Equal(
-            SubsystemAcknowledgement.UnknownVariable,
-            await pair.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = Chamber, VariableId = 9999, Value = "0" },
-                SubsystemPair.Token));
-
-        Assert.Equal(
-            SubsystemAcknowledgement.ReadOnlyVariable,
-            await pair.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = Chamber, VariableId = 1002, Value = "0" },
-                SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_write_to_a_subsystem_that_is_not_there_is_an_unknown_variable()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        // One code for both, because SSACK has one. A variable of a subsystem that does not exist
-        // is a variable that does not exist.
-        Assert.Equal(
-            SubsystemAcknowledgement.UnknownVariable,
-            await pair.Host.WriteAsync(
-                new SubsystemVariable { Subsystem = SubsystemId.Named("NOPE"), VariableId = 1, Value = "x" },
-                SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task The_listing_names_every_subsystem_with_its_state()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        var subsystems = await pair.Host.ListAsync(SubsystemPair.Token);
-
-        Assert.Equal(2, subsystems.Count);
-
-        // Numbered before named, which is the store's ordering and says out loud that the two are
-        // not one vocabulary.
-        Assert.Equal(SubsystemId.Numbered(2), subsystems[0].Id);
-        Assert.Equal("Load lock", subsystems[0].Name);
-        Assert.Equal("Vented", subsystems[0].State);
-
-        Assert.Equal(Chamber, subsystems[1].Id);
-        Assert.Equal("Process chamber A", subsystems[1].Name);
-        Assert.Equal("Idle", subsystems[1].State);
-    }
-
-    [Fact]
-    public async Task The_listing_of_a_machine_with_no_subsystems_is_empty()
-    {
-        await using var pair = SubsystemPair.Start();
-        await pair.OpenAsync();
-
-        Assert.Empty(await pair.Host.ListAsync(SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task A_state_change_shows_up_in_the_status_and_in_the_listing()
-    {
-        var store = Machine();
-
-        await using var pair = SubsystemPair.Start(store);
-        await pair.OpenAsync();
-
-        Assert.True(store.SetState(Chamber, "Processing"));
-
-        Assert.Equal("Processing", await pair.Host.StatusAsync(Chamber, SubsystemPair.Token));
-
-        var listed = await pair.Host.ListAsync(SubsystemPair.Token);
-        Assert.Equal("Processing", listed.Single(s => s.Id == Chamber).State);
-
-        // And the variables survived the state change, which is what the record's copy
-        // constructor is doing and would be easy to lose.
-        Assert.Equal("23.9", await pair.Host.ReadAsync(Chamber, 1001, SubsystemPair.Token));
-    }
-
-    [Fact]
-    public async Task An_event_reaches_the_host_and_is_acknowledged()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        SubsystemEvent? heard = null;
-        pair.Host.EventReported += (_, args) => heard = args.Report;
-
-        var acknowledgement = await pair.Equipment.ReportEventAsync(
-            new SubsystemEvent { Subsystem = Chamber, EventId = 2001, Time = "2026112100000000" },
-            SubsystemPair.Token);
-
-        Assert.Equal(SubsystemAcknowledgement.Accepted, acknowledgement);
-        Assert.Equal(Chamber, heard?.Subsystem);
-        Assert.Equal(2001u, heard?.EventId);
-        Assert.Equal("2026112100000000", heard?.Time);
-    }
-
-    [Fact]
-    public async Task An_alarm_reaches_the_host_set_and_then_cleared()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        List<SubsystemAlarm> heard = [];
-        pair.Host.AlarmReported += (_, args) => heard.Add(args.Alarm);
-
-        await pair.Equipment.ReportAlarmAsync(
-            new SubsystemAlarm
-            {
-                Subsystem = Chamber,
-                AlarmId = 3001,
-                IsSet = true,
-                Category = SubsystemAlarmCategory.EquipmentSafety,
-                Text = "chamber pressure high",
-            },
-            SubsystemPair.Token);
-
-        await pair.Equipment.ReportAlarmAsync(
-            new SubsystemAlarm { Subsystem = Chamber, AlarmId = 3001, IsSet = false },
-            SubsystemPair.Token);
-
-        Assert.Equal(2, heard.Count);
-
-        // The top bit of ALCD is set-or-cleared and the low bits are the category, so one byte
-        // carries both and the same message reports an alarm going away.
-        Assert.True(heard[0].IsSet);
-        Assert.Equal(SubsystemAlarmCategory.EquipmentSafety, heard[0].Category);
-        Assert.Equal("chamber pressure high", heard[0].Text);
-
-        Assert.False(heard[1].IsSet);
-        Assert.Equal(3001u, heard[1].AlarmId);
-    }
-
-    [Fact]
-    public async Task A_2d_code_read_comes_back_whole()
-    {
-        var store = Machine();
-
-        store.SetCodeCondition(new SubsystemCodeCondition
-        {
-            TargetId = "READER-1",
-            Acknowledgement = SubsystemAcknowledgement.Accepted,
-            MaterialId = "W01-2026",
-            Status = 3,
-            Condition = "contrast low",
-        });
-
-        await using var pair = SubsystemPair.Start(store);
-        await pair.OpenAsync();
-
-        var condition = await pair.Host.ReadCodeAsync("READER-1", SubsystemPair.Token);
-
-        Assert.True(condition.IsRead);
-        Assert.Equal("W01-2026", condition.MaterialId);
-
-        // STATUS is a bare number because the dictionary gives it a format and no table of
-        // values. There is nothing to make an enum against.
-        Assert.Equal((byte)3, condition.Status);
-        Assert.Equal("contrast low", condition.Condition);
-    }
-
-    [Fact]
-    public async Task A_2d_code_read_of_a_target_that_is_not_there_has_only_one_code_left()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        var condition = await pair.Host.ReadCodeAsync("NO-SUCH-READER", SubsystemPair.Token);
-
-        // SSACK's three refusals are all about writing a variable, so an unknown target gets the
-        // only code the table has left.
-        Assert.False(condition.IsRead);
-        Assert.Equal(SubsystemAcknowledgement.Other, condition.Acknowledgement);
-        Assert.Equal("NO-SUCH-READER", condition.TargetId);
-    }
-
-    [Fact]
-    public async Task Each_end_sends_every_primary_the_other_declares()
-    {
-        await using var pair = SubsystemPair.Start(Machine());
-        await pair.OpenAsync();
-
-        await pair.Host.CommandAsync(
-            new SubsystemCommand { Subsystem = Chamber, Command = "PUMP" },
-            SubsystemPair.Token);
-
-        await pair.Host.StatusAsync(Chamber, SubsystemPair.Token);
-        await pair.Host.ReadAsync(Chamber, 1001, SubsystemPair.Token);
-        await pair.Host.WriteAsync(
-            new SubsystemVariable { Subsystem = Chamber, VariableId = 1001, Value = "24.0" },
-            SubsystemPair.Token);
-        await pair.Host.ListAsync(SubsystemPair.Token);
-        await pair.Host.ReadCodeAsync("READER-1", SubsystemPair.Token);
-
-        await pair.Equipment.ReportEventAsync(
-            new SubsystemEvent { Subsystem = Chamber, EventId = 1 },
-            SubsystemPair.Token);
-
-        await pair.Equipment.ReportAlarmAsync(
-            new SubsystemAlarm { Subsystem = Chamber, AlarmId = 1, IsSet = true },
-            SubsystemPair.Token);
-
-        // "Every" asserted rather than claimed, in both directions - which is the thing about
-        // stream 18 that the routing table cannot check, because the two sets are disjoint.
-        Assert.Equal(
-            [.. SubsystemEquipment.HandledMessages.Order()],
-            pair.AskedEquipment.Distinct().Order());
-
-        Assert.Equal(
-            [.. SubsystemHost.HandledMessages.Order()],
-            pair.AskedHost.Distinct().Order());
-    }
-
-    [Fact]
-    public void The_two_declarations_are_disjoint_and_cover_the_fourteen_rows_implemented()
-    {
-        Assert.Equal<(byte, byte)>(
-            [(18, 1), (18, 3), (18, 5), (18, 7), (18, 9), (18, 15)],
-            SubsystemEquipment.HandledMessages);
-
-        Assert.Equal<(byte, byte)>([(18, 11), (18, 13)], SubsystemHost.HandledMessages);
-
-        // Disjoint, so a process that declared both would not be refused by the routing table -
-        // which is why this is a test and not a runtime check.
-        Assert.Empty(SubsystemEquipment.HandledMessages.Intersect(SubsystemHost.HandledMessages));
-
-        // Eight primaries, eight pairs, sixteen rows: the whole of stream 18.
-        Assert.Equal(8, SubsystemEquipment.HandledMessages.Count + SubsystemHost.HandledMessages.Count);
-    }
-
-    [Fact]
-    public void The_command_acknowledgement_agrees_with_the_one_GEM_quotes()
-    {
-        // One dictionary entry cannot mean two things in one repository. Barbatos.SecsGem.Gem
-        // quotes HCACK for S2F42 and this package quotes it for S18F2, and the two enums are
-        // checked member for member by name and by number rather than by eye.
-        string[] expected =
-        [
-            "Accepted",
-            "InvalidCommand",
-            "CannotPerformNow",
-            "InvalidParameter",
-            "CompletionLater",
-            "AlreadyInDesiredCondition",
-            "NoSuchSubsystem",
-            "Other",
-        ];
-
-        var actual = Enum.GetNames<SubsystemCommandAcknowledgement>();
-
-        Assert.Equal(expected, actual);
-
-        // And the numbers are the table's, which is what a host compares against the wire.
-        Assert.Equal(0, (byte)SubsystemCommandAcknowledgement.Accepted);
-        Assert.Equal(4, (byte)SubsystemCommandAcknowledgement.CompletionLater);
-        Assert.Equal(6, (byte)SubsystemCommandAcknowledgement.NoSuchSubsystem);
-        Assert.Equal(7, (byte)SubsystemCommandAcknowledgement.Other);
-    }
-
-    [Fact]
-    public void The_parameter_acknowledgement_has_no_success_code()
-    {
-        // CPACK's table starts at 1 and reserves 4 to 63: the list in S18F2 carries the parameters
-        // that were wrong, not the ones that were fine. A member for success would invite a reply
-        // E5 does not describe.
-        Assert.Equal(1, (byte)SubsystemParameterAcknowledgement.UnknownName);
-        Assert.DoesNotContain(
-            (byte)0,
-            Enum.GetValues<SubsystemParameterAcknowledgement>().Select(code => (byte)code).ToArray());
+        var reader = new SubsystemInMemoryService().AddTarget("00", new SubsystemStatus("NE", "0", "IDLE", "")).AddTarget("01");
+
+        reader.SetAttribute("01", "HeadID", "01");
+        reader.SetAttribute("01", "DateInstalled", "20250101", isReadOnly: false);
+        reader.SetId("01", "FOUP-1");
+        reader.SetData("01", "1", "ABCDEFGH"u8.ToArray());
+        reader.SetData("01", "2", "ij"u8.ToArray());
+
+        return reader;
     }
 }

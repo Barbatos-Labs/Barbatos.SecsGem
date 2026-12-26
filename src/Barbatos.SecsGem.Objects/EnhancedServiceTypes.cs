@@ -52,7 +52,7 @@ public enum EnhancedCommandAcknowledgement : byte
     /// <summary>Some other answer: E5 reserves 7 to 63 for the equipment to define.</summary>
     /// <remarks>
     /// Every code from 7 upwards reads as this one, and the host logs the code that arrived - the
-    /// member <c>Barbatos.SecsGem.Gem</c> and <c>Barbatos.SecsGem.Subsystems</c> already have, at
+    /// member <c>Barbatos.SecsGem.Gem</c> already has, at
     /// the same value, for the same item. Added in the chapter that read S2F50 whole: this enum
     /// stopped at 6 while the table reserves 7 to 63, so an equipment-specific acknowledgement
     /// arrived as a cast with no name on it. Never a success, as no unnamed code is anywhere here.

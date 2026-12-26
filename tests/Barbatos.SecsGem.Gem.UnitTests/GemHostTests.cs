@@ -491,8 +491,7 @@ public class GemHostTests
         // equipment, and this enum used to stop at 6 - so one of those arrived as a cast with no
         // name on it, printing as a number and missed by any switch without a default. It was
         // never the dangerous direction, because an unnamed code is not a success either way, but
-        // it was a hole; it was closed in the chapter that served HCACK a second time, for S18F2,
-        // because one item cannot be read two ways in one repository.
+        // it was a hole.
         //
         // A real GemEquipment cannot send 40: it writes whatever a handler returns, and a handler
         // returns this enum. The first version of this test returned Other, the machine wrote 7,

@@ -265,9 +265,8 @@ public enum GemHostCommandAcknowledgement : byte
     /// <para>
     /// It was never the dangerous direction, because an unnamed code is not
     /// <see cref="Accepted"/> and not <see cref="CompletionLater"/>, so a host asking "did it
-    /// work" always got no. What it was is a hole, and it had to be closed in the chapter that
-    /// served <c>HCACK</c> a second time: <c>Barbatos.SecsGem.Subsystems</c> quotes the same
-    /// dictionary entry for S18F2, and one item cannot be read two ways in one repository.
+    /// work" always got no. What it was is a hole. <c>Barbatos.SecsGem.Objects</c> reads the
+    /// same item for S2F50, and one item cannot be read two ways in one repository.
     /// </para>
     /// </remarks>
     Other = 7,
@@ -281,8 +280,7 @@ public enum GemHostCommandAcknowledgement : byte
 /// <strong>There is no member at zero, and that is the item's doing.</strong> <c>CPACK</c>'s table
 /// starts at 1 and reserves 4 to 63, because S2F42's list carries the parameters that were
 /// <em>wrong</em> and not the ones that were fine - so a success code would describe a different
-/// message. <c>Barbatos.SecsGem.Subsystems</c> reads the same item for S18F2 the same way, member for
-/// member.
+/// message.
 /// </para>
 /// <para>
 /// <see cref="GemEquipment"/> writes three of these since a command whose list it cannot read is

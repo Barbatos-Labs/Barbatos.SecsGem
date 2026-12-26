@@ -20,13 +20,18 @@ namespace Barbatos.SecsGem;
 /// </remarks>
 public sealed class SecsCodecOptions
 {
-    /// <summary>The default options: ASCII text, UTF-8 for JIS-8, pooling above 1 KiB.</summary>
+    /// <summary>The default options: one byte to a character of text, UTF-8 for JIS-8, pooling above 1 KiB.</summary>
     public static SecsCodecOptions Default { get; } = new();
 
     /// <summary>
-    /// Gets the encoding used for <see cref="SecsFormat.ASCII"/> items. Defaults to <see cref="Encoding.ASCII"/>.
+    /// Gets the encoding used for <see cref="SecsFormat.ASCII"/> items. Defaults to <see cref="Encoding.Latin1"/>.
     /// </summary>
-    public Encoding AsciiEncoding { get; init; } = Encoding.ASCII;
+    /// <remarks>
+    /// It is ASCII with nothing lost. An item of this format is meant to be printable text and not
+    /// everybody keeps to that: the data read from a carrier's tag is an <c>A</c> item with any byte in it.
+    /// <see cref="Encoding.ASCII"/> would read every byte above 7F as a question mark.
+    /// </remarks>
+    public Encoding AsciiEncoding { get; init; } = Encoding.Latin1;
 
     /// <summary>
     /// Gets the encoding used for <see cref="SecsFormat.JIS8"/> items. Defaults to <see cref="Encoding.UTF8"/>.

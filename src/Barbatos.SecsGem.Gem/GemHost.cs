@@ -3176,8 +3176,7 @@ public sealed class GemHost : IAsyncDisposable
     {
         // Refused unless all three were read: an ALCD and an ALID are numbers, nought is a real one
         // of each, and the arguments have no way to say "not read". Chapter 103 asked this of every
-        // stream 6 primary and stopped there; S18F13 is this row re-addressed, which is how it was
-        // found.
+        // stream 6 primary and stopped there.
         var acknowledgement = GemAlarmAcknowledgement.Error;
 
         if (request.Item is { IsList: true, Count: 3 } body

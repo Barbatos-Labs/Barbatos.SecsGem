@@ -4,8 +4,8 @@
     <PackageId>Barbatos.SecsGem.Subsystems</PackageId>
     <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Barbatos.SecsGem.Subsystems</RootNamespace>
-    <PackageTags>secs;e5;stream18;subsystem;controller;2dcode;datamatrix</PackageTags>
-    <Description>Subsystem control and data (SECS-II stream 18) for .NET, both ends: commanding one subsystem inside a machine, reading and writing its variables, its status, the list of them, the events and alarms it raises, and the 2D code condition read. Both ends send primaries. Stream 18 is GEM's own message set re-addressed to a sub-part of the equipment, so six of its eight pairs are the same capability SEMI E39's enhanced stream 2 gives by a different route - this package says so and says which is firmer. Depends on Barbatos.SecsGem.Hsms, not on GEM: a subsystem controller need not implement SEMI E30.</Description>
+    <PackageTags>secs;e5;e99;stream18;subsystem;carrier-id;cidrw;rfid;2dcode</PackageTags>
+    <Description>Subsystem control and data (SECS-II stream 18, all sixteen messages) for .NET: the messages of a carrier ID reader and writer (SEMI E99) and of a wafer ID reader. A host reads and writes identifiers, tag data and attributes, sends commands, and reads a 2D code with its condition; the subsystem's end answers out of an interface you implement, and one made of memory is included for simulators and tests. Depends on Barbatos.SecsGem.Hsms, not on GEM.</Description>
   </PropertyGroup>
 
   <ItemGroup>

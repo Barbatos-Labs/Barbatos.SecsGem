@@ -54,9 +54,14 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    `ProcessJobs` and `Carriers` are done, in chapter 132, and `PerformanceTracking` with
    `PerformanceFlow` in chapter 133. A control job names its process jobs now, so a bridge between
    the two belongs in `MaterialFlow`; nobody has written it.
-8. **These are next.** `Recipes`, `DataSets`, `ItemTransfer`, `Subsystems`:
-   replace the messages. The durable record directory and most of each store can stay. Decide then
-   what to do about streams 17, 19 and 20, which nothing serves properly.
+8. **`ControlPrograms` and `Subsystems`** (streams 8 and 18) are done, in chapters 134 and 135.
+   Stream 18 is a carrier ID reader's (SEMI E99); what its fields hold comes from one manual, Omron
+   Z218,
+   https://files.omron.eu/downloads/latest/manual/en/z218_v640-ham12_v640-hs62_cirdw_system_users_manual_en.pdf.
+   No source found explains `CONDITION` in S18F16.
+9. **These are next.** `Recipes`, `DataSets`, `ItemTransfer`: replace the messages. The durable
+   record directory and most of each store can stay. Decide then what to do about streams 17, 19 and
+   20, which nothing serves properly.
 
 For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared
@@ -80,8 +85,8 @@ Facts only; none of either's prose belongs here.
 
 ## Open questions
 
-- **Nobody has read these messages against SEMI E5 itself.** Two public sources agree on 500 of the
-  514 bodies, and the catalogue's README names the fourteen and why. The owner knows, and a copy of
+- **Nobody has read these messages against SEMI E5 itself.** Two public sources agree on 501 of the
+  514 bodies, and the catalogue's README names the thirteen and why. The owner knows, and a copy of
   the standard is needed before certifying or delivering.
 - **The nine numbers of E116's transitions are partly ours.** Two public sources count nine, and one
   says that a module is blocked after 5, 8 and 9 and after no other. No source I could read prints

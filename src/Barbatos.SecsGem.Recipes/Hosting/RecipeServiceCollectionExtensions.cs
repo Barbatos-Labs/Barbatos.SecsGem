@@ -27,8 +27,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// repository. It sits beside <c>AddGemEquipment</c>, which answers stream 7 - and that is worth a
 /// word, because stream 7 is where this stream's recipe body comes from. A machine can serve both:
 /// stream 7's process programs and stream 15's namespaced recipes are the same <c>PPBODY</c>
-/// addressed two ways, the way E39's <c>OBJSPEC</c> and stream 18's <c>SSID</c> address GEM's
-/// variables two ways.
+/// addressed two ways, the way E39's <c>OBJSPEC</c> addresses GEM's variables.
 /// </para>
 /// </remarks>
 public static class RecipeServiceCollectionExtensions

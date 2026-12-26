@@ -12,11 +12,8 @@ namespace Barbatos.SecsGem.Subsystems.UnitTests;
 /// A logger that keeps what it was told, so a test can assert on a diagnostic.
 /// </summary>
 /// <remarks>
-/// Worth having wherever a branch's whole effect is the log line, and stream 18 has several:
-/// a reply that answers for a subsystem nobody asked about, an ALCD category the table leaves to
-/// the equipment, a CPACK of zero where the table starts at 1. None of those can be refused - the
-/// items have no code for it - so the log is all there is, and a control that broke one of them
-/// would otherwise find nothing.
+/// Worth having wherever a branch's whole effect is the log line: a message that is not this end's is
+/// left alone, and the log is all that says so.
 /// </remarks>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
