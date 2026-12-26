@@ -235,7 +235,9 @@ promises a returned span stays valid until the next `GetSpan` or `Advance`, and 
 does move to a fresh segment part way through a large message.
 
 A message that would encode past `MaxMessageLength` throws `HsmsMessageTooLongException` locally
-rather than making the peer answer S9F11 about it.
+rather than making the peer answer S9F11 about it. When that message is a **reply**, the peer hears
+nothing and waits out T3, so a handler whose reply can be that large looks at
+`HsmsConnection.MaxMessageLength` first and sends something shorter.
 
 ## When a frame is wrong
 

@@ -3,190 +3,103 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.ControlPrograms.UnitTests;
 
-/// <summary>
-/// A real <see cref="ControlProgramHost"/> and a real <see cref="ControlProgramEquipment"/> on the
-/// two ends of one transport pair.
-/// </summary>
+/// <summary>An end of stream 8 on each side of one link, with a witness reading what crosses.</summary>
 /// <remarks>
-/// <para>
-/// Both ends are the real thing, so a passing test has exercised the host building a body, the
-/// frame crossing a pipe, the equipment parsing it, the store deciding, the reply coming back and
-/// the host decoding it. An encoder tested against its own decoder proves only that the two agree.
-/// </para>
-/// <para>
-/// It also records every stream and function the equipment is asked, which is what lets one test
-/// assert that the host can send every primary the equipment declares.
-/// </para>
+/// The timeouts run on a fake clock that nobody advances, so a reply that never comes hangs. Every test
+/// has a timeout of its own.
 /// </remarks>
 internal sealed class ControlProgramPair : IAsyncDisposable
 {
     private readonly InMemorySecsTransport _active;
     private readonly InMemorySecsTransport _passive;
     private readonly CancellationTokenSource _cts = new();
-    private readonly ConcurrentQueue<(byte Stream, byte Function)> _asked;
+    private readonly Task _running;
 
-    private ControlProgramPair(
-        InMemorySecsTransport active,
-        InMemorySecsTransport passive,
-        HsmsConnection hostLink,
-        HsmsConnection equipmentLink,
-        ControlProgramHost host,
-        ControlProgramEquipment equipment,
-        IControlProgramStore store,
-        ConcurrentQueue<(byte Stream, byte Function)> asked)
+    private ControlProgramPair(SecsItem? scripted, bool isScripted, (byte Stream, byte Function)? alsoRoute, int maxMessageLength)
     {
-        _active = active;
-        _passive = passive;
-        _asked = asked;
-        HostLink = hostLink;
-        EquipmentLink = equipmentLink;
-        Host = host;
-        Equipment = equipment;
-        Store = store;
-
-        Running = Task.WhenAll(
-            hostLink.RunAsync(_cts.Token),
-            equipmentLink.RunAsync(_cts.Token));
-    }
-
-    /// <summary>Gets the host end: the one that drives every transaction.</summary>
-    public ControlProgramHost Host { get; }
-
-    /// <summary>Gets the equipment end: the one that answers.</summary>
-    public ControlProgramEquipment Equipment { get; }
-
-    /// <summary>Gets the store behind the equipment.</summary>
-    public IControlProgramStore Store { get; }
-
-    /// <summary>Gets the store behind the equipment, as the in-memory one.</summary>
-    /// <exception cref="InvalidOperationException">The pair was started with a store of the test's own.</exception>
-    public ControlProgramInMemoryStore Memory => Store as ControlProgramInMemoryStore
-        ?? throw new InvalidOperationException("This pair was started with a store that is not the in-memory one.");
-
-    /// <summary>Gets the host's connection.</summary>
-    public HsmsConnection HostLink { get; }
-
-    /// <summary>Gets the equipment's connection.</summary>
-    public HsmsConnection EquipmentLink { get; }
-
-    /// <summary>Gets the task both connections are running under.</summary>
-    public Task Running { get; }
-
-    /// <summary>Gets every stream and function the equipment has been asked, in order.</summary>
-    public IReadOnlyCollection<(byte Stream, byte Function)> Asked => _asked;
-
-    /// <summary>Gets what the equipment logged.</summary>
-    public RecordingLogger<ControlProgramEquipment> Log { get; private init; } = new();
-
-    /// <summary>Gets what the host logged.</summary>
-    public RecordingLogger<ControlProgramHost> HostLog { get; private init; } = new();
-
-    /// <summary>Gets the running test's own cancellation token.</summary>
-    public static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>Starts a pair.</summary>
-    /// <param name="store">The equipment's store. Null gives a fresh <see cref="ControlProgramInMemoryStore"/>.</param>
-    /// <param name="answer">Replaces the equipment with a body the test writes itself.</param>
-    /// <param name="alsoRoute">Extra pairs to route to the equipment, for the guard against a function outside its list.</param>
-    /// <returns>The pair.</returns>
-    /// <remarks>
-    /// <paramref name="answer"/> is how the shapes this library tolerates but does not write get
-    /// tested at all - a machine that sends its firmware as text, or a directory flat, or an
-    /// <c>ACKC8</c> the item has no table for, has to be played by hand.
-    /// </remarks>
-    public static ControlProgramPair Start(
-        IControlProgramStore? store = null,
-        Func<SecsTransaction, SecsMessage?>? answer = null,
-        IReadOnlyList<(byte Stream, byte Function)>? alsoRoute = null)
-    {
-        var options = new SecsGemOptions
-        {
-            DeviceId = 7,
-            T3 = TimeSpan.FromSeconds(45),
-            LinkTestInterval = TimeSpan.FromMinutes(5),
-        };
-
+        var options = new SecsGemOptions { DeviceId = 7, MaxMessageLength = maxMessageLength };
         var clock = new FakeTimeProvider();
-        var (active, passive) = InMemorySecsTransport.CreatePair();
-        var programs = store ?? new ControlProgramInMemoryStore();
 
-        // The host declares nothing - every message in stream 8 is a primary it sends or a reply to
-        // one - so there is no route to register on this side at all.
+        (_active, _passive) = InMemorySecsTransport.CreatePair();
+
+        var machineRoutes = new SecsMessageRouterBuilder();
         var hostRoutes = new SecsMessageRouterBuilder();
 
-        ControlProgramEquipment? pendingEquipment = null;
-        ConcurrentQueue<(byte Stream, byte Function)> asked = new();
-        var equipmentRoutes = new SecsMessageRouterBuilder();
-
-        foreach (var (stream, function) in alsoRoute is null
-            ? ControlProgramEquipment.HandledMessages
-            : [.. ControlProgramEquipment.HandledMessages, .. alsoRoute])
+        foreach (var (stream, function) in ControlProgramPeer.HandledMessages)
         {
-            equipmentRoutes.OnPrimary(stream, function, async (transaction, token) =>
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => Host!.HandleAsync(transaction, token));
+            machineRoutes.OnPrimary(stream, function, async (transaction, token) =>
             {
-                asked.Enqueue((transaction.S, transaction.F));
-
-                if (answer is null)
+                if (!isScripted)
                 {
-                    await pendingEquipment!.HandleAsync(transaction, token).ConfigureAwait(false);
+                    await Machine!.HandleAsync(transaction, token);
                     return;
                 }
 
-                var reply = answer(transaction);
+                using var reply = new SecsMessage(transaction.S, (byte)(transaction.F + 1), replyExpected: false) { Item = scripted };
 
-                if (reply is null)
-                {
-                    return;
-                }
-
-                using (reply)
-                {
-                    if (transaction.ReplyExpected)
-                    {
-                        await transaction.ReplyAsync(reply, token).ConfigureAwait(false);
-                    }
-                }
+                await transaction.ReplyAsync(reply, token);
             });
         }
 
-        var hostLink = new HsmsConnection(options, active, hostRoutes.Build(), clock);
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
-
-        var log = new RecordingLogger<ControlProgramEquipment>();
-        var hostLog = new RecordingLogger<ControlProgramHost>();
-
-        pendingEquipment = new ControlProgramEquipment(programs, log);
-
-        return new ControlProgramPair(
-            active,
-            passive,
-            hostLink,
-            equipmentLink,
-            new ControlProgramHost(hostLink, hostLog),
-            pendingEquipment,
-            programs,
-            asked)
+        if (alsoRoute is { } other)
         {
-            Log = log,
-            HostLog = hostLog,
-        };
+            machineRoutes.OnPrimary(other.Stream, other.Function, async (transaction, token) =>
+            {
+                await Machine!.HandleAsync(transaction, token);
+                Interlocked.Increment(ref _strangers);
+            });
+        }
+
+        MachineLink = new HsmsConnection(options, Witness.Wrap(_passive), machineRoutes.Build(), clock);
+        HostLink = new HsmsConnection(options, Witness.Wrap(_active), hostRoutes.Build(), clock);
+
+        Machine = new ControlProgramPeer(MachineLink, MachineSource, MachineLog);
+        Host = new ControlProgramPeer(HostLink, HostSource);
+
+        _running = Task.WhenAll(HostLink.RunAsync(_cts.Token), MachineLink.RunAsync(_cts.Token));
     }
 
-    /// <summary>Waits for both ends of the link to select.</summary>
-    /// <returns>A task that completes once they have.</returns>
-    public Task OpenAsync()
-        => WaitUntilAsync(() => HostLink.IsSelected && EquipmentLink.IsSelected, "both ends to be selected");
+    private int _strangers;
 
-    /// <summary>Waits for a condition, polling rather than sleeping on a wall clock.</summary>
-    /// <param name="condition">The condition.</param>
-    /// <param name="what">What is being waited for, for the failure message.</param>
-    /// <returns>A task that completes when the condition holds.</returns>
+    public CatalogueWitness Witness { get; } = new();
+
+    public CountingSource MachineSource { get; } = new();
+
+    public CountingSource HostSource { get; } = new();
+
+    public HsmsConnection HostLink { get; }
+
+    public HsmsConnection MachineLink { get; }
+
+    public ControlProgramPeer Host { get; }
+
+    public ControlProgramPeer Machine { get; }
+
+    public RecordingLogger<ControlProgramPeer> MachineLog { get; } = new();
+
+    /// <summary>Gets how many messages outside the machine's own list its handler has been given.</summary>
+    public int Strangers => Volatile.Read(ref _strangers);
+
+    /// <summary>Starts a pair whose two ends are this library's.</summary>
+    /// <param name="alsoRoute">A message outside the machine's own list to give its handler.</param>
+    /// <param name="maxMessageLength">The limit of the link at both ends. It starts where the options start.</param>
+    /// <returns>The pair.</returns>
+    public static Task<ControlProgramPair> OpenAsync(
+        (byte Stream, byte Function)? alsoRoute = null,
+        int maxMessageLength = 16 * 1024 * 1024)
+        => OpenAsync(new ControlProgramPair(null, isScripted: false, alsoRoute, maxMessageLength));
+
+    /// <summary>Starts a pair whose machine answers everything with a body the test wrote.</summary>
+    public static Task<ControlProgramPair> OpenScriptedAsync(SecsItem? body)
+        => OpenAsync(new ControlProgramPair(body, isScripted: true, null, 16 * 1024 * 1024));
+
     public static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
         for (var attempt = 0; attempt < 5_000; attempt++)
@@ -196,35 +109,60 @@ internal sealed class ControlProgramPair : IAsyncDisposable
                 return;
             }
 
-            await Task.Delay(1, Token).ConfigureAwait(false);
+            await Task.Delay(1, TestContext.Current.CancellationToken);
         }
 
         Assert.Fail($"Timed out waiting for {what}.");
     }
 
-    /// <summary>Stops everything and waits for the loops to finish.</summary>
-    /// <returns>A task that completes once the pair is down.</returns>
     public async ValueTask DisposeAsync()
     {
-        await _cts.CancelAsync().ConfigureAwait(false);
+        await _cts.CancelAsync();
 
         try
         {
-            await Running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+            await _running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
-            // Expected: that is how the loops stop.
-        }
-        catch (TimeoutException)
-        {
-            Assert.Fail("A loop did not stop within ten seconds of being cancelled.");
+            // That is how the loops stop.
         }
 
-        await HostLink.DisposeAsync().ConfigureAwait(false);
-        await EquipmentLink.DisposeAsync().ConfigureAwait(false);
-        await _active.DisposeAsync().ConfigureAwait(false);
-        await _passive.DisposeAsync().ConfigureAwait(false);
+        await HostLink.DisposeAsync();
+        await MachineLink.DisposeAsync();
+        await _active.DisposeAsync();
+        await _passive.DisposeAsync();
         _cts.Dispose();
+    }
+
+    private static async Task<ControlProgramPair> OpenAsync(ControlProgramPair pair)
+    {
+        await WaitUntilAsync(() => pair.HostLink.IsSelected && pair.MachineLink.IsSelected, "both ends to be selected");
+
+        return pair;
+    }
+
+    /// <summary>A source that says how often it was asked.</summary>
+    internal sealed class CountingSource : IControlProgramSource
+    {
+        private int _asked;
+
+        public ControlProgramSource Held { get; } = new();
+
+        public int Asked => Volatile.Read(ref _asked);
+
+        public ValueTask<ReadOnlyMemory<byte>?> GetBootProgramAsync(CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _asked);
+
+            return Held.GetBootProgramAsync(cancellationToken);
+        }
+
+        public ValueTask<ReadOnlyMemory<byte>?> GetExecutiveProgramAsync(CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _asked);
+
+            return Held.GetExecutiveProgramAsync(cancellationToken);
+        }
     }
 }

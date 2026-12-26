@@ -54,7 +54,7 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    `ProcessJobs` and `Carriers` are done, in chapter 132, and `PerformanceTracking` with
    `PerformanceFlow` in chapter 133. A control job names its process jobs now, so a bridge between
    the two belongs in `MaterialFlow`; nobody has written it.
-8. **These are next.** `Recipes`, `ControlPrograms`, `DataSets`, `ItemTransfer`, `Subsystems`:
+8. **These are next.** `Recipes`, `DataSets`, `ItemTransfer`, `Subsystems`:
    replace the messages. The durable record directory and most of each store can stay. Decide then
    what to do about streams 17, 19 and 20, which nothing serves properly.
 

@@ -8,177 +8,70 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Barbatos.SecsGem.ControlPrograms.UnitTests;
 
-/// <summary>
-/// The container wiring, which is the one part of this package that cannot be tested any other way.
-/// </summary>
-/// <remarks>
-/// Lighter than most packages' version of this test, and for a reason worth asserting: the equipment
-/// end takes no connection, so there is no cycle between the end, the connection and the router to
-/// resolve, and the host end registers no handler at all.
-/// </remarks>
-public class ControlProgramHostingTests
+/// <summary>The container wiring: one registration, whichever end it is.</summary>
+public sealed class ControlProgramHostingTests
 {
-    private sealed class CountingStore : IControlProgramStore
+    [Fact]
+    public async Task One_registration_gives_an_end_that_answers_both_requests()
     {
-        public int Inquiries { get; private set; }
-
-        public ValueTask<ControlProgramGrant> InquireAsync(uint length, CancellationToken cancellationToken)
-        {
-            Inquiries++;
-            return ValueTask.FromResult(ControlProgramGrant.Accepted);
-        }
-
-        public ValueTask<ControlProgramAcknowledgement> SaveAsync(
-            ReadOnlyMemory<byte> body,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult(ControlProgramAcknowledgement.Accepted);
-
-        public ValueTask<ReadOnlyMemory<byte>?> LoadAsync(
-            string controlProgramId,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult<ReadOnlyMemory<byte>?>(null);
-
-        public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<string>>([]);
-
-        public ValueTask<ControlProgramAcknowledgement> AbortAsync(
-            string controlProgramId,
-            CancellationToken cancellationToken)
-            => ValueTask.FromResult(ControlProgramAcknowledgement.Denied);
-
-        public ValueTask<string?> RevisionAsync(string controlProgramId, CancellationToken cancellationToken)
-            => ValueTask.FromResult<string?>(null);
-    }
-
-    private static ServiceProvider BuildEquipment()
-    {
-        var services = new ServiceCollection();
-
-        services
-            .AddSecsGem(configure: link =>
-            {
-                link.DeviceId = 7;
-                link.Mode = HsmsConnectionMode.Passive;
-            })
-            .UseInMemoryTransport(isActive: false)
-            .AddControlProgramEquipment();
-
-        return services.BuildServiceProvider();
-    }
-
-    private static ServiceProvider BuildHost()
-    {
-        var services = new ServiceCollection();
-
-        services
-            .AddSecsGem(configure: link =>
-            {
-                link.DeviceId = 7;
-                link.Mode = HsmsConnectionMode.Active;
-            })
-            .UseInMemoryTransport(isActive: true)
-            .AddControlProgramHost();
-
-        return services.BuildServiceProvider();
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_equipment_graph_resolves_and_brings_the_in_memory_store_with_it()
-    {
-        await using var provider = BuildEquipment();
-
-        var equipment = provider.GetRequiredService<ControlProgramEquipment>();
-
-        Assert.NotNull(equipment);
-        Assert.Same(provider.GetRequiredService<ControlProgramEquipment>(), equipment);
-        Assert.IsType<ControlProgramInMemoryStore>(provider.GetRequiredService<IControlProgramStore>());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_host_graph_resolves()
-    {
-        await using var provider = BuildHost();
-
-        var host = provider.GetRequiredService<ControlProgramHost>();
-
-        Assert.NotNull(host);
-        Assert.Same(provider.GetRequiredService<ControlProgramHost>(), host);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task Every_message_the_equipment_answers_is_in_the_routing_table()
-    {
-        await using var provider = BuildEquipment();
-
+        await using var provider = Build(builder => builder.AddControlPrograms());
         var router = provider.GetRequiredService<ISecsMessageRouter>();
 
-        foreach (var (stream, function) in ControlProgramEquipment.HandledMessages)
-        {
-            Assert.True(
-                router.TryGetHandler(stream, function, out var handler),
-                $"S{stream}F{function} should have a handler.");
+        Assert.NotNull(provider.GetRequiredService<ControlProgramPeer>());
+        Assert.IsType<ControlProgramSource>(provider.GetRequiredService<IControlProgramSource>());
 
-            Assert.NotNull(handler);
-        }
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_equipment_claims_no_secondary_and_both_block_rows()
-    {
-        await using var provider = BuildEquipment();
-
-        var router = provider.GetRequiredService<ISecsMessageRouter>();
-
-        // The replies are this end's to send, so claiming one would be answering itself.
-        for (byte function = 2; function <= 16; function += 2)
-        {
-            Assert.False(router.TryGetHandler(8, function, out _), $"S8F{function} is a reply.");
-        }
-
-        // Both block rows are claimed. The blocked send carries no BLKEND and needs none, because
-        // the grant it follows told the machine the length - so the last block is the one that
-        // reaches it.
-        Assert.True(router.TryGetHandler(8, 7, out _));
-        Assert.True(router.TryGetHandler(8, 9, out _));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_host_registration_adds_no_route_at_all()
-    {
-        await using var provider = BuildHost();
-
-        var router = provider.GetRequiredService<ISecsMessageRouter>();
-
-        // The claim in ControlProgramHost.HandledMessages, asserted against the table rather than
-        // left in a comment: all eight primaries are the host's own.
         for (byte function = 1; function <= 16; function++)
         {
-            Assert.False(
-                router.TryGetHandler(8, function, out _),
-                $"S8F{function} should have no handler at a host.");
+            Assert.Equal(function is 1 or 3, router.TryGetHandler(8, function, out _));
         }
     }
 
-    [Fact(Timeout = 15_000)]
-    public async Task A_store_already_registered_wins_over_the_in_memory_one()
+    [Fact]
+    public async Task A_source_somebody_registered_first_is_the_one_that_is_used()
+    {
+        var mine = new ControlProgramSource();
+
+        await using var given = Build(builder => builder.AddControlPrograms(mine));
+        await using var typed = Build(builder => builder.AddControlPrograms<OtherSource>());
+        await using var first = Build(builder => builder.AddControlPrograms(), services => services.AddSingleton<IControlProgramSource>(mine));
+
+        Assert.Same(mine, given.GetRequiredService<IControlProgramSource>());
+        Assert.IsType<OtherSource>(typed.GetRequiredService<IControlProgramSource>());
+        Assert.Same(mine, first.GetRequiredService<IControlProgramSource>());
+    }
+
+    [Fact]
+    public async Task Adding_it_twice_is_not_a_start_up_failure()
+    {
+        await using var provider = Build(builder => builder.AddControlPrograms().AddControlPrograms());
+
+        Assert.NotNull(provider.GetRequiredService<ControlProgramPeer>());
+    }
+
+    [Fact]
+    public void Null_arguments_throw()
+    {
+        var builder = new ServiceCollection().AddSecsGem().UseInMemoryTransport();
+
+        Assert.Throws<ArgumentNullException>("builder", () => ControlProgramServiceCollectionExtensions.AddControlPrograms(null!));
+        Assert.Throws<ArgumentNullException>("builder", () => ControlProgramServiceCollectionExtensions.AddControlPrograms(null!, new ControlProgramSource()));
+        Assert.Throws<ArgumentNullException>("source", () => builder.AddControlPrograms(null!));
+    }
+
+    private static ServiceProvider Build(Action<ISecsGemBuilder> configure, Action<IServiceCollection>? before = null)
     {
         var services = new ServiceCollection();
-        var mine = new CountingStore();
 
-        services.AddSingleton<IControlProgramStore>(mine);
+        before?.Invoke(services);
+        configure(services.AddSecsGem().UseInMemoryTransport());
 
-        services
-            .AddSecsGem(configure: link => link.Mode = HsmsConnectionMode.Passive)
-            .UseInMemoryTransport(isActive: false)
-            .AddControlProgramEquipment();
+        return services.BuildServiceProvider();
+    }
 
-        await using var provider = services.BuildServiceProvider();
+    private sealed class OtherSource : IControlProgramSource
+    {
+        public ValueTask<ReadOnlyMemory<byte>?> GetBootProgramAsync(CancellationToken cancellationToken) => default;
 
-        // TryAdd, so an application that registers its own store with its own dependencies can
-        // still call AddControlProgramEquipment for the routing.
-        Assert.Same(mine, provider.GetRequiredService<IControlProgramStore>());
-
-        Assert.NotNull(provider.GetRequiredService<ControlProgramEquipment>());
-        Assert.Equal(0, mine.Inquiries);
+        public ValueTask<ReadOnlyMemory<byte>?> GetExecutiveProgramAsync(CancellationToken cancellationToken) => default;
     }
 }

@@ -1105,7 +1105,7 @@ Stream 7 is the most used transfer in this stack, and a recipe a host spent a sh
 not something to send again because a controller was upgraded. The two program stores keep each
 program in a file - written through, committed with a rename, the identifier *inside* the record so
 a `PPID` never becomes part of a path - and adopt whatever is in the directory when they are
-constructed. The mechanism is shared source with the four transfer packages; the README of
+constructed. The mechanism is shared source with the transfer packages; the README of
 [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) sets it out at length.
 
 **Three things are this stream's own.**

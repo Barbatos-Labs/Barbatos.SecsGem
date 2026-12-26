@@ -355,15 +355,16 @@ internal static class Program
             // in the stack where both ends send.
             .AddSubsystemEquipment()
 
-            // And stream 8, which is firmware rather than recipes: the same transfer design as
-            // stream 7 above, for a different kind of program. Six primaries arrive here and this
-            // end sends none - stream 8 and stream 13 are the two one-way streams in the stack.
-            // And to a directory, which matters more here than anywhere: a machine that came
-            // back from a power cut with no boot program would need a host to send its firmware
-            // before it could run.
-            .AddControlProgramFileEquipment(Path.Combine(AppContext.BaseDirectory, "programs"))
+            // And stream 8, which is firmware rather than recipes: what this machine starts from and what
+            // it runs, for whoever asks. A real machine implements IControlProgramSource over the files
+            // it boots from.
+            .AddControlPrograms(new ControlProgramSource
+            {
+                BootProgram = new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 },
+                ExecutiveProgram = "etcher 1.4.2"u8.ToArray(),
+            })
 
-            // And stream 21, which is the opposite arrangement to the two above it: every row
+            // And stream 21, which is the same arrangement: every row
             // travels either way, so there is one registration and this machine calls the same one
             // the host does. It is a peer, not an equipment - which means it needs a store even
             // though this sample never initiates a transfer, because the host may ask it for a
@@ -373,7 +374,7 @@ internal static class Program
             // registration - so a durable store is not an equipment's privilege here.
             .AddItemFileTransfer(Path.Combine(AppContext.BaseDirectory, "items"))
 
-            // And stream 15, which goes the way streams 8 and 13 do: nine primaries arrive here and
+            // And stream 15, which goes the way stream 13 does: nine primaries arrive here and
             // this end sends none. A recipe is bytes with a namespace, because PPBODY is stream 7's
             // own defined B - the firmest payload footing in this stack.
             //
@@ -476,7 +477,6 @@ internal sealed class ChamberRunner(
     IDataSetStore dataSets,
     SubsystemEquipment subsystems,
     ISubsystemStore subsystemStore,
-    IControlProgramStore controlPrograms,
     IItemStore items,
     IRecipeStore recipes,
     IGemServiceProgramStore servicePrograms,
@@ -490,32 +490,6 @@ internal sealed class ChamberRunner(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var alarmRaised = false;
-
-        // A control program this machine already runs, for a host to find with S8F11 and fetch
-        // with S8F5. Stream 8 has no message that announces one, so it goes in from configuration
-        // and waits to be asked - and the bytes are the program, not an encoded item, which is
-        // where stream 8 and stream 13 part company. (The data set that makes the other half of
-        // that comparison is seeded further down, with the rest of stream 13.)
-        // And seeded through the store, which for stream 8 is not a convenience but the only way
-        // a program with a REVISION gets in: S8F3 sends one with no name, and S8F7, which names
-        // one, carries no SOFTREV. Asked for first, so a restart leaves whatever is already on
-        // the disk.
-        if (controlPrograms is ControlProgramFileStore firmware)
-        {
-            if (!firmware.Has("BOOT-A"))
-            {
-                await firmware.AddAsync(
-                    "BOOT-A",
-                    new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 },
-                    "1.4.2",
-                    stoppingToken);
-            }
-
-            // Four bytes a block, so a host's S8F9 gets the six back in two. Configuration and not
-            // anything a host said, so it is set on every start and never written down; a real
-            // machine leaves the default.
-            firmware.BlockSize = 4;
-        }
 
         // One recipe in two namespaces for stream 15. Stream 15 has no message announcing one
         // either, so a host finds the namespaces with S15F1 and then asks S15F3 for the recipes in

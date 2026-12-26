@@ -55,6 +55,7 @@ keeps one link up; call `RunAsync` once.
 | `State` | `HsmsConnectionState { get; }` | |
 | `IsSelected` | `bool { get; }` | Whether data messages can flow right now. |
 | `DeviceId` | `ushort { get; }` | |
+| `MaxMessageLength` | `int { get; }` | The largest message this connection sends or accepts, header included. For a handler whose reply can be large: a reply too long is refused as it is encoded, and the peer waits out T3. |
 | `StateChanged` | `event EventHandler<HsmsConnectionStateChangedEventArgs>?` | Raised on the actor loop, so handlers see transitions in order and a slow one delays the link. |
 | `FastPathFrames` | `long { get; }` | Frames that arrived whole, accumulated across reconnections. |
 | `SlowPathFrames` | `long { get; }` | Frames that spanned reads, accumulated across reconnections. |

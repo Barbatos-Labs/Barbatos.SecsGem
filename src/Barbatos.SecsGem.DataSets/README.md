@@ -35,7 +35,7 @@ Six streams in this stack, four answers to the question of who begins:
 | Stream 4, material handoff | either end - every row travels both ways |
 | Stream 12, wafer mapping | the equipment |
 | **Stream 13, data set transfer** | **the host, and only the host** |
-| Stream 8, control program transfer | the host, and only the host |
+| Stream 8, control program transfer | either end - both messages travel both ways |
 
 All eight primaries are marked host to equipment in the catalogue and all eight replies the other
 way. Nothing in stream 13 ever arrives at a host unasked: there is no report, no error message, and
@@ -420,7 +420,7 @@ A data set is whatever the two ends agreed it is, which is exactly why it is wor
 machine cannot regenerate one and the host has no reason to think it needs sending twice.
 `DataSetFileStore` keeps each one in a file - written through, committed with a rename, the
 identifier and the length *inside* the record - and adopts whatever is in the directory when it is
-constructed. The mechanism is shared source with the control program, recipe and item stores.
+constructed. The mechanism is shared source with the recipe and item stores.
 
 | | survives | why |
 | --- | --- | --- |

@@ -11,11 +11,6 @@ namespace Barbatos.SecsGem.ControlPrograms.UnitTests;
 /// <summary>
 /// A logger that keeps what it was told, so a test can assert on a diagnostic.
 /// </summary>
-/// <remarks>
-/// Worth having wherever a branch's whole effect is the log line, and stream 8 has several: a
-/// reply that answers for a program nobody asked about, and an ACKC8 above 1 - an item with no
-/// table at all, where the code is logged because there is nowhere else for it to go.
-/// </remarks>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
     private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();

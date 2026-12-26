@@ -126,6 +126,11 @@ internal static class Program
     /// </param>
     private sealed record SubsystemDemo(SubsystemHost Host, SubsystemEquipment? Equipment);
 
+    /// <summary>The two ends of stream 8, which are the same type.</summary>
+    /// <param name="Host">This process's end.</param>
+    /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
+    private sealed record ProgramDemo(ControlProgramPeer Host, ControlProgramPeer? Machine);
+
     /// <summary>
     /// The two ends of stream 21, which has only one kind of end.
     /// </summary>
@@ -560,18 +565,19 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingSubsystems!.HandleAsync(transaction, token));
         }
 
-        // Stream 8 goes the way stream 13 does, so every route is on the machine's side - and
-        // unlike stream 18 last chapter, there is no second half here to forget.
-        ControlProgramEquipment? pendingControlPrograms = null;
+        // Stream 8 has two questions and either end may ask them, so the same two routes go into both
+        // tables.
+        ControlProgramPeer? pendingMachinePrograms = null;
+        ControlProgramPeer? pendingHostPrograms = null;
 
-        foreach (var (stream, function) in ControlProgramEquipment.HandledMessages)
+        foreach (var (stream, function) in ControlProgramPeer.HandledMessages)
         {
-            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingControlPrograms!.HandleAsync(transaction, token));
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingMachinePrograms!.HandleAsync(transaction, token));
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostPrograms!.HandleAsync(transaction, token));
         }
 
-        // And stream 21, which is the first capability in this sample where the SAME six pairs go
-        // into both routing tables. Stream 18 split into two disjoint halves and streams 8 and 13
-        // put everything on one side; here either end may ask the other, so leaving one table out
+        // And stream 21, where the same six pairs go into both routing tables as well. Stream 18 split
+        // into two disjoint halves and stream 13 put everything on one side; here either end may ask the other, so leaving one table out
         // would not look like a missing half - it would look like a working link that goes quiet
         // the first time the conversation runs the other way.
         ItemTransferPeer? pendingMachineItems = null;
@@ -584,7 +590,7 @@ internal static class Program
         }
 
         // And stream 15, back to one side only: nine primaries at the machine and none here, the
-        // way streams 8 and 13 go. Nothing to forget on the host side, because there is nothing
+        // way stream 13 goes. Nothing to forget on the host side, because there is nothing
         // there to declare.
         RecipeEquipment? pendingRecipes = null;
 
@@ -724,21 +730,18 @@ internal static class Program
         var subsystemEquipment = new SubsystemEquipment(subsystemStore, equipmentLink);
         var subsystemHost = new SubsystemHost(hostLink);
 
-        // A control program the machine already runs, for the host to find and fetch. Stream 8 has
-        // no message that announces one, so it goes in from configuration - and the bytes are the
-        // program itself, which is where stream 8 and stream 13 part company.
-        var controlProgramStore = new ControlProgramInMemoryStore();
-
-        controlProgramStore.Add("BOOT-A", new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 }, "1.4.2");
-
-        // Four bytes a block, so S8F9 has more than one to hand back. A real machine leaves the
-        // default - the largest block that stays off the large object heap - and either way the
-        // size never travels: each reply carries its own bytes.
-        controlProgramStore.BlockSize = 4;
-
-        // Neither end of stream 8 is disposable, and the equipment end takes no connection at all.
-        var controlProgramEquipment = new ControlProgramEquipment(controlProgramStore);
-        var controlProgramHost = new ControlProgramHost(hostLink);
+        // What the machine runs, for the host to fetch, and the new boot program the host has for the
+        // machine to fetch. A program is only ever given to somebody who asked for it.
+        var machinePrograms = new ControlProgramPeer(
+            equipmentLink,
+            new ControlProgramSource
+            {
+                BootProgram = new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01 },
+                ExecutiveProgram = "etcher 1.4.2"u8.ToArray(),
+            });
+        var hostPrograms = new ControlProgramPeer(
+            hostLink,
+            new ControlProgramSource { BootProgram = new byte[] { 0x7F, 0x45, 0x4C, 0x46, 0x02, 0x02 } });
 
         // Two item stores and two ends of the same type, because stream 21 has one kind of end.
         // The machine has items to be found; the host has none to start with and still needs a
@@ -1001,7 +1004,8 @@ internal static class Program
         pendingDataSets = dataSetEquipment;
         pendingSubsystems = subsystemEquipment;
         pendingSubsystemHost = subsystemHost;
-        pendingControlPrograms = controlProgramEquipment;
+        pendingMachinePrograms = machinePrograms;
+        pendingHostPrograms = hostPrograms;
         pendingMachineItems = machineItemEnd;
         pendingHostItems = hostItemEnd;
         pendingRecipes = recipeEquipment;
@@ -1051,7 +1055,7 @@ internal static class Program
                 vehicle,
                 dataSetHost,
                 new SubsystemDemo(subsystemHost, subsystemEquipment),
-                controlProgramHost,
+                new ProgramDemo(hostPrograms, machinePrograms),
                 new ItemDemo(hostItemEnd, machineItemEnd, machineItems, hostItems),
                 new RecipeDemo(recipeHost, recipeStore),
                 hostObjects,
@@ -1184,18 +1188,18 @@ internal static class Program
             // answered by the equipment sample.
             .AddSubsystemHost()
 
-            // And stream 8, which goes the same way as stream 13: every route on the machine's
-            // side and none here, so this adds a type and nothing else.
-            .AddControlProgramHost()
+            // And stream 8, which declares the same two messages at either end. This host has no
+            // program to give, and says so when it is asked.
+            .AddControlPrograms()
 
-            // And stream 21, which declares six - the same six it sends. This is the one
-            // registration in this list that both samples call, because every row of the stream
-            // travels either way and there is no host half to pick.
+            // And stream 21, which declares six - the same six it sends. Both samples call this one
+            // too, because every row of the stream travels either way and there is no host half to
+            // pick.
             .AddItemTransfer()
 
             // And stream 15, which declares nothing here: all twenty-seven of its primaries are
-            // this end's, so the host half is a type and no routes - the third such registration
-            // in this list, beside the stream 8 and stream 13 hosts.
+            // this end's, so the host half is a type and no routes - the second such registration
+            // in this list, beside the stream 13 host.
             .AddRecipeHost()
 
             // And the four primaries a machine sends about its material. The four in the other
@@ -1243,12 +1247,12 @@ internal static class Program
                 // arrive from the other sample, which raises them on its own end.
                 subsystems: new SubsystemDemo(provider.GetRequiredService<SubsystemHost>(), null),
 
-                // Over a socket this one needs nothing of the machine's end either: stream 8 is
-                // the host's to drive from start to finish.
-                controlPrograms: provider.GetRequiredService<ControlProgramHost>(),
+                // Over a socket the machine's end of stream 8 is in the other process, so this host
+                // asks and nobody makes the machine ask back.
+                controlPrograms: new ProgramDemo(provider.GetRequiredService<ControlProgramPeer>(), null),
 
                 // Over a socket both ends are peers and both samples call AddItemTransfer, so
-                // this is the one capability here that works the same in both modes - except that
+                // this is a capability that works the same in both modes - except that
                 // the machine end is in the other process, so the half of the demo that has the
                 // machine ask THIS host for a directory is left to the loopback.
                 items: new ItemDemo(provider.GetRequiredService<ItemTransferPeer>(), null, null, null),
@@ -1327,7 +1331,7 @@ internal static class Program
         MaterialTransferPartner? vehicle,
         DataSetHost? dataSets,
         SubsystemDemo? subsystems,
-        ControlProgramHost? controlPrograms,
+        ProgramDemo? controlPrograms,
         ItemDemo? items,
         RecipeDemo? recipes,
         ObjectServices? objects,
@@ -2525,100 +2529,58 @@ internal static class Program
             Console.WriteLine("-- and moves firmware, which is stream 8 --");
             Console.WriteLine();
 
-            // What the machine has. Stream 8 has no message that announces a control program, so a
-            // host asks - and the revision is the cheap way to find out whether one is there,
-            // because S8F6 has no acknowledgement code and an absent program looks exactly like a
-            // present one with an empty body.
-            var held = await controlPrograms.ListAsync(cancellationToken);
+            // Stream 8 is two questions: what is your boot program, and what is your executive program.
+            // The bytes are only there while the reader runs, because a program can be sixteen megabytes
+            // and this is the copy that arrived.
+            var bootLength = 0;
+            var executive = string.Empty;
 
-            Console.WriteLine($"   S8F11  -> {held.Count} program(s): {string.Join(", ", held)}");
-            ok &= held.Contains("BOOT-A");
+            var hasBoot = await controlPrograms.Host.RequestBootProgramAsync(
+                (program, _) =>
+                {
+                    bootLength = program.Length;
 
-            Console.WriteLine($"   S8F15  -> BOOT-A is at {await controlPrograms.RevisionAsync("BOOT-A", cancellationToken)}");
-            Console.WriteLine($"   S8F15  -> NOPE is at {await controlPrograms.RevisionAsync("NOPE", cancellationToken) ?? "no revision"}");
+                    return ValueTask.CompletedTask;
+                },
+                cancellationToken);
 
-            var fetched = await controlPrograms.RequestAsync("BOOT-A", cancellationToken);
+            Console.WriteLine($"   S8F1   -> {(hasBoot ? $"{bootLength} byte(s) of boot program" : "no boot program")}");
 
-            // Bytes, and the program itself. The same C# type in Barbatos.SecsGem.DataSets holds
-            // an encoded item instead, because that stream's payload has no format to read off -
-            // CPBODY sits where PPBODY sits in stream 7's design, and PPBODY is a B.
-            Console.WriteLine($"   S8F5   -> {fetched}, first byte 0x{fetched?.Body.Span[0]:X2}");
-            ok &= fetched?.Body.Length == 6 && fetched.Body.Span[0] == 0x7F;
+            var hasExecutive = await controlPrograms.Host.RequestExecutiveProgramAsync(
+                (program, _) =>
+                {
+                    executive = Encoding.ASCII.GetString(program.Span);
 
-            // The same program a block at a time, which is how a host fetches firmware too large
-            // for one message. Blocks count from one, the base whose mismatch is loud - a host
-            // that counts from nought is told there is no block nought rather than silently losing
-            // the first - and BLKEND says when to stop. The machine chooses the size; both sample
-            // machines cut four bytes, so six come back in two.
-            var assembled = new List<byte>();
-            var blockCount = 0;
+                    return ValueTask.CompletedTask;
+                },
+                cancellationToken);
 
-            for (var number = ControlProgramBlock.FirstNumber; number <= 16; number++)
+            Console.WriteLine($"   S8F3   -> {(hasExecutive ? executive : "no executive program")}");
+            ok &= hasBoot && bootLength == 6 && hasExecutive && executive == "etcher 1.4.2";
+
+            if (controlPrograms.Machine is { } machine)
             {
-                var block = await controlPrograms.RequestBlockAsync("BOOT-A", number, cancellationToken);
+                // New firmware goes the other way, and still by asking: no message sends a program that
+                // nobody asked for. The host has no executive program, and the machine is told so.
+                byte update = 0;
 
-                Console.WriteLine($"   S8F9   -> {block?.ToString() ?? "no such block"}");
+                var gotUpdate = await machine.RequestBootProgramAsync(
+                    (program, _) =>
+                    {
+                        update = program.Span[^1];
 
-                if (block is null || block.Number != number)
-                {
-                    ok = false;
-                    break;
-                }
+                        return ValueTask.CompletedTask;
+                    },
+                    cancellationToken);
 
-                assembled.AddRange(block.Body.ToArray());
-                blockCount++;
+                var gotExecutive = await machine.RequestExecutiveProgramAsync(
+                    static (_, _) => ValueTask.CompletedTask,
+                    cancellationToken);
 
-                if (block.IsLast)
-                {
-                    break;
-                }
+                Console.WriteLine($"   S8F1   <- the machine {(gotUpdate ? $"has a new boot program ending 0x{update:X2}" : "got nothing")}");
+                Console.WriteLine($"   S8F3   <- and {(gotExecutive ? "an executive program" : "no executive program, because this host has none")}");
+                ok &= gotUpdate && update == 0x02 && !gotExecutive;
             }
-
-            ok &= blockCount == 2 && fetched is not null && assembled.SequenceEqual(fetched.Body.ToArray());
-
-            var nought = await controlPrograms.RequestBlockAsync("BOOT-A", 0, cancellationToken);
-
-            Console.WriteLine($"   S8F9   -> block 0 of BOOT-A is {nought?.ToString() ?? "no such block"}");
-            ok &= nought is null;
-
-            // And one going the other way, in the two transactions E5 describes: the inquire
-            // carries only a length, because the program being sent has no name - a machine has
-            // one boot program.
-            byte[] update = [0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00];
-
-            var (grant, acknowledgement) = await controlPrograms.SendProgramAsync(update, cancellationToken);
-
-            Console.WriteLine($"   S8F1   -> GRANT={grant}");
-            Console.WriteLine($"   S8F3   -> ACKC8={acknowledgement}");
-            ok &= grant == ControlProgramGrant.Accepted
-                && acknowledgement == ControlProgramAcknowledgement.Accepted;
-
-            // A send nobody granted, which is the sequence rule the store keeps - and ACKC8 has
-            // one refusal and no way to say which of the two things went wrong, because the item
-            // has no table of values at all.
-            Console.WriteLine($"   S8F3   -> ACKC8={await controlPrograms.SendAsync(update, cancellationToken)} for a send nobody granted");
-
-            // And a NAMED program going the other way, a block at a time - the one row of stream 8
-            // that creates a program a host can ask for by name. S8F7 carries no BLKEND and needs
-            // none: the inquire declared the whole length, so the block that reaches it is the
-            // last. Ten bytes in fours is three blocks, and the machine cuts its own when asked.
-            byte[] driver = [0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00, 0xD0, 0x0D];
-
-            var (blockedGrant, blockedAcknowledgement) =
-                await controlPrograms.SendProgramInBlocksAsync("DRIVER-7", driver, blockSize: 4, cancellationToken);
-
-            Console.WriteLine($"   S8F1   -> GRANT={blockedGrant} for {driver.Length} bytes");
-            Console.WriteLine($"   S8F7   -> ACKC8={blockedAcknowledgement} for the last of three blocks");
-
-            var sentBack = await controlPrograms.RequestAsync("DRIVER-7", cancellationToken);
-
-            Console.WriteLine($"   S8F5   -> {sentBack}, and S8F15 says {await controlPrograms.RevisionAsync("DRIVER-7", cancellationToken) ?? "no revision"}");
-            ok &= blockedGrant == ControlProgramGrant.Accepted
-                && blockedAcknowledgement == ControlProgramAcknowledgement.Accepted
-                && sentBack is not null
-                && sentBack.Body.Span.SequenceEqual(driver);
-
-            Console.WriteLine($"   S8F13  -> ACKC8={await controlPrograms.AbortAsync("BOOT-A", cancellationToken)} with nothing in flight");
         }
 
         if (items is not null)
@@ -2628,7 +2590,7 @@ internal static class Program
             Console.WriteLine();
 
             // What the machine has. Stream 21 has no message that announces an item either, so a
-            // host asks - and unlike stream 8 it can then ask what the item IS without fetching
+            // host asks - and it can then ask what the item IS without fetching
             // it, which is the transaction this stream has that the other two transfer streams do
             // not.
             var held = await items.Host.ListAsync(cancellationToken: cancellationToken);
@@ -2749,8 +2711,8 @@ internal static class Program
                     && machineAck == ItemAcknowledgement.Accepted
                     && items.HostStore?.Find("TRACE-1") is not null;
 
-                // And the one destructive message in the stream, which neither stream 8 nor
-                // stream 13 has at all: the machine deletes the item it just sent. Aborting would
+                // And the one destructive message in the stream, which stream 13 does not
+                // have at all: the machine deletes the item it just sent. Aborting would
                 // not have done this - S21F15 forgets a transfer and keeps what is stored.
                 var deleted = await machine.DeleteAsync("TRACE-1", cancellationToken);
 
@@ -2797,7 +2759,7 @@ internal static class Program
             ok &= (await recipes.Host.RequestDirectoryAsync("NOT-A-NAMESPACE", cancellationToken)).Count == 0;
 
             // Fetching is one transaction, and the machine can say no - S15F10 carries RMACK and
-            // PPBODY together, which is the thing stream 8's S8F6 cannot do.
+            // PPBODY together.
             var (uploaded, fetchedRecipe) = await recipes.Host.UploadAsync("PROD", "ETCH-7", cancellationToken);
 
             Console.WriteLine($"   S15F9  -> RMACK={uploaded}, {fetchedRecipe?.ToString() ?? "no recipe"}");
@@ -2808,9 +2770,8 @@ internal static class Program
             Console.WriteLine($"   S15F9  -> RMACK={missing}, {nothing?.ToString() ?? "no recipe"} for one that is not there");
             ok &= missing == RecipeAcknowledgement.Rejected && nothing is null;
 
-            // And one going the other way, in the two transactions E5 describes. Unlike stream 8's
-            // load inquire, the request names what is coming - a recipe has a namespace and an
-            // identifier where a boot program is anonymous.
+            // And one going the other way, in two transactions. The request names what is coming: a
+            // recipe has a namespace and an identifier.
             var fresh = Encoding.ASCII.GetBytes("STEP 1: pump down\nSTEP 2: etch 60s\n");
 
             var (recipeGrant, recipeAck) = await recipes.Host.DownloadAsync(

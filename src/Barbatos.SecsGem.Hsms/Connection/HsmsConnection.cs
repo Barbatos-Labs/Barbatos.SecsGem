@@ -123,6 +123,14 @@ public sealed class HsmsConnection : IAsyncDisposable
     /// <summary>Gets the device id this entity answers to.</summary>
     public ushort DeviceId => _options.DeviceId;
 
+    /// <summary>Gets the largest message this connection will send or accept, in bytes, its header included.</summary>
+    /// <remarks>
+    /// <see cref="SecsGemOptions.MaxMessageLength"/>, for a handler whose reply can be large. A reply that
+    /// turns out too long is refused as it is encoded, and the peer waits out T3 for it; one that looks here
+    /// first can still send something shorter.
+    /// </remarks>
+    public int MaxMessageLength => _options.MaxMessageLength;
+
     /// <summary>Gets how many frames have arrived whole, across every session on this connection.</summary>
     /// <remarks>See <see cref="HsmsPipeDecoder.FastPathFrames"/>. Accumulated across reconnections.</remarks>
     public long FastPathFrames => Interlocked.Read(ref _fastPathFrames) + (_session?.Decoder.FastPathFrames ?? 0);

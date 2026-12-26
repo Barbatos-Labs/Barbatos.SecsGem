@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <!-- Shared source rather than a package reference: the five stores here that outlive a process
-       share a mechanism and not a rule, and the four transfer packages may not depend on this one
+       share a mechanism and not a rule, and the transfer packages may not depend on this one
        any more than it depends on them - a machine serving recipes must not drag in GEM. -->
   <ItemGroup>
     <Compile Include="$(RepositoryDirectory)src\Shared\DurableRecordDirectory.cs"

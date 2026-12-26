@@ -457,13 +457,12 @@ arrived.
 `enum : byte` - `GRANT`, at S2F2 and S2F40. `Accepted = 0`, `Busy = 1`, `NoSpace = 2`,
 `DuplicateOrInvalid = 3`, `Other = 4`.
 
-**The fourth reader of `GRANT` in this repository**, after `Barbatos.SecsGem.Material`,
-`Barbatos.SecsGem.ControlPrograms` and `Barbatos.SecsGem.ItemTransfer`, and the members are those
-three's name for name. **Not `GemMultiBlockGrant`**, which is `GRANT6`: two items, two tables, two
-types - `GRANT` names four codes and reserves 4 to 63 where `GRANT6` names three and reserves 3 to
-63, so a catch-all copied across would read a machine's reserved 3 as a refusal it never made. The
-extra code is `DuplicateOrInvalid`, which a stream 6 inquire has no room for because nothing there
-is being named - and it is what this package answers an S2F39 whose body it could not read.
+`Barbatos.SecsGem.Material` and `Barbatos.SecsGem.ItemTransfer` read `GRANT` too, and the members
+are theirs name for name. **Not `GemMultiBlockGrant`**, which is `GRANT6`: two items, two tables,
+two types - `GRANT` names four codes and reserves 4 to 63 where `GRANT6` names three and reserves 3
+to 63, so a catch-all copied across would read a machine's reserved 3 as a refusal it never made.
+The extra code is `DuplicateOrInvalid`, which a stream 6 inquire has no room for because nothing
+there is being named - and it is what this package answers an S2F39 whose body it could not read.
 
 ---
 

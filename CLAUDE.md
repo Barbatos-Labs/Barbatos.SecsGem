@@ -9,7 +9,7 @@ signature is a breaking change in somebody's fab.
 ```
 src/          twenty-seven shipping packages, one folder each (+ README.md, API-REFERENCE.md)
 src/Shared/   compile-linked source, not a package: the serialization hub registration, the
-              durable record directory seven stores in five packages keep their files with, and
+              durable record directory seven stores in four packages keep their files with, and
               the ACKA, ERRCODE and ERRTEXT of a service's reply
 samples/      equipment (passive), host (active), transcode CLI
 tests/        one xUnit project per package + IntegrationTests

@@ -156,6 +156,7 @@ was reworded.
 - 131. An object is what stream 14 says it is
 - 132. The attributes two manuals print
 - 133. E116 in its own codes
+- 134. Stream 8 is two questions
 
 ## 0. The repository and its build
 
@@ -5167,7 +5168,7 @@ in the manuals, which is a change to the state machine and not to its names.
 
 ## 133. E116 in its own codes
 
-feat! - its hash is added by the next chapter
+`6226090` - feat!
 
 E116 keeps a record of what each module of a machine is doing. This library had its idea and none
 of its codes: the object was called EPTModule, its state was the word Executing, and a task type or
@@ -5200,3 +5201,30 @@ A bug of the old package went with it: resetting the figures in the middle of a 
 blocked time that its task had run up so far.
 
 63 controls, each caught.
+
+## 134. Stream 8 is two questions
+
+feat! - its hash is added by the next chapter
+
+Stream 8 is four messages: one end asks for the other's boot program or its executive program, and
+gets it. This package served sixteen, with named programs, blocks, a directory, an abort and a
+revision, and none of that is SECS-II. It is deleted, with both of its stores.
+
+What is left is one type for both ends, because either may ask. ControlProgramPeer sends S8F1 and
+S8F3 and answers them out of an IControlProgramSource. The program goes to a callback while the
+reply is alive, because it can be sixteen megabytes and copying it out would double that.
+
+Two things are not in any source. An end that has no program answers with an empty item, and an
+empty item is read as none; the README says that this is the library's reading. And a program that
+is too long is answered the same way and logged, because the far end is waiting.
+
+Too long turned out to have two meanings. An item holds 16 777 215 bytes, and the link's own limit
+starts at 16 MiB for a whole message, thirteen bytes short of that. A reply over the link's limit
+was refused as it was encoded and the peer heard nothing until T3. HsmsConnection has
+MaxMessageLength now, so a handler can look before it answers.
+
+DurableRecordDirectory loses the partial read that only this package's file store used. The
+DataSets, ItemTransfer and Recipes code still compares itself with the old stream 8 in places;
+that prose goes when those packages are rewritten.
+
+29 controls, each caught.

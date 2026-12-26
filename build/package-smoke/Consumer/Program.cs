@@ -94,7 +94,7 @@ internal static class Program
         await Run("wafermap: stream 12 resolves at both ends without the gem package", WaferMapResolvesAsync).ConfigureAwait(false);
         await Run("datasets: stream 13 resolves at both ends, and the host declares nothing", DataSetsResolveAsync).ConfigureAwait(false);
         await Run("subsystems: stream 18 resolves at both ends, which declare disjoint sets", SubsystemsResolveAsync).ConfigureAwait(false);
-        await Run("controlprograms: stream 8 resolves at both ends, and a program is bytes rather than an item", ControlProgramsResolveAsync).ConfigureAwait(false);
+        await Run("controlprograms: stream 8 resolves from one registration, and either end fetches a program", ControlProgramsResolveAsync).ConfigureAwait(false);
         await Run("itemtransfer: stream 21 resolves from one registration both ends call", ItemTransferResolvesAsync).ConfigureAwait(false);
         await Run("recipes: stream 15 resolves at both ends, and a recipe is bytes with a namespace", RecipesResolveAsync).ConfigureAwait(false);
         await Run("transfer stores: four packages keep what a host sent, and find it again", DurableTransferStoresAsync).ConfigureAwait(false);
@@ -850,146 +850,82 @@ internal static class Program
     }
 
     /// <summary>
-    /// The control program package, whose body is bytes where the data set package's is an item.
+    /// The control program package, which has one kind of end.
     /// </summary>
     /// <remarks>
-    /// Three claims only a restore from the real <c>.nupkg</c> can check. The dependency: stream 8
-    /// is E5 and no part of E30, so a controller that never references Gem has to work. The
-    /// registration: <c>AddControlProgramHost</c> adds a type and no route, which it shares with
-    /// <c>AddDataSetHost</c> and nothing else. And the distinction between the two packages'
-    /// bodies, which is the thing most easily got wrong by a consumer that uses both.
+    /// Two claims only a restore from the real <c>.nupkg</c> can check. The dependency: stream 8 is E5 and
+    /// no part of E30, so a controller that never references Gem has to work. And the reply's bytes reaching
+    /// the reader uncopied, which goes through Core, Hsms and this package as they were packed.
     /// </remarks>
     private static async Task ControlProgramsResolveAsync()
     {
-        var equipmentServices = new ServiceCollection();
+        byte[] firmware = [0x7F, 0x45, 0x4C, 0x46];
 
-        equipmentServices
+        var (hostTransport, machineTransport) = InMemorySecsTransport.CreatePair();
+
+        var machineServices = new ServiceCollection();
+
+        machineServices.AddSingleton<ISecsTransport>(machineTransport);
+        machineServices
             .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddControlProgramEquipment();
-
-        await using var equipmentProvider = equipmentServices.BuildServiceProvider();
-
-        _ = equipmentProvider.GetRequiredService<ControlProgramEquipment>();
-
-        var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
-
-        Assert(
-            ControlProgramEquipment.HandledMessages.Count == 8,
-            $"the equipment declares {ControlProgramEquipment.HandledMessages.Count} message(s), not eight");
-
-        foreach (var (stream, function) in ControlProgramEquipment.HandledMessages)
-        {
-            Assert(
-                equipmentRouter.TryGetHandler(stream, function, out _),
-                $"the router has no handler for S{stream}F{function}, so AddControlProgramEquipment did not declare it");
-        }
-
-        // Both block rows are in, which is stream 8 served whole: S8F9's end is on the wire, and
-        // S8F7's is the LENGTH the grant was given for.
-        Assert(equipmentRouter.TryGetHandler(8, 9, out _), "the equipment did not declare S8F9, the block request");
-        Assert(equipmentRouter.TryGetHandler(8, 7, out _), "the equipment did not declare S8F7, the blocked send");
+            .AddControlPrograms(new ControlProgramSource { BootProgram = firmware });
 
         var hostServices = new ServiceCollection();
 
+        hostServices.AddSingleton<ISecsTransport>(hostTransport);
         hostServices
             .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddControlProgramHost();
+            .AddControlPrograms();
 
+        await using var machineProvider = machineServices.BuildServiceProvider();
         await using var hostProvider = hostServices.BuildServiceProvider();
 
-        _ = hostProvider.GetRequiredService<ControlProgramHost>();
-
-        var hostRouter = hostProvider.GetRequiredService<ISecsMessageRouter>();
-
-        Assert(ControlProgramHost.HandledMessages.Count == 0, "the host declares a message, and stream 8 gives it none");
+        var router = hostProvider.GetRequiredService<ISecsMessageRouter>();
 
         for (byte function = 1; function <= 16; function++)
         {
             Assert(
-                !hostRouter.TryGetHandler(8, function, out _),
-                $"the router has a handler for S8F{function} at a host, so AddControlProgramHost declared one");
+                router.TryGetHandler(8, function, out _) == function is 1 or 3,
+                $"the router is wrong about S8F{function}: an end of stream 8 answers S8F1 and S8F3 and nothing else");
         }
 
-        // The two code tables, one quoted and one read off its siblings.
-        Assert((byte)ControlProgramGrant.DuplicateOrInvalid == 3, "GRANT 3 moved");
-        Assert(Enum.GetNames<ControlProgramAcknowledgement>().Length == 2, "ACKC8 grew a third member");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        var store = equipmentProvider.GetRequiredService<IControlProgramStore>();
+        var hostLink = hostProvider.GetRequiredService<HsmsConnection>();
+        var machineLink = machineProvider.GetRequiredService<HsmsConnection>();
+        var running = Task.WhenAll(hostLink.RunAsync(cts.Token), machineLink.RunAsync(cts.Token));
 
-        byte[] firmware = [0x7F, 0x45, 0x4C, 0x46];
-
-        var grant = await store.InquireAsync((uint)firmware.Length, CancellationToken.None).ConfigureAwait(false);
-
-        Assert(grant == ControlProgramGrant.Accepted, $"the store refused an inquire: {grant}");
-
-        var acknowledgement = await store.SaveAsync(firmware, CancellationToken.None).ConfigureAwait(false);
-
-        Assert(
-            acknowledgement == ControlProgramAcknowledgement.Accepted,
-            $"the store refused a program it had just granted room for: {acknowledgement}");
-
-        if (store is ControlProgramInMemoryStore memory)
+        while (!hostLink.IsSelected || !machineLink.IsSelected)
         {
-            var held = memory.Find(ControlProgramInMemoryStore.BootProgramId);
+            await Task.Delay(5, cts.Token).ConfigureAwait(false);
+        }
 
-            Assert(held is not null, "the store lost the program it had just accepted");
+        var host = hostProvider.GetRequiredService<ControlProgramPeer>();
+        var arrived = Array.Empty<byte>();
 
-            // The distinction worth a packaging test: these bytes are the program. The same C#
-            // type in Barbatos.SecsGem.DataSets holds an encoded item instead, because that
-            // stream's payload has no format to read off.
-            Assert(
-                held!.Body.Span.SequenceEqual(firmware),
-                "the program came back as something other than the bytes that went in");
+        var hasBoot = await host.RequestBootProgramAsync(
+            (program, _) =>
+            {
+                arrived = program.ToArray();
 
-            memory.Add("NAMED", firmware, "1.4.2");
+                return ValueTask.CompletedTask;
+            },
+            cts.Token).ConfigureAwait(false);
 
-            var listed = await memory.ListAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert(hasBoot && arrived.AsSpan().SequenceEqual(firmware), $"the boot program came back as {arrived.Length} other byte(s)");
+        Assert(
+            !await host.RequestExecutiveProgramAsync(static (_, _) => ValueTask.CompletedTask, cts.Token).ConfigureAwait(false),
+            "a machine with no executive program said it has one");
 
-            Assert(listed.Count == 1 && listed[0] == "NAMED", "the directory listed the nameless boot program");
-            Assert(
-                await memory.RevisionAsync("NAMED", CancellationToken.None).ConfigureAwait(false) == "1.4.2",
-                "the store lost the revision it was given");
+        await cts.CancelAsync().ConfigureAwait(false);
 
-            // Blocks counted from one, in a size the machine chooses: four bytes in threes is two
-            // blocks, the second the last, and block nought is no block at all.
-            memory.BlockSize = 3;
-
-            var first = await memory.LoadBlockAsync("NAMED", ControlProgramBlock.FirstNumber, CancellationToken.None).ConfigureAwait(false);
-            var second = await memory.LoadBlockAsync("NAMED", 2, CancellationToken.None).ConfigureAwait(false);
-
-            Assert(ControlProgramBlock.FirstNumber == 1, "blocks no longer count from one");
-            Assert(
-                first is { IsLast: false } && first.Body.Span.SequenceEqual(firmware.AsSpan(0, 3)),
-                $"the first block came back as {first}");
-            Assert(
-                second is { IsLast: true } && second.Body.Span.SequenceEqual(firmware.AsSpan(3)),
-                $"the second block came back as {second}");
-            Assert(
-                await memory.LoadBlockAsync("NAMED", 0, CancellationToken.None).ConfigureAwait(false) is null,
-                "the store handed out a block nought");
-
-            // And a named program sent a block at a time: the block that reaches the granted
-            // length is the last, because S8F7 carries no BLKEND - and the program it completes
-            // has no revision, because S8F7 carries no SOFTREV either.
-            await memory.InquireAsync((uint)firmware.Length, CancellationToken.None).ConfigureAwait(false);
-
-            var taken = await memory.SaveBlockAsync("BLOCKED", 1, firmware.AsMemory(0, 3), CancellationToken.None).ConfigureAwait(false);
-
-            Assert(
-                taken == ControlProgramAcknowledgement.Accepted && memory.Find("BLOCKED") is null && memory.ReceivedLength == 3,
-                $"the first block was answered {taken} and left {memory.ReceivedLength} byte(s) in flight");
-
-            var stored = await memory.SaveBlockAsync("BLOCKED", 2, firmware.AsMemory(3), CancellationToken.None).ConfigureAwait(false);
-
-            Assert(
-                stored == ControlProgramAcknowledgement.Accepted
-                    && memory.Find("BLOCKED")?.Body.Span.SequenceEqual(firmware) == true,
-                $"the last block was answered {stored} and did not store the program");
-            Assert(
-                await memory.RevisionAsync("BLOCKED", CancellationToken.None).ConfigureAwait(false) is null,
-                "a program sent in blocks came back with a revision nobody sent");
+        try
+        {
+            await running.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // That is how the loops stop.
         }
     }
 
@@ -1665,19 +1601,19 @@ internal static class Program
     }
 
     /// <summary>
-    /// The three stores beside the recipes' one, each over a directory of its own.
+    /// The two stores beside the recipes' one, each over a directory of its own.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// One check for three packages, because what is being checked is the same claim three times:
+    /// One check for two packages, because what is being checked is the same claim twice:
     /// the registration is reachable from a restored <c>.nupkg</c>, and a <em>second</em> store over
     /// one directory answers for what the first was given. The second half needs two instances,
     /// which no in-memory store can be asked for, and the first half is a packaging claim in the
     /// strict sense - these are extension methods on a builder from another package.
     /// </para>
     /// <para>
-    /// The mechanism under all four is one compile-linked source file, so this also proves it
-    /// reached all four assemblies: a <c>Compile Include</c> that resolved in the repository and not
+    /// The mechanism under all three is one compile-linked source file, so this also proves it
+    /// reached all three assemblies: a <c>Compile Include</c> that resolved in the repository and not
     /// in the package would build here and fail at the first record.
     /// </para>
     /// </remarks>
@@ -1687,72 +1623,6 @@ internal static class Program
 
         try
         {
-            // ---------------------------------------------------------------- stream 8
-            var programs = Path.Combine(root, "programs");
-            var firmwareServices = new ServiceCollection();
-
-            firmwareServices
-                .AddSecsGem()
-                .UseInMemoryTransport()
-                .AddControlProgramFileEquipment(programs);
-
-            await using (var provider = firmwareServices.BuildServiceProvider())
-            {
-                _ = provider.GetRequiredService<ControlProgramEquipment>();
-
-                var store = provider.GetRequiredService<IControlProgramStore>();
-
-                Assert(store is ControlProgramFileStore, $"the file store registration produced {store.GetType().Name}");
-
-                byte[] firmware = [0x7F, 0x45, 0x4C, 0x46];
-
-                // AddAsync and not a transaction, because S8F3 is anonymous: this is the only way a
-                // named program exists at all, which is the thing to check reaches a consumer.
-                await ((ControlProgramFileStore)store)
-                    .AddAsync("BOOT-A", firmware, "1.4.2", CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                var reopened = new ControlProgramFileStore(programs);
-
-                Assert(reopened.Count == 1, $"a second control program store found {reopened.Count} program(s), not one");
-                Assert(
-                    await reopened.RevisionAsync("BOOT-A", CancellationToken.None).ConfigureAwait(false) == "1.4.2",
-                    "a second control program store lost the revision");
-
-                var body = await reopened.LoadAsync("BOOT-A", CancellationToken.None).ConfigureAwait(false);
-
-                Assert(
-                    body is not null && body.Value.Span.SequenceEqual(firmware),
-                    "the firmware came back from the disk as something else");
-
-                // The block read off the disk alone, through the shared record directory's
-                // positioned read - compiled into this package, so only a packed build shows it.
-                reopened.BlockSize = 3;
-
-                var last = await reopened.LoadBlockAsync("BOOT-A", 2, CancellationToken.None).ConfigureAwait(false);
-
-                Assert(
-                    last is { IsLast: true, Number: 2 } && last.Body.Span.SequenceEqual(firmware.AsSpan(3)),
-                    $"the last block came back from the disk as {last}");
-
-                // A program sent in blocks, written block by block into one record through the
-                // shared directory's pieces overload - also compiled into this package.
-                await reopened.InquireAsync((uint)firmware.Length, CancellationToken.None).ConfigureAwait(false);
-                await reopened.SaveBlockAsync("BOOT-B", 1, firmware.AsMemory(0, 1), CancellationToken.None).ConfigureAwait(false);
-
-                var sent = await reopened
-                    .SaveBlockAsync("BOOT-B", 2, firmware.AsMemory(1), CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                var again = await new ControlProgramFileStore(programs)
-                    .LoadAsync("BOOT-B", CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                Assert(
-                    sent == ControlProgramAcknowledgement.Accepted && again is not null && again.Value.Span.SequenceEqual(firmware),
-                    $"a program sent in blocks was answered {sent} and came back from the disk as something else");
-            }
-
             // ---------------------------------------------------------------- stream 13
             var dataSets = Path.Combine(root, "datasets");
             var dataSetServices = new ServiceCollection();
@@ -2041,12 +1911,6 @@ internal static class Program
                 == "Accepted, blocks of 4",
             "the packed ItemBlockGrant does not describe itself");
 
-        // The grant table this package shares with two others. One item cannot mean two things in
-        // one repository, and a restore is where a version skew between packages would show.
-        Assert(
-            (byte)ItemTransferGrant.DuplicateOrInvalid == (byte)ControlProgramGrant.DuplicateOrInvalid,
-            "GRANT 3 means different things in two packages of the same version");
-
         Assert(Enum.GetNames<ItemAcknowledgement>().Length == 2, "ACKC21 grew a third member");
 
         var store = provider.GetRequiredService<IItemStore>();
@@ -2075,7 +1939,7 @@ internal static class Program
 
         Assert(held is not null, "the store lost the item it had just accepted");
 
-        // The distinction worth a packaging test, and the counterpart of the one stream 8 makes:
+        // The distinction worth a packaging test:
         // these bytes are an encoded item, header and all, because ITEMDATA has no format to read
         // off. Decoding has to give back what went in.
         using var decoded = held!.Decode();

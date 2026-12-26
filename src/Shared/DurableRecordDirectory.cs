@@ -16,22 +16,22 @@ namespace Barbatos.SecsGem.Internal;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>The mechanism four transfer stores share, written once.</strong> Streams 8, 13, 15 and
-/// 21 each keep things a host sent - control programs, data sets, recipes, items - and each has a
-/// store that must outlive the process. What they share is not a rule but a mechanism: a record is
+/// <strong>The mechanism the durable stores share, written once.</strong> The streams that keep things
+/// a host sent - process programs, data sets, recipes, items - each have a store that must outlive the
+/// process. What they share is not a rule but a mechanism: a record is
 /// written through to the disk under a temporary name and <c>File.Move</c> within one directory is
 /// atomic, so a record is either whole or not there; a file name is a sequence number and nothing
 /// else, so no name a host chose is ever part of a path; and a store adopts what it finds when it
 /// is next constructed.
 /// </para>
 /// <para>
-/// <strong>Shared source rather than a package, because no one of the four may depend on
+/// <strong>Shared source rather than a package, because no one of the packages may depend on
 /// another.</strong> They sit side by side on <c>Barbatos.SecsGem.Hsms</c> - a machine that serves
-/// recipes must not drag in data sets - and the only package all four could take this from is the
+/// recipes must not drag in data sets - and the only package they could all take this from is the
 /// transport, which is about sockets and sessions and has no business holding a file format. So it
 /// is compiled into each of them, <see langword="internal"/>, the same arrangement and for a
-/// related reason as <c>SecsSerializationRegistration</c>: the alternative to sharing is four
-/// copies of the one thing that must not differ. That is not hypothetical - the first draft of
+/// related reason as <c>SecsSerializationRegistration</c>: the alternative to sharing is a
+/// copy each of the one thing that must not differ. That is not hypothetical - the first draft of
 /// <c>RecipeFileStore.TryDelete</c> caught <see cref="IOException"/> where <c>GemFileSpool</c>'s
 /// catches <see cref="UnauthorizedAccessException"/> as well, and a read-only file would have
 /// thrown out of a transaction in one store and not the other.
@@ -49,8 +49,8 @@ namespace Barbatos.SecsGem.Internal;
 /// the write.
 /// </para>
 /// <para>
-/// <strong>The record is a list of entries, which is what lets one format serve four stores.</strong>
-/// A control program is an identifier and a revision, a data set is a number and a declared length,
+/// <strong>The record is a list of entries, which is what lets one format serve them all.</strong>
+/// A process program is an identifier, a data set is a number and a declared length,
 /// a recipe is a namespace and an identifier, an item is an identifier, a type, a length and any
 /// number of attributes. None of those fits a fixed header, and every one of them fits a count and
 /// a run of length-prefixed fields. A field's meaning is its position - which is what a SECS-II
@@ -58,7 +58,7 @@ namespace Barbatos.SecsGem.Internal;
 /// </para>
 /// <para>
 /// The <strong>tail</strong> is the one entry that gets special treatment: it is written straight
-/// from the caller's memory rather than copied in beside the fields, because a recipe or a control
+/// from the caller's memory rather than copied in beside the fields, because a recipe or a process
 /// program of a megabyte would otherwise want a megabyte buffer and anything over 85 KB of it is a
 /// large object heap allocation. Whether a record has one is in the header, so a store can tell an
 /// item that was listed with no contents from one whose contents are empty.
@@ -301,104 +301,6 @@ internal sealed class DurableRecordDirectory
             : null;
     }
 
-    /// <summary>Reads part of a record's tail, and nothing else of it.</summary>
-    /// <param name="path">Which file, as <see cref="Records"/> gave it.</param>
-    /// <param name="expectedLength">How long the store believes the tail is.</param>
-    /// <param name="offset">Where in the tail to start.</param>
-    /// <param name="count">How many bytes to read.</param>
-    /// <returns>The bytes, or <see langword="null"/> when the record is not the one the store believes it is.</returns>
-    /// <remarks>
-    /// <para>
-    /// <strong>For a store that hands a payload out a piece at a time</strong>, which is stream 8's
-    /// blocked request: a control program of four megabytes asked for in blocks of sixty-four
-    /// kilobytes would otherwise be read whole, and allocated on the large object heap, sixty-four
-    /// times over to be sent once. So the framing is walked with positioned reads rather than by
-    /// reading the file, and only the slice is allocated.
-    /// </para>
-    /// <para>
-    /// The checks <see cref="TryReadRecord"/> makes are made here too - the version, the framing,
-    /// and the total length against the file's, so a truncation is a refusal - and one more: the
-    /// tail has to be as long as the store's index says it is, because the store chose the slice
-    /// from that length before it opened the file. A record that disagrees is somebody else's
-    /// write, and the answer to it is the one every store here already gives: do not serve it.
-    /// </para>
-    /// </remarks>
-    internal byte[]? TryReadTail(string path, long expectedLength, long offset, int count)
-    {
-        if (offset < 0 || count < 0 || offset + count > expectedLength)
-        {
-            return null;
-        }
-
-        try
-        {
-            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-
-            var fileLength = RandomAccess.GetLength(file);
-            Span<byte> header = stackalloc byte[HeaderLength];
-
-            if (!ReadExactly(file, header, 0) || header[0] != FormatVersion || header[1] != 1)
-            {
-                return null;
-            }
-
-            var fields = BinaryPrimitives.ReadInt32BigEndian(header[4..]);
-
-            if (fields < 0)
-            {
-                return null;
-            }
-
-            Span<byte> word = stackalloc byte[4];
-            long at = HeaderLength;
-
-            for (var field = 0; field < fields; field++)
-            {
-                if (!ReadExactly(file, word, at))
-                {
-                    return null;
-                }
-
-                var length = BinaryPrimitives.ReadInt32BigEndian(word);
-
-                if (length < 0)
-                {
-                    return null;
-                }
-
-                at += 4 + (long)length;
-
-                if (at > fileLength)
-                {
-                    return null;
-                }
-            }
-
-            if (!ReadExactly(file, word, at))
-            {
-                return null;
-            }
-
-            var tailLength = BinaryPrimitives.ReadInt32BigEndian(word);
-            at += 4;
-
-            if (tailLength != expectedLength || at + tailLength != fileLength)
-            {
-                return null;
-            }
-
-            var slice = new byte[count];
-
-            return ReadExactly(file, slice, at + offset) ? slice : null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(exception, "A record could not be read: {Path}.", path);
-
-            return null;
-        }
-    }
-
     /// <summary>Writes a small file of entries, whole, committing it with a rename.</summary>
     /// <param name="name">What it is called. No sequence number, so <see cref="Records"/> leaves it alone.</param>
     /// <param name="entries">The entries.</param>
@@ -409,7 +311,7 @@ internal sealed class DurableRecordDirectory
     /// a lock, a selection. Rewritten whole rather than appended to, which is affordable because
     /// these are lists of names where a record is a megabyte, and an append-only file would need
     /// compaction and a tombstone for every delete. Only the two-level stores have any: a store
-    /// whose whole state is its contents needs none, and three of the four are that.
+    /// whose whole state is its contents needs none.
     /// </remarks>
     internal ValueTask WriteEntriesAsync(
         string name,
@@ -477,26 +379,6 @@ internal sealed class DurableRecordDirectory
         }
 
         return entries;
-    }
-
-    /// <summary>Fills a span from a position in a file, or says it could not.</summary>
-    /// <remarks>A positioned read may return less than was asked for, so it is repeated until the span is full or the file ends.</remarks>
-    private static bool ReadExactly(Microsoft.Win32.SafeHandles.SafeFileHandle file, Span<byte> into, long at)
-    {
-        while (!into.IsEmpty)
-        {
-            var read = RandomAccess.Read(file, into, at);
-
-            if (read <= 0)
-            {
-                return false;
-            }
-
-            into = into[read..];
-            at += read;
-        }
-
-        return true;
     }
 
     /// <summary>A string as an entry.</summary>
