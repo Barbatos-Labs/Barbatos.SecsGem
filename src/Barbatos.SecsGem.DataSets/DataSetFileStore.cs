@@ -3,99 +3,52 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Collections.Concurrent;
+using System.Buffers.Binary;
 using Barbatos.SecsGem.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Barbatos.SecsGem.DataSets;
 
-/// <summary>
-/// A data set store that outlives the process, by keeping each data set in a file.
-/// </summary>
+/// <summary>A data set store that outlives the process, with each data set in a file of its own.</summary>
 /// <remarks>
 /// <para>
-/// A data set is whatever the two ends agreed it is - <c>DSDATA</c> is defined nowhere - and this
-/// package carries it as the encoded item that arrived. That is exactly what makes it worth
-/// writing down: the machine cannot regenerate a host's data set and the host has no reason to
-/// think it needs sending twice. <see cref="DataSetInMemoryStore"/> loses them all; this writes one
-/// to disk before it answers S13F4, and adopts what is still there when it is next constructed.
+/// A data set is written under a temporary name and renamed, so a file is a whole data set or there is none.
+/// The name of the file is a number: what the data set is called came from the other end and is kept inside, so
+/// it can never become part of a path.
 /// </para>
 /// <para>
-/// <strong>The mechanism is <c>DurableRecordDirectory</c>'s</strong>, shared as source with the
-/// three other transfer stores: one file per data set, written through, committed with a rename,
-/// and a file name that is a sequence number and nothing else. Here that last part is not about
-/// escaping - <c>DATAID</c> is a number, and a number makes a perfectly good file name - but about
-/// the rewrite: the identifier is <em>inside</em> the record, so replacing a data set is one atomic
-/// write of one file and a data set never has two records.
+/// <strong>Only what a data set is stays in memory.</strong> What is in it is read from the disk when the other
+/// end opens it, and is in memory until it is closed.
 /// </para>
 /// <para>
-/// <strong>What a restart keeps is a data set with contents, and nothing else.</strong> An open is
-/// a transaction in flight, so <see cref="OpenCount"/> is zero on every open of the store; and so
-/// is the one state this store will not write down at all - <strong>a declared length with nothing
-/// behind it</strong>. S13F1 is where a host says how long a data set will be, because S13F3 does
-/// not carry a length, so between the open and the data there is a number and no data set. The
-/// in-memory store keeps that as an entry whose contents are null. This keeps it in memory only,
-/// and writes the length <em>with</em> the payload or not at all - because a record whose length
-/// field disagreed with its own payload is a machine telling a host S13F16 figures it cannot
-/// stand behind.
+/// An offer replaces a data set of the same name, one that this end's own application put there too. Set
+/// <see cref="AcceptsOffers"/> to <see langword="false"/> where nothing may be sent.
 /// </para>
-/// <para>
-/// <strong>Two differences from the in-memory store, both deliberate and neither visible to a
-/// host.</strong> <see cref="Count"/> is what is on the disk, so an open for send with no data yet
-/// is not in it, where the in-memory store counts that entry. And <see cref="CloseAsync"/> forgets
-/// the declaration as well as the open, which that store does not: an open closed without data is
-/// finished, and a declaration left behind would count against <see cref="Capacity"/> for the life
-/// of the process with nothing behind it. Every rule a host can observe - what an open grants, what
-/// a save needs, what the directory lists, what the status reports - is the same in both.
-/// </para>
-/// <para>
-/// <strong>A blocked send is a transaction in flight too</strong>, so nothing is written for it
-/// until the block that completes it - S13F9's rules are <see cref="DataSetInMemoryStore"/>'s, and
-/// a restart mid-run ends the run the way an interruption ends: the host was never told the data
-/// set arrived, and sends it again. The finished data set is written as one record, the header and
-/// the blocks streamed into it one after another and committed with one rename, so a data set sent
-/// in blocks to keep each message small is never joined into one array here.
-/// </para>
-/// <para>
-/// No <c>Capture</c>/<c>Restore</c> pair, for the reason the in-memory store gives: a data set is
-/// not state a machine claims about itself, so it survives a restart through an implementation.
-/// </para>
-/// <para>
-/// One store per directory. Two would fight over the sequence numbers.
-/// </para>
+/// <para>One store to a directory. Two would give two data sets one number.</para>
 /// </remarks>
-public sealed class DataSetFileStore : IDataSetStore
+public sealed class DataSetFileStore : IDataSetStore, IDisposable
 {
-    /// <summary>The extension a finished data set record carries.</summary>
+    /// <summary>The extension a finished data set has.</summary>
     public const string RecordExtension = ".dataset";
 
-    /// <summary>The extension appended to any file while it is being written.</summary>
-    public const string PartialExtension = DurableRecordDirectory.PartialExtension;
+    /// <summary>The first field of a file, which says how to read the rest.</summary>
+    /// <remarks>The files of before had no such field and held an encoded item. They are left alone.</remarks>
+    private const string Layout = "data-set-2";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly ConcurrentDictionary<uint, Held> _dataSets = new();
-    private readonly ConcurrentDictionary<uint, DataSetOpenMode> _open = new();
-    private readonly ConcurrentDictionary<uint, uint> _declared = new();
-    private readonly ConcurrentDictionary<uint, DataSetSendRun> _runs = new();
+    private readonly SortedDictionary<string, Held> _dataSets = new(StringComparer.Ordinal);
+    private readonly DataSetStoreRules _rules = new();
     private readonly DurableRecordDirectory _records;
     private readonly ILogger _logger;
-
     private long _next;
 
-    /// <summary>Opens a store over a directory, adopting whatever is already in it.</summary>
-    /// <param name="directory">Where the records live. Created if it does not exist.</param>
+    /// <summary>Opens a store over a directory and takes up what is in it.</summary>
+    /// <param name="directory">Where the data sets are. It is created when it is not there.</param>
     /// <param name="logger">Diagnostics. <see langword="null"/> discards them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="directory"/> is <see langword="null"/>.</exception>
     /// <exception cref="IOException">The directory cannot be created or read.</exception>
-    /// <remarks>
-    /// The directory is created and scanned here rather than on first use, so a path that is wrong
-    /// fails at start-up where an operator is looking. An unfinished write is swept, a file that is
-    /// not this store's is left alone, and so is a record this version cannot read.
-    /// <see cref="Capacity"/> is not enforced on what is adopted: a directory holding more than
-    /// this machine is configured for is a fact, and a store that refused to see it would be
-    /// hiding data sets a host can still ask for by number.
-    /// </remarks>
+    /// <remarks>A file this version cannot read is left where it is.</remarks>
     public DataSetFileStore(string directory, ILogger<DataSetFileStore>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
@@ -103,132 +56,124 @@ public sealed class DataSetFileStore : IDataSetStore
         _logger = logger ?? NullLogger<DataSetFileStore>.Instance;
         _records = new DurableRecordDirectory(directory, RecordExtension, _logger);
 
-        var unreadable = 0;
-
         foreach (var (sequence, path) in _records.Records())
         {
-            if (Read(path) is not { } record)
+            _next = sequence + 1;
+
+            if (Read(sequence, path) is not { } held)
             {
-                unreadable++;
+                _logger.LogWarning("The file {Path} is not a data set this version can read. It was left alone.", path);
                 continue;
             }
 
-            if (_dataSets.TryGetValue(record.Id, out var held))
+            if (_dataSets.TryGetValue(held.What.Name, out var older))
             {
-                _logger.LogWarning(
-                    "Two records hold data set {Id}; keeping sequence {Kept} and deleting {Dropped}.",
-                    record.Id,
-                    Math.Max(held.Sequence, sequence),
-                    Math.Min(held.Sequence, sequence));
-
-                _records.Delete(Math.Min(held.Sequence, sequence));
-
-                if (sequence < held.Sequence)
-                {
-                    continue;
-                }
+                _logger.LogWarning("Two files are data set {Name}. The older, number {Number}, is deleted.", held.What.Name, older.Sequence);
+                _records.Delete(older.Sequence);
             }
 
-            _dataSets[record.Id] = new Held(sequence, record.Length);
-            _next = Math.Max(_next, sequence + 1);
-        }
-
-        if (_dataSets.Count > 0 || _records.Swept > 0 || unreadable > 0)
-        {
-            _logger.LogInformation(
-                "Data set directory {Directory} opened with {DataSets} data set(s), {Partial} unfinished "
-                    + "write(s) removed and {Unreadable} unreadable record(s) left alone.",
-                Directory,
-                _dataSets.Count,
-                _records.Swept,
-                unreadable);
+            _dataSets[held.What.Name] = held;
         }
     }
 
-    /// <summary>Gets the directory the records live in, as a full path.</summary>
+    /// <summary>Gets how many data sets it takes. 1000 unless it is set.</summary>
+    /// <remarks>A directory that already has more keeps them all, and takes no new one.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public int MaximumDataSets
+    {
+        get => _rules.MaximumDataSets;
+        init => _rules.MaximumDataSets = value;
+    }
+
+    /// <summary>Gets whether the other end may send data sets here. It may unless this is set.</summary>
+    public bool AcceptsOffers
+    {
+        get => _rules.AcceptsOffers;
+        init => _rules.AcceptsOffers = value;
+    }
+
+    /// <summary>Gets the directory, as a full path.</summary>
     public string Directory => _records.Path;
 
-    /// <summary>Gets or sets how many data sets may be held. Default 64.</summary>
-    /// <remarks>
-    /// An open for send beyond this is refused with <see cref="DataSetGrant.NoSpace"/>, which is
-    /// what the code is for. A declaration with no data yet counts, as it does in the in-memory
-    /// store - a host that opened three and sent none has asked for three slots.
-    /// </remarks>
-    public int Capacity { get; set; } = 64;
+    /// <summary>Lists what there is, by name.</summary>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The data sets, without what is in them.</returns>
+    /// <remarks>Stream 13 has no message for this. The other end has to know the names some other way.</remarks>
+    public ValueTask<IReadOnlyList<DataSetDescription>> ListAsync(CancellationToken cancellationToken = default)
+        => GuardAsync<IReadOnlyList<DataSetDescription>>(() => [.. _dataSets.Values.Select(static held => held.What)], cancellationToken);
 
-    /// <summary>Gets how many data sets are held.</summary>
-    /// <remarks>What is on the disk. An open for send whose data has not arrived is not one.</remarks>
-    public int Count => _dataSets.Count;
-
-    /// <summary>Gets how many data sets are open.</summary>
-    /// <remarks>Zero on every open of the store: an open is a transaction in flight, so a restart ends it.</remarks>
-    public int OpenCount => _open.Count;
-
-    /// <summary>Gets whether a data set is open.</summary>
-    /// <param name="dataSetId">Which data set.</param>
-    /// <param name="mode">How it is open.</param>
-    /// <returns>Whether it is.</returns>
-    public bool IsOpen(uint dataSetId, out DataSetOpenMode mode) => _open.TryGetValue(dataSetId, out mode);
-
-    /// <summary>Gets how many values of a blocked send have arrived for a data set.</summary>
-    /// <param name="dataSetId">Which data set.</param>
-    /// <param name="cancellationToken">Cancels the wait for the store.</param>
-    /// <returns>The values taken so far, or <see langword="null"/> when no run is in progress for it.</returns>
-    /// <remarks>
-    /// Kept in memory and nowhere else - a run is a transaction in flight - so it is
-    /// <see langword="null"/> for every data set on every open of the store.
-    /// </remarks>
-    public async ValueTask<long?> ReceivedCountAsync(uint dataSetId, CancellationToken cancellationToken = default)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            return _runs.TryGetValue(dataSetId, out var run) ? run.Received : null;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    /// <summary>Gets whether a data set is held, contents and all.</summary>
-    /// <param name="dataSetId">Which data set.</param>
-    /// <returns>Whether it is.</returns>
-    /// <remarks>
-    /// Where <c>DataSetInMemoryStore.Get</c> hands back the contents: they are in a file here, so
-    /// asking whether one exists and asking for its bytes are two different costs and two different
-    /// members. <see cref="LoadAsync"/> is the second, and it wants an open for read first.
-    /// </remarks>
-    public bool Has(uint dataSetId) => _dataSets.ContainsKey(dataSetId);
-
-    /// <summary>Puts a data set in without a transaction, and on the disk.</summary>
-    /// <param name="dataSetId">Which data set.</param>
-    /// <param name="data">Its contents.</param>
-    /// <param name="length">What to report as its length. Zero when the caller has no number to give.</param>
+    /// <summary>Puts a data set in the store. One of the same name is replaced.</summary>
+    /// <param name="dataSet">The data set.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>A task that completes once the data set is on the disk.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
-    /// <exception cref="IOException">The write failed. Nothing was stored.</exception>
-    /// <remarks>
-    /// How an equipment offers a data set a host can go and fetch, which stream 13 has no message
-    /// for - there is no "I have a new data set" primary, so a host finds out with S13F13.
-    /// Asynchronous where the in-memory store's <c>Add</c> is not, because writing it is what makes
-    /// it survive.
-    /// </remarks>
-    public async ValueTask AddAsync(
-        uint dataSetId,
-        DataSetPayload data,
-        uint length = 0,
-        CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentNullException"><paramref name="dataSet"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The store is full.</exception>
+    /// <exception cref="IOException">The data set could not be written. The store is as it was.</exception>
+    public ValueTask PutAsync(DataSet dataSet, CancellationToken cancellationToken = default) => SaveAsync(dataSet, cancellationToken);
+
+    /// <summary>Takes a data set out of the store. Whoever has it open reads it to the end.</summary>
+    /// <param name="name">Which.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether there was one.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="IOException">The disk did not let it go. It is still here.</exception>
+    public ValueTask<bool> DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return GuardAsync(
+            () =>
+            {
+                if (!_dataSets.TryGetValue(name, out var held))
+                {
+                    return false;
+                }
+
+                _records.Delete(held.Sequence);
+
+                // A data set said to be gone and still on the disk would be back after a restart.
+                if (File.Exists(_records.PathFor(held.Sequence)))
+                {
+                    throw new IOException($"Data set '{name}' could not be deleted from the disk, and is still here.");
+                }
+
+                return _dataSets.Remove(name);
+            },
+            cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="IOException">The data set is here and could not be read.</exception>
+    public async ValueTask<DataSetResult> GetAsync(string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await WriteAsync(dataSetId, length, [data.Encoded], cancellationToken).ConfigureAwait(false);
+            if (!_dataSets.TryGetValue(name, out var held))
+            {
+                return DataSetResult.Refused(DataSetAcknowledgement.UnknownDataSet);
+            }
+
+            var bytes = new ChunkedBytes(await _records.ReadTailAsync(
+                held.Sequence,
+                held.Offset,
+                (int)held.What.Length,
+                ChunkedBytes.ChunkSize,
+                cancellationToken).ConfigureAwait(false));
+
+            var ends = held.What.RecordType is DataSetRecordType.Discrete
+                ? await ReadEndsAsync(held, cancellationToken).ConfigureAwait(false)
+                : null;
+
+            return DataSetResult.Found(new DataSet
+            {
+                Name = held.What.Name,
+                Kind = held.What.Kind,
+                Content = new DataSetContent(bytes, ends),
+            });
         }
         finally
         {
@@ -236,102 +181,65 @@ public sealed class DataSetFileStore : IDataSetStore
         }
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// A granted open of either kind ends any blocked send in progress for that data set, as it does
-    /// in the in-memory store: an open begins a new transfer, and stream 13 has no abort.
-    /// </remarks>
-    public async ValueTask<DataSetOpening> OpenAsync(DataSetOpenRequest request, CancellationToken cancellationToken)
+    /// <inheritdoc/>
+    public ValueTask<DataSetAcknowledgement> InquireAsync(string name, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return GuardAsync(() => _rules.Inquire(Others(name)), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<LargeProcessProgramAcknowledgement> InquireProgramAsync(string name, DataSetKind kind, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return GuardAsync(() => _rules.InquireProgram(Others(name)), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<LargeProcessProgramAcknowledgement> PrepareProgramAsync(string name, DataSetKind kind, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return GuardAsync(() => DataSetStoreRules.Prepare(_dataSets.GetValueOrDefault(name)?.What.Kind, kind), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The store has become full since the data set was offered.</exception>
+    /// <exception cref="IOException">The data set could not be written. The store is as it was.</exception>
+    public async ValueTask SaveAsync(DataSet dataSet, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dataSet);
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            var opening = Open(request);
+            _rules.RequireRoom(dataSet.Name, Others(dataSet.Name));
 
-            if (opening.IsGranted)
-            {
-                _runs.TryRemove(request.DataSetId, out _);
-            }
+            // One that is replaced keeps its number, so the rename that puts the new one there is what takes
+            // the old one away.
+            var sequence = _dataSets.TryGetValue(dataSet.Name, out var held) ? held.Sequence : _next;
+            var content = dataSet.Content;
 
-            return opening;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+            ReadOnlyMemory<byte>[] fields =
+            [
+                DurableRecordDirectory.Bytes(Layout),
+                DurableRecordDirectory.Bytes(dataSet.Name),
+                DurableRecordDirectory.Bytes((uint)dataSet.Kind),
+                DurableRecordDirectory.Bytes((uint)content.RecordType),
+                DurableRecordDirectory.Bytes((uint)content.RecordCount),
+            ];
 
-    private DataSetOpening Open(DataSetOpenRequest request)
-    {
-        if (request.Mode == DataSetOpenMode.Request)
-        {
-            // GRANT6 has no "no such data set", so "not interested" is the only reading left. A
-            // host that wants the difference asks S13F15, whose reply has an ACKC13 in it.
-            if (!_dataSets.TryGetValue(request.DataSetId, out var held))
-            {
-                return new DataSetOpening { Grant = DataSetGrant.NoSpace };
-            }
-
-            _open[request.DataSetId] = DataSetOpenMode.Request;
-
-            return new DataSetOpening
-            {
-                Grant = DataSetGrant.Ok,
-                Length = held.Length,
-            };
-        }
-
-        // A declaration with no data yet counts against capacity, which is what the in-memory
-        // store's null-contents entry does by sitting in the same dictionary.
-        var taken = _dataSets.Count + _declared.Keys.Count(id => !_dataSets.ContainsKey(id));
-
-        if (!_dataSets.ContainsKey(request.DataSetId) && !_declared.ContainsKey(request.DataSetId)
-            && taken >= Capacity)
-        {
-            return new DataSetOpening { Grant = DataSetGrant.NoSpace };
-        }
-
-        _open[request.DataSetId] = DataSetOpenMode.Send;
-
-        // Remembered rather than written: S13F1 is the only place the host says how long it is,
-        // and until the data arrives this is a number about a data set that does not exist yet.
-        // Writing it now would put a length on the disk beside a payload it does not describe.
-        _declared[request.DataSetId] = request.Length;
-
-        return new DataSetOpening { Grant = DataSetGrant.Ok };
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// The record goes down before the acknowledgement, so an interruption between the two leaves a
-    /// data set the next open adopts - the right way round, because the host was not told it
-    /// arrived and may send it again, onto the same record.
-    /// </remarks>
-    public async ValueTask<DataSetAcknowledgement> SaveAsync(DataSetContent content, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            if (!_open.TryGetValue(content.DataSetId, out var mode) || mode != DataSetOpenMode.Send)
-            {
-                return DataSetAcknowledgement.InvalidDataSet;
-            }
-
-            if (_runs.ContainsKey(content.DataSetId))
-            {
-                return DataSetAcknowledgement.InvalidData;
-            }
-
-            await WriteAsync(content.DataSetId, Declared(content.DataSetId), [content.Data.Encoded], cancellationToken)
+            // The bytes come first, so that they are read back in the chunks they are kept in. The lengths of
+            // the records are after them.
+            await _records.WriteRecordAsync(sequence, fields, [.. content.Chunks, .. WriteLengths(content).Chunks], cancellationToken)
                 .ConfigureAwait(false);
 
-            return DataSetAcknowledgement.Accepted;
+            _next = Math.Max(_next, sequence + 1);
+            _dataSets[dataSet.Name] = Read(sequence, _records.PathFor(sequence))
+                ?? throw new IOException($"Data set '{dataSet.Name}' was written and could not be read back.");
         }
         finally
         {
@@ -339,232 +247,100 @@ public sealed class DataSetFileStore : IDataSetStore
         }
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// The record goes down with the block that completes the run and before its acknowledgement,
-    /// as S13F3's does. A write that fails has taken nothing: the run still waits for that block.
-    /// </remarks>
-    public async ValueTask<DataSetAcknowledgement> SaveBlockAsync(DataSetBlock block, CancellationToken cancellationToken)
+    /// <summary>Releases the store. What is on the disk stays there.</summary>
+    public void Dispose() => _gate.Dispose();
+
+    private static ChunkedBytes WriteLengths(DataSetContent content)
     {
-        ArgumentNullException.ThrowIfNull(block);
+        var lengths = new ChunkedBytesBuilder();
+        Span<byte> length = stackalloc byte[sizeof(int)];
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
+        for (var i = 0; i < content.RecordCount; i++)
         {
-            if (!_open.TryGetValue(block.DataSetId, out var mode) || mode != DataSetOpenMode.Send)
-            {
-                return DataSetAcknowledgement.InvalidDataSet;
-            }
-
-            var declared = Declared(block.DataSetId);
-
-            _runs.TryGetValue(block.DataSetId, out var run);
-
-            if (!DataSetSendRun.TryRead(block.Data, out var piece)
-                || !DataSetSendRun.TryAdmit(run, declared, block.DataId, block.Number, piece, out var admitted))
-            {
-                return DataSetAcknowledgement.InvalidData;
-            }
-
-            if (!admitted.Completes(piece, declared))
-            {
-                admitted.Take(piece);
-                _runs[block.DataSetId] = admitted;
-
-                return DataSetAcknowledgement.Accepted;
-            }
-
-            await WriteAsync(block.DataSetId, declared, admitted.With(piece), cancellationToken).ConfigureAwait(false);
-
-            _runs.TryRemove(block.DataSetId, out _);
-
-            return DataSetAcknowledgement.Accepted;
+            BinaryPrimitives.WriteInt32BigEndian(length, content.GetRecordLength(i));
+            lengths.Append(length);
         }
-        finally
-        {
-            _gate.Release();
-        }
+
+        return lengths.Build();
     }
 
-    /// <inheritdoc />
-    public async ValueTask<DataSetPayload?> LoadAsync(DataSetRequest request, CancellationToken cancellationToken)
+    private async ValueTask<IReadOnlyList<long>> ReadEndsAsync(Held held, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            if (!_open.TryGetValue(request.DataSetId, out var mode) || mode != DataSetOpenMode.Request)
-            {
-                return null;
-            }
-
-            if (!_dataSets.TryGetValue(request.DataSetId, out var held))
-            {
-                return null;
-            }
-
-            if (Read(_records.PathFor(held.Sequence)) is not { } record)
-            {
-                // The index says it is here and the file says otherwise, so somebody has been in
-                // the directory. S13F6 has no acknowledgement code at all - an empty DSDATA is the
-                // whole of the refusal - so the log is the only place this is distinguishable from
-                // a data set nobody opened.
-                _logger.LogWarning(
-                    "The record for data set {Id} could not be read, so the send was refused.",
-                    request.DataSetId);
-
-                return null;
-            }
-
-            return record.Data;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// Every data set on the disk has contents, so this needs no filter where the in-memory store
-    /// has one: a record is written when the data arrives, never at the open.
-    /// </remarks>
-    public ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        // Sorted, because a directory a host can diff between two calls is worth more than one
-        // that comes back in whatever order a hash table happens to hold.
-        IReadOnlyList<uint> identifiers = [.. _dataSets.Keys.Order()];
-
-        return ValueTask.FromResult(identifiers);
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// Forgets the declaration with the open, which the in-memory store does not: an open that
-    /// closed without data is finished, and the number the host gave describes nothing. Nothing is
-    /// written, because neither was ever on the disk.
-    /// </remarks>
-    public async ValueTask<DataSetAcknowledgement> CloseAsync(uint dataSetId, CancellationToken cancellationToken)
-    {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            if (!_open.ContainsKey(dataSetId))
-            {
-                return DataSetAcknowledgement.InvalidDataSet;
-            }
-
-            // Refused while a blocked send is in progress, changing nothing - the in-memory
-            // store's rule, for its reason: fewer values than the open declared are not a data set.
-            if (_runs.ContainsKey(dataSetId))
-            {
-                return DataSetAcknowledgement.InvalidData;
-            }
-
-            _open.TryRemove(dataSetId, out _);
-
-            if (!_dataSets.ContainsKey(dataSetId))
-            {
-                _declared.TryRemove(dataSetId, out _);
-            }
-
-            return DataSetAcknowledgement.Accepted;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// Out of the index rather than off the disk: the length is four bytes beside a sequence number,
-    /// and this is the one reply in the stream that carries a length <em>and</em> an
-    /// acknowledgement, so it is the transaction a host is advised to send first.
-    /// </remarks>
-    public ValueTask<DataSetStatus> StatusAsync(uint dataSetId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return ValueTask.FromResult(
-            _dataSets.TryGetValue(dataSetId, out var held)
-                ? new DataSetStatus
-                {
-                    DataSetId = dataSetId,
-                    Length = held.Length,
-                    Acknowledgement = DataSetAcknowledgement.Accepted,
-                }
-                : new DataSetStatus
-                {
-                    DataSetId = dataSetId,
-                    Acknowledgement = DataSetAcknowledgement.InvalidDataSet,
-                });
-    }
-
-    // ---------------------------------------------------------------- the files
-
-    /// <summary>The length a data set open for send was declared with.</summary>
-    /// <remarks>
-    /// The declared length if the open gave one, otherwise whatever this data set was already
-    /// reporting: a second send under one open must not silently lose the number.
-    /// </remarks>
-    private uint Declared(uint dataSetId)
-        => _declared.TryGetValue(dataSetId, out var declared)
-            ? declared
-            : _dataSets.TryGetValue(dataSetId, out var held) ? held.Length : 0u;
-
-    /// <summary>Writes one data set's record and moves the index onto it.</summary>
-    /// <remarks>
-    /// The identifier and the length as four bytes each, then the encoded item - in one piece for
-    /// S13F3 and <see cref="AddAsync"/>, and as a header and the blocks for S13F9, which the record
-    /// directory writes one after another into the same file. An existing data set keeps its
-    /// sequence number, which is what makes a replacement one atomic rewrite.
-    /// </remarks>
-    private async ValueTask WriteAsync(
-        uint dataSetId,
-        uint length,
-        IReadOnlyList<ReadOnlyMemory<byte>> encoded,
-        CancellationToken cancellationToken)
-    {
-        var sequence = _dataSets.TryGetValue(dataSetId, out var held) ? held.Sequence : _next;
-
-        await _records.WriteRecordAsync(
-            sequence,
-            [DurableRecordDirectory.Bytes(dataSetId), DurableRecordDirectory.Bytes(length)],
-            encoded,
+        var chunks = await _records.ReadTailAsync(
+            held.Sequence,
+            held.Offset + held.What.Length,
+            held.RecordCount * sizeof(int),
+            ChunkedBytes.ChunkSize,
             cancellationToken).ConfigureAwait(false);
 
-        _next = Math.Max(_next, sequence + 1);
-        _dataSets[dataSetId] = new Held(sequence, length);
-        _declared.TryRemove(dataSetId, out _);
+        List<long> ends = new(held.RecordCount);
+        var end = 0L;
+
+        foreach (var chunk in chunks)
+        {
+            for (var at = 0; at < chunk.Length; at += sizeof(int))
+            {
+                var length = BinaryPrimitives.ReadInt32BigEndian(chunk.Span[at..]);
+
+                if (length < 0)
+                {
+                    throw Damaged(held);
+                }
+
+                end += length;
+                ends.Add(end);
+            }
+        }
+
+        // Read as they are, records that do not add up would be cut in the wrong places.
+        return end == held.What.Length ? ends : throw Damaged(held);
     }
 
-    /// <summary>Reads one data set's record.</summary>
-    /// <remarks>
-    /// The contents come back as <see cref="DataSetPayload.FromEncoded"/>, which is the same way in
-    /// they took off the wire: <c>DSDATA</c> is defined nowhere, so what is stored is the item that
-    /// arrived and nothing here has ever looked inside it. The format and the count come back null,
-    /// which costs nothing - a host gets the item, not a description of it.
-    /// </remarks>
-    private (uint Id, uint Length, DataSetPayload Data)? Read(string path)
+    private static IOException Damaged(Held held)
+        => new($"The records of data set '{held.What.Name}' are not as long as the data set is.");
+
+    private async ValueTask<T> GuardAsync<T>(Func<T> work, CancellationToken cancellationToken)
     {
-        if (_records.TryReadRecord(path) is not { Fields.Count: 2, Tail: { } encoded } record)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private int Others(string name) => _dataSets.Count - (_dataSets.ContainsKey(name) ? 1 : 0);
+
+    private Held? Read(long sequence, string path)
+    {
+        if (_records.TryReadFields(path) is not ({ Count: 5 } fields, { } length, var offset)
+            || DurableRecordDirectory.Text(fields[0]) != Layout
+            || DurableRecordDirectory.Number(fields[2]) is not { } kind
+            || kind > (uint)DataSetKind.FormattedProcessProgram
+            || DurableRecordDirectory.Number(fields[3]) is not { } recordType
+            || recordType > (uint)DataSetRecordType.Discrete
+            || DurableRecordDirectory.Number(fields[4]) is not { } count
+            || count * (long)sizeof(int) > length)
         {
             return null;
         }
 
-        return DurableRecordDirectory.Number(record.Fields[0]) is { } id
-            && DurableRecordDirectory.Number(record.Fields[1]) is { } length
-                ? (id, length, DataSetPayload.FromEncoded(encoded))
-                : null;
+        return new Held(
+            sequence,
+            new DataSetDescription
+            {
+                Name = DurableRecordDirectory.Text(fields[1]),
+                Kind = (DataSetKind)kind,
+                RecordType = (DataSetRecordType)recordType,
+                Length = length - (count * (long)sizeof(int)),
+            },
+            (int)count,
+            offset);
     }
 
-    /// <summary>What the index holds: where the record is, and the length it reports.</summary>
-    private sealed record Held(long Sequence, uint Length);
+    private sealed record Held(long Sequence, DataSetDescription What, int RecordCount, long Offset);
 }

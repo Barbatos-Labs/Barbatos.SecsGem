@@ -8,15 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.DataSets.UnitTests;
 
-/// <summary>
-/// A logger that keeps what it was told, so a test can assert on a diagnostic.
-/// </summary>
-/// <remarks>
-/// Worth having in exactly one case: a branch whose whole effect is the log line. The equipment's
-/// guard against a stream 13 function outside the seven it declares is one - it cannot refuse,
-/// because the reply would be a message E5 does not define, so what it changes is the explanation
-/// an operator reads. A control that broke that guard would otherwise find nothing.
-/// </remarks>
+/// <summary>A logger that keeps what it was told, for a rule whose whole effect is a line in the log.</summary>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
     private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();

@@ -1550,7 +1550,7 @@ not a wall in front of it.
 | Not implemented | Why it is not a one-line addition |
 | --- | --- |
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
-| S7F37 to F44 | They move large process programs as the data sets of stream 13, and wait for `Barbatos.SecsGem.DataSets` to be corrected |
+| S7F37 to F44 | They move large process programs as the data sets of stream 13, and are in `Barbatos.SecsGem.DataSets`, which goes on the same link |
 | S7F7, F9, F35 and the like from the machine | The catalogue lets either end ask. Here the host does |
 | S6F25 to F30 | S6F25 reports a change to a recipe and belongs to recipe management, `Barbatos.SecsGem.Recipes`' subject. S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |

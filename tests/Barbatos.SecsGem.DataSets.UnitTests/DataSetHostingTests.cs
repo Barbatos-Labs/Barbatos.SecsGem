@@ -4,179 +4,136 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Objects;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Barbatos.SecsGem.DataSets.UnitTests;
 
-/// <summary>
-/// The container wiring, which is the one part of this package that cannot be tested any other way.
-/// </summary>
-/// <remarks>
-/// Lighter than the other packages' version of this test, and for a reason worth asserting: the
-/// equipment end takes no connection, so there is no cycle between the end, the connection and the
-/// router to resolve. The host end registers no handler at all.
-/// </remarks>
-public class DataSetHostingTests
+/// <summary>The container wiring.</summary>
+public sealed class DataSetHostingTests
 {
-    private sealed class CountingStore : IDataSetStore
+    [Fact]
+    public async Task Each_registration_answers_what_it_should()
     {
-        public int Opens { get; private set; }
+        await using var sets = Build(static builder => builder.AddDataSets(new DataSetInMemoryStore()));
+        await using var tables = Build(static builder => builder.AddDataTables(new NoTables()));
+        await using var asking = Build(static builder => builder.AddDataTables());
+        await using var both = Build(static builder => builder.AddDataSets(new DataSetInMemoryStore()).AddDataTables(static _ => new NoTables()));
 
-        public ValueTask<DataSetOpening> OpenAsync(DataSetOpenRequest request, CancellationToken cancellationToken)
-        {
-            Opens++;
-            return ValueTask.FromResult(new DataSetOpening { Grant = DataSetGrant.Ok });
-        }
+        Assert.NotNull(sets.GetRequiredService<DataSetPeer>());
+        Assert.Null(sets.GetService<DataTablePeer>());
+        Assert.NotNull(asking.GetRequiredService<DataTablePeer>());
 
-        public ValueTask<DataSetAcknowledgement> SaveAsync(DataSetContent content, CancellationToken cancellationToken)
-            => ValueTask.FromResult(DataSetAcknowledgement.Accepted);
-
-        public ValueTask<DataSetPayload?> LoadAsync(DataSetRequest request, CancellationToken cancellationToken)
-            => ValueTask.FromResult<DataSetPayload?>(null);
-
-        public ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken cancellationToken)
-            => ValueTask.FromResult<IReadOnlyList<uint>>([]);
-
-        public ValueTask<DataSetAcknowledgement> CloseAsync(uint dataSetId, CancellationToken cancellationToken)
-            => ValueTask.FromResult(DataSetAcknowledgement.Accepted);
-
-        public ValueTask<DataSetStatus> StatusAsync(uint dataSetId, CancellationToken cancellationToken)
-            => ValueTask.FromResult(new DataSetStatus
-            {
-                DataSetId = dataSetId,
-                Acknowledgement = DataSetAcknowledgement.InvalidDataSet,
-            });
-    }
-
-    private static ServiceProvider BuildEquipment()
-    {
-        var services = new ServiceCollection();
-
-        services
-            .AddSecsGem(configure: link =>
-            {
-                link.DeviceId = 7;
-                link.Mode = HsmsConnectionMode.Passive;
-            })
-            .UseInMemoryTransport(isActive: false)
-            .AddDataSetEquipment();
-
-        return services.BuildServiceProvider();
-    }
-
-    private static ServiceProvider BuildHost()
-    {
-        var services = new ServiceCollection();
-
-        services
-            .AddSecsGem(configure: link =>
-            {
-                link.DeviceId = 7;
-                link.Mode = HsmsConnectionMode.Active;
-            })
-            .UseInMemoryTransport(isActive: true)
-            .AddDataSetHost();
-
-        return services.BuildServiceProvider();
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_equipment_graph_resolves_and_brings_the_in_memory_store_with_it()
-    {
-        await using var provider = BuildEquipment();
-
-        var equipment = provider.GetRequiredService<DataSetEquipment>();
-
-        Assert.NotNull(equipment);
-        Assert.Same(provider.GetRequiredService<DataSetEquipment>(), equipment);
-        Assert.IsType<DataSetInMemoryStore>(provider.GetRequiredService<IDataSetStore>());
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_host_graph_resolves()
-    {
-        await using var provider = BuildHost();
-
-        var host = provider.GetRequiredService<DataSetHost>();
-
-        Assert.NotNull(host);
-        Assert.Same(provider.GetRequiredService<DataSetHost>(), host);
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task Every_message_the_equipment_answers_is_in_the_routing_table()
-    {
-        await using var provider = BuildEquipment();
-
-        var router = provider.GetRequiredService<ISecsMessageRouter>();
-
-        foreach (var (stream, function) in DataSetEquipment.HandledMessages)
-        {
-            Assert.True(
-                router.TryGetHandler(stream, function, out var handler),
-                $"S{stream}F{function} should have a handler.");
-
-            Assert.NotNull(handler);
-        }
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_equipment_claims_the_blocked_send_and_no_secondary()
-    {
-        await using var provider = BuildEquipment();
-
-        var router = provider.GetRequiredService<ISecsMessageRouter>();
-
-        // The replies are this end's to send, so claiming one would be answering itself.
-        Assert.False(router.TryGetHandler(13, 2, out _));
-        Assert.False(router.TryGetHandler(13, 4, out _));
-        Assert.False(router.TryGetHandler(13, 10, out _));
-
-        // And the blocked send is in. It stayed out for nine chapters on its payload - DSDATA has
-        // no format, so blocks of an encoded item were said to have no assembly - and the stream's
-        // own S13F3 settled it: DSDATA is one item there, so a block is one item here, carrying a
-        // run of the whole's values. That is the only assembly under which one block is the whole.
-        Assert.True(router.TryGetHandler(13, 9, out _));
-    }
-
-    [Fact(Timeout = 15_000)]
-    public async Task The_host_registration_adds_no_route_at_all()
-    {
-        await using var provider = BuildHost();
-
-        var router = provider.GetRequiredService<ISecsMessageRouter>();
-
-        // The claim in DataSetHost.HandledMessages, asserted against the table rather than left in
-        // a comment: all eight primaries are the host's own, so nothing in stream 13 arrives here.
         for (byte function = 1; function <= 16; function++)
         {
-            Assert.False(
-                router.TryGetHandler(13, function, out _),
-                $"S13F{function} should have no handler at a host.");
+            var (isSet, isTable) = (function % 2 == 1 && function < 10, function % 2 == 1 && function > 10);
+
+            Assert.Equal(isSet, Answers(sets, 13, function));
+            Assert.Equal(isTable, Answers(tables, 13, function));
+            Assert.False(Answers(asking, 13, function));
+            Assert.Equal(isSet || isTable, Answers(both, 13, function));
         }
+
+        for (byte function = 36; function <= 46; function++)
+        {
+            Assert.Equal(function is 37 or 39 or 41 or 43, Answers(sets, 7, function));
+        }
+
+        static bool Answers(ServiceProvider provider, byte stream, byte function)
+            => provider.GetRequiredService<ISecsMessageRouter>().TryGetHandler(stream, function, out _);
+    }
+
+    [Fact]
+    public async Task A_store_that_was_handed_over_is_not_the_containers_to_dispose()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var directory = new TemporaryDirectory();
+        using var mine = new DataSetFileStore(directory.Path);
+        DataSetFileStore? theirs = null;
+
+        await using (var provider = Build(builder => builder.AddDataSets(mine).AddDataSets(new DataSetInMemoryStore())))
+        {
+            Assert.Same(mine, provider.GetRequiredService<IDataSetStore>());
+        }
+
+        await using (var provider = Build(builder => builder.AddDataSets(_ => theirs = new DataSetFileStore(directory.Path))))
+        {
+            var made = provider.GetRequiredService<IDataSetStore>();
+
+            Assert.Same(theirs, made);
+        }
+
+        await mine.PutAsync(Sets.Of("A", "1"), token);
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await theirs!.PutAsync(Sets.Of("A", "1"), token));
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_store_already_registered_wins_over_the_in_memory_one()
+    public async Task What_is_configured_is_what_is_used()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (active, passive) = InMemorySecsTransport.CreatePair();
+
+        await using var host = Build(
+            static builder => builder.AddDataSets(new DataSetInMemoryStore(), static options => options.ReadLength = 2).AddDataTables(),
+            transport: active);
+        await using var machine = Build(static builder => builder.AddDataSets(Sets.Store(Sets.Of("A", "abcde"))).AddDataTables(new NoTables()), transport: passive);
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var hostLink = host.GetRequiredService<HsmsConnection>();
+        var machineLink = machine.GetRequiredService<HsmsConnection>();
+        var running = Task.WhenAll(hostLink.RunAsync(stop.Token), machineLink.RunAsync(stop.Token));
+
+        await DataSetPair.WaitUntilAsync(() => hostLink.IsSelected && machineLink.IsSelected, "both ends to be selected");
+
+        var before = hostLink.FastPathFrames + hostLink.SlowPathFrames;
+
+        Assert.Equal("abcde", (await host.GetRequiredService<DataSetPeer>().ReceiveAsync("A", cancellationToken: token)).DataSet!.Content.GetText());
+
+        // Opened, three reads and the end, and closed.
+        Assert.Equal(6, hostLink.FastPathFrames + hostLink.SlowPathFrames - before);
+        Assert.Equal(ObjectServiceGrant.Granted, await host.GetRequiredService<DataTablePeer>().InquireAsync(1, 1, cancellationToken: token));
+
+        await stop.CancelAsync();
+        await running;
+    }
+
+    [Fact]
+    public void Null_arguments_throw()
+    {
+        var builder = new ServiceCollection().AddSecsGem().UseInMemoryTransport();
+
+        Assert.Throws<ArgumentNullException>("builder", static () => DataSetServiceCollectionExtensions.AddDataSets(null!, new DataSetInMemoryStore()));
+        Assert.Throws<ArgumentNullException>("builder", static () => DataSetServiceCollectionExtensions.AddDataTables(null!));
+        Assert.Throws<ArgumentNullException>("builder", static () => DataSetServiceCollectionExtensions.AddDataTables(null!, new NoTables()));
+        Assert.Throws<ArgumentNullException>("store", () => builder.AddDataSets((IDataSetStore)null!));
+        Assert.Throws<ArgumentNullException>("store", () => builder.AddDataSets((Func<IServiceProvider, IDataSetStore>)null!));
+        Assert.Throws<ArgumentNullException>("tables", () => builder.AddDataTables((IDataTableService)null!));
+        Assert.Throws<ArgumentNullException>("tables", () => builder.AddDataTables((Func<IServiceProvider, IDataTableService>)null!));
+    }
+
+    private static ServiceProvider Build(Action<ISecsGemBuilder> configure, ISecsTransport? transport = null)
     {
         var services = new ServiceCollection();
-        var mine = new CountingStore();
 
-        services.AddSingleton<IDataSetStore>(mine);
+        configure(services.AddSecsGem().UseInMemoryTransport());
 
-        services
-            .AddSecsGem(configure: link => link.Mode = HsmsConnectionMode.Passive)
-            .UseInMemoryTransport(isActive: false)
-            .AddDataSetEquipment();
+        if (transport is not null)
+        {
+            services.AddSingleton(transport);
+        }
 
-        await using var provider = services.BuildServiceProvider();
+        return services.BuildServiceProvider();
+    }
 
-        // TryAdd, so an application that registers its own store with its own dependencies can
-        // still call AddDataSetEquipment for the routing.
-        Assert.Same(mine, provider.GetRequiredService<IDataSetStore>());
+    private sealed class NoTables : IDataTableService
+    {
+        public ValueTask<ObjectServiceGrant> InquireAsync(uint dataId, string objectSpecification, uint length, CancellationToken cancellationToken)
+            => ValueTask.FromResult(ObjectServiceGrant.Granted);
 
-        var equipment = provider.GetRequiredService<DataSetEquipment>();
-        Assert.NotNull(equipment);
-        Assert.Equal(0, mine.Opens);
+        public ValueTask<DataTableReply> ReceiveAsync(DataTableTransfer transfer, CancellationToken cancellationToken)
+            => ValueTask.FromResult(DataTableReply.Refused());
+
+        public ValueTask<DataTableResult> GetAsync(DataTableRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult(DataTableResult.Refused());
     }
 }

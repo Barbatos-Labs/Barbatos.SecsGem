@@ -6,6 +6,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Barbatos.SecsGem.Internal;
 
 namespace Barbatos.SecsGem.ItemTransfer;
 
@@ -177,7 +178,7 @@ internal static class ItemTransferCodec
             return false;
         }
 
-        var builder = new ItemContentBuilder();
+        var builder = new ChunkedBytesBuilder();
 
         foreach (var part in item.Items)
         {
@@ -189,7 +190,7 @@ internal static class ItemTransferCodec
             builder.Append(bytes.Span);
         }
 
-        content = builder.Build();
+        content = new ItemContent(builder.Build());
 
         return true;
     }

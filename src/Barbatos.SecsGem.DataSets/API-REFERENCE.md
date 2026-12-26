@@ -3,298 +3,204 @@
 Namespace `Barbatos.SecsGem.DataSets`, except where noted. Concepts and worked examples live in
 [`README.md`](README.md); this page is member-by-member.
 
-- [The two ends](#the-two-ends)
-  - [`DataSetHost`](#datasethost)
-  - [`DataSetEquipment`](#datasetequipment)
-- [The store](#the-store)
-  - [`IDataSetStore`](#idatasetstore)
-  - [`DataSetInMemoryStore`](#datasetinmemorystore)
-  - [`DataSetFileStore`](#datasetfilestore)
-- [The payload](#the-payload)
-  - [`DataSetPayload`](#datasetpayload)
-  - [`DataSetBlock`](#datasetblock)
-- [Bodies](#bodies)
-  - [`DataSetOpenRequest`](#datasetopenrequest)
-  - [`DataSetOpening`](#datasetopening)
-  - [`DataSetContent`](#datasetcontent)
-  - [`DataSetRequest`](#datasetrequest)
-  - [`DataSetStatus`](#datasetstatus)
+- [`DataSetPeer`](#datasetpeer)
+- [`DataSetReader`](#datasetreader)
+- [`DataSetOptions`](#datasetoptions)
+- [`DataSet`, `DataSetDescription` and
+  `DataSetContent`](#dataset-datasetdescription-and-datasetcontent)
 - [Codes](#codes)
-  - [`DataSetGrant`](#datasetgrant)
-  - [`DataSetAcknowledgement`](#datasetacknowledgement)
-  - [`DataSetOpenMode`](#datasetopenmode)
+- [Results and events](#results-and-events)
+- [`IDataSetStore`](#idatasetstore)
+- [`DataSetInMemoryStore`](#datasetinmemorystore)
+- [`DataSetFileStore`](#datasetfilestore)
+- [`DataTablePeer`](#datatablepeer)
+- [Tables](#tables)
+- [`IDataTableService`](#idatatableservice)
 - [Registration](#registration)
-  - [`DataSetServiceCollectionExtensions`](#datasetservicecollectionextensions)
-- [What is not here](#what-is-not-here)
 
-## The two ends
+## `DataSetPeer`
 
-Stream 13 runs one way, as stream 8 does: the host sends all eight primaries and the equipment
-sends all eight replies.
+`sealed class DataSetPeer` - either end.
 
-### `DataSetHost`
-
-`sealed class DataSetHost`
-
-The end that drives every transaction.
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `DataSetHost(HsmsConnection connection, ILogger<DataSetHost>? logger = null)` | Throws `ArgumentNullException` for a null connection. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | **Empty.** Nothing in stream 13 arrives at a host unasked; public so the claim can be asserted in a test. |
-| `ValueTask<DataSetOpening> OpenAsync(uint dataSetId, DataSetOpenMode mode, uint length = 0, CancellationToken = default)` | S13F1 or S13F5. `ArgumentOutOfRangeException` for a mode that is neither; `SecsException` when the reply carries no `GRANT6`. |
-| `ValueTask<DataSetAcknowledgement> SendAsync(uint dataSetId, SecsItem data, CancellationToken = default)` | S13F3. **Takes** the item: it becomes part of the message and is released with it. |
-| `ValueTask<DataSetAcknowledgement> SendAsync(uint dataSetId, DataSetPayload data, CancellationToken = default)` | S13F3 from bytes already held. Leaves the payload alone, so it may be sent again - the overload to use when forwarding. |
-| `ValueTask<DataSetAcknowledgement> SendBlockAsync(uint dataSetId, uint dataId, uint blockNumber, SecsItem data, CancellationToken = default)` | S13F9, one block. **Takes** the item. `DATAID` is a parameter here because only the caller knows which run a block belongs to. Open first, with the whole data set's value count as the length. |
-| `ValueTask<(DataSetGrant Grant, DataSetAcknowledgement? Acknowledgement)> SendInBlocksAsync(uint dataSetId, DataSetPayload data, int blockSize = DataSetBlock.MaximumSize, CancellationToken = default)` | S13F1 with the value count as `LENGTH`, then the data set cut into S13F9s of at most `blockSize` bytes of values under one `DATAID`, numbered from `DataSetBlock.FirstNumber`. A value is never split. Stops at the first refused block; `Acknowledgement` is `null` when the open was refused. Does not close. `ArgumentOutOfRangeException` for a block size below one or above `MaximumSize`; `SecsException` before anything is sent for a payload that is not one well-formed item. |
-| `ValueTask<DataSetPayload?> GetAsync(uint dataSetId, CancellationToken = default)` | S13F7. `null` when the equipment has none, which is what an empty `DSDATA` means. `SecsException` when the reply is not a data set. |
-| `ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken = default)` | S13F11. A list of identifiers, or every one in a single item of any unsigned width. **Throws `SecsException`** for an entry that is not a number or that no `U4` holds, because a directory without it says the machine has no such data set. |
-| `ValueTask<DataSetAcknowledgement> CloseAsync(uint dataSetId, CancellationToken = default)` | S13F13. Closing is not deleting. |
-| `ValueTask<DataSetStatus> StatusAsync(uint dataSetId, CancellationToken = default)` | S13F15. The transaction to send first; `SecsException` when the reply is not a status, including one whose `DSID` or `LENGTH` no `U4` holds. |
+| `DataSetPeer(HsmsConnection connection, IDataSetStore store, DataSetOptions? options = null, TimeProvider? timeProvider = null, ILogger<DataSetPeer>? logger = null)` | |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S7F37, F39, F41 and F43; S13F1, F3, F5, F7 and F9. |
+| `ValueTask<DataSetResult> ReceiveAsync(string name, DataSetKind kind = Data, CancellationToken cancellationToken = default)` | S13F3, S13F5 until the end, and S13F7. `kind` is only what the result is to say. Asks again after `TryLater`. Gives the data set to the caller, not to the store. |
+| `ValueTask<DataSetOpening> OpenAsync(string name, uint checkpoint = 0, CancellationToken cancellationToken = default)` | S13F3. |
+| `ValueTask<DataSetAcknowledgement> OfferAsync(string name, CancellationToken cancellationToken = default)` | S13F1. The other end then reads it with messages of its own. |
+| `ValueTask<LargeProcessProgramAcknowledgement> OfferProgramAsync(string name, DataSetKind kind = ProcessProgram, CancellationToken cancellationToken = default)` | S7F37, or S7F39 for a formatted one. Throws `ArgumentOutOfRangeException` for `Data`. |
+| `ValueTask<LargeProcessProgramAcknowledgement> RequestProgramAsync(string name, DataSetKind kind = ProcessProgram, CancellationToken cancellationToken = default)` | S7F41, or S7F43. After a yes, `ReceiveAsync` reads it. |
+| `ValueTask ResetAsync(CancellationToken cancellationToken = default)` | S13F9. Both ends close what the other has open and give up what they are fetching. |
+| `event EventHandler<DataSetClosedEventArgs>? Closed` | Something the other end had open here is closed. |
+| `event EventHandler<DataSetReceivedEventArgs>? Received` | A data set the other end offered has been fetched, or not. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Answers one of `HandledMessages`. A body that cannot be read is logged and refused with the code of the field. S13F3 and S13F5 that expect no reply are ignored. |
 
-`DATAID` is this end's own, incremented per send, get or blocked run, and a parameter only of
-`SendBlockAsync` - see [`DataSetRequest.DataId`](#datasetrequest) for why it is a correlation
-number. S13F8 and S13F16 are checked for echoing the identifiers they were asked with, and an S13F8
-about another `DSID` throws `SecsException`, because its payload comes back alone. Another `DATAID`
-is logged, and so is an S13F16 about another data set, whose status names the one it is about.
+All that ask throw `SecsException` for a reply that cannot be read, or that names another handle or
+data set. A refusal may leave them out. A handler of an event that throws is logged, and stops
+nothing.
 
-### `DataSetEquipment`
+## `DataSetReader`
 
-`sealed class DataSetEquipment`
+`sealed class DataSetReader : IAsyncDisposable` - a data set of the other end, open. One read at a
+time.
 
-The end that answers. Takes **no connection**: it has no primary to send.
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `DataSetEquipment(IDataSetStore store, ILogger<DataSetEquipment>? logger = null)` | Throws `ArgumentNullException` for a null store. |
-| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S13F1, F3, F5, F7, F9, F11, F13 and F15. |
-| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken = default)` | Answers one of the eight. The store is asked before the reply bit is looked at. An S13F9 body that is not four items is refused `InvalidData` and logged. |
+| `uint Handle` | `HANDLE`, which this end chose. |
+| `string Name`, `DataSetRecordType RecordType` | |
+| `uint RecordLength` | `RECLEN`: for records, how long the longest is. What it means for a stream is not printed. |
+| `ValueTask<DataSetBlock> ReadAsync(CancellationToken cancellationToken = default)` | S13F5. Throws `ObjectDisposedException` once it is closed. |
+| `ValueTask<DataSetAcknowledgement> CloseAsync(CancellationToken cancellationToken = default)` | S13F7, once. |
+| `ValueTask DisposeAsync()` | The same, and it does not throw: a close that failed is logged. |
 
-No events: the store's own methods are the arrival point.
+## `DataSetOptions`
 
-## The store
+`sealed class DataSetOptions`. Every setter throws `ArgumentOutOfRangeException` for a value that
+makes no sense.
 
-### `IDataSetStore`
-
-`interface IDataSetStore`
-
-| Member | Message |
+| Member | |
 | --- | --- |
-| `ValueTask<DataSetOpening> OpenAsync(DataSetOpenRequest request, CancellationToken)` | S13F1 and S13F5 |
-| `ValueTask<DataSetAcknowledgement> SaveAsync(DataSetContent content, CancellationToken)` | S13F3 |
-| `ValueTask<DataSetAcknowledgement> SaveBlockAsync(DataSetBlock block, CancellationToken)` | S13F9 - **defaulted**, and the default answers `NotAvailable`, so an older store compiles and says truthfully that it does not take blocks |
-| `ValueTask<DataSetPayload?> LoadAsync(DataSetRequest request, CancellationToken)` | S13F7 - `null` is answered with an empty `DSDATA` |
-| `ValueTask<IReadOnlyList<uint>> ListAsync(CancellationToken)` | S13F11 |
-| `ValueTask<DataSetAcknowledgement> CloseAsync(uint dataSetId, CancellationToken)` | S13F13 |
-| `ValueTask<DataSetStatus> StatusAsync(uint dataSetId, CancellationToken)` | S13F15 |
+| `int ReadLength` | 16 384. |
+| `int MaximumReadLength` | 65 536, from 1 to that. |
+| `long MaximumLength` | 134 217 728. |
+| `int MaximumOpen` | 16. |
+| `int MaximumOpenPerDataSet` | 4. |
+| `TimeSpan OpenTimeout` | One minute. Looked at when the next message about a data set arrives. |
+| `int MaximumRetries` | 10. |
+| `TimeSpan RetryDelay` | One second. |
 
-Every method is awaited inside the transaction the host is waiting on. Enforcing the open-then-send
-sequence is the store's decision, not the package's.
+## `DataSet`, `DataSetDescription` and `DataSetContent`
 
-### `DataSetInMemoryStore`
-
-`sealed class DataSetInMemoryStore : IDataSetStore`
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `int Capacity { get; set; }` | Default 64. An open for send beyond it is refused `NoSpace`. |
-| `int Count { get; }` | Data sets held. |
-| `int OpenCount { get; }` | Data sets open. |
-| `void Add(uint dataSetId, DataSetPayload data, uint length = 0)` | Puts one in without a transaction - how an equipment offers a data set, since stream 13 has no primary that announces one. |
-| `DataSetPayload? Get(uint dataSetId)` | What is held. |
-| `bool IsOpen(uint dataSetId, out DataSetOpenMode mode)` | Whether, and how. |
-| `long? ReceivedCount(uint dataSetId)` | Values of a blocked send taken so far; `null` when no run is in progress. Nothing on the wire reports it. |
+| `sealed class DataSet`: `required string Name`, `DataSetKind Kind`, `required DataSetContent Content` | |
+| `DataSet.Description` | The same without the content. |
+| `sealed record DataSetDescription`: `required string Name`, `DataSetKind Kind`, `DataSetRecordType RecordType`, `long Length` | |
 
-It enforces the sequence, reports the length it was given rather than one computed from the
-payload, and treats an open for send with nothing behind it as not a data set - neither the
-directory nor the status admits to one, and an open for read of one is refused `NoSpace`. No
-`Capture` / `Restore`: see the README.
+`sealed class DataSetContent` - bytes that do not change, in chunks of 65 536.
 
-**Blocks**, by rules the file store shares: the first block after an open for send sets the run's
-base number, format and `DATAID`; each later one must carry the next number, the same format and
-the same `DATAID` without taking the value count past `LENGTH`; the block that reaches `LENGTH`
-stores the data set. A refused block changes nothing - `InvalidDataSet` when the data set is not
-open for send, `InvalidData` otherwise - and an S13F3 or a close in the middle of a run is refused
-`InvalidData`. A granted open of either kind abandons the run. Until the last block the directory,
-the status and a read report what was there before.
-
-### `DataSetFileStore`
-
-`sealed class DataSetFileStore : IDataSetStore`
-
-One file per data set, written through and renamed into place, adopting whatever is in the directory
-when it is constructed. The mechanism is `DurableRecordDirectory`, shared as source with the control
-program, recipe and item stores. **One store per directory.**
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `DataSetFileStore(string directory, ILogger<DataSetFileStore>? logger = null)` | Creates and scans the directory **here** rather than on first use. `Capacity` is not enforced on what is adopted. |
-| `string Directory { get; }` | Where the records live, as a full path. |
-| `int Capacity { get; set; }` | As the in-memory store's, and not durable. A declaration with no data yet counts against it, as it does there. |
-| `int Count { get; }` | What is on the disk. An open for send whose data has not arrived is **not** one, where the in-memory store counts that entry. |
-| `int OpenCount { get; }` | **Zero on every open of the store**: an open is a transaction in flight. |
-| `bool IsOpen(uint dataSetId, out DataSetOpenMode mode)` | Whether it is open, and how. |
-| `bool Has(uint dataSetId)` | Whether a data set is held, contents and all - where `DataSetInMemoryStore.Get` hands the contents back. |
-| `ValueTask AddAsync(uint dataSetId, DataSetPayload data, uint length = 0, CancellationToken cancellationToken = default)` | How an equipment offers a data set for a host to fetch, stream 13 having no primary that announces one. |
-| `ValueTask<long?> ReceivedCountAsync(uint dataSetId, CancellationToken cancellationToken = default)` | As the in-memory store's `ReceivedCount`. |
-| `const string RecordExtension`, `PartialExtension` | `.dataset` and `.writing`. |
-
-**The length is written with the payload or not at all.** S13F1 declares it and S13F3 does not carry
-it, so between the open and the data there is a number and no data set - kept in memory, never on
-the disk, because a record whose length field disagreed with its own payload would be a machine
-reporting S13F16 figures it cannot stand behind. `CloseAsync` forgets such a declaration, which the
-in-memory store does not; no host can see the difference.
-
-**A blocked send is not written until its last block**, by the in-memory store's rules: a run in
-progress is a transaction in flight, like the open it belongs to, and the record is written once,
-whole, from the pieces as they arrived. A write the disk refuses leaves the run waiting and the
-previous record standing.
-
-No `Capture`/`Restore` pair, for the in-memory store's reason and because this is durable through an
-implementation.
-
-## The payload
-
-### `DataSetPayload`
-
-`sealed class DataSetPayload`
-
-A data set's contents - `DSDATA` - as the encoded item that carried them. This type exists because
-`DSDATA` is the one payload stream 13 needs that the catalogue never defines, and because a
-`SecsItem` from an arriving message is released with that message and has no clone.
-
-| Member | Notes |
-| --- | --- |
-| `ReadOnlyMemory<byte> Encoded { get; }` | The encoded item: format header, length header and payload. |
-| `SecsFormat? Format { get; }` | The arriving item's format. `null` for a payload built by `FromEncoded` without one. |
-| `int? Count { get; }` | How many values the item carried. `null` under the same condition. |
-| `bool IsEmpty { get; }` | **No bytes, or no values.** Not the same as having no bytes - a zero-length list encodes to two. |
-| `static DataSetPayload From(SecsItem item)` | One copy. The item stays the caller's to dispose. |
-| `static DataSetPayload FromEncoded(ReadOnlyMemory<byte> encoded, SecsFormat? format = null, int? count = null)` | No copy, for a store that already owns its bytes. |
-| `SecsItem? Decode()` | A fresh item the caller disposes. `null` only when there are no bytes - an item carrying no values still decodes. |
-| `override string ToString()` | `ASCII[4], 6 encoded bytes`. |
-
-It is **not** a process program body. `Barbatos.SecsGem.Gem` hands one of those about as plain
-bytes because `PPBODY` is defined as a `B`; these bytes are an item tree.
-
-### `DataSetBlock`
-
-`sealed class DataSetBlock` - what S13F9 carried, as `IDataSetStore.SaveBlockAsync` receives it.
-
-| Member | Item / notes |
-| --- | --- |
-| `const uint FirstNumber` | 1 - what `SendInBlocksAsync` numbers from, as stream 8's blocks are numbered. The shipped stores take a run's first number as its base, whatever it is. |
-| `const int MaximumSize` | 65,536 - the most bytes of values `SendInBlocksAsync` puts in one block, off the large object heap. |
-| `required uint DataSetId` | `DSID` |
-| `required uint DataId` | `DATAID` - one per run |
-| `required uint Number` | `BLKNUM`, a `U4` as S8F7's and S21F11's |
-| `required DataSetPayload Data` | `DSDATA` - an item of the whole data set's format carrying a run of its values |
-| `override string ToString()` | `data set 41 #7, block 2: U4[300], 1203 encoded bytes`. |
-
-A block is an item of the whole's format because `DSDATA` is one item at S13F3 and so one block
-must be the whole; the end is S13F1's `LENGTH` counted in values, the reading
-`Barbatos.SecsGem.ItemTransfer` gives the same item. The README has the argument.
-
-## Bodies
-
-### `DataSetOpenRequest`
-
-| Member | Item |
-| --- | --- |
-| `required uint DataSetId` | `DSID` |
-| `required DataSetOpenMode Mode` | which open |
-| `uint Length` | `LENGTH`, S13F1 only - handed to the store and **not checked**; see the README |
-
-### `DataSetOpening`
-
-| Member | Item |
-| --- | --- |
-| `required DataSetGrant Grant` | `GRANT6` |
-| `uint? Length` | `LENGTH`, carried by S13F6 only. `null` when no length was given or none could be read, and on every S13F2; a store that leaves it `null` sends a zero-length item |
-| `bool IsGranted` | `Grant == Ok` |
-
-### `DataSetContent`
-
-| Member | Item |
-| --- | --- |
-| `required uint DataSetId` | `DSID` |
-| `required uint DataId` | `DATAID` |
-| `required DataSetPayload Data` | `DSDATA` - the store's to keep |
-
-### `DataSetRequest`
-
-| Member | Item |
-| --- | --- |
-| `required uint DataSetId` | `DSID` |
-| `required uint DataId` | `DATAID`, echoed in S13F8 |
-
-`DataId` is taken to be a correlation number rather than a name for part of a data set, which is
-the one inference in this package's reading of the rows: stream 13 has a *separate* item for which
-part, and three other packages here already serve `DATAID` the same way.
-
-### `DataSetStatus`
-
-| Member | Item |
-| --- | --- |
-| `required uint DataSetId` | `DSID` |
-| `uint Length` | `LENGTH` |
-| `required DataSetAcknowledgement Acknowledgement` | `ACKC13` |
-| `bool Exists` | `Acknowledgement == Accepted` |
+| `static DataSetContent Empty` | |
+| `static DataSetContent From(ReadOnlySpan<byte> bytes)` | A stream. Copies them. |
+| `static DataSetContent FromText(string text)` | A stream, in UTF-8. |
+| `static DataSetContent FromRecords(IEnumerable<ReadOnlyMemory<byte>> records)`, `FromRecords(IEnumerable<string> records)` | Records; text in UTF-8. |
+| `static ValueTask<DataSetContent> ReadFromAsync(Stream source, CancellationToken cancellationToken = default)` | To the end of the stream, which is left open. |
+| `DataSetRecordType RecordType` | |
+| `long Length` | |
+| `int RecordCount` | Nought for a stream. |
+| `int RecordLength` | How long the longest record is. |
+| `IReadOnlyList<ReadOnlyMemory<byte>> Chunks` | The bytes in order. |
+| `int GetRecordLength(int index)`, `void CopyRecordTo(int index, Span<byte> destination)`, `string GetRecordText(int index)` | One record. |
+| `ValueTask WriteToAsync(Stream destination, CancellationToken cancellationToken = default)`, `void CopyTo(Span<byte> destination)`, `string GetText()` | All of it, without the boundaries. |
 
 ## Codes
 
-### `DataSetGrant`
+| Enum | Item | |
+| --- | --- | --- |
+| `DataSetKind : byte` | none | `Data` 0, `ProcessProgram` 1, `FormattedProcessProgram` 2 |
+| `DataSetRecordType : byte` | `RTYPE` | `Stream` 0, `Discrete` 1 |
+| `DataSetAcknowledgement : byte` | `ACKC13` | `Accepted` 0, `TryLater` 1, `UnknownDataSet` 2, `IllegalCheckpoint` 3, `TooManyOpen` 4, `OpenTooManyTimes` 5, `NotOpen` 6, `CannotContinue` 7, `EndOfData` 8, `HandleInUse` 9, `PendingTransaction` 10, `Other` 11 |
+| `LargeProcessProgramAcknowledgement : byte` | `ACKC7` | `Accepted` 0, `PermissionNotGranted` 1, `LengthError` 2, `MatrixOverflow` 3, `ProgramNotFound` 4, `ModeUnsupported` 5, `WillBePerformedLater` 6, `Other` 7 |
+| `DataTableCommand : byte` | `TBLCMD` | `CompleteTable` 0, `AddRows` 1, `AppendColumns` 2, `ReplaceRows` 3, `ReplaceColumns` 4 |
 
-`GRANT6`, quoted from the dictionary's own table.
+A reserved code that arrives is read as `Other`.
 
-| Member | Value |
+## Results and events
+
+| Type | Members |
 | --- | --- |
-| `Ok` | 0 |
-| `Busy` | 1 |
-| `NoSpace` | 2 - also the only refusal available for a data set the equipment does not have |
-| `Other` | 3 - the table's own reserved range, 3 to 63 |
+| `DataSetResult` | `DataSetAcknowledgement Acknowledgement`, `bool IsAccepted`, `DataSet? DataSet`; `static Found(DataSet dataSet)`, `static Refused(DataSetAcknowledgement acknowledgement)` |
+| `DataSetOpening` | `Acknowledgement`, `bool IsAccepted`, `DataSetReader? Reader` |
+| `DataSetBlock` | `Acknowledgement`; `bool IsAccepted`, also at the end; `bool IsEnd`; `uint? Checkpoint`, `null` when it could not be read; `DataSetContent Content` |
+| `DataSetClosedEventArgs` | `string Name`; `bool IsComplete`, whether the reader was told that there is no more before it closed it |
+| `DataSetReceivedEventArgs` | `string Name`, `DataSetKind Kind`, `bool IsSaved`, `DataSetAcknowledgement Acknowledgement`, `Exception? Error` |
 
-### `DataSetAcknowledgement`
+## `IDataSetStore`
 
-`ACKC13`, whose four codes `ACKC15` corroborates exactly.
+What an end has. A method that throws is answered `CannotContinue`, or `PermissionNotGranted` in
+stream 7, and logged.
 
-| Member | Value |
+| Member | |
 | --- | --- |
-| `Accepted` | 0 |
-| `NotAvailable` | 1 |
-| `InvalidDataSet` | 2 - no such data set, and the code a store refuses an unopened one with |
-| `InvalidData` | 3 - including a length mismatch under the store's own definition of length |
-| `Other` | 4 - **not** a reserved range: this table declares none, so this is the library covering for it |
+| `ValueTask<DataSetResult> GetAsync(string name, CancellationToken cancellationToken)` | S13F3. |
+| `ValueTask<DataSetAcknowledgement> InquireAsync(string name, CancellationToken cancellationToken)` | S13F1. After `Accepted`, and nothing else, this end fetches it. |
+| `ValueTask<LargeProcessProgramAcknowledgement> InquireProgramAsync(string name, DataSetKind kind, CancellationToken cancellationToken)` | S7F37 and S7F39. The same. |
+| `ValueTask<LargeProcessProgramAcknowledgement> PrepareProgramAsync(string name, DataSetKind kind, CancellationToken cancellationToken)` | S7F41 and S7F43. After a yes `GetAsync` has to give it. |
+| `ValueTask SaveAsync(DataSet dataSet, CancellationToken cancellationToken)` | It has arrived. What is thrown goes to `Received`. |
 
-### `DataSetOpenMode`
+## `DataSetInMemoryStore`
 
-Valued by function number.
+`sealed class DataSetInMemoryStore : IDataSetStore`
 
-| Member | Value |
+| Member | |
 | --- | --- |
-| `Send` | 1 - S13F1 |
-| `Request` | 5 - S13F5 |
+| `int MaximumDataSets { get; init; }` | 1000. |
+| `bool AcceptsOffers { get; init; }` | `true`. |
+| `IReadOnlyList<DataSetDescription> List()` | |
+| `void Put(DataSet dataSet)` | Replaces one of the same name. Throws `InvalidOperationException` when there is no room. |
+| `bool Delete(string name)` | |
+
+## `DataSetFileStore`
+
+`sealed class DataSetFileStore : IDataSetStore, IDisposable`
+
+| Member | |
+| --- | --- |
+| `const string RecordExtension` | `.dataset` |
+| `DataSetFileStore(string directory, ILogger<DataSetFileStore>? logger = null)` | Makes the directory, and reads what is there. A file it cannot read is left where it is. |
+| `string Directory` | |
+| `int MaximumDataSets { get; init; }`, `bool AcceptsOffers { get; init; }` | 1000 and `true`. |
+| `ValueTask<IReadOnlyList<DataSetDescription>> ListAsync(CancellationToken cancellationToken = default)` | |
+| `ValueTask PutAsync(DataSet dataSet, CancellationToken cancellationToken = default)` | Replaces one of the same name. Throws `InvalidOperationException` when there is no room, and `IOException` when the disk refuses. |
+| `ValueTask<bool> DeleteAsync(string name, CancellationToken cancellationToken = default)` | Throws `IOException` when the file cannot be deleted; the data set is then still there. |
+
+## `DataTablePeer`
+
+`sealed class DataTablePeer` - either end.
+
+| Member | |
+| --- | --- |
+| `DataTablePeer(HsmsConnection connection, IDataTableService? tables = null, ILogger<DataTablePeer>? logger = null)` | Without tables it only asks. |
+| `static IReadOnlyList<(byte Stream, byte Function)> HandledMessages` | S13F11, F13 and F15. |
+| `ValueTask<DataTableReply> SendAsync(DataTableTransfer transfer, CancellationToken cancellationToken = default)` | S13F13. The items are disposed with the message. |
+| `ValueTask<DataTableReply> RequestAsync(DataTableRequest request, Action<DataTable> read, CancellationToken cancellationToken = default)` | S13F15. `read` is called for a table that was given, and its items are gone when it returns. |
+| `ValueTask<ObjectServiceGrant> InquireAsync(uint dataId, uint length, string objectSpecification = "", CancellationToken cancellationToken = default)` | S13F11. HSMS does not need it. |
+| `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Answers one of `HandledMessages`. Throws `InvalidOperationException` without tables. S13F15 that expects no reply is ignored. |
+
+All that ask throw `SecsException` for a reply that cannot be read, or a table other than the one
+asked for.
+
+## Tables
+
+| Type | Members |
+| --- | --- |
+| `DataTable` | `required string Type` (`TBLTYP`), `required string Id` (`TBLID`), `IReadOnlyList<ObjectAttribute> Attributes`, `IReadOnlyList<string> Columns` (`COLHDR`), `IReadOnlyList<IReadOnlyList<SecsItem>> Rows` (`TBLELT`) |
+| `DataTableTransfer` | `required DataTable Table`, `DataTableCommand Command`, `string ObjectSpecification` (`OBJSPEC`), `uint? DataId`: received, `null` when it was no number that fits |
+| `DataTableRequest` | `required string Type`, `required string Id`, `DataTableCommand Command`, `IReadOnlyList<string> Columns` and `IReadOnlyList<SecsItem> Keys`, none of which is all of them, `string ObjectSpecification`, `uint? DataId` |
+| `DataTableReply` | `required bool IsAccepted` (`TBLACK`), `IReadOnlyList<ServiceError> Errors`; `static Accepted`, `static Refused(params ServiceError[] errors)` |
+| `DataTableResult` | `DataTable? Table`, `DataTableReply Reply`; `static Found(DataTable table)`, `static Refused(params ServiceError[] errors)` |
+
+## `IDataTableService`
+
+The tables an end has. A method that throws is answered as a failure, and logged. The items a method
+is given are gone when it has completed.
+
+| Member | |
+| --- | --- |
+| `ValueTask<ObjectServiceGrant> InquireAsync(uint dataId, string objectSpecification, uint length, CancellationToken cancellationToken)` | S13F11. |
+| `ValueTask<DataTableReply> ReceiveAsync(DataTableTransfer transfer, CancellationToken cancellationToken)` | S13F13. |
+| `ValueTask<DataTableResult> GetAsync(DataTableRequest request, CancellationToken cancellationToken)` | S13F15. |
 
 ## Registration
 
-### `DataSetServiceCollectionExtensions`
+`static class DataSetServiceCollectionExtensions`, namespace
+`Microsoft.Extensions.DependencyInjection`. A host and a machine add the same thing.
 
-Namespace `Microsoft.Extensions.DependencyInjection`.
-
-| Member | Notes |
+| Member | |
 | --- | --- |
-| `ISecsGemBuilder AddDataSetEquipment(this ISecsGemBuilder)` | The equipment side with `DataSetInMemoryStore`. |
-| `ISecsGemBuilder AddDataSetFileEquipment(this ISecsGemBuilder, string directory)` | With `DataSetFileStore`, which outlives the process. The directory is a parameter because this package has no options type. |
-| `ISecsGemBuilder AddDataSetEquipment<TStore>(this ISecsGemBuilder)` | With a store of your own. `TryAdd`, so one already in the container wins. Declares all eight primaries. |
-| `ISecsGemBuilder AddDataSetEquipment(this ISecsGemBuilder, IDataSetStore store)` | With a store you have already built - one with a capacity of its own, or one an equipment has put a data set into. |
-| `ISecsGemBuilder AddDataSetHost(this ISecsGemBuilder)` | Registers `DataSetHost` and **nothing else** - one of two registrations in this repository that add no route, the other being `AddControlProgramHost`. |
-
-No deferred factory on the equipment side, unlike every other end here: it takes no connection, so
-there is no cycle to break.
-
-## What is not here
-
-- Any message that announces a data set. Stream 13 has none; `ListAsync` and `StatusAsync` are how
-  a host finds out.
-- A snapshot pair. `DataSetFileStore` is durable through an implementation, as every store here
-  that keeps what a host sent is.
+| `AddDataSets(IDataSetStore store, Action<DataSetOptions>? configure = null)` | Registers a `DataSetPeer`, and declares its messages. Whoever made the store disposes it. |
+| `AddDataSets(Func<IServiceProvider, IDataSetStore> store, Action<DataSetOptions>? configure = null)` | The same over a store the container makes and disposes. |
+| `AddDataTables()` | Registers a `DataTablePeer` that only asks, and declares nothing. |
+| `AddDataTables(IDataTableService tables)`, `AddDataTables(Func<IServiceProvider, IDataTableService> tables)` | One that answers as well. |

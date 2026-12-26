@@ -3,4 +3,5 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+global using System.Text;
 global using Xunit;

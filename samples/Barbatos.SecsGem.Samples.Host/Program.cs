@@ -133,6 +133,30 @@ internal static class Program
         ItemTransferPeer Host,
         ItemTransferPeer? Machine);
 
+    /// <summary>The two ends of stream 13, and the one that asks for tables.</summary>
+    /// <param name="Host">This process's end, which has a store of its own for the machine to read from.</param>
+    /// <param name="Tables">This process's end for the tables.</param>
+    /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
+    private sealed record DataSetDemo(
+        DataSetPeer Host,
+        DataTablePeer Tables,
+        DataSetPeer? Machine);
+
+    /// <summary>What the host has for the machine to read: a program too large for one message.</summary>
+    private static DataSetInMemoryStore HostDataSets()
+    {
+        var store = new DataSetInMemoryStore();
+
+        store.Put(new DataSet
+        {
+            Name = "RECIPE-LONG",
+            Kind = DataSetKind.ProcessProgram,
+            Content = DataSetContent.From(new byte[200_000]),
+        });
+
+        return store;
+    }
+
     /// <summary>
     /// The host end of stream 15, and the machine's store when it is in this process.
     /// </summary>
@@ -525,14 +549,21 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostJobs!.HandleAsync(transaction, token));
         }
 
-        // Stream 13 goes entirely the other way, so every route is on the equipment's side and the
-        // host's router gets nothing at all - which is the one claim in this sample that is made by
-        // the absence of code.
-        DataSetEquipment? pendingDataSets = null;
+        // Every message of stream 13 goes either way, and so do the eight of stream 7 that move a large
+        // program as a data set.
+        DataSetPeer? pendingMachineDataSets = null;
+        DataSetPeer? pendingHostDataSets = null;
+        DataTablePeer? pendingMachineTables = null;
 
-        foreach (var (stream, function) in DataSetEquipment.HandledMessages)
+        foreach (var (stream, function) in DataSetPeer.HandledMessages)
         {
-            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingDataSets!.HandleAsync(transaction, token));
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingMachineDataSets!.HandleAsync(transaction, token));
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostDataSets!.HandleAsync(transaction, token));
+        }
+
+        foreach (var (stream, function) in DataTablePeer.HandledMessages)
+        {
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingMachineTables!.HandleAsync(transaction, token));
         }
 
         // And stream 18, which goes the same way: a host asks a subsystem and never the reverse.
@@ -569,8 +600,7 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostItems!.HandleAsync(transaction, token));
         }
 
-        // And stream 15, back to one side only: nine primaries at the machine and none here, the
-        // way stream 13 goes. Nothing to forget on the host side, because there is nothing
+        // And stream 15, back to one side only: every primary at the machine and none here. Nothing to forget on the host side, because there is nothing
         // there to declare.
         RecipeEquipment? pendingRecipes = null;
 
@@ -653,24 +683,19 @@ internal static class Program
             ? MaterialSendAcknowledgement.Accepted
             : MaterialSendAcknowledgement.PortOccupied;
 
-        // The machine has one data set to be fetched, and no way to say so: stream 13 has no
-        // primary that announces one, which is why the host below asks instead. The contents are
-        // a SecsItem of the machine's own choosing, because DSDATA is the one item in this stream
-        // the dictionary never defines.
-        var dataSetStore = new DataSetInMemoryStore();
+        // The machine has a log to be read, a record for each entry, and a table.
+        var machineDataSets = new DataSetInMemoryStore();
 
-        using (var chamberLog = SecsItem.L(
-            SecsItem.A("chamber-log"),
-            SecsItem.U4(1, 2, 3, 4),
-            SecsItem.A("23.9 degC, 4.1 mTorr")))
+        machineDataSets.Put(new DataSet
         {
-            dataSetStore.Add(41, DataSetPayload.From(chamberLog), length: 64);
-        }
+            Name = "CHAMBER-LOG",
+            Content = DataSetContent.FromRecords(["08:30 pump down", "08:41 23.9 degC, 4.1 mTorr", "08:55 vent"]),
+        });
 
-        // Neither end of stream 13 is disposable either, and the equipment end takes no connection
-        // at all - it has no primary to send.
-        var dataSetEquipment = new DataSetEquipment(dataSetStore);
-        var dataSetHost = new DataSetHost(hostLink);
+        var machineDataSetEnd = new DataSetPeer(equipmentLink, machineDataSets);
+        var hostDataSetEnd = new DataSetPeer(hostLink, HostDataSets());
+        var machineTableEnd = new DataTablePeer(equipmentLink, new SetpointTable());
+        var hostTableEnd = new DataTablePeer(hostLink);
 
         // The machine's carrier ID reader, for stream 18: itself, and the head at its one port.
         var carrierReader = new SubsystemInMemoryService()
@@ -975,7 +1000,9 @@ internal static class Program
         pendingMaterial = materialEquipment;
         pendingMaterialHost = materialHost;
         pendingSendingEnd = sendingEnd;
-        pendingDataSets = dataSetEquipment;
+        pendingMachineDataSets = machineDataSetEnd;
+        pendingHostDataSets = hostDataSetEnd;
+        pendingMachineTables = machineTableEnd;
         pendingSubsystems = subsystemEquipment;
         pendingMachinePrograms = machinePrograms;
         pendingHostPrograms = hostPrograms;
@@ -1026,7 +1053,7 @@ internal static class Program
                 hostJobs,
                 etcher,
                 vehicle,
-                dataSetHost,
+                new DataSetDemo(hostDataSetEnd, hostTableEnd, machineDataSetEnd),
                 subsystemHost,
                 new ProgramDemo(hostPrograms, machinePrograms),
                 new ItemDemo(hostItemEnd, machineItemEnd),
@@ -1151,10 +1178,10 @@ internal static class Program
             // another process - but it can answer it.
             .AddWaferMapHost()
 
-            // And data set transfer, which declares nothing at all: every primary in stream 13 is
-            // this end's, so there is no route to add and AddDataSetHost adds none. The runner
-            // below drives the whole stream from here.
-            .AddDataSetHost()
+            // And stream 13. A host has data sets of its own, because it sends one by having the machine open
+            // it. It only asks for tables, so that half declares no message.
+            .AddDataSets(HostDataSets())
+            .AddDataTables()
 
             // And the end of stream 18 that asks. Nothing in that stream comes to a host unasked, so this
             // declares no message.
@@ -1169,8 +1196,7 @@ internal static class Program
             .AddItemTransferHost(HostItems())
 
             // And stream 15, which declares nothing here: all twenty-seven of its primaries are
-            // this end's, so the host half is a type and no routes - the second such registration
-            // in this list, beside the stream 13 host.
+            // this end's, so the host half is a type and no routes.
             .AddRecipeHost()
 
             // And the four primaries a machine sends about its material. The four in the other
@@ -1209,10 +1235,11 @@ internal static class Program
                 etcher: null,
                 vehicle: null,
 
-                // Over a socket this is the one capability the host can drive on its own, because
-                // stream 13 gives the equipment nothing to start: the equipment sample seeds a
-                // data set and waits to be asked.
-                dataSets: provider.GetRequiredService<DataSetHost>(),
+                // Over a socket the machine's end is in the other process, so nobody makes it offer one.
+                dataSets: new DataSetDemo(
+                    provider.GetRequiredService<DataSetPeer>(),
+                    provider.GetRequiredService<DataTablePeer>(),
+                    null),
 
                 subsystems: provider.GetRequiredService<SubsystemHost>(),
 
@@ -1295,7 +1322,7 @@ internal static class Program
         MaterialTransferJobs? hostJobs,
         MaterialTransferPartner? etcher,
         MaterialTransferPartner? vehicle,
-        DataSetHost? dataSets,
+        DataSetDemo? dataSets,
         SubsystemHost? subsystems,
         ProgramDemo? controlPrograms,
         ItemDemo? items,
@@ -2241,103 +2268,100 @@ internal static class Program
         if (dataSets is not null)
         {
             Console.WriteLine();
-            Console.WriteLine("-- and fetches a data set off the machine, which is stream 13 --");
+            Console.WriteLine("-- and opens data sets by name and reads them in blocks, which is stream 13 --");
             Console.WriteLine();
 
-            // Every primary in stream 13 is this end's, so a host finds out what is there by
-            // asking. There is no "a new data set exists" message to wait for.
-            var directory = await dataSets.ListAsync(cancellationToken);
+            // Open, read until the end, close. The machine divided its log into records, and they come whole.
+            var log = await dataSets.Host.ReceiveAsync("CHAMBER-LOG", cancellationToken: cancellationToken);
 
-            Console.WriteLine($"   S13F11 -> {directory.Count} data set(s): {string.Join(", ", directory)}");
-            ok &= directory.Contains(41u);
+            Console.WriteLine($"   S13F3  -> {log.Acknowledgement}, and S13F5 -> {log.DataSet?.Content.RecordCount} record(s)");
+            ok &= log.DataSet is { Content: { RecordType: DataSetRecordType.Discrete, RecordCount: 3 } };
 
-            // The status first, because GRANT6 has no code for "no such data set": a refused open
-            // cannot tell "I have not got it" from "I will not give it to you", and this reply can.
-            var status = await dataSets.StatusAsync(41, cancellationToken);
-
-            Console.WriteLine($"   S13F15 -> {status}");
-            ok &= status.Exists;
-
-            var opening = await dataSets.OpenAsync(41, DataSetOpenMode.Request, cancellationToken: cancellationToken);
-
-            Console.WriteLine($"   S13F5  -> GRANT6={opening.Grant}, LENGTH={opening.Length}");
-            ok &= opening.IsGranted;
-
-            var fetched = await dataSets.GetAsync(41, cancellationToken);
-
-            using (var contents = fetched?.Decode())
+            for (var record = 0; record < log.DataSet?.Content.RecordCount; record++)
             {
-                // Whatever the machine decided a data set is. This library chose no format for it,
-                // so the host is the first thing in the chain that has to have an opinion.
-                Console.WriteLine($"   S13F7  -> {fetched}, first item {contents?.Items[0].GetString()}");
-                ok &= contents?.Format == SecsFormat.List;
+                Console.WriteLine($"             {log.DataSet.Content.GetRecordText(record)}");
             }
 
-            Console.WriteLine($"   S13F13 -> ACKC13={await dataSets.CloseAsync(41, cancellationToken)}");
+            // Nothing in the stream lists what there is, so a wrong name is found out by opening it.
+            var missing = await dataSets.Host.OpenAsync("NO-SUCH-LOG", cancellationToken: cancellationToken);
 
-            // And one going the other way, which is the same transactions in the other order. The
-            // length is declared in the open rather than sent with the data.
-            using var recipeData = SecsItem.L(
-                SecsItem.A("recipe-7"),
-                SecsItem.B(0x01, 0x02, 0x03));
+            Console.WriteLine($"   S13F3  -> {missing.Acknowledgement}");
+            ok &= missing.Acknowledgement == DataSetAcknowledgement.UnknownDataSet;
 
-            var room = await dataSets.OpenAsync(42, DataSetOpenMode.Send, length: 32, cancellationToken);
+            // Sending is an offer. The machine says yes, and then it is the one that opens, reads and closes:
+            // what this end sees is that somebody has read to the end.
+            DataSetClosedEventArgs? taken = null;
 
-            Console.WriteLine($"   S13F1  -> GRANT6={room.Grant}");
+            dataSets.Host.Closed += (_, args) => taken = args;
 
-            if (room.IsGranted)
+            var offered = await dataSets.Host.OfferProgramAsync("RECIPE-LONG", cancellationToken: cancellationToken);
+
+            await WaitUntilAsync(() => taken is not null, "the machine to read the program");
+
+            Console.WriteLine($"   S7F37  -> {offered}, and S13F3 <- the machine read {taken!.Name}, to the end: {taken.IsComplete}");
+            ok &= offered == LargeProcessProgramAcknowledgement.Accepted && taken.IsComplete;
+
+            // The other direction starts with a question, so that the machine can say no before anything is open.
+            // The machine saves what it read after it closed it, so that is waited for as well.
+            var ready = LargeProcessProgramAcknowledgement.ProgramNotFound;
+
+            for (var attempt = 0; attempt < 50 && ready == LargeProcessProgramAcknowledgement.ProgramNotFound; attempt++)
             {
-                var sent = await dataSets.SendAsync(42, recipeData, cancellationToken);
-
-                Console.WriteLine($"   S13F3  -> ACKC13={sent}");
-                ok &= sent == DataSetAcknowledgement.Accepted;
-
-                await dataSets.CloseAsync(42, cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
+                ready = await dataSets.Host.RequestProgramAsync("RECIPE-LONG", cancellationToken: cancellationToken);
             }
 
-            // And one too large to want in a single message, sent in blocks. Each block is an item
-            // of the data set's own format carrying a run of its values - a thousand U2s at 600
-            // bytes a block is four blocks of 300, 300, 300 and 100 - and the open declares the
-            // value count, which is how the machine knows the last block: S13F9 has no end marker.
-            var readings = new ushort[1000];
+            var returned = await dataSets.Host.ReceiveAsync("RECIPE-LONG", DataSetKind.ProcessProgram, cancellationToken);
 
-            for (var i = 0; i < readings.Length; i++)
+            Console.WriteLine($"   S7F41  -> {ready}, and back come {returned.DataSet?.Content.Length} bytes");
+            ok &= ready == LargeProcessProgramAcknowledgement.Accepted && returned.DataSet?.Content.Length == 200_000;
+
+            // A table is rows of items under named columns. What was read is gone when the callback returns.
+            var setpoints = string.Empty;
+            var given = await dataSets.Tables.RequestAsync(
+                new DataTableRequest { Type = SetpointTable.Type, Id = SetpointTable.Id },
+                table => setpoints = SetpointTable.Print(table),
+                cancellationToken);
+
+            Console.WriteLine($"   S13F15 -> {setpoints}");
+            ok &= given.IsAccepted;
+
+            var changed = await dataSets.Tables.SendAsync(
+                new DataTableTransfer
+                {
+                    Command = DataTableCommand.ReplaceRows,
+                    Table = new DataTable
+                    {
+                        Type = SetpointTable.Type,
+                        Id = SetpointTable.Id,
+                        Columns = ["Step", "Pressure"],
+                        Rows = [[SecsItem.U1(2), SecsItem.F8(38.0)]],
+                    },
+                },
+                cancellationToken);
+
+            await dataSets.Tables.RequestAsync(
+                new DataTableRequest { Type = SetpointTable.Type, Id = SetpointTable.Id },
+                table => setpoints = SetpointTable.Print(table),
+                cancellationToken);
+
+            Console.WriteLine($"   S13F13 -> accepted: {changed.IsAccepted}, and now {setpoints}");
+            ok &= changed.IsAccepted && setpoints.EndsWith("step 2 at 38.0", StringComparison.Ordinal);
+
+            // And the machine offers, which only the loopback can make it do.
+            if (dataSets.Machine is { } machine)
             {
-                readings[i] = (ushort)(i * 7);
+                DataSetReceivedEventArgs? came = null;
+
+                dataSets.Host.Received += (_, args) => came = args;
+
+                var answer = await machine.OfferAsync("CHAMBER-LOG", cancellationToken);
+
+                await WaitUntilAsync(() => came is not null, "the host to have the machine's log");
+
+                Console.WriteLine($"   S13F1  <- {answer}, and the host kept {came!.Name}: {came.IsSaved}");
+                ok &= came.IsSaved;
             }
-
-            DataSetGrant seriesGrant;
-            DataSetAcknowledgement? seriesLast;
-
-            using (var series = SecsItem.U2(readings))
-            {
-                (seriesGrant, seriesLast) = await dataSets.SendInBlocksAsync(
-                    43,
-                    DataSetPayload.From(series),
-                    blockSize: 600,
-                    cancellationToken: cancellationToken);
-            }
-
-            Console.WriteLine($"   S13F1 + S13F9 x4 -> GRANT6={seriesGrant}, last ACKC13={seriesLast}");
-            ok &= seriesGrant == DataSetGrant.Ok && seriesLast == DataSetAcknowledgement.Accepted;
-
-            await dataSets.CloseAsync(43, cancellationToken);
-
-            // The machine joined the four into one item, as if the thousand had come in one S13F3.
-            var seriesOpen = await dataSets.OpenAsync(43, DataSetOpenMode.Request, cancellationToken: cancellationToken);
-            var seriesBack = seriesOpen.IsGranted ? await dataSets.GetAsync(43, cancellationToken) : null;
-
-            Console.WriteLine($"   S13F7  -> {seriesBack}, LENGTH={seriesOpen.Length}");
-            ok &= seriesBack?.Format == SecsFormat.U2 && seriesBack.Count == 1000 && seriesOpen.Length == 1000;
-
-            await dataSets.CloseAsync(43, cancellationToken);
-
-            // A data set the machine has never heard of, which is the honest answer this stream
-            // can give and the reason to ask the status rather than the open.
-            var missing = await dataSets.StatusAsync(999, cancellationToken);
-
-            Console.WriteLine($"   S13F15 -> {missing}");
-            ok &= !missing.Exists;
         }
 
         if (subsystems is not null)

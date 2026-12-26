@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Internal;
+
 namespace Barbatos.SecsGem.ItemTransfer;
 
 /// <summary>The items that are arriving in parts, and what became of the last few that did.</summary>
@@ -263,7 +265,7 @@ internal sealed class ItemArrivals(ItemTransferOptions options, TimeProvider clo
             Type = arrival.Item!.Type,
             Id = arrival.Item.Id,
             Version = arrival.Item.Version,
-            Content = arrival.Bytes.Build(),
+            Content = new ItemContent(arrival.Bytes.Build()),
         };
 
         _arriving.Remove(key);
@@ -301,7 +303,7 @@ internal sealed class ItemArrivals(ItemTransferOptions options, TimeProvider clo
 
         internal TaskCompletionSource<Item>? Waiter { get; } = waiter;
 
-        internal ItemContentBuilder Bytes { get; } = new();
+        internal ChunkedBytesBuilder Bytes { get; } = new();
 
         internal ItemDescription? Item { get; set; }
 

@@ -159,6 +159,7 @@ was reworded.
 - 134. Stream 8 is two questions
 - 135. Stream 18 is a carrier ID reader
 - 136. Stream 21 moves files
+- 137. Whoever wants a data set reads it
 
 ## 0. The repository and its build
 
@@ -5262,7 +5263,7 @@ word. The default is Latin-1 now, which is one character to a byte and the same 
 
 ## 136. Stream 21 moves files
 
-feat! - its hash is added by the next chapter
+`5515f6d` - feat!
 
 Stream 21 moves files: process programs, manuals, data dictionaries, logs, of any size and either
 way. It is twenty messages, and this package had eight of its own under those numbers, with item
@@ -5288,3 +5289,42 @@ memory, and reads a file's contents in pieces, so no item of any size becomes on
 DurableRecordDirectory can read a record's fields without its payload for that.
 
 96 controls, each caught.
+
+## 137. Whoever wants a data set reads it
+
+feat! - its hash is added by the next chapter
+
+A data set of stream 13 has a name. The end that wants it opens it under a handle, reads it a block
+at a time and closes it, and the end that has it only says so. This package had numbered data sets
+that a host sent whole, fetched, listed and asked after, under those same sixteen numbers, and a
+machine that never spoke first. No other library's machine would have understood one of them.
+
+- `DataSetPeer` is either end. `ReceiveAsync` opens, reads to the end and closes; `OpenAsync` gives
+  a reader, and starts at a checkpoint; `OfferAsync` says that there is a data set, and the other
+  end comes for it; `ResetAsync` closes everything. A stream gives as many bytes as were asked for,
+  and records come whole with their boundaries.
+- S7F37 to F44 are here too: a process program too large for one message is offered or asked for in
+  stream 7 and read in stream 13. `Gem` had left them for this.
+- `DataTablePeer` is the other half of the stream, S13F11 to F16: rows of items under named
+  columns, for a service the machine writes.
+- Every code is `ACKC13`'s or `ACKC7`'s own. A name, handle, checkpoint or length that cannot be
+  read is refused with the code that is about it, a handle goes back in the format it came in, and
+  a reply about another handle or name throws.
+- Nothing on the wire says how long a data set is, so a reader has a limit. What the other end has
+  open is closed with the link, on a reset, and when it is left alone for a minute; until then it
+  does not change under its reader.
+- No message tells the end that offered whether its data set was kept. Its `Closed` event says
+  whether the reader got to the end, and `Received` tells the end that fetched.
+- The chunks of 64 KB that `ItemTransfer` keeps its bytes in are in `src/Shared`, and a data set is
+  kept in them as well.
+
+Breaking: `DataSetHost`, `DataSetEquipment`, `DataSetPayload`, `DataSetGrant`, `DataSetStatus` and
+all that went with them are gone, and `AddDataSetHost` and `AddDataSetEquipment` are `AddDataSets`
+at both ends. Files of the old store are left where they are, and are not read.
+
+What a checkpoint counts, what the record length of a stream is, and how a formatted process
+program looks as a data set are in no source found. The README says what this package does about
+each.
+
+DataSets has 117 tests on three runtimes. Every message fits its row in the catalogue with every
+field filled. 133 controls, each caught.

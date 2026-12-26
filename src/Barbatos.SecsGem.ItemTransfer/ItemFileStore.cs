@@ -191,7 +191,7 @@ public sealed class ItemFileStore : IItemStore, IDisposable
                 Type = held.What.Type,
                 Id = held.What.Id,
                 Version = held.What.Version,
-                Content = new ItemContent(chunks),
+                Content = new ItemContent(new ChunkedBytes(chunks)),
             });
         }
         finally

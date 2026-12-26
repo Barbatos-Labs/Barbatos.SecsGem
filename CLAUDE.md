@@ -9,8 +9,9 @@ signature is a breaking change in somebody's fab.
 ```
 src/          twenty-seven shipping packages, one folder each (+ README.md, API-REFERENCE.md)
 src/Shared/   compile-linked source, not a package: the serialization hub registration, the
-              durable record directory seven stores in four packages keep their files with, and
-              the ACKA, ERRCODE and ERRTEXT of a service's reply
+              durable record directory seven stores in four packages keep their files with, the
+              chunked bytes two packages keep large contents in, and the ACKA, ERRCODE and
+              ERRTEXT of a service's reply
 samples/      equipment (passive), host (active), transcode CLI
 tests/        one xUnit project per package + IntegrationTests
 benchmarks/   BenchmarkDotNet
@@ -23,9 +24,10 @@ assets/       SML/JSON conformance fixtures
 ```
 Core  <-  Hsms  <-  Gem                                     E30
             ^----  Subsystems, Recipes, ControlPrograms,
-                   ItemTransfer, DataSets                   E5 streams 18, 15, 8, 21, 13
+                   ItemTransfer                             E5 streams 18, 15, 8, 21
             ^----  WaferMap, Objects                        E5 stream 12, and E39
                                  ^-- Material               E5 streams 3 and 4; ServiceError only
+                                 ^-- DataSets               E5 stream 13; what a table carries only
                                  ^-- Carriers, Substrates, ControlJobs, ProcessJobs
                                      (E87, E90, E94, E40)  ^-- MaterialFlow   (joins them)
                                  ^-- PerformanceTracking   (E116)

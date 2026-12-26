@@ -25,7 +25,7 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ControlPrograms\Barbatos.SecsGem.ControlPrograms.csproj" />
     <!-- Item transfer, stream 21: files of any type and size, whole or in parts, either way. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ItemTransfer\Barbatos.SecsGem.ItemTransfer.csproj" />
-    <!-- Recipes, stream 15: one way, like streams 8 and 13, so the host drives and the machine
+    <!-- Recipes, stream 15: one way, so the host drives and the machine
          answers out of an IRecipeStore. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Recipes\Barbatos.SecsGem.Recipes.csproj" />
     <!-- And object services, stream 14: this machine answers it, so it has a provider. -->

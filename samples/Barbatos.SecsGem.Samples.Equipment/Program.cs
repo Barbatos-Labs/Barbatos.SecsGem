@@ -374,14 +374,15 @@ internal static class Program
             // finishes.
             .AddWaferMapEquipment()
 
-            // Data set transfer, E5 stream 13: the one stream where this end answers everything
-            // and starts nothing. There is no message for "I have a new data set", so the runner
-            // below puts one in the store and the host finds it by asking.
-            // To a directory, like the spool and the recipes: a data set is whatever the two
-            // ends agreed it is - DSDATA is defined nowhere - so this machine cannot
-            // regenerate one a host sent, and losing it on a restart would mean asking for it
-            // again.
-            .AddDataSetFileEquipment(Path.Combine(AppContext.BaseDirectory, "datasets"))
+            // Data sets, E5 stream 13: anything with a name that is read a block at a time, among them the
+            // process programs too large for stream 7. A host opens the chamber's log below by its name, and
+            // offers its own. To a directory, so that what a host sent is there after a restart.
+            .AddDataSets(static provider => new DataSetFileStore(
+                Path.Combine(AppContext.BaseDirectory, "datasets"),
+                provider.GetService<ILogger<DataSetFileStore>>()))
+
+            // And the tables of the same stream, which are rows of items under named columns.
+            .AddDataTables(new SetpointTable())
 
             // And stream 18, which is this machine's carrier ID reader. A real one implements
             // ISubsystemService over the reader; this one is made of memory.
@@ -403,8 +404,8 @@ internal static class Program
                 [ItemType.Writable(ItemType.UnformattedProcessProgram), ItemType.ReadOnly(ItemType.GemDocumentation)],
                 provider.GetService<ILogger<ItemFileStore>>()))
 
-            // And stream 15, which goes the way stream 13 does: nine primaries arrive here and
-            // this end sends none. A recipe is bytes with a namespace, because PPBODY is stream 7's
+            // And stream 15, which goes one way: its primaries arrive here and this end sends none.
+            // A recipe is bytes with a namespace, because PPBODY is stream 7's
             // own defined B - the firmest payload footing in this stack.
             //
             // To a directory, like the spool above and for a sharper reason: a recipe is the one
@@ -630,18 +631,17 @@ internal sealed class ChamberRunner(
             }
         }
 
-        // One data set for a host to fetch, and seeded through the store rather than through a
-        // transaction because stream 13 has no message that announces one. Asked for first, so a
-        // second start over the same directory leaves whatever the last host left - a seed that
-        // overwrote a data set somebody had sent would make the durability above worthless.
-        if (dataSets is DataSetFileStore store && !store.Has(41u))
+        // One data set for a host to read, a record for each entry. Stream 13 has no message that lists what
+        // there is, so a host has to know the name.
+        if (dataSets is DataSetFileStore store && !(await store.GetAsync("CHAMBER-LOG", stoppingToken)).IsAccepted)
         {
-            using var log = SecsItem.L(
-                SecsItem.A("chamber-log"),
-                SecsItem.U4(1, 2, 3, 4),
-                SecsItem.A("23.9 degC, 4.1 mTorr"));
-
-            await store.AddAsync(41u, DataSetPayload.From(log), length: 64, stoppingToken);
+            await store.PutAsync(
+                new DataSet
+                {
+                    Name = "CHAMBER-LOG",
+                    Content = DataSetContent.FromRecords(["08:30 pump down", "08:41 23.9 degC, 4.1 mTorr", "08:55 vent"]),
+                },
+                stoppingToken);
         }
 
         // The machine as objects, for stream 14: a chamber with two attributes. The type and the

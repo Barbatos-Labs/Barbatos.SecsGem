@@ -92,7 +92,7 @@ internal static class Program
         await Run("gem + hsms: the container resolves the equipment", GemResolvesAsync).ConfigureAwait(false);
         await Run("gem: the host side resolves on a builder of its own", GemHostResolvesAsync).ConfigureAwait(false);
         await Run("wafermap: stream 12 resolves at both ends without the gem package", WaferMapResolvesAsync).ConfigureAwait(false);
-        await Run("datasets: stream 13 resolves at both ends, and the host declares nothing", DataSetsResolveAsync).ConfigureAwait(false);
+        await Run("datasets: stream 13 is one type at both ends, and a large program goes by it", DataSetsResolveAsync).ConfigureAwait(false);
         await Run("subsystems: stream 18 is asked by one end and answered by the other", SubsystemsResolveAsync).ConfigureAwait(false);
         await Run("controlprograms: stream 8 resolves from one registration, and either end fetches a program", ControlProgramsResolveAsync).ConfigureAwait(false);
         await Run("itemtransfer: stream 21 moves a file whole and in parts, and one end may delete", ItemTransferResolvesAsync).ConfigureAwait(false);
@@ -710,143 +710,104 @@ internal static class Program
     }
 
     /// <summary>
-    /// The data set package, whose host end declares no message at all.
+    /// The data set package, which has one kind of end as well.
     /// </summary>
     /// <remarks>
-    /// Two claims only a restore from the real <c>.nupkg</c> can check. One is the dependency:
-    /// stream 13 is no part of E30, so a consumer that never references Gem has to be able to move
-    /// data sets. The other is the registration - <c>AddDataSetHost</c> adds a type and no route,
-    /// which is unique in this repository and exactly the sort of thing a packaging mistake would
-    /// turn into a silent S9F5.
+    /// Restored from the <c>.nupkg</c>, because the bytes of a data set are kept by source that is linked into
+    /// two packages, and because a table needs the objects package that this one brings along.
     /// </remarks>
     private static async Task DataSetsResolveAsync()
     {
-        var equipmentServices = new ServiceCollection();
+        var (active, passive) = InMemorySecsTransport.CreatePair();
+        var kept = new DataSetInMemoryStore();
+        var sent = new DataSetInMemoryStore();
 
-        equipmentServices
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddDataSetEquipment();
+        kept.Put(new DataSet { Name = "LOG", Content = DataSetContent.FromRecords(["one", "", "three"]) });
+        sent.Put(new DataSet { Name = "ETCH-7", Kind = DataSetKind.ProcessProgram, Content = DataSetContent.From(new byte[200_000]) });
 
-        await using var equipmentProvider = equipmentServices.BuildServiceProvider();
+        await using var machine = Build(passive, kept);
+        await using var host = Build(active, sent);
 
-        _ = equipmentProvider.GetRequiredService<DataSetEquipment>();
+        var hostLink = host.GetRequiredService<HsmsConnection>();
+        var machineLink = machine.GetRequiredService<HsmsConnection>();
+        var router = machine.GetRequiredService<ISecsMessageRouter>();
 
-        var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
-
+        Assert(DataSetPeer.HandledMessages.Count == 9, $"an end declares {DataSetPeer.HandledMessages.Count} message(s), not nine");
         Assert(
-            DataSetEquipment.HandledMessages.Count == 8,
-            $"the equipment declares {DataSetEquipment.HandledMessages.Count} message(s), not eight");
+            DataSetPeer.HandledMessages.Concat(DataTablePeer.HandledMessages).All(one => router.TryGetHandler(one.Stream, one.Function, out _)),
+            "the router lacks a handler that AddDataSets or AddDataTables should have declared");
 
-        foreach (var (stream, function) in DataSetEquipment.HandledMessages)
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var running = Task.WhenAll(hostLink.RunAsync(stop.Token), machineLink.RunAsync(stop.Token));
+
+        while (!hostLink.IsSelected || !machineLink.IsSelected)
         {
-            Assert(
-                equipmentRouter.TryGetHandler(stream, function, out _),
-                $"the router has no handler for S{stream}F{function}, so AddDataSetEquipment did not declare it");
+            await Task.Delay(TimeSpan.FromMilliseconds(5), stop.Token).ConfigureAwait(false);
         }
 
+        var peer = host.GetRequiredService<DataSetPeer>();
+        var log = await peer.ReceiveAsync("LOG", cancellationToken: stop.Token).ConfigureAwait(false);
+
         Assert(
-            DataSetEquipment.HandledMessages.Contains(((byte)13, (byte)9)) && equipmentRouter.TryGetHandler(13, 9, out _),
-            "the equipment does not declare S13F9, the blocked send");
+            log.DataSet is { Content: { RecordType: DataSetRecordType.Discrete, RecordCount: 3, Length: 8 } },
+            $"the log came back as {log.Acknowledgement}");
 
-        var hostServices = new ServiceCollection();
+        // Offered, and then fetched by the other end in the background.
+        var arrived = new TaskCompletionSource<DataSetReceivedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        hostServices
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddDataSetHost();
+        machine.GetRequiredService<DataSetPeer>().Received += (_, args) => arrived.TrySetResult(args);
 
-        await using var hostProvider = hostServices.BuildServiceProvider();
+        var offered = await peer.OfferProgramAsync("ETCH-7", cancellationToken: stop.Token).ConfigureAwait(false);
 
-        _ = hostProvider.GetRequiredService<DataSetHost>();
+        Assert(offered == LargeProcessProgramAcknowledgement.Accepted, $"the program was refused with {offered}");
 
-        var hostRouter = hostProvider.GetRequiredService<ISecsMessageRouter>();
+        var came = await arrived.Task.WaitAsync(stop.Token).ConfigureAwait(false);
 
-        Assert(DataSetHost.HandledMessages.Count == 0, "the host declares a message, and stream 13 gives it none");
+        Assert(
+            came is { IsSaved: true, Kind: DataSetKind.ProcessProgram } && kept.List().Any(static one => one is { Name: "ETCH-7", Length: 200_000 }),
+            "the program did not arrive");
 
-        for (byte function = 1; function <= 16; function++)
+        var count = 0;
+        var table = await host.GetRequiredService<DataTablePeer>()
+            .RequestAsync(new DataTableRequest { Type = "SLOTS", Id = "1" }, found => count = found.Rows.Count, stop.Token)
+            .ConfigureAwait(false);
+
+        Assert(table.IsAccepted && count == 2, $"the table came back with {count} row(s)");
+
+        await stop.CancelAsync().ConfigureAwait(false);
+        await running.ConfigureAwait(false);
+
+        static ServiceProvider Build(ISecsTransport transport, IDataSetStore store)
         {
-            Assert(
-                !hostRouter.TryGetHandler(13, function, out _),
-                $"the router has a handler for S13F{function} at a host, so AddDataSetHost declared one");
+            var services = new ServiceCollection();
+
+            services.AddSecsGem().UseInMemoryTransport().AddDataSets(store).AddDataTables(new SlotTables());
+            services.AddSingleton(transport);
+
+            return services.BuildServiceProvider();
         }
-
-        // And the payload, which is the package's whole answer to an item the dictionary never
-        // defines: encoded on the way in, and the same bytes on the way out.
-        using var contents = SecsItem.L(
-            SecsItem.A("recipe-7"),
-            SecsItem.U4(1, 2, 3));
-
-        var expected = contents.ToByteArray();
-        var payload = DataSetPayload.From(contents);
-
-        var store = equipmentProvider.GetRequiredService<IDataSetStore>();
-
-        var opening = await store.OpenAsync(
-            new DataSetOpenRequest { DataSetId = 41, Mode = DataSetOpenMode.Send, Length = (uint)expected.Length },
-            CancellationToken.None).ConfigureAwait(false);
-
-        Assert(opening.IsGranted, $"the in-memory store refused an open with {opening.Grant}");
-
-        Assert(
-            await store.SaveAsync(
-                new DataSetContent { DataSetId = 41, DataId = 1, Data = payload },
-                CancellationToken.None).ConfigureAwait(false) == DataSetAcknowledgement.Accepted,
-            "the store refused a data set it had just granted room for");
-
-        var status = await store.StatusAsync(41, CancellationToken.None).ConfigureAwait(false);
-
-        Assert(status.Exists, "the store lost the data set it had just accepted");
-        Assert(status.Length == (uint)expected.Length, $"the store reported a length of {status.Length}");
-
-        using var again = payload.Decode();
-
-        Assert(again is not null, "the payload decoded to nothing");
-        Assert(
-            again!.ToByteArray().AsSpan().SequenceEqual(expected),
-            "the data set did not survive the round trip through its encoded form");
-
-        // And the blocked send through the interface, whose SaveBlockAsync is a default method the
-        // shipped store overrides - so a packaging mistake that lost the override would answer
-        // NotAvailable. Two blocks of a U4 join into the one U4 they were cut from, at the value
-        // count the open declared.
-        var blockedOpen = await store.OpenAsync(
-            new DataSetOpenRequest { DataSetId = 42, Mode = DataSetOpenMode.Send, Length = 5 },
-            CancellationToken.None).ConfigureAwait(false);
-
-        Assert(blockedOpen.IsGranted, $"the in-memory store refused an open for a blocked send with {blockedOpen.Grant}");
-
-        await SendDataSetBlocksAsync(store, 42).ConfigureAwait(false);
-
-        Assert(store is DataSetInMemoryStore, $"AddDataSetEquipment registered {store.GetType().Name}");
-
-        using var whole = SecsItem.U4(1, 2, 3, 4, 5);
-
-        Assert(
-            ((DataSetInMemoryStore)store).Get(42) is { } joined && joined.Encoded.Span.SequenceEqual(whole.ToByteArray()),
-            "two blocks of a U4 did not join into the U4 they were cut from");
     }
 
-    /// <summary>Sends two blocks of a U4 - three values and then two - and asserts both are accepted.</summary>
-    /// <param name="store">The store to send them to, already open for send with a length of five.</param>
-    /// <param name="dataSetId">Which data set.</param>
-    /// <returns>A task that completes when both are in.</returns>
-    private static async Task SendDataSetBlocksAsync(IDataSetStore store, uint dataSetId)
+    /// <summary>One table of two rows, whatever it is asked for.</summary>
+    private sealed class SlotTables : IDataTableService
     {
-        using var first = SecsItem.U4(1, 2, 3);
-        using var second = SecsItem.U4(4, 5);
+        /// <inheritdoc/>
+        public ValueTask<ObjectServiceGrant> InquireAsync(uint dataId, string objectSpecification, uint length, CancellationToken cancellationToken)
+            => ValueTask.FromResult(ObjectServiceGrant.Granted);
 
-        var one = await store.SaveBlockAsync(
-            new DataSetBlock { DataSetId = dataSetId, DataId = 2, Number = DataSetBlock.FirstNumber, Data = DataSetPayload.From(first) },
-            CancellationToken.None).ConfigureAwait(false);
+        /// <inheritdoc/>
+        public ValueTask<DataTableReply> ReceiveAsync(DataTableTransfer transfer, CancellationToken cancellationToken)
+            => ValueTask.FromResult(DataTableReply.Refused(new ServiceError(ServiceErrorCodes.UnsupportedOption, "read only")));
 
-        var two = await store.SaveBlockAsync(
-            new DataSetBlock { DataSetId = dataSetId, DataId = 2, Number = DataSetBlock.FirstNumber + 1, Data = DataSetPayload.From(second) },
-            CancellationToken.None).ConfigureAwait(false);
-
-        Assert(
-            one == DataSetAcknowledgement.Accepted && two == DataSetAcknowledgement.Accepted,
-            $"{store.GetType().Name} answered {one} and {two} to the two blocks of a data set it had opened");
+        /// <inheritdoc/>
+        public ValueTask<DataTableResult> GetAsync(DataTableRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult(DataTableResult.Found(new DataTable
+            {
+                Type = request.Type,
+                Id = request.Id,
+                Columns = ["Slot"],
+                Rows = [[SecsItem.U1(1)], [SecsItem.U1(2)]],
+            }));
     }
 
     /// <summary>
@@ -987,7 +948,6 @@ internal static class Program
         uint?[] notGiven =
         [
             new RecipeDirectoryEntry { Id = "ETCH-7" }.Length,
-            new DataSetOpening { Grant = DataSetGrant.Ok }.Length,
             new MaterialAtLocation { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
             GemExceptionRecoveryResult.Refuse(null, "parked").ErrorCode,
             new ServiceError(null, "door open").Code,
@@ -1378,8 +1338,7 @@ internal static class Program
             $"the store refused a recipe it had just granted room for: {acknowledgement}");
 
         // The distinction worth a packaging test: these bytes are the recipe, because stream 15
-        // carries it in stream 7's own PPBODY. The same C# shape in Barbatos.SecsGem.DataSets holds an
-        // encoded item instead.
+        // carries it in stream 7's own PPBODY.
         // And what a lock is worth, which is entirely this store's invention: E5 defines the
         // transaction and never says what it prevents.
         var (locked, held) = await store.LockAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false);
@@ -1629,73 +1588,28 @@ internal static class Program
             dataSetServices
                 .AddSecsGem()
                 .UseInMemoryTransport()
-                .AddDataSetFileEquipment(dataSets);
+                .AddDataSets(_ => new DataSetFileStore(dataSets));
 
             await using (var provider = dataSetServices.BuildServiceProvider())
             {
-                _ = provider.GetRequiredService<DataSetEquipment>();
+                _ = provider.GetRequiredService<DataSetPeer>();
 
                 var store = provider.GetRequiredService<IDataSetStore>();
 
                 Assert(store is DataSetFileStore, $"the file store registration produced {store.GetType().Name}");
 
-                using var contents = SecsItem.L(SecsItem.A("chamber-log"), SecsItem.U4(1, 2, 3));
+                await store.SaveAsync(
+                    new DataSet { Name = "chamber-log", Content = DataSetContent.FromRecords(["one", "two"]) },
+                    CancellationToken.None).ConfigureAwait(false);
+            }
 
-                await ((DataSetFileStore)store)
-                    .AddAsync(41u, DataSetPayload.From(contents), 64u, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                var reopened = new DataSetFileStore(dataSets);
-
-                Assert(reopened.Count == 1, $"a second data set store found {reopened.Count} data set(s), not one");
-                Assert(reopened.OpenCount == 0, "a second data set store restored an open");
-
-                var status = await reopened.StatusAsync(41u, CancellationToken.None).ConfigureAwait(false);
-
-                Assert(status.Length == 64u, $"the length came back as {status.Length}, not 64");
-
-                // The open must come first whichever store it is - the sequence is the store's rule.
-                var opening = await reopened
-                    .OpenAsync(new DataSetOpenRequest { DataSetId = 41u, Mode = DataSetOpenMode.Request }, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                Assert(opening.IsGranted, "a second data set store would not open what it adopted");
-
-                var payload = await reopened
-                    .LoadAsync(new DataSetRequest { DataSetId = 41u, DataId = 1u }, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                using var decoded = payload?.Decode();
-
-                Assert(decoded is { Count: 2 }, "the data set came back from the disk as something else");
-
-                // And one sent in blocks, which the store writes only at the last block - so a
-                // store opened over the directory afterwards finds it whole, joined into one U4.
-                var blockedOpen = await store
-                    .OpenAsync(new DataSetOpenRequest { DataSetId = 43u, Mode = DataSetOpenMode.Send, Length = 5u }, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                Assert(blockedOpen.IsGranted, $"the file store refused an open for a blocked send with {blockedOpen.Grant}");
-
-                await SendDataSetBlocksAsync(store, 43u).ConfigureAwait(false);
-
-                var third = new DataSetFileStore(dataSets);
-
-                Assert(third.Count == 2, $"a third data set store found {third.Count} data set(s), not two");
-
-                var thirdOpen = await third
-                    .OpenAsync(new DataSetOpenRequest { DataSetId = 43u, Mode = DataSetOpenMode.Request }, CancellationToken.None)
-                    .ConfigureAwait(false);
-
-                var blocked = thirdOpen.IsGranted
-                    ? await third.LoadAsync(new DataSetRequest { DataSetId = 43u, DataId = 1u }, CancellationToken.None).ConfigureAwait(false)
-                    : null;
-
-                using var whole = SecsItem.U4(1, 2, 3, 4, 5);
+            using (var reopened = new DataSetFileStore(dataSets))
+            {
+                var found = await reopened.GetAsync("chamber-log", CancellationToken.None).ConfigureAwait(false);
 
                 Assert(
-                    thirdOpen.Length == 5u && blocked is not null && blocked.Encoded.Span.SequenceEqual(whole.ToByteArray()),
-                    "a data set sent in blocks came back from the disk as something other than the U4 it was cut from");
+                    found.DataSet is { Content: { RecordCount: 2, Length: 6 } },
+                    $"a second data set store answered {found.Acknowledgement} for what the first was given");
             }
 
             // ---------------------------------------------------------------- stream 21

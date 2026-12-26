@@ -26,6 +26,8 @@
   <ItemGroup>
     <Compile Include="$(RepositoryDirectory)src\Shared\DurableRecordDirectory.cs"
              Link="Shared\DurableRecordDirectory.cs" />
+    <Compile Include="$(RepositoryDirectory)src\Shared\ChunkedBytes.cs" Link="Shared\ChunkedBytes.cs" />
+    <Compile Include="$(RepositoryDirectory)src\Shared\ChunkedBytesBuilder.cs" Link="Shared\ChunkedBytesBuilder.cs" />
   </ItemGroup>
 
 </Project>

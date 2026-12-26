@@ -336,15 +336,7 @@ public enum GemReportAcknowledgement : byte
 /// codes and a reserved range from 3.
 /// </para>
 /// <para>
-/// <strong>The same item <c>Barbatos.SecsGem.DataSets</c> reads for S13F2.</strong> Its
-/// <c>DataSetGrant</c> has these four members under these four names, and a test in each package
-/// asserts both against the reference's own table rather than against the other enum - which is
-/// what makes the agreement hold when a third package serves <c>GRANT6</c> one day. The three
-/// rows that name it are S6F6, S13F2 and S13F6, and the two implemented here are the two the
-/// reference documents rather than illustrates.
-/// </para>
-/// <para>
-/// <strong>And <c>GRANT6</c> is not <c>GRANT</c>.</strong> The elder item names four codes and
+/// <strong><c>GRANT6</c> is not <c>GRANT</c>.</strong> The elder item names four codes and
 /// reserves from 4 where this one names three and reserves from 3, so an enum copied from the
 /// wrong one puts its catch-all a code too high and reads a machine's reserved 3 as a refusal it
 /// did not make. Three packages here serve <c>GRANT</c>, and the two names are one digit apart.
@@ -361,8 +353,7 @@ public enum GemMultiBlockGrant : byte
     /// <summary>Not interested, or no space for it.</summary>
     /// <remarks>
     /// The table's one final refusal, and it carries both readings - a host that does not want the
-    /// data and a host that cannot hold it answer the same code. <c>GRANT6</c> has no third
-    /// refusal, which is the same shortage <c>Barbatos.SecsGem.DataSets</c> documents for S13F2.
+    /// data and a host that cannot hold it answer the same code.
     /// </remarks>
     NoSpace = 2,
 

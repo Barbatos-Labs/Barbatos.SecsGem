@@ -5,211 +5,123 @@
 
 using System.Collections.Concurrent;
 using Barbatos.SecsGem.Hsms;
+using Barbatos.SecsGem.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGem.DataSets.UnitTests;
 
-/// <summary>
-/// A real <see cref="DataSetHost"/> and a real <see cref="DataSetEquipment"/> on the two ends of
-/// one transport pair.
-/// </summary>
+/// <summary>Both ends of stream 13 on one link, with a witness reading what crosses.</summary>
 /// <remarks>
-/// <para>
-/// Both ends are the real thing, so a passing test has exercised the host building a body, the
-/// frame crossing a pipe, the equipment parsing it, the store deciding, the reply coming back and
-/// the host decoding it. An encoder tested against its own decoder proves only that the two agree,
-/// and in this package they were written by the same hand in the same hour.
-/// </para>
-/// <para>
-/// It also records every stream and function the equipment is asked, which is what lets one test
-/// assert that the host can send every primary the equipment declares - rather than that claim
-/// living in a comment.
-/// </para>
+/// The timeouts run on a fake clock that only a test advances, so a reply that never comes hangs. Every test
+/// has a timeout of its own.
 /// </remarks>
 internal sealed class DataSetPair : IAsyncDisposable
 {
     private readonly InMemorySecsTransport _active;
     private readonly InMemorySecsTransport _passive;
     private readonly CancellationTokenSource _cts = new();
-    private readonly ConcurrentQueue<(byte Stream, byte Function)> _asked;
+    private readonly Task _running;
+    private int _asked;
 
-    private DataSetPair(
-        InMemorySecsTransport active,
-        InMemorySecsTransport passive,
-        HsmsConnection hostLink,
-        HsmsConnection equipmentLink,
-        DataSetHost host,
-        DataSetEquipment equipment,
-        IDataSetStore store,
-        ConcurrentQueue<(byte Stream, byte Function)> asked)
+    private DataSetPair(Setup setup)
     {
-        _active = active;
-        _passive = passive;
-        _asked = asked;
-        HostLink = hostLink;
-        EquipmentLink = equipmentLink;
-        Host = host;
-        Equipment = equipment;
-        Store = store;
+        var options = new SecsGemOptions { DeviceId = 7, MaxMessageLength = setup.MaxMessageLength, T3 = TimeSpan.FromMinutes(10) };
 
-        Running = Task.WhenAll(
-            hostLink.RunAsync(_cts.Token),
-            equipmentLink.RunAsync(_cts.Token));
-    }
+        (_active, _passive) = InMemorySecsTransport.CreatePair();
 
-    /// <summary>Gets the host end: the one that drives every transaction.</summary>
-    public DataSetHost Host { get; }
+        HostStore = setup.HostStore ?? new DataSetInMemoryStore();
+        MachineStore = setup.MachineStore ?? new DataSetInMemoryStore();
 
-    /// <summary>Gets the equipment end: the one that answers.</summary>
-    public DataSetEquipment Equipment { get; }
-
-    /// <summary>Gets the store behind the equipment.</summary>
-    public IDataSetStore Store { get; }
-
-    /// <summary>Gets the store behind the equipment, as the in-memory one.</summary>
-    /// <exception cref="InvalidOperationException">The pair was started with a store of the test's own.</exception>
-    public DataSetInMemoryStore Memory => Store as DataSetInMemoryStore
-        ?? throw new InvalidOperationException("This pair was started with a store that is not the in-memory one.");
-
-    /// <summary>Gets the host's connection.</summary>
-    public HsmsConnection HostLink { get; }
-
-    /// <summary>Gets the equipment's connection.</summary>
-    public HsmsConnection EquipmentLink { get; }
-
-    /// <summary>Gets the task both connections are running under.</summary>
-    public Task Running { get; }
-
-    /// <summary>Gets every stream and function the equipment has been asked, in order.</summary>
-    public IReadOnlyCollection<(byte Stream, byte Function)> Asked => _asked;
-
-    /// <summary>Gets what the equipment logged.</summary>
-    /// <remarks>For the branches whose whole effect is a log line; see <see cref="RecordingLogger{T}"/>.</remarks>
-    public RecordingLogger<DataSetEquipment> Log { get; private init; } = new();
-
-    /// <summary>Gets what the host logged.</summary>
-    /// <remarks>
-    /// The host has one such branch too, and an important one: a reply that echoes a different
-    /// data set is read rather than refused, so the log is the only place the mismatch is reported
-    /// and the only thing a test can hold it to.
-    /// </remarks>
-    public RecordingLogger<DataSetHost> HostLog { get; private init; } = new();
-
-    /// <summary>Gets the running test's own cancellation token.</summary>
-    public static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    /// <summary>Starts a pair.</summary>
-    /// <param name="store">The equipment's store. Null gives a fresh <see cref="DataSetInMemoryStore"/>.</param>
-    /// <param name="answer">
-    /// Replaces the equipment with a body the test writes itself. Null routes every primary to the
-    /// real <see cref="DataSetEquipment"/>, which is what most tests want.
-    /// </param>
-    /// <param name="alsoRoute">
-    /// Extra stream and function pairs to route to the equipment on top of the seven it declares.
-    /// An application may do this, which is the only way the handler's guard against a function
-    /// outside its own list is reachable at all - the router answers S9F5 for anything undeclared.
-    /// </param>
-    /// <returns>The pair.</returns>
-    /// <remarks>
-    /// <para>
-    /// The host takes the active end of the link, which is the usual way round and the right one
-    /// here: in stream 13 the host is the only end that initiates anything.
-    /// </para>
-    /// <para>
-    /// <paramref name="answer"/> is how the shapes this library tolerates but does not write get
-    /// tested at all. Two real ends can only ever exercise what this library itself emits; a
-    /// machine that sends its directory as one flat item, or a grant with no length beside it, has
-    /// to be played by hand. When it is supplied, <see cref="Equipment"/> is still built but
-    /// nothing reaches it.
-    /// </para>
-    /// </remarks>
-    public static DataSetPair Start(
-        IDataSetStore? store = null,
-        Func<SecsTransaction, SecsMessage?>? answer = null,
-        IReadOnlyList<(byte Stream, byte Function)>? alsoRoute = null)
-    {
-        var options = new SecsGemOptions
-        {
-            DeviceId = 7,
-            T3 = TimeSpan.FromSeconds(45),
-            LinkTestInterval = TimeSpan.FromMinutes(5),
-        };
-
-        var clock = new FakeTimeProvider();
-        var (active, passive) = InMemorySecsTransport.CreatePair();
-        var dataSets = store ?? new DataSetInMemoryStore();
-
-        // The host declares nothing - every message in stream 13 is a primary it sends or a reply
-        // to one - so there is no route to register on this side at all. That is the fact the
-        // hosting test asserts rather than a shortcut taken here.
         var hostRoutes = new SecsMessageRouterBuilder();
+        var machineRoutes = new SecsMessageRouterBuilder();
 
-        DataSetEquipment? pendingEquipment = null;
-        ConcurrentQueue<(byte Stream, byte Function)> asked = new();
-        var equipmentRoutes = new SecsMessageRouterBuilder();
-
-        foreach (var (stream, function) in alsoRoute is null
-            ? DataSetEquipment.HandledMessages
-            : [.. DataSetEquipment.HandledMessages, .. alsoRoute])
+        foreach (var (stream, function) in DataSetPeer.HandledMessages)
         {
-            equipmentRoutes.OnPrimary(stream, function, async (transaction, token) =>
-            {
-                asked.Enqueue((transaction.S, transaction.F));
-
-                if (answer is null)
-                {
-                    await pendingEquipment!.HandleAsync(transaction, token).ConfigureAwait(false);
-                    return;
-                }
-
-                var reply = answer(transaction);
-
-                if (reply is null)
-                {
-                    return;
-                }
-
-                using (reply)
-                {
-                    if (transaction.ReplyExpected)
-                    {
-                        await transaction.ReplyAsync(reply, token).ConfigureAwait(false);
-                    }
-                }
-            });
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => Host!.HandleAsync(transaction, token));
+            machineRoutes.OnPrimary(stream, function, (transaction, token) => AnswerAsync(setup.Script, transaction, () => Machine!.HandleAsync(transaction, token), token));
         }
 
-        var hostLink = new HsmsConnection(options, active, hostRoutes.Build(), clock);
-        var equipmentLink = new HsmsConnection(options, passive, equipmentRoutes.Build(), clock);
-
-        var log = new RecordingLogger<DataSetEquipment>();
-        var hostLog = new RecordingLogger<DataSetHost>();
-        pendingEquipment = new DataSetEquipment(dataSets, log);
-
-        return new DataSetPair(
-            active,
-            passive,
-            hostLink,
-            equipmentLink,
-            new DataSetHost(hostLink, hostLog),
-            pendingEquipment,
-            dataSets,
-            asked)
+        foreach (var (stream, function) in DataTablePeer.HandledMessages)
         {
-            Log = log,
-            HostLog = hostLog,
-        };
+            machineRoutes.OnPrimary(stream, function, (transaction, token) => AnswerAsync(setup.Script, transaction, () => MachineTables!.HandleAsync(transaction, token), token));
+        }
+
+        MachineLink = new HsmsConnection(options, Witness.Wrap(_passive), machineRoutes.Build(), Clock);
+        HostLink = new HsmsConnection(options, Witness.Wrap(_active), hostRoutes.Build(), Clock);
+
+        Host = new DataSetPeer(HostLink, HostStore, setup.HostOptions, Clock, HostLog);
+        Machine = new DataSetPeer(MachineLink, MachineStore, setup.MachineOptions, Clock, MachineLog);
+        HostTables = new DataTablePeer(HostLink);
+        MachineTables = new DataTablePeer(MachineLink, setup.Tables, TableLog);
+
+        Host.Received += (_, args) => Received.Enqueue(args);
+        Machine.Received += (_, args) => MachineReceived.Enqueue(args);
+        Machine.Closed += (_, args) => Closed.Enqueue(args);
+        Host.Closed += (_, args) => HostClosed.Enqueue(args);
+
+        _running = Task.WhenAll(HostLink.RunAsync(_cts.Token), MachineLink.RunAsync(_cts.Token));
     }
 
-    /// <summary>Waits for both ends of the link to select.</summary>
-    /// <returns>A task that completes once they have.</returns>
-    public Task OpenAsync()
-        => WaitUntilAsync(() => HostLink.IsSelected && EquipmentLink.IsSelected, "both ends to be selected");
+    public FakeTimeProvider Clock { get; } = new();
 
-    /// <summary>Waits for a condition, polling rather than sleeping on a wall clock.</summary>
-    /// <param name="condition">The condition.</param>
-    /// <param name="what">What is being waited for, for the failure message.</param>
-    /// <returns>A task that completes when the condition holds.</returns>
+    public CatalogueWitness Witness { get; } = new();
+
+    public HsmsConnection HostLink { get; }
+
+    public HsmsConnection MachineLink { get; }
+
+    public DataSetPeer Host { get; }
+
+    public DataSetPeer Machine { get; }
+
+    public DataTablePeer HostTables { get; }
+
+    public DataTablePeer MachineTables { get; }
+
+    public IDataSetStore HostStore { get; }
+
+    public IDataSetStore MachineStore { get; }
+
+    /// <summary>Gets what the host said had come of what the machine offered it.</summary>
+    public ConcurrentQueue<DataSetReceivedEventArgs> Received { get; } = new();
+
+    public ConcurrentQueue<DataSetReceivedEventArgs> MachineReceived { get; } = new();
+
+    /// <summary>Gets the machine's data sets that the host was done with.</summary>
+    public ConcurrentQueue<DataSetClosedEventArgs> Closed { get; } = new();
+
+    public ConcurrentQueue<DataSetClosedEventArgs> HostClosed { get; } = new();
+
+    public RecordingLogger<DataSetPeer> HostLog { get; } = new();
+
+    public RecordingLogger<DataSetPeer> MachineLog { get; } = new();
+
+    public RecordingLogger<DataTablePeer> TableLog { get; } = new();
+
+    /// <summary>Gets how many primaries the machine has been given.</summary>
+    public int Asked => Volatile.Read(ref _asked);
+
+    public static async Task<DataSetPair> OpenAsync(Setup? setup = null)
+    {
+        var pair = new DataSetPair(setup ?? new Setup());
+
+        await WaitUntilAsync(() => pair.HostLink.IsSelected && pair.MachineLink.IsSelected, "both ends to be selected");
+
+        return pair;
+    }
+
+    /// <summary>Starts a pair whose machine has these data sets.</summary>
+    public static Task<DataSetPair> OpenWithAsync(params DataSet[] dataSets)
+        => OpenAsync(new Setup { MachineStore = Sets.Store(dataSets) });
+
+    /// <summary>Sends the machine a body of the test's own, and gives back what was answered.</summary>
+    public async Task<SecsMessage> SendAsync(byte stream, byte function, SecsItem? body, CancellationToken token)
+    {
+        using var primary = new SecsMessage(stream, function, replyExpected: true) { Item = body };
+
+        return await HostLink.SendAsync(primary, token);
+    }
+
     public static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
         for (var attempt = 0; attempt < 5_000; attempt++)
@@ -219,35 +131,69 @@ internal sealed class DataSetPair : IAsyncDisposable
                 return;
             }
 
-            await Task.Delay(1, Token).ConfigureAwait(false);
+            await Task.Delay(1, TestContext.Current.CancellationToken);
         }
 
         Assert.Fail($"Timed out waiting for {what}.");
     }
 
-    /// <summary>Stops everything and waits for the loops to finish.</summary>
-    /// <returns>A task that completes once the pair is down.</returns>
     public async ValueTask DisposeAsync()
     {
-        await _cts.CancelAsync().ConfigureAwait(false);
+        await _cts.CancelAsync();
 
         try
         {
-            await Running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
+            await _running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
-            // Expected: that is how the loops stop.
-        }
-        catch (TimeoutException)
-        {
-            Assert.Fail("A loop did not stop within ten seconds of being cancelled.");
+            // That is how the loops stop.
         }
 
-        await HostLink.DisposeAsync().ConfigureAwait(false);
-        await EquipmentLink.DisposeAsync().ConfigureAwait(false);
-        await _active.DisposeAsync().ConfigureAwait(false);
-        await _passive.DisposeAsync().ConfigureAwait(false);
+        await HostLink.DisposeAsync();
+        await MachineLink.DisposeAsync();
+        await _active.DisposeAsync();
+        await _passive.DisposeAsync();
         _cts.Dispose();
+    }
+
+    private async ValueTask AnswerAsync(
+        Func<byte, SecsItem?, SecsItem?>? script,
+        SecsTransaction transaction,
+        Func<ValueTask> answer,
+        CancellationToken token)
+    {
+        Interlocked.Increment(ref _asked);
+
+        if (script is null)
+        {
+            await answer();
+            return;
+        }
+
+        using var reply = new SecsMessage(transaction.S, (byte)(transaction.F + 1), replyExpected: false)
+        {
+            Item = script(transaction.F, transaction.Message.Item),
+        };
+
+        await transaction.ReplyAsync(reply, token);
+    }
+
+    internal sealed record Setup
+    {
+        public IDataSetStore? HostStore { get; init; }
+
+        public IDataSetStore? MachineStore { get; init; }
+
+        public IDataTableService? Tables { get; init; }
+
+        public DataSetOptions? HostOptions { get; init; }
+
+        public DataSetOptions? MachineOptions { get; init; }
+
+        /// <summary>Gets what the machine answers instead of its own library, given the function and the body.</summary>
+        public Func<byte, SecsItem?, SecsItem?>? Script { get; init; }
+
+        public int MaxMessageLength { get; init; } = 16 * 1024 * 1024;
     }
 }

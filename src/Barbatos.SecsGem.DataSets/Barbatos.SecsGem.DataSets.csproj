@@ -4,8 +4,8 @@
     <PackageId>Barbatos.SecsGem.DataSets</PackageId>
     <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Barbatos.SecsGem.DataSets</RootNamespace>
-    <PackageTags>secs;e5;stream13;dataset;transfer;upload;download</PackageTags>
-    <Description>Data set transfer (SECS-II stream 13) for .NET, both ends: open for send or for read, send whole or in blocks, get, close, the directory and the status request, with both code tables as enums rather than bytes. A host drives every transaction and the equipment answers out of an IDataSetStore. The one item stream 13 needs and the dictionary never defines is the payload itself, so a data set travels as the encoded item that carried it rather than as a format this library chose, and a data set too large for one message goes in blocks, each an item of the whole's format carrying a run of its values, ending at the length the open declared. Two stores: one in memory, and one that keeps each data set in a file - written through and renamed into place - so what a host sent survives a restart and does not have to be sent twice. The length an open declares is written with the payload or not at all, because a stored length that described nothing would be a figure the machine could not stand behind. Depends on Barbatos.SecsGem.Hsms, not on GEM: stream 13 is not part of SEMI E30.</Description>
+    <PackageTags>secs;e5;stream13;dataset;table;process-program;upload;download</PackageTags>
+    <Description>Data sets in SECS-II for .NET, both ends. Stream 13 moves what is too large for one message: the end that wants a data set opens it, reads it piece by piece and closes it, from a checkpoint when a transfer broke. A data set is a run of bytes or records. Large process programs, S7F37 to F44, go the same way. The tables of S13F11 to F16 are here too: whole, or some rows or columns. Two stores: in memory, and one file for each data set, written whole or not at all. Bodies follow a published catalogue of the messages, checked in the tests. Depends on Barbatos.SecsGem.Hsms, and on Barbatos.SecsGem.Objects for the attributes and errors of a table, not on GEM.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,11 +13,15 @@
          transitive reference through Hsms is not a promise this project should rely on. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Pooled memory for a record that lies across two chunks. -->
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Core\Barbatos.SecsGem.Core.csproj" />
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Hsms\Barbatos.SecsGem.Hsms.csproj" />
+    <!-- Not because a data set is an object: a table's attributes, grant and errors are that package's. -->
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.Objects\Barbatos.SecsGem.Objects.csproj" />
   </ItemGroup>
 
   <!-- Shared source rather than a package reference: the durable stores of several packages
@@ -26,6 +30,9 @@
   <ItemGroup>
     <Compile Include="$(RepositoryDirectory)src\Shared\DurableRecordDirectory.cs"
              Link="Shared\DurableRecordDirectory.cs" />
+    <Compile Include="$(RepositoryDirectory)src\Shared\ChunkedBytes.cs" Link="Shared\ChunkedBytes.cs" />
+    <Compile Include="$(RepositoryDirectory)src\Shared\ChunkedBytesBuilder.cs" Link="Shared\ChunkedBytesBuilder.cs" />
+    <Compile Include="$(RepositoryDirectory)src\Shared\ServiceReplyItems.cs" Link="Shared\ServiceReplyItems.cs" />
   </ItemGroup>
 
 </Project>

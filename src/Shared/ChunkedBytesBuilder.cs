@@ -3,10 +3,10 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-namespace Barbatos.SecsGem.ItemTransfer;
+namespace Barbatos.SecsGem.Internal;
 
 /// <summary>Collects bytes that arrive in pieces of any size into chunks of one size.</summary>
-internal sealed class ItemContentBuilder
+internal sealed class ChunkedBytesBuilder
 {
     private readonly List<ReadOnlyMemory<byte>> _full = [];
     private byte[] _last = [];
@@ -20,19 +20,19 @@ internal sealed class ItemContentBuilder
 
         while (!bytes.IsEmpty)
         {
-            if (_used == ItemContent.ChunkSize)
+            if (_used == ChunkedBytes.ChunkSize)
             {
                 _full.Add(_last);
                 _last = [];
                 _used = 0;
             }
 
-            var taken = Math.Min(bytes.Length, ItemContent.ChunkSize - _used);
+            var taken = Math.Min(bytes.Length, ChunkedBytes.ChunkSize - _used);
 
             if (_used + taken > _last.Length)
             {
-                // Doubled, so that an item of a few bytes does not cost a whole chunk.
-                Array.Resize(ref _last, Math.Min(ItemContent.ChunkSize, Math.Max(_used + taken, _last.Length * 2)));
+                // Doubled, so that a few bytes do not cost a whole chunk.
+                Array.Resize(ref _last, Math.Min(ChunkedBytes.ChunkSize, Math.Max(_used + taken, _last.Length * 2)));
             }
 
             bytes[..taken].CopyTo(_last.AsSpan(_used));
@@ -71,6 +71,6 @@ internal sealed class ItemContentBuilder
         }
     }
 
-    internal ItemContent Build()
-        => Length == 0 ? ItemContent.Empty : new ItemContent([.. _full, _last.AsMemory(0, _used)]);
+    internal ChunkedBytes Build()
+        => Length == 0 ? ChunkedBytes.Empty : new ChunkedBytes([.. _full, _last.AsMemory(0, _used)]);
 }

@@ -12,6 +12,11 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
   </ItemGroup>
 
+  <!-- The loopback's machine has the same table as the equipment sample's. -->
+  <ItemGroup>
+    <Compile Include="..\Barbatos.SecsGem.Samples.Equipment\SetpointTable.cs" Link="SetpointTable.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Barbatos.SecsGem\Barbatos.SecsGem.csproj" />
     <!-- The loopback mode runs a real GemEquipment, so the host sample needs the GEM layer even
@@ -25,7 +30,7 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ControlPrograms\Barbatos.SecsGem.ControlPrograms.csproj" />
     <!-- Item transfer, stream 21: files of any type and size, whole or in parts, either way. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ItemTransfer\Barbatos.SecsGem.ItemTransfer.csproj" />
-    <!-- Recipes, stream 15: one way, like streams 8 and 13, so the host drives and the machine
+    <!-- Recipes, stream 15: one way, so the host drives and the machine
          answers out of an IRecipeStore. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Recipes\Barbatos.SecsGem.Recipes.csproj" />
     <!-- Material status, for the same reason: E5 stream 3, its own package, on Hsms. -->

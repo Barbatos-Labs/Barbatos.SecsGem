@@ -3,8 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Buffers;
 using System.Text;
+using Barbatos.SecsGem.Internal;
 
 namespace Barbatos.SecsGem.ItemTransfer;
 
@@ -22,35 +22,25 @@ namespace Barbatos.SecsGem.ItemTransfer;
 public sealed class ItemContent
 {
     /// <summary>How many bytes a full chunk has.</summary>
-    public const int ChunkSize = 65_536;
+    public const int ChunkSize = ChunkedBytes.ChunkSize;
 
-    private readonly IReadOnlyList<ReadOnlyMemory<byte>> _chunks;
+    private readonly ChunkedBytes _bytes;
 
-    internal ItemContent(IReadOnlyList<ReadOnlyMemory<byte>> chunks)
-    {
-        _chunks = chunks;
-        Length = chunks.Sum(static chunk => (long)chunk.Length);
-    }
+    internal ItemContent(ChunkedBytes bytes) => _bytes = bytes;
 
     /// <summary>Gets an item with nothing in it.</summary>
-    public static ItemContent Empty { get; } = new([]);
+    public static ItemContent Empty { get; } = new(ChunkedBytes.Empty);
 
     /// <summary>Gets how many bytes there are.</summary>
-    public long Length { get; }
+    public long Length => _bytes.Length;
 
     /// <summary>Gets the bytes, in order. There are no chunks when there are no bytes.</summary>
-    public IReadOnlyList<ReadOnlyMemory<byte>> Chunks => _chunks;
+    public IReadOnlyList<ReadOnlyMemory<byte>> Chunks => _bytes.Chunks;
 
     /// <summary>Copies bytes into an item.</summary>
     /// <param name="bytes">The bytes.</param>
     /// <returns>The content.</returns>
-    public static ItemContent From(ReadOnlySpan<byte> bytes)
-    {
-        var builder = new ItemContentBuilder();
-        builder.Append(bytes);
-
-        return builder.Build();
-    }
+    public static ItemContent From(ReadOnlySpan<byte> bytes) => new(ChunkedBytes.From(bytes));
 
     /// <summary>Copies text into an item, as UTF-8.</summary>
     /// <param name="text">The text.</param>
@@ -72,24 +62,7 @@ public sealed class ItemContent
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var builder = new ItemContentBuilder();
-        var buffer = ArrayPool<byte>.Shared.Rent(ChunkSize);
-
-        try
-        {
-            int read;
-
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                builder.Append(buffer.AsSpan(0, read));
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-
-        return builder.Build();
+        return new ItemContent(await ChunkedBytes.ReadFromAsync(source, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Writes every byte to a stream.</summary>
@@ -97,14 +70,11 @@ public sealed class ItemContent
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>A task that completes once the last byte is written.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-    public async ValueTask WriteToAsync(Stream destination, CancellationToken cancellationToken = default)
+    public ValueTask WriteToAsync(Stream destination, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(destination);
 
-        foreach (var chunk in _chunks)
-        {
-            await destination.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
-        }
+        return _bytes.WriteToAsync(destination, cancellationToken);
     }
 
     /// <summary>Copies every byte to memory of the caller's.</summary>
@@ -117,62 +87,17 @@ public sealed class ItemContent
             throw new ArgumentException($"There are {Length} bytes and room for {destination.Length}.", nameof(destination));
         }
 
-        foreach (var chunk in _chunks)
-        {
-            chunk.Span.CopyTo(destination);
-            destination = destination[chunk.Length..];
-        }
+        _bytes.CopyTo(0, destination);
     }
 
     /// <summary>Reads the bytes as UTF-8.</summary>
     /// <returns>The text.</returns>
-    public string GetText()
-    {
-        var decoder = Encoding.UTF8.GetDecoder();
-        var text = new StringBuilder();
-        var characters = ArrayPool<char>.Shared.Rent(Encoding.UTF8.GetMaxCharCount(ChunkSize));
-
-        try
-        {
-            for (var i = 0; i < _chunks.Count; i++)
-            {
-                text.Append(characters, 0, decoder.GetChars(_chunks[i].Span, characters, flush: i == _chunks.Count - 1));
-            }
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(characters);
-        }
-
-        return text.ToString();
-    }
+    public string GetText() => _bytes.GetText();
 
     /// <summary>Returns how long it is.</summary>
     /// <returns><c>1024 byte(s)</c>.</returns>
     public override string ToString() => $"{Length} byte(s)";
 
     /// <summary>Gives part of the bytes, and copies them only when they lie across two chunks.</summary>
-    internal ReadOnlyMemory<byte> Slice(long offset, int length)
-    {
-        var chunk = (int)(offset / ChunkSize);
-        var at = (int)(offset % ChunkSize);
-
-        if (length == 0)
-        {
-            return default;
-        }
-
-        if (at + length <= _chunks[chunk].Length)
-        {
-            return _chunks[chunk].Slice(at, length);
-        }
-
-        var joined = new byte[length];
-        var first = _chunks[chunk][at..];
-
-        first.CopyTo(joined);
-        _chunks[chunk + 1][..(length - first.Length)].CopyTo(joined.AsMemory(first.Length));
-
-        return joined;
-    }
+    internal ReadOnlyMemory<byte> Slice(long offset, int length) => _bytes.Slice(offset, length);
 }
