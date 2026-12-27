@@ -143,6 +143,7 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | `SubstState` | `U1` | The transport state, which E90 calls the substrate state: 0 at source, 1 at work, 2 at destination |
 | `SubstProcState` | `U1` | The processing state: 0 needs processing, 1 in process, 2 processed, 3 aborted, 4 stopped, 5 rejected, 6 lost, 7 skipped |
 | `SubstLocID`, `SubstSource`, `SubstDestination` | `A` | Where it is, came from and is going. An empty destination is the source |
+| `SubstHistory` | `L` | Where it has been: `L,3` for each place, with its name, the time in and the time out. See [below](#where-a-wafer-has-been) |
 | `LotID` | `A` | A host may set it |
 | `SubstType` | `U1` | `SubstrateKind`: 0 wafer, 1 flat panel, 2 compact disc, 3 mask or reticle. A host may set it |
 | `SubstUsage` | `U1` | `SubstrateUsage`: 0 product, 1 test, 2 filler, 3 cleaning, and a fab's own past those. A host may set it |
@@ -163,10 +164,38 @@ calls this wafer and the other is what is scribed on it. A fab discovers they di
 once, and then wants both.
 
 **States are readable and not writable.** Writing `SubstProcState` over S14F3 is refused as
-read-only - it would mark a wafer processed without processing it. So are the destination and the
-acquired identifier, which are the machine's: an application gives them to
+read-only - it would mark a wafer processed without processing it. So are the history, and the
+destination and the acquired identifier, which are the machine's: an application gives them to
 `SubstrateTracker.Describe`. An empty lot is a value a host may set; a lot that arrives as a number,
 or a code that is not one code, is refused, and the labels sent beside it are left alone.
+
+## Where a wafer has been
+
+```csharp
+foreach (var visit in tracker.FindSubstrate("W01")!.History)
+{
+    Console.WriteLine($"{visit.LocationId}: {visit.TimeIn} to {visit.TimeOut}");
+}
+```
+
+E90 has a substrate keep its history, and both manuals print it as an attribute a host may read. The
+first place is where the wafer was found, and the last is where it is, which has no time out: that is an
+empty item. The tracker is told of a move once it has happened, so the time out of one place is the time
+into the next. A wafer that is lost has left the last place it was seen at.
+
+- The clock is the `TimeProvider` of the constructor, and with `AddSubstrateTracking` the container's.
+- `FormatTime` is how a time reads to a host. It is sixteen characters of UTC by default. **A machine with
+  GEM sets it**, because its clock may have been moved by the host and its times may have another form,
+  and this package does not know GEM:
+
+  ```csharp
+  tracker.FormatTime = time => SecsTime.Format(
+      time + (equipment.Now - TimeProvider.System.GetUtcNow().UtcDateTime),
+      gemOptions.TimeFormat);
+  ```
+
+- `HistoryCapacity` is 256 places. A wafer sees fewer, and a filler that lives in the machine sees more
+  than anybody wants to read: when it is full, the oldest but the first goes.
 
 ## With E87
 
@@ -259,6 +288,8 @@ report.Adjusted["W01"];                             // and why
 Every other processing state is a record of work already finished or not yet begun, and comes back
 as itself. A wafer nobody got to still `NeedsProcessing`.
 
+The history comes back as well, because it is a record of what has happened. The restart is not in it.
+
 ### Locations
 
 They come back by name, as the machine's own geography, and **which of them is occupied is worked
@@ -273,9 +304,6 @@ Restoring raises nothing and is refused for a tracker that already has substrate
 - **What the manuals print and this package does not track**: where a substrate stands in a batch
   (`BatchLocID`, `SubstPosInBatch`), whether its identifier was verified (`SubstIDStatus`, in one of
   the two), its `MaterialStatus`, and switching a location's events off (`DisableEvents`).
-- **Substrate history.** E90 defines one; this package keeps the current state and raises an event
-  per transition, which is what an application needs to build a history in whatever it already
-  stores.
 - Writing the snapshot anywhere. `Capture` hands back a plain object and this package depends on no
   serializer; where it goes is the application's.
 

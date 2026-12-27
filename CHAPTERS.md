@@ -180,6 +180,7 @@ was reworded.
 - 155. A control job goes where E94 says
 - 156. A carrier goes where E87 says
 - 157. A wafer goes where E90 says
+- 158. A wafer knows where it has been
 
 ## 0. The repository and its build
 
@@ -5941,7 +5942,7 @@ CarrierSlotMapReason is CarrierReason, with two more members.
 
 ## 157. A wafer goes where E90 says
 
-feat! - its hash is added by the next chapter
+`6d62da4` - feat!
 
 Two manuals print the same moves of a substrate, and one of them numbers the fourteen. The tracker
 had most of the states' moves and refused four that both print. It also could not say which move an
@@ -5973,3 +5974,25 @@ tells a host that it never was. Previous and Current are nullable. A move betwee
 destination is two transitions, through work.
 
 41 controls, each caught.
+
+## 158. A wafer knows where it has been
+
+feat - its hash is added by the next chapter
+
+E90 has a substrate keep the places it has been, and both manuals print them as SubstHistory: a list
+of three for each place, with its name, the time in and the time out. The README said that an
+application could build one from the events. Every one that did would have had to agree with the
+tracker about when a wafer is where, and a host that asked for the attribute was told there is none.
+
+- Substrate.History has them, from where the wafer was found to where it is. The last has no time
+  out, as both manuals print it, and a wafer that is lost has left the last place it was seen at.
+- A host reads it as SubstHistory. SubstrateTracker.FormatTime is how a time in it is written: UTC
+  in sixteen characters, until a machine with GEM says that its clock or its form is another. This
+  package does not know GEM, and that is why it has to be told.
+- The tracker takes a TimeProvider, and AddSubstrateTracking gives it the container's.
+- HistoryCapacity is 256 places. A filler that lives in the machine is moved for as long as the
+  machine runs, and when its history is full the oldest place but the first goes.
+- Capture has the history in it, and Restore brings it back, because it is a record of what has
+  happened. A snapshot from before this chapter has none, and one begins at the next move.
+
+22 controls, each caught.

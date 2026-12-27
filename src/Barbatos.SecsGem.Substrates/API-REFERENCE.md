@@ -6,6 +6,7 @@ live in [`README.md`](README.md); this page is member-by-member.
 - [`SubstrateTracker`](#substratetracker)
 - [The objects](#the-objects)
   - [`Substrate`](#substrate)
+  - [`SubstrateVisit`](#substratevisit)
   - [`SubstrateLocation`](#substratelocation)
 - [The states](#the-states)
 - [`SubstrateResult`](#substrateresult)
@@ -20,7 +21,9 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| constructor | `SubstrateTracker()` | |
+| constructor | `SubstrateTracker(TimeProvider? timeProvider = null)` | The clock behind `Substrate.History`. |
+| `HistoryCapacity` | `int { get; set; }` | How many places a history keeps, 256 unless set. When it is full the oldest but the first goes. Less than 2 throws. |
+| `FormatTime` | `Func<DateTimeOffset, string> { get; set; }` | How a time in a history reads to a host. `SecsTime.Format`, sixteen characters, unless set. |
 | `Substrates` | `IReadOnlyCollection<Substrate> { get; }` | A snapshot, taken under the lock. |
 | `Locations` | `IReadOnlyCollection<SubstrateLocation> { get; }` | |
 | `AddLocation` | `SubstrateLocation AddLocation(string locationId)` | Declares geography. Declaring twice returns the same location and resets nothing. |
@@ -51,8 +54,15 @@ the tracker.
 
 `SubstrateId`, `TransportState`, `ProcessingState`, `LocationId`, `SourceLocationId`,
 `DestinationLocationId`, `SlotId` (`byte`, for the application: a host has no attribute for it),
-`LotId`, `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, and `IsFinished` -
-true for every ending E90 names, `Skipped` and `Lost` included.
+`LotId`, `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, `History`
+(`IReadOnlyList<SubstrateVisit>`), and `IsFinished` - true for every ending E90 names, `Skipped` and
+`Lost` included.
+
+### `SubstrateVisit`
+
+`sealed record SubstrateVisit(string LocationId, DateTimeOffset TimeIn, DateTimeOffset? TimeOut = null)`.
+One place in a history. `TimeOut` is `null` for the place the substrate is at. A list that was handed out
+does not change; the next move makes another.
 
 ### `SubstrateLocation`
 
@@ -110,7 +120,7 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extension on `ISecsGemBuil
 
 | Method | What it adds |
 | --- | --- |
-| `AddSubstrateTracking(Action<SubstrateTracker>? configure = null)` | `SubstrateTracker` (locations declared in `configure`), `SubstrateObjectProvider` as an `IObjectProvider`, and the messages of object services. |
+| `AddSubstrateTracking(Action<SubstrateTracker>? configure = null)` | `SubstrateTracker` (on the container's `TimeProvider`, locations declared in `configure`), `SubstrateObjectProvider` as an `IObjectProvider`, and the messages of object services. |
 
 One method, because E90 has one side. It composes with `AddCarrierEquipment` and `AddControlJobs`:
 every provider answers, through `CompositeObjectProvider`.

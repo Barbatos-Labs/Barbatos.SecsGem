@@ -48,6 +48,19 @@ public sealed class Substrate
     /// </remarks>
     public string DestinationLocationId { get; internal set; } = string.Empty;
 
+    /// <summary>The places it has been in the machine, in order, with the times it came and went.</summary>
+    /// <remarks>
+    /// <para>
+    /// E90's <c>SubstHistory</c>. The first is where it was found, and the last is where it is. That one
+    /// has no <see cref="SubstrateVisit.TimeOut"/>, and still has none when the substrate is forgotten.
+    /// </para>
+    /// <para>
+    /// A list that is handed out does not change. How long one gets is
+    /// <see cref="SubstrateTracker.HistoryCapacity"/>.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<SubstrateVisit> History { get; internal set; } = [];
+
     /// <summary>Which slot of its carrier it came out of.</summary>
     /// <remarks>
     /// For the application, and not an attribute a host reads: E90 has none for it, and says where a
@@ -138,6 +151,16 @@ public sealed class SubstrateResult
     /// <returns>The result.</returns>
     internal static SubstrateResult Refused(string reason) => new() { IsAccepted = false, Reason = reason };
 }
+
+/// <summary>One place a substrate has been - an entry of E90's <c>SubstHistory</c>.</summary>
+/// <param name="LocationId">Which place.</param>
+/// <param name="TimeIn">When it came.</param>
+/// <param name="TimeOut">When it went, or <see langword="null"/> while it is there.</param>
+/// <remarks>
+/// A <see cref="SubstrateTracker"/> is told of a move once it has happened, so the time out of one place
+/// and the time into the next are the same instant.
+/// </remarks>
+public sealed record SubstrateVisit(string LocationId, DateTimeOffset TimeIn, DateTimeOffset? TimeOut = null);
 
 /// <summary>A substrate changed state - E90.</summary>
 /// <remarks>

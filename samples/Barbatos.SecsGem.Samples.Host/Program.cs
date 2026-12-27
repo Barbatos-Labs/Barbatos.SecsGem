@@ -3524,7 +3524,7 @@ internal static class Program
                 await objects.GetAttributesAsync(
                     "Substrate",
                     Wafer,
-                    ["SubstState", "SubstProcState"],
+                    ["SubstState", "SubstProcState", "SubstHistory"],
                     values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
                     cancellationToken);
             }
@@ -3537,7 +3537,9 @@ internal static class Program
             Console.WriteLine($"   [machine] {Wafer} went through E90's transitions {string.Join(", ", waferNumbers)}");
             ok &= wafer?.ProcessingState == SubstrateProcessingState.Processed
                 && wafer.TransportState == SubstrateTransportState.AtDestination
-                && waferNumbers.SequenceEqual([2, 11, 12, 5]);
+                && waferNumbers.SequenceEqual([2, 11, 12, 5])
+                && wafer.History.Select(static visit => visit.LocationId).SequenceEqual([SlotLocation(3), ChuckLocation, SlotLocation(3)])
+                && wafer.History[^1].TimeOut is null;
 
             if (objects is not null)
             {

@@ -1968,6 +1968,12 @@ internal static class Program
             tracker.EndProcessing("W01", SubstrateProcessingState.NeedsProcessing).IsAccepted,
             "a step of the work could not end");
         Assert(!tracker.Remove("W01").IsAccepted, "a wafer on the chuck was forgotten as though it had left");
+
+        var history = tracker.FindSubstrate("W01")!.History;
+
+        Assert(
+            history.Count == 2 && history[0].TimeOut == history[1].TimeIn && history[1] is { LocationId: "CHUCK", TimeOut: null },
+            $"the wafer's history was {string.Join(", ", history)}");
         Assert(tracker.AcknowledgeRemoval("W01").IsAccepted, "nobody could say that the wafer is gone");
 
         string[] expectedNumbers = ["1", "10", "SLOT-1 1", "SLOT-1 2", "2", "CHUCK 1", "11", "13", "CHUCK 2", "9"];

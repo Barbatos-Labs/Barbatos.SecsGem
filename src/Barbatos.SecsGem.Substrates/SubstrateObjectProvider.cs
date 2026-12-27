@@ -45,6 +45,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstLocID",
         "SubstSource",
         "SubstDestination",
+        "SubstHistory",
         "LotID",
         "SubstType",
         "SubstUsage",
@@ -132,7 +133,9 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         return ValueTask.FromResult(name.ObjectType switch
         {
             SubstrateType when _tracker.FindSubstrate(name.ObjectId) is { } substrate
-                => Collect(attributes, attribute => SubstrateAttribute(substrate, attribute)),
+                => Collect(attributes, attribute => attribute is "SubstHistory"
+                    ? History(substrate)
+                    : SubstrateAttribute(substrate, attribute)),
             SubstrateLocationType when _tracker.FindLocation(name.ObjectId) is { } location
                 => Collect(attributes, attribute => LocationAttribute(location, attribute)),
             _ => null,
@@ -187,6 +190,14 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "AcquiredID" => SecsItem.A(substrate.AcquiredId),
         _ => null,
     };
+
+    /// <summary>The places a substrate has been, each with the times it came and went.</summary>
+    /// <remarks>The time out of the place it is at is an empty item. Both manuals print that.</remarks>
+    private SecsItem History(Substrate substrate)
+        => SecsItem.L([.. substrate.History.Select(visit => SecsItem.L(
+            SecsItem.A(visit.LocationId),
+            SecsItem.A(_tracker.FormatTime(visit.TimeIn)),
+            SecsItem.A(visit.TimeOut is { } timeOut ? _tracker.FormatTime(timeOut) : string.Empty)))]);
 
     private static SecsItem? LocationAttribute(SubstrateLocation location, string name) => name switch
     {

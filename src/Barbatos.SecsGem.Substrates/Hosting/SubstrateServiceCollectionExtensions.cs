@@ -34,6 +34,11 @@ public static class SubstrateServiceCollectionExtensions
     /// message, and a move to one that was never declared is refused.
     /// </para>
     /// <para>
+    /// The times in a substrate's history are the container's <see cref="TimeProvider"/>'s, which
+    /// <c>AddSecsGem</c> registers as <see cref="TimeProvider.System"/> unless the application put its own
+    /// there first.
+    /// </para>
+    /// <para>
     /// This composes with <c>AddCarrierEquipment</c>: a machine that does E87 and E90 calls both,
     /// and stream 14 answers for carriers, load ports, substrates and substrate locations together.
     /// </para>
@@ -44,9 +49,9 @@ public static class SubstrateServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.TryAddSingleton(_ =>
+        builder.Services.TryAddSingleton(services =>
         {
-            var tracker = new SubstrateTracker();
+            var tracker = new SubstrateTracker(services.GetService<TimeProvider>());
 
             configure?.Invoke(tracker);
 

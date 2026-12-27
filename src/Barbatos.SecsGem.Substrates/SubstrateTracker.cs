@@ -44,6 +44,13 @@ public sealed class SubstrateTracker
 #else
     private readonly object _gate = new();
 #endif
+    private readonly TimeProvider _timeProvider;
+    private int _historyCapacity = 256;
+    private Func<DateTimeOffset, string> _formatTime = static time => SecsTime.Format(time);
+
+    /// <summary>Starts with no locations and no substrates.</summary>
+    /// <param name="timeProvider">The clock behind <see cref="Substrate.History"/>. <see langword="null"/> means <see cref="TimeProvider.System"/>.</param>
+    public SubstrateTracker(TimeProvider? timeProvider = null) => _timeProvider = timeProvider ?? TimeProvider.System;
 
     /// <summary>Raised after one of a substrate's state machines moves, begins or ends.</summary>
     /// <remarks>
@@ -54,6 +61,39 @@ public sealed class SubstrateTracker
 
     /// <summary>Raised after a location fills up or empties.</summary>
     public event EventHandler<SubstrateLocationChangedEventArgs>? LocationChanged;
+
+    /// <summary>How many places a substrate's <see cref="Substrate.History"/> keeps.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Less than two.</exception>
+    /// <remarks>
+    /// Default 256, which is more than a wafer sees on its way through. A filler that lives in the machine
+    /// is moved for as long as the machine runs, and its history would grow with it. When it is full the
+    /// oldest place but the first goes, because E90 has the first be where the substrate came from. A
+    /// smaller number shortens a history at the next move.
+    /// </remarks>
+    public int HistoryCapacity
+    {
+        get => _historyCapacity;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 2);
+
+            _historyCapacity = value;
+        }
+    }
+
+    /// <summary>How a time in <see cref="Substrate.History"/> is written for a host.</summary>
+    /// <exception cref="ArgumentNullException">Set to <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Default sixteen characters of UTC, <c>YYYYMMDDhhmmsscc</c>, which is what one manual prints. The
+    /// other has the times follow the form the machine's clock is set to. A machine with GEM has that form
+    /// in its <c>GemOptions.TimeFormat</c>, and an offset on its clock once a host has set it; this package
+    /// knows nothing of either, so a machine that has them says here what its times look like.
+    /// </remarks>
+    public Func<DateTimeOffset, string> FormatTime
+    {
+        get => _formatTime;
+        set => _formatTime = value ?? throw new ArgumentNullException(nameof(value));
+    }
 
     /// <summary>Gets the substrates being tracked.</summary>
     public IReadOnlyCollection<Substrate> Substrates
@@ -159,6 +199,7 @@ public sealed class SubstrateTracker
                     Usage = substrate.Usage,
                     Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
+                    History = substrate.History,
                 })],
             };
         }
@@ -181,7 +222,8 @@ public sealed class SubstrateTracker
     /// </para>
     /// <para>
     /// The identity does too, which needs no defence: a lot identifier, a substrate type and an
-    /// identifier read off the wafer are all things the machine was told.
+    /// identifier read off the wafer are all things the machine was told. And so does the history, which is
+    /// a record of what has happened: the time out of the place it is at is still to come.
     /// </para>
     /// <para>
     /// <strong>A substrate that was in process comes back
@@ -251,6 +293,7 @@ public sealed class SubstrateTracker
                     Usage = substrate.Usage,
                     Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
+                    History = [.. substrate.History],
                 };
 
                 // A wafer whose location was never declared is still a wafer, so the name is
@@ -325,6 +368,7 @@ public sealed class SubstrateTracker
                 LocationId = sourceLocationId,
                 SourceLocationId = sourceLocationId,
                 SlotId = slotId,
+                History = [new SubstrateVisit(sourceLocationId, _timeProvider.GetUtcNow())],
             };
 
             _substrates[substrateId] = substrate;
@@ -471,6 +515,10 @@ public sealed class SubstrateTracker
                     $"location '{locationId}' already holds substrate '{destination.SubstrateId}'.");
             }
 
+            var now = _timeProvider.GetUtcNow();
+
+            Depart(substrate, now);
+
             if (_locations.TryGetValue(substrate.LocationId, out var leaving))
             {
                 Empty(leaving);
@@ -485,6 +533,7 @@ public sealed class SubstrateTracker
             }
 
             substrate.LocationId = locationId;
+            Arrive(substrate, now);
             Fill(destination, substrateId);
 
             var arrived = TransportStateFor(substrate, locationId);
@@ -709,6 +758,7 @@ public sealed class SubstrateTracker
                     + "can find; say that it is gone instead.");
             }
 
+            Depart(substrate, _timeProvider.GetUtcNow());
             Vacate(substrate);
 
             substrate.LocationId = string.Empty;
@@ -828,6 +878,33 @@ public sealed class SubstrateTracker
             (_, SubstrateProcessingState.NeedsProcessing) => SubstrateTransition.InProcessToNeedsProcessing,
             _ => SubstrateTransition.InProcessToComplete,
         };
+
+    /// <summary>Writes down when a substrate left the place it is at.</summary>
+    /// <remarks>
+    /// A list of its own each time, because the one before may be in somebody's hands. One restored from a
+    /// snapshot with no history in it has no entry to end.
+    /// </remarks>
+    private static void Depart(Substrate substrate, DateTimeOffset now)
+    {
+        if (substrate.History is [.., { TimeOut: null } last])
+        {
+            substrate.History = [.. substrate.History.SkipLast(1), last with { TimeOut = now }];
+        }
+    }
+
+    /// <summary>Writes down when a substrate came to the place it is at.</summary>
+    private void Arrive(Substrate substrate, DateTimeOffset now)
+    {
+        List<SubstrateVisit> history = [.. substrate.History, new SubstrateVisit(substrate.LocationId, now)];
+        var excess = history.Count - _historyCapacity;
+
+        if (excess > 0)
+        {
+            history.RemoveRange(1, excess);
+        }
+
+        substrate.History = [.. history];
+    }
 
     /// <summary>Empties the place a substrate is at, if it is at one.</summary>
     private void Vacate(Substrate substrate)

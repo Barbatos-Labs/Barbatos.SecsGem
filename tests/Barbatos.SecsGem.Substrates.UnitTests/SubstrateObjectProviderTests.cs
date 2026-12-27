@@ -61,7 +61,7 @@ public class SubstrateObjectProviderTests
         // Names, order and formats as two manuals print them, and by number rather than by this library's
         // own enums: both ends of it would agree with each other whatever they said.
         Assert.Equal(
-            ["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "LotID", "SubstType", "SubstUsage", "AcquiredID"],
+            ["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "SubstHistory", "LotID", "SubstType", "SubstUsage", "AcquiredID"],
             await provider.GetAttributeNamesAsync(Substrate, Token));
         Assert.Equal(await provider.GetAttributeNamesAsync(Substrate, Token), read.Keys);
 
@@ -176,7 +176,7 @@ public class SubstrateObjectProviderTests
         var (tracker, provider) = Loaded();
 
         // Marking a wafer processed without processing it would make the state machine decoration.
-        foreach (var name in (string[])["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "AcquiredID"])
+        foreach (var name in (string[])["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "SubstHistory", "AcquiredID"])
         {
             Assert.Equal(
                 [ServiceErrorCodes.ReadOnlyAttribute],
