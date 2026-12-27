@@ -368,11 +368,7 @@ internal static class Program
             DefaultControlState = GemControlState.OnlineRemote,
         };
 
-        var hostOptions = new GemHostOptions
-        {
-            ModelName = "BRBTOS-HOST",
-            SoftwareRevision = "0.1.0",
-        };
+        var hostOptions = new GemHostOptions();
 
         // Two transports wired to each other. Both halves are real pipes, so each connection sees
         // the same segmented reads it would see on a socket.
@@ -1263,7 +1259,7 @@ internal static class Program
             // One call in place of the five OnPrimary lines this used to need, and it declares
             // stream 9 as well - which the hand-written version did not, so an S9F7 from the
             // machine used to be answered with an S9F5 about the S9F7.
-            .AddGemHost(configure: host => host.ModelName = "BRBTOS-HOST")
+            .AddGemHost()
 
             // The programs this host keeps, and which one is for which lot. Without these two a machine
             // that asks is told S9F5.

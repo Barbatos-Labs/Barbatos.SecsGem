@@ -4,33 +4,21 @@
 // All Rights Reserved.
 
 using System.Globalization;
-using Microsoft.Extensions.Options;
 
 namespace Barbatos.SecsGem.Gem;
 
 /// <summary>
-/// How the host side behaves. Bound from <c>Barbatos:GemHost</c> and validated on start.
+/// How the host side behaves. Bound from <c>Barbatos:GemHost</c>.
 /// </summary>
 /// <remarks>
 /// Short, because a host has far fewer decisions to make than a machine. It has no control state
-/// to defend, no spool, and no reports of its own to define - it answers for its identity, and it
-/// decides whether to agree to talk.
+/// to defend, no spool, and no reports of its own to define. Nor has it a name: where a machine gives
+/// its MDLN and SOFTREV, in S1F2, S1F13 and S1F14, E5 has a host send a list of nothing.
 /// </remarks>
 public sealed class GemHostOptions
 {
     /// <summary>The configuration section these are bound from.</summary>
     public const string SectionName = "Barbatos:GemHost";
-
-    /// <summary>Gets or sets the host's own MDLN, for S1F2 and S1F14.</summary>
-    /// <remarks>
-    /// The <em>host's</em>, not the machine's. A host that reports the equipment's model name back
-    /// at it has told the machine nothing, and the pair is harder to read in a log than it needs
-    /// to be.
-    /// </remarks>
-    public string ModelName { get; set; } = "BRBTOS-HOST";
-
-    /// <summary>Gets or sets the host's own SOFTREV.</summary>
-    public string SoftwareRevision { get; set; } = "0.1.0";
 
     /// <summary>Gets or sets a value indicating whether an equipment-initiated S1F13 is accepted.</summary>
     /// <remarks>
@@ -46,40 +34,6 @@ public sealed class GemHostOptions
     /// </para>
     /// </remarks>
     public bool AcceptCommunications { get; set; } = true;
-}
-
-/// <summary>Validates <see cref="GemHostOptions"/> on start.</summary>
-public sealed class GemHostOptionsValidator : IValidateOptions<GemHostOptions>
-{
-    /// <inheritdoc/>
-    public ValidateOptionsResult Validate(string? name, GemHostOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        List<string> failures = [];
-
-        if (string.IsNullOrWhiteSpace(options.ModelName))
-        {
-            failures.Add($"{nameof(GemHostOptions.ModelName)} (MDLN) must not be empty.");
-        }
-        else if (options.ModelName.Length > GemOptions.MaxIdentityLength)
-        {
-            failures.Add(
-                $"{nameof(GemHostOptions.ModelName)} is {options.ModelName.Length} characters; "
-                + $"E30 allows {GemOptions.MaxIdentityLength}.");
-        }
-
-        if (options.SoftwareRevision.Length > GemOptions.MaxIdentityLength)
-        {
-            failures.Add(
-                $"{nameof(GemHostOptions.SoftwareRevision)} is {options.SoftwareRevision.Length} characters; "
-                + $"E30 allows {GemOptions.MaxIdentityLength}.");
-        }
-
-        return failures.Count == 0
-            ? ValidateOptionsResult.Success
-            : ValidateOptionsResult.Fail(failures);
-    }
 }
 
 /// <summary>MDLN and SOFTREV, as the other end reports them.</summary>

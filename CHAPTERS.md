@@ -168,6 +168,7 @@ was reworded.
 - 143. A question the far end refuses ends when it says so
 - 144. An off-line machine takes no part
 - 145. A machine asks before it goes on-line
+- 146. A host has no model name
 
 ## 0. The repository and its build
 
@@ -5591,7 +5592,7 @@ Not done, and next: going on-line is still a decision here where GEM has the mac
 
 ## 145. A machine asks before it goes on-line
 
-feat! - its hash is added by the next chapter
+`b4edc87` - feat!
 
 An operator's on-line switch here put the machine on-line at once. GEM has the machine ask: it
 goes to ATTEMPT ON-LINE, sends S1F1, and is on-line when its host answers S1F2.
@@ -5626,3 +5627,22 @@ Not done, and next: a host answers S1F2, S1F13 and S1F14 with a model name of it
 has it send a list of nothing.
 
 38 controls, each caught.
+
+## 146. A host has no model name
+
+fix! - its hash is added by the next chapter
+
+A host here answered S1F2 with a model name and a software revision of its own, and sent them in
+S1F13 and S1F14 as well. Both are a machine's. E5 has a host send a list of nothing in their place,
+and the message tables of KIGEM-901 (section 7) and of GPD Global's manual (section 7.1) print that
+for all three. A machine that reads the body strictly, or files the name it is given, was told
+something the standard never says.
+
+`GemHostOptions.ModelName` and `SoftwareRevision` had no other use and are gone. So is
+`GemHostOptionsValidator`, which checked nothing else. What is left to set is
+`AcceptCommunications`.
+
+The catalogue could not have shown this. It has one body for each row, the machine's, and an empty
+list fits any row.
+
+5 controls, each caught.

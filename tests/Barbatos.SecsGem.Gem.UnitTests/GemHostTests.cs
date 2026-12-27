@@ -254,6 +254,42 @@ public class GemHostTests
         Assert.True(pair.Host.IsCommunicating);
     }
 
+    /// <summary>MDLN and SOFTREV are a machine's. A host sends a list of nothing in their place.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_gives_no_name_of_its_own()
+    {
+        _ = TestContext.Current.CancellationToken;
+        (bool IsList, int Count)? asked = null;
+        await using var pair = GemPair.Start(answerEquipment: transaction =>
+        {
+            Assert.Equal((1, 13), (transaction.S, transaction.F));
+            asked = transaction.Message.Item is { } body ? (body.IsList, body.Count) : null;
+            return new SecsMessage(1, 14, replyExpected: false) { Item = SecsItem.L(SecsItem.B(0), SecsItem.L()) };
+        });
+        await GemPair.WaitUntilAsync(() => pair.HostLink.IsSelected && pair.EquipmentLink.IsSelected, "both ends to be selected");
+
+        Assert.Equal(GemCommunicationAcknowledgement.Accepted, await GemPair.SentAsync(pair.Host.EstablishCommunicationsAsync(GemPair.Token)));
+        Assert.Equal((true, 0), asked);
+
+        using var areYouThere = new SecsMessage(1, 1, replyExpected: true);
+        using var there = await pair.AskHostAsync(areYouThere);
+        Assert.Equal((1, 2), (there.S, there.F));
+        AssertNothing(there.Item);
+
+        using var establish = new SecsMessage(1, 13, replyExpected: true) { Item = SecsItem.L(SecsItem.A("M"), SecsItem.A("1")) };
+        using var established = await pair.AskHostAsync(establish);
+        Assert.Equal((1, 14), (established.S, established.F));
+        Assert.Equal((byte)GemCommunicationAcknowledgement.Accepted, established.Item![0].FirstValueOrDefault<byte>());
+        AssertNothing(established.Item[1]);
+
+        static void AssertNothing(SecsItem? item)
+        {
+            Assert.NotNull(item);
+            Assert.True(item.IsList);
+            Assert.Equal(0, item.Count);
+        }
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task Communications_do_not_outlive_the_link()
     {

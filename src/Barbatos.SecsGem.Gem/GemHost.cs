@@ -479,7 +479,7 @@ public sealed partial class GemHost : IAsyncDisposable
             new SecsMessage(1, 13, replyExpected: true)
             {
                 Name = "EstablishCommunicationsRequest",
-                Item = Identity(),
+                Item = NoIdentity(),
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -2991,7 +2991,7 @@ public sealed partial class GemHost : IAsyncDisposable
         return new SecsMessage(1, 2, replyExpected: false)
         {
             Name = "OnLineData",
-            Item = Identity(),
+            Item = NoIdentity(),
         };
     }
 
@@ -3011,7 +3011,7 @@ public sealed partial class GemHost : IAsyncDisposable
                 SecsItem.B(accepted
                     ? (byte)GemCommunicationAcknowledgement.Accepted
                     : (byte)GemCommunicationAcknowledgement.Denied).Named("COMMACK"),
-                accepted ? Identity() : SecsItem.L()),
+                NoIdentity()),
         };
     }
 
@@ -3548,9 +3548,8 @@ public sealed partial class GemHost : IAsyncDisposable
         CommunicationStateChanged?.Invoke(this, new GemHostCommunicationStateChangedEventArgs(communicating, reason));
     }
 
-    private SecsItem Identity() => SecsItem.L(
-        SecsItem.A(_options.ModelName).Named("MDLN"),
-        SecsItem.A(_options.SoftwareRevision).Named("SOFTREV"));
+    /// <summary>What a host puts where a machine gives its MDLN and SOFTREV: a list of nothing.</summary>
+    private static SecsItem NoIdentity() => SecsItem.L();
 
     private SecsItem NextDataId()
         => SecsItem.U4((uint)Interlocked.Increment(ref _dataId)).Named("DATAID");

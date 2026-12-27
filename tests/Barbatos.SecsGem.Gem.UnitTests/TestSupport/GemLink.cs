@@ -298,7 +298,7 @@ internal sealed class GemLink : IAsyncDisposable
         {
             Item = SecsItem.L(
                 SecsItem.B((byte)commack),
-                SecsItem.L(SecsItem.A("HOST"), SecsItem.A("1.0"))),
+                SecsItem.L()),
         };
 
         await SendDataAsync(reply, request.Header.SystemBytes).ConfigureAwait(false);

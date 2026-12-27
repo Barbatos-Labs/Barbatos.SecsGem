@@ -1890,14 +1890,12 @@ missing body read as zero would turn a broken machine into a silent success.
 
 ### `GemHostOptions`
 
-`public sealed class GemHostOptions` - bound from `Barbatos:GemHost`, validated on start by
-`GemHostOptionsValidator`.
+`public sealed class GemHostOptions` - bound from `Barbatos:GemHost`. A host has no model name and no
+software revision to set: E5 has it send a list of nothing where a machine gives its own.
 
 | Member | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `SectionName` | `const string` | `Barbatos:GemHost` | |
-| `ModelName` | `string` | `BRBTOS-HOST` | The **host's** MDLN, for S1F2 and S1F14. Capped at `GemOptions.MaxIdentityLength`. |
-| `SoftwareRevision` | `string` | `0.1.0` | The host's SOFTREV. |
 | `AcceptCommunications` | `bool` | `true` | Off answers an equipment-initiated S1F13 with COMMACK 1, which is how a host under maintenance tells a machine to keep retrying rather than time out against silence. It does not disable `EstablishCommunicationsAsync` - contradictory, and the host's contradiction to make. |
 
 ### `GemEquipmentIdentity`
@@ -2247,9 +2245,9 @@ public static ISecsGemBuilder AddGemHost(
     Action<GemHostOptions>? configure = null)
 ```
 
-Registers `GemHost`, binds `Barbatos:GemHost` when given a configuration, validates it on start,
-and declares every pair in `GemHost.HandledMessages`. Everything else a host does, it initiates -
-so there is nothing more to declare and no hosted service to run.
+Registers `GemHost`, binds `Barbatos:GemHost` when given a configuration, and declares every pair in
+`GemHost.HandledMessages`. Everything else a host does, it initiates - so there is nothing more to
+declare and no hosted service to run.
 
 A host connection is normally the active end, `link.Mode = HsmsConnectionMode.Active`, which is the
 opposite of the equipment's. Nothing here enforces it: E37 allows either end to be either, and a

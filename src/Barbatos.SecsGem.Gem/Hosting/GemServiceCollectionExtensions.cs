@@ -200,10 +200,6 @@ public static class GemServiceCollectionExtensions
             optionsBuilder.Configure(configure);
         }
 
-        optionsBuilder.ValidateOnStart();
-        builder.Services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<IValidateOptions<GemHostOptions>, GemHostOptionsValidator>());
-
         // Built by hand for the same reason the equipment is: the logger is optional, and an
         // application that never called AddLogging should still get a working host.
         builder.Services.TryAddSingleton(provider => new GemHost(

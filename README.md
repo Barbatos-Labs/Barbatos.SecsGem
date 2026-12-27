@@ -269,7 +269,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 143 | **A refusal ends the wait.** Function 0 is no longer read as an empty reply, which said "no such thing" for a machine that was off-line. An S9F1, S9F3, S9F5, S9F7 or S9F11 about a message, or a reply that does not decode, ends its wait at once and not when T3 does. Two ends with different device ids no longer answer each other's S9F1. | Done |
 | 144 | **An off-line machine takes no part.** It aborts every question but S1F13 and S1F17, on every stream of the link, reports nothing and spools nothing. Losing the link no longer moves the control state, and the equipment reports its own changes of it with three events. | Done |
 | 145 | **A machine asks before it goes on-line.** The operator's switch sends S1F1 and waits. S1F2 puts the machine on-line; a refusal, T3 or a lost link leaves it in the off-line state it is configured for. A machine may start in any of the five control states. | Done |
-| next | **A host has no model name.** This library's host sends one in S1F2, S1F13 and S1F14, where E5 has it send a list of nothing. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 146 | **A host has no model name.** It sends a list of nothing in S1F2, S1F13 and S1F14, where a machine gives its own. `GemHostOptions.ModelName` and `SoftwareRevision` are gone. | Done |
+| next | **A machine asks its host for the time.** S2F17 may travel either way. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

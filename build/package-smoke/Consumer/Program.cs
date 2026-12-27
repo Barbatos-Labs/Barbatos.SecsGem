@@ -619,7 +619,7 @@ internal static class Program
         services
             .AddSecsGem()
             .UseInMemoryTransport()
-            .AddGemHost(configure: options => options.ModelName = "SMOKE-HOST")
+            .AddGemHost(configure: options => options.AcceptCommunications = true)
             .AddGemHostProcessPrograms()
             .AddGemHostFormattedProcessPrograms()
             .AddGemHostProcessMatrix();
