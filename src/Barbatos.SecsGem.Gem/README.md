@@ -1624,6 +1624,36 @@ from an operator is a prompt for a person at the host, and handing it over an ho
 of them have gone home is worse than saying it did not go. Reports and alarms are spooled because
 a host reads those as history.
 
+### What the operator does, the host hears
+
+GEM has a machine report three things that somebody does at it. The application knows when, and the
+library does the rest:
+
+```csharp
+.AddMessageRecognitionEvent(3_200)                                          // the event
+.AddConstantChangeEvent(3_201, variableId: 20)                              // and which constant
+.AddProcessProgramChangeEvent(3_202, nameVariableId: 21, statusVariableId: 22)
+```
+
+```csharp
+await equipment.RecognizeMessageAsync();                                    // the button beside the text
+await equipment.ReportConstantChangeAsync(100);                             // after the change
+await equipment.ReportProcessProgramChangeAsync("ETCH-7", GemProcessProgramChange.Edited);
+```
+
+**ACKC10 0 says that a text arrived, and this event that somebody has read it.** Until then the text is
+in `equipment.UnrecognizedMessages`, which is what lights the lamp: at most one for each terminal,
+since a new text takes the place of the one before it. A broadcast takes the place of all, and the
+first operator to recognise it does so for everybody. With nothing there to recognise, there is no
+event.
+
+**What a host does itself is not reported to it.** Its S2F15, S7F3 and S7F17 have their answers.
+
+The variables are `ECIDChange`, a `U4`, and `PPChangeName` and `PPChangeStatus`, text and a `U1`: 1 for
+created, 2 for edited, 3 for deleted. A host links a report with them to the event, and each report
+says what its own event was about, however fast they follow each other. Asked for later they are about
+the last change there was, and of no value before the first.
+
 ## Exceptions, inquiries and two diagnostics
 
 The messages that are nobody's capability in particular.

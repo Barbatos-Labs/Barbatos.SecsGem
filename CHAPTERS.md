@@ -174,6 +174,7 @@ was reworded.
 - 149. The variables GEM names
 - 150. A refused S2F15 changes nothing
 - 151. The constants GEM names
+- 152. What an operator does is an event
 
 ## 0. The repository and its build
 
@@ -5755,7 +5756,7 @@ The remark on a read-only constant said EAC 3. The answer has always been 1, and
 
 ## 151. The constants GEM names
 
-feat! - its hash is added by the next chapter
+`077629d` - feat!
 
 GEM has names for the equipment constants that are about GEM itself: how long a machine waits before
 it asks for a host again, how many held messages one S6F23 sends, what a full spool does, whether
@@ -5781,3 +5782,27 @@ GemEquipment.ConstantsChanged says which constants a host has set, before it is 
 starts from the options again, so that is where to save them.
 
 28 controls, each caught.
+
+## 152. What an operator does is an event
+
+feat - its hash is added by the next chapter
+
+GEM has a machine tell its host three things that somebody does at it: they have read the host's
+message, they have changed an equipment constant, or they have created, edited or deleted a process
+program. An application could trigger an event of its own for each. What it could not do well is say
+which constant or which program, because a report reads its variables when it is built, and two
+changes close together could both be reported as the second.
+
+RecognizeMessageAsync, ReportConstantChangeAsync and ReportProcessProgramChangeAsync report the
+events that AddMessageRecognitionEvent, AddConstantChangeEvent and AddProcessProgramChangeEvent
+declare, the last two with their data variables. Each report is about its own change.
+
+UnrecognizedMessages holds what a terminal accepted and nobody has recognised: one for each
+terminal, since a new text takes the place of the one before it, and a broadcast takes the place of
+all. Both manuals print the first rule. The one for a broadcast is ours, because neither has S10F9.
+
+The names, the formats and the numbers of PPChangeStatus are those of KIGEM-901 and GPD Global's
+manual. They differ on the name of the first variable, ECIDChange in one and ECID in the other, and
+on those of the events. A host's own S2F15, S7F3 and S7F17 are not reported to it.
+
+24 controls, each caught.

@@ -817,26 +817,27 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        using var message = TryBuildEventReport(eventId, form);
+
+        return message is not null && await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>An event has happened: its report, or <see langword="null"/> when nobody is to be told.</summary>
+    private SecsMessage? TryBuildEventReport(uint eventId, GemEventReportForm form)
+    {
         ApplyEventToTraces(eventId);
 
         if (!Model.IsEventEnabled(eventId))
         {
             // Unknown, or the host has said it does not want it. Never spooled either way: holding
             // a report the host disabled would only deliver it later.
-            return false;
-        }
-
-        if (!MayReport)
-        {
-            return false;
+            return null;
         }
 
         // Built now whichever way this goes, because the values belong to the moment the event
         // happened. A spool that read them when a host finally came back would report the chamber
         // as it is now and date it an hour ago.
-        using var message = BuildEventReport(eventId, form);
-
-        return await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
+        return MayReport ? BuildEventReport(eventId, form) : null;
     }
 
     /// <summary>Whether a report has anywhere to go: a host that is there, or a spool that waits for it.</summary>
@@ -3978,8 +3979,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             // them, and a host that used the wrong one of the two is understood either way: the
             // text is the same text, and refusing it over the shape of its container would help
             // nobody standing at the machine. A block that is not text is refused with the rest.
-            acknowledgement = await _terminal
-                .DisplayAsync(new GemTerminalMessage(terminalId, blocks), cancellationToken)
+            acknowledgement = await DisplayAsync(_terminal, new GemTerminalMessage(terminalId, blocks), cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -3988,6 +3988,28 @@ public sealed partial class GemEquipment : IAsyncDisposable
             Name = multiBlock ? "MultiBlockTerminalDisplayAcknowledge" : "TerminalDisplayAcknowledge",
             Item = SecsItem.B((byte)acknowledgement).Named("ACKC10"),
         };
+    }
+
+    /// <summary>Shows a message, and has it wait for an operator when the terminal takes it.</summary>
+    private async ValueTask<GemTerminalAcknowledgement> DisplayAsync(
+        IGemTerminal terminal,
+        GemTerminalMessage message,
+        CancellationToken cancellationToken)
+    {
+        var withdraw = _unrecognized.Add(message);
+        var acknowledgement = GemTerminalAcknowledgement.WillNotDisplay;
+
+        try
+        {
+            return acknowledgement = await terminal.DisplayAsync(message, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (acknowledgement is not GemTerminalAcknowledgement.Accepted)
+            {
+                withdraw();
+            }
+        }
     }
 
     private async ValueTask<SecsMessage?> OnBroadcastAsync(SecsMessage request, CancellationToken cancellationToken)
@@ -4004,8 +4026,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             // No TID in an S10F9 body at all: a broadcast is for every terminal, so zero here is
             // the absence of a choice rather than terminal number zero. IsBroadcast is what an
             // implementation with several terminals reads.
-            acknowledgement = await _terminal
-                .DisplayAsync(new GemTerminalMessage(0, blocks, isBroadcast: true), cancellationToken)
+            acknowledgement = await DisplayAsync(_terminal, new GemTerminalMessage(0, blocks, isBroadcast: true), cancellationToken)
                 .ConfigureAwait(false);
         }
 

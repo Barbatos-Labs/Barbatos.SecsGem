@@ -1187,6 +1187,7 @@ internal static class Program
             .AddStandardVariable(SpoolStartVariable, GemStandardVariable.SpoolStartTime)
             .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
             .AddSpoolEvents(3_100, 3_101, 3_102)
+            .AddMessageRecognitionEvent(3_200)
             .AddStandardConstant(RetryConstant, GemStandardConstant.EstablishCommunicationsTimeout)
             .AddStandardConstant(TransmitConstant, GemStandardConstant.MaxSpoolTransmit)
 
@@ -2237,6 +2238,13 @@ internal static class Program
 
         if (equipment is not null)
         {
+            // Now somebody has: the lamp goes out, and the host gets the event.
+            var waiting = equipment.UnrecognizedMessages.Count;
+            var wasReported = await equipment.RecognizeMessageAsync(0, cancellationToken);
+
+            Console.WriteLine($"   S6F11 -> {waiting} message(s) waiting, now read, the host {(wasReported ? "knows" : "was not told")}");
+            ok &= waiting == 1 && wasReported && equipment.UnrecognizedMessages.Count == 0;
+
             // And back the other way. This is the one inbound message with a person waiting on the
             // other end of it, which is why the host's handler gets to answer it rather than
             // having an acknowledgement sent on its behalf.

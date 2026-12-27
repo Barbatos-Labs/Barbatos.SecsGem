@@ -348,6 +348,9 @@ internal static class Program
                     .AddStatusVariable(1u, "Pressure", () => SecsItem.F8(1013.25))
                     .AddEvent(1_000u, "ProcessStart")
                     .AddStandardConstant(100u, GemStandardConstant.OverWriteSpool)
+                    .AddMessageRecognitionEvent(3_200u)
+                    .AddConstantChangeEvent(3_201u, 20u)
+                    .AddProcessProgramChangeEvent(3_202u, 21u, 22u)
                     .AddReport(5_000u, 1u),
                 runAsHostedService: false)
 
@@ -378,6 +381,13 @@ internal static class Program
 
         Assert(equipment.Model.Constants[100u].Write!(SecsItem.Boolean(true)), "OverWriteSpool was refused");
         Assert(provider.GetRequiredService<IGemSpool>().Overflow is GemSpoolOverflowPolicy.DiscardOldest, "OverWriteSpool did not reach the spool");
+
+        // There is no host to tell, and the variables know all the same.
+        Assert(!await equipment.RecognizeMessageAsync() && equipment.UnrecognizedMessages.Count == 0, "a message nobody sent was recognised");
+        Assert(!await equipment.ReportConstantChangeAsync(100u), "a constant change was reported to nobody");
+        Assert(!await equipment.ReportProcessProgramChangeAsync("ETCH-7", GemProcessProgramChange.Edited), "a program change was reported to nobody");
+        Assert(equipment.Model.Variables[20u].Read().Equals(SecsItem.U4(100u)), "ECIDChange was not the constant");
+        Assert(equipment.Model.Variables[22u].Read().Equals(SecsItem.U1(2)), "PPChangeStatus was not 2");
 
         equipment.SelectSpooledMessages([(6, 11)]);
         Assert(equipment.SpooledMessages.Count == 1, "the machine's own spooling selection did not replace the default");

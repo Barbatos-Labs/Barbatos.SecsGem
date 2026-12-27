@@ -47,6 +47,10 @@ public sealed class GemEquipmentModel
         FrozenDictionary<byte, GemReset> resets,
         GemControlStateEvents? controlStateEvents,
         GemSpoolEvents? spoolEvents,
+        uint? messageRecognitionEvent,
+        uint? constantChangeEvent,
+        uint? processProgramChangeEvent,
+        GemOperatorChanges operatorChanges,
         GemStandardVariables standardVariables,
         GemStandardConstants standardConstants)
     {
@@ -59,6 +63,10 @@ public sealed class GemEquipmentModel
         Resets = resets;
         ControlStateEvents = controlStateEvents;
         SpoolEvents = spoolEvents;
+        MessageRecognitionEvent = messageRecognitionEvent;
+        ConstantChangeEvent = constantChangeEvent;
+        ProcessProgramChangeEvent = processProgramChangeEvent;
+        OperatorChanges = operatorChanges;
         StandardVariables = standardVariables;
         StandardConstants = standardConstants;
 
@@ -92,6 +100,20 @@ public sealed class GemEquipmentModel
     /// <summary>Gets the events this machine reports its spooling with, or <see langword="null"/> when it reports none.</summary>
     /// <remarks>They are in <see cref="Events"/> as well, and a host links and enables them like any other.</remarks>
     public GemSpoolEvents? SpoolEvents { get; }
+
+    /// <summary>Gets the CEID for an operator who has seen the host's message, or <see langword="null"/> when there is none.</summary>
+    /// <remarks>See <see cref="GemEquipment.RecognizeMessageAsync"/>. It is in <see cref="Events"/> as well.</remarks>
+    public uint? MessageRecognitionEvent { get; }
+
+    /// <summary>Gets the CEID for an equipment constant an operator has changed, or <see langword="null"/> when there is none.</summary>
+    /// <remarks>See <see cref="GemEquipment.ReportConstantChangeAsync"/>. It is in <see cref="Events"/> as well.</remarks>
+    public uint? ConstantChangeEvent { get; }
+
+    /// <summary>Gets the CEID for a process program an operator has created, edited or deleted, or <see langword="null"/> when there is none.</summary>
+    /// <remarks>See <see cref="GemEquipment.ReportProcessProgramChangeAsync"/>. It is in <see cref="Events"/> as well.</remarks>
+    public uint? ProcessProgramChangeEvent { get; }
+
+    internal GemOperatorChanges OperatorChanges { get; }
 
     internal GemStandardVariables StandardVariables { get; }
 
@@ -649,6 +671,10 @@ public sealed class GemEquipmentModelBuilder
     private readonly Dictionary<uint, GemCollectionEvent> _events = [];
     private GemControlStateEvents? _controlStateEvents;
     private GemSpoolEvents? _spoolEvents;
+    private uint? _messageRecognitionEvent;
+    private uint? _constantChangeEvent;
+    private uint? _processProgramChangeEvent;
+    private readonly GemOperatorChanges _operatorChanges = new();
     private readonly GemStandardVariables _standardVariables = new();
     private readonly GemStandardConstants _standardConstants = new();
     private readonly Dictionary<ulong, GemAlarm> _alarms = [];
@@ -958,6 +984,83 @@ public sealed class GemEquipmentModelBuilder
         return this;
     }
 
+    /// <summary>Adds the event for an operator who has seen a message from the host.</summary>
+    /// <param name="eventId">The CEID.</param>
+    /// <param name="enabledByDefault">Whether it reports before the host says otherwise.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">The identifier is already used.</exception>
+    /// <exception cref="InvalidOperationException">It was added before.</exception>
+    /// <remarks>
+    /// GEM asks it of a machine with a terminal. The application says when, with
+    /// <see cref="GemEquipment.RecognizeMessageAsync"/>.
+    /// </remarks>
+    public GemEquipmentModelBuilder AddMessageRecognitionEvent(uint eventId, bool enabledByDefault = true)
+    {
+        ThrowIfDefined(_messageRecognitionEvent);
+        AddEvent(eventId, "MessageRecognition", enabledByDefault);
+        _messageRecognitionEvent = eventId;
+
+        return this;
+    }
+
+    /// <summary>Adds the event for an equipment constant an operator has changed, and the variable that says which.</summary>
+    /// <param name="eventId">The CEID.</param>
+    /// <param name="variableId">The DVID of <c>ECIDChange</c>, a <c>U4</c> with the ECID.</param>
+    /// <param name="enabledByDefault">Whether it reports before the host says otherwise.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">An identifier is already used.</exception>
+    /// <exception cref="InvalidOperationException">It was added before.</exception>
+    /// <remarks>
+    /// The application says when, with <see cref="GemEquipment.ReportConstantChangeAsync"/>. The host
+    /// links a report with the variable to the event: until then it learns that a constant has changed,
+    /// and not which. Until an operator has changed one the variable is a <c>U4</c> of no values.
+    /// </remarks>
+    public GemEquipmentModelBuilder AddConstantChangeEvent(uint eventId, uint variableId, bool enabledByDefault = true)
+    {
+        ThrowIfDefined(_constantChangeEvent);
+        AddDataVariable(variableId, "ECIDChange", _operatorChanges.ConstantId);
+        AddEvent(eventId, "OperatorECChange", [variableId], enabledByDefault);
+        _constantChangeEvent = eventId;
+
+        return this;
+    }
+
+    /// <summary>Adds the event for a process program an operator has created, edited or deleted, and the two variables that say which and how.</summary>
+    /// <param name="eventId">The CEID.</param>
+    /// <param name="nameVariableId">The DVID of <c>PPChangeName</c>, text with the PPID.</param>
+    /// <param name="statusVariableId">The DVID of <c>PPChangeStatus</c>, a <c>U1</c> numbered as <see cref="GemProcessProgramChange"/> is.</param>
+    /// <param name="enabledByDefault">Whether it reports before the host says otherwise.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">An identifier is already used.</exception>
+    /// <exception cref="InvalidOperationException">It was added before.</exception>
+    /// <remarks>
+    /// The application says when, with <see cref="GemEquipment.ReportProcessProgramChangeAsync"/>. The
+    /// host links a report with both variables to it, as for <see cref="AddConstantChangeEvent"/>.
+    /// Until an operator has done anything the name is empty, and the status is a <c>U1</c> of no values.
+    /// </remarks>
+    public GemEquipmentModelBuilder AddProcessProgramChangeEvent(
+        uint eventId,
+        uint nameVariableId,
+        uint statusVariableId,
+        bool enabledByDefault = true)
+    {
+        ThrowIfDefined(_processProgramChangeEvent);
+        AddDataVariable(nameVariableId, "PPChangeName", _operatorChanges.ProgramName);
+        AddDataVariable(statusVariableId, "PPChangeStatus", _operatorChanges.ProgramStatus);
+        AddEvent(eventId, "PPChange", [nameVariableId, statusVariableId], enabledByDefault);
+        _processProgramChangeEvent = eventId;
+
+        return this;
+    }
+
+    private static void ThrowIfDefined(uint? eventId)
+    {
+        if (eventId is { } defined)
+        {
+            throw new InvalidOperationException($"This event is already defined, as {defined}.");
+        }
+    }
+
     /// <summary>Adds a default report definition.</summary>
     /// <param name="id">The RPTID.</param>
     /// <param name="variableIds">The variables it carries, in report order.</param>
@@ -1145,6 +1248,10 @@ public sealed class GemEquipmentModelBuilder
             _resets.ToFrozenDictionary(),
             _controlStateEvents,
             _spoolEvents,
+            _messageRecognitionEvent,
+            _constantChangeEvent,
+            _processProgramChangeEvent,
+            _operatorChanges,
             _standardVariables,
             _standardConstants);
     }

@@ -17,6 +17,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemEquipmentModelBuilder`](#gemequipmentmodelbuilder)
   - [`GemStandardVariable`](#gemstandardvariable)
   - [`GemStandardConstant`](#gemstandardconstant)
+  - [`GemProcessProgramChange`](#gemprocessprogramchange)
   - [`GemVariable`](#gemvariable)
   - [`GemVariableKind`](#gemvariablekind)
   - [`GemEquipmentConstant`](#gemequipmentconstant)
@@ -143,6 +144,10 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23, S2F43 and S2F59, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
 | `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The ten messages that *get* spooled, where `SpoolMessages` is the three a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
 | `ServiceProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F1 to S2F11, registered only when a service program store is configured. **S9F5 and not S9F3**, which is how this differs from stream 7: stream 2 is understood by every piece of GEM equipment, so the refusal names the function rather than the stream. |
+| `UnrecognizedMessages` | `IReadOnlyList<GemTerminalMessage> { get; }` | The host's messages a terminal accepted and no operator has recognised, oldest first. One for each terminal at most, and one broadcast. Not kept past a restart. |
+| `RecognizeMessageAsync` | `ValueTask<bool> RecognizeMessageAsync(byte terminalId = 0, CancellationToken cancellationToken = default)` | An operator has seen what is on that terminal, a broadcast included. Reports `MessageRecognitionEvent`. `false` when there was nothing, or no report went out. |
+| `ReportConstantChangeAsync` | `ValueTask<bool> ReportConstantChangeAsync(uint constantId, CancellationToken cancellationToken = default)` | An operator has changed an equipment constant. Reports `ConstantChangeEvent`. Throws `ArgumentException` for one the model has not got. |
+| `ReportProcessProgramChangeAsync` | `ValueTask<bool> ReportProcessProgramChangeAsync(string id, GemProcessProgramChange change, CancellationToken cancellationToken = default)` | An operator has created, edited or deleted a process program. Reports `ProcessProgramChangeEvent`. |
 | `TerminalMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S10F3, S10F5 and S10F9, registered only when a terminal is configured. Not S10F1, which the equipment sends; not S10F7, which the catalogue flags as representative and which ACKC10 2 already says. |
 | `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | E30 limits monitoring: checks a variable against the limits a host set, and reports a crossing. Called by the application when a value changes - see [Limits monitoring](#limits-monitoring). |
 | `SendTerminalRequestAsync` | `ValueTask<GemTerminalAcknowledgement?> SendTerminalRequestAsync(string text, byte terminalId = 0, CancellationToken cancellationToken = default)` | S10F1: something an operator typed. `null` when there was nobody to tell - **not spooled**, because a prompt for a person at the host is worthless an hour later. Needs no `IGemTerminal`. |
@@ -273,6 +278,7 @@ known stream and S9F3 for a stream that is not there at all.
 | S1F13 | The link reaches Selected, and on each retry, off-line as well | S1F14, under T3 |
 | S6F11, S6F13 or S6F3 | The control state changed, or a first host is there, and `AddControlStateEvents` was called | As below |
 | S6F11, S6F13 or S6F3 | The spool became active, was emptied, or could not be sent, and `AddSpoolEvents` was called | As below |
+| S6F11, S6F13 or S6F3 | `RecognizeMessageAsync`, `ReportConstantChangeAsync` or `ReportProcessProgramChangeAsync`, when the model has the event for it | As below |
 | S6F11, S6F13 or S6F3 | `TriggerEventAsync`, when the event is enabled: `EventReportForm` says which | S6F12, S6F14 or S6F4, when `EventReportsExpectReply` |
 | S6F3 | `SendDiscreteVariableDataAsync`, under the same two gates | S6F4, when `EventReportsExpectReply` |
 | S6F9 | `SendFormattedVariableDataAsync`, under the same two gates | S6F10, when `EventReportsExpectReply` |
@@ -373,6 +379,7 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `VariablesForReport` | `IReadOnlyList<uint> VariablesForReport(uint reportId)` | Empty when not defined. |
 | `ReportsForEvent` | `IReadOnlyList<uint> ReportsForEvent(uint eventId)` | Empty when nothing is linked. |
 | `ControlStateEvents` | `GemControlStateEvents? { get; }` | The events the machine reports its control state with, or `null` when it reports none. They are in `Events` as well. |
+| `MessageRecognitionEvent`, `ConstantChangeEvent`, `ProcessProgramChangeEvent` | `uint? { get; }` | The CEIDs for what an operator does, each `null` when there is none. They are in `Events` as well. |
 | `SpoolEvents` | `GemSpoolEvents? { get; }` | The events the machine reports its spooling with, or `null` when it reports none. They are in `Events` as well. |
 | `IsEventEnabled` | `bool IsEventEnabled(uint eventId)` | |
 | `IsAlarmEnabled` | `bool IsAlarmEnabled(ulong alarmId)` | |
@@ -406,6 +413,9 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | `AddStandardConstant` | `GemEquipmentModelBuilder AddStandardConstant(uint id, GemStandardConstant constant, string? name = null, Func<SecsItem>? defaultValue = null)` | A constant the equipment reads and sets itself. Without a name it has the one GEM gives it, and without a default S2F30 has empty text for it. `GemEquipment` throws `ArgumentException` for one of the three about the spool when it has no spool. |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, bool enabledByDefault = true)` | |
 | `AddControlStateEvents` | `GemEquipmentModelBuilder AddControlStateEvents(uint offline, uint local, uint remote, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. The off-line one follows the S1F16 and is never spooled. Throws `InvalidOperationException` the second time. |
+| `AddMessageRecognitionEvent` | `GemEquipmentModelBuilder AddMessageRecognitionEvent(uint eventId, bool enabledByDefault = true)` | `MessageRecognition`: an operator has seen the host's message. This one and the next two throw `InvalidOperationException` when called twice. |
+| `AddConstantChangeEvent` | `GemEquipmentModelBuilder AddConstantChangeEvent(uint eventId, uint variableId, bool enabledByDefault = true)` | `OperatorECChange`, and the data variable `ECIDChange`, `U4`. |
+| `AddProcessProgramChangeEvent` | `GemEquipmentModelBuilder AddProcessProgramChangeEvent(uint eventId, uint nameVariableId, uint statusVariableId, bool enabledByDefault = true)` | `PPChange`, and the data variables `PPChangeName`, `A`, and `PPChangeStatus`, `U1`. |
 | `AddSpoolEvents` | `GemEquipmentModelBuilder AddSpoolEvents(uint activated, uint deactivated, uint transmitFailure, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. Throws `ArgumentException` for an identifier already used, and `InvalidOperationException` the second time. |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, IReadOnlyList<uint> variableIds, bool enabledByDefault = true)` | The same, declaring what the event is *about* - answered by S1F24. Not the same thing as the reports a host links to it with S2F35: this is the machine's description and does not change when the host changes its subscription. The two-argument form is this one with an empty list, which S1F24 reports as an event about nothing in particular rather than as a refusal. |
 | `AddStatusForm` | `GemEquipmentModelBuilder AddStatusForm(byte code, params uint[] variableIds)` | What an `SFCD` selects in S1F5 and S1F7. **Not a report**: a form is the machine's own, a host cannot define one with S2F33, and a re-establish does not clear it. `Build()` refuses a form naming a variable that does not exist or one that is a *data* variable, since those rows ask for status. A code of zero is allowed, unlike the identifiers elsewhere here - `SFCD` has no table, so nothing in the reference reserves it. |
@@ -452,6 +462,11 @@ discover in a fab.
 | `WBitS6` | `BOOLEAN` | the same | `GemOptions.EventReportsExpectReply` |
 
 Anything else is answered EAC 3. The name in S2F30 is the member's.
+
+### `GemProcessProgramChange`
+
+`public enum GemProcessProgramChange : byte` - `Created` 1, `Edited` 2, `Deleted` 3. The numbers are
+those of `PPChangeStatus`.
 
 ### `GemVariable`
 

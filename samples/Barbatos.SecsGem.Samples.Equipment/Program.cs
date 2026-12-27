@@ -52,6 +52,7 @@ internal static class Program
     internal const uint SpoolCountVariable = 5;
     internal const uint SpoolStartVariable = 6;
     internal const uint LotIdVariable = 10;
+    internal const uint MessageReadEvent = 3_200;
     internal const uint SetpointConstant = 100;
     internal const uint RetryConstant = 101;
     internal const uint TransmitConstant = 102;
@@ -225,6 +226,9 @@ internal static class Program
 
                         // And what happens to the spool below. The first is the oldest message in it.
                         .AddSpoolEvents(SpoolingActivatedEvent, SpoolingDeactivatedEvent, SpoolTransmitFailureEvent)
+
+                        // And that somebody has read what the host put on the terminal.
+                        .AddMessageRecognitionEvent(MessageReadEvent)
 
                         // A default report, which a host is free to replace entirely with S2F33.
                         .AddReport(DefaultReport, ControlStateVariable, PressureVariable, LotIdVariable)
@@ -639,6 +643,12 @@ internal sealed class ChamberRunner(
             catch (OperationCanceledException)
             {
                 return;
+            }
+
+            // Whoever stands at this machine looks at the terminal every three seconds.
+            if (await equipment.RecognizeMessageAsync(0, stoppingToken))
+            {
+                logger.LogInformation("The host knows that its message was read.");
             }
 
             chamber.Drift();
