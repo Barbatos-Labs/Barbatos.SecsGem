@@ -104,6 +104,10 @@ public sealed class LotStartByAnAgent
             """);
         Assert.Equal("passed", RunOutcomeOf(await RunAsync(agent)));
 
+        // Who looks on can tell what was only tried.
+        Assert.Equal([false, false, true, true], studio.Host.Calls.Where(call => call.Tool == "project_apply_edits").Select(call => call.IsTrial));
+        Assert.Equal([false, false, false, true], studio.Host.Calls.Where(call => call.Tool == "project_apply_edits").Select(call => call.IsRefused));
+
         // Two changes, two steps, and each says whose it was.
         Assert.Equal(["Sửa đường dẫn tới LotId", "Dựng Lot Start"], studio.Session.Current!.Undo.Select(step => step.Label));
         Assert.All(studio.Session.Current!.Undo, step => Assert.Equal(EditOrigin.Agent("Claude Code"), step.Origin));

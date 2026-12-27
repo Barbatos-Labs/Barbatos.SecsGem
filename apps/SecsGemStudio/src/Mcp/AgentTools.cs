@@ -329,11 +329,12 @@ internal sealed class AgentTools(
             return new AgentAnswer(
                 new { trial.Outcome, trial.Revision, Edit = written.WrittenAt(trial.RefusedEdit), Refusal = Shown(refusal) },
                 $"{what.Label}: {refusal.Code}",
-                IsRefused: true);
+                IsRefused: true,
+                IsTrial: what.DryRun);
         }
 
         var issues = validator.Validate(trial.Project ?? session.Current?.Project ?? state.Project);
-        return new AgentAnswer(new { trial.Outcome, trial.Revision, Issues = issues.Select(Shown) }, what.Label);
+        return new AgentAnswer(new { trial.Outcome, trial.Revision, Issues = issues.Select(Shown) }, what.Label, IsTrial: what.DryRun);
     }
 
     /// <summary>Finds places for what is new: on the canvas for nodes, and on the floor for hosts and machines.</summary>

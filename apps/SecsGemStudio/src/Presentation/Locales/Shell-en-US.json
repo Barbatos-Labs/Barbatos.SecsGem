@@ -207,6 +207,7 @@
     "closed": "No agent can come in: another Studio has the door, or it is not open yet.",
     "nobody": "Ready for an agent. Nobody is there.",
     "there": "Connected: {names}",
+    "trial": "Only tried: {what}",
     "may": "Agents may",
     "access": {
       "Off": "do nothing",

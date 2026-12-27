@@ -138,7 +138,7 @@ public sealed partial class AgentsViewModel : ObservableObject, IDisposable
                 TimeZoneInfo.ConvertTime(call.At, _time.LocalTimeZone).ToString("HH:mm:ss", CultureInfo.InvariantCulture),
                 call.Agent,
                 call.Tool,
-                call.Detail,
+                call.IsTrial ? _texts.Fill("agents.trial", ("what", call.Detail)) : call.Detail,
                 call.IsRefused));
         }
 

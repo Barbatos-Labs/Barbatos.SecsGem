@@ -209,6 +209,7 @@ was reworded.
 - 184. SecsGemStudio has a window
 - 185. SecsGemStudio shows the factory from above
 - 186. SecsGemStudio lets an agent in
+- 187. SecsGemStudio says what an agent only tried
 
 ## 0. The repository and its build
 
@@ -6717,7 +6718,7 @@ because a lamp that blinks has the window drawing for good. And a run cannot be 
 
 ## 186. SecsGemStudio lets an agent in
 
-feat - its hash is added by the next chapter
+feat - `247e453`
 
 Phase 5. Studio is an MCP server for as long as it is open: on a named pipe that only the same user of the same
 computer can open, with a small bridge program that Claude Code starts. Eleven tools read the project, look up
@@ -6746,3 +6747,13 @@ the path and passes. The Windows bridge was also driven by hand into an open win
 Not done: no model has used the tools yet, and there is no chat inside the window.
 
 19 rules were broken one at a time in a copy, and each was noticed.
+
+## 187. SecsGemStudio says what an agent only tried
+
+fix - its hash is added by the next chapter
+
+An agent tries a batch of changes before it makes them, under the same label. On the page that lists what the
+agents did, the two looked the same: two changes, where there had been one. Now a trial says that it was one, in
+both languages, and one that was refused still says so as well.
+
+It was found by driving the bridge by hand and looking at the page, and by no test. Two tests hold it now.

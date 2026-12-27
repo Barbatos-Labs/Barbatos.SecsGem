@@ -36,10 +36,11 @@ public sealed class AgentsTests
 
         // What was there stays, and nothing comes twice.
         var before = page.Calls[0];
-        desk.Agents.Done.Insert(0, new AgentCall(3, desk.Time.GetUtcNow(), "Claude Code", "run_wait", "Passed", false));
+        desk.Agents.Done.Insert(0, new AgentCall(3, desk.Time.GetUtcNow(), "Claude Code", "project_apply_edits", "Lot Start", false, IsTrial: true));
         desk.Agents.Tell();
         await Desk.UntilAsync(() => page.Calls.Count == 3);
         Assert.Same(before, page.Calls[1]);
+        Assert.Equal("Only tried: Lot Start", page.Calls[0].Detail);
     });
 
     [Fact(Timeout = 15_000)]

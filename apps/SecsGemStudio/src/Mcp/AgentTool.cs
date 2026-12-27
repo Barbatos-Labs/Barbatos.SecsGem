@@ -14,7 +14,8 @@ namespace Barbatos.SecsGemStudio.Mcp;
 /// <param name="Content">What the agent reads.</param>
 /// <param name="Detail">What it was about, for the person who looks on.</param>
 /// <param name="IsRefused">Whether nothing came of it.</param>
-internal sealed record AgentAnswer(object Content, string Detail = "", bool IsRefused = false);
+/// <param name="IsTrial">Whether it was only tried.</param>
+internal sealed record AgentAnswer(object Content, string Detail = "", bool IsRefused = false, bool IsTrial = false);
 
 /// <summary>A tool: what it takes is a record, and the same record is what the agent is told about it.</summary>
 /// <remarks>
@@ -68,7 +69,7 @@ internal sealed partial class AgentTool<TArguments>(
             answer = new AgentAnswer(new { error = "Something in Studio went wrong. It is in its log, and is not the agent's to put right." }, exception.GetType().Name, IsRefused: true);
         }
 
-        journal.Add(agent, name, answer.Detail, answer.IsRefused);
+        journal.Add(agent, name, answer);
 
         return new CallToolResult
         {

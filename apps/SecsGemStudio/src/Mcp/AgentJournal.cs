@@ -42,11 +42,11 @@ internal sealed class AgentJournal(TimeProvider time)
         }
     }
 
-    public void Add(string agent, string tool, string detail, bool isRefused)
+    public void Add(string agent, string tool, AgentAnswer answer)
     {
         lock (_gate)
         {
-            _calls.AddFirst(new AgentCall(++_last, time.GetUtcNow(), agent, tool, detail, isRefused));
+            _calls.AddFirst(new AgentCall(++_last, time.GetUtcNow(), agent, tool, answer.Detail, answer.IsRefused, answer.IsTrial));
 
             if (_calls.Count > Most)
             {

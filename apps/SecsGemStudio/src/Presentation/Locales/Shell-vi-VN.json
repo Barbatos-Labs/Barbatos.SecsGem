@@ -207,6 +207,7 @@
     "closed": "Agent chưa vào được: một Studio khác đang giữ cổng, hoặc cổng chưa mở.",
     "nobody": "Sẵn sàng. Chưa có agent nào kết nối.",
     "there": "Đang kết nối: {names}",
+    "trial": "Chỉ thử: {what}",
     "may": "Agent được phép",
     "access": {
       "Off": "không làm gì",

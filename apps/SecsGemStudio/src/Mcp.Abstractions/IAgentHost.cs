@@ -25,7 +25,8 @@ public enum AgentAccess
 /// <param name="Tool">The tool that it used.</param>
 /// <param name="Detail">What of, in the words of the agent or of the project, or why not.</param>
 /// <param name="IsRefused">Whether nothing came of it.</param>
-public sealed record AgentCall(long Number, DateTimeOffset At, string Agent, string Tool, string Detail, bool IsRefused);
+/// <param name="IsTrial">Whether it only asked what would come of it.</param>
+public sealed record AgentCall(long Number, DateTimeOffset At, string Agent, string Tool, string Detail, bool IsRefused, bool IsTrial = false);
 
 /// <summary>Lets agents in, says who is there and what they did.</summary>
 public interface IAgentHost
