@@ -111,4 +111,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 176 | **Three decisions before the first release.** .NET 8, 9 and 10 for the first version, the icon, and no more bootstrap script. | Done |
 | 177 | **Five questions before SecsGemStudio.** An application on these libraries, under `apps/`: the protocol in one process, a trace at the cable, the scene, the graph and an agent, each tried before it is designed. The frame rate is still to be measured on an office machine. | Done |
 | 178 | **A header can be compared.** `MessageHeader` has an equality of its own, because the runtime refuses to compare or to hash an inline array: it can be a key, and a member of a record. | Done |
+| 179 | **The design of SecsGemStudio.** The document phase 0 was agreed on and what phase 0 found, in Vietnamese: the layers, the data, the scene, the graph, the agent and the plan in phases. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

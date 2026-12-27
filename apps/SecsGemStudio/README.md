@@ -5,6 +5,9 @@ messages on their links, and a graph that says what happens when. It runs the re
 built on the projects under [`src/`](../../src) and not on their packages, so nothing has to be released
 first.
 
+[`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent and
+the plan in phases.
+
 **There is no application yet.** What is here is phase 0: five questions that had to be answered before one
 is designed in detail. The code under `spikes/` is thrown away afterwards; what it found is below.
 

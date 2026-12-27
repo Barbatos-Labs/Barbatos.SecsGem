@@ -201,6 +201,7 @@ was reworded.
 - 176. Three decisions before the first release
 - 177. Five questions before SecsGemStudio
 - 178. A header can be compared
+- 179. The design of SecsGemStudio
 
 ## 0. The repository and its build
 
@@ -6499,7 +6500,7 @@ public API and the owner's to decide.
 
 ## 178. A header can be compared
 
-feat - its hash is added by the next chapter
+feat - `9856e95`
 
 MessageHeader is an inline array, and the runtime refuses to compare or to hash one: Equals and
 GetHashCode threw NotSupportedException. So did a dictionary with a header as its key, and a record
@@ -6518,3 +6519,18 @@ own Equals back.
 The table of MessageHeader in Core's API-REFERENCE.md was wrong beside it, and is put right. The
 properties are init and not set, the W bit and the stream leave each other alone in either order,
 and the text of a header is S6F11 W [0x00000001].
+
+## 179. The design of SecsGemStudio
+
+docs - its hash is added by the next chapter
+
+The document that phase 0 was agreed on, with what phase 0 found, as
+apps/SecsGemStudio/DESIGN.md. It is in Vietnamese, because that is what it was written and agreed
+in; the README beside it is in English and says how to build and what there is.
+
+It has the layers and which project may see which, the data of a project and its files, the scene
+with its camera and its budget, the kinds of node, what an agent may do and what it may not, the
+risks, and the plan in phases with what each has to show. The owner's five answers are at its end.
+Phase 1 is agreed.
+
+The rules for documentation have a fourth reader now: somebody who changes an application.

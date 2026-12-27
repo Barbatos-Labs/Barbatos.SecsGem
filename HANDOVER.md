@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 178. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 179. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -131,11 +131,11 @@ Facts only; none of either's prose belongs here.
 ## SecsGemStudio
 
 An application under `apps/`, begun with chapter 177. [Its README](apps/SecsGemStudio/README.md) has what
-phase 0 asked and found. The code there is a spike, and nothing after phase 0 is agreed. Open:
+phase 0 asked and found, and [its design](apps/SecsGemStudio/DESIGN.md) the plan in phases. The code under
+`spikes/` is thrown away when nothing needs it any more. Phase 1 is agreed. Open:
 
 - **The frame rate on an office machine.** The README says how to measure it. If 60 is not reached, the
   messages become a 2D layer over the scene, before anything is built on it.
-- **The owner's go-ahead for phase 1**, which is the application's own design.
 
 ## Before the first release
 

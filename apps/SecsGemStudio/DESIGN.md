@@ -1,0 +1,628 @@
+# SecsGemStudio: tài liệu thiết kế kỹ thuật
+
+Bản 2, 27/12/2026. Trạng thái: **Giai đoạn 0 đã làm xong, trừ số đo 60 FPS trên máy văn phòng. Giai đoạn 1
+đã duyệt.** Kết quả ở mục 5.4.
+
+Tài liệu dựa trên mã nguồn hiện tại của `Barbatos.SecsGem` 0.1.0, `Barbatos.Wpf` 2.6.0 và `Barbatos.i18n`
+2.0.0. Những gì chưa kiểm chứng được ghi rõ ở mục 1.4.
+
+---
+
+## 1. Mục tiêu và phạm vi
+
+### 1.1 Mục tiêu
+
+1. Nhìn thấy cuộc hội thoại MES/HOST – Equipment: ai gửi gì, cho ai, lúc nào, vì sao.
+2. Mô tả nghiệp vụ riêng của từng khách hàng bằng graph, không phải bằng code điều khiển rải rác.
+3. Chạy đúng giao thức thật: mọi bản tin đi qua `Barbatos.SecsGem`, có Select, Linktest, T3–T8 và stream 9,
+   không phải hoạt cảnh dựng sẵn.
+4. AI agent làm được mọi việc người dùng làm trên graph, qua cùng một đường lệnh, và người dùng hoàn tác được.
+
+### 1.2 Phạm vi phiên bản 1
+
+| Trong V1 | Ngoài V1 |
+| --- | --- |
+| GEM (E30) trên HSMS-SS (E37) | SECS-I qua RS-232 |
+| Đóng vai HOST, Equipment hoặc cả hai | GEM300 (E87, E90, E40, E94) dạng node chuyên dụng |
+| Link trong bộ nhớ và link TCP ra thiết bị ngoài | Nhiều người cùng sửa một project |
+| Tiếng Việt và tiếng Anh | Mô hình CAD, chuyển động robot, va chạm |
+
+GEM300 đã có package sẵn trong `Barbatos.SecsGem`. Kiến trúc chừa chỗ để thêm node cho chúng sau; trong V1 vẫn
+gửi được các bản tin này bằng node bản tin thô.
+
+### 1.3 Sáu dữ kiện từ mã nguồn đã định hình thiết kế
+
+| # | Dữ kiện | Hệ quả |
+| --- | --- | --- |
+| 1 | `Barbatos.Wpf.Core` chỉ có **MCP client** (`ConfigureMcp`, `IMcpServerRegistry`, `IAiAgentFactory`), không có MCP server | Studio phải tự dựng lớp server. SDK `ModelContextProtocol.Core` 2.4.1 mà Wpf.Core kéo theo đã có sẵn `McpServer` và `StreamServerTransport`, nên không cần thêm SDK khác hay ASP.NET |
+| 2 | `AddSecsGem` đăng ký đúng **một** `HsmsConnection` cho mỗi container | Mỗi phiên HSMS chạy trong một container DI con riêng |
+| 3 | `WpfApp` không chạy `IHostedService` | `RunAsHostedService()` không có tác dụng trong Studio. Engine tự gọi `HsmsConnection.RunAsync` và `GemEquipment.RunAsync` |
+| 4 | `InMemorySecsTransport` dùng lại một cặp pipe cố định cho mọi lần kết nối | Không diễn tả được "rút cáp". Studio viết transport riêng qua interface công khai `ISecsTransport` |
+| 5 | `HsmsConnection` không có sự kiện "đã gửi/nhận frame" | Trace nghe ngay tại transport, không cần sửa thư viện |
+| 6 | `Barbatos.i18n` 2.0 chỉ có `net10.0` và `net11.0`; `Barbatos.SecsGem` có `net8.0` đến `net10.0` | Studio dùng `net10.0`; phần WPF dùng `net10.0-windows10.0.17763.0`, là dạng Wpf.Core bắt buộc |
+
+Ngoài ra, **`Barbatos.SecsGem` chưa có trên NuGet.org**; `Barbatos.Wpf.*` và `Barbatos.i18n.*` thì đã có.
+Studio tham chiếu thẳng vào project trong repo nên không phải chờ phát hành (Q1 và Q3, mục 6).
+
+### 1.4 Điều chưa kiểm chứng
+
+- **60 FPS trên máy văn phòng.** Máy build Windows không có card đồ họa, chỉ đạt 45–52 FPS với cảnh 3D. Luồng
+  UI thì đã đạt mục tiêu.
+- Panel AI trong app, link TCP ra thiết bị ngoài và hồ sơ khách hàng: chưa thử, thuộc các giai đoạn sau.
+- Phần WPF chỉ chạy được trên Windows. Phần engine và MCP đã chạy trên cả Linux lẫn Windows.
+
+---
+
+## 2. Kiến trúc và cấu trúc project
+
+### 2.1 Các tầng
+
+```
+                      SecsGemStudio.App   (composition root, WPF exe)
+                               |
+      +------------------------+-------------------------+
+      |                        |                         |
+ Presentation.TopDown    Presentation.Graph          Mcp  <---- Mcp.Bridge (exe)
+      |                        |                         |
+ Presentation.Abstractions ----+                  Mcp.Abstractions
+      |                                                  |
+      +-----------------> Application.Abstractions <-----+
+                               ^            ^
+                               |            |
+                          Application    Persistence
+                               |
+                               v
+                       Simulation.Abstractions
+                          ^            ^
+                          |            |
+                     Simulation     SecsGem  ----> Barbatos.SecsGem.*
+
+      Mọi project phía trên đều nhìn thấy Domain. Domain không nhìn thấy ai.
+```
+
+Mũi tên là chiều phụ thuộc. Ba tầng giao thức, graph và MCP không tham chiếu nhau; chúng chỉ gặp nhau qua
+`.Abstractions` và ở `App`.
+
+### 2.2 Danh sách project
+
+Tên đầy đủ có tiền tố `Barbatos.SecsGemStudio.`. Mã nguồn nằm trong `apps/SecsGemStudio` của repo
+`Barbatos.SecsGem`, có solution và CI riêng. Các package SECS/GEM được tham chiếu bằng `ProjectReference`.
+Không project nào dưới `apps/` bị đóng gói, và không project nào dưới `src/` được tham chiếu ngược lại.
+
+| Project | Nội dung | Phụ thuộc ngoài | TFM |
+| --- | --- | --- | --- |
+| `Domain` | Project, endpoint, link, graph, hồ sơ khách hàng, quy tắc bất biến | không | `net10.0` |
+| `Application.Abstractions` | `IProjectSession`, `IProjectCommandBus`, `IProjectStore`, `IMessageCatalog`, `ITraceReader` | không | `net10.0` |
+| `Application` | Lệnh sửa, undo/redo, kiểm tra hợp lệ, áp hồ sơ khách hàng, điều phối lần chạy | `DependencyInjection.Abstractions` | `net10.0` |
+| `Simulation.Abstractions` | `ISimulationEngine`, `IEndpointRuntime`, `INodeExecutor`, `ITraceSink`, `TraceEvent` | không | `net10.0` |
+| `Simulation` | Trình chạy graph, đồng hồ mô phỏng, bộ lập lịch | không | `net10.0` |
+| `SecsGem` | Bộ chuyển đổi sang `Barbatos.SecsGem`: endpoint, cáp ảo, trace, node executor SECS/GEM | `Barbatos.SecsGem`, `.Gem`, `.Catalog`, `.Serialization.Json` | `net10.0` |
+| `Persistence` | Đọc/ghi thư mục project, nâng cấp schema, xuất gói khách hàng | `System.Text.Json` | `net10.0` |
+| `Mcp.Abstractions` | Hợp đồng tool, chính sách quyền, trạng thái agent | không | `net10.0` |
+| `Mcp` | MCP server, tool, resource, named pipe | `ModelContextProtocol.Core` 2.4.1 | `net10.0` |
+| `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
+| `Presentation.Abstractions` | Lựa chọn dùng chung, điều hướng, hợp đồng khung nhìn | không | `net10.0` |
+| `Presentation.TopDown` | `Viewport3D`, camera, cảnh, hoạt cảnh gói tin | `Barbatos.Wpf.Aquarius`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
+| `Presentation.Graph` | Trình biên tập graph, inspector của node | như trên, `Nodify` (Q2) | `net10.0-windows…` |
+| `App` | Shell, bảng trace, cài đặt, panel AI, tệp ngôn ngữ, `WpfProgram` | `Barbatos.Wpf.Core`, `.Aquarius`, `.AquariusValee`, `Barbatos.i18n.*` | `net10.0-windows…` |
+
+`Catalog` là "phụ thuộc của test, không phải của thư viện" theo quy tắc của repo này. Studio là ứng dụng nên
+dùng được, như `Samples.Host` đang dùng.
+
+### 2.3 DI: một container gốc, nhiều container con
+
+```
+WpfApp.Services (container gốc)
+  |- IProjectSession, IProjectCommandBus, ISimulationEngine, IMcpEndpointHost ...
+  |
+  '- khi bấm Run, với mỗi phiên HSMS engine tạo một container con:
+       MES-1 : ETCH-01  -> HsmsConnection (Active)  + GemHost
+       MES-1 : CVD-02   -> HsmsConnection (Active)  + GemHost
+       ETCH-01          -> HsmsConnection (Passive) + GemEquipment
+       CVD-02           -> HsmsConnection (Passive) + GemEquipment
+```
+
+- HSMS-SS chỉ cho một phiên selected trên một kết nối, nên MES nối N máy có N phiên. Người dùng vẫn thấy một
+  khối MES.
+- Mọi container con nhận chung một `TimeProvider` là đồng hồ mô phỏng.
+- `GemEquipmentModel` dựng một lần lúc khởi động. Đổi SVID, CEID hay lệnh từ xa chỉ có hiệu lực ở lần chạy
+  sau; UI báo rõ điều này.
+
+### 2.4 Mô hình dữ liệu project
+
+| Thực thể | Trường chính | Ghi chú |
+| --- | --- | --- |
+| `SimulationProject` | `SchemaVersion`, `Id`, `Name`, `Revision` | `Revision` tăng sau mỗi lệnh sửa; AI phải gửi kèm |
+| `Endpoint` | `Id`, `Role` (Host, Equipment), `Drive` (Simulated, External), `Archetype`, `Position`, `Rotation` | `External` là hệ thống thật bên ngoài |
+| `EquipmentDefinition` | Status/data variable, constant, collection event, alarm, remote command, report mặc định | Ánh xạ thẳng sang `GemEquipmentModelBuilder` |
+| `Link` | Host, Equipment, `DeviceId`, vai Active/Passive, transport (InMemory, Tcp), T3–T8, Linktest, `FaultProfile` | Ánh xạ sang `SecsGemOptions` |
+| `Scenario` | `Nodes`, `Edges`, `Groups`, `Variables` | `Variables` là "blackboard" như Shader Graph |
+| `Node` | `Id`, `Type`, `TypeVersion`, `EndpointRef`, `Parameters`, `CanvasPosition` | `TypeVersion` để nâng cấp node cũ |
+| `Edge` | Cổng nguồn, cổng đích | Kiểu cổng kiểm tra lúc nối |
+| `CustomerProfile` | Danh sách ghi đè trên project gốc | Xem mục 3.7 |
+| `MessageTemplate` | Tên và nội dung SML | Lưu tệp `.sml` riêng, dễ đọc và so sánh |
+
+Lưu dưới dạng **thư mục** để so sánh bằng git được, và để AI sửa một kịch bản không đụng tệp khác:
+
+```
+Fab12-Demo.sgs/
+  project.json            tên, schema, danh sách endpoint và link
+  equipment/etch-01.json  định nghĩa GEM của từng máy
+  scenarios/lot-start.json
+  customers/customer-a.json
+  messages/s2f41-start.sml
+  layout.json             vị trí 3D, vị trí node, camera
+  traces/                 kết quả chạy, không đưa vào git
+```
+
+"Xuất cho khách hàng" tạo một tệp `.sgspkg` (zip) đã áp hồ sơ khách hàng, không chứa trace và không chứa hồ sơ
+của khách khác.
+
+### 2.5 Một đường lệnh duy nhất
+
+Mọi thay đổi, dù từ chuột, bàn phím hay AI, đều là một lệnh qua `IProjectCommandBus`:
+
+```
+GUI graph --+
+GUI 3D -----+--> lệnh sửa --> kiểm tra --> áp vào Domain --> Revision + 1 --> ProjectChanged
+MCP tool ---+                    |                                                 |
+                                 '--> lỗi có mã, không áp gì          3D, Graph, MCP cùng cập nhật
+```
+
+Nhờ vậy undo/redo, kiểm tra hợp lệ và đồng bộ ba khung nhìn chỉ viết một lần. Một loạt sửa của AI là **một**
+bước undo.
+
+---
+
+## 3. Mô hình mô phỏng: top-down 3D và graph
+
+### 3.1 Bố cục màn hình
+
+```
++----------------------------------------------------------------------------+
+| Project | Khách hàng [Customer A v] | Run  Pause  Step | 1x | Ngôn ngữ     |
++-----------+----------------------------------------------+-----------------+
+| Endpoint  |  Top-Down 3D (Viewport3D)                    | Inspector       |
+| Kịch bản  |                                              | (đối tượng      |
+| Bảng node +----------------------------------------------+  đang chọn)     |
+| Bản tin   |  Graph Editor                                | Panel AI        |
++-----------+----------------------------------------------+-----------------+
+| Trace: thời gian | link | chiều | SxFy | tên | node | SML                  |
++----------------------------------------------------------------------------+
+```
+
+Chọn ở đâu cũng sáng ở mọi nơi: bấm một dòng trace thì link trên 3D và node đã gửi bản tin cùng sáng.
+
+### 3.2 Cảnh 3D
+
+| Đối tượng | Hình học | Mã hóa thông tin |
+| --- | --- | --- |
+| MES/HOST | Khối thấp, rộng, 1 mesh | Màu viền: trạng thái chung các phiên |
+| Equipment | 5–6 mẫu khối (etch, CVD, litho, metrology, stocker, generic), mỗi mẫu tối đa 300 tam giác | Đèn tháp theo trạng thái (bảng dưới) |
+| Link | Dải phẳng nằm trên sàn, gấp khúc vuông góc | Xám: chưa nối; vàng: Connected; xanh: Selected; đỏ đứt: lỗi |
+| Gói tin | Khối nhỏ chạy trên dải | Màu theo nhóm: kết nối, điều khiển, sự kiện, cảnh báo, dữ liệu, lỗi S9 |
+| Nhãn chữ | Lớp `Canvas` 2D phủ lên, chiếu từ tọa độ 3D | Tên máy, `S2F41 START` |
+
+| Trạng thái máy | Nguồn trong thư viện | Đèn |
+| --- | --- | --- |
+| Chưa có link | `HsmsConnectionState.NotConnected` | Tắt |
+| Có link, chưa giao tiếp GEM | `GemEquipment.IsCommunicating = false` | Vàng nháy |
+| Offline | `GemControlState` nhóm offline | Trắng |
+| Online Local | `GemControlState.OnlineLocal` | Xanh dương |
+| Online Remote | `GemControlState.OnlineRemote` | Xanh lá |
+| Đang có alarm | `GemEquipment.IsAlarmSet` | Đỏ, đè lên màu khác |
+
+Trạng thái luôn có cả màu, biểu tượng và chữ, để người mù màu vẫn đọc được.
+
+### 3.3 Camera
+
+Một `PerspectiveCamera`, mặc định nghiêng 70° so với sàn, khóa trong khoảng 45°–89°. Không cho đúng 90° vì khi
+đó `LookDirection` song song `UpDirection` và camera lật ngẫu nhiên.
+
+| Thao tác | Cách làm |
+| --- | --- |
+| Pan | Kéo chuột giữa hoặc Space + kéo |
+| Zoom | Lăn chuột, giữ điểm dưới con trỏ đứng yên |
+| Focus | Phím `F` hoặc bấm đúp: đưa đối tượng vào khung trong 250 ms |
+| Toàn cảnh | Phím `Home` |
+| Theo dõi | Bật "Follow": camera bám link đang có bản tin |
+
+| Đại lượng | Quy tắc nhanh (FOV 45°, màn 16:9) | Công thức đầy đủ |
+| --- | --- | --- |
+| Khoảng cách để thấy vùng rộng `W`, sâu `H` | `d ≈ max(1,3·W ; 2,4·H)` | `d = 1,1 · max( W/2 / tan(fov/2) ; (H/2)·a / tan(fov/2) )`, `a` là tỉ lệ rộng/cao; `FieldOfView` của WPF là góc **ngang** |
+| Pan: mét trên một pixel | `≈ 0,83·d / bề rộng khung (px)` | `2·d·tan(fov/2) / bề rộng khung (px)` |
+| Zoom mỗi nấc | gần hơn 10% | `d ← d · 0,9ⁿ`, kẹp trong `[d_min ; d_max]` |
+
+### 3.4 Ngân sách hiệu năng
+
+Mục tiêu đề xuất: **50 thiết bị, 50 link, 128 gói tin cùng lúc, 60 FPS trên máy có `RenderCapability.Tier`
+2**, luồng UI không quá 8 ms mỗi khung.
+
+| Quy tắc | Lý do, theo tài liệu hiệu năng WPF 3D của Microsoft |
+| --- | --- |
+| `Viewport3D.ClipToBounds = false` | Mặc định đang bật và có thể rất chậm |
+| `Viewport3D.IsHitTestVisible = false`; tự tìm đối tượng bằng tia cắt hộp bao của từng máy (cắt mặt sàn thì chọn lệch, vì máy có chiều cao) | Hit test 3D chạy bằng phần mềm |
+| Chỉ một `Viewport3D`; bản đồ nhỏ vẽ 2D | Khuyến nghị giảm số `Viewport3D` |
+| Mesh, material, brush dùng chung và `Freeze()` | Giảm bộ nhớ và tăng tốc |
+| Đổi trạng thái bằng cách thay tham chiếu material đã đóng băng, không animate màu | Suy ra từ quy tắc trên |
+| Chỉ `SolidColorBrush` + `DiffuseMaterial`; không `VisualBrush`, `BitmapEffect` | Brush đơn sắc nhanh nhất; `BitmapEffect` tắt tăng tốc phần cứng |
+| 1 `AmbientLight` + 1 `DirectionalLight`, không đổi lúc chạy | Hai loại đèn rẻ nhất; đổi số đèn có thể phải biên dịch lại shader |
+| Sàn và link gộp mesh, mỗi mesh dưới 20.001 đỉnh và 60.003 chỉ số | Đúng giới hạn được khuyến nghị |
+| Gói tin lấy từ pool 128 đối tượng, chỉ đổi transform | Animate từng đỉnh kém hiệu quả |
+| Chỉ bám `CompositionTarget.Rendering` khi có gì đang chuyển động | Đứng yên thì không tốn CPU |
+
+Máy có Tier thấp hơn 2: tắt khử răng cưa, pool còn 32, bỏ hiệu ứng bám camera.
+
+### 3.5 Hoạt cảnh là phát lại, không phải engine
+
+Một cặp request/reply trong bộ nhớ xong nhanh hơn mắt nhìn được nhiều. Vì vậy khung nhìn 3D **phát lại trace**
+theo nhịp riêng, khoảng 600 ms cho một gói tin, và không bao giờ bắt engine chờ.
+
+- Trên mỗi link, gói tin xếp hàng theo số thứ tự trace, nên reply luôn chạy sau request.
+- Hàng đợi quá dài thì gộp thành một khối ghi "×37".
+- Lưu trace xong mở lại vẫn xem được y như lúc chạy, kể cả khi không có engine.
+
+### 3.6 Graph Editor
+
+Giống Shader Graph ở giao diện: cổng có kiểu và màu, blackboard, sub-graph, nhóm node, tìm node bằng phím
+Space, xem trước SML ngay trên node.
+
+Khác ở ngữ nghĩa: Shader Graph chỉ có luồng dữ liệu, còn nghiệp vụ SECS/GEM có **thứ tự thời gian**. Nên graph
+có thêm cổng luồng chạy, gần với Unity Visual Scripting hơn.
+
+| Loại cổng | Màu | Nội dung |
+| --- | --- | --- |
+| Flow | Trắng | Thứ tự thực hiện |
+| Endpoint | Tím | HOST hoặc máy nào |
+| Message | Cam | Một bản tin SxFy |
+| Item | Vàng | Một item SECS-II |
+| Value | Xanh | Chữ, số, đúng/sai |
+
+**Bộ node V1**
+
+| Nhóm | Node | Bản tin | API đã có |
+| --- | --- | --- | --- |
+| Kết nối | Connect, Linktest, Deselect | Select, Linktest, Deselect | `HsmsConnection.RunAsync`, `LinkTestAsync`, `DeselectAsync` |
+| | Disconnect | Đóng link, hoặc Separate.req | Dừng `RunAsync`. Thư viện chỉ nhận chứ chưa gửi Separate.req, nên lớp transport của Studio tự chèn frame này |
+| Giao tiếp | Establish Communications | S1F13/F14 | `GemHost.EstablishCommunicationsAsync` |
+| | Are You There | S1F1/F2 | `GemHost.AreYouThereAsync` |
+| | Request Online, Request Offline | S1F17/F18, S1F15/F16 | `RequestOnlineAsync`, `RequestOfflineAsync` |
+| Lệnh từ xa | Send Remote Command | S2F41/F42 | `GemHost.SendHostCommandAsync` |
+| | On Remote Command (phía máy) | S2F41 | `GemEquipmentModelBuilder.AddRemoteCommand` |
+| Event Report | Define, Link, Enable Report | S2F33, S2F35, S2F37 | `DefineReportsAsync`, `LinkEventsAsync`, `EnableEventsAsync` |
+| | Trigger Event (phía máy) | S6F11/F12 | `GemEquipment.TriggerEventAsync` |
+| | On Event Report (phía HOST) | S6F11 | `GemHost.EventReportReceived` |
+| Alarm | Enable Alarm | S5F3/F4 | `EnableAlarmAsync` |
+| | Set, Clear Alarm | S5F1/F2 | `SetAlarmAsync`, `ClearAlarmAsync` |
+| | On Alarm | S5F1 | `GemHost.AlarmReceived` |
+| Thu thập dữ liệu | Read Status, Read Constants | S1F3/F4, S2F13/F14 | `ReadStatusAsync`, `ReadConstantsAsync` |
+| | Start Trace, On Trace Data | S2F23, S6F1 | `StartTraceAsync`, `TraceDataReceived` |
+| Bản tin thô | Send Message, On Message, Reply | Bất kỳ | `SendAsync`, `PostAsync`, handler trong router |
+| Điều khiển luồng | Start, Delay, Wait For, Branch, Switch, Loop, Fork, Join, Sub-graph, Set Variable | – | Engine |
+| Kiểm chứng | Assert, Expect Message, Log | – | Engine |
+| Gây lỗi | No Reply, Delay Reply, Cut Cable, Corrupt Body, Stall Mid-Frame | T3, T8, S9F7 | Cáp ảo và router bọc |
+
+Bảng bản tin ở cột trái lấy từ `Barbatos.SecsGem.Catalog` (514 bản tin, 388 data item), nên node Send Message
+biết sẵn cấu trúc và cảnh báo khi nội dung lệch bằng `FindMismatch`.
+
+**Kiểm tra hợp lệ khi đang vẽ.** Vài ví dụ:
+
+| Mã | Mức | Điều kiện |
+| --- | --- | --- |
+| `SGS1001` | Lỗi | Một Equipment nối hơn một link (HSMS-SS) |
+| `SGS1002` | Cảnh báo | `DeviceId` hai đầu khác nhau, sẽ sinh S9F1 |
+| `SGS1003` | Lỗi | Hai đầu cùng Active hoặc cùng Passive |
+| `SGS2001` | Lỗi | CEID, VID hoặc ALID không có trong định nghĩa máy |
+| `SGS2002` | Cảnh báo | Nội dung bản tin lệch với catalogue |
+| `SGS2003` | Cảnh báo | Node Wait For không nối cổng Timeout |
+| `SGS3001` | Lỗi | Tốc độ khác 1x khi có link TCP |
+
+**Kịch bản mẫu "Lot Start"**
+
+```
+[Start] > [Connect] > [Establish Comm S1F13] > [Request Online S1F17]
+   > [Define S2F33] > [Link S2F35] > [Enable S2F37]
+   > [Remote Command START, LOTID] > <Switch HCACK>
+        |- 0, 4  > [Wait For CEID ProcessEnd | timeout 60 s]
+        |             |- nhận được > [Assert LotId = LOTID] > [Pass]
+        |             '- hết giờ   > [Fail "Không có ProcessEnd"]
+        '- khác  > [Log lý do] > [Fail]
+
+[On Alarm 9000] > [Remote Command STOP]        chạy song song, độc lập
+```
+
+`HCACK = 4` nghĩa là "đã nhận, làm sau" và là **thành công**; nhiều hệ thống hiểu nhầm thành từ chối. Kịch bản
+mẫu nêu rõ chỗ này để dạy người mới.
+
+### 3.7 Khác biệt giữa các khách hàng
+
+Hồ sơ khách hàng là **lớp ghi đè**, không phải bản sao project. Sửa kịch bản gốc thì mọi khách hàng cùng
+hưởng.
+
+| Ghi đè được | Ví dụ |
+| --- | --- |
+| Định danh | CEID ProcessEnd là 1001 ở khách A, 30021 ở khách B |
+| Timer, vai Active/Passive | Khách B đặt T3 = 120 s |
+| Tham số node | Khách A bắt buộc thêm `CPNAME = OPERATOR` |
+| Bật/tắt node | Khách B bỏ bước S1F17 |
+| Chọn sub-graph | Khách A dùng "PP-SELECT rồi START", khách B dùng "START kèm PPID" |
+| Phản hồi lệch chuẩn | S2F42 của khách B thiếu danh sách tham số |
+
+Khi chọn khách hàng, node bị ghi đè có dấu trên góc, và xem được khác biệt so với gốc.
+
+---
+
+## 4. Tích hợp SECS/GEM, i18n và MCP
+
+### 4.1 Luồng dữ liệu tổng thể
+
+```
+ Người dùng                                             AI agent
+     |                                                      |
+     v                                                      v
+ Graph Editor / Top-Down 3D                             MCP server
+     |            ^                                      |     ^
+     | lệnh sửa   | ProjectChanged            lệnh sửa   |     | trạng thái, trace
+     v            |                                      v     |
+ +--------------------------- Application ------------------------------+
+ |  ProjectSession: project, Revision, undo, kiểm tra, hồ sơ khách hàng |
+ +----------------+------------------------------------^----------------+
+                  | Run: ảnh chụp bất biến             | TraceEvent
+                  v                                    |
+              Simulation: trình chạy graph, đồng hồ ---+--> TraceStore --> 3D, Graph, bảng trace
+                  | INodeExecutor                      ^
+                  v                                    | frame hai chiều
+              SecsGem: GemHost, GemEquipment ---- cáp ảo / TCP
+```
+
+| Bước | Từ | Đến | Mang gì | Luồng xử lý |
+| --- | --- | --- | --- | --- |
+| 1 | GUI, MCP | Application | Lệnh sửa + `Revision` | Một hàng đợi, xử lý tuần tự |
+| 2 | Application | GUI, MCP | `ProjectChanged` | Chuyển về Dispatcher ở phía UI |
+| 3 | Application | Simulation | Ảnh chụp project đã áp hồ sơ | Sửa graph lúc đang chạy không ảnh hưởng lần chạy đó |
+| 4 | Simulation | SecsGem | Yêu cầu thực hiện node | Async; mỗi nhánh Fork là một luồng logic |
+| 5 | SecsGem | TraceStore | Frame, đổi trạng thái | Một `Channel`, một nơi ghi, đánh số thứ tự |
+| 6 | TraceStore | UI | Lô sự kiện, tối đa 30 lần/giây | UI chậm thì gộp; trace đầy đủ vẫn giữ |
+
+### 4.2 Bộ chuyển đổi SECS/GEM
+
+**Cáp ảo** (`SimulatedCableTransport`, cài đặt `ISecsTransport`). Mỗi lần kết nối tạo cặp pipe mới. Bên
+Passive phải đang chờ thì bên Active mới nối được, như ổ cắm thật. Trên cáp có thể thêm độ trễ, cắt giữa
+chừng, làm hỏng nội dung hoặc dừng giữa frame để kiểm tra T8.
+
+**Trace.** Encoder ghi và flush đúng một frame mỗi lần, dưới một khóa và trong luồng của người gửi. Vì vậy:
+
+- Bắt được từng frame gửi, kể cả Select và Linktest.
+- Gắn được frame với node đã gửi nó, qua `AsyncLocal`. Reply ghép với request bằng system bytes, **kèm link và
+  chiều gửi**: hai đầu cùng đếm từ 1 thì trùng số ngay.
+- Với link TCP ra ngoài, chiều nhận được sao chép và giải mã bằng `HsmsPipeDecoder` công khai.
+
+Trace giữ **byte thô** và chỉ dựng SML khi có người xem. Không giữ `SecsMessage`, vì bộ nhớ của nó được trả về
+pool ngay sau khi xử lý.
+
+**Phản hồi theo khách hàng.** Studio đăng ký trước một `ISecsMessageRouter` bọc ngoài bảng định tuyến có sẵn.
+Node "On Message" hoặc ghi đè của khách hàng được hỏi trước; không có thì trả về GEM chuẩn. Nhờ vậy giả lập
+được máy lệch chuẩn mà không sửa thư viện.
+
+**Thời gian.** Đồng hồ mô phỏng là một `TimeProvider` có tốc độ 0 (dừng), 1x đến 20x. T3–T8, Linktest và Delay
+cùng theo nó, nên thử T3 = 45 s ở 20x mất hơn 2 giây.
+
+- Có link TCP ra ngoài thì khóa ở 1x và Pause chỉ dừng graph, vì đồng hồ phía bên kia không dừng theo.
+- Quy tắc nhanh cho trần tốc độ: không quá 20x. Đã đo: 200x vẫn đạt, 500x thì hỏng vì T6 = 5 s chỉ còn 10 ms
+  thật. Đầy đủ: `k ≤ T_nhỏ_nhất / (10 · RTT thực)`, để độ trễ thật của máy không làm timer hết hạn oan.
+
+**Đóng vai.** Mỗi endpoint là Simulated hoặc External:
+
+| HOST | Equipment | Dùng để |
+| --- | --- | --- |
+| Simulated | Simulated | Học, thiết kế, kiểm thử tự động |
+| Simulated | External | Kiểm thử phần mềm điều khiển máy thật |
+| External | Simulated | Kiểm thử MES thật khi chưa có máy |
+
+### 4.3 i18n
+
+| Hạng mục | Thiết kế |
+| --- | --- |
+| Đăng ký | `services.AddStringLocalizer(...)` với `FromJson`, sau đó `UseWpfLocalization()`. Chỉ dùng đường DI, không trộn với `Application.UseStringLocalizer` |
+| Tệp | Mỗi module một cặp `vi-VN` và `en-US`: Shell, TopDown, Graph, Nodes, Diagnostics, Mcp. Build Action là `EmbeddedResource` |
+| XAML | `{i18n:StringLocalizer Text='…'}`; tên node, trạng thái, enum dùng `BindText` |
+| C# | `ICompositeStringLocalizer` |
+| Đổi ngôn ngữ | `ILocalizationCultureManager.SetCulture`, áp ngay, không mở lại cửa sổ |
+| Engine và Application | **Không sinh câu chữ.** Chỉ phát mã và tham số, ví dụ `SGS2001 {ceid}`; UI dịch lúc hiển thị |
+| Nhãn trên lớp 3D | Dựng lại khi ngôn ngữ đổi, vì vẽ bằng code chứ không qua XAML |
+| Không dịch | `S2F41`, `HCACK`, SML, tên item, tên chuẩn của bản tin |
+| Kiểm tra tự động | Test so khóa giữa hai ngôn ngữ; thiếu khóa thì CI đỏ |
+
+Vì trace và lỗi lưu bằng mã, một trace chạy bằng tiếng Việt mở ra bằng tiếng Anh vẫn đúng.
+
+### 4.4 MCP
+
+`Barbatos.Wpf.Core` cho Studio hai thứ: host và DI để chạy server bên trong ứng dụng, và phía client cho panel
+AI. Phần server là lớp mới của Studio, dùng cùng phiên bản SDK mà Wpf.Core mang theo.
+
+```
+Claude Code, Claude Desktop, Cursor
+        | stdio
+        v
+ Mcp.Bridge.exe --- named pipe, chỉ user hiện tại ---> McpServer trong SecsGemStudio
+        ^                                                     |
+        | stdio                                               v
+ Panel AI trong app                              Application.Abstractions
+ (IMcpServerRegistry, IAiAgentFactory)
+```
+
+- `IMcpServerRegistry` chỉ nối được stdio hoặc HTTP, nên panel AI trong app cũng đi qua Bridge. Agent trong và
+  ngoài app dùng cùng một đường, chỉ phải kiểm thử một lần.
+- Không mở cổng TCP. Named pipe giới hạn cho đúng người dùng Windows đang đăng nhập.
+- Panel AI dùng khóa API của chính người dùng và giữ chế độ hỏi trước khi chạy tool, đúng nguyên tắc của
+  `Barbatos.Wpf.Mcp`.
+- Giữ `ModelContextProtocol.Core` ở 2.4.1. Bản 2.5.0 đòi `Microsoft.Extensions.*` 11.0, lệch với dòng 10.0 mà
+  Wpf.Core dùng cho `net10.0`.
+
+**Tool**
+
+| Tool | Việc | Quyền |
+| --- | --- | --- |
+| `project_get`, `scenario_get`, `customer_get` | Đọc project, kịch bản, hồ sơ | Tự do |
+| `node_catalog` | Loại node, cổng, tham số | Tự do |
+| `message_search` | Tra catalogue SECS | Tự do |
+| `project_validate` | Kiểm tra, trả mã lỗi | Tự do |
+| `project_apply_edits` | Loạt sửa node, edge, endpoint, link; có `baseRevision` và `dryRun` | Sửa được, hoàn tác được |
+| `customer_set_overrides` | Sửa hồ sơ khách hàng | Sửa được, hoàn tác được |
+| `run_start`, `run_wait`, `run_stop` | Chạy kịch bản, chờ kết quả | Tự do với link trong bộ nhớ |
+| `trace_query` | Lọc trace theo link, SxFy, node, thời gian; có phân trang | Tự do |
+| `customer_export` | Xuất `.sgspkg` | Hỏi người dùng |
+
+**Quy tắc an toàn**
+
+1. **AI không tự nối được với thiết bị thật.** Link TCP có công tắc "cho phép" mà chỉ con người bật trong giao
+   diện, và tự tắt khi đóng app. Một `S2F41 START` gửi nhầm vào máy thật là sự cố sản xuất.
+2. `baseRevision` cũ thì từ chối cả loạt, để AI không đè lên phần người dùng vừa sửa.
+3. Một loạt sửa hoặc vào hết, hoặc không vào gì.
+4. Mọi thay đổi của AI có nhãn riêng trong lịch sử và sáng trên graph vài giây.
+5. Tool chỉ đọc và ghi trong thư mục project đang mở.
+6. Chữ trong trace (terminal message, tên lot) là dữ liệu từ bên ngoài; tool trả về trong trường dữ liệu có
+   đánh dấu, không trộn vào phần hướng dẫn.
+
+**Vòng làm việc mẫu của agent**: `node_catalog` → `project_apply_edits` với `dryRun` → sửa lỗi theo mã →
+`project_apply_edits` → `run_start` → `run_wait` → `trace_query` → sửa tiếp.
+
+---
+
+## 5. Kế hoạch thực hiện chi tiết
+
+### 5.1 Chiến lược kiểm thử
+
+| Tầng | Cách kiểm thử | Chạy ở đâu |
+| --- | --- | --- |
+| Domain, Application | Unit test; mỗi lệnh có test áp rồi hoàn tác về đúng trạng thái cũ | Linux, Windows |
+| Simulation, SecsGem | HOST và máy thật của thư viện trên cáp ảo, với `FakeTimeProvider`; không chờ đồng hồ thật | Linux, Windows |
+| Persistence | Ghi, đọc lại, so sánh; tệp mẫu của từng `SchemaVersion` | Linux, Windows |
+| Mcp | Client SDK thật gọi server qua pipe | Windows, Linux |
+| Presentation | ViewModel bằng unit test; toán camera là hàm thuần; vài test giao diện | Windows |
+| Kiến trúc | Test cấm tham chiếu sai tầng | Linux, Windows |
+
+### 5.2 Rủi ro
+
+| Rủi ro | Mức | Cách giảm |
+| --- | --- | --- |
+| `Viewport3D` không đạt mục tiêu khung hình | Trung bình | Đo ở Giai đoạn 0 trước khi thiết kế chi tiết; gói tin có thể chuyển sang lớp 2D phủ, cảnh vẫn là `Viewport3D` |
+| API `Barbatos.SecsGem` còn đổi khi ở 0.x | Trung bình | Chỉ project `SecsGem` chạm vào thư viện |
+| Graph quá phức tạp với người không lập trình | Trung bình | Kịch bản mẫu, sub-graph, chế độ chỉ xem |
+| Engine diễn giải khác thiết bị thật của khách | Trung bình | So trace mô phỏng với log thật của khách khi có. Thư viện tự ghi là chưa được đối chiếu với văn bản chuẩn SEMI |
+| Tên khách hàng và địa chỉ máy lọt ra ngoài | Cao | Xuất theo từng khách; dữ liệu mẫu trong repo chỉ dùng tên giả |
+
+### 5.3 Plan triển khai
+
+Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm duyệt. Chưa ghi số ngày vì chưa có cơ sở đo; sau Giai
+đoạn 0 mới ước lượng được.
+
+**Giai đoạn 0. Thử nghiệm khả thi** (code dùng một lần, không đưa vào sản phẩm)
+
+| Việc | Đạt khi |
+| --- | --- |
+| 0.1 HOST và máy trong hai container con, nối bằng cáp ảo | Đi hết S1F13, S2F41, S6F11; cắt cáp rồi tự nối lại |
+| 0.2 Trace tại cáp | Mỗi frame gắn đúng node và ghép đúng request/reply |
+| 0.3 Cảnh 3D với 50 máy, 128 gói tin | Đạt mục 3.4 trên một máy văn phòng của nhóm |
+| 0.4 MCP server qua named pipe và Bridge | Claude Code gọi được một tool đọc |
+| 0.5 Nodify với cổng có kiểu | 200 node, kéo thả mượt, chặn nối sai kiểu |
+
+*Điểm duyệt: xem kết quả đo ở mục 5.4, chốt lại các quyết định ở mục 6.*
+
+**Giai đoạn 1. Nền móng**
+- Tạo solution, quản lý phiên bản tập trung, CI Windows và Linux, test kiến trúc.
+- `Domain`, `Application` với đường lệnh, undo/redo, `Revision`, bộ kiểm tra hợp lệ.
+- `Persistence` với `SchemaVersion` 1.
+- *Đạt khi:* tạo, sửa, hoàn tác, lưu và mở lại một project hoàn toàn bằng test.
+
+**Giai đoạn 2. Engine, chưa có giao diện**
+- Đồng hồ, trình chạy graph, cáp ảo, trace, bộ node V1 trừ nhóm gây lỗi.
+- *Đạt khi:* kịch bản "Lot Start" chạy trong test, gồm nhánh thành công, HCACK từ chối, hết giờ và alarm.
+
+**Giai đoạn 3. Ứng dụng và Graph Editor**
+- `App` trên `Barbatos.Wpf.Core`, i18n hai ngôn ngữ ngay từ màn hình đầu.
+- Graph, inspector, bảng bản tin, bảng trace; Run, Pause, Step.
+- *Đạt khi:* người chưa biết code vẽ, chạy và đọc được trace của "Lot Start".
+
+**Giai đoạn 4. Top-Down 3D**
+- Cảnh, camera, trạng thái, hoạt cảnh gói tin, chọn đồng bộ, phát lại trace đã lưu.
+- *Đạt khi:* giữ được ngân sách hiệu năng với dữ liệu thật từ Giai đoạn 2.
+
+**Giai đoạn 5. MCP**
+- Server, tool, chính sách quyền, Bridge, panel AI bằng `ConfigureMcp`.
+- *Đạt khi:* agent tự dựng "Lot Start" từ mô tả tiếng Việt, chạy, tự sửa lỗi; người dùng hoàn tác được bằng
+  một lần Ctrl+Z.
+
+**Giai đoạn 6. Khách hàng và thế giới thật**
+- Hồ sơ khách hàng, router bọc, node gây lỗi, link TCP có công tắc cho phép, xuất `.sgspkg`, Bridge chế độ
+  không giao diện để chạy kịch bản trong CI.
+- *Đạt khi:* một project chạy với hai hồ sơ khách hàng khác nhau; nối TCP thành công với `Samples.Equipment`.
+
+**Giai đoạn 7. Phát hành**
+- Bộ cài, ba kịch bản mẫu có hướng dẫn, tài liệu người dùng song ngữ, skill cho AI agent.
+- *Đạt khi:* cài trên máy sạch và làm theo hướng dẫn được mà không cần hỗ trợ.
+
+### 5.4 Kết quả Giai đoạn 0
+
+| Việc | Kết quả |
+| --- | --- |
+| 0.1 Cáp ảo | **Đạt.** 5 máy × 8 nhánh song song, trên Linux và Windows. Cắt cáp khi đang có request: hai đầu cùng biết, link khác không ảnh hưởng, nối lại chỉ sinh một link mới. 20 máy × 16 nhánh cũng đạt |
+| 0.2 Trace | **Đạt.** Mọi frame đúng node, mọi reply đúng request |
+| 0.3 Cảnh 3D | **Đạt phần luồng UI** (0,3 ms, mục tiêu 8 ms). **60 FPS chưa kết luận được**, cần đo trên máy văn phòng |
+| 0.4 MCP | **Đạt.** Claude Code gọi được tool đọc qua Bridge. Trên Windows, agent chờ khoảng 1,4 ms (trung vị) |
+| 0.5 Nodify | **Đạt.** 200 node, 319 dây nối; kéo bằng chuột thật thì nối sai kiểu bị chặn và lý do hiện ra trước khi nhả chuột |
+
+Số đo trên máy build Windows (4 nhân, không có card đồ họa):
+
+| Phép đo | FPS | Luồng UI, trung vị | Luồng UI, 95% số khung |
+| --- | --- | --- | --- |
+| Cảnh 3D, 50 máy, 128 gói tin | 48,2 | 0,22 ms | 0,28 ms |
+| Như trên, camera đang chuyển động | 52,1 | 0,33 ms | 0,45 ms |
+| Graph 200 node, kéo khung nhìn ở zoom 0,8 | 42,1 | 0,60 ms | 0,89 ms |
+| Graph, phóng to và thu nhỏ | 40,3 | 0,66 ms | 1,00 ms |
+| Graph, kéo 25 node cùng dây nối | 33,1 | 1,96 ms | 2,58 ms |
+| Cảnh 3D trong lúc agent đang hỏi | 47,9 | 0,20 ms | 0,24 ms |
+
+**Cách đo trên máy văn phòng.** Ở thư mục gốc của repo, chạy lệnh dưới đây rồi để cửa sổ nằm trên cùng khoảng
+45 giây. Kết quả nằm trong `phase0-report.md`.
+
+```
+dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure --out .
+```
+
+**Những gì phải nhớ khi làm thật**
+
+- Nodify 7.3 ghi trong tài liệu rằng lệnh nối xong truyền `Tuple`, nhưng thật ra truyền `ValueTuple`. Bắt sai
+  kiểu thì không nối được mà cũng không báo gì.
+- Mặc định, cú click đầu tiên vào Nodify làm khung nhìn nhảy về node đầu. Phải tắt `AutoFocusFirstElement` và
+  `AutoPanOnNodeFocus`.
+- Trên màn hình nhỏ hơn cửa sổ, WPF căn giữa theo kích thước được yêu cầu nên một phần cửa sổ nằm ngoài màn
+  hình. Phải tự giới hạn theo vùng làm việc.
+- Mở 200 node mất khoảng một giây, nên kịch bản lớn cần dấu hiệu đang tải.
+- `MessageHeader` của `Core` khi đó không so sánh hay băm được. Đã sửa ở chương 178.
+
+---
+
+## 6. Các quyết định
+
+| # | Câu hỏi | Đã chọn |
+| --- | --- | --- |
+| Q1 | Mã nguồn đặt ở đâu? | Trong repo `Barbatos.SecsGem`, thư mục `apps/` |
+| Q2 | Control vẽ graph? | **Nodify** 7.3.0, giấy phép MIT. Chỉ `Presentation.Graph` biết đến nó |
+| Q3 | Lấy `Barbatos.SecsGem` từ đâu? | `ProjectReference` thẳng vào các project trong `src/` |
+| Q4 | MCP server nằm ở đâu? | **Trong Studio** |
+| Q5 | Bắt đầu Giai đoạn 1? | Có. Giai đoạn 1 và 2 không phụ thuộc vào số FPS. Cần số đó trước Giai đoạn 4 |
+
+**Còn chờ quyết định**
+
+| # | Câu hỏi | Đề xuất |
+| --- | --- | --- |
+| Q6 | Nếu máy văn phòng không đạt 60 FPS? | Vẽ gói tin bằng lớp 2D phủ lên; cảnh vẫn là `Viewport3D` |
+
+---
+
+### Nguồn tham khảo ngoài repo
+
+- [Maximize WPF 3D Performance](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/maximize-wpf-3d-performance)
+- [Graphics Rendering Tiers](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/graphics-rendering-tiers)
+- [Nodify](https://github.com/miroiu/nodify)
