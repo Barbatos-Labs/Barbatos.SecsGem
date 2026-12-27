@@ -86,4 +86,8 @@ public sealed class ValueTests
     [Fact]
     public void TheLinesOfAMessageEndInOneWay()
         => Assert.Equal("a\nb\n", new MessageTemplate { Id = new("m"), Sml = "a\r\nb\r" }.Sml);
+
+    [Fact]
+    public void TheMarkOfAFileIsNoPartOfAMessage()
+        => Assert.Equal("S1F1 W .", new MessageTemplate { Id = new("m"), Sml = "\uFEFFS1F1 W ." }.Sml);
 }

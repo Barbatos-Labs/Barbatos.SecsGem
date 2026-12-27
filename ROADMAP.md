@@ -113,4 +113,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 178 | **A header can be compared.** `MessageHeader` has an equality of its own, because the runtime refuses to compare or to hash an inline array: it can be a key, and a member of a record. | Done |
 | 179 | **The design of SecsGemStudio.** The document phase 0 was agreed on and what phase 0 found, in Vietnamese: the layers, the data, the scene, the graph, the agent and the plan in phases. | Done |
 | 180 | **A project of SecsGemStudio.** Phase 1: the data as records that never change, one way to change them with steps to take back, a validator, and a folder of text files that git can compare. No engine and no window yet. | Done |
+| 181 | **Changes to a project that nobody would think of.** Three hundred at random, sixteen times over: what is accepted can be saved, read again as the same and taken back. A message with the mark of a file in front of it did not come back as it was. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

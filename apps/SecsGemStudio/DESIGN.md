@@ -635,6 +635,7 @@ dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure -
 | Vòng đời project | **Đạt.** "Lot Start" được dựng bằng 42 lệnh sửa, hoàn tác hết, làm lại hết, lưu, mở lại ở một phiên khác và giống hệt |
 | Bộ node V1 | 45 loại node, trừ nhóm gây lỗi (Giai đoạn 6). Mới là khai báo cổng và trường; phần chạy là Giai đoạn 2 |
 | Bộ kiểm tra | 26 mã lỗi, mỗi mã có ít nhất một ca kiểm thử |
+| Sửa ngẫu nhiên | 16 ca, mỗi ca 300 lượt sửa: cái gì được chấp nhận thì lưu, mở lại giống hệt và hoàn tác được. Đã tìm ra một lỗi thật |
 | Tệp mẫu schema 1 | `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`, giữ nguyên mãi để bản sau còn đọc được |
 | Tốc độ, 200 node | Một lần kéo node dưới 0,2 ms; kiểm tra hợp lệ khoảng 20 ms, nên giao diện phải gọi nó ngoài luồng UI |
 
@@ -649,11 +650,6 @@ dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure -
 | Q3 | Lấy `Barbatos.SecsGem` từ đâu? | `ProjectReference` thẳng vào các project trong `src/` |
 | Q4 | MCP server nằm ở đâu? | **Trong Studio** |
 | Q5 | Bắt đầu Giai đoạn 1? | Có. Giai đoạn 1 và 2 không phụ thuộc vào số FPS. Cần số đó trước Giai đoạn 4 |
-
-**Còn chờ quyết định**
-
-| # | Câu hỏi | Đề xuất |
-| --- | --- | --- |
 | Q6 | Nếu máy văn phòng không đạt 60 FPS? | Vẽ gói tin bằng lớp 2D phủ lên; cảnh vẫn là `Viewport3D` |
 
 ---

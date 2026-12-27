@@ -14,7 +14,8 @@ public sealed record MessageTemplate
     /// <summary>Gets the message as SML.</summary>
     /// <remarks>
     /// Lines end in one way, whichever editor or system the text came from: it is a file of its own, and a file
-    /// that differs in every line end is a change nobody made.
+    /// that differs in every line end is a change nobody made. The mark that some editors put in front of a
+    /// text belongs to their file, and comes along when all of it is copied.
     /// </remarks>
-    public required string Sml { get; init => field = value.ReplaceLineEndings("\n"); }
+    public required string Sml { get; init => field = value.TrimStart('\uFEFF').ReplaceLineEndings("\n"); }
 }

@@ -203,6 +203,7 @@ was reworded.
 - 178. A header can be compared
 - 179. The design of SecsGemStudio
 - 180. A project of SecsGemStudio
+- 181. Changes to a project that nobody would think of
 
 ## 0. The repository and its build
 
@@ -6538,7 +6539,7 @@ The rules for documentation have a fourth reader now: somebody who changes an ap
 
 ## 180. A project of SecsGemStudio
 
-feat - its hash is added by the next chapter
+feat - `b079ec0`
 
 Phase 1 of the application: a project can be made, changed, taken back, saved and opened again.
 Nothing runs a scenario yet and nothing shows one.
@@ -6566,6 +6567,25 @@ only when what it says has changed; other line ends are no change, and what some
 hand stays as it is. What somebody else changed since it was read is not written over unasked. A
 name that nobody knows is refused, with the line, because the next save would lose it.
 
-310 tests, and a table of which project may refer to which, where a project without a row fails. 43 controls broke one rule each. One was not noticed: nothing had asked whether other
-line ends after opening count as somebody's change, and a test does now. Reading the design again
-found a warning too many: a trace has a field in seconds as a wait has, and was taken for one.
+310 tests, and a table of which project may refer to which, where a project without a row fails. 43
+controls broke one rule each. One was not noticed: nothing had asked whether other line ends after
+opening count as somebody's change, and a test does now. Reading the design again found a warning
+too many: a trace has a field in seconds as a wait has, and was taken for one.
+
+## 181. Changes to a project that nobody would think of
+
+fix - its hash is added by the next chapter
+
+The tests of chapter 180 change a project the way their author thought of. This one makes three
+hundred changes at random, sixteen times over, mostly about what is there and now and then about
+what is not. Whatever is accepted has to be saved, read again as the same, and taken back to exactly
+what it was, and leaves no edge that could not be drawn. The number of a case is its seed, so one
+that fails fails again.
+
+The first run of it, before it was a test, found a message that did not come back as it was saved.
+It began with the mark that some editors put in front of a text. The reader takes that mark off, as
+it should, and the message kept it. It belongs to the file it was copied from, so a message does not
+take it any more. Three million changes later nothing else had come up.
+
+The owner has settled what was open in the design. When an office machine does not reach 60 frames a
+second, the messages are drawn by a flat layer over the scene, and the scene stays a Viewport3D.
