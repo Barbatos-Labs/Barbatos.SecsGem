@@ -925,6 +925,15 @@ internal static class Program
         // process job arrives as an S16F11.
         var processJobs = new ProcessJobManager { JobSpace = 4 };
 
+        // A host may name the collection events that a job is to pause at. The machine's events are GEM's,
+        // and the jobs are not, so this is where they meet.
+        equipment.EventOccurred += (_, happened) =>
+        {
+            controlJobs.PauseOnEvent(happened.EventId);
+            processJobs.PauseOnEvent(happened.EventId);
+        };
+        controlJobs.KnowsEvent = processJobs.KnowsEvent = equipment.Model.Events.ContainsKey;
+
         // E116's modules, on the sample's own clock. Two of them: the machine as a whole and the
         // chamber that does the work.
         var moduleClock = new SampleClock(new DateTimeOffset(2026, 3, 2, 6, 0, 0, TimeSpan.Zero));
@@ -3398,6 +3407,7 @@ internal static class Program
                             Name = "ProcessingCtrlSpec",
                             Value = SecsItem.L(SecsItem.L(SecsItem.A(ProcessJobName), SecsItem.L(), SecsItem.L())),
                         },
+                        new ObjectAttribute { Name = "PauseEvent", Value = SecsItem.L(SecsItem.U4(PressureLimitEvent)) },
                         new ObjectAttribute
                         {
                             Name = "MtrlOutByStatus",
@@ -3456,6 +3466,16 @@ internal static class Program
 
                 Console.WriteLine($"   S16F27 -> Pause and Resume, and it is {flow.Jobs.Find(JobName)?.State}");
                 ok &= held.IsAccepted && freed.IsAccepted;
+
+                // The host named an event as well, and the lot stops at it by itself. Whether that host wants
+                // to be told of the event is another matter, and here it does not.
+                if (equipment is not null)
+                {
+                    await equipment.TriggerEventAsync(PressureLimitEvent, cancellationToken);
+
+                    Console.WriteLine($"   [machine] event {PressureLimitEvent} happened, and {JobName} is {flow.Jobs.Find(JobName)?.State}");
+                    ok &= flow.Jobs.Find(JobName)?.State == ControlJobState.Paused && flow.Jobs.Resume(JobName).IsAccepted;
+                }
 
                 Console.WriteLine();
                 Console.WriteLine("-- and one piece of that lot becomes a process job: E40 --");

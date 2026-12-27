@@ -2489,6 +2489,21 @@ internal static class Program
         Assert(gem.Model.ControlStateEvents == new GemControlStateEvents(3_000u, 3_001u, 3_002u), "the control state events were lost");
         Assert(gem.Model.SpoolEvents == new GemSpoolEvents(3_100u, 3_101u, 3_102u), "the spool events were lost");
         Assert(gem.Model.Variables[1u].Read().Equals(SecsItem.U1(5)), "ControlState was not read from the equipment");
+
+        // Its own events reach the jobs, with nobody there to report them to.
+        var paused = new ControlJobManager { KnowsEvent = gem.Model.Events.ContainsKey };
+
+        gem.EventOccurred += (_, happened) => paused.PauseOnEvent(happened.EventId);
+        Assert(
+            !paused.Create("CJ-1", new ControlJobProperties { Processing = [new ControlJobProcessing("PJ-1")], PauseEventIds = [9u] }).IsAccepted,
+            "a job was to pause at an event there is none of");
+        Assert(
+            paused.Create("CJ-1", new ControlJobProperties { Processing = [new ControlJobProcessing("PJ-1")], PauseEventIds = [3_100u] }).IsAccepted
+                && paused.Select("CJ-1").IsAccepted
+                && paused.MaterialReady("CJ-1").IsAccepted,
+            "the job that is to pause would not run");
+        Assert(!await gem.TriggerEventAsync(3_100u), "a report went out with nobody there");
+        Assert(paused.Find("CJ-1")!.State == ControlJobState.Paused, $"the event left the job {paused.Find("CJ-1")!.State}");
         Assert(gem.IsOnline && link.PrimaryGate!.MayArrive(2, 49), "a machine that starts on-line does not take S2F49");
         Assert(gem.GoOffline() && !gem.IsOnline, "the machine did not go off-line");
         Assert(!link.PrimaryGate!.MayArrive(2, 49) && link.PrimaryGate.MayArrive(1, 17), "off-line let S2F49 in, or kept S1F17 out");

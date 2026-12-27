@@ -167,7 +167,7 @@ public sealed class ControlJob
     public IReadOnlyList<ControlJobStatusOutput> MaterialOutputByStatus { get; internal set; } = [];
 
     /// <summary>The collection events that pause it.</summary>
-    /// <remarks>Kept and reported, and not watched for: a machine that has the event calls <c>Pause</c>.</remarks>
+    /// <remarks>A machine tells <see cref="ControlJobManager.PauseOnEvent"/> of each event it has.</remarks>
     public IReadOnlyList<uint> PauseEventIds { get; internal set; } = [];
 
     /// <summary>The data collection plan to use while it runs. Empty for none.</summary>

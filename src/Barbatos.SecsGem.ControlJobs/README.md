@@ -221,7 +221,7 @@ await objects.DeleteAsync(created.ObjectSpecification);
 | `ProcessOrderMgmt` | `U1` | `ControlJobProcessOrder`: 1 as material arrives, 2 as the machine finds best, 3 as listed |
 | `MtrlOutSpec` | list of `{source, destination}` | Slot for slot, each side `{CarrierID, {slot…}}` or an empty list. None is everything back where it came from |
 | `MtrlOutByStatus` | list of `{MaterialStatus, destination}` | Where material goes by what became of it. No slots is any slot |
-| `PauseEvent` | list of `U4` | The collection events that pause it |
+| `PauseEvent` | list of `U4` | The collection events that pause it. See [below](#the-events-it-pauses-at) |
 | `DataCollectionPlan` | `A` | |
 | `Completion` | `A` | **This library's own**: how it ended, as a word. Zero-length until it has |
 
@@ -302,6 +302,24 @@ all, whether a verified carrier has to be at a port, what a stopped carrier does
 options rather than guesses. Nothing in *this* package knows E87 exists, which is the property
 that makes the join possible at all.
 
+## The events it pauses at
+
+A host names collection events in `PauseEvent`, and the job is paused when one of them happens. This
+package sees no collection event, so a machine tells it of each. With
+[`Gem`](../Barbatos.SecsGem.Gem/README.md) that is one line, and another says which there are:
+
+```csharp
+equipment.EventOccurred += (_, happened) => manager.PauseOnEvent(happened.EventId);
+manager.KnowsEvent = equipment.Model.Events.ContainsKey;
+```
+
+A job that is not running is left as it is, and so is one that is being ended. `Resume` lets it go on, and
+the next event of that number pauses it again. Whether a host has enabled the event has nothing to do with
+it: the Mitsubishi manual says that `CEED` is ignored here.
+
+An event that the machine does not have is `VerificationError`, and so is one named twice. A manager whose
+`KnowsEvent` nobody set takes any number, and one that is no event never pauses anything.
+
 ## Events
 
 ```csharp
@@ -365,8 +383,6 @@ lot - and a manager that already has jobs refuses.
 - **Deleting a job once its material has left.** E94 has the machine do that by itself, and what the
   material is, is not known here: `Barbatos.SecsGem.MaterialFlow` does it for a machine with carriers.
   Elsewhere `Delete` is the call, and its event is the thirteenth transition.
-- **Watching for the pause event.** `PauseEventIds` is kept and reported. A `CEID` belongs to the
-  application's GEM layer: handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`
   and `STOP` over S2F41; mapping those onto this manager is a few lines in an application that has
   both.

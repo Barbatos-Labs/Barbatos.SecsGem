@@ -216,6 +216,21 @@ last would be choosing for the host. A blank name is a name, and the handler see
 never run with a list the host did not send. A host built on this package reads the list back with
 `GemHost.SendHostCommandAsync`, below.
 
+**The machine hears its own events, whatever the host wants of them.** `EventOccurred` is raised when
+one happens: disabled, off-line or with nobody there too, because those say who is told and not what
+happened. It is for what goes by the event itself, such as the jobs that a host has told to pause at one:
+
+```csharp
+equipment.EventOccurred += (_, happened) =>
+{
+    controlJobs.PauseOnEvent(happened.EventId);     // Barbatos.SecsGem.ControlJobs
+    processJobs.PauseOnEvent(happened.EventId);     // Barbatos.SecsGem.ProcessJobs
+};
+```
+
+It comes before the report goes out, because a machine that is to stop cannot wait for its host to answer,
+and after the values of the report have been read.
+
 The state is reset when communication is re-established, which `ResetLinkStateOnDisconnect`
 controls. A host that reconnects has not re-sent its definitions and E30 never promised they
 survived - keeping them would be inventing a guarantee, and it shows up as a host receiving a

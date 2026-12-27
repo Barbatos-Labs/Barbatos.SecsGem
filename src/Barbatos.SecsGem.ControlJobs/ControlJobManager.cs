@@ -92,6 +92,13 @@ public sealed class ControlJobManager
     /// </remarks>
     public Func<string, ControlJobProperties, ServiceError?>? CheckProperties { get; set; }
 
+    /// <summary>Whether this machine has a collection event of that number, or <see langword="null"/> for one that does not say.</summary>
+    /// <remarks>
+    /// Without this a job may name any event to pause it, and one that is no event of the machine's never
+    /// does. With <c>GemEquipment</c> it is <c>equipment.Model.Events.ContainsKey</c>.
+    /// </remarks>
+    public Func<uint, bool>? KnowsEvent { get; set; }
+
     /// <summary>Whether a job that has process jobs ends when they do.</summary>
     /// <remarks>
     /// <para>
@@ -719,6 +726,32 @@ public sealed class ControlJobManager
         }
     }
 
+    /// <summary>Holds the running jobs that are to pause at a collection event - <c>PauseEvent</c>.</summary>
+    /// <param name="eventId">The CEID of the event that has just happened.</param>
+    /// <returns>The jobs that were paused.</returns>
+    /// <remarks>
+    /// Whether a host is told of the event has nothing to do with it. This package sees no collection event,
+    /// so a machine calls this at each one: <c>GemEquipment.EventOccurred</c> is where they are.
+    /// </remarks>
+    public IReadOnlyList<string> PauseOnEvent(uint eventId)
+    {
+        List<string> paused = [];
+
+        lock (_gate)
+        {
+            foreach (var job in _current.ToArray())
+            {
+                if (job.PauseEventIds.Contains(eventId) && job.State is ControlJobState.Executing && job.Ending is null)
+                {
+                    Move(job, ControlJobState.Paused);
+                    paused.Add(job.ControlJobId);
+                }
+            }
+        }
+
+        return paused;
+    }
+
     /// <summary>Lets a held job carry on.</summary>
     /// <param name="controlJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
@@ -985,6 +1018,19 @@ public sealed class ControlJobManager
         if (properties.ProcessOrder is { } processOrder && !Enum.IsDefined(processOrder))
         {
             return new ServiceError(ServiceErrorCodes.InvalidAttributeValue, $"{(byte)processOrder} is no process order.");
+        }
+
+        foreach (var eventId in properties.PauseEventIds ?? [])
+        {
+            if (KnowsEvent is { } knows && !knows(eventId))
+            {
+                return new ServiceError(ServiceErrorCodes.VerificationError, $"this machine has no collection event {eventId}.");
+            }
+        }
+
+        if (properties.PauseEventIds is { } events && events.Distinct().Count() != events.Count)
+        {
+            return new ServiceError(ServiceErrorCodes.VerificationError, "a collection event that pauses the job is named twice.");
         }
 
         return CheckProperties?.Invoke(controlJobId, properties);

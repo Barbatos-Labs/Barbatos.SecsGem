@@ -86,6 +86,14 @@ public sealed class ProcessJobManager
     /// </remarks>
     public Func<ProcessJobDefinition, ServiceError?>? CheckDefinition { get; set; }
 
+    /// <summary>Whether this machine has a collection event of that number, or <see langword="null"/> for one that does not say.</summary>
+    /// <remarks>
+    /// Without this a job may name any event to pause it, and one that is no event of the machine's never
+    /// does. With <c>GemEquipment</c> it is <c>equipment.Model.Events.ContainsKey</c>. Called inside the
+    /// manager's lock: do not call back in.
+    /// </remarks>
+    public Func<uint, bool>? KnowsEvent { get; set; }
+
     /// <summary>Gets in what order material is worked through - <c>PRMTRLORDER</c>.</summary>
     /// <remarks>
     /// The host sets it with S16F29 and this class only keeps it: which wafer goes next is the
@@ -194,7 +202,7 @@ public sealed class ProcessJobManager
                 PauseEventIds = [.. definition.PauseEventIds],
             };
 
-            if (Objection(kept) is { } error)
+            if ((Objection(kept) ?? UnknownIn(kept.PauseEventIds)) is { } error)
             {
                 return ProcessJobResult.Refused(definition.ProcessJobId ?? string.Empty, error);
             }
@@ -393,6 +401,38 @@ public sealed class ProcessJobManager
             [ProcessJobState.SettingUp, ProcessJobState.WaitingForStart, ProcessJobState.Processing],
             ProcessJobState.Pausing,
             "paused");
+
+    /// <summary>Asks the executing jobs that are to pause at a collection event to do so - <c>PRPAUSEEVENT</c>.</summary>
+    /// <param name="eventId">The CEID of the event that has just happened.</param>
+    /// <returns>The jobs that are pausing now.</returns>
+    /// <remarks>
+    /// <para>
+    /// As <see cref="Pause"/> for each, so the machine says <see cref="PauseComplete"/> when it has. Whether
+    /// a host is told of the event has nothing to do with it.
+    /// </para>
+    /// <para>
+    /// This package sees no collection event, so a machine calls this at each one:
+    /// <c>GemEquipment.EventOccurred</c> is where they are.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<string> PauseOnEvent(uint eventId)
+    {
+        List<string> pausing = [];
+
+        lock (_gate)
+        {
+            foreach (var job in _jobs.Values.Where(job => job.PauseEventIds.Contains(eventId)).ToArray())
+            {
+                // Refused is every job that is not executing, which is a job with nothing to pause.
+                if (Pause(job.ProcessJobId).IsAccepted)
+                {
+                    pausing.Add(job.ProcessJobId);
+                }
+            }
+        }
+
+        return pausing;
+    }
 
     /// <summary>Lets a held job carry on from where it was.</summary>
     /// <param name="processJobId">Which job.</param>
@@ -730,6 +770,11 @@ public sealed class ProcessJobManager
             "given pause events",
             job =>
             {
+                if (UnknownIn(pauseEventIds) is { } error)
+                {
+                    return error;
+                }
+
                 job.PauseEventIds = [.. pauseEventIds];
                 return null;
             });
@@ -1177,6 +1222,20 @@ public sealed class ProcessJobManager
         StartsAutomatically = job.StartsAutomatically,
         PauseEventIds = job.PauseEventIds,
     };
+
+    /// <summary>The first event that is none of this machine's, or <see langword="null"/>.</summary>
+    private ServiceError? UnknownIn(IReadOnlyList<uint> eventIds)
+    {
+        foreach (var eventId in eventIds)
+        {
+            if (KnowsEvent is { } knows && !knows(eventId))
+            {
+                return new ServiceError(ServiceErrorCodes.ParametersImproperlySpecified, $"this machine has no collection event {eventId}.");
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>What is wrong with a job as it is described, whoever says so.</summary>
     private ServiceError? Objection(ProcessJobDefinition definition)

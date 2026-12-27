@@ -589,6 +589,21 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemConstantsChangedEventArgs>? ConstantsChanged;
 
+    /// <summary>Raised when a collection event happens, whether or not a host hears of it.</summary>
+    /// <remarks>
+    /// <para>
+    /// An event the host has disabled is an event, and so is one that happens while the machine is off-line
+    /// or the link is down. This is for what goes by the event itself: a job that a host has told to pause
+    /// at one.
+    /// </para>
+    /// <para>
+    /// It is raised before the report goes out, because a machine that is to stop cannot wait for a host to
+    /// answer. A slow handler therefore holds the report up. An event of the spool is raised while the spool
+    /// is held, so a handler that reports something itself must not wait for that.
+    /// </para>
+    /// </remarks>
+    public event EventHandler<GemEventOccurredEventArgs>? EventOccurred;
+
     /// <summary>Gets what this equipment publishes.</summary>
     public GemEquipmentModel Model { get; }
 
@@ -827,17 +842,48 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         ApplyEventToTraces(eventId);
 
-        if (!Model.IsEventEnabled(eventId))
+        try
         {
-            // Unknown, or the host has said it does not want it. Never spooled either way: holding
-            // a report the host disabled would only deliver it later.
-            return null;
+            // Built now whichever way this goes, because the values belong to the moment the event
+            // happened. A spool that read them when a host finally came back would report the chamber
+            // as it is now and date it an hour ago.
+            //
+            // Not when it is unknown, or the host has said it does not want it. Never spooled either way:
+            // holding a report the host disabled would only deliver it later.
+            return Model.IsEventEnabled(eventId) && MayReport ? BuildEventReport(eventId, form) : null;
+        }
+        finally
+        {
+            // After the values are read, so that what a handler does is not in them. A variable that could
+            // not be read has the report fail, and the event has happened all the same.
+            RaiseEventOccurred(eventId);
+        }
+    }
+
+    /// <summary>What an event does that needs no report: the traces that wait for it, and the application.</summary>
+    private void NoteEvent(uint eventId)
+    {
+        ApplyEventToTraces(eventId);
+        RaiseEventOccurred(eventId);
+    }
+
+    private void RaiseEventOccurred(uint eventId)
+    {
+        // An event the machine does not have is a mistake of the application's, and none happened.
+        if (!Model.Events.ContainsKey(eventId))
+        {
+            return;
         }
 
-        // Built now whichever way this goes, because the values belong to the moment the event
-        // happened. A spool that read them when a host finally came back would report the chamber
-        // as it is now and date it an hour ago.
-        return MayReport ? BuildEventReport(eventId, form) : null;
+        try
+        {
+            EventOccurred?.Invoke(this, new GemEventOccurredEventArgs(eventId));
+        }
+        catch (Exception exception)
+        {
+            // The host is to hear of it whatever the application did.
+            _logger.LogError(exception, "A handler of {Event} threw.", nameof(EventOccurred));
+        }
     }
 
     /// <summary>Whether a report has anywhere to go: a host that is there, or a spool that waits for it.</summary>
@@ -1034,7 +1080,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         if (data.EventId <= uint.MaxValue)
         {
-            ApplyEventToTraces((uint)data.EventId);
+            NoteEvent((uint)data.EventId);
         }
 
         if (data.EventId > uint.MaxValue || !Model.IsEventEnabled((uint)data.EventId) || !MayReport)
@@ -2251,7 +2297,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         // The one report an off-line machine sends. It is not kept when there is no host to have it:
         // nothing is, off-line.
-        ApplyEventToTraces(eventId);
+        NoteEvent(eventId);
 
         // Nor does it go in front of what the host has not had yet. S1F16, or the abort of whatever the
         // host asks next, says the same.
@@ -4905,7 +4951,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return;
         }
 
-        ApplyEventToTraces(eventId);
+        NoteEvent(eventId);
 
         if (!IsOnline || !Model.IsEventEnabled(eventId) || !_spooled.Contains((6, (byte)_options.EventReportForm)))
         {
@@ -5135,7 +5181,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
         else if (Model.SpoolEvents is { Deactivated: var eventId })
         {
-            ApplyEventToTraces(eventId);
+            NoteEvent(eventId);
         }
     }
 
@@ -5442,7 +5488,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             // Nobody to tell, and it has happened all the same.
             if (linked != 0)
             {
-                ApplyEventToTraces(linked);
+                NoteEvent(linked);
             }
 
             return false;

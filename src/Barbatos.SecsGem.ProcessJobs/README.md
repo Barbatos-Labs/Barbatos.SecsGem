@@ -126,6 +126,18 @@ What may still be changed, and until when:
 Recipe variables need a job whose method is `WithVariableTuning`; one that runs its recipe as it is
 takes none, at its creation or later. All of a call's variables are set or none is.
 
+**The events it pauses on are the machine's to tell**, because this package sees none. With
+[`Gem`](../Barbatos.SecsGem.Gem/README.md) that is one line, and another says which there are:
+
+```csharp
+equipment.EventOccurred += (_, happened) => manager.PauseOnEvent(happened.EventId);
+manager.KnowsEvent = equipment.Model.Events.ContainsKey;
+```
+
+`PauseOnEvent` is `Pause` for each executing job that names the event, and answers with their names. The
+machine calls `PauseComplete` for them when it has got there, as after any pause. An event the machine does
+not have is refused with `ParametersImproperlySpecified`, at a create and in `SetPauseEvents`.
+
 `JobSpace` is `null` by default, which is "no stated limit" and is told to a host as 65535, the most
 its item holds. **And no "one at a time"**: E94's manager refuses to select a second control job,
 and nothing here refuses a second process job, because a four-chamber tool runs four.
@@ -244,7 +256,7 @@ await objects.GetAttributesAsync("ProcessJob", "PJ-1", ["PRJobState", "RecID"], 
 | `PRRecipeMethod` | `U1` | 1 the recipe as it is, 2 with its variables |
 | `RecVariableList` | list of `{name, value}` | Each value in the format it was sent in |
 | `PRProcessStart` | `BOOLEAN` | True starts by itself |
-| `PauseEvent` | list of `U4` | |
+| `PauseEvent` | list of `U4` | The collection events that pause it |
 
 **Nothing here can be set.** What a host may change of a job has a message on stream 16: the recipe
 variables, the start method and the order of the queue. A host that wants another recipe takes the
@@ -367,8 +379,6 @@ the machine had just aborted a job it never started.
 - **S16F13 and S16F14**, which duplicate a job. No public source says what their bodies are.
 - **S16F27 and S16F28**, which command a *control* job, are in
   [`Barbatos.SecsGem.ControlJobs`](../Barbatos.SecsGem.ControlJobs/README.md).
-- **A pause event.** The events a job pauses on are carried and reported, and not watched for:
-  handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`
   and `STOP` over S2F41; mapping those onto this manager is a few lines in an application that has
   both.

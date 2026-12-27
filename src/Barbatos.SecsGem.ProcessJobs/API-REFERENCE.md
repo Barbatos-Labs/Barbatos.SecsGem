@@ -40,6 +40,7 @@ sequencing be tested without a wire.
 | `Describe` | `ProcessJobResult Describe(string processJobId, string? recipeId = null, ProcessJobRecipeMethod? recipeMethod = null)` | Only while `Queued`. A `null` argument is "leave it". |
 | `BindMaterial` | `ProcessJobResult BindMaterial(string processJobId, ProcessJobMaterial material)` | Only `Queued` or `SettingUp`. Replaces. |
 | `SetStartMethod` | `ProcessJobResult SetStartMethod(string processJobId, bool startsAutomatically)` | Only `Queued` or `SettingUp`. |
+| `KnowsEvent` | `Func<uint, bool>? { get; set; }` | Whether the machine has a collection event of that number. One it has not is refused with `ParametersImproperlySpecified`. `null` takes any. |
 | `SetPauseEvents` | `ProcessJobResult SetPauseEvents(string processJobId, IReadOnlyList<uint> pauseEventIds)` | Any time before the job is over. Replaces. |
 | `SetRecipeVariables` | `ProcessJobResult SetRecipeVariables(string processJobId, IReadOnlyList<ProcessJobParameter> parameters)` | Needs `WithVariableTuning`. A name the job has is replaced and another is added. All or none. |
 | `MaterialOrder` | `ProcessJobMaterialOrder { get; }` | The machine's, and not a job's. |
@@ -48,6 +49,7 @@ sequencing be tested without a wire.
 | `Command` | `ProcessJobResult Command(string processJobId, string command)` | Dispatches one of [`ProcessJobCommands`](#processjobcommands), in any casing. |
 | `Start` | `ProcessJobResult Start(string processJobId)` | Only from `WaitingForStart`. |
 | `Pause` | `ProcessJobResult Pause(string processJobId)` | From `SettingUp`, `WaitingForStart` or `Processing`. Lands in `Pausing`. |
+| `PauseOnEvent` | `IReadOnlyList<string> PauseOnEvent(uint eventId)` | A collection event has happened: `Pause` for the executing jobs that name it, and which they were. |
 | `Resume` | `ProcessJobResult Resume(string processJobId)` | From `Pausing` or `Paused`, back to `PausedFrom`. |
 | `Stop` | `ProcessJobResult Stop(string processJobId)` | From those five. Lands in `Stopping`. A `Queued` job is gone, as with `Cancel`. |
 | `Abort` | `ProcessJobResult Abort(string processJobId)` | From those five and `Stopping`. Lands in `Aborting`. A `Queued` job is gone, as with `Cancel`. |

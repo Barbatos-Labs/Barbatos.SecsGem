@@ -191,6 +191,7 @@ was reworded.
 - 166. What the build machines had been saying
 - 167. A host tells a machine about a wafer
 - 168. Where a wafer goes when it is done
+- 169. A job stops at the event its host named
 
 ## 0. The repository and its build
 
@@ -6223,7 +6224,7 @@ CI is green on both legs for the first time since chapter 117.
 
 ## 168. Where a wafer goes when it is done
 
-feat - its hash is added by the next chapter
+feat - `568a964`
 
 A host says in E94 where material goes when it is done, in two attributes of a control job. They
 were read, kept and reported, and nothing acted on them. E90 has a destination for each wafer, and
@@ -6250,3 +6251,25 @@ The package smoke test found the join doing nothing while nobody listened to its
 CI runs two test projects at a time. On Windows a slow disk had tests run into their 15 seconds.
 
 63 controls, each caught.
+
+## 169. A job stops at the event its host named
+
+feat - its hash is added by the next chapter
+
+A host may name collection events that a control job or a process job is to pause at: PauseEvent of
+E94, and PRPAUSEEVENT of E40. Both were read, kept and reported, and nothing ever paused. The
+packages of the jobs see no collection event, and GemEquipment told nobody of one.
+
+- GemEquipment.EventOccurred is raised for each collection event of the machine, whether or not a
+  host is told: disabled, off-line, or with nobody there. It comes after the values of the report
+  are read and before the report goes out, because a machine that is to stop cannot wait for a host
+  to answer.
+- PauseOnEvent of both job managers pauses the jobs that name the event and are running. A process
+  job goes to Pausing, and the machine says when it has got there.
+- KnowsEvent of both says which events the machine has. One it has not is refused, with the codes
+  that the Mitsubishi manual prints for each: 9 for a control job, where a number given twice is 9
+  as well, and 12 for a process job. Without it any number is taken, as before.
+
+The packages stay apart. Joining them is two lines of the application's, and the READMEs have them.
+
+33 controls, each caught.

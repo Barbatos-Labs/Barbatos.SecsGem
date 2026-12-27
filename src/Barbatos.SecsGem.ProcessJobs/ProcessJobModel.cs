@@ -191,11 +191,7 @@ public sealed class ProcessJob
     public bool StartsAutomatically { get; internal set; } = true;
 
     /// <summary>The collection events that pause this job - <c>PRPAUSEEVENT</c>. Empty for none.</summary>
-    /// <remarks>
-    /// This package carries the numbers and does not watch for them: a <c>CEID</c> belongs to the
-    /// equipment that defines it. An application with a GEM layer handles those events and calls
-    /// <see cref="ProcessJobManager.Pause"/>.
-    /// </remarks>
+    /// <remarks>A machine tells <see cref="ProcessJobManager.PauseOnEvent"/> of each event it has.</remarks>
     public IReadOnlyList<uint> PauseEventIds { get; internal set; } = [];
 
     /// <summary>The material it is for - <c>MF</c> and what is listed under it.</summary>

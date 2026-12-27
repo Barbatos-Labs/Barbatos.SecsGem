@@ -44,6 +44,8 @@ connection and no messages: nearly all of its tests never open a link.
 | `MaterialReady` | `ControlJobResult MaterialReady(string controlJobId)` | The machine's own transition, only from `Selected`. Goes to `Executing` or `WaitingForStart` by `StartMethod`. |
 | `Start` | `ControlJobResult Start(string controlJobId)` | Only from `WaitingForStart`. |
 | `Pause` | `ControlJobResult Pause(string controlJobId)` | Only from `Executing`. |
+| `PauseOnEvent` | `IReadOnlyList<string> PauseOnEvent(uint eventId)` | A collection event has happened: pauses the executing jobs that name it in `PauseEventIds`, and says which. |
+| `KnowsEvent` | `Func<uint, bool>? { get; set; }` | Whether the machine has a collection event of that number. `Create` and `Describe` refuse one it has not with `VerificationError`. `null` takes any. |
 | `Resume` | `ControlJobResult Resume(string controlJobId)` | Only from `Paused`. |
 | `MaterialFinished` | `ControlJobResult MaterialFinished(string controlJobId)` | The machine's own ending, only from `Executing`. Completion `Completed`. Refused for a job that ends with its process jobs. |
 | `EndsWithItsProcessJobs` | `bool { get; set; }` | `false`. When set, a stop or an abort of a job that lists process jobs waits in `Ending` for the next member. |
@@ -76,7 +78,7 @@ the manager.
 | `Processing` | `IReadOnlyList<ControlJobProcessing>` | The process jobs, by name, each with its rules. |
 | `MaterialOutput` | `IReadOnlyList<ControlJobMaterialMove>` | Empty is everything back where it came from. |
 | `MaterialOutputByStatus` | `IReadOnlyList<ControlJobStatusOutput>` | |
-| `PauseEventIds` | `IReadOnlyList<uint>` | Kept, not watched for. |
+| `PauseEventIds` | `IReadOnlyList<uint>` | `PauseOnEvent` goes by them. |
 | `DataCollectionPlan` | `string` | |
 | `IsFinished` | `bool` | It has ended. A job ended while it was queued keeps `State` `Queued`. |
 | `IsMaterialReady` | `bool` | `MaterialReady` was called for it. With `Selected`, it waits for another job to be over. |
