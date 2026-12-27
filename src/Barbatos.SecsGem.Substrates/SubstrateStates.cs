@@ -16,21 +16,27 @@ namespace Barbatos.SecsGem.Substrates;
 /// tracks is whether the wafer has left its carrier and whether it has come back.
 /// </para>
 /// <code>
-/// AtSource ------ picked up for processing -----------&gt; AtWork
-/// AtWork -------- put back where it came from --------&gt; AtSource
-///     |    ------ put down at its destination --------&gt; AtDestination
+///  1 (none) ------- begins --------------------------------&gt; AtSource
+///  2 AtSource ----- picked up -----------------------------&gt; AtWork
+///  3 AtWork ------- put back, with the work not done ------&gt; AtSource
+///  4 AtWork ------- moved to another place in the machine -&gt; AtWork
+///  5 AtWork ------- put down at its destination -----------&gt; AtDestination
+///  6 AtDestination  picked up again -----------------------&gt; AtWork
+///  7 AtDestination  left the machine ----------------------&gt; (none)
+///  8 AtDestination  somebody says it is at its source ------&gt; AtSource
+///  9 any ---------- somebody says it is gone ---------------&gt; (none)
 /// </code>
 /// <para>
-/// <see cref="AtWork"/> back to <see cref="AtSource"/> is allowed because it happens: a substrate
-/// that could not be processed goes back in the carrier it came out of. What is refused is
-/// <see cref="AtDestination"/> to anywhere - a substrate the machine has handed back is no longer
-/// the machine's to move.
+/// The numbers are E90's: see <see cref="SubstrateTransition"/>. A substrate that nobody gave a
+/// destination goes back where it came from, so its source and its destination are one place, and what
+/// was done to it decides which of the two it is at: <see cref="AtDestination"/> once its work is over,
+/// and <see cref="AtSource"/> while it still needs some.
 /// </para>
 /// <para>
 /// <strong>On provenance.</strong> E90 defines an object model and no messages, so there is no message
-/// for a second source to print. The states and their numbers are what the manuals of two equipment
-/// suites print. Which transition may follow which is E90 as this library understands it, checked by
-/// tests alone, and <see cref="SubstrateTracker"/> is the one file to change when a fab disagrees.
+/// for a second source to print. The states, their numbers and the moves between them are what the
+/// manuals of two equipment suites print, and one of them numbers the moves. What this library refuses
+/// beyond that - a move while the recipe runs, work on a substrate in its carrier - is its own.
 /// </para>
 /// </remarks>
 public enum SubstrateTransportState
@@ -41,7 +47,7 @@ public enum SubstrateTransportState
     /// <summary>Out of the carrier and in the machine's hands.</summary>
     AtWork = 1,
 
-    /// <summary>Put down where it was going. The machine is finished with it.</summary>
+    /// <summary>Put down where it was going.</summary>
     AtDestination = 2,
 }
 
@@ -55,21 +61,23 @@ public enum SubstrateTransportState
 /// one that was skipped, and the two have different consequences for the lot.
 /// </para>
 /// <code>
-/// NeedsProcessing -- work started -------------------&gt; InProcess
-///     |     -------- not to be processed after all -&gt; Skipped
-///
-/// InProcess ------- finished --------------------------&gt; Processed
-///     |     ------- the recipe failed -----------------&gt; Aborted
-///     |     ------- stopped by a host or an operator --&gt; Stopped
-///     |     ------- processed and found wanting -------&gt; Rejected
-///
-/// anything -------- the machine cannot find it -------&gt; Lost
+/// 10 (none) ---------- begins --------------------------&gt; NeedsProcessing
+/// 11 NeedsProcessing - work started --------------------&gt; InProcess
+/// 12 InProcess ------- finished ------------------------&gt; Processed
+///        |     ------- the recipe failed ---------------&gt; Aborted
+///        |     ------- stopped by a host or an operator &gt; Stopped
+///        |     ------- processed and found wanting -----&gt; Rejected
+///        |     ------- the rest is not to be done ------&gt; Skipped
+///        |     ------- the machine cannot find it ------&gt; Lost
+/// 13 InProcess ------- one step done, another to come --&gt; NeedsProcessing
+/// 14 NeedsProcessing - not to be processed after all ---&gt; Skipped
+///        |     ------- the machine cannot find it ------&gt; Lost
 /// </code>
 /// <para>
-/// <see cref="Lost"/> is reachable from every state including the endings, because losing track of
-/// a substrate is not a thing a machine does on purpose and it can be noticed at any time. Nothing
-/// is reachable <em>from</em> it: a found substrate is a new one as far as this state machine is
-/// concerned, which is the same rule E87 has for a re-created carrier.
+/// Nothing is reachable from an ending. A substrate that disappears after its work is over keeps the
+/// ending it has, because what was done to it is still true, and
+/// <see cref="SubstrateTracker.AcknowledgeRemoval"/> says that it is gone. One that was lost and is found
+/// is a new one, which is the same rule E87 has for a re-created carrier.
 /// </para>
 /// </remarks>
 public enum SubstrateProcessingState
@@ -92,8 +100,7 @@ public enum SubstrateProcessingState
     /// <summary>Processed, and then found not good enough.</summary>
     Rejected = 5,
 
-    /// <summary>The machine does not know where it is.</summary>
-    /// <remarks>Reachable from anywhere, and nothing is reachable from it.</remarks>
+    /// <summary>The machine does not know where it is, and its work was not over.</summary>
     Lost = 6,
 
     /// <summary>Deliberately not processed.</summary>

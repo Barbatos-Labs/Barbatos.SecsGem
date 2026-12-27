@@ -3497,6 +3497,12 @@ internal static class Program
 
             substrates.Describe(Wafer, lotId: StartedLot, kind: SubstrateKind.Wafer);
 
+            // E90 numbers its transitions, and a machine usually has a collection event for each.
+            List<int> waferNumbers = [];
+            EventHandler<SubstrateStateChangedEventArgs> countingWafers = (_, change) => waferNumbers.Add((int)change.Transition);
+
+            substrates.SubstrateStateChanged += countingWafers;
+
             ok &= substrates.MoveTo(Wafer, ChuckLocation).IsAccepted;
             ok &= substrates.BeginProcessing(Wafer).IsAccepted;
 
@@ -3525,13 +3531,13 @@ internal static class Program
 
             var wafer = substrates.FindSubstrate(Wafer);
 
-            // AtDestination now, where this used to read AtSource: the bridge gave the wafer its
-            // own slot as a destination, so going back there is the machine letting go of it
-            // rather than putting it down where it found it. E90 refuses to move it again, and
-            // that is the whole point of a destination.
+            // AtDestination, and in the slot it came out of: it is back with its work over. Put back
+            // with nothing done it would be AtSource, and still to do.
+            substrates.SubstrateStateChanged -= countingWafers;
+            Console.WriteLine($"   [machine] {Wafer} went through E90's transitions {string.Join(", ", waferNumbers)}");
             ok &= wafer?.ProcessingState == SubstrateProcessingState.Processed
                 && wafer.TransportState == SubstrateTransportState.AtDestination
-                && !substrates.MoveTo(Wafer, ChuckLocation).IsAccepted;
+                && waferNumbers.SequenceEqual([2, 11, 12, 5]);
 
             if (objects is not null)
             {

@@ -28,13 +28,15 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | `FindLocation` | `SubstrateLocation? FindLocation(string locationId)` | |
 | `Add` | `SubstrateResult Add(string substrateId, string sourceLocationId, byte slotId = 0)` | Starts a substrate `AtSource` and `NeedsProcessing`. Refused for an unknown or occupied location, or a substrate already tracked. |
 | `Describe` | `SubstrateResult Describe(string substrateId, string? lotId = null, SubstrateUsage? usage = null, SubstrateKind? kind = null, string? destinationLocationId = null, string? acquiredId = null)` | The labels, settable at any time; `null` leaves one as it is. A destination naming no declared location is refused, and so is a kind that is none. |
-| `MoveTo` | `SubstrateResult MoveTo(string substrateId, string locationId)` | Derives the transport state from where it went. Refused while `InProcess`, once `AtDestination`, once `Lost`, or into an occupied location. |
+| `MoveTo` | `SubstrateResult MoveTo(string substrateId, string locationId)` | Derives the transport state from where it went. Refused while `InProcess`, once `Lost`, or into an occupied location. |
+| `AcknowledgeAtSource` | `SubstrateResult AcknowledgeAtSource(string substrateId)` | Transition 8: it is `AtDestination`, that is where it came from, and somebody says so. Nothing moves. |
 | `BeginProcessing` | `SubstrateResult BeginProcessing(string substrateId)` | Only from `NeedsProcessing` and only while `AtWork`. |
-| `EndProcessing` | `SubstrateResult EndProcessing(string substrateId, SubstrateProcessingState state)` | Only from `InProcess`. `state` must be `Processed`, `Aborted`, `Stopped` or `Rejected`; anything else throws `ArgumentOutOfRangeException`. |
-| `Skip` | `SubstrateResult Skip(string substrateId)` | Only from `NeedsProcessing`. |
-| `Lose` | `SubstrateResult Lose(string substrateId)` | From anywhere, including the endings. Empties the location it was at. |
-| `Remove` | `SubstrateResult Remove(string substrateId)` | Only once `AtDestination` or `Lost`. |
-| `SubstrateStateChanged` | `event EventHandler<SubstrateStateChangedEventArgs>?` | After the move, inside the lock. |
+| `EndProcessing` | `SubstrateResult EndProcessing(string substrateId, SubstrateProcessingState state)` | Only from `InProcess`. `state` must be `Processed`, `Aborted`, `Stopped` or `Rejected`, or `NeedsProcessing` when another step is to come; anything else throws `ArgumentOutOfRangeException`. |
+| `Skip` | `SubstrateResult Skip(string substrateId)` | From `NeedsProcessing` or `InProcess`. |
+| `Lose` | `SubstrateResult Lose(string substrateId)` | From `NeedsProcessing` or `InProcess`. Empties the location it was at. Refused once its work is over. |
+| `Remove` | `SubstrateResult Remove(string substrateId)` | Only once `AtDestination` (transition 7) or `Lost` (9). |
+| `AcknowledgeRemoval` | `SubstrateResult AcknowledgeRemoval(string substrateId)` | Transition 9, from anywhere: somebody says that it is gone. |
+| `SubstrateStateChanged` | `event EventHandler<SubstrateStateChangedEventArgs>?` | After the move, inside the lock. Two when a substrate begins, and one after it is forgotten. |
 | `LocationChanged` | `event EventHandler<SubstrateLocationChangedEventArgs>?` | |
 
 Every refusal carries a `Reason` naming the state that refused it. Handlers must not call back into
@@ -67,6 +69,7 @@ state follows the substrates and cannot be assigned.
 | `SubstrateKind : byte` | `Wafer = 0`, `FlatPanel = 1`, `CompactDisc = 2`, `MaskOrReticle = 3` |
 | `SubstrateUsage : byte` | `Product = 0`, `Test = 1`, `Filler = 2`, `Cleaning = 3`. Any other number is a usage of the fab's own |
 | `SubstrateStateMachine` | `TransportState`, `ProcessingState` - which enum an event's states belong to |
+| `SubstrateTransition` | `CreatedAtSource = 1`, `SourceToWork = 2`, `WorkToSource = 3`, `WorkToWork = 4`, `WorkToDestination = 5`, `DestinationToWork = 6`, `RemovedFromDestination = 7`, `DestinationToSource = 8`, `Removed = 9`, `CreatedNeedsProcessing = 10`, `NeedsProcessingToInProcess = 11`, `InProcessToComplete = 12`, `InProcessToNeedsProcessing = 13`, `NeedsProcessingToComplete = 14` |
 
 ## `SubstrateResult`
 
@@ -93,9 +96,11 @@ are taken in one call, so a refused set changes nothing. A location has nothing 
 
 ## Events
 
-`SubstrateStateChangedEventArgs`: `Substrate`, `StateMachine`, `Previous`, `Current` - the states
-as `int`, because two enums cannot share one property. `SubstrateLocationChangedEventArgs`:
-`Location`, `Previous`, `Current`, typed, because a location has one state machine.
+`SubstrateStateChangedEventArgs`: `Substrate`, `StateMachine`, `Transition` (`SubstrateTransition`),
+`Previous` (`int?`, `null` when it begins) and `Current` (`int?`, `null` when it is not tracked any
+more) - the states as `int`, because two enums cannot share one property.
+`SubstrateLocationChangedEventArgs`: `Location`, `Transition` (`int`: 1 filled up, 2 emptied),
+`Previous`, `Current`, typed, because a location has one state machine.
 
 Raised after the move and inside the tracker's lock.
 

@@ -417,8 +417,8 @@ public class CarrierSubstrateBridgeTests
         Assert.Equal(SubstrateTransportState.AtDestination, wafer?.TransportState);
         Assert.Equal(SubstrateProcessingState.Processed, wafer?.ProcessingState);
 
-        // And once it is there, E90 lets go of it - which is the moment the bridge can.
-        Assert.False(machine.Substrates.MoveTo(Wafer, Chuck).IsAccepted);
+        // And once it is there it can be forgotten, which is the moment the bridge can.
+        Assert.True(machine.Substrates.Remove(Wafer).IsAccepted);
     }
 
     // -------------------------------------------------------------------- closing
@@ -447,6 +447,7 @@ public class CarrierSubstrateBridgeTests
         // Put them all where they belong, and then it works. The one on the chuck goes back first,
         // because the chuck holds one wafer at a time - which is E90's rule and this test's own
         // first draft got wrong.
+        Work(machine, Wafer);
         Assert.True(machine.Substrates.MoveTo(Wafer, "CAR-001-SLOT-03").IsAccepted);
 
         foreach (var entry in machine.Bridge.SubstratesOf(CarrierName))
@@ -456,8 +457,7 @@ public class CarrierSubstrateBridgeTests
                 continue;
             }
 
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(machine, entry);
         }
 
         var late = machine.Bridge.Close(CarrierName);
@@ -490,8 +490,7 @@ public class CarrierSubstrateBridgeTests
 
         foreach (var entry in machine.Bridge.SubstratesOf(CarrierName))
         {
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(machine, entry);
         }
 
         Assert.Equal(23, machine.Bridge.Close(CarrierName).Count);
@@ -605,8 +604,7 @@ public class CarrierSubstrateBridgeTests
         // and this one could not until a negative control said so.
         foreach (var entry in kept.Bridge.SubstratesOf(CarrierName))
         {
-            Assert.True(kept.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(kept.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(kept, entry);
         }
 
         Assert.True(kept.Carriers.BeginAccess(CarrierName).IsAccepted);
@@ -624,8 +622,7 @@ public class CarrierSubstrateBridgeTests
 
         foreach (var entry in forgotten.Bridge.SubstratesOf(CarrierName))
         {
-            Assert.True(forgotten.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(forgotten.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(forgotten, entry);
         }
 
         Assert.True(forgotten.Carriers.BeginAccess(CarrierName).IsAccepted);
@@ -642,8 +639,7 @@ public class CarrierSubstrateBridgeTests
 
         foreach (var entry in machine.Bridge.SubstratesOf(CarrierName))
         {
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(machine, entry);
         }
 
         Assert.True(machine.Carriers.BeginAccess(CarrierName).IsAccepted);
@@ -674,15 +670,45 @@ public class CarrierSubstrateBridgeTests
     }
 
     [Fact]
-    public void A_wafer_E90_does_not_let_go_of_stays_when_its_carrier_has_left()
+    public void A_wafer_nobody_worked_on_leaves_with_its_carrier()
+    {
+        var machine = Build(attach: true, slotMap: CarrierArrival.Slots(1, 1, 1, 1));
+        List<string> gone = [];
+
+        // One done and back, one put back with nothing done, one skipped, and one never touched.
+        Process(machine, machine.Bridge.SubstratesOf(CarrierName)[0]);
+        Assert.True(machine.Substrates.MoveTo("CAR-001-02", Chuck).IsAccepted);
+        Assert.True(machine.Substrates.MoveTo("CAR-001-02", "CAR-001-SLOT-02").IsAccepted);
+        Assert.True(machine.Substrates.Skip("CAR-001-03").IsAccepted);
+        machine.Substrates.SubstrateStateChanged += (_, args) => gone.Add($"{args.Substrate.SubstrateId} {(int)args.Transition}");
+
+        // While the carrier is here they are in it, and only the first is one the machine is done with.
+        var early = machine.Bridge.Close(CarrierName);
+        Assert.Equal([2, 3, 4], early.Refused.Keys.Select(static slot => (int)slot));
+        Assert.Equal(["CAR-001-01 7"], gone);
+
+        Leave(machine);
+
+        Assert.Equal(["CAR-001-01 7", "CAR-001-02 9", "CAR-001-03 9", "CAR-001-04 9"], gone);
+        Assert.Empty(machine.Substrates.Substrates);
+        Assert.Empty(machine.Bridge.OpenCarriers);
+    }
+
+    [Fact]
+    public void A_wafer_left_in_the_machine_stays_when_its_carrier_has_left()
     {
         var machine = Build(attach: true, slotMap: CarrierArrival.Slots(1, 1));
 
-        Assert.True(machine.Substrates.MoveTo("CAR-001-01", Chuck).IsAccepted);
-        Assert.True(machine.Substrates.MoveTo("CAR-001-01", "CAR-001-SLOT-01").IsAccepted);
+        Process(machine, machine.Bridge.SubstratesOf(CarrierName)[0]);
         Assert.True(machine.Substrates.MoveTo("CAR-001-02", Chuck).IsAccepted);
 
+        List<SubstrateTransition> gone = [];
+        machine.Substrates.SubstrateStateChanged += (_, args) => gone.Add(args.Transition);
+
         Leave(machine);
+
+        // The one that was done left from its destination, and nobody had to say so.
+        Assert.Equal([SubstrateTransition.RemovedFromDestination], gone);
 
         // One on the chuck, and a carrier that left without it. That is worth keeping hold of.
         Assert.Equal("CAR-001-02", Assert.Single(machine.Substrates.Substrates).SubstrateId);
@@ -713,9 +739,21 @@ public class CarrierSubstrateBridgeTests
     {
         foreach (var entry in machine.Bridge.SubstratesOf(CarrierName))
         {
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(machine, entry);
         }
+    }
+
+    private static void Process(Machine machine, CarrierSubstrateEntry entry)
+    {
+        Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
+        Work(machine, entry.SubstrateId);
+        Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+    }
+
+    private static void Work(Machine machine, string substrateId)
+    {
+        Assert.True(machine.Substrates.BeginProcessing(substrateId).IsAccepted);
+        Assert.True(machine.Substrates.EndProcessing(substrateId, SubstrateProcessingState.Processed).IsAccepted);
     }
 
     private static void Leave(Machine machine)
@@ -778,8 +816,7 @@ public class CarrierSubstrateBridgeTests
 
         foreach (var entry in entries)
         {
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, Chuck).IsAccepted);
-            Assert.True(machine.Substrates.MoveTo(entry.SubstrateId, entry.LocationId).IsAccepted);
+            Process(machine, entry);
         }
 
         Assert.True(machine.Bridge.Close(CarrierName).IsAccepted);

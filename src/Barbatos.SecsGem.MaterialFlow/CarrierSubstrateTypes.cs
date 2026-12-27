@@ -60,9 +60,9 @@ public sealed class CarrierSubstrateOptions
     /// <summary>Whether a substrate's destination is set to the slot it came out of.</summary>
     /// <remarks>
     /// <para>
-    /// Default <see langword="true"/>, because a carrier in is usually the carrier out: the wafer
-    /// goes back where it came from, and saying so up front is what lets E90 refuse a move after
-    /// it gets there. A machine that sorts wafers into other carriers leaves this off and sets
+    /// Default <see langword="true"/>, because a carrier in is usually the carrier out, and a host that
+    /// reads <c>SubstDestination</c> is told where the wafer will be. Off, that attribute is empty, which
+    /// E90 has mean the same place. A machine that sorts wafers into other carriers turns this off and sets
     /// each destination itself.
     /// </para>
     /// <para>
@@ -122,9 +122,9 @@ public sealed class CarrierSubstrateOptions
     /// <summary>Whether a carrier that leaves the machine takes its substrates with it.</summary>
     /// <remarks>
     /// Default <see langword="true"/>. They are not in the machine any more, and the carrier may come back
-    /// under the same name with other wafers in it. A substrate E90 does not let go of - one that is not at
-    /// its destination - stays, because it is somewhere, and until it is dealt with a carrier of that name
-    /// is not opened again.
+    /// under the same name with other wafers in it. That goes for every wafer in its own slot, worked on or
+    /// not. One that is somewhere else in the machine stays, and until it is dealt with a carrier of that
+    /// name is not opened again.
     /// </remarks>
     public bool ClosesWhenCarrierRemoved { get; set; } = true;
 }

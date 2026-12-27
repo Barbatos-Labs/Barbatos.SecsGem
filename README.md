@@ -280,6 +280,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 154 | **A process job goes where E40 says.** It can be held, stopped or aborted while it is being set up and is let go where it was held; one taken out of the queue is gone; and every event says which of the eighteen transitions it is. | Done |
 | 155 | **A control job goes where E94 says.** Its events say which of the thirteen transitions they are, creation and deletion among them; the head of the queue is the one that is selected; and the queue says how much room it has. | Done |
 | 156 | **A carrier goes where E87 says.** Its events and its load port's say which of the numbered transitions they are and why a carrier waits; a port may have no reader, a transfer may fail, and a carrier that moves in the machine says so. | Done |
+| 157 | **A wafer goes where E90 says.** Its events say which of the fourteen transitions they are, one that is back is done or only put back by what was done to it, work may have more steps than one, and a carrier that leaves takes the wafers nobody touched along. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

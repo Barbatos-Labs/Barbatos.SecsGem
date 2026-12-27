@@ -1912,6 +1912,10 @@ internal static class Program
         await using var provider = services.BuildServiceProvider();
 
         var tracker = provider.GetRequiredService<SubstrateTracker>();
+        List<string> numbers = [];
+
+        tracker.SubstrateStateChanged += (_, args) => numbers.Add($"{(int)args.Transition}");
+        tracker.LocationChanged += (_, args) => numbers.Add($"{args.Location.LocationId} {args.Transition}");
 
         Assert(tracker.Add("W01", "SLOT-1", slotId: 3).IsAccepted, "the tracker refused a substrate at an empty location");
         Assert(tracker.MoveTo("W01", "CHUCK").IsAccepted, "the substrate could not be moved to work");
@@ -1958,6 +1962,17 @@ internal static class Program
 
             attribute.Value.Dispose();
         }
+
+        // One step done and another to come, and then somebody takes the wafer off the chuck.
+        Assert(
+            tracker.EndProcessing("W01", SubstrateProcessingState.NeedsProcessing).IsAccepted,
+            "a step of the work could not end");
+        Assert(!tracker.Remove("W01").IsAccepted, "a wafer on the chuck was forgotten as though it had left");
+        Assert(tracker.AcknowledgeRemoval("W01").IsAccepted, "nobody could say that the wafer is gone");
+
+        string[] expectedNumbers = ["1", "10", "SLOT-1 1", "SLOT-1 2", "2", "CHUCK 1", "11", "13", "CHUCK 2", "9"];
+
+        Assert(numbers.SequenceEqual(expectedNumbers), $"the wafer's transitions were {string.Join(", ", numbers)}");
     }
 
     private static async Task ControlJobsResolveAsync()

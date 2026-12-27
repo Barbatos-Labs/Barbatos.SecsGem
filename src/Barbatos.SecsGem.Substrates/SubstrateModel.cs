@@ -42,7 +42,10 @@ public sealed class Substrate
     public string SourceLocationId { get; internal set; } = string.Empty;
 
     /// <summary>The location it is going to.</summary>
-    /// <remarks>Empty until a host says, and a substrate with no destination goes back where it came from.</remarks>
+    /// <remarks>
+    /// Empty until somebody says, and then the place it came from is its destination too. Empty is what a
+    /// host reads as well, because E90 has an empty destination mean exactly that.
+    /// </remarks>
     public string DestinationLocationId { get; internal set; } = string.Empty;
 
     /// <summary>Which slot of its carrier it came out of.</summary>
@@ -148,6 +151,11 @@ public sealed class SubstrateResult
 /// Raised after the state has moved and inside the tracker's lock. A handler reading the substrate
 /// sees the state the event announces, and must not call back in.
 /// </para>
+/// <para>
+/// While a substrate moves its <see cref="Substrates.Substrate.LocationId"/> is the place it left, so an event
+/// that says it was picked up is raised with that one. The place it went to is there when
+/// <see cref="SubstrateTracker.LocationChanged"/> says that place is occupied.
+/// </para>
 /// </remarks>
 public sealed class SubstrateStateChangedEventArgs : EventArgs
 {
@@ -157,11 +165,70 @@ public sealed class SubstrateStateChangedEventArgs : EventArgs
     /// <summary>Which of its state machines moved.</summary>
     public required SubstrateStateMachine StateMachine { get; init; }
 
-    /// <summary>What it was.</summary>
-    public required int Previous { get; init; }
+    /// <summary>Which of E90's transitions it was.</summary>
+    public required SubstrateTransition Transition { get; init; }
 
-    /// <summary>What it is.</summary>
-    public required int Current { get; init; }
+    /// <summary>What it was, or <see langword="null"/> for the two states a substrate begins in.</summary>
+    public required int? Previous { get; init; }
+
+    /// <summary>What it is, or <see langword="null"/> when the substrate is not tracked any more.</summary>
+    public required int? Current { get; init; }
+}
+
+/// <summary>E90's transitions of a substrate, by the numbers E90 gives them.</summary>
+/// <remarks>
+/// <para>
+/// One manufacturer's manual prints the fourteen with their numbers. Another prints the same moves by
+/// their names and without a number, with an event for each way that work can end.
+/// </para>
+/// <para>
+/// The first nine are <see cref="SubstrateStateMachine.TransportState"/>'s and the others
+/// <see cref="SubstrateStateMachine.ProcessingState"/>'s.
+/// </para>
+/// </remarks>
+public enum SubstrateTransition
+{
+    /// <summary>A substrate begins, at its source.</summary>
+    CreatedAtSource = 1,
+
+    /// <summary>It was taken from its source.</summary>
+    SourceToWork = 2,
+
+    /// <summary>It was put back at its source, with the work not done.</summary>
+    WorkToSource = 3,
+
+    /// <summary>It went from one place in the machine to another.</summary>
+    WorkToWork = 4,
+
+    /// <summary>It was put down at its destination.</summary>
+    WorkToDestination = 5,
+
+    /// <summary>It was taken from its destination again.</summary>
+    DestinationToWork = 6,
+
+    /// <summary>It left the machine from its destination.</summary>
+    RemovedFromDestination = 7,
+
+    /// <summary>Somebody says that the place it is at is its source again.</summary>
+    DestinationToSource = 8,
+
+    /// <summary>Somebody says that it is gone, wherever it was.</summary>
+    Removed = 9,
+
+    /// <summary>A substrate begins, with everything still to be done.</summary>
+    CreatedNeedsProcessing = 10,
+
+    /// <summary>Work on it started.</summary>
+    NeedsProcessingToInProcess = 11,
+
+    /// <summary>Work on it ended, in one of the states that <see cref="Substrates.Substrate.IsFinished"/> is true for.</summary>
+    InProcessToComplete = 12,
+
+    /// <summary>One step of its work ended and there is another to come.</summary>
+    InProcessToNeedsProcessing = 13,
+
+    /// <summary>There will be no work on it: it was skipped, or it was lost.</summary>
+    NeedsProcessingToComplete = 14,
 }
 
 /// <summary>A substrate location filled up or emptied - E90.</summary>
@@ -169,6 +236,10 @@ public sealed class SubstrateLocationChangedEventArgs : EventArgs
 {
     /// <summary>The location.</summary>
     public required SubstrateLocation Location { get; init; }
+
+    /// <summary>Which of E90's two transitions of a location it was: 1 for filled up, 2 for emptied.</summary>
+    /// <remarks>Counted apart from <see cref="SubstrateTransition"/>, because a location is another object.</remarks>
+    public int Transition => Current is SubstrateLocationState.Occupied ? 1 : 2;
 
     /// <summary>What it was.</summary>
     public required SubstrateLocationState Previous { get; init; }

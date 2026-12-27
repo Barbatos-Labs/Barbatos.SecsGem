@@ -75,8 +75,9 @@ wafer the machine cannot name is a wafer nobody can ask about later.
 
 `ClosesWhenCarrierFinished` acts on both of E87's endings, `CarrierComplete` and `CarrierStopped` -
 both mean the machine has let go, and whether the wafers can be forgotten is E90's answer rather
-than this bridge's. `ClosesWhenCarrierRemoved` acts when the carrier has left, and leaves behind
-what E90 does not let go of.
+than this bridge's. `ClosesWhenCarrierRemoved` acts when the carrier has left. It forgets every wafer
+in its own slot, with `AcknowledgeRemoval` where E90's rules for `Remove` do not hold, and keeps one
+that is somewhere else in the machine.
 
 ## `CarrierSubstrateResult`
 

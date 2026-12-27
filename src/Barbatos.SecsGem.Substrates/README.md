@@ -30,26 +30,36 @@ entire wire presence.
 
 It also means that no catalogue of messages can say whether any of this is right. What an attribute
 is called, its format, its codes and which of them a host may set are what the manuals of two
-equipment suites print, and they agree; **neither is SEMI E90**. Which transition may follow which
-is E90 as this library understands it, checked by tests alone, and
+equipment suites print, and they agree; **neither is SEMI E90**. The transitions are theirs as well,
+and one of the two numbers them. What is refused beyond those is this library's own, and
 [`SubstrateTracker.cs`](SubstrateTracker.cs) is the one file to change when a fab disagrees.
 
 ## The state machines
 
 ```
-SubstrateTransportState   AtSource <-> AtWork -> AtDestination
-                          (and nothing out of AtDestination: the machine has let go)
+SubstrateTransportState                          |  SubstrateProcessingState
+ 1  (none)        -> AtSource       Add          |  10  (none)          -> NeedsProcessing  Add
+ 2  AtSource      -> AtWork         MoveTo       |  11  NeedsProcessing -> InProcess        BeginProcessing
+ 3  AtWork        -> AtSource       MoveTo       |  12  InProcess       -> Processed | Aborted | Stopped |
+ 4  AtWork        -> AtWork         MoveTo       |                         Rejected         EndProcessing
+ 5  AtWork        -> AtDestination  MoveTo       |      InProcess       -> Skipped, Lost    Skip, Lose
+ 6  AtDestination -> AtWork         MoveTo       |  13  InProcess       -> NeedsProcessing  EndProcessing
+ 7  AtDestination -> (none)         Remove       |  14  NeedsProcessing -> Skipped, Lost    Skip, Lose
+ 8  AtDestination -> AtSource       AcknowledgeAtSource
+ 9  any           -> (none)         AcknowledgeRemoval, or Remove when it is lost
 
-SubstrateProcessingState  NeedsProcessing -> InProcess -> Processed | Aborted | Stopped | Rejected
-                          NeedsProcessing -> Skipped
-                          anything        -> Lost          (and nothing out of Lost)
-
-SubstrateLocationState    Unoccupied <-> Occupied          (follows the substrates; never set)
+SubstrateLocationState    1  Unoccupied -> Occupied    2  Occupied -> Unoccupied
+                          (follows the substrates; never set)
 ```
 
-Five of the processing states are endings, and the distinctions between them are why E90 exists: a
+The numbers are E90's, and a host's reports are often built on them. `SubstrateStateChanged` says which
+one it was in `Transition`.
+
+Six of the processing states are endings, and the distinctions between them are why E90 exists: a
 host that only knows "done" cannot tell a wafer that was processed from one that was skipped, and
-the two mean different things for the lot.
+the two mean different things for the lot. Nothing goes from one ending to another. A wafer that
+disappears after it was processed is not `Lost`, because that would tell a host that it never was:
+`AcknowledgeRemoval` says that it is gone.
 
 ## What "enforced" means
 
@@ -74,20 +84,29 @@ The rules this package keeps:
 - Work can only **start** on a substrate that is `AtWork`. A wafer still in its carrier is not
   being processed, whatever a recipe thinks.
 - A substrate that is `InProcess` cannot be **moved**. A wafer on a chuck with the recipe running
-  is not available to a robot.
+  is not available to a robot. One with another step to come in another chamber ends the first with
+  `EndProcessing(id, SubstrateProcessingState.NeedsProcessing)`, and then it is.
 - A substrate cannot move to an **occupied** location, and a location holds one substrate: anything
   with slots is several locations.
-- A substrate that has reached its **destination** cannot be moved again - the machine has let go
-  of it - and one that is **lost** cannot do anything at all.
-- Work cannot **start twice** or **end** without starting. A second pass is a new substrate.
-- **Skipping** is only for a substrate that still needs processing; one being worked on is
-  *stopped*, which is a different thing to whoever reads the lot.
-- A substrate can only be **forgotten** once it is at its destination or lost. Forgetting one still
-  on a chuck is how a machine ends up with a wafer nobody is tracking.
+- Work cannot **start twice**, **end** without starting, or start again once it is **over**.
+- **Skipping** is for a substrate whose work is not over: it will not be begun, or what is left of it
+  will not be done. One whose work was broken off is *stopped*, which is a different thing to whoever
+  reads the lot.
+- `Remove` **forgets** a substrate only once it is at its destination or lost. Forgetting one still
+  on a chuck is how a machine ends up with a wafer nobody is tracking. For a wafer that an operator
+  took out, or that broke, somebody has to say so: that is `AcknowledgeRemoval`, and it is allowed
+  from anywhere.
 
-The transport state is **derived** rather than set: its source makes it `AtSource`, its destination
-`AtDestination`, anywhere else `AtWork`. Asking a caller to keep the geography and the state in
+The transport state is **derived** rather than set: its destination makes it `AtDestination`, its
+source `AtSource`, anywhere else `AtWork`. Asking a caller to keep the geography and the state in
 step is asking for them to disagree.
+
+**A wafer that goes back where it came from** has one place for both, and so has one that nobody gave
+a destination: E90 has an empty destination mean the source. There the work decides. Put back with
+its work over it is `AtDestination`, and put back with work still to do it is `AtSource`.
+
+E90 has no way from a source straight to a destination. A `MoveTo` between two such places goes
+through `AtWork` and raises both transitions, 2 and 5.
 
 Occupancy is kept, not set. A move empties the location left and fills the one arrived at, in one
 step under one lock, so there is no moment where a wafer is in two places or in none.
@@ -123,7 +142,7 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | --- | --- | --- |
 | `SubstState` | `U1` | The transport state, which E90 calls the substrate state: 0 at source, 1 at work, 2 at destination |
 | `SubstProcState` | `U1` | The processing state: 0 needs processing, 1 in process, 2 processed, 3 aborted, 4 stopped, 5 rejected, 6 lost, 7 skipped |
-| `SubstLocID`, `SubstSource`, `SubstDestination` | `A` | Where it is, came from and is going. An empty destination is none given |
+| `SubstLocID`, `SubstSource`, `SubstDestination` | `A` | Where it is, came from and is going. An empty destination is the source |
 | `LotID` | `A` | A host may set it |
 | `SubstType` | `U1` | `SubstrateKind`: 0 wafer, 1 flat panel, 2 compact disc, 3 mask or reticle. A host may set it |
 | `SubstUsage` | `U1` | `SubstrateUsage`: 0 product, 1 test, 2 filler, 3 cleaning, and a fab's own past those. A host may set it |
@@ -188,13 +207,25 @@ tracker.SubstrateStateChanged += (_, args) =>
 };
 ```
 
+`Transition` is E90's number, for an application whose collection events are numbered the same way:
+
+```csharp
+tracker.SubstrateStateChanged += (_, args) =>
+    _ = equipment.TriggerEventAsync(FirstSubstrateEvent + (uint)args.Transition);
+```
+
+A substrate begins with two events, 1 and 10, with `Previous` null, and ends with one, 7 or 9, with
+`Current` null. A location's event has a `Transition` too, 1 when it fills up and 2 when it empties.
+
 A collection event needs a `CEID`, a `CEID` belongs to the equipment that defines it, and nothing
 here can know which number a machine gave to "substrate processed". So the wiring is a few lines in
 an application that has a GEM layer, and a machine without one can still track substrates.
 
 Events are raised **after** the state has moved and **inside** the tracker's lock, so a handler
 reading the substrate sees the state the event announces - and must not call back in. Queue the
-work.
+work. A move is told in the order it happens: the place it left is empty, it is at work, the place it
+went to is occupied, it has arrived. Until the third of those its `LocationId` is the place it left,
+which is what one of the manuals prints for a wafer that is moving.
 
 ## Outliving the process, and the one exception in this stack
 

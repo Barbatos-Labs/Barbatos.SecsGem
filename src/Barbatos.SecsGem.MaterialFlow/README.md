@@ -133,10 +133,11 @@ such a map wants the wafers in it accounted for. It is also what the E87 package
 one for each slot, and a carrier nobody described gives none.
 
 **`ReturnsToItsOwnSlot` is on**, because a carrier in is usually the carrier out. It sets the
-wafer's destination, which is what lets E90 refuse a move after it gets back - and it does *not*
-make the wafer `AtDestination` on the spot, because a destination is where a wafer is going and
-E90 derives the transport state from a move. A machine that sorts wafers into other carriers turns
-this off and sets each destination itself.
+wafer's destination, so that a host reading `SubstDestination` is told where the wafer will be, and it
+does *not* make the wafer `AtDestination` on the spot, because a destination is where a wafer is
+going. It is there when it is back with its work over; put back with nothing done, it is `AtSource`.
+Off, the attribute is empty, which E90 has mean the same place. A machine that sorts wafers into
+other carriers turns this off and sets each destination itself.
 
 **`UsageOf` turns a word into a code**, because E87's usage is a word and E90's is a number:
 `PRODUCT`, `TEST`, `FILLER` or `DUMMY`, and `CLEANING`, in any case. Another word leaves the usage
@@ -152,9 +153,10 @@ somewhere E90 allows forgetting from - at their destination, or lost - so a clos
 being worked on forgets nothing and says which slots it kept. It can be called again later.
 
 **`ClosesWhenCarrierRemoved` is on**, because E87 forgets a carrier that has left and the next one
-of that name is another. The same rule applies: a wafer that is neither back nor lost stays tracked.
-While one does, that name cannot be opened again: a wafer left behind is somebody's to look for, and
-`Close` lets go once it is dealt with.
+of that name is another. Every wafer in its own slot goes with it, worked on or not: one that is not
+at its destination is told as E90's transition 9, which is somebody saying that it is gone. A wafer
+that is somewhere else in the machine stays tracked. While one does, that name cannot be opened
+again: a wafer left behind is somebody's to look for, and `Close` lets go once it is dealt with.
 
 ## Slot locations are declared as they are needed
 

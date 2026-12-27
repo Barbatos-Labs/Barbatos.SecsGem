@@ -19,10 +19,10 @@ namespace Barbatos.SecsGem.Substrates;
 /// </para>
 /// <para>
 /// <strong>The rules.</strong> A substrate cannot be processed unless it is
-/// <see cref="SubstrateTransportState.AtWork"/>; it cannot be processed twice; it cannot move to a
-/// location that already holds something; it cannot move once it has been handed back at its
-/// destination; and a substrate that has been lost cannot do anything at all. Each of those is a
-/// test that names the rule and shows the refusal.
+/// <see cref="SubstrateTransportState.AtWork"/>; it cannot be processed once its work is over; it
+/// cannot move to a location that already holds something, or while it is being worked on; and a
+/// substrate that has been lost can only be forgotten. Each of those is a test that names the rule and
+/// shows the refusal.
 /// </para>
 /// <para>
 /// <strong>Occupancy is kept, not set.</strong> Moving a substrate empties the location it left
@@ -45,8 +45,11 @@ public sealed class SubstrateTracker
     private readonly object _gate = new();
 #endif
 
-    /// <summary>Raised after one of a substrate's state machines moves.</summary>
-    /// <remarks>Raised inside the tracker's lock. Queue the work; do not call back in.</remarks>
+    /// <summary>Raised after one of a substrate's state machines moves, begins or ends.</summary>
+    /// <remarks>
+    /// Raised inside the tracker's lock. Queue the work; do not call back in. A substrate begins with two,
+    /// one for each state machine, and ends with one, after it is forgotten.
+    /// </remarks>
     public event EventHandler<SubstrateStateChangedEventArgs>? SubstrateStateChanged;
 
     /// <summary>Raised after a location fills up or empties.</summary>
@@ -326,6 +329,19 @@ public sealed class SubstrateTracker
 
             _substrates[substrateId] = substrate;
 
+            Raise(
+                substrate,
+                SubstrateStateMachine.TransportState,
+                SubstrateTransition.CreatedAtSource,
+                previous: null,
+                (int)substrate.TransportState);
+            Raise(
+                substrate,
+                SubstrateStateMachine.ProcessingState,
+                SubstrateTransition.CreatedNeedsProcessing,
+                previous: null,
+                (int)substrate.ProcessingState);
+
             Fill(location, substrateId);
 
             return SubstrateResult.Ok;
@@ -394,16 +410,26 @@ public sealed class SubstrateTracker
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// The transport state follows from where it went: its source makes it
-    /// <see cref="SubstrateTransportState.AtSource"/>, its destination makes it
-    /// <see cref="SubstrateTransportState.AtDestination"/>, and anywhere else is
-    /// <see cref="SubstrateTransportState.AtWork"/>. That is the whole of E90's transport state
-    /// machine, and deriving it from the geography beats asking a caller to keep the two in step.
+    /// The transport state follows from where it went: its destination makes it
+    /// <see cref="SubstrateTransportState.AtDestination"/>, its source
+    /// <see cref="SubstrateTransportState.AtSource"/>, and anywhere else is
+    /// <see cref="SubstrateTransportState.AtWork"/>. Deriving it from the geography beats asking a caller
+    /// to keep the two in step.
     /// </para>
     /// <para>
-    /// Refused while <see cref="SubstrateProcessingState.InProcess"/> - a wafer on a chuck with the
-    /// recipe running is not available to a robot - and refused once the substrate is
-    /// <see cref="SubstrateTransportState.AtDestination"/>, which is the machine letting go of it.
+    /// <strong>Where the two are one place, the work decides.</strong> A substrate nobody gave a
+    /// destination goes back where it came from, and so does one that was given that place by name. Put
+    /// back with its work over it is at its destination, and put back with work still to do it is at its
+    /// source.
+    /// </para>
+    /// <para>
+    /// E90 has no way from a source to a destination but through work, and none from one destination to
+    /// another. A move between such places is two transitions, and raises both.
+    /// </para>
+    /// <para>
+    /// Refused while <see cref="SubstrateProcessingState.InProcess"/>, because a wafer on a chuck with the
+    /// recipe running is not available to a robot. That rule is this library's. A machine whose wafer goes
+    /// from chamber to chamber ends each step with <see cref="SubstrateProcessingState.NeedsProcessing"/>.
     /// </para>
     /// </remarks>
     public SubstrateResult MoveTo(string substrateId, string locationId)
@@ -429,12 +455,6 @@ public sealed class SubstrateTracker
                     $"substrate '{substrateId}' is {SubstrateProcessingState.InProcess} and cannot be moved.");
             }
 
-            if (substrate.TransportState is SubstrateTransportState.AtDestination)
-            {
-                return SubstrateResult.Refused(
-                    $"substrate '{substrateId}' is {SubstrateTransportState.AtDestination}; the machine has let go of it.");
-            }
-
             if (!_locations.TryGetValue(locationId, out var destination))
             {
                 return SubstrateResult.Refused($"there is no location '{locationId}'.");
@@ -456,10 +476,64 @@ public sealed class SubstrateTracker
                 Empty(leaving);
             }
 
+            // On its way it is at work, and still named at the place it left. The machine has it.
+            var wasAtWork = substrate.TransportState is SubstrateTransportState.AtWork;
+
+            if (!wasAtWork)
+            {
+                MoveTransport(substrate, SubstrateTransportState.AtWork);
+            }
+
             substrate.LocationId = locationId;
             Fill(destination, substrateId);
 
-            MoveTransport(substrate, TransportStateFor(substrate, locationId));
+            var arrived = TransportStateFor(substrate, locationId);
+
+            // From one place in the machine to another is a transition too, with the same state at both ends.
+            if (wasAtWork || arrived is not SubstrateTransportState.AtWork)
+            {
+                MoveTransport(substrate, arrived);
+            }
+
+            return SubstrateResult.Ok;
+        }
+    }
+
+    /// <summary>Somebody says that a substrate at its destination is at its source again.</summary>
+    /// <param name="substrateId">Which substrate.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// E90's transition 8, for an operator or a machine that sees the substrate where it began. Nothing
+    /// moves, so it is allowed only for one that is at its destination and whose destination is its
+    /// source. What was done to it stays: E90 has no way back from an ending.
+    /// </remarks>
+    public SubstrateResult AcknowledgeAtSource(string substrateId)
+    {
+        ArgumentNullException.ThrowIfNull(substrateId);
+
+        lock (_gate)
+        {
+            if (!TryFind(substrateId, out var substrate, out var refusal))
+            {
+                return refusal;
+            }
+
+            if (substrate.TransportState is not SubstrateTransportState.AtDestination)
+            {
+                return SubstrateResult.Refused(
+                    $"substrate '{substrateId}' is {substrate.TransportState} and only one that is "
+                    + $"{SubstrateTransportState.AtDestination} can be said to be at its source.");
+            }
+
+            if (!string.Equals(substrate.LocationId, substrate.SourceLocationId, StringComparison.Ordinal))
+            {
+                return SubstrateResult.Refused(
+                    $"substrate '{substrateId}' is at '{substrate.LocationId}' and its source is "
+                    + $"'{substrate.SourceLocationId}'.");
+            }
+
+            MoveTransport(substrate, SubstrateTransportState.AtSource);
 
             return SubstrateResult.Ok;
         }
@@ -472,8 +546,9 @@ public sealed class SubstrateTracker
     /// <remarks>
     /// Allowed only from <see cref="SubstrateProcessingState.NeedsProcessing"/> and only while
     /// <see cref="SubstrateTransportState.AtWork"/>. A substrate still in its carrier is not being
-    /// processed, whatever a recipe thinks, and a substrate that has already been through is not
-    /// going through again - a second pass is a new substrate as far as E90 is concerned.
+    /// processed, whatever a recipe thinks, and one whose work is over is not going through again: E90 has
+    /// no way back from an ending. Work in several steps is one <see cref="EndProcessing"/> with
+    /// <see cref="SubstrateProcessingState.NeedsProcessing"/> after each step but the last.
     /// </remarks>
     public SubstrateResult BeginProcessing(string substrateId)
     {
@@ -508,16 +583,22 @@ public sealed class SubstrateTracker
 
     /// <summary>The machine has finished work on a substrate.</summary>
     /// <param name="substrateId">Which substrate.</param>
-    /// <param name="state">How it ended.</param>
+    /// <param name="state">How it ended, or <see cref="SubstrateProcessingState.NeedsProcessing"/> when only a step of it did.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="state"/> is not one of the four endings work can have.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="state"/> is neither one of the four endings work can have nor <see cref="SubstrateProcessingState.NeedsProcessing"/>.</exception>
     /// <remarks>
+    /// <para>
     /// The four endings work can have are <see cref="SubstrateProcessingState.Processed"/>,
     /// <see cref="SubstrateProcessingState.Aborted"/>, <see cref="SubstrateProcessingState.Stopped"/>
     /// and <see cref="SubstrateProcessingState.Rejected"/>. <see cref="Skip"/> and
     /// <see cref="Lose"/> are the other two endings and are not reachable from here, because
     /// neither of them is a way for work to finish.
+    /// </para>
+    /// <para>
+    /// <see cref="SubstrateProcessingState.NeedsProcessing"/> is not an ending. It is for a substrate with
+    /// another step to come, and lets it be moved to where that one happens.
+    /// </para>
     /// </remarks>
     public SubstrateResult EndProcessing(string substrateId, SubstrateProcessingState state)
     {
@@ -526,12 +607,14 @@ public sealed class SubstrateTracker
         if (state is not (SubstrateProcessingState.Processed
             or SubstrateProcessingState.Aborted
             or SubstrateProcessingState.Stopped
-            or SubstrateProcessingState.Rejected))
+            or SubstrateProcessingState.Rejected
+            or SubstrateProcessingState.NeedsProcessing))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(state),
                 state,
-                "work ends as Processed, Aborted, Stopped or Rejected; Skipped and Lost are not endings of work.");
+                "work ends as Processed, Aborted, Stopped or Rejected, or a step of it with NeedsProcessing; "
+                + "Skipped and Lost are not endings of work.");
         }
 
         lock (_gate)
@@ -554,14 +637,15 @@ public sealed class SubstrateTracker
         }
     }
 
-    /// <summary>A substrate is not to be processed after all.</summary>
+    /// <summary>A substrate is not to be processed after all, or not any further.</summary>
     /// <param name="substrateId">Which substrate.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only from <see cref="SubstrateProcessingState.NeedsProcessing"/>: a substrate that is being
-    /// worked on is stopped rather than skipped, and the difference matters to whoever reads the
-    /// lot afterwards.
+    /// From <see cref="SubstrateProcessingState.NeedsProcessing"/>, and from
+    /// <see cref="SubstrateProcessingState.InProcess"/> when the rest of the work will not be done. A
+    /// substrate whose work was broken off is stopped rather than skipped, and the difference matters to
+    /// whoever reads the lot afterwards.
     /// </remarks>
     public SubstrateResult Skip(string substrateId)
     {
@@ -574,11 +658,11 @@ public sealed class SubstrateTracker
                 return refusal;
             }
 
-            if (substrate.ProcessingState is not SubstrateProcessingState.NeedsProcessing)
+            if (substrate.IsFinished)
             {
                 return SubstrateResult.Refused(
-                    $"substrate '{substrateId}' is {substrate.ProcessingState}; only one that "
-                    + $"{SubstrateProcessingState.NeedsProcessing} can be skipped.");
+                    $"substrate '{substrateId}' is {substrate.ProcessingState}; only one that is "
+                    + $"{SubstrateProcessingState.NeedsProcessing} or {SubstrateProcessingState.InProcess} can be skipped.");
             }
 
             MoveProcessing(substrate, SubstrateProcessingState.Skipped);
@@ -592,10 +676,15 @@ public sealed class SubstrateTracker
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Reachable from every state, including the endings, because losing track of a wafer is not
-    /// something a machine plans and can be noticed at any time. The location it was at is emptied:
-    /// a location that holds a substrate nobody can find is worse than an empty one, because a
-    /// robot will believe it.
+    /// <para>
+    /// The location it was at is emptied: a location that holds a substrate nobody can find is worse than
+    /// an empty one, because a robot will believe it.
+    /// </para>
+    /// <para>
+    /// <strong>Refused once its work is over.</strong> E90 has no way from one ending to another, and
+    /// "lost" written over "processed" would tell a host that the wafer never was.
+    /// <see cref="AcknowledgeRemoval"/> says that such a one is gone, and says nothing else about it.
+    /// </para>
     /// </remarks>
     public SubstrateResult Lose(string substrateId)
     {
@@ -613,11 +702,14 @@ public sealed class SubstrateTracker
                 return SubstrateResult.Ok;
             }
 
-            if (_locations.TryGetValue(substrate.LocationId, out var location)
-                && string.Equals(location.SubstrateId, substrateId, StringComparison.Ordinal))
+            if (substrate.IsFinished)
             {
-                Empty(location);
+                return SubstrateResult.Refused(
+                    $"substrate '{substrateId}' is {substrate.ProcessingState}, and that stays true of one nobody "
+                    + "can find; say that it is gone instead.");
             }
+
+            Vacate(substrate);
 
             substrate.LocationId = string.Empty;
 
@@ -627,15 +719,16 @@ public sealed class SubstrateTracker
         }
     }
 
-    /// <summary>Forgets a substrate the machine has handed back.</summary>
+    /// <summary>Forgets a substrate that has left the machine the way it was meant to.</summary>
     /// <param name="substrateId">Which substrate.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// A machine does not track a wafer for ever, and E90 ends a substrate's life when it leaves.
     /// Allowed once it is <see cref="SubstrateTransportState.AtDestination"/> or
-    /// <see cref="SubstrateProcessingState.Lost"/>, and refused otherwise - forgetting a substrate
-    /// that is still on a chuck is how a machine ends up with a wafer nobody is tracking.
+    /// <see cref="SubstrateProcessingState.Lost"/>, and refused otherwise: forgetting a substrate that is
+    /// still on a chuck is how a machine ends up with a wafer nobody is tracking. For one that did not
+    /// leave that way there is <see cref="AcknowledgeRemoval"/>.
     /// </remarks>
     public SubstrateResult Remove(string substrateId)
     {
@@ -656,13 +749,37 @@ public sealed class SubstrateTracker
                     + $"{substrate.ProcessingState}; only one at its destination or lost can be forgotten.");
             }
 
-            if (_locations.TryGetValue(substrate.LocationId, out var location)
-                && string.Equals(location.SubstrateId, substrateId, StringComparison.Ordinal))
+            Forget(
+                substrate,
+                substrate.ProcessingState is SubstrateProcessingState.Lost
+                    ? SubstrateTransition.Removed
+                    : SubstrateTransition.RemovedFromDestination);
+
+            return SubstrateResult.Ok;
+        }
+    }
+
+    /// <summary>Forgets a substrate because somebody says that it is gone, wherever it was.</summary>
+    /// <param name="substrateId">Which substrate.</param>
+    /// <returns>Whether it was allowed, which is whether the substrate was there.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// E90's transition 9, from any state: a wafer that an operator took off the chuck, one that broke, or
+    /// one whose carrier left the machine with it untouched. The tracker cannot check it, so whoever calls
+    /// this answers for it. What had been done to the substrate is still on it in the event.
+    /// </remarks>
+    public SubstrateResult AcknowledgeRemoval(string substrateId)
+    {
+        ArgumentNullException.ThrowIfNull(substrateId);
+
+        lock (_gate)
+        {
+            if (!TryFind(substrateId, out var substrate, out var refusal))
             {
-                Empty(location);
+                return refusal;
             }
 
-            _substrates.Remove(substrateId);
+            Forget(substrate, SubstrateTransition.Removed);
 
             return SubstrateResult.Ok;
         }
@@ -672,23 +789,69 @@ public sealed class SubstrateTracker
 
     /// <summary>Works out the transport state from where the substrate has arrived.</summary>
     /// <remarks>
-    /// Its source is <see cref="SubstrateTransportState.AtSource"/>, its destination is
-    /// <see cref="SubstrateTransportState.AtDestination"/>, and everywhere else is work. A
-    /// substrate with no destination set can therefore never reach
-    /// <see cref="SubstrateTransportState.AtDestination"/>, which is correct: nobody has said where
-    /// it is going.
+    /// An empty destination is the source: both manuals print that. Where the two are one place, a
+    /// substrate that still needs work has only been put back.
     /// </remarks>
     private static SubstrateTransportState TransportStateFor(Substrate substrate, string locationId)
     {
-        if (substrate.DestinationLocationId.Length > 0
-            && string.Equals(substrate.DestinationLocationId, locationId, StringComparison.Ordinal))
+        var isSource = string.Equals(substrate.SourceLocationId, locationId, StringComparison.Ordinal);
+        var isDestination = substrate.DestinationLocationId.Length > 0
+            ? string.Equals(substrate.DestinationLocationId, locationId, StringComparison.Ordinal)
+            : isSource;
+
+        if (isDestination && (substrate.IsFinished || !isSource))
         {
             return SubstrateTransportState.AtDestination;
         }
 
-        return string.Equals(substrate.SourceLocationId, locationId, StringComparison.Ordinal)
-            ? SubstrateTransportState.AtSource
-            : SubstrateTransportState.AtWork;
+        return isSource ? SubstrateTransportState.AtSource : SubstrateTransportState.AtWork;
+    }
+
+    /// <summary>Which of E90's transitions a change of transport state is.</summary>
+    private static SubstrateTransition TransitionOf(SubstrateTransportState previous, SubstrateTransportState next)
+        => (previous, next) switch
+        {
+            (SubstrateTransportState.AtSource, _) => SubstrateTransition.SourceToWork,
+            (SubstrateTransportState.AtWork, SubstrateTransportState.AtSource) => SubstrateTransition.WorkToSource,
+            (SubstrateTransportState.AtWork, SubstrateTransportState.AtDestination) => SubstrateTransition.WorkToDestination,
+            (SubstrateTransportState.AtWork, _) => SubstrateTransition.WorkToWork,
+            (_, SubstrateTransportState.AtWork) => SubstrateTransition.DestinationToWork,
+            _ => SubstrateTransition.DestinationToSource,
+        };
+
+    /// <summary>Which of E90's transitions a change of processing state is.</summary>
+    private static SubstrateTransition TransitionOf(SubstrateProcessingState previous, SubstrateProcessingState next)
+        => (previous, next) switch
+        {
+            (SubstrateProcessingState.NeedsProcessing, SubstrateProcessingState.InProcess) => SubstrateTransition.NeedsProcessingToInProcess,
+            (SubstrateProcessingState.NeedsProcessing, _) => SubstrateTransition.NeedsProcessingToComplete,
+            (_, SubstrateProcessingState.NeedsProcessing) => SubstrateTransition.InProcessToNeedsProcessing,
+            _ => SubstrateTransition.InProcessToComplete,
+        };
+
+    /// <summary>Empties the place a substrate is at, if it is at one.</summary>
+    private void Vacate(Substrate substrate)
+    {
+        if (_locations.TryGetValue(substrate.LocationId, out var location)
+            && string.Equals(location.SubstrateId, substrate.SubstrateId, StringComparison.Ordinal))
+        {
+            Empty(location);
+        }
+    }
+
+    /// <summary>Stops tracking a substrate, and says so when nothing can find it any more.</summary>
+    private void Forget(Substrate substrate, SubstrateTransition transition)
+    {
+        Vacate(substrate);
+
+        _substrates.Remove(substrate.SubstrateId);
+
+        Raise(
+            substrate,
+            SubstrateStateMachine.TransportState,
+            transition,
+            (int)substrate.TransportState,
+            current: null);
     }
 
     private bool TryFind(
@@ -736,37 +899,33 @@ public sealed class SubstrateTracker
 
     private void MoveTransport(Substrate substrate, SubstrateTransportState next)
     {
-        if (substrate.TransportState == next)
-        {
-            return;
-        }
-
         var previous = substrate.TransportState;
         substrate.TransportState = next;
 
-        Raise(substrate, SubstrateStateMachine.TransportState, (int)previous, (int)next);
+        Raise(substrate, SubstrateStateMachine.TransportState, TransitionOf(previous, next), (int)previous, (int)next);
     }
 
     private void MoveProcessing(Substrate substrate, SubstrateProcessingState next)
     {
-        if (substrate.ProcessingState == next)
-        {
-            return;
-        }
-
         var previous = substrate.ProcessingState;
         substrate.ProcessingState = next;
 
-        Raise(substrate, SubstrateStateMachine.ProcessingState, (int)previous, (int)next);
+        Raise(substrate, SubstrateStateMachine.ProcessingState, TransitionOf(previous, next), (int)previous, (int)next);
     }
 
     /// <summary>Raises a substrate transition, after the substrate has already moved.</summary>
     /// <remarks>After, so a handler reading the substrate sees the state the event announces.</remarks>
-    private void Raise(Substrate substrate, SubstrateStateMachine machine, int previous, int current)
+    private void Raise(
+        Substrate substrate,
+        SubstrateStateMachine machine,
+        SubstrateTransition transition,
+        int? previous,
+        int? current)
         => SubstrateStateChanged?.Invoke(this, new SubstrateStateChangedEventArgs
         {
             Substrate = substrate,
             StateMachine = machine,
+            Transition = transition,
             Previous = previous,
             Current = current,
         });

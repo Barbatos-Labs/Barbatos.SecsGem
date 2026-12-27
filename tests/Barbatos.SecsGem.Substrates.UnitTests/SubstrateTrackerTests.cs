@@ -15,9 +15,9 @@ namespace Barbatos.SecsGem.Substrates.UnitTests;
 /// </para>
 /// <para>
 /// Nothing in this repository can check these transitions the way the catalogue checks a message
-/// body: the catalogue contains no mention of a substrate. They are E90 as this library
-/// understands it, and the point of writing them out here is that the behaviour is explicit enough
-/// for a fab that disagrees to point at.
+/// body: the catalogue contains no mention of a substrate. The moves are the ones two manuals print,
+/// and <see cref="SubstrateTransitionTests"/> has their numbers. What is refused beyond those is this
+/// library's, written out here so that a fab that disagrees has something to point at.
 /// </para>
 /// </remarks>
 public class SubstrateTrackerTests
@@ -175,7 +175,7 @@ public class SubstrateTrackerTests
     }
 
     [Fact]
-    public void A_substrate_with_no_destination_never_reaches_one()
+    public void Somewhere_that_nobody_called_its_destination_is_work()
     {
         var tracker = Loaded();
 
@@ -187,16 +187,43 @@ public class SubstrateTrackerTests
     }
 
     [Fact]
-    public void A_substrate_at_its_destination_cannot_be_moved_again()
+    public void A_substrate_at_its_destination_can_be_picked_up_again()
     {
         var tracker = Loaded(withDestination: true);
 
         tracker.MoveTo("W01", Out);
 
-        var refusal = tracker.MoveTo("W01", Chuck);
+        Assert.True(tracker.MoveTo("W01", Chuck).IsAccepted);
+        Assert.Equal(SubstrateTransportState.AtWork, tracker.FindSubstrate("W01")?.TransportState);
+        Assert.Equal(SubstrateLocationState.Unoccupied, tracker.FindLocation(Out)?.State);
+    }
 
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("let go of it", refusal.Reason, StringComparison.Ordinal);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_substrate_that_goes_back_where_it_came_from_is_done_or_only_put_back(bool isNamed)
+    {
+        var tracker = Loaded();
+
+        if (isNamed)
+        {
+            Assert.True(tracker.Describe("W01", destinationLocationId: Slot).IsAccepted);
+        }
+
+        var substrate = tracker.FindSubstrate("W01")!;
+
+        // No destination means the source, and naming the source as the destination says the same.
+        Assert.True(tracker.MoveTo("W01", Chuck).IsAccepted);
+        Assert.True(tracker.MoveTo("W01", Slot).IsAccepted);
+        Assert.Equal(SubstrateTransportState.AtSource, substrate.TransportState);
+        Assert.False(tracker.Remove("W01").IsAccepted);
+
+        Assert.True(tracker.MoveTo("W01", Chuck).IsAccepted);
+        Assert.True(tracker.BeginProcessing("W01").IsAccepted);
+        Assert.True(tracker.EndProcessing("W01", SubstrateProcessingState.Processed).IsAccepted);
+        Assert.True(tracker.MoveTo("W01", Slot).IsAccepted);
+        Assert.Equal(SubstrateTransportState.AtDestination, substrate.TransportState);
+        Assert.True(tracker.Remove("W01").IsAccepted);
     }
 
     [Fact]
@@ -310,7 +337,6 @@ public class SubstrateTrackerTests
     [Theory]
     [InlineData(SubstrateProcessingState.Skipped)]
     [InlineData(SubstrateProcessingState.Lost)]
-    [InlineData(SubstrateProcessingState.NeedsProcessing)]
     [InlineData(SubstrateProcessingState.InProcess)]
     public void An_ending_that_is_not_an_ending_of_work_is_refused_at_the_call(SubstrateProcessingState notAnEnding)
     {
@@ -320,7 +346,7 @@ public class SubstrateTrackerTests
         tracker.BeginProcessing("W01");
 
         // Thrown rather than refused, because this one is the caller's mistake rather than the
-        // machine's state: Skip and Lose are their own methods, and the other two are not endings.
+        // machine's state: Skip and Lose are their own methods, and being worked on is not an ending.
         var thrown = Assert.Throws<ArgumentOutOfRangeException>(
             () => tracker.EndProcessing("W01", notAnEnding));
 
@@ -350,13 +376,34 @@ public class SubstrateTrackerTests
 
         var refusal = tracker.BeginProcessing("W01");
 
-        // A second pass is a new substrate as far as E90 is concerned.
+        // E90 has no way back from an ending. More steps than one is NeedsProcessing in between.
         Assert.False(refusal.IsAccepted);
         Assert.Contains("Processed", refusal.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Skipping_is_only_for_a_substrate_that_still_needs_processing()
+    public void Work_in_two_steps_is_not_over_after_the_first()
+    {
+        var tracker = Loaded();
+
+        tracker.AddLocation("CHUCK-2");
+        tracker.MoveTo("W01", Chuck);
+        tracker.BeginProcessing("W01");
+
+        // Not an ending, and what lets a robot have it: the next step is in another chamber.
+        Assert.False(tracker.MoveTo("W01", "CHUCK-2").IsAccepted);
+        Assert.True(tracker.EndProcessing("W01", SubstrateProcessingState.NeedsProcessing).IsAccepted);
+        Assert.False(tracker.FindSubstrate("W01")!.IsFinished);
+        Assert.True(tracker.MoveTo("W01", "CHUCK-2").IsAccepted);
+        Assert.True(tracker.BeginProcessing("W01").IsAccepted);
+        Assert.True(tracker.EndProcessing("W01", SubstrateProcessingState.Processed).IsAccepted);
+
+        // A step cannot end that never began.
+        Assert.False(tracker.EndProcessing("W01", SubstrateProcessingState.NeedsProcessing).IsAccepted);
+    }
+
+    [Fact]
+    public void Skipping_is_only_for_a_substrate_whose_work_is_not_over()
     {
         var tracker = Loaded();
 
@@ -368,12 +415,13 @@ public class SubstrateTrackerTests
         Assert.True(tracker.MoveTo("W02", Chuck).IsAccepted);
         Assert.True(tracker.BeginProcessing("W02").IsAccepted);
 
+        // What is left of its work will not be done.
+        Assert.True(tracker.Skip("W02").IsAccepted);
+
         var refusal = tracker.Skip("W02");
 
-        // A substrate being worked on is stopped rather than skipped, and the difference matters
-        // to whoever reads the lot afterwards.
         Assert.False(refusal.IsAccepted);
-        Assert.Contains("InProcess", refusal.Reason, StringComparison.Ordinal);
+        Assert.Contains("is Skipped; only one that is NeedsProcessing or InProcess", refusal.Reason, StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------- losing track
@@ -414,7 +462,7 @@ public class SubstrateTrackerTests
     }
 
     [Fact]
-    public void Losing_is_reachable_from_every_state_including_the_endings()
+    public void A_substrate_whose_work_is_over_is_gone_and_not_lost()
     {
         var tracker = Loaded();
 
@@ -422,10 +470,30 @@ public class SubstrateTrackerTests
         tracker.BeginProcessing("W01");
         tracker.EndProcessing("W01", SubstrateProcessingState.Processed);
 
-        // Noticing afterwards that a processed wafer is not where it should be is exactly when
-        // this happens.
+        var refusal = tracker.Lose("W01");
+
+        // Lost written over processed would tell a host that it never was.
+        Assert.False(refusal.IsAccepted);
+        Assert.Contains("Processed", refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal(SubstrateProcessingState.Processed, tracker.FindSubstrate("W01")?.ProcessingState);
+        Assert.Equal(SubstrateLocationState.Occupied, tracker.FindLocation(Chuck)?.State);
+
+        Assert.True(tracker.AcknowledgeRemoval("W01").IsAccepted);
+        Assert.Null(tracker.FindSubstrate("W01"));
+        Assert.Equal(SubstrateLocationState.Unoccupied, tracker.FindLocation(Chuck)?.State);
+    }
+
+    [Fact]
+    public void A_substrate_that_is_lost_while_it_is_worked_on_is_lost()
+    {
+        var tracker = Loaded();
+
+        tracker.MoveTo("W01", Chuck);
+        tracker.BeginProcessing("W01");
+
         Assert.True(tracker.Lose("W01").IsAccepted);
         Assert.Equal(SubstrateProcessingState.Lost, tracker.FindSubstrate("W01")?.ProcessingState);
+        Assert.Equal(SubstrateLocationState.Unoccupied, tracker.FindLocation(Chuck)?.State);
     }
 
     [Fact]
@@ -559,6 +627,9 @@ public class SubstrateTrackerTests
             tracker.BeginProcessing("W01"),
             tracker.EndProcessing("W01", SubstrateProcessingState.Processed),
             tracker.Remove("W01"),
+            tracker.AcknowledgeAtSource("W01"),
+            tracker.AcknowledgeAtSource("W99"),
+            tracker.AcknowledgeRemoval("W99"),
             tracker.Describe("W01", destinationLocationId: "NOWHERE"),
         ];
 
@@ -616,31 +687,6 @@ public class SubstrateTrackerTests
     }
 
     [Fact]
-    public void A_transport_state_that_does_not_move_is_not_announced()
-    {
-        var tracker = Loaded();
-
-        tracker.MoveTo("W01", Chuck);
-
-        var moves = 0;
-
-        tracker.SubstrateStateChanged += (_, args) =>
-        {
-            if (args.StateMachine is SubstrateStateMachine.TransportState)
-            {
-                moves++;
-            }
-        };
-
-        // Another work location: still AtWork, so nothing to announce.
-        tracker.AddLocation("ALIGNER");
-        tracker.MoveTo("W01", "ALIGNER");
-
-        Assert.Equal(0, moves);
-        Assert.Equal(SubstrateTransportState.AtWork, tracker.FindSubstrate("W01")?.TransportState);
-    }
-
-    [Fact]
     public void A_whole_wafer_goes_through_in_order()
     {
         var tracker = Loaded(withDestination: true);
@@ -649,8 +695,8 @@ public class SubstrateTrackerTests
 
         tracker.SubstrateStateChanged += (_, args) => story.Add(args.StateMachine switch
         {
-            SubstrateStateMachine.TransportState => ((SubstrateTransportState)args.Current).ToString(),
-            _ => ((SubstrateProcessingState)args.Current).ToString(),
+            SubstrateStateMachine.TransportState => args.Current is { } state ? ((SubstrateTransportState)state).ToString() : "gone",
+            _ => ((SubstrateProcessingState)args.Current!).ToString(),
         });
 
         Assert.True(tracker.MoveTo("W01", Chuck).IsAccepted);
@@ -659,7 +705,7 @@ public class SubstrateTrackerTests
         Assert.True(tracker.MoveTo("W01", Out).IsAccepted);
         Assert.True(tracker.Remove("W01").IsAccepted);
 
-        Assert.Equal(["AtWork", "InProcess", "Processed", "AtDestination"], story);
+        Assert.Equal(["AtWork", "InProcess", "Processed", "AtDestination", "gone"], story);
         Assert.Empty(tracker.Substrates);
         Assert.All(tracker.Locations, location => Assert.Equal(SubstrateLocationState.Unoccupied, location.State));
     }

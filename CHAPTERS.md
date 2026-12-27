@@ -179,6 +179,7 @@ was reworded.
 - 154. A process job goes where E40 says
 - 155. A control job goes where E94 says
 - 156. A carrier goes where E87 says
+- 157. A wafer goes where E90 says
 
 ## 0. The repository and its build
 
@@ -5907,7 +5908,7 @@ its State stays Queued, and Select refuses a job that is not at the head of the 
 
 ## 156. A carrier goes where E87 says
 
-feat! - its hash is added by the next chapter
+`269f5bb` - feat!
 
 E87 has a numbered table for each of its state machines, and the two manuals of chapter 154 print
 the same twenty-one transitions for a carrier and twenty for a load port. The states were right
@@ -5937,3 +5938,38 @@ Breaking: Previous is nullable on both events, AddPort raises the four states a 
 CarrierSlotMapReason is CarrierReason, with two more members.
 
 48 controls, each caught.
+
+## 157. A wafer goes where E90 says
+
+feat! - its hash is added by the next chapter
+
+Two manuals print the same moves of a substrate, and one of them numbers the fourteen. The tracker
+had most of the states' moves and refused four that both print. It also could not say which move an
+event was about, or that a substrate had begun or ended at all.
+
+SubstrateTracker.SubstrateStateChanged says in Transition which of the numbers it is. A substrate
+begins with two of them, 1 and 10, and Previous is null; it ends with one, 7 or 9, and Current is
+null. A move from one place in the machine to another is transition 4, which was silent. A location
+says 1 when it fills up and 2 when it empties.
+
+- A substrate at its destination can be picked up again. It was refused, as one the machine had let
+  go of.
+- An empty destination is the source, as both manuals print. A wafer nobody gave a destination could
+  never reach one, so it could never be forgotten either.
+- A wafer that goes back where it came from is at its destination when its work is over, and at its
+  source when it is not. One put back with nothing done used to be called finished with, if its slot
+  was named as its destination, and the MaterialFlow bridge names it.
+- EndProcessing takes NeedsProcessing, for work in more steps than one, and Skip takes a wafer whose
+  work has begun.
+- AcknowledgeRemoval forgets a wafer from anywhere, because somebody says that it is gone, and
+  AcknowledgeAtSource says that one at its destination is at its source again.
+- A carrier that leaves takes every wafer in its slots along. The bridge kept the ones nobody had
+  worked on, and then refused to open a carrier of that name for as long as it had them.
+
+Kept, and said to be this library's own: a wafer cannot be moved while it is worked on.
+
+Breaking: Lose is refused for a wafer whose work is over, because "lost" written over "processed"
+tells a host that it never was. Previous and Current are nullable. A move between a source and a
+destination is two transitions, through work.
+
+41 controls, each caught.

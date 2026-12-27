@@ -279,6 +279,16 @@ public sealed class CarrierSubstrateBridge
     {
         ArgumentNullException.ThrowIfNull(carrierId);
 
+        return Close(carrierId, hasLeft: false);
+    }
+
+    /// <summary>Forgets what can be forgotten, which is more once the carrier is not there.</summary>
+    /// <remarks>
+    /// A wafer that is still in the slot it came out of left with its carrier, whatever was or was not done
+    /// to it. One that is somewhere else in the machine did not, and E90 has nobody's word that it is gone.
+    /// </remarks>
+    private CarrierSubstrateResult Close(string carrierId, bool hasLeft)
+    {
         lock (_gate)
         {
             if (!_open.TryGetValue(carrierId, out var entries))
@@ -294,6 +304,16 @@ public sealed class CarrierSubstrateBridge
             foreach (var entry in entries)
             {
                 var result = _substrates.Remove(entry.SubstrateId);
+
+                if (!result.IsAccepted
+                    && hasLeft
+                    && string.Equals(
+                        _substrates.FindSubstrate(entry.SubstrateId)?.LocationId,
+                        entry.LocationId,
+                        StringComparison.Ordinal))
+                {
+                    result = _substrates.AcknowledgeRemoval(entry.SubstrateId);
+                }
 
                 if (result.IsAccepted)
                 {
@@ -345,12 +365,12 @@ public sealed class CarrierSubstrateBridge
             // where it is going, so this does not put it there.
             destinationLocationId: Options.ReturnsToItsOwnSlot ? locationId : null);
 
-    /// <summary>A carrier that has left took its wafers with it, as far as E90 lets them go.</summary>
+    /// <summary>A carrier that has left took the wafers in it along.</summary>
     private void OnCarrierRemoved(object? sender, CarrierEventArgs arguments)
     {
         if (Options.ClosesWhenCarrierRemoved)
         {
-            Close(arguments.Carrier.CarrierId);
+            Close(arguments.Carrier.CarrierId, hasLeft: true);
         }
     }
 
