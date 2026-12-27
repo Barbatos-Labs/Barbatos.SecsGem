@@ -322,6 +322,18 @@ internal static class Program
     /// </remarks>
     private const string StartedLot = "LOT-2026-1115";
 
+    /// <summary>The program this host keeps for that lot, which no machine has until it asks.</summary>
+    private const string HostProgram = "RECIPE-HOST";
+
+    private static ReadOnlySpan<byte> HostProgramBody => "STEP 1: vent\nSTEP 2: unload\n"u8;
+
+    /// <summary>Puts one program in what this host keeps, and says which lot it is for.</summary>
+    private static async Task KeepProgramAsync(IGemProcessProgramStore programs, IGemProcessMatrix matrix)
+    {
+        await programs.SaveAsync(HostProgram, HostProgramBody.ToArray(), CancellationToken.None);
+        await matrix.UpdateAsync([new(HostProgram, [StartedLot])], CancellationToken.None);
+    }
+
     /// <summary>The loopback chamber's pressure, which the conversation moves to cross a band.</summary>
     private static double _pressure = 1_013.25d;
 
@@ -519,6 +531,14 @@ internal static class Program
 
         // And all ten primaries of stream 12, which is where the asymmetry shows: the host end of
         // wafer mapping answers nearly the whole stream, because the equipment is the one sending.
+        // And stream 7 from the machine, for the programs this host keeps itself.
+        foreach (var (stream, function) in GemHost.ProcessProgramMessages
+            .Concat(GemHost.SharedProcessProgramMessages)
+            .Concat(GemHost.ProcessMatrixMessages))
+        {
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHost!.HandleAsync(transaction, token));
+        }
+
         foreach (var (stream, function) in WaferMapHost.HandledMessages)
         {
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingMapHost!.HandleAsync(transaction, token));
@@ -681,7 +701,16 @@ internal static class Program
         equipment.AnswerMaterialTransferStatus =
             () => new GemMaterialTransferStatus(GemInputPortStatus.Preparing, GemOutputPortStatus.Idle);
 
-        await using var host = new GemHost(hostOptions, hostLink);
+        // The programs this host keeps, and which one is for which lot.
+        var keptPrograms = new GemInMemoryProcessProgramStore();
+        var hostMatrix = new GemInMemoryProcessMatrix();
+        await KeepProgramAsync(keptPrograms, hostMatrix);
+
+        await using var host = new GemHost(
+            hostOptions,
+            hostLink,
+            processPrograms: keptPrograms,
+            processMatrix: hostMatrix);
 
         // Neither end of stream 12 is disposable, and neither end of stream 3: no state, no timer,
         // nothing to release.
@@ -1205,6 +1234,11 @@ internal static class Program
             // machine used to be answered with an S9F5 about the S9F7.
             .AddGemHost(configure: host => host.ModelName = "BRBTOS-HOST")
 
+            // The programs this host keeps, and which one is for which lot. Without these two a machine
+            // that asks is told S9F5.
+            .AddGemHostProcessPrograms()
+            .AddGemHostProcessMatrix()
+
             // So a prober on the other end of the socket gets an answer in stream 12. This mode
             // cannot drive that exchange - the equipment is the active party there, and it is in
             // another process - but it can answer it.
@@ -1246,6 +1280,9 @@ internal static class Program
         var host = provider.GetRequiredService<GemHost>();
 
         Subscribe(host);
+        await KeepProgramAsync(
+            provider.GetRequiredService<IGemProcessProgramStore>(),
+            provider.GetRequiredService<IGemProcessMatrix>());
 
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var running = link.RunAsync(cts.Token);
@@ -1305,6 +1342,10 @@ internal static class Program
             Console.WriteLine("-- and waits for the prober to map the wafer it was given --");
             Console.WriteLine();
 
+            // The machine asks this host for the lot's program before it runs it, and keeps it. It may
+            // still have it from an earlier run of this sample, so it is taken away first.
+            await host.DeleteProcessProgramsAsync([HostProgram], cts.Token);
+
             var again = await provider.GetRequiredService<GemHost>()
                 .SendHostCommandAsync("START", [("LOTID", StartedLot)], cts.Token);
 
@@ -1317,6 +1358,11 @@ internal static class Program
 
             Console.WriteLine($"   S12F7 <- {arrived?.Rows.Count ?? 0} row(s) for {StartedLot}");
             ok &= arrived is not null && arrived.Rows.Count > 0;
+
+            var asked = await host.RequestProcessProgramAsync(HostProgram, cts.Token);
+
+            Console.WriteLine($"   S7F5  -> {HostProgram}, {asked?.Length ?? 0} byte(s), which the machine had asked this host for");
+            ok &= asked?.Span.SequenceEqual(HostProgramBody) == true;
 
             Console.WriteLine();
             Console.WriteLine($"   host: {link.FastPathFrames} fast, {link.SlowPathFrames} slow");
@@ -1836,6 +1882,27 @@ internal static class Program
 
         if (equipment is not null)
         {
+            Console.WriteLine();
+            Console.WriteLine("-- and the machine asks this host which program a lot needs --");
+            Console.WriteLine();
+
+            // The same rows, sent by the other end. A lot has arrived that nobody told the machine about.
+            var named = await equipment.HostProcessPrograms.FindForMaterialAsync(StartedLot, cancellationToken);
+            var fromHost = await equipment.HostProcessPrograms.RequestForMaterialAsync(StartedLot, cancellationToken);
+            var unknown = await equipment.HostProcessPrograms.FindForMaterialAsync("LOT-NOBODY-KNOWS", cancellationToken);
+
+            Console.WriteLine($"   S7F7  <- {named} for {StartedLot}, {unknown ?? "nothing"} for a lot nobody knows");
+            Console.WriteLine($"   S7F35 <- {fromHost}");
+            ok &= named == HostProgram && unknown is null && fromHost?.Body.Span.SequenceEqual(HostProgramBody) == true;
+
+            // And an operator has changed it at the machine, and the host is to keep the new one.
+            var room = await equipment.HostProcessPrograms.InquireAsync(HostProgram, 3, cancellationToken);
+            var keptByHost = await equipment.HostProcessPrograms.SendAsync(HostProgram, new byte[] { 1, 2, 3 }, cancellationToken);
+
+            Console.WriteLine($"   S7F1  <- PPGNT={room}");
+            Console.WriteLine($"   S7F3  <- ACKC7={keptByHost}");
+            ok &= room == GemProcessProgramGrant.AlreadyHave && keptByHost == GemProcessProgramAcknowledgement.Accepted;
+
             Console.WriteLine();
             Console.WriteLine("-- and the exception posted earlier is recovered from --");
             Console.WriteLine();

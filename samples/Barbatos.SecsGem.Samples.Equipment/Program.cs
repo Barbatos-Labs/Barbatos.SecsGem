@@ -525,6 +525,7 @@ internal sealed class ChamberRunner(
     IItemStore items,
     IRecipeExecutor recipes,
     IGemServiceProgramStore servicePrograms,
+    IGemProcessProgramStore programs,
     IObjectProvider objects,
     Chamber chamber,
     ILogger<ChamberRunner> logger) : BackgroundService
@@ -649,6 +650,29 @@ internal sealed class ChamberRunner(
             if (!chamber.IsRunning)
             {
                 continue;
+            }
+
+            // Which program does this lot need? The host may know and this machine not, so it asks, and
+            // keeps what it is sent. No answer is not a fault: the lot runs on what the operator picked.
+            if (equipment.IsCommunicating)
+            {
+                try
+                {
+                    if (await equipment.HostProcessPrograms.RequestForMaterialAsync(chamber.LotId, stoppingToken) is { } sent)
+                    {
+                        var kept = await programs.SaveAsync(sent.ProgramId, sent.Body, stoppingToken);
+
+                        logger.LogInformation("The host sent {Program} (kept: {Kept}).", sent, kept);
+                    }
+                    else
+                    {
+                        logger.LogInformation("The host has no program for {LotId}.", chamber.LotId);
+                    }
+                }
+                catch (SecsException exception)
+                {
+                    logger.LogWarning("The host was not asked for a program, or did not answer: {Reason}", exception.Message);
+                }
             }
 
             // The lot is in the chamber, so it is in the inventory: a host that asks S3F1 while

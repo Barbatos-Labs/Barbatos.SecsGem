@@ -164,6 +164,7 @@ was reworded.
 - 139. A trace of whole reports, from one event to another
 - 140. Elements go in containers, and this names the container
 - 141. A control job ends when its process jobs do
+- 142. A machine asks its host which program a lot needs
 
 ## 0. The repository and its build
 
@@ -5431,7 +5432,7 @@ every field filled. 73 controls, each caught.
 
 ## 141. A control job ends when its process jobs do
 
-feat - its hash is added by the next chapter
+`f6daf35` - feat
 
 A control job is a list of process jobs, and `ControlJobs` has only their names. Nothing began them,
 nothing ended the control job when they were over, and a stop from the host ended the control job
@@ -5460,3 +5461,34 @@ bridge: a control job whose process jobs do not exist yet was taken as one whose
 over. One of them has to have ended.
 
 The two packages have 434 tests on three runtimes. 105 controls, each caught.
+
+## 142. A machine asks its host which program a lot needs
+
+feat - its hash is added by the next chapter
+
+The catalogue lets either end send nine messages of stream 7, and here only the host did. In many
+fabs the host has the recipes, and a machine with a lot in front of it asks which one to run.
+
+GemEquipment.HostProcessPrograms is the machine asking: which program is for this material (S7F7),
+send it (S7F35, or S7F5 and S7F25 by name), and here is the one an operator has changed (S7F1, F3
+and F23), with S7F33 and S7F9 beside them. A host answers from stores of its own, which
+AddGemHostProcessPrograms, AddGemHostFormattedProcessPrograms and AddGemHostProcessMatrix register;
+they are the interfaces a machine's own programs are behind. A host given none declares none of
+these messages, so the machine is told S9F5.
+
+What a machine is told when it cannot ask is the part to get right. "The host has no program for
+this lot" is null. A machine that is off-line, or has no communication, gets an exception: read as
+no program, "nobody to ask" would run a lot on whatever was selected last. Nothing is spooled and
+nothing is stored, so what the host sends comes back to the caller.
+
+One class asks for both ends and one answers for both, where GemHost and GemEquipment each had
+their own half. The rules for a reply that cannot be read, or that is about something else, are
+therefore the same rules at both.
+
+S9F5 ends no transaction, which the first draft of the remarks had wrong: a host that keeps no
+programs reports it, and the machine still waits for T3. The README says so.
+
+Found while reading, and next: an off-line machine here answers what GEM has it refuse. HANDOVER
+has the manual that prints the rule.
+
+52 controls, each caught.

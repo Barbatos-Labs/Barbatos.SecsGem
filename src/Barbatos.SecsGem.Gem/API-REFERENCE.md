@@ -62,6 +62,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemInMemoryTerminal`](#geminmemoryterminal)
   - [`AddGemTerminal`](#addgemterminal)
 - [Process programs](#process-programs)
+  - [`GemHostProcessPrograms`](#gemhostprocessprograms)
   - [`IGemProcessProgramStore`](#igemprocessprogramstore)
   - [`GemInMemoryProcessProgramStore`](#geminmemoryprocessprogramstore)
   - [`GemFileServiceProgramStore`](#gemfileserviceprogramstore)
@@ -112,6 +113,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`AddGemProcessCapabilities`](#addgemprocesscapabilities)
   - [`AddGemProcessProgramVerifier`](#addgemprocessprogramverifier)
   - [`AddGemHost`](#addgemhost)
+  - [`AddGemHostProcessPrograms`](#addgemhostprocessprograms)
 
 ---
 
@@ -147,6 +149,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `ControlState` | `GemControlState { get; }` | |
 | `IsCommunicating` | `bool { get; }` | Whether application messages may flow. **Not** the same as `HsmsConnection.IsSelected`. |
 | `IsOnlineRemote` | `bool { get; }` | Whether the host may send remote commands. |
+| `HostProcessPrograms` | `GemHostProcessPrograms { get; }` | The process programs the host keeps, as this machine asks for them. Needs no store here - see [`GemHostProcessPrograms`](#gemhostprocessprograms). |
 | `IsAlarmSet` | `bool IsAlarmSet(ulong alarmId)` | Whether an alarm is in alarm **right now**. Not the same question as `GemEquipmentModel.IsAlarmEnabled`, which is whether the host wants to hear about it. S5F6 reports this one in ALCD's top bit, and it is tracked even while nothing can be reported - the machine is in alarm whether or not there is a host to tell. |
 | `Now` | `DateTime { get; }` | The time this equipment reports, including any offset a host set with S2F31. Never the operating system clock. |
 | `TriggerEventAsync` | `ValueTask<bool> TriggerEventAsync(uint eventId, CancellationToken cancellationToken = default)` | Reports a collection event. `false` when the event is unknown, disabled, or there is nobody to tell. |
@@ -1280,6 +1283,29 @@ the check of a formatted program, what the machine takes in one, and the matrix.
 capability nobody registered are not in the routing table, and without any of them stream 7 is
 unknown and the connection answers S9F3 for all of it.
 
+### `GemHostProcessPrograms`
+
+`public sealed class GemHostProcessPrograms`
+
+The programs the host keeps, as a machine asks for them. The instance is
+`GemEquipment.HostProcessPrograms`.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `FindForMaterialAsync` | `ValueTask<string?> FindForMaterialAsync(string material, CancellationToken cancellationToken = default)` | S7F7. `null` when the host has none for it. |
+| `RequestForMaterialAsync` | `ValueTask<GemMaterialProcessProgram?> RequestForMaterialAsync(string material, CancellationToken cancellationToken = default)` | S7F35, the program with its body. `null` when the host has none to send, though it may know one. |
+| `RequestAsync` | `ValueTask<ReadOnlyMemory<byte>?> RequestAsync(string id, CancellationToken cancellationToken = default)` | S7F5. `null` when the host has no such program. |
+| `RequestFormattedAsync` | `ValueTask<GemFormattedProcessProgram?> RequestFormattedAsync(string id, CancellationToken cancellationToken = default)` | S7F25, the same way. |
+| `InquireAsync` | `ValueTask<GemProcessProgramGrant> InquireAsync(string id, int length, CancellationToken cancellationToken = default)` | S7F1. `AlreadyHave` says that a send would replace the host's own. |
+| `SendAsync` | `ValueTask<GemProcessProgramAcknowledgement> SendAsync(string id, ReadOnlyMemory<byte> body, CancellationToken cancellationToken = default)` | S7F3. Does not ask first. |
+| `SendFormattedAsync` | `ValueTask<GemProcessProgramAcknowledgement> SendFormattedAsync(GemFormattedProcessProgram program, CancellationToken cancellationToken = default)` | S7F23. |
+| `ReadAvailabilityAsync` | `ValueTask<GemProcessProgramAvailability> ReadAvailabilityAsync(string id, CancellationToken cancellationToken = default)` | S7F33. |
+| `ReadMatrixAsync` | `ValueTask<IReadOnlyList<GemProcessMatrixEntry>> ReadMatrixAsync(CancellationToken cancellationToken = default)` | S7F9. |
+
+**Throws `SecsException`** while the machine is not communicating or is off-line, for a reply it
+cannot read, and for one about another program or other material. Throws `SecsTimeoutException`,
+which is one, when a host that keeps no programs lets T3 run out. None of these is spooled.
+
 ### `IGemProcessProgramStore`
 
 `public interface IGemProcessProgramStore`
@@ -1715,8 +1741,12 @@ established.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| ctor | `GemHost(GemHostOptions options, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemHost>? logger = null)` | |
+| ctor | `GemHost(GemHostOptions options, HsmsConnection connection, TimeProvider? timeProvider = null, ILogger<GemHost>? logger = null, IGemProcessProgramStore? processPrograms = null, IGemFormattedProcessProgramStore? formattedProcessPrograms = null, IGemProcessMatrix? processMatrix = null)` | The last three are what this host keeps for its machines, and `null` means none. |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S1F1, S1F13, S2F25, S5F1, S5F9, S5F11, S5F15, S6F1, S6F3, S6F5, S6F9, S6F11, S6F13, S7F27, S7F29, S10F1, S10F7 and stream 9 functions 1 through 13 - everything a machine may send a host unprompted, plus the loopback, which travels either way. |
+| `ProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F1, S7F3 and S7F5 from a machine, declared only by a host that keeps programs. |
+| `FormattedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F23 and S7F25, the same way. |
+| `SharedProcessProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F33, declared with either. |
+| `ProcessMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F7, S7F9 and S7F35, declared only by a host that knows which program is for which material. |
 | `IsCommunicating` | `bool { get; }` | Set by an accepted S1F13 in either direction, cleared when the link leaves Selected. **Not** the same question as `HsmsConnection.IsSelected`: that is a socket, this is an agreement. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Handles one inbound primary. Wired to every pair in `HandledMessages`. |
 | `EventReportReceived` | `event EventHandler<GemEventReportEventArgs>?` | S6F11 and S6F13, before the acknowledgement. `GemEventReportEventArgs.Function` says which. **Not raised** for a body this end cannot read whole - a `DATAID` no `U4` holds, a `CEID` that is not a number, one report without a readable `RPTID`, one value of an S6F13 without its `VID`: answered `ACKC6` 1 and logged, because the arguments hold numbers and nought is a real one. |
@@ -2210,3 +2240,24 @@ fab occasionally needs the unusual one.
 **Do not call this and `AddGemEquipment` on the same builder.** Both declare S1F1 and S1F13, which
 the routing table refuses - and one process answering as both ends of the same link is not a thing
 E30 describes. Two connections in one process, as the host sample does, means two builders.
+
+### `AddGemHostProcessPrograms`
+
+```csharp
+public static ISecsGemBuilder AddGemHostProcessPrograms(
+    this ISecsGemBuilder builder, IGemProcessProgramStore? store = null)
+public static ISecsGemBuilder AddGemHostFormattedProcessPrograms(
+    this ISecsGemBuilder builder, IGemFormattedProcessProgramStore? store = null)
+public static ISecsGemBuilder AddGemHostProcessMatrix(
+    this ISecsGemBuilder builder, IGemProcessMatrix? matrix = null)
+```
+
+What a host answers a machine with. Each registers its store and declares the messages that go with
+it: `ProcessProgramMessages`, `FormattedProcessProgramMessages` or `ProcessMatrixMessages` of
+`GemHost`, and S7F33 with either of the first two. Without an argument they use the store in the
+container, and a new one in memory when there is none. A store that is already registered wins over
+the argument, as everywhere in this library.
+
+They go beside `AddGemHost`, before it or after it. `AddGemProcessPrograms`,
+`AddGemFormattedProcessPrograms` and `AddGemProcessMatrix` are the machine's: they hand the
+messages to a `GemEquipment`, which a host does not have.

@@ -1154,6 +1154,58 @@ here it is text only. `IGemProcessMatrix` is the interface for a machine that de
 **One public source prints these rows**, S7F7 to S7F16 and S7F35. Hold them against your copy of
 SEMI E5.
 
+### When the machine asks the host
+
+In many fabs the host has the recipes, and the machine has what it was sent last. The catalogue lets
+either end send nine of these messages, and `GemEquipment.HostProcessPrograms` is the machine sending
+them. A lot arrives, and the machine asks what to run:
+
+```csharp
+var host = equipment.HostProcessPrograms;
+
+if (await host.RequestForMaterialAsync(lot) is { } sent)      // S7F35: the program for this lot
+{
+    await programs.SaveAsync(sent.ProgramId, sent.Body, cancellationToken);
+}
+```
+
+| Method | Message | `null` means |
+| --- | --- | --- |
+| `FindForMaterialAsync` | S7F7 | The host has no program for this material |
+| `RequestForMaterialAsync` | S7F35 | It has none to send: ask S7F7 whether it knows one |
+| `RequestAsync`, `RequestFormattedAsync` | S7F5, S7F25 | It has no such program |
+| `InquireAsync`, `SendAsync`, `SendFormattedAsync` | S7F1, S7F3, S7F23 | |
+| `ReadAvailabilityAsync`, `ReadMatrixAsync` | S7F33, S7F9 | |
+
+**A question that was never asked is an exception, and not `null`.** While there is no
+communication, or the machine is off-line, every one of these throws a `SecsException`: a machine
+that took "nobody to ask" for "no program" would run the lot on the wrong one. Nothing here is
+spooled, and nothing is stored: what the host sends comes back to the caller.
+
+At the other end, a host answers from stores of its own:
+
+```csharp
+services.AddSecsGem(builder.Configuration)
+    .UseTcp()
+    .AddGemHost()
+    .AddGemHostProcessPrograms(new GemFileProcessProgramStore(directory))   // S7F1, F3, F5 and F33
+    .AddGemHostFormattedProcessPrograms()                                   // S7F23, F25 and F33
+    .AddGemHostProcessMatrix();                                             // S7F7, F9 and F35
+```
+
+They are the interfaces the machine's own programs are behind. A host whose recipes are in a
+database implements `IGemProcessProgramStore`, and one that works out the program for a lot when it
+is asked implements `IGemProcessMatrix.FindProgramAsync`. `AddGemProcessPrograms` and its
+neighbours are the machine's, and do nothing for a host.
+
+**A host that keeps no programs does not answer.** It reports S9F5, or S9F3, and that is no reply:
+the machine's question ends with a `SecsTimeoutException` when its T3 does, 45 seconds by default.
+Leave `HostProcessPrograms` alone on a machine whose host is known not to have any.
+
+S7F11 to S7F15 change the matrix and are only ever sent to a machine, as are the delete and the
+directory. The sources say who may send each of these messages. They do not say when a machine
+should, and that is for the machine and its host to agree.
+
 ### A formatted recipe in the store
 
 A formatted program arrives as data rather than as a window onto the message, so
@@ -1647,7 +1699,6 @@ not a wall in front of it.
 | --- | --- |
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
 | S7F37 to F44 | They move large process programs as the data sets of stream 13, and are in `Barbatos.SecsGem.DataSets`, which goes on the same link |
-| S7F7, F9, F35 and the like from the machine | The catalogue lets either end ask. Here the host does |
 | S6F25 | It reports a change to a recipe, and is in [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) |
 | A trace that outlives a reconnect | Deliberate. Every trace is cancelled where the host's report definitions are reset, on a re-establish. `ResetLinkStateOnDisconnect` set to false keeps both |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services: each has a package of its own. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |

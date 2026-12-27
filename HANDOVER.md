@@ -30,8 +30,9 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    `DataSets`. Stream 17, with S6F27 to F30, is served since chapter 139: data reports one at a
    time and traces of them. What it does is SEMI E53's, which no public source prints, so the README
    lists what is this library's own reading. The catalogue lets either end
-   send S7F1, F3, F5, F7, F9, F23, F25, F33 and F35; here only the host does. A machine that asks
-   its host which program a lot needs would be a useful addition.
+   send S7F1, F3, F5, F7, F9, F23, F25, F33 and F35, and since chapter 142 either does:
+   `GemEquipment.HostProcessPrograms` asks and `AddGemHostProcessPrograms` and its two neighbours
+   answer. One class asks for both ends and one answers for both, in `Internal`.
 2. **`WaferMap`** is done, in chapter 125, and `WaferMapAgainstTheCatalogueTests` holds it there.
    Its nesting was right all along, so the witness alone would have passed it: the wrong part was
    what the fields and codes mean. Read each item's text and code table as well as the body.
@@ -78,8 +79,19 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    and neither says what an operation, an operator session (`SRO`) or a recipe space is, when one
    may be made, or what a recipe's states are. With that standard at hand it can be decided again.
 
-That is the end of what chapter 117 set out to do. One addition is noted above and nobody has asked
-for it: a machine that asks its host for a program (1).
+That is the end of what chapter 117 set out to do.
+
+**The next gap is what an off-line machine does, in `Gem`.** Keithley's "KIGEM Automation Software
+Reference Manual" (KIGEM-901-01, on tek.com) prints E30's rule: off-line, the equipment sends no
+primary but S1F13, and S1F1 while it tries to go on-line, and answers every primary of the host's
+but S1F13 and S1F17 with function 0 of its stream. On-line it never answers function 0. Here
+`GemEquipment.HandleAsync` does not look at the control state, S1F1 is answered with an empty list,
+and events and alarms go out off-line. The README's rows that say "answered off-line" argue for
+that, and are to be read against the manual first.
+
+**S9F5 ends no transaction.** A question the far end does not serve is reported with S9F5 or S9F3,
+and the asker still waits for T3. The report carries the header of the message it is about, so the
+connection could end the wait there.
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

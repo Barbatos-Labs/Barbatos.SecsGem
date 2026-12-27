@@ -16,6 +16,8 @@ public class GemAgainstTheCatalogueTests
     [Fact(Timeout = 15_000)]
     public async Task Every_message_that_crosses_is_the_one_the_catalogue_prints()
     {
+        var matrix = new GemInMemoryProcessMatrix();
+
         await using var pair = GemPair.Start(
             builder =>
             {
@@ -62,8 +64,12 @@ public class GemAgainstTheCatalogueTests
             },
             matrix: new GemInMemoryProcessMatrix(),
             verifier: new GemCapabilityVerifier(GemProcessProgramVerificationTests.Capabilities()),
-            capabilities: GemProcessProgramVerificationTests.Capabilities());
+            capabilities: GemProcessProgramVerificationTests.Capabilities(),
+            hostPrograms: new GemInMemoryProcessProgramStore(),
+            hostFormatted: new GemInMemoryFormattedProcessProgramStore(),
+            hostMatrix: matrix);
 
+        await matrix.UpdateAsync([new GemProcessMatrixEntry("FROM-HOST", ["LOT-7"])], TestContext.Current.CancellationToken);
         await pair.OpenAsync();
         var token = GemPair.Token;
         var host = pair.Host;
@@ -187,6 +193,25 @@ public class GemAgainstTheCatalogueTests
         await equipment.ReportProcessProgramVerificationAsync(new GemProcessProgramVerification("RECIPE-1", []), token);
         await equipment.InquireMultiBlockAsync(1_000, token);
         await equipment.SendTerminalRequestAsync("hi", 0, token);
+
+        // Stream 7 from the machine: the same rows, sent by the other end.
+        var before = pair.Witness.Seen.Count;
+        var kept = equipment.HostProcessPrograms;
+        await kept.InquireAsync("FROM-HOST", 3, token);
+        await kept.SendAsync("FROM-HOST", new byte[] { 1, 2, 3 }, token);
+        await kept.RequestAsync("FROM-HOST", token);
+        await kept.FindForMaterialAsync("LOT-7", token);
+        await kept.RequestForMaterialAsync("LOT-7", token);
+        await kept.ReadMatrixAsync(token);
+        await kept.SendFormattedAsync(new GemFormattedProcessProgram("SHAPED", "BRBTOS-1", "0.1.0", [new GemProcessProgramCommand(12, [350.5])]), token);
+        await kept.RequestFormattedAsync("SHAPED", token);
+        await kept.ReadAvailabilityAsync("SHAPED", token);
+
+        Assert.Empty(GemHost.ProcessProgramMessages
+            .Concat(GemHost.FormattedProcessProgramMessages)
+            .Concat(GemHost.SharedProcessProgramMessages)
+            .Concat(GemHost.ProcessMatrixMessages)
+            .Except(pair.Witness.Seen.Skip(before).Select(static one => (one.Stream, one.Function))));
 
         // The one primary the host answers and this machine never sends, so the body is the test's.
         using var annotated = new SecsMessage(6, 13, replyExpected: true)

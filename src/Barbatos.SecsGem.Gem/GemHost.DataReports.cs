@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using static Barbatos.SecsGem.Gem.Internal.GemReplies;
 
 namespace Barbatos.SecsGem.Gem;
 

@@ -5,7 +5,9 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using Barbatos.SecsGem.Gem.Internal;
 using Barbatos.SecsGem.Hsms;
+using static Barbatos.SecsGem.Gem.Internal.GemReplies;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -37,7 +39,8 @@ namespace Barbatos.SecsGem.Gem;
 /// <see cref="GemEquipment.SpoolMessages"/> among them - has a method here, and a test asserts that rather
 /// than trusting it. The equipment's own primaries are answered by
 /// <see cref="HandleAsync"/>: S1F1, S1F13, S2F25, S5F1, S5F9, S6F1, S6F3, S6F5, S6F9,
-/// S6F11, S6F13, S10F1 and stream 9.
+/// S6F11, S6F13, S10F1 and stream 9 - and, on a host that keeps process programs for its machines, what a
+/// machine asks about those on stream 7.
 /// </para>
 /// <para>
 /// <strong>Who owns the reply.</strong> Methods whose answer is an acknowledgement code, a list of
@@ -60,6 +63,8 @@ public sealed partial class GemHost : IAsyncDisposable
     private readonly HsmsConnection _connection;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
+    private readonly GemProcessProgramRequests _programRequests;
+    private readonly GemProcessProgramAnswers _programAnswers;
 
     // How many variables each trace this host started has: S6F1 carries the values of several samples
     // in one list and never says. Kept when a trace ends, because a group that was spooled can arrive
@@ -75,17 +80,36 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <param name="connection">The link. This object does not run it; it only uses it.</param>
     /// <param name="timeProvider">The clock, for the timestamp S2F31 sets. <see langword="null"/> means <see cref="TimeProvider.System"/>.</param>
     /// <param name="logger">Diagnostics. <see langword="null"/> discards them.</param>
+    /// <param name="processPrograms">
+    /// The process programs this host keeps for its machines. <see langword="null"/> means it keeps
+    /// none, and a machine that asks is not answered - see <see cref="ProcessProgramMessages"/>.
+    /// </param>
+    /// <param name="formattedProcessPrograms">
+    /// The formatted ones, the same way - see <see cref="FormattedProcessProgramMessages"/>.
+    /// </param>
+    /// <param name="processMatrix">
+    /// Which program is for which material, the same way - see <see cref="ProcessMatrixMessages"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> or <paramref name="connection"/> is <see langword="null"/>.</exception>
     public GemHost(
         GemHostOptions options,
         HsmsConnection connection,
         TimeProvider? timeProvider = null,
-        ILogger<GemHost>? logger = null)
+        ILogger<GemHost>? logger = null,
+        IGemProcessProgramStore? processPrograms = null,
+        IGemFormattedProcessProgramStore? formattedProcessPrograms = null,
+        IGemProcessMatrix? processMatrix = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<GemHost>.Instance;
+        _programRequests = new GemProcessProgramRequests(RequestAsync, _logger);
+        _programAnswers = new GemProcessProgramAnswers(
+            processPrograms,
+            formattedProcessPrograms,
+            processMatrix,
+            _logger);
 
         // Subscribed here rather than in a run loop, because there is no run loop. The only thing
         // this listens for is the link going away: communications established over a link that has
@@ -139,6 +163,43 @@ public sealed partial class GemHost : IAsyncDisposable
         (9, 9),    // Transaction Timer Timeout
         (9, 11),   // Data Too Long
         (9, 13),   // Conversation Timeout
+    ];
+
+    /// <summary>What a host that keeps process programs answers besides: S7F1, S7F3 and S7F5.</summary>
+    /// <remarks>
+    /// Declared only by a host that keeps them, so that a machine asking another one is told S9F5, this
+    /// function is not here, and not that there is no such program. S9F5 is a report and no reply: the
+    /// machine's question ends when its T3 does.
+    /// </remarks>
+    public static IReadOnlyList<(byte Stream, byte Function)> ProcessProgramMessages { get; } =
+    [
+        (7, 1),    // Process Program Load Inquire
+        (7, 3),    // Process Program Send
+        (7, 5),    // Process Program Request
+    ];
+
+    /// <summary>What a host that keeps formatted process programs answers besides: S7F23 and S7F25.</summary>
+    public static IReadOnlyList<(byte Stream, byte Function)> FormattedProcessProgramMessages { get; } =
+    [
+        (7, 23),   // Formatted Process Program Send
+        (7, 25),   // Formatted Process Program Request
+    ];
+
+    /// <summary>What a host that keeps programs in either form answers besides: S7F33.</summary>
+    public static IReadOnlyList<(byte Stream, byte Function)> SharedProcessProgramMessages { get; } =
+    [
+        (7, 33),   // Process Program Available Request
+    ];
+
+    /// <summary>What a host that knows which program is for which material answers besides: S7F7, S7F9 and S7F35.</summary>
+    /// <remarks>
+    /// Changing the matrix, S7F11 to S7F15, is only ever asked of a machine.
+    /// </remarks>
+    public static IReadOnlyList<(byte Stream, byte Function)> ProcessMatrixMessages { get; } =
+    [
+        (7, 7),    // Process Program ID Request
+        (7, 9),    // Material/Process Matrix Request
+        (7, 35),   // Process Program for MID Request
     ];
 
     /// <summary>Raised after an event report arrives, before it is acknowledged.</summary>
@@ -291,7 +352,10 @@ public sealed partial class GemHost : IAsyncDisposable
 
     // ----------------------------------------------------------------- inbound
 
-    /// <summary>Handles one inbound primary. Wired to every pair in <see cref="HandledMessages"/>.</summary>
+    /// <summary>
+    /// Handles one inbound primary. Wired to every pair in <see cref="HandledMessages"/>, and to those of
+    /// the process programs this host keeps.
+    /// </summary>
     /// <param name="transaction">The primary and the means to answer it.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>A task that completes when the reply has been sent.</returns>
@@ -331,6 +395,12 @@ public sealed partial class GemHost : IAsyncDisposable
             (10, 7) => OnMultiBlockNotAllowed(transaction.Message),
             _ => null,
         };
+
+        // What awaits, because it asks a store.
+        if (reply is null && transaction.S == 7)
+        {
+            reply = await _programAnswers.AnswerAsync(transaction.Message, cancellationToken).ConfigureAwait(false);
+        }
 
         if (reply is null)
         {
@@ -2263,24 +2333,11 @@ public sealed partial class GemHost : IAsyncDisposable
     /// Worth asking first when a recipe is large: the point of S7F1 existing is that the equipment
     /// gets to refuse before the bytes are on the wire rather than after.
     /// </remarks>
-    public async ValueTask<GemProcessProgramGrant> InquireProcessProgramAsync(
+    public ValueTask<GemProcessProgramGrant> InquireProcessProgramAsync(
         string id,
         int length,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-        ArgumentOutOfRangeException.ThrowIfNegative(length);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 1, replyExpected: true)
-            {
-                Name = "ProcessProgramLoadInquire",
-                Item = SecsItem.L(SecsItem.A(id).Named("PPID"), SecsItem.U4((uint)length).Named("LENGTH")),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return (GemProcessProgramGrant)ReadNamedCode(reply, 6, "PPGNT");
-    }
+        => _programRequests.InquireAsync(id, length, cancellationToken);
 
     /// <summary>Asks for status in one of the machine's predefined forms - S1F5, answered by S1F6.</summary>
     /// <param name="formCode">SFCD - which form.</param>
@@ -2453,32 +2510,10 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>PPID, or <see langword="null"/> when the machine has none for it.</returns>
     /// <exception cref="SecsException">S7F8 could not be read, or answered for other material.</exception>
-    public async ValueTask<string?> ReadProgramForMaterialAsync(
+    public ValueTask<string?> ReadProgramForMaterialAsync(
         string material,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(material);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 7, replyExpected: true)
-            {
-                Name = "ProcessProgramIdRequest",
-                Item = SecsItem.A(material).Named("MID"),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (IsNothing(reply))
-        {
-            return null;
-        }
-
-        if (reply.Item is not { IsList: true, Count: 2 } body || !GemItems.TryReadText(body[0], out var program))
-        {
-            throw Unlisted(reply, "a PPID and a MID");
-        }
-
-        return GemItems.IsNamed(body[1], material) ? program : throw OtherMaterial(reply, material);
-    }
+        => _programRequests.FindForMaterialAsync(material, cancellationToken);
 
     /// <summary>Asks for the program for a piece of material - S7F35, answered by S7F36.</summary>
     /// <param name="material">MID.</param>
@@ -2488,58 +2523,18 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <see cref="ReadProgramForMaterialAsync"/> says whether it at least knows one.
     /// </returns>
     /// <exception cref="SecsException">S7F36 could not be read, or answered for other material.</exception>
-    public async ValueTask<GemMaterialProcessProgram?> RequestProgramForMaterialAsync(
+    public ValueTask<GemMaterialProcessProgram?> RequestProgramForMaterialAsync(
         string material,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(material);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 35, replyExpected: true)
-            {
-                Name = "ProcessProgramForMidRequest",
-                Item = SecsItem.A(material).Named("MID"),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (IsNothing(reply))
-        {
-            return null;
-        }
-
-        if (reply.Item is not { IsList: true, Count: 3 } body
-            || !GemItems.TryReadText(body[1], out var program)
-            || (body[2].Format != SecsFormat.Binary && body[2].Count > 0))
-        {
-            throw Unlisted(reply, "a MID, a PPID and a PPBODY of bytes");
-        }
-
-        if (!GemItems.IsNamed(body[0], material))
-        {
-            throw OtherMaterial(reply, material);
-        }
-
-        // Copied, because the reply is disposed on the way out of this method.
-        return new GemMaterialProcessProgram(
-            material,
-            program,
-            body[2].Format == SecsFormat.Binary ? body[2].GetSpan<byte>().ToArray() : default);
-    }
+        => _programRequests.RequestForMaterialAsync(material, cancellationToken);
 
     /// <summary>Reads which program the machine runs on which material - S7F9, answered by S7F10.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Each program with its material.</returns>
     /// <exception cref="SecsException">S7F10 could not be read whole.</exception>
-    public async ValueTask<IReadOnlyList<GemProcessMatrixEntry>> ReadProcessMatrixAsync(
+    public ValueTask<IReadOnlyList<GemProcessMatrixEntry>> ReadProcessMatrixAsync(
         CancellationToken cancellationToken = default)
-    {
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 9, replyExpected: true) { Name = "MatrixRequest" },
-            cancellationToken).ConfigureAwait(false);
-
-        return GemProcessMatrixCodec.Read(reply.Item)
-            ?? throw Unlisted(reply, "a list of a PPID and its MIDs for each program");
-    }
+        => _programRequests.ReadMatrixAsync(cancellationToken);
 
     /// <summary>Tells the machine which program is for which material - S7F11, answered by S7F12.</summary>
     /// <param name="entries">The programs, each with the material it is for.</param>
@@ -2605,9 +2600,6 @@ public sealed partial class GemHost : IAsyncDisposable
         return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
     }
 
-    private static SecsException OtherMaterial(SecsMessage reply, string material)
-        => new($"S{reply.S}F{reply.F} answered for other material than the '{material}' it was asked about.");
-
     /// <summary>Asks in which forms the machine holds a program - S7F33, answered by S7F34.</summary>
     /// <param name="id">PPID.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -2615,32 +2607,10 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <exception cref="SecsException">
     /// S7F34 could not be read, or answered for another program.
     /// </exception>
-    public async ValueTask<GemProcessProgramAvailability> ReadProcessProgramAvailabilityAsync(
+    public ValueTask<GemProcessProgramAvailability> ReadProcessProgramAvailabilityAsync(
         string id,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 33, replyExpected: true)
-            {
-                Name = "ProcessProgramAvailableRequest",
-                Item = SecsItem.A(id).Named("PPID"),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (reply.Item is not { IsList: true, Count: 3 } body
-            || !GemItems.TryReadText(body[0], out var named)
-            || !GemItems.TryReadId(body[1], out var unformatted)
-            || !GemItems.TryReadId(body[2], out var formatted))
-        {
-            throw Unlisted(reply, "a PPID, an UNFLEN and a FRMLEN");
-        }
-
-        return GemItems.IsNamed(body[0], id)
-            ? new GemProcessProgramAvailability(named, unformatted, formatted)
-            : throw new SecsException($"S7F34 answered for process program '{named}' and not for '{id}'.");
-    }
+        => _programRequests.ReadAvailabilityAsync(id, cancellationToken);
 
     /// <summary>Asks what the machine takes in a formatted process program - S7F21, answered by S7F22.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -2691,25 +2661,11 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <param name="body">PPBODY.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>ACKC7.</returns>
-    public async ValueTask<GemProcessProgramAcknowledgement> SendProcessProgramAsync(
+    public ValueTask<GemProcessProgramAcknowledgement> SendProcessProgramAsync(
         string id,
         ReadOnlyMemory<byte> body,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 3, replyExpected: true)
-            {
-                Name = "ProcessProgramSend",
-                Item = SecsItem.L(
-                    SecsItem.A(id).Named("PPID"),
-                    SecsItem.B(body.ToArray()).Named("PPBODY")),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
-    }
+        => _programRequests.SendAsync(id, body, cancellationToken);
 
     /// <summary>Asks for a process program back - S7F5.</summary>
     /// <param name="id">PPID.</param>
@@ -2723,46 +2679,10 @@ public sealed partial class GemHost : IAsyncDisposable
     /// S7F6 has no acknowledgement code to carry a refusal, so a zero-length body is the refusal -
     /// which is why this is nullable rather than empty.
     /// </remarks>
-    public async ValueTask<ReadOnlyMemory<byte>?> RequestProcessProgramAsync(
+    public ValueTask<ReadOnlyMemory<byte>?> RequestProcessProgramAsync(
         string id,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 5, replyExpected: true)
-            {
-                Name = "ProcessProgramRequest",
-                Item = SecsItem.A(id).Named("PPID"),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (IsNothing(reply))
-        {
-            return null;
-        }
-
-        if (reply.Item is not { IsList: true, Count: 2 } body
-            || (body[1].Format != SecsFormat.Binary && body[1].Count > 0))
-        {
-            throw Unlisted(reply, "a PPID and a PPBODY of bytes");
-        }
-
-        // The bytes come back alone, so nothing but this can tell the caller whose recipe they are.
-        if (!GemItems.IsNamed(body[0], id))
-        {
-            throw new SecsException($"S7F6 carried a process program other than the '{id}' it was asked for.");
-        }
-
-        if (body[1].Format != SecsFormat.Binary)
-        {
-            // Zero-length and in no format this row uses, which is E5's own way of saying no data.
-            return null;
-        }
-
-        // Copied, because the reply is disposed on the way out of this method.
-        return body[1].GetSpan<byte>().ToArray();
-    }
+        => _programRequests.RequestAsync(id, cancellationToken);
 
     /// <summary>Deletes process programs - S7F17.</summary>
     /// <param name="ids">The identifiers. An empty list means every program.</param>
@@ -2830,22 +2750,10 @@ public sealed partial class GemHost : IAsyncDisposable
     /// form it does not carry - rather than that it does not do them at all. A machine that checks
     /// what it stores says what it found in <see cref="ProcessProgramVerified"/>.
     /// </remarks>
-    public async ValueTask<GemProcessProgramAcknowledgement> SendFormattedProcessProgramAsync(
+    public ValueTask<GemProcessProgramAcknowledgement> SendFormattedProcessProgramAsync(
         GemFormattedProcessProgram program,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(program);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 23, replyExpected: true)
-            {
-                Name = "FormattedProcessProgramSend",
-                Item = GemFormattedProcessProgramCodec.Write(program),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return (GemProcessProgramAcknowledgement)ReadNamedCode(reply, 7, "ACKC7");
-    }
+        => _programRequests.SendFormattedAsync(program, cancellationToken);
 
     /// <summary>Asks for a formatted process program back - S7F25.</summary>
     /// <param name="id">PPID.</param>
@@ -2854,31 +2762,10 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <exception cref="SecsException">
     /// S7F26 carried something this end could not read as a formatted process program.
     /// </exception>
-    public async ValueTask<GemFormattedProcessProgram?> RequestFormattedProcessProgramAsync(
+    public ValueTask<GemFormattedProcessProgram?> RequestFormattedProcessProgramAsync(
         string id,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-
-        using var reply = await RequestAsync(
-            new SecsMessage(7, 25, replyExpected: true)
-            {
-                Name = "FormattedProcessProgramRequest",
-                Item = SecsItem.A(id).Named("PPID"),
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        // A zero-length body is the refusal. The codec the equipment reads S7F23 with reads
-        // everything else.
-        if (IsNothing(reply))
-        {
-            return null;
-        }
-
-        GemFormattedProcessProgramCodec.TryRead(reply.Item, out var program);
-
-        return program ?? throw Unlisted(reply, "a formatted process program");
-    }
+        => _programRequests.RequestFormattedAsync(id, cancellationToken);
 
     /// <summary>Stops listening to the connection.</summary>
     /// <returns>A completed task.</returns>
@@ -2950,13 +2837,6 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <remarks>Only where the host named identifiers. A machine listing what it has names each.</remarks>
     private static bool IsNoSuch(SecsItem entry, bool asked) => asked && entry.Count == 0;
 
-    /// <summary>Whether a reply is E5's own "no such thing": no body, or a zero-length one.</summary>
-    /// <remarks>
-    /// The only body that means it. A caller told a machine does not have a thing acts on that, so
-    /// a body that says something this end cannot read is an exception and never the same answer.
-    /// </remarks>
-    private static bool IsNothing(SecsMessage reply) => reply.Item is null or { Count: 0 };
-
     /// <summary>Asks for values that come back by position, and refuses a list that cannot be lined up.</summary>
     private async ValueTask<SecsMessage> RequestValuesAsync(
         SecsMessage primary,
@@ -2977,41 +2857,9 @@ public sealed partial class GemHost : IAsyncDisposable
         throw refusal;
     }
 
-    private static SecsException Unlisted(SecsMessage reply, string expected)
-        => new($"S{reply.S}F{reply.F} did not carry {expected} where this host looked for one, so it was not an answer.");
-
-    /// <summary>
-    /// Reads an acknowledgement code and folds the reserved range onto one member.
-    /// </summary>
-    /// <param name="reply">The reply.</param>
-    /// <param name="reserved">The first code E5 reserves - which is where the enum's catch-all member sits.</param>
-    /// <param name="item">The item's name, for the log.</param>
-    /// <param name="index">Which item of a list body, or -1 for the whole body.</param>
-    /// <returns>The code, or <paramref name="reserved"/> when the arriving one is in the reserved range.</returns>
-    /// <remarks>
-    /// Every acknowledgement this class reads goes through here. A cast alone gives an equipment that
-    /// answers S1F18 with 40 an <c>ONLACK</c> with no name, and a caller switching on it falls through
-    /// every case. One test drives each reader with a reserved code and another holds each enum's
-    /// boundary against its item's table.
-    /// </remarks>
+    /// <summary>Reads an acknowledgement code with this host's log, folding the reserved range.</summary>
     private byte ReadNamedCode(SecsMessage reply, byte reserved, string item, int index = -1)
-    {
-        var code = ReadCode(reply, index);
-
-        if (code < reserved)
-        {
-            return code;
-        }
-
-        _logger.LogInformation(
-            "S{S}F{F} carried {Item} {Code}, which E5 reserves for the equipment and does not name.",
-            reply.S,
-            reply.F,
-            item,
-            code);
-
-        return reserved;
-    }
+        => GemReplies.ReadNamedCode(reply, reserved, item, _logger, index);
 
     /// <summary>Reads S2F42's list of refused parameters, every entry of it.</summary>
     /// <param name="reply">The S2F42.</param>
@@ -3060,32 +2908,6 @@ public sealed partial class GemHost : IAsyncDisposable
                 : !item.IsList && GemItems.TryReadId(item, out var number)
                     ? number.ToString(CultureInfo.InvariantCulture)
                     : string.Empty;
-    }
-
-    /// <summary>Reads an acknowledgement code, or says why the reply was not one.</summary>
-    /// <param name="reply">The secondary.</param>
-    /// <param name="index">Where in a list body the code is, or -1 when the body <em>is</em> the code.</param>
-    /// <returns>The code.</returns>
-    /// <exception cref="SecsException">The reply did not carry a code at all.</exception>
-    /// <remarks>
-    /// Throwing rather than returning a refusal. Every one of these enums has zero meaning accepted,
-    /// so a missing body read as zero would turn a broken machine into a silent success - and a
-    /// reply that is not the shape E5 defines is a protocol fault the operator wants to see, not
-    /// something for a host to paper over.
-    /// </remarks>
-    private static byte ReadCode(SecsMessage reply, int index = -1)
-    {
-        var item = index < 0
-            ? reply.Item
-            : reply.Item is { IsList: true } list && list.Count > index ? list[index] : null;
-
-        if (!GemItems.TryReadCode(item, out var code))
-        {
-            throw new SecsException(
-                $"S{reply.S}F{reply.F} did not carry the acknowledgement code E5 defines for it.");
-        }
-
-        return code;
     }
 
     private async ValueTask<GemDefineReportAcknowledgement> SendReportDefinitionsAsync(

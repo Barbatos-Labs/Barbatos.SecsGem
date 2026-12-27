@@ -210,7 +210,13 @@ public static class GemServiceCollectionExtensions
             provider.GetRequiredService<IOptions<GemHostOptions>>().Value,
             provider.GetRequiredService<HsmsConnection>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetService<ILogger<GemHost>>()));
+            provider.GetService<ILogger<GemHost>>(),
+
+            // Opt-in, as they are at the machine: a host that keeps no programs resolves null here and
+            // never declares these messages.
+            provider.GetService<IGemProcessProgramStore>(),
+            provider.GetService<IGemFormattedProcessProgramStore>(),
+            provider.GetService<IGemProcessMatrix>()));
 
         // Resolved inside the handler rather than inside the factory, the same cycle the equipment
         // registration solves the same way: the host needs the connection, the connection needs
@@ -219,6 +225,84 @@ public static class GemServiceCollectionExtensions
             (transaction, token) => provider.GetRequiredService<GemHost>().HandleAsync(transaction, token));
 
         return builder;
+    }
+
+    /// <summary>Has the host keep process programs, and answer a machine that asks for one.</summary>
+    /// <param name="builder">The builder, which has <see cref="AddGemHost"/> before or after.</param>
+    /// <param name="store">
+    /// The one to use, unless the container has one already. <see langword="null"/> is a new one in
+    /// memory, on the same terms.
+    /// </param>
+    /// <returns>The same builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// Declares <see cref="GemHost.ProcessProgramMessages"/> and S7F33. The store is the interface a
+    /// machine's own programs are behind, so a <see cref="GemFileProcessProgramStore"/> does here too, and
+    /// a host with programs somewhere else implements it over that.
+    /// </para>
+    /// <para>
+    /// <see cref="AddGemProcessPrograms(ISecsGemBuilder)"/> is the machine's and not this: it declares
+    /// messages for a <see cref="GemEquipment"/>, and a host has none.
+    /// </para>
+    /// </remarks>
+    public static ISecsGemBuilder AddGemHostProcessPrograms(this ISecsGemBuilder builder, IGemProcessProgramStore? store = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(store ?? new GemInMemoryProcessProgramStore());
+
+        return DeclareHost(DeclareHost(builder, GemHost.ProcessProgramMessages), GemHost.SharedProcessProgramMessages);
+    }
+
+    /// <summary>Has the host keep formatted process programs, and answer a machine that asks for one.</summary>
+    /// <param name="builder">The builder, which has <see cref="AddGemHost"/> before or after.</param>
+    /// <param name="store">
+    /// The one to use, unless the container has one already. <see langword="null"/> is a new one in
+    /// memory, on the same terms.
+    /// </param>
+    /// <returns>The same builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Declares <see cref="GemHost.FormattedProcessProgramMessages"/> and S7F33. Independent of
+    /// <see cref="AddGemHostProcessPrograms"/>.
+    /// </remarks>
+    public static ISecsGemBuilder AddGemHostFormattedProcessPrograms(this ISecsGemBuilder builder, IGemFormattedProcessProgramStore? store = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(store ?? new GemInMemoryFormattedProcessProgramStore());
+
+        return DeclareHost(DeclareHost(builder, GemHost.FormattedProcessProgramMessages), GemHost.SharedProcessProgramMessages);
+    }
+
+    /// <summary>Has the host say which program is for a lot, and answer a machine that asks.</summary>
+    /// <param name="builder">The builder, which has <see cref="AddGemHost"/> before or after.</param>
+    /// <param name="matrix">
+    /// The one to use, unless the container has one already. <see langword="null"/> is a new one in
+    /// memory, on the same terms.
+    /// </param>
+    /// <returns>The same builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// Declares <see cref="GemHost.ProcessMatrixMessages"/>. S7F35 asks for the program itself, which
+    /// comes out of <see cref="AddGemHostProcessPrograms"/>.
+    /// </para>
+    /// <para>
+    /// A host that works the program out when it is asked implements
+    /// <see cref="IGemProcessMatrix.FindProgramAsync"/>, and
+    /// <see cref="IGemProcessMatrix.ListAsync"/> if a machine may ask for all of it. No machine can call
+    /// the other three.
+    /// </para>
+    /// </remarks>
+    public static ISecsGemBuilder AddGemHostProcessMatrix(this ISecsGemBuilder builder, IGemProcessMatrix? matrix = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(matrix ?? new GemInMemoryProcessMatrix());
+
+        return DeclareHost(builder, GemHost.ProcessMatrixMessages);
     }
 
     /// <summary>Adds process program management, backed by the in-memory store.</summary>
@@ -726,6 +810,12 @@ public static class GemServiceCollectionExtensions
         builder.Services.TryAddSingleton(terminal);
         return DeclareTerminal(builder);
     }
+
+    private static ISecsGemBuilder DeclareHost(
+        ISecsGemBuilder builder,
+        IReadOnlyList<(byte Stream, byte Function)> messages)
+        => builder.DeclareOnce(messages, static provider =>
+            (transaction, token) => provider.GetRequiredService<GemHost>().HandleAsync(transaction, token));
 
     private static ISecsGemBuilder DeclareTerminal(ISecsGemBuilder builder)
     {

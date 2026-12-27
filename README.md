@@ -168,7 +168,7 @@ numbers, and which do not:
 | Packages | Against the catalogue |
 | --- | --- |
 | `Core`, `Hsms`, `Serialization.*`, `Mapper` | Not affected: they carry any message. |
-| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6), data reports one at a time and traces of them (stream 17), formatted process programs with their check (S7F17 to F34), and which program is for which material (S7F7 to F16, S7F35). Large programs as data sets (S7F37 to F44) are in `DataSets`. |
+| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6), data reports one at a time and traces of them (stream 17), formatted process programs with their check (S7F17 to F34), and which program is for which material (S7F7 to F16, S7F35), with a machine able to ask its host the same. Large programs as data sets (S7F37 to F44) are in `DataSets`. |
 | `WaferMap` | Every message of stream 12 fits its row, and every code table is the item's own. |
 | `Material` | Every message of stream 3 to F16 and of stream 4 fits its row, and every code table is the item's own. One entry of S4F27 has no name in any source. |
 | `Substrates`, `MaterialFlow` | E90 has no messages. Its attributes, their formats and their codes are what two manuals print. |
@@ -265,7 +265,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 139 | **A trace of whole reports, from one event to another.** `Gem` serves stream 17 and S6F27 to F30: a host makes, links and deletes data reports one at a time with a reason for each refusal, and has them sampled on an interval, in groups, all of them or only what changed. | Done |
 | 140 | **Elements in containers.** `ProcessDefinitions`, the twenty-eighth package, serves stream 19: a directory with conditions, elements fetched and sent in containers of stream 13, and verified, resolved and deleted at the machine. Stream 20 stays unserved, because no source says what its operations and sessions are. | Done |
 | 141 | **A lot runs its process jobs.** The fourth join in `MaterialFlow`: a control job starts the process jobs it lists, ends when they have, and passes a stop on to them. S16F27's one parameter, which says whether the ones that have not started are kept, and the state each command is allowed from are what two manuals print. | Done |
-| next | **What the packages do not do yet**: a machine that asks its host for a program. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 142 | **A machine asks its host for a program.** The nine messages of stream 7 that either end may send now go both ways: a machine asks which program a lot needs, fetches it, and sends back what an operator changed, and a host answers from stores of its own. No host to ask is an exception, never "no such program". | Done |
+| next | **What an off-line machine does.** GEM has it refuse most messages with function 0, and it answers them here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

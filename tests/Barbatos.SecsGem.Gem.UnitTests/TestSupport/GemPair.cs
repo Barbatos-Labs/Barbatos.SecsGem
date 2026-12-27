@@ -102,6 +102,10 @@ internal sealed class GemPair : IAsyncDisposable
     /// distinction the host is making - S6F10 says "refused" and not "refused because I could not
     /// read it", so the log is the only place those two differ.
     /// </param>
+    /// <param name="hostPrograms">The process programs the host keeps for its machines, or null for none.</param>
+    /// <param name="hostFormatted">The formatted ones, or null for none.</param>
+    /// <param name="hostMatrix">Which program is for which material as the host has it, or null for none.</param>
+    /// <param name="answerHost">The host played by hand for stream 7, as answerEquipment plays the machine.</param>
     /// <returns>The pair.</returns>
     public static GemPair Start(
         Action<GemEquipmentModelBuilder>? model = null,
@@ -118,7 +122,11 @@ internal sealed class GemPair : IAsyncDisposable
         Func<SecsTransaction, SecsMessage?>? answerEquipment = null,
         IGemProcessMatrix? matrix = null,
         IGemProcessProgramVerifier? verifier = null,
-        GemProcessCapabilities? capabilities = null)
+        GemProcessCapabilities? capabilities = null,
+        IGemProcessProgramStore? hostPrograms = null,
+        IGemFormattedProcessProgramStore? hostFormatted = null,
+        IGemProcessMatrix? hostMatrix = null,
+        Func<SecsTransaction, SecsMessage?>? answerHost = null)
     {
         var options = new SecsGemOptions
         {
@@ -251,7 +259,51 @@ internal sealed class GemPair : IAsyncDisposable
 
         var hostRoutes = new SecsMessageRouterBuilder();
 
-        foreach (var (stream, function) in GemHost.HandledMessages)
+        List<(byte Stream, byte Function)> hosted = [.. GemHost.HandledMessages];
+
+        if (hostPrograms is not null)
+        {
+            hosted.AddRange(GemHost.ProcessProgramMessages);
+        }
+
+        if (hostFormatted is not null)
+        {
+            hosted.AddRange(GemHost.FormattedProcessProgramMessages);
+        }
+
+        if (hostPrograms is not null || hostFormatted is not null)
+        {
+            hosted.AddRange(GemHost.SharedProcessProgramMessages);
+        }
+
+        if (hostMatrix is not null)
+        {
+            hosted.AddRange(GemHost.ProcessMatrixMessages);
+        }
+
+        if (answerHost is not null)
+        {
+            foreach (var (stream, function) in (IEnumerable<(byte, byte)>)
+                [
+                    .. GemHost.ProcessProgramMessages,
+                    .. GemHost.FormattedProcessProgramMessages,
+                    .. GemHost.SharedProcessProgramMessages,
+                    .. GemHost.ProcessMatrixMessages,
+                ])
+            {
+                hostRoutes.OnPrimary(stream, function, async (transaction, token) =>
+                {
+                    using var reply = answerHost(transaction);
+
+                    if (reply is not null)
+                    {
+                        await transaction.ReplyAsync(reply, token).ConfigureAwait(false);
+                    }
+                });
+            }
+        }
+
+        foreach (var (stream, function) in hosted)
         {
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHost!.HandleAsync(transaction, token));
         }
@@ -275,7 +327,14 @@ internal sealed class GemPair : IAsyncDisposable
             verifier,
             capabilities);
 
-        pendingHost = new GemHost(hostOptions, hostLink, clock, hostLogger);
+        pendingHost = new GemHost(
+            hostOptions,
+            hostLink,
+            clock,
+            hostLogger,
+            hostPrograms,
+            hostFormatted,
+            hostMatrix);
 
         return new GemPair(active, passive, hostLink, equipmentLink, pendingHost, pendingEquipment, clock, asked, witness);
     }

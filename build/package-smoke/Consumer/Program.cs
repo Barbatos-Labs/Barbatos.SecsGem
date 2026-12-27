@@ -455,6 +455,21 @@ internal static class Program
                 $"S{stream}F{function} is declared and never reached the routing table");
         }
 
+        // And the same questions from this end, which need nothing registered.
+        var unasked = provider.GetRequiredService<GemEquipment>().HostProcessPrograms;
+        var refused = false;
+
+        try
+        {
+            await unasked.FindForMaterialAsync("LOT-1").ConfigureAwait(false);
+        }
+        catch (SecsException)
+        {
+            refused = true;
+        }
+
+        Assert(refused, "a machine with no host said that its host has no program for a lot");
+
         Assert(
             provider.GetService<IGemProcessMatrix>() is not null,
             "the matrix did not resolve from the packaged assembly");
@@ -596,7 +611,10 @@ internal static class Program
         services
             .AddSecsGem()
             .UseInMemoryTransport()
-            .AddGemHost(configure: options => options.ModelName = "SMOKE-HOST");
+            .AddGemHost(configure: options => options.ModelName = "SMOKE-HOST")
+            .AddGemHostProcessPrograms()
+            .AddGemHostFormattedProcessPrograms()
+            .AddGemHostProcessMatrix();
 
         await using var provider = services.BuildServiceProvider();
 
@@ -612,6 +630,24 @@ internal static class Program
                 router.TryGetHandler(stream, function, out _),
                 $"the router has no handler for S{stream}F{function}, so AddGemHost did not declare it");
         }
+
+        // The half of stream 7 a machine asks its host, and nothing of what only a host asks.
+        foreach (var (stream, function) in GemHost.ProcessProgramMessages
+            .Concat(GemHost.FormattedProcessProgramMessages)
+            .Concat(GemHost.SharedProcessProgramMessages)
+            .Concat(GemHost.ProcessMatrixMessages))
+        {
+            Assert(
+                router.TryGetHandler(stream, function, out _),
+                $"the host keeps programs and has no handler for S{stream}F{function}");
+        }
+
+        Assert(!router.TryGetHandler(7, 17, out _), "S7F17 is only ever asked of a machine, and the host declares it");
+        Assert(
+            provider.GetService<IGemProcessProgramStore>() is not null
+                && provider.GetService<IGemFormattedProcessProgramStore>() is not null
+                && provider.GetService<IGemProcessMatrix>() is not null,
+            "the host's programs did not resolve from the packaged assembly");
 
         // S2F42 read whole, from the packed assembly: two codes are successes and a refusal can
         // name the parameter it was about.
