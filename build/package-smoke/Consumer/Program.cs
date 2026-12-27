@@ -2261,7 +2261,9 @@ internal static class Program
                 manager.SetServiceStatus(1, inService: true);
             })
             .AddSubstrateTracking(tracker => tracker.AddLocation("CHUCK"))
-            .AddCarrierSubstrateBridge(options => options.SubstrateKind = SubstrateKind.Wafer);
+            .AddControlJobs()
+            .AddCarrierSubstrateBridge(options => options.SubstrateKind = SubstrateKind.Wafer)
+            .AddControlJobSubstrateBridge();
 
         await using var provider = services.BuildServiceProvider();
 
@@ -2304,6 +2306,31 @@ internal static class Program
         Assert(wafer.DestinationLocationId == "CAR-001-SLOT-04", "it has nowhere to go back to");
         Assert(wafer.Kind == SubstrateKind.Wafer, $"its kind is '{wafer.Kind}'");
         Assert(substrates.FindSubstrate("CAR-001-03") is null, "the empty slot became a wafer");
+
+        // And the host of a control job sends it on: slot for slot, and by how it came out.
+        var outputs = provider.GetRequiredService<ControlJobSubstrateBridge>();
+        var lots = provider.GetRequiredService<ControlJobManager>();
+        var sent = new ControlJobProperties
+        {
+            Processing = [new ControlJobProcessing("PJ-1")],
+            MaterialOutput = [new ControlJobMaterialMove(new ControlJobSlots("CAR-001", [4]), new ControlJobSlots("CAR-002", [9]))],
+            MaterialOutputByStatus = [new ControlJobStatusOutput(4, new ControlJobSlots("REJECTS", [1]))],
+        };
+
+        Assert(outputs.IsAttached, "the output bridge resolved detached");
+        Assert(
+            !lots.Create("CJ-1", new ControlJobProperties
+            {
+                Processing = [new ControlJobProcessing("PJ-1")],
+                MaterialOutput = [new ControlJobMaterialMove(null, new ControlJobSlots("CAR-002"))],
+            }).IsAccepted,
+            "material from nowhere was accepted");
+        Assert(
+            lots.Create("CJ-1", sent).IsAccepted && lots.Select("CJ-1").IsAccepted && lots.MaterialReady("CJ-1").IsAccepted,
+            "the lot would not start");
+        Assert(wafer.DestinationLocationId == "CAR-002-SLOT-09", $"it is to go to {wafer.DestinationLocationId}");
+        Assert(outputs.Grade("CJ-1", "CAR-001-04", 4).Count == 1, "nobody took the reject");
+        Assert(wafer.DestinationLocationId == "REJECTS-SLOT-01", $"the reject is to go to {wafer.DestinationLocationId}");
     }
 
     private static async Task ProcessJobFlowResolvesAsync()

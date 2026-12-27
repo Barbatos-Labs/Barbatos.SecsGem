@@ -7,6 +7,7 @@ using Barbatos.SecsGem.Carriers;
 using Barbatos.SecsGem.ControlJobs;
 using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.MaterialFlow;
+using Barbatos.SecsGem.Objects;
 using Barbatos.SecsGem.ProcessJobs;
 using Barbatos.SecsGem.Substrates;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -231,6 +232,55 @@ public static class MaterialFlowServiceCollectionExtensions
 
                     return new ControlJobResult { IsAccepted = result.IsAccepted, Error = result.Error };
                 };
+            }
+
+            return bridge;
+        });
+
+        return builder;
+    }
+
+    /// <summary>Joins the wafers to the control jobs, so that they go where the host sends them.</summary>
+    /// <param name="builder">The builder to register against.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// Needs <c>AddControlJobs</c> and <see cref="AddCarrierSubstrateBridge"/>, whose names it uses.
+    /// </para>
+    /// <para>
+    /// <see cref="ControlJobSubstrateBridge.Check"/> becomes the control jobs'
+    /// <see cref="ControlJobManager.CheckProperties"/>, behind that of <see cref="ControlJobProcessBridge"/>
+    /// where there is one. A check the application set itself is left alone.
+    /// </para>
+    /// </remarks>
+    public static ISecsGemBuilder AddControlJobSubstrateBridge(this ISecsGemBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(static services =>
+        {
+            var controlJobs = services.GetRequiredService<ControlJobManager>();
+            var bridge = new ControlJobSubstrateBridge(
+                services.GetRequiredService<CarrierManager>(),
+                controlJobs,
+                services.GetRequiredService<SubstrateTracker>(),
+                services.GetRequiredService<CarrierSubstrateBridge>());
+
+            bridge.Attach();
+
+            // Resolved first, because it takes the check only while nobody has it.
+            Func<string, ControlJobProperties, ServiceError?>? processes
+                = services.GetService<ControlJobProcessBridge>() is { } processBridge ? processBridge.Check : null;
+
+            if (controlJobs.CheckProperties is null)
+            {
+                controlJobs.CheckProperties = bridge.Check;
+            }
+            else if (controlJobs.CheckProperties == processes)
+            {
+                controlJobs.CheckProperties = (controlJobId, properties)
+                    => processes(controlJobId, properties) ?? bridge.Check(controlJobId, properties);
             }
 
             return bridge;

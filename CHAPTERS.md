@@ -190,6 +190,7 @@ was reworded.
 - 165. A lot that is over goes with its material
 - 166. What the build machines had been saying
 - 167. A host tells a machine about a wafer
+- 168. Where a wafer goes when it is done
 
 ## 0. The repository and its build
 
@@ -6195,7 +6196,7 @@ HANDOVER says to look at CI after each push.
 
 ## 167. A host tells a machine about a wafer
 
-feat - its hash is added by the next chapter
+feat - `b5b9d77`
 
 E90 has a service beside its state model with which a host moves a substrate, labels it, or begins
 one that the machine does not have: `UpdateSubstrateObject`, an S14F19. Page 7-48 of KIGEM-901
@@ -6219,3 +6220,33 @@ prints the request and the answer, and the README had it among what this package
 CI is green on both legs for the first time since chapter 117.
 
 39 controls, each caught.
+
+## 168. Where a wafer goes when it is done
+
+feat - its hash is added by the next chapter
+
+A host says in E94 where material goes when it is done, in two attributes of a control job. They
+were read, kept and reported, and nothing acted on them. E90 has a destination for each wafer, and
+it was always the slot it came out of.
+
+- ControlJobSubstrateBridge is the fifth join in MaterialFlow. MtrlOutSpec is followed slot for
+  slot when the job starts, and for a carrier that comes in while it is running or paused.
+- MtrlOutByStatus is by how a wafer came out, which only the machine knows. Grade says it, and the
+  wafer gets the first slot in the host's order that no other wafer is in or on its way to.
+- Slots that are left out are all of the carrier's, or the same ones as the source. A destination
+  that is left out is one the host has not said yet: it is reported, and the wafer keeps what it
+  had.
+- An output that cannot be followed is refused when the job is created or changed. Three of the
+  four rules are printed by the Mitsubishi manual. That a slot is named once is the library's.
+- CarrierSubstrateBridge forgot a wafer with the carrier it came in, wherever it was, and the
+  carrier it had gone to left without it being forgotten. A wafer belongs to the one it is in.
+
+The README argued that such a join would repeat two that exist. It does not: neither of them knows
+where a host wants a wafer.
+
+The package smoke test found the join doing nothing while nobody listened to its event: a call after
+"?." does not evaluate its arguments without a listener, and every test had one.
+
+CI runs two test projects at a time. On Windows a slow disk had tests run into their 15 seconds.
+
+63 controls, each caught.

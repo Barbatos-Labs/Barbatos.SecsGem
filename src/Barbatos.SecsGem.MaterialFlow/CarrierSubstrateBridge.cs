@@ -288,10 +288,61 @@ public sealed class CarrierSubstrateBridge
     /// A wafer that is still in the slot it came out of left with its carrier, whatever was or was not done
     /// to it. One that is somewhere else in the machine did not, and E90 has nobody's word that it is gone.
     /// </remarks>
-    private CarrierSubstrateResult Close(string carrierId, bool hasLeft)
+    /// <summary>Counts each wafer to the carrier it is in, where that is not the one it came in.</summary>
+    /// <remarks>
+    /// A wafer that was sent to another carrier leaves with that one. The name of a slot need not say whose
+    /// slot it is, so a carrier's own come first. A carrier that is left with none stays open until it goes.
+    /// </remarks>
+    private void Settle(IReadOnlyList<(string LocationId, string CarrierId, byte Slot)> slots)
     {
+        foreach (var (owner, entries) in _open.ToArray())
+        {
+            foreach (var entry in entries.ToArray())
+            {
+                if (_substrates.FindSubstrate(entry.SubstrateId) is not { LocationId: { Length: > 0 } locationId }
+                    || string.Equals(locationId, entry.LocationId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var here = slots.Where(slot => string.Equals(slot.LocationId, locationId, StringComparison.Ordinal))
+                    .OrderByDescending(slot => string.Equals(slot.CarrierId, owner, StringComparison.Ordinal))
+                    .FirstOrDefault();
+
+                if (here.CarrierId is null)
+                {
+                    continue;
+                }
+
+                if (!_open.TryGetValue(here.CarrierId, out var held))
+                {
+                    _open[here.CarrierId] = held = [];
+                }
+
+                entries.Remove(entry);
+                held.Add(new CarrierSubstrateEntry
+                {
+                    Slot = here.Slot,
+                    SubstrateId = entry.SubstrateId,
+                    LocationId = locationId,
+                });
+            }
+        }
+    }
+
+    private CarrierSubstrateResult Close(string carrierId, bool hasLeft, Carrier? left = null)
+    {
+        // Asked before the lock of this bridge is taken, because the carrier manager's comes first.
+        var slots = _carriers.Carriers
+            .Concat(left is null ? [] : [left])
+            .SelectMany(carrier => Enumerable.Range(1, Math.Min(carrier.SlotMap.Count, byte.MaxValue))
+                .Select(slot => (Options.SlotLocationName(carrier.CarrierId, (byte)slot), carrier.CarrierId, (byte)slot)))
+            .ToArray();
+
         lock (_gate)
         {
+            Settle(slots);
+
             if (!_open.TryGetValue(carrierId, out var entries))
             {
                 return CarrierSubstrateResult.Denied(
@@ -379,7 +430,7 @@ public sealed class CarrierSubstrateBridge
     {
         if (Options.ClosesWhenCarrierRemoved)
         {
-            Close(arguments.Carrier.CarrierId, hasLeft: true);
+            Close(arguments.Carrier.CarrierId, hasLeft: true, arguments.Carrier);
         }
     }
 

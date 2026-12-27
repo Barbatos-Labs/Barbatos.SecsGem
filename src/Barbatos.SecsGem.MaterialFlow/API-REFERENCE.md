@@ -16,6 +16,8 @@ and what each default means, is in [`README.md`](README.md); this page is member
 - [`ControlJobProcessBridge`](#controljobprocessbridge)
 - [`ControlJobProcessOptions`](#controljobprocessoptions)
 - [`ControlJobProcessResult`](#controljobprocessresult)
+- [`ControlJobSubstrateBridge`](#controljobsubstratebridge)
+- [`ControlJobSubstrateResult`](#controljobsubstrateresult)
 - [Events](#events)
 - [Registration](#registration)
 
@@ -34,7 +36,7 @@ again. No connection and no message: the join is behaviour between two state mac
 | `Detach` | `void Detach()` | Stops listening. What it already created stays created. |
 | `SubstratesOf` | `IReadOnlyList<CarrierSubstrateEntry> SubstratesOf(string carrierId)` | What it created for a carrier, as a snapshot. Empty for one it has not opened. |
 | `Open` | `CarrierSubstrateResult Open(string carrierId)` | One substrate per occupied slot. Declares the slot locations as it goes. |
-| `Close` | `CarrierSubstrateResult Close(string carrierId)` | Forgets the substrates it created for that carrier, as far as E90 allows. One somebody said was gone already counts as forgotten. |
+| `Close` | `CarrierSubstrateResult Close(string carrierId)` | Forgets the substrates it created for that carrier, as far as E90 allows. One somebody said was gone already counts as forgotten. One that is in a slot of another carrier of the machine is that carrier's first. |
 | `Opened` | `event EventHandler<CarrierSubstrateEventArgs>?` | After substrates are created. |
 | `Closed` | `event EventHandler<CarrierSubstrateEventArgs>?` | After they are forgotten. |
 
@@ -269,10 +271,41 @@ from there. Call `BeginNext`, `Command` and `Finish` from outside the handlers o
 (`IReadOnlyList<string>` - the ones that were moved or removed) and `Refused`
 (`IReadOnlyDictionary<string, string>` - process job to why not).
 
+## `ControlJobSubstrateBridge`
+
+`sealed class`. Gives the wafers of a control job the destinations in its `MtrlOutSpec` and
+`MtrlOutByStatus`. It moves none.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| constructor | `ControlJobSubstrateBridge(CarrierManager carriers, ControlJobManager jobs, SubstrateTracker substrates, CarrierSubstrateBridge wafers)` | The names of wafers and slots are the ones in `wafers.Options`. |
+| `IsAttached` | `bool { get; }` | Whether it is listening. |
+| `Attach` | `void Attach()` | Listens to the control jobs and to `CarrierSubstrateBridge.Opened`. A job that starts sends its wafers, and a carrier that comes in while it is running or paused has its own sent. Attaching twice listens once. |
+| `Detach` | `void Detach()` | Stops listening. The destinations stay. |
+| `Direct` | `ControlJobSubstrateResult Direct(string controlJobId)` | Follows `MtrlOutSpec`, in any state of the job. |
+| `Grade` | `ControlJobSubstrateResult Grade(string controlJobId, string substrateId, byte materialStatus)` | Sets the wafer's `MaterialStatus` and follows `MtrlOutByStatus`. Asks the carriers, so not from a handler of the control jobs or the substrates. |
+| `Check` | `ServiceError? Check(string controlJobId, ControlJobProperties properties)` | Whether the output can be followed. For `ControlJobManager.CheckProperties`. |
+| `Directed` | `event EventHandler<ControlJobSubstrateEventArgs>?` | After it has by itself looked at the output of a job that names one. |
+
+## `ControlJobSubstrateResult`
+
+`sealed class`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `IsAccepted` | `required bool` | Whether there was a job, and for `Grade` a wafer |
+| `Reason` | `string` | Why not |
+| `ControlJobId` | `required string` | |
+| `Destinations` | `IReadOnlyDictionary<string, string>` | Wafer to location, for each that was given one |
+| `Count` | `int` | How many |
+| `Undecided` | `IReadOnlyList<string>` | Wafers whose destination the host has left open |
+| `Missing` | `IReadOnlyList<string>` | Wafers it sends and nobody tracks. A carrier's name for one named without slots that has none |
+| `Refused` | `IReadOnlyDictionary<string, string>` | Wafer to why it has no place |
+
 ## Events
 
-`CarrierSubstrateEventArgs`, `ProcessJobSubstrateEventArgs` and `ControlJobCarrierEventArgs` each
-carry the `Result`. `ControlJobProcessBridge` has no event of its own: what it does shows in the two
+`CarrierSubstrateEventArgs`, `ProcessJobSubstrateEventArgs`, `ControlJobCarrierEventArgs` and
+`ControlJobSubstrateEventArgs` each carry the `Result`. `ControlJobProcessBridge` has no event of its own: what it does shows in the two
 managers' `JobStateChanged`. Nothing is raised for an outright refusal: an event that announced work
 nobody did would be worse than silence.
 
@@ -290,10 +323,12 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extension on `ISecsGemBuil
 | `AddProcessJobSubstrateBridge(Action<ProcessJobSubstrateOptions>? configure = null)` | `ProcessJobSubstrateOptions`, `ProcessJobSubstrateBridge`, attached the same way. |
 | `AddControlJobCarrierBridge(Action<ControlJobCarrierOptions>? configure = null)` | `ControlJobCarrierOptions`, `ControlJobCarrierBridge`, attached the same way - to the carrier manager only. |
 | `AddControlJobProcessBridge(Action<ControlJobProcessOptions>? configure = null)` | `ControlJobProcessOptions`, `ControlJobProcessBridge`, attached the same way - to the process job manager only. Sets `ControlJobEquipment.PerformCommand`, `ControlJobManager.CheckProperties` and `MaterialIsReady` where nobody has. |
+| `AddControlJobSubstrateBridge()` | `ControlJobSubstrateBridge`, attached the same way. Its `Check` goes into `ControlJobManager.CheckProperties`, behind that of `ControlJobProcessBridge` where there is one. A check of the application's own is left alone. |
 
 The first needs `CarrierManager` and `SubstrateTracker` in the container, the second
 `ProcessJobManager` and `SubstrateTracker`, the third `CarrierManager` and `ControlJobManager`, the
-fourth `ProcessJobManager` and `ControlJobManager` - so call each after the registrations that put
+fourth `ProcessJobManager` and `ControlJobManager`, the fifth `CarrierManager`, `ControlJobManager`,
+`SubstrateTracker` and the first bridge - so call each after the registrations that put
 those there. A graph missing one fails to resolve that bridge, which is the right moment to find
 out: the alternative is a machine that reads slot maps and silently tracks nothing, one whose
 stopped jobs quietly leave a lot half tracked, or one whose carriers all arrive and whose lot never

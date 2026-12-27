@@ -112,6 +112,7 @@ internal static class Program
     /// <param name="Flow">The E116-E10 join, which turns those modules into a shift.</param>
     /// <param name="CarrierJobs">The E87-E94 join, which tells a lot that its boxes turned up.</param>
     /// <param name="LotJobs">The E94-E40 join, which runs the process jobs a lot lists.</param>
+    /// <param name="LotWafers">The E94-E90 join, which sends the wafers where the host wants them.</param>
     private sealed record MaterialDemo(
         CarrierHost Host,
         CarrierManager Machine,
@@ -125,7 +126,8 @@ internal static class Program
         SampleClock Clock,
         PerformanceProductivityBridge Flow,
         ControlJobCarrierBridge CarrierJobs,
-        ControlJobProcessBridge LotJobs);
+        ControlJobProcessBridge LotJobs,
+        ControlJobSubstrateBridge LotWafers);
 
     /// <summary>The two ends of stream 8, which are the same type.</summary>
     /// <param name="Host">This process's end.</param>
@@ -268,7 +270,7 @@ internal static class Program
     /// than something the package decides: a fab that names its slots differently changes this and
     /// nothing else.
     /// </remarks>
-    private static string SlotLocation(int slot) => $"{CarrierName}-SLOT-{slot:00}";
+    private static string SlotLocation(int slot, string carrier = CarrierName) => $"{carrier}-SLOT-{slot:00}";
 
     /// <summary>Twenty-five slots with two of them empty, one state each.</summary>
     /// <remarks>What the host says is in the carrier and what the machine then finds in it.</remarks>
@@ -985,11 +987,16 @@ internal static class Program
             substrateTracker,
             new CarrierSubstrateOptions
             {
-                SlotLocationName = (_, slot) => SlotLocation(slot),
+                SlotLocationName = (carrier, slot) => SlotLocation(slot, carrier),
                 SubstrateName = (carrier, slot) => $"{carrier}-{slot:00}",
             });
 
         bridge.Attach();
+
+        // Where the wafers of a lot go when they are done, which the host says in the control job.
+        var lotWafers = new ControlJobSubstrateBridge(carrierManager, controlJobs, substrateTracker, bridge);
+
+        lotWafers.Attach();
 
         // And the other join in the same package: E40's endings reaching E90's wafers, so the
         // second job below - the one somebody stops part way - leaves a lot that adds up.
@@ -1148,7 +1155,8 @@ internal static class Program
                     moduleClock,
                     performanceFlow,
                     carrierJobs,
-                    lotJobs),
+                    lotJobs,
+                    lotWafers),
                 cts.Token);
 
             // The operator's switch, and only here because it is at the machine's end. Going on-line is
@@ -3393,7 +3401,7 @@ internal static class Program
                         new ObjectAttribute
                         {
                             Name = "MtrlOutByStatus",
-                            Value = SecsItem.L(SecsItem.L(SecsItem.U1(4), SecsItem.L(SecsItem.A("REJECTS"), SecsItem.L()))),
+                            Value = SecsItem.L(SecsItem.L(SecsItem.U1(4), SecsItem.L(SecsItem.A("REJECTS"), SecsItem.L(SecsItem.U1(1), SecsItem.U1(2))))),
                         },
                     ],
                     cancellationToken: cancellationToken);
@@ -3630,6 +3638,16 @@ internal static class Program
 
                 ok &= substrates.FindSubstrate(pair[0])?.ProcessingState == SubstrateProcessingState.Stopped
                     && substrates.FindSubstrate(pair[1])?.ProcessingState == SubstrateProcessingState.Skipped;
+
+                // What was stopped half way came out wrong, and this machine numbers that 4. The host
+                // said where such a wafer goes when it asked for the lot, so it is only the number here.
+                var graded = flow.LotWafers.Grade(JobName, pair[0], 4);
+
+                Console.WriteLine($"   [machine] {pair[0]} came out as 4, and goes to {string.Join(", ", graded.Destinations.Values)}");
+                ok &= graded.Destinations.TryGetValue(pair[0], out var reject)
+                    && reject == SlotLocation(1, "REJECTS")
+                    && substrates.MoveTo(pair[0], reject).IsAccepted
+                    && substrates.FindSubstrate(pair[0])?.TransportState == SubstrateTransportState.AtDestination;
 
                 ok &= flow.Processes.Remove(Stopped).IsAccepted;
                 flow.Processes.JobStateChanged -= counting;

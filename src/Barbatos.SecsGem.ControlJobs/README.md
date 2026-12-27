@@ -241,6 +241,8 @@ of n is n, so one entry that is not what it should be refuses all of it.
 
 **A rule's value is kept as it was sent**, format included, and goes back out the same. This package
 acts on none of it: which rules there are, and what a material status means, are the machine's.
+`MtrlOutSpec` and `MtrlOutByStatus` become the destinations of wafers in
+[`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md), for a machine that tracks them.
 
 One of the two manuals spells `MtrlOutByStatus` with a small b, and names are compared exactly: a
 host written for that spelling is told that there is no such attribute. Both print two more

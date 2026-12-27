@@ -413,6 +413,71 @@ public class MaterialFlowHostingTests
         Assert.Equal(ControlJobCompletion.Stopped, controls.Find("CJ-1")!.Completion);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task The_output_of_a_control_job_is_checked_beside_its_process_jobs(bool withProcesses, bool isProcessBridgeFirst)
+    {
+        var services = new ServiceCollection();
+        var builder = BothJobs(services)
+            .AddCarrierEquipment(manager => manager.AddPort(1))
+            .AddSubstrateTracking(static _ => { })
+            .AddCarrierSubstrateBridge()
+            .AddControlJobSubstrateBridge()
+            .AddControlJobSubstrateBridge();
+
+        if (withProcesses)
+        {
+            builder.AddControlJobProcessBridge();
+        }
+
+        await using var provider = services.BuildServiceProvider();
+
+        if (isProcessBridgeFirst)
+        {
+            _ = provider.GetRequiredService<ControlJobProcessBridge>();
+        }
+
+        var bridge = provider.GetRequiredService<ControlJobSubstrateBridge>();
+        var controls = provider.GetRequiredService<ControlJobManager>();
+
+        Assert.True(bridge.IsAttached);
+        Assert.Same(bridge, Assert.Single(provider.GetServices<ControlJobSubstrateBridge>()));
+        Assert.True(provider.GetRequiredService<ProcessJobManager>().Create(In("PJ-1", "CAR-001")).IsAccepted);
+
+        static ControlJobProperties Says(string processJobId, params ControlJobMaterialMove[] moves)
+            => new() { Processing = [new ControlJobProcessing(processJobId)], MaterialOutput = moves };
+
+        Assert.Equal(
+            ServiceErrorCodes.ParametersImproperlySpecified,
+            controls.Create("CJ-1", Says("PJ-1", new ControlJobMaterialMove(null, new("CAR-002")))).Error!.Code);
+        Assert.Equal(!withProcesses, controls.Create("CJ-2", Says("PJ-9")).IsAccepted);
+        Assert.True(controls.Create("CJ-3", Says("PJ-1")).IsAccepted);
+    }
+
+    [Fact]
+    public async Task A_check_of_the_machines_own_stands_alone()
+    {
+        var services = new ServiceCollection();
+        Func<string, ControlJobProperties, ServiceError?> check = static (_, _) => null;
+
+        BothJobs(services)
+            .AddCarrierEquipment(manager => manager.AddPort(1))
+            .AddSubstrateTracking(static _ => { })
+            .AddCarrierSubstrateBridge()
+            .AddControlJobProcessBridge()
+            .AddControlJobSubstrateBridge();
+
+        await using var provider = services.BuildServiceProvider();
+        var controls = provider.GetRequiredService<ControlJobManager>();
+
+        controls.CheckProperties = check;
+        _ = provider.GetRequiredService<ControlJobSubstrateBridge>();
+
+        Assert.Same(check, controls.CheckProperties);
+    }
+
     [Fact]
     public async Task What_the_machine_set_itself_is_left_alone()
     {
@@ -507,5 +572,8 @@ public class MaterialFlowHostingTests
 
         Assert.Throws<ArgumentNullException>(
             () => MaterialFlowServiceCollectionExtensions.AddControlJobProcessBridge(null!));
+
+        Assert.Throws<ArgumentNullException>(
+            () => MaterialFlowServiceCollectionExtensions.AddControlJobSubstrateBridge(null!));
     }
 }

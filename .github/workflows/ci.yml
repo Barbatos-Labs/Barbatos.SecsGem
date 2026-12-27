@@ -34,7 +34,9 @@ jobs:
       # test projects multi-target, so a plain run already covers all three runtimes.
       # To narrow locally, pass -f to a single test project instead.
       - name: Test
-        run: dotnet test Barbatos.SecsGem.slnx -c Release --no-build
+        # Two projects at a time. With one per core, a slow disk on the Windows leg starved whatever ran
+        # beside the file stores, and tests ran into their 15 seconds.
+        run: dotnet test Barbatos.SecsGem.slnx -c Release --no-build -m:2
 
       # Packed on both legs, not just Windows: `dotnet pack` is part of what can break, and it
       # breaking only on Linux is exactly the kind of thing a Windows-only pack step would ship.

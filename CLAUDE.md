@@ -144,6 +144,8 @@ Each of these was a defect in several packages at once.
   another length throws. A bare value returned for an echo naming something else throws.
 - **Raise an event only when its arguments can say what was not read.** Otherwise refuse, log, and
   raise nothing. A primary that has a reply always gets one.
+- **No work in the arguments of `?.Invoke`**: they are not evaluated while nobody listens, and a test
+  that listens cannot see it.
 - **An interface's default members need an override in every composite**, and a type an interface
   returns needs a public constructor. Neither omission fails to compile.
 - **A sentence that says *every* or *everywhere* is checked with a grep** before it is written, and

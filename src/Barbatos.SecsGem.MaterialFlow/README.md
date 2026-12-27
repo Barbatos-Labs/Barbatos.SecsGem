@@ -11,6 +11,8 @@ standards makes itself:
   which is the one transition E94 leaves to the machine and cannot see for itself.
 - **E94 to E40**: a control job starts the process jobs it lists in the order it asks for, ends when
   they have, and passes a cancel, a stop and an abort on to them.
+- **E94 to E90**: the wafers of a control job get the destinations its host asked for, slot for slot or
+  by how they came out.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -23,8 +25,8 @@ dotnet add package Barbatos.SecsGem.MaterialFlow
 
 Depends on `Barbatos.SecsGem.Carriers`, `Barbatos.SecsGem.Substrates`,
 `Barbatos.SecsGem.ProcessJobs` and `Barbatos.SecsGem.ControlJobs` - four standards, none of which
-depends on another, which is the whole reason this package exists. The four bridges are
-independent: a machine may have any of them, all of them or none.
+depends on another, which is the whole reason this package exists. A machine may
+have any of the five bridges, all of them or none. The fifth needs the first, whose wafers it sends.
 
 ## Why this is a package and not a method
 
@@ -136,8 +138,13 @@ one for each slot, and a carrier nobody described gives none.
 wafer's destination, so that a host reading `SubstDestination` is told where the wafer will be, and it
 does *not* make the wafer `AtDestination` on the spot, because a destination is where a wafer is
 going. It is there when it is back with its work over; put back with nothing done, it is `AtSource`.
-Off, the attribute is empty, which E90 has mean the same place. A machine that sorts wafers into
-other carriers turns this off and sets each destination itself.
+Off, the attribute is empty, which E90 has mean the same place. A wafer that a
+host sends to another carrier gets another destination, from the fifth join or from the machine's own
+`Describe`.
+
+**A wafer that changed carriers belongs to the one it is in.** `Close`, and a carrier that leaves, look
+where each wafer is first. One in a slot of another carrier that is here is that carrier's from then on:
+it stays when the one it came in leaves, and goes with the one that has it.
 
 **`UsageOf` turns a word into a code**, because E87's usage is a word and E90's is a number:
 `PRODUCT`, `TEST`, `FILLER` or `DUMMY`, and `CLEANING`, in any case. Another word leaves the usage
@@ -452,16 +459,70 @@ Like the other bridges it works once it has been resolved: a machine asks the co
 | `ActionWhenUnsaid` | `SaveJobs` | What becomes of queued process jobs when the host did not say |
 | `MaterialIsReady` | the carriers are verified, where there is E87; else always | Whether a process job can be begun |
 
+## The fifth join: where a wafer goes when it is done
+
+E94 has a host say where material goes, in two attributes of a control job. E90 has a destination for
+each wafer. This bridge writes the first into the second:
+
+```csharp
+services.AddSecsGem(builder.Configuration)
+    .UseTcp()
+    .AddCarrierEquipment(manager => manager.AddPort(1))
+    .AddSubstrateTracking(tracker => tracker.AddLocation("CHUCK"))
+    .AddControlJobs()
+    .AddCarrierSubstrateBridge()
+    .AddControlJobSubstrateBridge()
+    .RunAsHostedService();
+```
+
+**`MtrlOutSpec` is slot for slot**, and is followed when the job starts. The wafers of a carrier that
+comes in while the job is running or paused are sent when they are made. `Direct` is the same thing by
+hand, for a machine that wants it earlier.
+
+| The host says | The wafers go |
+| --- | --- |
+| nothing | nowhere else: each has the destination it had |
+| `CAR-1[1,2]` to `CAR-2[7,3]` | 1 to 7, and 2 to 3 |
+| `CAR-1` to `CAR-2` | each to the slot of the same number |
+| `CAR-1[1,2]` to `CAR-2` | 1 to 1, and 2 to 2 |
+| `CAR-1` to `CAR-2[7,3]` | slot 1 to 7, slot 2 to 3, whether there is a wafer in them or not; a wafer in any other is in `Refused` |
+| `CAR-1[1,2]` to nothing | not said yet: they are in `Undecided` and keep the destination they had |
+
+**`MtrlOutByStatus` is by how a wafer came out**, which only the machine knows, in numbers that are its
+own. So it says so, wafer by wafer:
+
+```csharp
+var sent = bridge.Grade("CJ-1", "CAR-1-05", materialStatus: 4);
+
+sent.Destinations;   // CAR-1-05 -> REJECTS-SLOT-02
+sent.Refused;        // or why it has no place
+```
+
+The slot is the first in the host's order that no other wafer is in or on its way to. A host that names a
+carrier and no slots means any free one, and how many it has is in its slot map, so it has to be here with
+the map agreed. A wafer that has such a place is passed over by `Direct`: how it came out is the later
+word. A status the job says nothing about is written down and the destination stays.
+
+**An output that cannot be followed is refused** when the job is created or changed, with the error
+`ParametersImproperlySpecified`: a destination with no source, a source that is not one of the job's
+carriers where it names any, two sides with another number of slots, and a slot named twice on one side.
+The first three are what the Mitsubishi manual prints, and the last is this library's. `Check` is that
+rule, and the registration puts it in `ControlJobManager.CheckProperties`, behind the one of the fourth
+join.
+
+**What it does not do.** It moves no wafer, and it does not look for one that a host sends to a slot with
+somebody in it: `MtrlOutSpec` may name a slot that will be empty by then, and `MoveTo` refuses if it is
+not. A change of `MtrlOutSpec` is possible only while the job is queued, so a host that left a destination
+open says it before the job is selected.
+
 ## What none of the bridges does
 
-- **They do not touch a wire.** All four are state machines meeting; every test in this package's
+- **They do not touch a wire.** All five are state machines meeting; every test in this package's
   suite runs without a link, and the package declares no message. A join that invented a
   transaction would be inventing a standard.
 - **They do not schedule anything.** Which wafer goes to a chuck, and when there is room for another
   process job, is the machine's.
-- **They do not join E94 to E90.** A control job is a lot and a wafer is a wafer, and between them
-  sit E87's box and E40's job, both of which are already joined here. Going straight from one to
-  the other would be a fourth convention duplicating two that exist.
+- **They do not move a wafer.** A destination is where one is to go. `MoveTo` is the machine's.
 - **They keep no history.** `Close` forgets, and a substrate's own `History` goes with it. An
   application that wants one for longer takes it from `Substrates` before that, or from the events.
 
@@ -471,9 +532,10 @@ Each bridge holds a lock of its own only over its own bookkeeping; the work is c
 managers that each hold theirs. Attached, a bridge runs **inside the lock of the manager it listens
 to** - the carrier-to-substrate one is called from `CarrierStateChanged`, the process job one from
 `JobStateChanged`, the first control-job one from `CarrierStateChanged` again and the second from
-the process jobs' `JobStateChanged` - and from there it calls the other manager. So there are
-exactly two orders in this package, **substrates last** and **control jobs last**, and never the
-other way round.
+the process jobs' `JobStateChanged` - and from there it calls the other manager. The fifth is called
+from the control jobs' `JobStateChanged` and from the first one's `Opened`, and calls only the
+substrates. So there is one order in this package: carriers and process jobs first, **control jobs
+after them, and substrates last**, and never the other way round.
 
 That is the rule to keep if an application adds handlers of its own. Two locks taken in two orders
 is the one deadlock a stack like this can build for itself, and this package is the only place
@@ -506,6 +568,9 @@ them to end is what nobody outside can see, and `Command` and `BeginNext` are ca
 a call: the equipment hands the command to the bridge and holds no lock while it does. **So never
 call that bridge, or the process jobs, from a handler of the control jobs' `JobStateChanged`.** A
 machine that starts its first process job when the control job starts puts that on a queue.
+
+`Grade` of the fifth is a call too: it asks the carriers. So it is not for a handler of the control jobs
+or of the substrates either.
 
 **The rule costs the third join one thing, and here it is.** A job selected when its carriers are
 *already* at their ports and agreed has no carrier transition left to happen, so nothing wakes the
