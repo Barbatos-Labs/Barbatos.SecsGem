@@ -182,6 +182,7 @@ was reworded.
 - 157. A wafer goes where E90 says
 - 158. A wafer knows where it has been
 - 159. A host may register a wafer
+- 160. A host says which object it means
 
 ## 0. The repository and its build
 
@@ -6000,7 +6001,7 @@ tracker about when a wafer is where, and a host that asked for the attribute was
 
 ## 159. A host may register a wafer
 
-feat - its hash is added by the next chapter
+`7c5db5d` - feat
 
 E90 has two services beside its state model. A host may register a substrate, with S14F9, and say
 that one is gone, with S14F11. This package answered both with UnsupportedOption, whatever the
@@ -6022,3 +6023,24 @@ for that its machine does neither, and it reads the attributes of an S14F11 as a
 have to match the object, or it stays. This library does not look at them yet.
 
 31 controls, each caught.
+
+## 160. A host says which object it means
+
+feat! - its hash is added by the next chapter
+
+KIGEM-901 has the attributes of an S14F11 as a condition: the object has them, with those values,
+or it is not deleted. This library read them, handed them to the provider, and every provider it
+has left them alone. A host that said "the wafer of lot 7" had the wafer of lot 9 deleted, and was
+told that it was done.
+
+- The end that answers compares them before it asks its provider. A value that is not the object's
+  is ParametersImproperlySpecified, as an ObjID that is not already was, and an attribute that the
+  type does not have is UnknownAttributeName. Nothing is deleted, and everything that was wrong is
+  said.
+- A number is the same number in another format. What cannot be compared is not the same.
+- The Mitsubishi manual says that its machine ignores the values and refuses a name it does not
+  know. So a host cannot rely on another machine for this, and DeleteAsync says so.
+- A provider that took the attributes of a delete for something else, a reason for example, has
+  them refused before it is asked. That is what breaks here.
+
+9 controls, each caught.

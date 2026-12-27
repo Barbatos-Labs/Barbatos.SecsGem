@@ -53,7 +53,7 @@ public class ObjectsAgainstTheCatalogueTests
 
         await host.CreateAsync("Wafer", [Text("ObjID", "W02"), Text("Lot", "LOT-9")], objectSpecification: "Chamber:PM1>", cancellationToken: token);
         await host.CreateAsync("Gripper", [Text("ObjID", "G1")], cancellationToken: token);
-        await host.DeleteAsync("Chamber:PM2>", [Text("Why", "worn")], cancellationToken: token);
+        await host.DeleteAsync("Chamber:PM2>", [Text("Recipe", "ETCH")], cancellationToken: token);
         await host.DeleteAsync("Chamber:PM3>", cancellationToken: token);
         await host.AttachAsync("Chamber:PM1>", [Text("Who", "host")], cancellationToken: token);
         await host.AttachAsync("Chamber:PM3>", cancellationToken: token);

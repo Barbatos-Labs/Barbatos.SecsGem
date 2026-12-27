@@ -164,6 +164,20 @@ The other end says what the object is called. An `ObjID` among the attributes as
 without one the machine makes one up. An object nobody may make by asking - a load port is hardware
 - is refused with a code that says so.
 
+A delete may say what the object is, and then it goes only if that is so:
+
+```csharp
+await objects.DeleteAsync(
+    ObjectName.Format(new ObjectName("ControlJob", "CJ-1")),
+    [new ObjectAttribute { Name = "State", Value = SecsItem.U1(0) }]);   // while it is still queued
+```
+
+An attribute that its type does not have is `UnknownAttributeName`, and a value that is not the
+object's `ParametersImproperlySpecified`; either way nothing was deleted. A number is compared as a
+number, whatever its format. This end does so before it asks its provider. Another machine may not: one
+of two manuals prints the attributes as a condition, and the other says that its machine ignores them,
+though it refuses a name it does not know.
+
 ## Naming an object
 
 A get names a type and an identifier in two fields. The messages about one object have an `OBJSPEC`

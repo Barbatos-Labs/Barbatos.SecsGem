@@ -186,8 +186,8 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     /// <remarks>
     /// E90's "remove substrate", and only with <see cref="SubstrateTracker.AllowsHostRegistration"/>. The
     /// host says that the substrate is gone, whatever state it is in, and that is
-    /// <see cref="SubstrateTracker.AcknowledgeRemoval"/>. The attributes sent with it mean nothing here and
-    /// are not looked at.
+    /// <see cref="SubstrateTracker.AcknowledgeRemoval"/>. The attributes sent with it are what the host
+    /// says the substrate is, and object services has compared them by now.
     /// </remarks>
     public ValueTask<IReadOnlyList<ServiceError>> DeleteAsync(
         ObjectName name,

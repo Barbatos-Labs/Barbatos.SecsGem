@@ -156,7 +156,7 @@ public sealed class ControlJobObjectProvider : IObjectProvider
     /// <remarks>
     /// Only a finished job, the manager's rule: deleting a running one would leave its material with nothing
     /// accounting for it. A host that wants it gone sooner aborts, stops or cancels it first. The attributes
-    /// sent with it mean nothing here and are not looked at.
+    /// sent with it are what the host says the job is, and object services has compared them by now.
     /// </remarks>
     public ValueTask<IReadOnlyList<ServiceError>> DeleteAsync(
         ObjectName name,

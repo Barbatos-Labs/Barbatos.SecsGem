@@ -43,7 +43,7 @@ Not disposable. Every method ends with an optional `CancellationToken`, left out
 | `SetAttributesAsync` | `ValueTask<ObjectStatus> (string objectType, string objectId, IReadOnlyList<ObjectAttribute> attributes)` | S14F3 for one object. |
 | `GetAttributeDataAsync` | `ValueTask<IReadOnlyList<ServiceError>> (string objectType, IReadOnlyList<string> objectIds, IReadOnlyList<string> attributes, Action<IReadOnlyList<IReadOnlyList<SecsItem>>> read)` | S1F19: a row for each object, a value for each attribute, no names. Another number of either than was asked for throws. |
 | `CreateAsync` | `ValueTask<ObjectCreateReply> (string objectType, IReadOnlyList<ObjectAttribute> attributes, Action<IReadOnlyList<ObjectAttribute>>? read = null, string objectSpecification = "")` | S14F9. An `ObjID` among the attributes asks for a name. |
-| `DeleteAsync` | `ValueTask<ObjectStatus> (string objectSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F11. |
+| `DeleteAsync` | `ValueTask<ObjectStatus> (string objectSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F11. The attributes are what the object has to be, or it stays. |
 | `AttachAsync` | `ValueTask<ObjectAttachReply> (string objectSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F13. A yes with no token throws. |
 | `ActOnAttachedAsync` | `ValueTask<ObjectStatus> (string objectSpecification, ObjectCommand command, uint token, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F15. |
 | `ActOnSupervisedAsync` | `ValueTask<ObjectStatus> (string objectSpecification, ObjectCommand command, string targetSpecification, IReadOnlyList<ObjectAttribute>? attributes = null, Action<IReadOnlyList<ObjectAttribute>>? read = null)` | S14F17. |
@@ -87,7 +87,7 @@ inside a transaction, so none should take long.
 | `ReadAsync` | `ValueTask<IReadOnlyList<ObjectAttribute>?> (ObjectName name, IReadOnlyList<string> attributes, CancellationToken)` | `null` when there is no such object. Here an empty list **is** none, and asks whether the object exists. |
 | `WriteAsync` | `ValueTask<IReadOnlyList<ServiceError>> (ObjectName name, IReadOnlyList<ObjectAttribute> attributes, CancellationToken)` | S14F3. All of it or none of it. Default: each attribute is read-only. |
 | `CreateAsync` | `ValueTask<ObjectCreateResult> (ObjectCreateRequest, CancellationToken)` | S14F9. Default: `UnsupportedOption`. |
-| `DeleteAsync` | `ValueTask<IReadOnlyList<ServiceError>> (ObjectName name, IReadOnlyList<ObjectAttribute> attributes, CancellationToken)` | S14F11. Default: `UnsupportedOption`. |
+| `DeleteAsync` | `ValueTask<IReadOnlyList<ServiceError>> (ObjectName name, IReadOnlyList<ObjectAttribute> attributes, CancellationToken)` | S14F11. Default: `UnsupportedOption`. The attributes have been compared with the object by then. |
 | `FindOwnerAsync` | `ValueTask<IObjectProvider?> (IReadOnlyList<ObjectName> owner, CancellationToken)` | The objects inside another object. Default: there are none. |
 | `AttachAsync` | `ValueTask<ObjectAttachResult> (ObjectAttachRequest, CancellationToken)` | S14F13. Default: refuses. |
 | `ActOnAttachedAsync` | `ValueTask<ObjectActionResult> (ObjectAttachedActionRequest, CancellationToken)` | S14F15. Default: refuses. The token is the provider's to check. |

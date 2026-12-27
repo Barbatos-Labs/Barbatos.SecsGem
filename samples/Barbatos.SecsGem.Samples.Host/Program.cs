@@ -3684,6 +3684,15 @@ internal static class Program
 
                 Console.WriteLine($"   S14F9  -> {Monitor} registered={registered.Status.IsSuccessful}, at {monitor?.LocationId} and {monitor?.TransportState}; again={twice.Status.IsSuccessful}");
 
+                // Only if it is the lot the host thinks it is, and it is not.
+                var mistaken = await objects.DeleteAsync(
+                    ObjectName.Format(new ObjectName("Substrate", Monitor)),
+                    [new ObjectAttribute { Name = "LotID", Value = SecsItem.A("LOT-7") }],
+                    cancellationToken: cancellationToken);
+
+                Console.WriteLine($"   S14F11 -> {string.Join(", ", mistaken.Errors)}");
+                ok &= !mistaken.IsSuccessful;
+
                 var takenOut = await objects.DeleteAsync(ObjectName.Format(new ObjectName("Substrate", Monitor)), cancellationToken: cancellationToken);
 
                 Console.WriteLine($"   S14F11 -> OBJACK={takenOut.Acknowledgement}, tracked={substrates.FindSubstrate(Monitor) is not null}");

@@ -123,6 +123,11 @@ public interface IObjectProvider
     /// <param name="attributes">What was sent with it, <see cref="ObjectAttributeNames"/> left out.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>What was wrong. Empty when it is gone.</returns>
+    /// <remarks>
+    /// The attributes are what the host says the object is, and <see cref="ObjectServices"/> has compared
+    /// them with what <see cref="ReadAsync"/> gives before it calls this. A request that they do not fit
+    /// does not get here.
+    /// </remarks>
     ValueTask<IReadOnlyList<ServiceError>> DeleteAsync(
         ObjectName name,
         IReadOnlyList<ObjectAttribute> attributes,

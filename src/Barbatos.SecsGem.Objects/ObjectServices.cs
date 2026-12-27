@@ -502,10 +502,17 @@ public sealed class ObjectServices
 
     /// <summary>Asks for an object to be removed - S14F11.</summary>
     /// <param name="objectSpecification">Which object - <c>OBJSPEC</c>. See <see cref="ObjectName"/>.</param>
-    /// <param name="attributes">What to send with it. <see langword="null"/> for nothing.</param>
+    /// <param name="attributes">
+    /// What it has to be, or it stays: every one has to be an attribute the object has, with that value.
+    /// <see langword="null"/> for whatever it is.
+    /// </param>
     /// <param name="read">Called with what it was, while the reply is alive.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>How it ended.</returns>
+    /// <remarks>
+    /// Not every machine holds itself to the attributes. One of two manuals has them as a condition; the
+    /// other ignores the values. This library's own end has them as a condition.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="objectSpecification"/> is <see langword="null"/>.</exception>
     /// <exception cref="SecsException">The reply could not be read.</exception>
     public async ValueTask<ObjectStatus> DeleteAsync(

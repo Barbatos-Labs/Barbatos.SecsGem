@@ -389,7 +389,7 @@ public class ObjectAnswerTests
         var token = TestContext.Current.CancellationToken;
         var (pair, machine) = await OpenAsync();
         await using var link = pair;
-        List<ObjectAttribute> attributes = [Text("Why", "worn")];
+        List<ObjectAttribute> attributes = [Text("Recipe", "ETCH")];
         List<string> was = [];
 
         if (type.Length > 0)
@@ -409,7 +409,7 @@ public class ObjectAnswerTests
             token);
 
         Assert.True(status.IsSuccessful);
-        Assert.Equal(["delete Chamber:PM2> [Why]"], machine.Reached);
+        Assert.Equal(["delete Chamber:PM2> [Recipe]"], machine.Reached);
         Assert.Equal(["ObjType", "ObjID", "Capacity", "Recipe"], was);
         Assert.Equal(["PM1", "PM3"], await machine.Objects.GetInstancesAsync(Chamber, token));
     }
@@ -433,6 +433,37 @@ public class ObjectAnswerTests
             await pair.Asker.DeleteAsync(specification, name.Length > 0 ? [Text(name, value)] : [], cancellationToken: token),
             code);
         Assert.Empty(machine.Reached);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_delete_whose_attributes_are_not_the_objects_deletes_nothing()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (pair, machine) = await OpenAsync();
+        await using var link = pair;
+        machine.Objects.Set(new ObjectName(Chamber, "PM1"), "Slot", SecsItem.U1(1));
+
+        async Task<ObjectStatus> DeleteAsync(params ObjectAttribute[] attributes)
+            => await pair.Asker.DeleteAsync("Chamber:PM2>", attributes, static values => Assert.Empty(values), token);
+
+        static ObjectAttribute Capacity(SecsItem value) => new() { Name = "Capacity", Value = value };
+
+        // It is another chamber than the host thinks, or the host asks about what no chamber has.
+        AssertFailed(await DeleteAsync(Text("Recipe", "CLEAN")), ServiceErrorCodes.ParametersImproperlySpecified);
+        AssertFailed(await DeleteAsync(Text("Recipe", "ETCH"), Capacity(SecsItem.U1(25))), ServiceErrorCodes.ParametersImproperlySpecified);
+        AssertFailed(await DeleteAsync(Capacity(SecsItem.A("50"))), ServiceErrorCodes.ParametersImproperlySpecified);
+        AssertFailed(await DeleteAsync(Text("Why", "worn")), ServiceErrorCodes.UnknownAttributeName);
+
+        // One that chambers have and this one does not.
+        AssertFailed(await DeleteAsync(new ObjectAttribute { Name = "Slot", Value = SecsItem.U1(1) }), ServiceErrorCodes.ParametersImproperlySpecified);
+
+        // Everything that was wrong is said, and not only the first.
+        Assert.Equal(2, (await DeleteAsync(Text("Recipe", "CLEAN"), Text("Why", "worn"))).Errors.Count);
+        Assert.Empty(machine.Reached);
+        Assert.Equal(3, machine.Objects.Count);
+
+        // A number is the same number in another format.
+        Assert.True((await pair.Asker.DeleteAsync("Chamber:PM2>", [Text("Recipe", "ETCH"), Capacity(SecsItem.U2(50))], cancellationToken: token)).IsSuccessful);
     }
 
     [Fact(Timeout = 15_000)]

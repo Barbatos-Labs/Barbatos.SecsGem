@@ -355,11 +355,36 @@ internal sealed class ObjectResponder
             return Refusal(14, 11, errors.All);
         }
 
-        // Read before it is gone: the reply says what was removed.
+        // Read before it is gone: the reply says what was removed, and the request what the host thinks it is.
         var was = await DescribeAsync(found.Provider, found.Name, cancellationToken).ConfigureAwait(false);
-        var refused = await found.Provider
-            .DeleteAsync(found.Name, WithoutIdentity(attributes), cancellationToken)
-            .ConfigureAwait(false);
+        var conditions = WithoutIdentity(attributes);
+        var known = await found.Provider.GetAttributeNamesAsync(found.Name.ObjectType, cancellationToken).ConfigureAwait(false);
+
+        foreach (var condition in conditions)
+        {
+            if (!known.Contains(condition.Name, StringComparer.Ordinal))
+            {
+                errors.Add(ObjectErrors.UnknownAttribute(found.Name.ObjectType, condition.Name));
+            }
+            else if (Find(was, condition.Name) is not { } value || ItemComparison.AreEqual(value, condition.Value) is not true)
+            {
+                errors.Add(new ServiceError(
+                    ServiceErrorCodes.ParametersImproperlySpecified,
+                    $"the {condition.Name} given is not the one that {found.Name} has"));
+            }
+        }
+
+        if (errors.All.Count > 0)
+        {
+            foreach (var one in was)
+            {
+                one.Value.Dispose();
+            }
+
+            return Refusal(14, 11, errors.All);
+        }
+
+        var refused = await found.Provider.DeleteAsync(found.Name, conditions, cancellationToken).ConfigureAwait(false);
 
         return refused.Count > 0
             ? Refusal(14, 11, refused)
