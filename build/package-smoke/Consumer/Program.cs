@@ -2268,7 +2268,7 @@ internal static class Program
             // a restore from the real .nupkg files can prove they do not tread on each other.
             .AddGemEquipment(
                 model => model
-                    .AddStatusVariable(1u, "ControlState", () => SecsItem.U1(5))
+                    .AddStandardVariable(1u, GemStandardVariable.ControlState)
                     .AddControlStateEvents(offline: 3_000u, local: 3_001u, remote: 3_002u)
                     .AddSpoolEvents(activated: 3_100u, deactivated: 3_101u, transmitFailure: 3_102u),
                 runAsHostedService: false)
@@ -2287,6 +2287,7 @@ internal static class Program
 
         Assert(gem.Model.ControlStateEvents == new GemControlStateEvents(3_000u, 3_001u, 3_002u), "the control state events were lost");
         Assert(gem.Model.SpoolEvents == new GemSpoolEvents(3_100u, 3_101u, 3_102u), "the spool events were lost");
+        Assert(gem.Model.Variables[1u].Read().Equals(SecsItem.U1(5)), "ControlState was not read from the equipment");
         Assert(gem.IsOnline && link.PrimaryGate!.MayArrive(2, 49), "a machine that starts on-line does not take S2F49");
         Assert(gem.GoOffline() && !gem.IsOnline, "the machine did not go off-line");
         Assert(!link.PrimaryGate!.MayArrive(2, 49) && link.PrimaryGate.MayArrive(1, 17), "off-line let S2F49 in, or kept S1F17 out");

@@ -46,7 +46,8 @@ public sealed class GemEquipmentModel
         FrozenDictionary<byte, uint[]> statusForms,
         FrozenDictionary<byte, GemReset> resets,
         GemControlStateEvents? controlStateEvents,
-        GemSpoolEvents? spoolEvents)
+        GemSpoolEvents? spoolEvents,
+        GemStandardVariables standardVariables)
     {
         Variables = variables;
         Constants = constants;
@@ -57,6 +58,7 @@ public sealed class GemEquipmentModel
         Resets = resets;
         ControlStateEvents = controlStateEvents;
         SpoolEvents = spoolEvents;
+        StandardVariables = standardVariables;
 
         _initial = new LinkState(
             reports.ToFrozenDictionary(report => report.Id, report => report.VariableIds.ToArray()),
@@ -88,6 +90,8 @@ public sealed class GemEquipmentModel
     /// <summary>Gets the events this machine reports its spooling with, or <see langword="null"/> when it reports none.</summary>
     /// <remarks>They are in <see cref="Events"/> as well, and a host links and enables them like any other.</remarks>
     public GemSpoolEvents? SpoolEvents { get; }
+
+    internal GemStandardVariables StandardVariables { get; }
 
     /// <summary>Gets every alarm, by identifier.</summary>
     public IReadOnlyDictionary<ulong, GemAlarm> Alarms { get; }
@@ -641,6 +645,7 @@ public sealed class GemEquipmentModelBuilder
     private readonly Dictionary<uint, GemCollectionEvent> _events = [];
     private GemControlStateEvents? _controlStateEvents;
     private GemSpoolEvents? _spoolEvents;
+    private readonly GemStandardVariables _standardVariables = new();
     private readonly Dictionary<ulong, GemAlarm> _alarms = [];
     private readonly Dictionary<string, GemRemoteCommand> _commands = new(StringComparer.Ordinal);
     private readonly List<GemReport> _reports = [];
@@ -680,6 +685,38 @@ public sealed class GemEquipmentModelBuilder
             LimitMinimum = limitMinimum,
             LimitMaximum = limitMaximum,
         });
+
+    /// <summary>Adds a status variable GEM has a name for, which the equipment reads from itself.</summary>
+    /// <param name="id">The SVID.</param>
+    /// <param name="variable">Which of them.</param>
+    /// <param name="name">What the namelist calls it. <see langword="null"/> gives the name GEM has for it.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">The identifier is already used.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="variable"/> is none of them.</exception>
+    /// <remarks>
+    /// An ordinary status variable otherwise: a host reads, reports and traces it like the rest. The
+    /// value is the one at the moment the report is built. A model with one of these belongs to the last
+    /// <see cref="GemEquipment"/> it was given to, and cannot be read before there is one.
+    /// </remarks>
+    public GemEquipmentModelBuilder AddStandardVariable(uint id, GemStandardVariable variable, string? name = null)
+    {
+        if (!Enum.IsDefined(variable))
+        {
+            throw new ArgumentOutOfRangeException(nameof(variable), variable, "This is not one of the variables GEM names.");
+        }
+
+        var source = _standardVariables;
+
+        return AddStatusVariable(
+            id,
+            name ?? variable switch
+            {
+                GemStandardVariable.ModelName => "MDLN",
+                GemStandardVariable.SoftwareRevision => "SOFTREV",
+                _ => variable.ToString(),
+            },
+            () => source.Read(variable));
+    }
 
     /// <summary>Adds a data variable, which is meaningful only inside the report of its event.</summary>
     /// <param name="id">The DVID.</param>
@@ -800,8 +837,7 @@ public sealed class GemEquipmentModelBuilder
     /// <see cref="GemEquipment.ControlStateChanged"/> would find it too late.
     /// </para>
     /// <para>
-    /// Report <see cref="GemEquipment.ControlState"/> with them, in the report linked to each. Its
-    /// numbers are <c>CONTROLSTATE</c>'s.
+    /// Report <see cref="GemStandardVariable.ControlState"/> with them, in the report linked to each.
     /// </para>
     /// </remarks>
     public GemEquipmentModelBuilder AddControlStateEvents(uint offline, uint local, uint remote, bool enabledByDefault = true)
@@ -1044,6 +1080,7 @@ public sealed class GemEquipmentModelBuilder
             _statusForms.ToFrozenDictionary(),
             _resets.ToFrozenDictionary(),
             _controlStateEvents,
-            _spoolEvents);
+            _spoolEvents,
+            _standardVariables);
     }
 }

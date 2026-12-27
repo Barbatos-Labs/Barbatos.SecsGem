@@ -15,6 +15,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
 - [The object model](#the-object-model)
   - [`GemEquipmentModel`](#gemequipmentmodel)
   - [`GemEquipmentModelBuilder`](#gemequipmentmodelbuilder)
+  - [`GemStandardVariable`](#gemstandardvariable)
   - [`GemVariable`](#gemvariable)
   - [`GemVariableKind`](#gemvariablekind)
   - [`GemEquipmentConstant`](#gemequipmentconstant)
@@ -149,6 +150,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `Model` | `GemEquipmentModel { get; }` | |
 | `CommunicationState` | `GemCommunicationState { get; }` | |
 | `ControlState` | `GemControlState { get; }` | Starts as `DefaultControlState`. A link that goes and comes back does not move it. |
+| `PreviousControlState` | `GemControlState? { get; }` | The one before, `AttemptOnline` included. `null` when it has not changed yet. |
 | `IsOnline` | `bool { get; }` | `OnlineLocal` or `OnlineRemote`. Off-line, the connection aborts all but S1F13 and S1F17, and nothing is reported or spooled. |
 | `IsCommunicating` | `bool { get; }` | Whether application messages may flow. **Not** the same as `HsmsConnection.IsSelected`. |
 | `IsOnlineRemote` | `bool { get; }` | Whether the host may send remote commands. |
@@ -396,6 +398,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | --- | --- | --- |
 | `AddStatusVariable` | `GemEquipmentModelBuilder AddStatusVariable(uint id, string name, Func<SecsItem> read, string units = "", uint? limitEventId = null, double? limitMinimum = null, double? limitMaximum = null)` | Readable with S1F3. With a `limitEventId` a host can set limits on it, inside `limitMinimum` and `limitMaximum` when they are given. |
 | `AddDataVariable` | `GemEquipmentModelBuilder AddDataVariable(uint id, string name, Func<SecsItem> read, string units = "")` | Meaningful only inside its event's report. |
+| `AddStandardVariable` | `GemEquipmentModelBuilder AddStandardVariable(uint id, GemStandardVariable variable, string? name = null)` | A status variable the equipment reads from itself. Without a name it has the one GEM gives it. It cannot be read before a `GemEquipment` has the model. |
 | `AddVariable` | `GemEquipmentModelBuilder AddVariable(GemVariable variable)` | |
 | `AddConstant` | `GemEquipmentModelBuilder AddConstant(GemEquipmentConstant constant)` | |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, bool enabledByDefault = true)` | |
@@ -412,6 +415,25 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 Every `Add` throws `ArgumentException` on a duplicate identifier rather than overwriting. Two
 variables sharing an SVID would surface as a host reading the wrong sensor, which is not a thing to
 discover in a fab.
+
+### `GemStandardVariable`
+
+`public enum GemStandardVariable`
+
+| Member | Name in S1F12 | Value |
+| --- | --- | --- |
+| `Clock` | `Clock` | `A`, `YYYYMMDDhhmmsscc`. `GemEquipment.Now`. |
+| `ControlState` | `ControlState` | `U1`, 1 to 5. |
+| `PreviousControlState` | `PreviousControlState` | `U1`, 1 to 5, or 0 when it has not changed yet. |
+| `AlarmsEnabled` | `AlarmsEnabled` | `L` of ALID, ascending. |
+| `AlarmsSet` | `AlarmsSet` | `L` of ALID, ascending. Enabled or not. |
+| `EventsEnabled` | `EventsEnabled` | `L` of CEID, ascending. |
+| `SpoolCountActual` | `SpoolCountActual` | `U4`. |
+| `SpoolCountTotal` | `SpoolCountTotal` | `U4`. |
+| `SpoolStartTime` | `SpoolStartTime` | As `Clock`, and empty for never. Kept when the spool ends, unlike the property. |
+| `SpoolFullTime` | `SpoolFullTime` | The same. |
+| `ModelName` | `MDLN` | `A`. |
+| `SoftwareRevision` | `SOFTREV` | `A`. |
 
 ### `GemVariable`
 

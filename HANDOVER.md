@@ -94,9 +94,9 @@ where GPD's 4.14.3.2 prints S1F0 for the second.
 **What `Gem` still lacks of E30**, found by reading section 4 of GPD's manual and section 3 of
 KIGEM-901 beside the code. The next chapter takes the first:
 
-- **The variables E30 names.** `ControlState`, `Clock`, `SpoolCountActual`, `SpoolCountTotal`,
-  `SpoolState`, `SpoolStartTime` and the rest are properties of `GemEquipment` that an application
-  has to publish by hand, one at a time.
+- **The constants E30 names.** A host sets `MaxSpoolTransmit`, `OverWriteSpool`, whether spooling is
+  on at all, and `EstablishCommunicationsTimeout` with S2F15. Here they are options, read once when
+  the process starts.
 - **What an operator does at the machine** is an event as well: reading a terminal message, changing
   an equipment constant, changing or deleting a process program. Nothing here offers those.
 

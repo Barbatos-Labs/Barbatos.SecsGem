@@ -70,6 +70,9 @@ internal static class Program
     /// what that is. Nothing in the productivity package knows this variable exists.
     /// </remarks>
     private const uint AvailabilityVariable = 3;
+    private const uint ClockVariable = 4;
+    private const uint SpoolCountVariable = 5;
+    private const uint SpoolStartVariable = 6;
     private const uint ProcessEndEvent = 1_001;
     private const uint OfflineEvent = 3_000;
     private const uint LocalEvent = 3_001;
@@ -339,7 +342,6 @@ internal static class Program
 
     /// <summary>The loopback chamber's pressure, which the conversation moves to cross a band.</summary>
     private static double _pressure = 1_013.25d;
-    private static int _controlState = (int)GemControlState.OnlineRemote;
 
     /// <summary>The tool E10 is accounting for, so the status variable above can read it.</summary>
     private static ProductivityTracker? _productivity;
@@ -1081,12 +1083,7 @@ internal static class Program
         equipmentLink.StateChanged += (_, state) => Console.WriteLine($"   [equipment link] {state}");
         hostLink.StateChanged += (_, state) => Console.WriteLine($"   [host link]      {state}");
         equipment.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [equipment comms]   {state}");
-        equipment.ControlStateChanged += (_, state) =>
-        {
-            // Before the event report is built, so the report has the new state in it.
-            Volatile.Write(ref _controlState, (int)state.Current);
-            Console.WriteLine($"   [equipment control] {state}");
-        };
+        equipment.ControlStateChanged += (_, state) => Console.WriteLine($"   [equipment control] {state}");
         host.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [host comms]        {state}");
 
         var running = Task.WhenAll(
@@ -1182,7 +1179,10 @@ internal static class Program
     /// <summary>What the loopback equipment publishes.</summary>
     private static GemEquipmentModel BuildModel()
         => new GemEquipmentModelBuilder()
-            .AddStatusVariable(ControlStateVariable, "ControlState", () => SecsItem.U1((byte)Volatile.Read(ref _controlState)))
+            .AddStandardVariable(ControlStateVariable, GemStandardVariable.ControlState)
+            .AddStandardVariable(ClockVariable, GemStandardVariable.Clock)
+            .AddStandardVariable(SpoolCountVariable, GemStandardVariable.SpoolCountActual)
+            .AddStandardVariable(SpoolStartVariable, GemStandardVariable.SpoolStartTime)
             .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
             .AddSpoolEvents(3_100, 3_101, 3_102)
 
@@ -1460,6 +1460,14 @@ internal static class Program
         var commack = await host.EstablishCommunicationsAsync(cancellationToken);
         Console.WriteLine($"   S1F13 -> COMMACK={commack}");
         ok &= commack == GemCommunicationAcknowledgement.Accepted;
+
+        // What there is to have, and since when by the machine's own clock.
+        using (var spool = await host.ReadStatusAsync([SpoolCountVariable, SpoolStartVariable, ClockVariable], cancellationToken))
+        {
+            Console.WriteLine(
+                $"   S1F3  -> {spool.Item![0].FirstValueOrDefault<uint>()} message(s) held, spool start \"{spool.Item[1].GetString()}\", clock {spool.Item[2].GetString()}");
+            ok &= spool.Item.Count == 3 && spool.Item[2].GetString().Length == 16;
+        }
 
         // The first thing to ask a machine that may have been alone for a while. What it held comes in
         // the order it happened, and everything new waits behind it until this has been sent.
@@ -2180,12 +2188,13 @@ internal static class Program
 
                 await equipment.TriggerEventAsync(ProcessEndEvent, cancellationToken);
 
-                // It has deleted itself, so there is nothing left of that name to delete.
+                // It deletes itself, so there is nothing left of that name to delete. That is done on the
+                // equipment's own loop, though, and a host this quick may still get there first.
                 var deleted = await host.DeleteTracesAsync([1], cancellationToken);
                 var undefined = await host.DeleteReportsAsync([TracedReport], cancellationToken);
 
                 Console.WriteLine($"   S17F7 -> {deleted}; S17F3 -> {undefined}");
-                ok &= deleted.Faults is [{ ErrorCode: GemReportErrors.UnknownTrace }] && undefined.IsAccepted;
+                ok &= (deleted.IsAccepted || deleted.Faults is [{ ErrorCode: GemReportErrors.UnknownTrace }]) && undefined.IsAccepted;
             }
             finally
             {

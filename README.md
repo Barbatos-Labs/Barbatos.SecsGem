@@ -272,7 +272,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 146 | **A host has no model name.** It sends a list of nothing in S1F2, S1F13 and S1F14, where a machine gives its own. `GemHostOptions.ModelName` and `SoftwareRevision` are gone. | Done |
 | 147 | **A machine asks its host for the time.** S2F17 travels either way: `SynchronizeClockAsync` sends it from the machine, and `GemHost` answers it. | Done |
 | 148 | **A spool keeps the order.** A host that comes back gets what it missed before anything new, and nothing until it has asked with S6F23. Full lasts until the spool is empty, and three events say that spooling began, ended, or could not be sent. | Done |
-| next | **The variables GEM names.** Control state, clock and spool counts, offered by the library and not wired by hand. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 149 | **The variables GEM names.** Clock, control state, what is enabled, which alarms are set, what the spool holds and since when: an application gives each a number, and the library reads it. | Done |
+| next | **The constants GEM names.** A host sets the spool and the retry interval with S2F15, where they are options now. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

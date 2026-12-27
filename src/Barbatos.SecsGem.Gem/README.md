@@ -154,7 +154,7 @@ the five: `HostOffline` waits for an S1F17, and `AttemptOnline` waits for the fi
 ### Telling the host
 
 ```csharp
-.AddStatusVariable(1, "ControlState", () => SecsItem.U1((byte)controlState), "")
+.AddStandardVariable(1, GemStandardVariable.ControlState)
 .AddControlStateEvents(offline: 3_000, local: 3_001, remote: 3_002)
 .AddReport(5_000, 1)
 ```
@@ -163,8 +163,7 @@ With those three events declared the equipment reports them itself: which on-lin
 host finds it in, each change between local and remote, and going off-line. That last one is why
 they are not yours to trigger. It has to follow the S1F16 and it has to get past the rule above,
 and an event triggered from `ControlStateChanged` would be too late for it. The handler runs before
-the report is built, so a variable set there is in it. The numbers of `GemControlState` are the ones
-`CONTROLSTATE` is reported with, 1 to 5.
+the report is built, so a variable of your own set there is in it.
 
 A remote command is gated on the control state by default:
 
@@ -363,6 +362,36 @@ foreach (var value in GemHost.ReadAnnotatedReport(one))
 
 The values are **views into the reply**, which the caller owns. The readers are static, so a stored
 reply can be read later without a link.
+
+## The variables GEM names
+
+GEM asks a machine for some variables by name. Those whose values `GemEquipment` keeps itself need a
+number and nothing else:
+
+```csharp
+.AddStandardVariable(1, GemStandardVariable.ControlState)
+.AddStandardVariable(2, GemStandardVariable.Clock)
+.AddStandardVariable(3, GemStandardVariable.AlarmsSet)
+.AddStandardVariable(4, GemStandardVariable.SpoolCountActual)
+```
+
+| | |
+| --- | --- |
+| `Clock` | `Now`, as sixteen characters. |
+| `ControlState`, `PreviousControlState` | 1 to 5, and 0 for a machine that has not left its first state. |
+| `AlarmsEnabled`, `AlarmsSet`, `EventsEnabled` | Lists of identifiers, in order. |
+| `SpoolCountActual`, `SpoolCountTotal` | `U4`. |
+| `SpoolStartTime`, `SpoolFullTime` | As `Clock`, or empty for never. Both stay readable when the spool has ended. |
+| `ModelName`, `SoftwareRevision` | `MDLN` and `SOFTREV`. |
+
+They are status variables like any other: a host reads them with S1F3, puts them in a report, traces
+them. The spool's two times are by the same clock as `Clock`, and move with it when a host sets it, so
+the difference between them is a length of time.
+
+The formats are the ones Keithley's KIGEM-901 (section 4) and GPD Global's manual both print. They
+disagree about `SpoolState`, which is 1 and 2 in the first and a sum of flags in the second, so that
+one is yours to number from `equipment.SpoolState`. So are the process state and the program in use,
+which only the machine knows.
 
 ## Reading back what the host configured
 
@@ -697,8 +726,8 @@ equipment.SpoolCountDiscarded;   // lost because it was full
 equipment.SpoolStartTime;        // how much history is on offer
 ```
 
-Those five are E30's spool status variables, and wiring them as SVIDs is a line each - the
-numbering is yours.
+`AddStandardVariable` publishes them, all but the state and the discarded ones: see
+[The variables GEM names](#the-variables-gem-names).
 
 **It never pushes the backlog.** When communication returns, the equipment waits. The host sends
 **S6F23** with RSDC 0 to ask for the spooled data or RSDC 1 to throw it away, and the equipment

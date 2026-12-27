@@ -48,6 +48,9 @@ internal static class Program
     // The machine's own identifiers, named rather than scattered as literals.
     internal const uint ControlStateVariable = 1;
     internal const uint PressureVariable = 2;
+    internal const uint ClockVariable = 4;
+    internal const uint SpoolCountVariable = 5;
+    internal const uint SpoolStartVariable = 6;
     internal const uint LotIdVariable = 10;
     internal const uint SetpointConstant = 100;
     internal const uint ProcessStartEvent = 1_000;
@@ -160,7 +163,12 @@ internal static class Program
                     var chamber = provider.GetRequiredService<Chamber>();
 
                     model
-                        .AddStatusVariable(ControlStateVariable, "ControlState", () => SecsItem.U1((byte)chamber.ControlState))
+                        // GEM's own variables, which the equipment reads from itself: the machine
+                        // gives them numbers. The spool's are what a host looks at before S6F23.
+                        .AddStandardVariable(ControlStateVariable, GemStandardVariable.ControlState)
+                        .AddStandardVariable(ClockVariable, GemStandardVariable.Clock)
+                        .AddStandardVariable(SpoolCountVariable, GemStandardVariable.SpoolCountActual)
+                        .AddStandardVariable(SpoolStartVariable, GemStandardVariable.SpoolStartTime)
                         .AddStatusVariable(PressureVariable, "Pressure", () => SecsItem.F8(chamber.Pressure), "mbar", PressureLimitEvent)
                         .AddDataVariable(LotIdVariable, "LotId", () => SecsItem.A(chamber.LotId))
 
@@ -474,14 +482,7 @@ internal static class Program
         connection.StateChanged += (_, state) => Console.WriteLine($"   [link]    {state}");
         equipment.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [comms]   {state}");
 
-        // The variable is set here and not on the machine's own tick, because this runs before the
-        // event report is built.
-        var chamber = app.Services.GetRequiredService<Chamber>();
-        equipment.ControlStateChanged += (_, state) =>
-        {
-            chamber.ControlState = (byte)state.Current;
-            Console.WriteLine($"   [control] {state}");
-        };
+        equipment.ControlStateChanged += (_, state) => Console.WriteLine($"   [control] {state}");
 
         Console.WriteLine("Barbatos.SecsGem - GEM equipment (passive) on 127.0.0.1:5000, device 7");
         Console.WriteLine("Waiting for a host. Ctrl+C to stop.");
@@ -507,9 +508,6 @@ internal sealed class Chamber
 
     /// <summary>Gets a value indicating whether a lot is being processed.</summary>
     public bool IsRunning { get; private set; }
-
-    /// <summary>Gets the GEM control state, as a status variable reports it.</summary>
-    public byte ControlState { get; set; } = (byte)GemControlState.OnlineRemote;
 
     /// <summary>Gets a value indicating whether the pressure has wandered out of its window.</summary>
     public bool IsOutOfRange => Math.Abs(Pressure - Setpoint) > 50d;

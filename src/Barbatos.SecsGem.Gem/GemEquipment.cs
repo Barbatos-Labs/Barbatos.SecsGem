@@ -120,8 +120,14 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private DateTimeOffset? _spoolStart;
     private DateTimeOffset? _spoolFull;
 
+    // The two above for a host, as ticks since a variable is read while the loop writes them. The first
+    // stays when the spool ends, and nought is never.
+    private long _spoolLastStart;
+    private long _spoolLastFull;
+
     private GemCommunicationState _communication;
     private GemControlState _control;
+    private GemControlState _previousControl;
     private readonly ControlGate _gateKeeper;
     private bool _remote;
     private bool _startReported;
@@ -222,6 +228,8 @@ public sealed partial class GemEquipment : IAsyncDisposable
         _control = options.DefaultControlState;
         _remote = options.DefaultControlState is not GemControlState.OnlineLocal;
         _awaitingHost = options.DefaultControlState is GemControlState.AttemptOnline;
+
+        Model.StandardVariables.ReadFrom(ReadStandardVariable);
 
         _gateKeeper = new ControlGate(this);
         _connection.PrimaryGate = _gateKeeper;
@@ -572,6 +580,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     /// <summary>Gets the control state.</summary>
     public GemControlState ControlState => _control;
+
+    /// <summary>Gets the control state before this one, or <see langword="null"/> when it has not changed yet.</summary>
+    public GemControlState? PreviousControlState => _previousControl == 0 ? null : _previousControl;
 
     /// <summary>Gets a value indicating whether the control state is one of the two on-line ones.</summary>
     /// <remarks>
@@ -2136,6 +2147,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
                 return null;
             }
 
+            _previousControl = previous;
             _control = state;
             _awaitingHost = false;
         }
@@ -4681,7 +4693,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         // A new spooling episode, so the counters start again. E30's SpoolStartTime is what a host uses
         // to work out how much history it is being offered.
-        _spoolStart = _timeProvider.GetUtcNow();
+        StartSpoolingAt(_timeProvider.GetUtcNow());
         _spoolOutOfRoom = false;
         Volatile.Write(ref _spoolTotal, 0);
         Volatile.Write(ref _spoolDiscarded, 0);
@@ -5113,7 +5125,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
 
         // The state and the start time before the count - see the note on TryEndSpooling.
-        _spoolStart = oldest.SpooledAt;
+        StartSpoolingAt(oldest.SpooledAt);
         SetSpoolState(GemSpoolState.Active, $"{held} message(s) were already held at start-up");
 
         Volatile.Write(ref _spoolTotal, held);
@@ -5156,6 +5168,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
         return true;
     }
 
+    private void StartSpoolingAt(DateTimeOffset instant)
+    {
+        _spoolStart = instant;
+        Volatile.Write(ref _spoolLastStart, instant.UtcTicks);
+    }
+
     private void SetSpoolState(GemSpoolState state, string? reason)
     {
         if (_spoolState == state)
@@ -5165,7 +5183,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         if (state == GemSpoolState.Full)
         {
-            _spoolFull = _timeProvider.GetUtcNow();
+            var now = _timeProvider.GetUtcNow();
+            _spoolFull = now;
+            Volatile.Write(ref _spoolLastFull, now.UtcTicks);
         }
 
         _logger.LogInformation("Spool state {Previous} -> {Current} ({Reason}).", _spoolState, state, reason);
@@ -5386,6 +5406,35 @@ public sealed partial class GemEquipment : IAsyncDisposable
             _spoolLock.Release();
         }
     }
+
+    // ----------------------------------------------------------------- the variables GEM names
+
+    private SecsItem ReadStandardVariable(GemStandardVariable variable) => variable switch
+    {
+        GemStandardVariable.Clock => GemItems.Time(Now),
+        GemStandardVariable.ControlState => SecsItem.U1((byte)_control),
+        GemStandardVariable.PreviousControlState => SecsItem.U1((byte)_previousControl),
+        GemStandardVariable.AlarmsEnabled => GemItems.IdList([.. Model.Alarms.Keys.Where(Model.IsAlarmEnabled).Order()]),
+        GemStandardVariable.AlarmsSet => GemItems.IdList([.. _active.Keys.Order()]),
+        GemStandardVariable.EventsEnabled => Identifiers([.. Model.Events.Keys.Where(Model.IsEventEnabled).Order()], "CEID"),
+        GemStandardVariable.SpoolCountActual => SecsItem.U4((uint)SpoolCountActual),
+        GemStandardVariable.SpoolCountTotal => SecsItem.U4((uint)SpoolCountTotal),
+        GemStandardVariable.SpoolStartTime => ByTheClock(Volatile.Read(ref _spoolLastStart)),
+        GemStandardVariable.SpoolFullTime => ByTheClock(Volatile.Read(ref _spoolLastFull)),
+        GemStandardVariable.ModelName => SecsItem.A(_options.ModelName),
+        GemStandardVariable.SoftwareRevision => SecsItem.A(_options.SoftwareRevision),
+        _ => throw new ArgumentOutOfRangeException(nameof(variable), variable, "The builder let it through."),
+    };
+
+    /// <summary>An instant as the host reads Clock, which it may have moved since.</summary>
+    /// <remarks>
+    /// Moved with it, so that a host subtracting one from the other gets how long ago it was. A time by
+    /// the clock as it was then would be off by however much the host has corrected it.
+    /// </remarks>
+    private SecsItem ByTheClock(long ticks)
+        => ticks == 0
+            ? SecsItem.A(string.Empty)
+            : GemItems.Time(new DateTime(Math.Max(0, ticks + _clockOffset.Ticks), DateTimeKind.Utc));
 
     // ----------------------------------------------------------------- bodies
 

@@ -171,6 +171,7 @@ was reworded.
 - 146. A host has no model name
 - 147. A machine asks its host for the time
 - 148. A spool keeps the order
+- 149. The variables GEM names
 
 ## 0. The repository and its build
 
@@ -5668,7 +5669,7 @@ has no say here.
 
 ## 148. A spool keeps the order
 
-feat! - its hash is added by the next chapter
+`d068858` - feat!
 
 E30 makes a spool active when the host is lost and keeps it active until the host has asked with
 S6F23 and had the last message. Until then everything new goes behind what is held, or is dropped,
@@ -5703,3 +5704,28 @@ One thing has two guards, so no control can catch it: a trace report sent past t
 by the gate and held all the same.
 
 33 controls, each caught.
+
+## 149. The variables GEM names
+
+feat - its hash is added by the next chapter
+
+GEM asks a machine for some status variables by name and leaves their numbers to it. An application
+had to write a delegate for each, and the sample kept a copy of the control state in a field of its
+own to have something to report.
+
+AddStandardVariable takes a number and one of twelve: the clock, the control state and the one
+before it, the alarms and events that are enabled, the alarms that are set, how many messages the
+spool holds and was given, when it began and when it filled up, MDLN and SOFTREV. The equipment
+reads them from itself. PreviousControlState is a property as well.
+
+The formats are those KIGEM-901 (section 4) and GPD Global's manual both print. SpoolState is not
+among them: one numbers it 1 and 2, the other adds flags up, and there is no third to ask.
+
+The two times of the spool are kept when it ends, so that the host can read them with the event that
+says so. They are by the clock the host may have set, as Clock is, so the difference between them is
+a length of time.
+
+The sample had a race that this chapter ran into once: a trace that deletes itself does so on the
+equipment's own loop, and a host that deletes it at the same moment may be first. Either is fine.
+
+25 controls, each caught.
