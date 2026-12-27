@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 173. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 174. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -142,7 +142,8 @@ Facts only; none of either's prose belongs here.
   control that changes nothing it calls. In chapter 173 its body ran 40,000 times, 24 at a time on a busy
   machine, on that chapter's code and as often on chapter 100's own commit, and never failed. A race
   inside that test is therefore unlikely, and something another test did beside it is likelier. If it
-  shows up again, capture the message before rerunning.
+  shows up again, capture the message before rerunning. In chapter 174 every suite ran once with
+  `PooledPayloadThreshold = 1`, where a read of memory that went back throws, and found none.
 
 ## How a chapter runs here
 

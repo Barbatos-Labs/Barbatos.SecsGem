@@ -23,17 +23,34 @@ public partial class SecsItem
     private class MemoryItem<T> : SecsItem
         where T : unmanaged, IEquatable<T>
     {
-        private readonly Memory<T> _value;
+        private readonly Memory<T> _memory;
+        private volatile bool _isReleased;
 
         internal MemoryItem(SecsFormat format, Memory<T> value)
             : base(format)
-            => _value = value;
+            => _memory = value;
 
-        public sealed override int Count => _value.Length;
+        // The length is the item's own, and says nothing that could be somebody else's.
+        public sealed override int Count => _memory.Length;
+
+        /// <summary>The payload, while it is this item's.</summary>
+        /// <remarks>
+        /// The memory goes on pointing into the array after that has gone back to the pool, and the next message
+        /// is in it by then. Reading it would give another message's values under this one's name.
+        /// </remarks>
+        private Memory<T> Value
+        {
+            get
+            {
+                ObjectDisposedException.ThrowIf(_isReleased, typeof(SecsItem));
+
+                return _memory;
+            }
+        }
 
         public sealed override ref TResult FirstValue<TResult>()
         {
-            var span = _value.Span;
+            var span = Value.Span;
             if (span.Length * Unsafe.SizeOf<T>() < Unsafe.SizeOf<TResult>())
             {
                 ThrowTooShort();
@@ -49,20 +66,20 @@ public partial class SecsItem
 
         public sealed override TResult FirstValueOrDefault<TResult>(TResult defaultValue = default)
         {
-            var span = _value.Span;
+            var span = Value.Span;
             return span.Length * Unsafe.SizeOf<T>() < Unsafe.SizeOf<TResult>()
                 ? defaultValue
                 : Unsafe.As<T, TResult>(ref MemoryMarshal.GetReference(span));
         }
 
-        public sealed override Memory<TResult> GetMemory<TResult>() => _value.Cast<T, TResult>();
+        public sealed override Memory<TResult> GetMemory<TResult>() => Value.Cast<T, TResult>();
 
         public sealed override ReadOnlySpan<TResult> GetSpan<TResult>()
-            => MemoryMarshal.Cast<T, TResult>(_value.Span);
+            => MemoryMarshal.Cast<T, TResult>(Value.Span);
 
         public sealed override bool TryGetSpan<TResult>(out ReadOnlySpan<TResult> values)
         {
-            values = MemoryMarshal.Cast<T, TResult>(_value.Span);
+            values = MemoryMarshal.Cast<T, TResult>(Value.Span);
             return true;
         }
 
@@ -71,7 +88,7 @@ public partial class SecsItem
             ArgumentNullException.ThrowIfNull(writer);
             ArgumentNullException.ThrowIfNull(options);
 
-            var value = _value;
+            var value = Value;
             if (value.IsEmpty)
             {
                 WriteEmptyItemHeader(Format, writer);
@@ -94,12 +111,15 @@ public partial class SecsItem
         private protected sealed override bool EqualsCore(SecsItem other)
             => Format == other.Format
             && other is MemoryItem<T> memory
-            && _value.Span.SequenceEqual(memory._value.Span);
+            && Value.Span.SequenceEqual(memory.Value.Span);
+
+        /// <summary>Has every read from now on throw. Called before the buffer goes back.</summary>
+        private protected void Release() => _isReleased = true;
 
         private sealed class MemoryItemDebugView(MemoryItem<T> item)
         {
             [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
-            public T[] Values => item._value.ToArray();
+            public T[] Values => item.Value.ToArray();
         }
     }
 
@@ -115,12 +135,21 @@ public partial class SecsItem
     private sealed class PooledMemoryItem<T> : MemoryItem<T>
         where T : unmanaged, IEquatable<T>
     {
-        private readonly IMemoryOwner<T> _owner;
+        private IMemoryOwner<T>? _owner;
 
         internal PooledMemoryItem(SecsFormat format, IMemoryOwner<T> owner)
             : base(format, owner.Memory)
             => _owner = owner;
 
-        protected override void DisposeCore() => _owner.Dispose();
+        // Once, whoever comes first. Two ends of a closing connection may each let go of a message, and a
+        // buffer that goes back twice is lent to two messages at a time.
+        protected override void DisposeCore()
+        {
+            if (Interlocked.Exchange(ref _owner, null) is { } owner)
+            {
+                Release();
+                owner.Dispose();
+            }
+        }
     }
 }

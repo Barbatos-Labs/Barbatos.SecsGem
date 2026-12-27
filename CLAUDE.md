@@ -100,8 +100,8 @@ record format. The rules they share:
 - A step that the disk refuses leaves memory, index and disk as they were.
 - **A store keeps bytes, never a `SecsItem` it was handed.** An item given to a `SecsMessage` is
   disposed with it, and an item that arrived belongs to its transaction. A test of this needs an
-  array format over 1024 bytes that the codec decoded, two of them, and the pool churned between
-  reads - text owns nothing and hides the defect.
+  array format over 1024 bytes that the codec decoded - text owns nothing and hides the defect. A
+  released one throws when it is read. `PooledPayloadThreshold = 1` pools every array.
 
 ## Non-negotiables
 

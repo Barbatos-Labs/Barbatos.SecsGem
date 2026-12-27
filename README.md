@@ -297,6 +297,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 171 | **A control job can be changed until it runs.** Only a queued one could be. A paused one can be now, and a running one can be told a destination that was left empty, which sends its wafers there. | Done |
 | 172 | **An event says what it is about.** A data variable was read from the machine, so an event that waited or happened beside another had the other's carrier. `TriggerEventAsync` takes the values that belong to the event. | Done |
 | 173 | **The variables E87 and E94 name.** Where each carrier is, what each port does and which jobs wait: `CarrierVariables` and `ControlJobVariables` make the values, for a status variable of the machine's. | Done |
+| 174 | **An item that has given its memory back says so.** Reading one gave what was in the buffer by then, which is another message's. It throws, and the buffer goes back once however many threads let go of it. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

@@ -196,6 +196,7 @@ was reworded.
 - 171. A control job can be changed until it runs
 - 172. An event says what it is about
 - 173. The variables E87 and E94 name
+- 174. An item that has given its memory back says so
 
 ## 0. The repository and its build
 
@@ -6343,7 +6344,7 @@ that waited, or happened beside another, went out with whatever the machine was 
 
 ## 173. The variables E87 and E94 name
 
-feat - its hash is added by the next chapter
+feat - `b5fda8c`
 
 A host asks a machine where its carriers are and what its ports do with status variables that E87
 names, and which jobs wait with two that E94 names. This library had what they are made of and left
@@ -6361,3 +6362,22 @@ the nesting to each application.
   a buffer's partitions are not here, because a buffer has no partitions in this library.
 
 22 controls, each caught.
+
+## 174. An item that has given its memory back says so
+
+fix - its hash is added by the next chapter
+
+An array that arrives in a message and is 1024 bytes or more is in memory borrowed from a pool.
+When the message is disposed the memory goes back, and an item that somebody kept went on pointing
+into it. A read gave whatever was there by then: another message's values, under this item's name,
+with nothing to say so.
+
+- A read of an item whose memory went back throws ObjectDisposedException. Its format and its
+  length stay, because they are its own.
+- The memory goes back once, however many threads dispose the item. Twice would lend one buffer to
+  two messages at a time.
+- An item that borrowed nothing is read as before.
+- Every suite ran once with a threshold of 1, so that every array was borrowed. Nothing in this
+  library read one too late. The README says how an application runs its own tests that way.
+
+14 controls, each caught.

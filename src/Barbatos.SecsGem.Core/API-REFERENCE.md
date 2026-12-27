@@ -87,7 +87,7 @@ comparison in `Equals` stay allocation-free rather than boxing each element.
 | `EncodeTo(IBufferWriter<byte>)` | `void` | Uses `SecsCodecOptions.Default`. |
 | `EncodeTo(IBufferWriter<byte>, SecsCodecOptions)` | `abstract void` | |
 | `ToByteArray()` | `byte[]` | Convenience. Allocates; prefer `EncodeTo`. |
-| `Dispose()` | `void` | Releases pooled payloads and disposes children. A no-op on a shared empty and on a second call. |
+| `Dispose()` | `void` | Releases pooled payloads and disposes children. A no-op on a shared empty and on a second call, from another thread too. A pooled item that is read afterwards throws `ObjectDisposedException`; its `Format` and `Count` stay. |
 | `DisposeCore()` | `protected virtual void` | For a derived item that owns something. The default owns nothing. |
 | `Equals(SecsItem?)` | `bool` | Structural: format, count and payload, children compared recursively. `Label` is **not** part of equality. |
 | `Equals(object?)` / `GetHashCode()` / `ToString()` | `sealed override` | `ToString()` renders `<A [4]>`, not the payload. |

@@ -28,8 +28,9 @@ namespace Barbatos.SecsGem;
 /// <see cref="SecsCodecOptions.PooledPayloadThreshold"/> borrows its buffer from
 /// <see cref="ArrayPool{T}"/>, so <see cref="Dispose"/> must be called - normally by disposing the
 /// <see cref="SecsMessage"/> that owns the tree, which disposes its children recursively.
-/// Disposing twice is safe. Items built in memory from user data own nothing and ignore
-/// <see cref="Dispose"/>.
+/// Disposing twice is safe, and reading such an item afterwards throws
+/// <see cref="ObjectDisposedException"/>: the next message is in that buffer by then. Items built in memory
+/// from user data own nothing and ignore <see cref="Dispose"/>.
 /// </para>
 /// <para>
 /// <strong>Immutability.</strong> Unlike secs4net, a list's children cannot be replaced after

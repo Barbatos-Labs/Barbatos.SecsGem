@@ -92,6 +92,8 @@ from `ArrayPool`, and the item owns it. So:
 - A message **owns its body**. Assigning over `Item` disposes the old one.
 - Whatever `Decode` or a format reader hands you, **you own**.
 - The `IMemoryOwner<T>` factory overloads **take ownership**; the others copy.
+- An item that has given its memory back **throws** `ObjectDisposedException` when it is read. The next
+  message is in that memory by then, and its values would come out under this item's name.
 
 ```csharp
 using var item = SecsItem.Decode(bytes);   // the using is not decoration
@@ -101,6 +103,11 @@ An empty item is the exception, and on purpose. `SecsItem.Empty(format)`, and so
 or `SecsItem.L()`, hand back a process-wide singleton - so `Dispose()` on one does nothing, and a
 caller who disposes an empty cannot spoil it for everybody else. `Named()` on a shared empty clones
 rather than mutating, for the same reason.
+
+**A small item goes on being readable after its message is gone, and a large one does not.** So code that
+keeps an item too long passes every test with small values and fails on a real recipe. To find it, run the
+tests with `PooledPayloadThreshold = 1`, in `SecsCodecOptions` or `SecsGemOptions`: then every array is
+borrowed, and the read that comes too late throws where it is made.
 
 ## The binary codec
 

@@ -169,6 +169,20 @@ internal static class Program
 
         using var decoded = SecsItem.Decode(writer.WrittenMemory);
 
+        // Whose memory it was belongs to the next message now, and reading it says so.
+        var released = SecsItem.Decode(SecsItem.U4(7u).ToByteArray(), new SecsCodecOptions { PooledPayloadThreshold = 1 });
+
+        released.Dispose();
+
+        try
+        {
+            _ = released.FirstValue<uint>();
+            Assert(false, "an item was read after its memory went back");
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         Assert(decoded.Equals(message.Item), "the decoded tree is not equal to the encoded one");
         Assert(decoded[1].FirstValueOrDefault<uint>() == 7_001u, "the CEID did not survive the round trip");
         Assert(decoded[2][0].GetString() == "PRESSURE", "the variable name did not survive the round trip");
