@@ -9,6 +9,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemCommunicationState`](#gemcommunicationstate)
   - [`GemControlState`](#gemcontrolstate)
   - [`GemControlStateEvents`](#gemcontrolstateevents)
+  - [`GemSpoolEvents`](#gemspoolevents)
   - [`GemCommunicationStateChangedEventArgs`](#gemcommunicationstatechangedeventargs)
   - [`GemControlStateChangedEventArgs`](#gemcontrolstatechangedeventargs)
 - [The object model](#the-object-model)
@@ -267,6 +268,7 @@ known stream and S9F3 for a stream that is not there at all.
 | --- | --- | --- |
 | S1F13 | The link reaches Selected, and on each retry, off-line as well | S1F14, under T3 |
 | S6F11, S6F13 or S6F3 | The control state changed, or a first host is there, and `AddControlStateEvents` was called | As below |
+| S6F11, S6F13 or S6F3 | The spool became active, was emptied, or could not be sent, and `AddSpoolEvents` was called | As below |
 | S6F11, S6F13 or S6F3 | `TriggerEventAsync`, when the event is enabled: `EventReportForm` says which | S6F12, S6F14 or S6F4, when `EventReportsExpectReply` |
 | S6F3 | `SendDiscreteVariableDataAsync`, under the same two gates | S6F4, when `EventReportsExpectReply` |
 | S6F9 | `SendFormattedVariableDataAsync`, under the same two gates | S6F10, when `EventReportsExpectReply` |
@@ -320,6 +322,13 @@ The numbers are those of the `CONTROLSTATE` variable.
 The CEIDs given to `GemEquipmentModelBuilder.AddControlStateEvents`. Both off-line states report the
 one event.
 
+### `GemSpoolEvents`
+
+`public sealed record GemSpoolEvents(uint Activated, uint Deactivated, uint TransmitFailure)`
+
+The CEIDs given to `GemEquipmentModelBuilder.AddSpoolEvents`. See [Spooling](#spooling) for when each
+is reported.
+
 ### `GemCommunicationStateChangedEventArgs`
 
 `public sealed class GemCommunicationStateChangedEventArgs : EventArgs`
@@ -360,6 +369,7 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `VariablesForReport` | `IReadOnlyList<uint> VariablesForReport(uint reportId)` | Empty when not defined. |
 | `ReportsForEvent` | `IReadOnlyList<uint> ReportsForEvent(uint eventId)` | Empty when nothing is linked. |
 | `ControlStateEvents` | `GemControlStateEvents? { get; }` | The events the machine reports its control state with, or `null` when it reports none. They are in `Events` as well. |
+| `SpoolEvents` | `GemSpoolEvents? { get; }` | The events the machine reports its spooling with, or `null` when it reports none. They are in `Events` as well. |
 | `IsEventEnabled` | `bool IsEventEnabled(uint eventId)` | |
 | `IsAlarmEnabled` | `bool IsAlarmEnabled(ulong alarmId)` | |
 | `Reset` | `void Reset()` | Back to what the model was built with. Called when communication is re-established. |
@@ -390,6 +400,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | `AddConstant` | `GemEquipmentModelBuilder AddConstant(GemEquipmentConstant constant)` | |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, bool enabledByDefault = true)` | |
 | `AddControlStateEvents` | `GemEquipmentModelBuilder AddControlStateEvents(uint offline, uint local, uint remote, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. The off-line one follows the S1F16 and is never spooled. Throws `InvalidOperationException` the second time. |
+| `AddSpoolEvents` | `GemEquipmentModelBuilder AddSpoolEvents(uint activated, uint deactivated, uint transmitFailure, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. Throws `ArgumentException` for an identifier already used, and `InvalidOperationException` the second time. |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, IReadOnlyList<uint> variableIds, bool enabledByDefault = true)` | The same, declaring what the event is *about* - answered by S1F24. Not the same thing as the reports a host links to it with S2F35: this is the machine's description and does not change when the host changes its subscription. The two-argument form is this one with an empty list, which S1F24 reports as an event about nothing in particular rather than as a refusal. |
 | `AddStatusForm` | `GemEquipmentModelBuilder AddStatusForm(byte code, params uint[] variableIds)` | What an `SFCD` selects in S1F5 and S1F7. **Not a report**: a form is the machine's own, a host cannot define one with S2F33, and a re-establish does not clear it. `Build()` refuses a form naming a variable that does not exist or one that is a *data* variable, since those rows ask for status. A code of zero is allowed, unlike the identifiers elsewhere here - `SFCD` has no table, so nothing in the reference reserves it. |
 | `AddReport` | `GemEquipmentModelBuilder AddReport(uint id, params uint[] variableIds)` | A default a host may replace with S2F33. |
@@ -785,7 +796,20 @@ Denied and logged.
 Opt-in. Without `AddGemSpooling` or `AddGemFileSpooling`, S6F23 is not in the routing table and the connection answers S9F5
 for it.
 
-A report the host refuses, with S6F0 or a stream 9 message, is dropped and logged and not held.
+A report the host refuses, with S6F0 or a stream 9 message, is dropped and logged and not held. So is
+one the host does not answer within T3 while the link is there.
+
+**While `SpoolState` is not `Inactive`, this machine starts no message but those of stream 1.** What
+is held goes behind what is held already, the rest is dropped, and a method that asks the host
+something behaves as it does with nobody there. The connection refuses other packages' primaries with
+a `SecsException`. It ends when the last message has been delivered or purged after an S6F23, or when
+communications are established with nothing held.
+
+| Event of `AddSpoolEvents` | When |
+| --- | --- |
+| `Activated` | The host was lost, or a message had nowhere to go. It is itself the first message held, when S6F11 (or the form of `EventReportForm`) is held at all. |
+| `Deactivated` | The spool ended. After the last held message, or after the S6F24 of a purge. |
+| `TransmitFailure` | A held message could not be sent, because of T3 or of the link. It goes behind what is still held. Not for `MaxSpoolTransmit`, nor for a disk. |
 
 ### On `GemEquipment`
 
@@ -795,21 +819,23 @@ A report the host refuses, with S6F0 or a stream 9 message, is dropped and logge
 | `IsSpooling` | `bool { get; }` | A spool is configured **and** `GemOptions.SpoolingEnabled` is set. |
 | `SpoolState` | `GemSpoolState { get; }` | |
 | `SpoolCountActual` | `int { get; }` | Held and not yet transmitted. E30's SpoolCountActual. |
-| `SpoolCountTotal` | `int { get; }` | Held since spooling last became active. Successful holds only. |
+| `SpoolCountTotal` | `int { get; }` | Put to the spool since it last became active, including what it had no room for. E30's SpoolCountTotal. |
 | `SpoolCountDiscarded` | `int { get; }` | Lost because the spool was full. E30 leaves this to be inferred; counting it saves a host doing arithmetic to find out whether it missed anything. |
 | `SpoolStartTime` | `DateTimeOffset? { get; }` | When spooling became active, or `null`. |
 | `SpoolFullTime` | `DateTimeOffset? { get; }` | When the spool last filled up, or `null`. |
 
-`SpoolState` and `SpoolCountActual` change together, in the same step - so a host reading both never
-sees a spool that is empty and active at once.
+A count above zero always comes with a state that is not `Inactive`. The other way round is possible:
+a spool is active from the moment the host is lost, and holds nothing until there is something to
+hold.
 
 ### `GemSpoolState`
 
 `public enum GemSpoolState` - `Inactive`, `Active`, `Full`.
 
 `Full` means the last attempt to hold a message was refused, or something had to be dropped to make
-room. Defined that way rather than as "the count reached the capacity", because capacity belongs to
-the `IGemSpool` and a custom one need not have a number to compare against.
+room, and it lasts until the spool is `Inactive`. Defined that way rather than as "the count reached
+the capacity", because capacity belongs to the `IGemSpool` and a custom one need not have a number
+to compare against.
 
 ### `GemSpoolOverflowPolicy`
 
@@ -817,7 +843,7 @@ the `IGemSpool` and a custom one need not have a number to compare against.
 
 | Member | Behaviour |
 | --- | --- |
-| `DiscardNewest` | Refuse the new message, keep what is held. The default. |
+| `DiscardNewest` | Refuse the new message, keep what is held. The default. After the first refusal nothing more is held until the spool has been emptied. |
 | `DiscardOldest` | Drop the oldest to make room. |
 
 ### `GemSpooledDataRequest` / `GemSpooledDataAcknowledgement`

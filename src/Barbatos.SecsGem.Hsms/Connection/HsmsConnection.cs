@@ -1049,7 +1049,7 @@ public sealed class HsmsConnection : IAsyncDisposable
     {
         if (primary.S != 9 && PrimaryGate is { } gate && !gate.MayLeave(primary))
         {
-            throw new SecsException($"{primary} was not sent: this end is off-line, and sends nothing of the kind.", primary);
+            throw new SecsException($"{primary} was not sent: this end is not sending it at the moment, off-line or behind what it still has to deliver.", primary);
         }
     }
 

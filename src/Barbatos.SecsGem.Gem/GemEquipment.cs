@@ -102,6 +102,17 @@ public sealed partial class GemEquipment : IAsyncDisposable
     // answer the first question and S5F3 configures the second, so they cannot be the same set.
     private readonly ConcurrentDictionary<ulong, byte> _active = new();
 
+    // One at a time: whether a report goes to the host or behind the ones it has not had yet, and what
+    // the spool holds. Decided apart, a report sent by one thread overtakes one held by another. Never
+    // kept while a message is on its way to the host.
+    private readonly SemaphoreSlim _spoolLock = new(1, 1);
+
+    // The head of the spool while it is being sent, which is the one held message the gate lets out.
+    private SecsMessage? _spoolSending;
+    private bool _spoolHeadOut;
+    private bool _spoolHeadGone;
+    private bool _spoolOutOfRoom;
+
     private GemSpoolState _spoolState;
     private int _spoolActual;
     private int _spoolTotal;
@@ -598,10 +609,21 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     /// <summary>Gets the spooling state.</summary>
     /// <remarks>
+    /// <para>
     /// <see cref="GemSpoolState.Full"/> means the last attempt to hold a message was refused, or
     /// something had to be dropped to make room. It is defined that way rather than as "the count
     /// reached the capacity" because capacity belongs to the <see cref="IGemSpool"/>, and a custom
-    /// one need not have a number to compare against.
+    /// one need not have a number to compare against. It ends when the spool does, and not when a
+    /// transmit has made room: until then a spool that keeps the oldest takes nothing more, so what the
+    /// host gets has no gap in the middle.
+    /// </para>
+    /// <para>
+    /// <strong>Anything but <see cref="GemSpoolState.Inactive"/> stops this machine from starting a
+    /// message</strong>, with a host there or not. Reports go behind the ones already held, and what is
+    /// not held is dropped, until the host has sent S6F23 and had the last of them. Losing the host
+    /// makes the spool active, and so does a report with nowhere to go. A host that comes back to an
+    /// active spool with nothing in it finds it inactive: there is nothing it could ask for.
+    /// </para>
     /// </remarks>
     public GemSpoolState SpoolState => _spoolState;
 
@@ -609,8 +631,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <remarks>E30's SpoolCountActual, as this object has counted it.</remarks>
     public int SpoolCountActual => Volatile.Read(ref _spoolActual);
 
-    /// <summary>Gets how many messages have been held since spooling last became active.</summary>
-    /// <remarks>E30's SpoolCountTotal. Successful holds only; refusals are <see cref="SpoolCountDiscarded"/>.</remarks>
+    /// <summary>Gets how many messages have been put to the spool since it last became active.</summary>
+    /// <remarks>
+    /// E30's SpoolCountTotal, which counts a message the spool had no room for as well. Those are in
+    /// <see cref="SpoolCountDiscarded"/> too.
+    /// </remarks>
     public int SpoolCountTotal => Volatile.Read(ref _spoolTotal);
 
     /// <summary>Gets how many messages were lost because the spool was full.</summary>
@@ -621,7 +646,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// </remarks>
     public int SpoolCountDiscarded => Volatile.Read(ref _spoolDiscarded);
 
-    /// <summary>Gets when spooling last became active, or <see langword="null"/> when it is not.</summary>
+    /// <summary>Gets when the spool became active, or <see langword="null"/> when it is not.</summary>
     public DateTimeOffset? SpoolStartTime => _spoolStart;
 
     /// <summary>Gets when the spool last filled up, or <see langword="null"/> when it has not.</summary>
@@ -676,7 +701,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
                         break;
 
                     case LinkEvent.Deselected:
-                        OnLinkLost();
+                        await OnLinkLostAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
                     case LinkEvent.HostEstablished:
@@ -697,6 +722,14 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
                     case LinkEvent.TransmitSpool:
                         await TransmitSpoolAsync(cancellationToken).ConfigureAwait(false);
+                        break;
+
+                    case LinkEvent.HostFound:
+                        await ReleaseEmptySpoolAsync(cancellationToken).ConfigureAwait(false);
+                        break;
+
+                    case LinkEvent.SpoolEmptied:
+                        await ReportSpoolEventAsync(static events => events.Deactivated, cancellationToken).ConfigureAwait(false);
                         break;
 
                     case LinkEvent.TraceDue:
@@ -781,15 +814,36 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private static bool IsOnlineState(GemControlState state)
         => state is GemControlState.OnlineLocal or GemControlState.OnlineRemote;
 
-    /// <summary>Whether a message that is not kept can be sent.</summary>
-    private bool MaySend => IsOnline && IsCommunicating;
+    /// <summary>Whether the host still has to fetch what it missed before it is told anything new.</summary>
+    private bool IsSpoolActive => IsSpooling && _spoolState != GemSpoolState.Inactive;
 
+    /// <summary>Whether a message that is not kept can be sent.</summary>
+    /// <remarks>Not in front of the spool: until that is empty, GEM drops a message that cannot go into it.</remarks>
+    private bool MaySend => IsOnline && IsCommunicating && !IsSpoolActive;
+
+    /// <summary>Sends a report, or holds it when the host is away or has not yet had the ones before it.</summary>
+    /// <returns><see langword="true"/> when it was sent.</returns>
     private async ValueTask<bool> SendOrSpoolAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!IsCommunicating)
+        if (!IsCommunicating || IsSpoolActive)
         {
-            await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
-            return false;
+            await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                // Looked at again, because the last held message may have gone out just now, and a report
+                // put into an empty spool under a host that is there would wait for an S6F23 that host
+                // has no reason to send.
+                if (!IsCommunicating || (IsSpoolActive && !TryReleaseEmptySpool()))
+                {
+                    await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
+                    return false;
+                }
+            }
+            finally
+            {
+                _spoolLock.Release();
+            }
         }
 
         await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
@@ -1124,8 +1178,6 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return false;
         }
 
-        var delivered = IsCommunicating;
-
         using var notice = new SecsMessage(5, (byte)stage, replyExpected: _options.ExceptionPostsExpectReply)
         {
             Name = stage switch
@@ -1142,16 +1194,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             ]),
         };
 
-        if (delivered)
-        {
-            await SendReportAsync(notice, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await SpoolAsync(notice, cancellationToken).ConfigureAwait(false);
-        }
-
-        return delivered;
+        return await SendOrSpoolAsync(notice, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Says a terminal cannot show a message of several blocks - S10F7, which has no reply.</summary>
@@ -1306,7 +1349,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             if (!MaySend)
             {
                 throw new SecsException(
-                    $"S{primary.S}F{primary.F} was not sent: communication is {_communication} and control is {_control}, so there is no host to ask.");
+                    $"S{primary.S}F{primary.F} was not sent: communication is {_communication}, control is {_control} and the spool is {_spoolState}, so there is no host to ask.");
             }
 
             return await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
@@ -1895,13 +1938,16 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         if (!_options.CommunicationEnabled)
         {
-            SetCommunication(GemCommunicationState.Disabled, "communication is disabled by configuration");
+            await StopCommunicatingAsync(
+                GemCommunicationState.Disabled,
+                "communication is disabled by configuration",
+                cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (!_connection.IsSelected)
         {
-            SetCommunication(GemCommunicationState.WaitingToRetry, "no link");
+            await StopCommunicatingAsync(GemCommunicationState.WaitingToRetry, "no link", cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1987,14 +2033,48 @@ public sealed partial class GemEquipment : IAsyncDisposable
         // And starting in the attempt is asking the first host there is. On the loop, because this is
         // inside the exchange that found it.
         _events.Writer.TryWrite(LinkEvent.OnlineRequestDue);
+        _events.Writer.TryWrite(LinkEvent.HostFound);
     }
 
-    private void OnLinkLost()
+    private ValueTask OnLinkLostAsync(CancellationToken cancellationToken)
     {
         StopRetry();
-        SetCommunication(
+
+        return StopCommunicatingAsync(
             _options.CommunicationEnabled ? GemCommunicationState.WaitingToRetry : GemCommunicationState.Disabled,
-            "the link is no longer selected");
+            "the link is no longer selected",
+            cancellationToken);
+    }
+
+    /// <summary>Leaves COMMUNICATING, if that is where this is, and starts spooling when it was.</summary>
+    /// <remarks>
+    /// Losing the host is what makes a spool active, and not the first report that finds it gone. A
+    /// machine that starts without a host has lost none, so there it is the first report.
+    /// </remarks>
+    private async ValueTask StopCommunicatingAsync(
+        GemCommunicationState state,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        var lost = IsCommunicating;
+
+        SetCommunication(state, reason);
+
+        if (!lost || !IsSpooling)
+        {
+            return;
+        }
+
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await ActivateSpoolAsync("communication with the host was lost", cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _spoolLock.Release();
+        }
     }
 
     private void ArmRetry(string reason)
@@ -2138,7 +2218,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
         // nothing is, off-line.
         ApplyEventToTraces(eventId);
 
-        if (!IsCommunicating || !Model.IsEventEnabled(eventId))
+        // Nor does it go in front of what the host has not had yet. S1F16, or the abort of whatever the
+        // host asks next, says the same.
+        if (!IsCommunicating || IsSpoolActive || !Model.IsEventEnabled(eventId))
         {
             return;
         }
@@ -3682,7 +3764,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         // The same path an event report takes, so a group that cannot be delivered is spooled
         // rather than dropped. SMPLN and STIME describe the last sample in the group, which is
         // what lets a host put a late group back in order.
-        await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
+        await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
     // ----------------------------------------------------------------- inbound, stream 10
@@ -4393,6 +4475,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         // nothing about what is in the spool, which stays held.
         var acknowledgement = GemSpooledDataAcknowledgement.Busy;
         var transmit = false;
+        var purged = false;
 
         if (transaction.Message.Item is { } item && TryReadId(item, out var command))
         {
@@ -4404,8 +4487,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
                     break;
 
                 case (ulong)GemSpooledDataRequest.Purge:
-                    await _spool.PurgeAsync(cancellationToken).ConfigureAwait(false);
-                    OnSpoolEmptied("the host purged the spool");
+                    purged = await PurgeSpoolAsync(cancellationToken).ConfigureAwait(false);
                     acknowledgement = GemSpooledDataAcknowledgement.Accepted;
                     break;
 
@@ -4437,6 +4519,32 @@ public sealed partial class GemEquipment : IAsyncDisposable
         if (transmit)
         {
             _events.Writer.TryWrite(LinkEvent.TransmitSpool);
+        }
+
+        if (purged)
+        {
+            _events.Writer.TryWrite(LinkEvent.SpoolEmptied);
+        }
+    }
+
+    /// <summary>Throws away what is held, and says whether that ended the spooling.</summary>
+    private async ValueTask<bool> PurgeSpoolAsync(CancellationToken cancellationToken)
+    {
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await _spool!.PurgeAsync(cancellationToken).ConfigureAwait(false);
+
+            // One of them may be on its way out, and what becomes the head next is not that one.
+            _spoolHeadOut = false;
+            _spoolHeadGone = true;
+
+            return TryEndSpooling("the host purged the spool");
+        }
+        finally
+        {
+            _spoolLock.Release();
         }
     }
 
@@ -4534,7 +4642,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
     }
 
-    /// <summary>Holds a message that could not be delivered. Does nothing when spooling is off.</summary>
+    /// <summary>Holds a message that could not be delivered, or drops it when it is not one of those held.</summary>
+    /// <returns><see langword="true"/> when it is held.</returns>
+    /// <remarks>Called with <see cref="_spoolLock"/> taken.</remarks>
     private async ValueTask<bool> SpoolAsync(SecsMessage message, CancellationToken cancellationToken)
     {
         if (!IsSpooling || !IsOnline)
@@ -4555,17 +4665,69 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return false;
         }
 
-        var now = _timeProvider.GetUtcNow();
+        await ActivateSpoolAsync("a message had nowhere to go", cancellationToken).ConfigureAwait(false);
 
-        if (_spoolState == GemSpoolState.Inactive)
+        return await HoldAsync(message, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Starts spooling, if it has not started, and puts the event that says so in first.</summary>
+    /// <remarks>Called with <see cref="_spoolLock"/> taken.</remarks>
+    private async ValueTask ActivateSpoolAsync(string reason, CancellationToken cancellationToken)
+    {
+        if (_spoolState != GemSpoolState.Inactive)
         {
-            // A new spooling episode, so the counters start again. E30's SpoolStartTime is what a
-            // host uses to work out how much history it is being offered.
-            _spoolStart = now;
-            Volatile.Write(ref _spoolTotal, 0);
-            Volatile.Write(ref _spoolDiscarded, 0);
+            return;
         }
 
+        // A new spooling episode, so the counters start again. E30's SpoolStartTime is what a host uses
+        // to work out how much history it is being offered.
+        _spoolStart = _timeProvider.GetUtcNow();
+        _spoolOutOfRoom = false;
+        Volatile.Write(ref _spoolTotal, 0);
+        Volatile.Write(ref _spoolDiscarded, 0);
+        SetSpoolState(GemSpoolState.Active, reason);
+
+        if (Model.SpoolEvents is not { Activated: var eventId })
+        {
+            return;
+        }
+
+        ApplyEventToTraces(eventId);
+
+        if (!IsOnline || !Model.IsEventEnabled(eventId) || !_spooled.Contains((6, (byte)_options.EventReportForm)))
+        {
+            return;
+        }
+
+        try
+        {
+            using var report = BuildEventReport(eventId, _options.EventReportForm);
+            await HoldAsync(report, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A variable that could not be read. What there is to hold is held without it.
+            _logger.LogError(exception, "Collection event {EventId}, that spooling began, was not held.", eventId);
+        }
+    }
+
+    /// <summary>Puts one message behind the others, and keeps the books.</summary>
+    /// <returns><see langword="true"/> when it is held.</returns>
+    /// <remarks>Called with <see cref="_spoolLock"/> taken.</remarks>
+    private async ValueTask<bool> HoldAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _spoolTotal);
+
+        if (_spoolOutOfRoom)
+        {
+            // It refused one before this one. Room that a transmit has made since is not used: a host
+            // replaying a spool would find a gap in the middle of it, with nothing to say so.
+            Interlocked.Increment(ref _spoolDiscarded);
+
+            return false;
+        }
+
+        var now = _timeProvider.GetUtcNow();
         var before = SpoolCountActual;
         bool accepted;
         int after;
@@ -4600,22 +4762,25 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return false;
         }
 
-        if (accepted)
-        {
-            Interlocked.Increment(ref _spoolTotal);
-        }
-
         if (!accepted || after <= before)
         {
-            Interlocked.Increment(ref _spoolDiscarded);
+            _spoolOutOfRoom = !accepted;
+
+            // The oldest was dropped to make room, and it is on its way to the host: not lost, unless
+            // that fails.
+            if (accepted && _spoolHeadOut && !_spoolHeadGone)
+            {
+                _spoolHeadGone = true;
+            }
+            else
+            {
+                Interlocked.Increment(ref _spoolDiscarded);
+            }
+
             SetSpoolState(GemSpoolState.Full, "the spool is full");
         }
-        else
-        {
-            SetSpoolState(GemSpoolState.Active, "a message was spooled");
-        }
 
-        // And the count last - see the note on OnSpoolEmptied.
+        // And the count last - see the note on TryEndSpooling.
         Volatile.Write(ref _spoolActual, after);
 
         return accepted;
@@ -4631,13 +4796,13 @@ public sealed partial class GemEquipment : IAsyncDisposable
         var budget = _options.MaxSpoolTransmit <= 0 ? int.MaxValue : _options.MaxSpoolTransmit;
         var sent = 0;
 
-        while (sent < budget && MaySend)
+        while (sent < budget && IsOnline && IsCommunicating)
         {
             GemSpooledMessage? held;
 
             try
             {
-                held = await _spool.TryPeekAsync(cancellationToken).ConfigureAwait(false);
+                held = await TakeSpoolHeadOutAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -4653,7 +4818,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
             if (held is null)
             {
-                break;
+                return;
             }
 
             SecsMessage message;
@@ -4671,7 +4836,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
                 // from now on against the same record.
                 _logger.LogError(exception, "A spooled {Held} could not be decoded and has been dropped.", held);
 
-                if (!await TakeSpoolHeadAsync(cancellationToken).ConfigureAwait(false))
+                if (!await RemoveSpoolHeadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -4681,6 +4846,8 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
             using (message)
             {
+                Volatile.Write(ref _spoolSending, message);
+
                 try
                 {
                     if (message.ReplyExpected)
@@ -4716,21 +4883,23 @@ public sealed partial class GemEquipment : IAsyncDisposable
                         sent,
                         SpoolCountActual);
 
+                    await PutSpoolHeadBackAsync(cancellationToken).ConfigureAwait(false);
+                    await ReportSpoolEventAsync(static events => events.TransmitFailure, cancellationToken).ConfigureAwait(false);
+
                     return;
+                }
+                finally
+                {
+                    Volatile.Write(ref _spoolSending, null);
                 }
             }
 
-            if (!await TakeSpoolHeadAsync(cancellationToken).ConfigureAwait(false))
+            if (!await RemoveSpoolHeadAsync(cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
 
             sent++;
-        }
-
-        if (SpoolCountActual > 0)
-        {
-            SetSpoolState(GemSpoolState.Active, "the spool was partly transmitted");
         }
 
         _logger.LogInformation(
@@ -4739,36 +4908,154 @@ public sealed partial class GemEquipment : IAsyncDisposable
             SpoolCountActual);
     }
 
-    /// <summary>Removes the head, having dealt with it, and brings the counters with it.</summary>
-    /// <returns><see langword="false"/> when the spool could not be written and transmitting must stop.</returns>
-    private async ValueTask<bool> TakeSpoolHeadAsync(CancellationToken cancellationToken)
+    /// <summary>Reports one of the spool's events, on this object's own loop.</summary>
+    private async ValueTask ReportSpoolEventAsync(Func<GemSpoolEvents, uint> choose, CancellationToken cancellationToken)
     {
-        int remaining;
+        if (Model.SpoolEvents is not { } events)
+        {
+            return;
+        }
+
+        var eventId = choose(events);
 
         try
         {
-            await _spool!.RemoveHeadAsync(cancellationToken).ConfigureAwait(false);
-            remaining = await _spool.CountAsync(cancellationToken).ConfigureAwait(false);
+            await TriggerEventAsync(eventId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // As for the control state's events: a variable that could not be read is no reason to stop
+            // the loop that talks to the host.
+            _logger.LogError(exception, "Collection event {EventId} of the spool was not reported.", eventId);
+        }
+    }
+
+    /// <summary>Reads the head, which stays where it is until it has been dealt with.</summary>
+    /// <returns><see langword="null"/> when nothing is held, and spooling is then over.</returns>
+    private async ValueTask<GemSpooledMessage?> TakeSpoolHeadOutAsync(CancellationToken cancellationToken)
+    {
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var head = await _spool!.TryPeekAsync(cancellationToken).ConfigureAwait(false);
+
+            _spoolHeadOut = head is not null;
+            _spoolHeadGone = false;
+
+            // A durable spool drops a record it cannot read, and that may have been the last.
+            if (head is null && TryEndSpooling("nothing is held any more"))
+            {
+                _events.Writer.TryWrite(LinkEvent.SpoolEmptied);
+            }
+
+            return head;
+        }
+        finally
+        {
+            _spoolLock.Release();
+        }
+    }
+
+    /// <summary>Leaves the head held, because it could not be sent.</summary>
+    private async ValueTask PutSpoolHeadBackAsync(CancellationToken cancellationToken)
+    {
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            // Dropped for a newer one while it was out, and now it has not arrived either.
+            if (_spoolHeadOut && _spoolHeadGone)
+            {
+                Interlocked.Increment(ref _spoolDiscarded);
+            }
+
+            _spoolHeadOut = false;
+        }
+        finally
+        {
+            _spoolLock.Release();
+        }
+    }
+
+    /// <summary>Ends a spooling that holds nothing, when there is a host that could not ask for anything.</summary>
+    private async ValueTask ReleaseEmptySpoolAsync(CancellationToken cancellationToken)
+    {
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (IsCommunicating)
+            {
+                TryReleaseEmptySpool();
+            }
+        }
+        finally
+        {
+            _spoolLock.Release();
+        }
+    }
+
+    /// <summary>Ends a spooling that holds nothing.</summary>
+    /// <remarks>Called with <see cref="_spoolLock"/> taken.</remarks>
+    private bool TryReleaseEmptySpool()
+    {
+        if (SpoolCountActual != 0)
+        {
+            return false;
+        }
+
+        if (TryEndSpooling("the host is back and nothing is held for it"))
+        {
+            _events.Writer.TryWrite(LinkEvent.SpoolEmptied);
+        }
+
+        return true;
+    }
+
+    /// <summary>Removes the head, having dealt with it, and brings the counters with it.</summary>
+    /// <returns><see langword="false"/> when the spool could not be written and transmitting must stop.</returns>
+    private async ValueTask<bool> RemoveSpoolHeadAsync(CancellationToken cancellationToken)
+    {
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            _spoolHeadOut = false;
+
+            // Unless it went while it was out, to make room or because the host purged the rest: what is
+            // at the head then has not been sent.
+            if (!_spoolHeadGone)
+            {
+                await _spool!.RemoveHeadAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var remaining = await _spool!.CountAsync(cancellationToken).ConfigureAwait(false);
+
+            // The state before the count, here as everywhere - see the note on TryEndSpooling.
+            if (remaining == 0)
+            {
+                if (TryEndSpooling("the spool was transmitted"))
+                {
+                    _events.Writer.TryWrite(LinkEvent.SpoolEmptied);
+                }
+            }
+            else
+            {
+                Volatile.Write(ref _spoolActual, remaining);
+            }
+
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             _logger.LogError(exception, "The spool head could not be removed; transmitting has stopped.");
             return false;
         }
-
-        // The state before the count, here as everywhere - see the note on OnSpoolEmptied. Writing
-        // the count first lets anything watching both see a spool that is empty and active at the
-        // same time, which is a state this equipment is never in.
-        if (remaining == 0)
+        finally
         {
-            OnSpoolEmptied("the spool was transmitted");
+            _spoolLock.Release();
         }
-        else
-        {
-            Volatile.Write(ref _spoolActual, remaining);
-        }
-
-        return true;
     }
 
     /// <summary>Takes on whatever a durable spool was already holding when this object was built.</summary>
@@ -4825,7 +5112,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return;
         }
 
-        // The state and the start time before the count - see the note on OnSpoolEmptied.
+        // The state and the start time before the count - see the note on TryEndSpooling.
         _spoolStart = oldest.SpooledAt;
         SetSpoolState(GemSpoolState.Active, $"{held} message(s) were already held at start-up");
 
@@ -4833,8 +5120,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
         Volatile.Write(ref _spoolActual, held);
     }
 
-    /// <summary>Records that nothing is held any more.</summary>
+    /// <summary>Records that nothing is held any more, which is the end of the spooling.</summary>
     /// <param name="reason">Why, for the log.</param>
+    /// <returns><see langword="false"/> when it had ended before.</returns>
     /// <remarks>
     /// <para>
     /// <strong>The count is published last here, and in every other place that writes it.</strong>
@@ -4842,8 +5130,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// reader can catch them mid-update. Every write of the count is a <c>Volatile.Write</c> and
     /// every read a <c>Volatile.Read</c>, so a reader that sees a new count also sees everything
     /// written before it - the state and the start time included. That makes "a non-zero count
-    /// implies Active or Full" and "a zero count implies Inactive" hold at every instant, for
-    /// free, as long as the count goes last.
+    /// implies Active or Full" hold at every instant, for free, as long as the count goes last. The
+    /// other way round is no rule: a spool is active from the moment the host is lost, and holds
+    /// nothing until there is something to hold.
     /// </para>
     /// <para>
     /// Write it first and the pair is briefly incoherent: a host polling status variables, or a
@@ -4851,12 +5140,20 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// Three of the four writers had it the wrong way round, and the full suite found them one at
     /// a time by losing the race under load.
     /// </para>
+    /// <para>Called with <see cref="_spoolLock"/> taken.</para>
     /// </remarks>
-    private void OnSpoolEmptied(string reason)
+    private bool TryEndSpooling(string reason)
     {
+        if (_spoolState == GemSpoolState.Inactive)
+        {
+            return false;
+        }
+
         _spoolStart = null;
         SetSpoolState(GemSpoolState.Inactive, reason);
         Volatile.Write(ref _spoolActual, 0);
+
+        return true;
     }
 
     private void SetSpoolState(GemSpoolState state, string? reason)
@@ -4911,9 +5208,8 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return false;
         }
 
-        // Captured before anything is awaited, so the answer describes what this call did rather
-        // than what the link happened to be doing by the time it finished.
-        var delivered = IsCommunicating;
+        // What this call did, and not what the link happens to be doing by the time it finishes.
+        var delivered = false;
 
         if (Model.IsAlarmEnabled(alarmId))
         {
@@ -4930,14 +5226,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
                     SecsItem.A(AlarmText(alarm)).Named("ALTX")),
             };
 
-            if (delivered)
-            {
-                await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
-            }
+            delivered = await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
         }
 
         // The linked collection event is reported whether or not the alarm itself is enabled: they
@@ -4945,7 +5234,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         // event.
         if (linked != 0)
         {
-            await TriggerEventAsync(linked, cancellationToken).ConfigureAwait(false);
+            delivered |= await TriggerEventAsync(linked, cancellationToken).ConfigureAwait(false);
         }
 
         return delivered;
@@ -5060,12 +5349,19 @@ public sealed partial class GemEquipment : IAsyncDisposable
             // refuse the same message again when it asked for what was held.
             _logger.LogError(ex, "The host refused S{S}F{F}, which has been dropped.", message.S, message.F);
         }
+        catch (SecsTimeoutException ex) when (IsCommunicating && _connection.IsSelected)
+        {
+            // Not spooled either. GEM tells a fault, a transaction that ran out, from a failure, a link
+            // that is gone, and only the second starts a spool. The host was told by S9F9. Holding this
+            // one would stop every report after it, for a host that has no reason to send S6F23.
+            _logger.LogError(ex, "The host did not answer S{S}F{F} in time; the report is not sent again.", message.S, message.F);
+        }
         catch (SecsException ex)
         {
             // A report that could not be delivered is not a reason to tear anything down. The
             // connection has its own view of whether the link is alive, and it is better informed
             // than this object is. What this does decide is whether the report is kept.
-            if (await SpoolAsync(message, cancellationToken).ConfigureAwait(false))
+            if (await SpoolUndeliveredAsync(message, cancellationToken).ConfigureAwait(false))
             {
                 _logger.LogWarning(ex, "S{S}F{F} could not be delivered; it was spooled.", message.S, message.F);
             }
@@ -5073,6 +5369,21 @@ public sealed partial class GemEquipment : IAsyncDisposable
             {
                 _logger.LogWarning(ex, "S{S}F{F} could not be delivered.", message.S, message.F);
             }
+        }
+    }
+
+    /// <summary>Holds a report that was on its way when the link went.</summary>
+    private async ValueTask<bool> SpoolUndeliveredAsync(SecsMessage message, CancellationToken cancellationToken)
+    {
+        await _spoolLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return await SpoolAsync(message, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _spoolLock.Release();
         }
     }
 
@@ -5313,7 +5624,8 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <summary>What crosses the link in the control state this machine is in.</summary>
     /// <remarks>
     /// On the connection and not in <see cref="HandleAsync"/>, because off-line is about the machine:
-    /// the wafer maps and carriers of the packages beside this one are as unavailable as stream 2.
+    /// the wafer maps and carriers of the packages beside this one are as unavailable as stream 2. So
+    /// is a spool the host has not emptied: only stream 1 goes in front of what is in it.
     /// </remarks>
     private sealed class ControlGate(GemEquipment owner) : ISecsPrimaryGate
     {
@@ -5321,10 +5633,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
             => owner.IsOnline || (stream, function) is (1, 13) or (1, 17);
 
         public bool MayLeave(SecsMessage primary)
-            => owner.IsOnline
+            => (owner.IsOnline && (primary.S == 1 || !owner.IsSpoolActive))
                 || primary is { S: 1, F: 13 }
                 || (primary is { S: 1, F: 1 } && IsAttempt(owner._control))
-                || ReferenceEquals(primary, Volatile.Read(ref owner._farewell));
+                || ReferenceEquals(primary, Volatile.Read(ref owner._farewell))
+                || (owner.IsOnline && ReferenceEquals(primary, Volatile.Read(ref owner._spoolSending)));
     }
 
     private enum LinkEvent
@@ -5336,6 +5649,8 @@ public sealed partial class GemEquipment : IAsyncDisposable
         OnlineRequestDue,
         ControlEventDue,
         TransmitSpool,
+        HostFound,
+        SpoolEmptied,
         TraceDue,
         VerificationDue,
     }

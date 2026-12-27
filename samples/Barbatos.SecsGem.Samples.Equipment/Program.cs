@@ -57,6 +57,9 @@ internal static class Program
     internal const uint OfflineEvent = 3_000;
     internal const uint LocalEvent = 3_001;
     internal const uint RemoteEvent = 3_002;
+    internal const uint SpoolingActivatedEvent = 3_100;
+    internal const uint SpoolingDeactivatedEvent = 3_101;
+    internal const uint SpoolTransmitFailureEvent = 3_102;
     internal const uint DefaultReport = 5_000;
     internal const ulong PressureAlarm = 9_000;
     internal const uint PressureLimitEvent = 2_500;
@@ -210,6 +213,9 @@ internal static class Program
                         // equipment itself: an off-line machine sends nothing, and the event that
                         // says it went is the one exception.
                         .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
+
+                        // And what happens to the spool below. The first is the oldest message in it.
+                        .AddSpoolEvents(SpoolingActivatedEvent, SpoolingDeactivatedEvent, SpoolTransmitFailureEvent)
 
                         // A default report, which a host is free to replace entirely with S2F33.
                         .AddReport(DefaultReport, ControlStateVariable, PressureVariable, LotIdVariable)
@@ -369,7 +375,7 @@ internal static class Program
             // Spooling to a directory, bounded by SpoolCapacity. Reports raised while no host is
             // listening are held, and handed over only when the host asks with S6F23 - it may also
             // tell the equipment to throw them away, which is a decision a host that has just come
-            // up is entitled to.
+            // up is entitled to. Until it has done one of the two, new reports go behind the old.
             //
             // AddGemSpooling() instead would hold them in memory: one word shorter, and it loses
             // them when this process stops. Worth trying the difference. Start this with no host

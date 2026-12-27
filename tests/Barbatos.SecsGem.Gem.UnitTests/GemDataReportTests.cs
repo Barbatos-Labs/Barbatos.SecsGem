@@ -781,6 +781,21 @@ public sealed class GemDataReportTests
         await GemLink.WaitUntilAsync(() => link.Equipment.SpoolCountActual == 1, "the group to be held");
     }
 
+    [Fact(Timeout = 15_000)]
+    public async Task A_group_goes_behind_the_ones_the_host_has_not_had()
+    {
+        await using var link = await TracedAsync(
+            static options => options.ResetLinkStateOnDisconnect = false,
+            spool: new GemInMemorySpool());
+        await link.DeselectAsync();
+        link.Clock.Advance(TimeSpan.FromSeconds(1));
+        await GemLink.WaitUntilAsync(() => link.Equipment.SpoolCountActual == 1, "the first group to be held");
+
+        await link.OpenAsync();
+        link.Clock.Advance(TimeSpan.FromSeconds(1));
+        await GemLink.WaitUntilAsync(() => link.Equipment.SpoolCountActual == 2, "the second to be held behind it");
+    }
+
     [Theory(Timeout = 15_000)]
     [InlineData(true)]
     [InlineData(false)]

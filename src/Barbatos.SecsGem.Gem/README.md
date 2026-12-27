@@ -692,7 +692,7 @@ services.AddSecsGem(builder.Configuration)
 ```csharp
 equipment.SpoolState;            // Inactive, Active, Full
 equipment.SpoolCountActual;      // held now
-equipment.SpoolCountTotal;       // held since spooling became active
+equipment.SpoolCountTotal;       // put to it since spooling became active, room or not
 equipment.SpoolCountDiscarded;   // lost because it was full
 equipment.SpoolStartTime;        // how much history is on offer
 ```
@@ -705,13 +705,48 @@ numbering is yours.
 answers S6F24. A host that has just come up may not want an hour of history, and that is its call
 to make rather than something it has done to it.
 
+**Until it asks, it hears nothing new.** Losing the host makes the spool active, and so does the
+first report of a machine that never had one. From then until the last held message is delivered or
+purged, everything new goes behind what is held, with the host back on the line or not, so the host
+reads what happened in the order it happened. A message that is not one of those held is dropped, a
+question such as `SynchronizeClockAsync` says that there is nobody to ask, and a primary of another
+package on the same connection throws a `SecsException`. Only stream 1 passes. Replies always do.
+**A host has to send S6F23 after it has established communications**, or this machine will not
+report to it again:
+
+```csharp
+await host.EstablishCommunicationsAsync();
+await host.RequestSpooledDataAsync(GemSpooledDataRequest.Transmit);   // NothingSpooled is fine too
+```
+
+The one exception is ours, and GEM has no word on it. A host that comes back to an active spool with
+nothing in it could only be answered NothingSpooled, so the spool ends there by itself.
+
 **The answer goes first.** The transmit runs on the equipment's own loop, and it is started only
 once the S6F24 has been flushed - so a host that reads frames in order never meets a report before
 the acknowledgement that announced it. Queueing the transmit ahead of the answer left the two racing
 for the link, and the loop could win. A request sent with W clear gets no S6F24 and its transmit all
 the same, and if the S6F24 cannot be sent the messages stay held for the host's next S6F23.
 
-Three things in here are decisions worth knowing:
+### Saying so
+
+```csharp
+.AddSpoolEvents(activated: 3_100, deactivated: 3_101, transmitFailure: 3_102)
+```
+
+With those three declared the equipment reports them itself:
+
+- **Activated** is the first message in the spool, in front of all the host missed. With it enabled,
+  every loss of the host leaves something to fetch.
+- **Deactivated** follows the last held message, or the S6F24 of a purge.
+- **TransmitFailure** says that a held message the host had asked for could not be sent. It is kept,
+  and the event goes behind it. Reaching `MaxSpoolTransmit` is not one.
+
+There is none for a full spool, in GEM or here. `SpoolState` says it.
+
+### What it keeps, and what it does not
+
+These are decisions worth knowing:
 
 **A held report carries the values from when the event happened.** The spool holds an *encoded*
 message, not a note to go and read the variables later:
@@ -736,6 +771,15 @@ not what disabling it meant.
 what it missed: the first events after the link dropped are the ones that explain the rest.
 `GemSpoolOverflowPolicy.DiscardOldest` is there for equipment where the latest value matters more
 than the history.
+
+**Full lasts until the spool is empty.** A spool that keeps the oldest and has refused one refuses
+the rest, also when a transmit has made room since. What the host gets then has an end and no gap in
+the middle. `SpoolCountTotal` counts the refused ones as well, which is E30's definition of it.
+
+**A report that ran into T3 is not held.** GEM calls that a fault and not a failure of
+communications: the link is there, and S9F9 has told the host. Holding it would make the spool
+active, and silence the machine for a host that has no reason to send S6F23. A report that was
+waiting for its answer when the link went is held.
 
 **A report the host refuses is not held.** The spool is for a host that was not there. One that
 answers S6F11 with S6F0, or reports it with S9F5, was there and would refuse it again, so the report

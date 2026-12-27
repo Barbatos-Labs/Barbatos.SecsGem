@@ -517,7 +517,7 @@ public sealed partial class GemEquipment
                 samples),
         };
 
-        await SendReportAsync(message, cancellationToken).ConfigureAwait(false);
+        await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
     private enum ReportTraceState

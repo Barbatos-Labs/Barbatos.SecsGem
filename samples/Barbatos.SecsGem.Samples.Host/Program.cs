@@ -1184,6 +1184,7 @@ internal static class Program
         => new GemEquipmentModelBuilder()
             .AddStatusVariable(ControlStateVariable, "ControlState", () => SecsItem.U1((byte)Volatile.Read(ref _controlState)))
             .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
+            .AddSpoolEvents(3_100, 3_101, 3_102)
 
             // The limit event is the machine's to name, because S2F45 carries no CEID: a host sets
             // the limit it cares about and the equipment says what it calls crossing it.
@@ -1459,6 +1460,12 @@ internal static class Program
         var commack = await host.EstablishCommunicationsAsync(cancellationToken);
         Console.WriteLine($"   S1F13 -> COMMACK={commack}");
         ok &= commack == GemCommunicationAcknowledgement.Accepted;
+
+        // The first thing to ask a machine that may have been alone for a while. What it held comes in
+        // the order it happened, and everything new waits behind it until this has been sent.
+        var history = await host.RequestSpooledDataAsync(GemSpooledDataRequest.Transmit, cancellationToken);
+        Console.WriteLine($"   S6F23 -> RSDA={history}");
+        ok &= history is GemSpooledDataAcknowledgement.Accepted or GemSpooledDataAcknowledgement.NothingSpooled;
 
         // Null is not a failure: E30 has off-line equipment answer S1F1 with S1F0 rather than its
         // identity, which is how a host learns the machine is alive but not available without asking

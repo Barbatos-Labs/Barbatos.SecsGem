@@ -170,6 +170,7 @@ was reworded.
 - 145. A machine asks before it goes on-line
 - 146. A host has no model name
 - 147. A machine asks its host for the time
+- 148. A spool keeps the order
 
 ## 0. The repository and its build
 
@@ -5650,7 +5651,7 @@ list fits any row.
 
 ## 147. A machine asks its host for the time
 
-feat! - its hash is added by the next chapter
+`3dff37f` - feat!
 
 S2F17 may travel either way: the host asks the machine what time it is, or the machine asks the host
 and sets its own clock by the S2F18. KIGEM-901 marks the message H<->E, and GPD Global's manual
@@ -5664,3 +5665,41 @@ false, as does having nobody to ask. `AcceptHostClockSet` is about a host that w
 has no say here.
 
 13 controls, each caught.
+
+## 148. A spool keeps the order
+
+feat! - its hash is added by the next chapter
+
+E30 makes a spool active when the host is lost and keeps it active until the host has asked with
+S6F23 and had the last message. Until then everything new goes behind what is held, or is dropped,
+with the host back or not. This library sent new reports straight to a host that had come back, so
+that host read today's event before yesterday's. KIGEM-901 (section 3) and GPD Global's manual (3.5
+and 4.13) print the same rule.
+
+It holds for the whole link: the gate that keeps an off-line machine quiet now also refuses the
+primaries of other packages while the spool holds, stream 1 excepted. A host has to send S6F23 after
+it has established communications, or the machine will not report to it again. The sample does.
+
+Also as the manuals have it:
+
+- Losing the host starts the spool, and not the first report that finds it gone. SpoolStartTime is
+  that moment.
+- Full lasts until the spool is empty. Room that a transmit made was used before, which left a gap
+  in the middle of what the host got. SpoolCountTotal counts what there was no room for.
+- A report that runs into T3 while the link is there is not held. GEM calls that a fault and not a
+  failure, and holding it would silence the machine for a host with no reason to ask.
+- Three events, declared with AddSpoolEvents: spooling began, which is the first message in the
+  spool; it ended; a transmit failed.
+
+One rule is ours. A host that comes back to an active spool with nothing in it finds it inactive,
+because S6F23 could only be answered "nothing spooled".
+
+Two threads could disagree before about where a report goes. One lock now decides that and changes
+the spool, and it is not held while a message is on its way. With DiscardOldest, a report held while
+the oldest was being sent dropped that one, and the machine then removed the next one unsent. It
+stays now.
+
+One thing has two guards, so no control can catch it: a trace report sent past the spool is refused
+by the gate and held all the same.
+
+33 controls, each caught.

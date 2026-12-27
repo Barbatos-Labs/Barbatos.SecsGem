@@ -15,13 +15,13 @@ namespace Barbatos.SecsGem.Gem;
 /// </remarks>
 public enum GemSpoolState
 {
-    /// <summary>Nothing is held. Either spooling is switched off, or there is nothing to hold.</summary>
+    /// <summary>Nothing is held, and reports go to the host. Also when spooling is switched off.</summary>
     Inactive,
 
-    /// <summary>Holding messages, with room for more.</summary>
+    /// <summary>Reports are held, with room for more, until the host has asked for them and had the last.</summary>
     Active,
 
-    /// <summary>Holding messages and out of room. What happens next is the overflow policy.</summary>
+    /// <summary>Holding messages and out of room, until the spool is empty. What happens next is the overflow policy.</summary>
     Full,
 }
 

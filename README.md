@@ -271,7 +271,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 145 | **A machine asks before it goes on-line.** The operator's switch sends S1F1 and waits. S1F2 puts the machine on-line; a refusal, T3 or a lost link leaves it in the off-line state it is configured for. A machine may start in any of the five control states. | Done |
 | 146 | **A host has no model name.** It sends a list of nothing in S1F2, S1F13 and S1F14, where a machine gives its own. `GemHostOptions.ModelName` and `SoftwareRevision` are gone. | Done |
 | 147 | **A machine asks its host for the time.** S2F17 travels either way: `SynchronizeClockAsync` sends it from the machine, and `GemHost` answers it. | Done |
-| next | **The spool says what it does.** GEM equipment reports that spooling began and ended, and that a transmit failed. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 148 | **A spool keeps the order.** A host that comes back gets what it missed before anything new, and nothing until it has asked with S6F23. Full lasts until the spool is empty, and three events say that spooling began, ended, or could not be sent. | Done |
+| next | **The variables GEM names.** Control state, clock and spool counts, offered by the library and not wired by hand. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

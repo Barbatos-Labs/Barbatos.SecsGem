@@ -45,7 +45,8 @@ public sealed class GemEquipmentModel
         IReadOnlyList<GemReport> reports,
         FrozenDictionary<byte, uint[]> statusForms,
         FrozenDictionary<byte, GemReset> resets,
-        GemControlStateEvents? controlStateEvents)
+        GemControlStateEvents? controlStateEvents,
+        GemSpoolEvents? spoolEvents)
     {
         Variables = variables;
         Constants = constants;
@@ -55,6 +56,7 @@ public sealed class GemEquipmentModel
         StatusForms = statusForms;
         Resets = resets;
         ControlStateEvents = controlStateEvents;
+        SpoolEvents = spoolEvents;
 
         _initial = new LinkState(
             reports.ToFrozenDictionary(report => report.Id, report => report.VariableIds.ToArray()),
@@ -82,6 +84,10 @@ public sealed class GemEquipmentModel
     /// <summary>Gets the events this machine reports its control state with, or <see langword="null"/> when it reports none.</summary>
     /// <remarks>They are in <see cref="Events"/> as well, and a host links and enables them like any other.</remarks>
     public GemControlStateEvents? ControlStateEvents { get; }
+
+    /// <summary>Gets the events this machine reports its spooling with, or <see langword="null"/> when it reports none.</summary>
+    /// <remarks>They are in <see cref="Events"/> as well, and a host links and enables them like any other.</remarks>
+    public GemSpoolEvents? SpoolEvents { get; }
 
     /// <summary>Gets every alarm, by identifier.</summary>
     public IReadOnlyDictionary<ulong, GemAlarm> Alarms { get; }
@@ -634,6 +640,7 @@ public sealed class GemEquipmentModelBuilder
     private readonly Dictionary<uint, GemEquipmentConstant> _constants = [];
     private readonly Dictionary<uint, GemCollectionEvent> _events = [];
     private GemControlStateEvents? _controlStateEvents;
+    private GemSpoolEvents? _spoolEvents;
     private readonly Dictionary<ulong, GemAlarm> _alarms = [];
     private readonly Dictionary<string, GemRemoteCommand> _commands = new(StringComparer.Ordinal);
     private readonly List<GemReport> _reports = [];
@@ -808,6 +815,45 @@ public sealed class GemEquipmentModelBuilder
         AddEvent(local, "ControlStateLocal", enabledByDefault);
         AddEvent(remote, "ControlStateRemote", enabledByDefault);
         _controlStateEvents = new GemControlStateEvents(offline, local, remote);
+
+        return this;
+    }
+
+    /// <summary>Adds the three events a machine reports its spooling with, and has it report them.</summary>
+    /// <param name="activated">The CEID for a spool that has started to hold messages.</param>
+    /// <param name="deactivated">The CEID for a spool that is empty again, sent or purged.</param>
+    /// <param name="transmitFailure">The CEID for held messages that could not be sent when the host asked.</param>
+    /// <param name="enabledByDefault">Whether they report before the host says otherwise.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">An identifier is already used, or used twice here.</exception>
+    /// <exception cref="InvalidOperationException">They were added before.</exception>
+    /// <remarks>
+    /// <para>
+    /// The equipment triggers these itself. The first is the oldest message in the spool, in front of
+    /// whatever the host missed, and an application could not put it there. The second is the first
+    /// report to go out as it happens again.
+    /// </para>
+    /// <para>
+    /// <strong>With them, every loss of the host leaves something to fetch</strong>, so a host that
+    /// comes back always has to send S6F23. Without them, one that missed nothing need not. Neither
+    /// comes from equipment that has no spool.
+    /// </para>
+    /// </remarks>
+    public GemEquipmentModelBuilder AddSpoolEvents(
+        uint activated,
+        uint deactivated,
+        uint transmitFailure,
+        bool enabledByDefault = true)
+    {
+        if (_spoolEvents is not null)
+        {
+            throw new InvalidOperationException("The spool's events are already defined.");
+        }
+
+        AddEvent(activated, "SpoolingActivated", enabledByDefault);
+        AddEvent(deactivated, "SpoolingDeactivated", enabledByDefault);
+        AddEvent(transmitFailure, "SpoolTransmitFailure", enabledByDefault);
+        _spoolEvents = new GemSpoolEvents(activated, deactivated, transmitFailure);
 
         return this;
     }
@@ -997,6 +1043,7 @@ public sealed class GemEquipmentModelBuilder
             _reports,
             _statusForms.ToFrozenDictionary(),
             _resets.ToFrozenDictionary(),
-            _controlStateEvents);
+            _controlStateEvents,
+            _spoolEvents);
     }
 }
