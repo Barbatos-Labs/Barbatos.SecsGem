@@ -7,6 +7,7 @@ Namespace `Barbatos.SecsGem`, except where noted. Concepts and worked examples l
   - [`SecsItem`](#secsitem)
   - [`SecsFormat`](#secsformat)
   - [`SecsFormatExtensions`](#secsformatextensions)
+  - [`SecsTime`](#secstime)
 - [Messages](#messages)
   - [`SecsMessage`](#secsmessage)
   - [`MessageHeader`](#messageheader)
@@ -153,6 +154,18 @@ The E5 format byte, already shifted into the high six bits of an item header.
 | `GetElementSize` | `static int GetElementSize(this SecsFormat)` | Bytes per element; `0` for a list. |
 | `IsText` | `static bool IsText(this SecsFormat)` | `ASCII` or `JIS8`. |
 | `TryParse` | `static bool TryParse(ReadOnlySpan<char> name, out SecsFormat format)` | Accepts a name or an SML token. |
+
+### `SecsTime`
+
+`public static class SecsTime` - the text E5 has for `TIME`, `TIMESTAMP` and `STIME`, always in UTC.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `Format` | `static string Format(DateTimeOffset instant, SecsTimeFormat format = SecsTimeFormat.Characters16)` | The extended form has three decimals and ends in `Z`. |
+| `TryParse` | `static bool TryParse(string? text, out DateTimeOffset instant)` | Any of the three forms, and `YYYYMMDDhhmmss`. One that names no zone is in UTC. Decimals after the seventh are dropped. In twelve characters the years 00 to 49 are 2000 to 2049. |
+
+`public enum SecsTimeFormat : byte`: `Characters12` 0, `YYMMDDhhmmss`; `Characters16` 1,
+`YYYYMMDDhhmmsscc`; `Extended` 2, `YYYY-MM-DDThh:mm:ss.sTZD`.
 
 ---
 

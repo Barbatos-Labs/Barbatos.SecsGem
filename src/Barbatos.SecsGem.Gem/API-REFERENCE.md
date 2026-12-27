@@ -460,6 +460,7 @@ discover in a fab.
 | `SpoolEnabled` | `BOOLEAN` | the same | `GemOptions.SpoolingEnabled` |
 | `WBitS5` | `BOOLEAN` | the same | `GemOptions.AlarmReportsExpectReply` |
 | `WBitS6` | `BOOLEAN` | the same | `GemOptions.EventReportsExpectReply` |
+| `TimeFormat` | `U1` | 0, 1 or 2 | `GemOptions.TimeFormat` |
 
 Anything else is answered EAC 3. The name in S2F30 is the member's.
 
@@ -1885,7 +1886,7 @@ table claiming it.
 | `RequestOnlineAsync` | S1F17 | `GemOnlineAcknowledgement` |
 | `ReadConstantsAsync(ecids)` | S2F13 | `SecsMessage` - **the caller disposes it**. Throws as `ReadStatusAsync` does |
 | `WriteConstantsAsync(values)` | S2F15 | `GemEquipmentConstantAcknowledgement`. The value items are placed in the request and disposed with it |
-| `ReadClockAsync` | S2F17 | `DateTimeOffset?` in UTC; `null` when TIME was none of E5's three formats |
+| `ReadClockAsync` | S2F17 | `DateTimeOffset?` in UTC; `null` when TIME was none of E5's three forms |
 | `ResetAsync(code)` | S2F19 | `GemResetAcknowledgement`. **Accepted, not done**: the machine answers before it resets, so `Ok` can be followed by the link going away. Sends `RIC` as a `U1` and reads a `U1` or a `B` alike |
 | `SetClockAsync(when)` | S2F31 | `GemTimeAcknowledgement`. `null` sends this host's current time |
 | `ReadConstantNamelistAsync(ecids)` | S2F29 | `IReadOnlyList<GemConstantDescription>`. Read whole or not at all |
@@ -2131,6 +2132,7 @@ truthiness rather than for zero has it exactly backwards.
 | `FailedOnlineControlState` | `GemControlState { get; set; }` | `HostOffline` | Where an attempt to go on-line ends when the host does not agree: `HostOffline` or `EquipmentOffline`. |
 | `EventReportForm` | `GemEventReportForm { get; set; }` | `EventReport` | Which message an event is reported with: `EventReport` S6F11, `AnnotatedEventReport` S6F13, `DiscreteVariables` S6F3. Anything else is refused at start. |
 | `EventReportsExpectReply` | `bool { get; set; }` | `true` | Clearing it makes every form of event report fire-and-forget. |
+| `TimeFormat` | `SecsTimeFormat { get; set; }` | `Characters16` | Of every time the equipment sends. What it reads may have any of the three. |
 | `AlarmReportsExpectReply` | `bool { get; set; }` | `true` | |
 | `ExceptionPostsExpectReply` | `bool { get; set; }` | `true` | The W bit of S5F9, S5F11 and S5F15, separate from the alarm one. A host can ask about an alarm again with S5F5; nothing in stream 5 will repeat an exception, so a machine may reasonably insist on hearing that one arrived and not the other. |
 | `AcceptHostClockSet` | `bool { get; set; }` | `true` | Moves an internal offset, never the operating system clock. |

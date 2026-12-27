@@ -16,16 +16,6 @@ namespace Barbatos.SecsGem.ProcessJobs;
 /// </remarks>
 internal static class ProcessJobCodec
 {
-    private const string TimeFormat = "yyyyMMddHHmmssff";
-
-    private static readonly string[] TimeFormats =
-    [
-        TimeFormat,
-        "yyyyMMddHHmmss",
-        "yyMMddHHmmss",
-        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
-    ];
-
     // ------------------------------------------------------------- the definition
 
     /// <summary>Writes S16F3, which lists material by name and never by slot.</summary>
@@ -396,13 +386,13 @@ internal static class ProcessJobCodec
     // ---------------------------------------------------------------- the reports
 
     internal static SecsItem AlertBody(
-        DateTimeOffset at,
+        SecsItem at,
         string processJobId,
         ProcessJobMilestone milestone,
         bool isSuccessful,
         IReadOnlyList<ServiceError> errors)
         => SecsItem.L(
-            Time(at),
+            at,
             SecsItem.A(processJobId).Named("PRJOBID"),
             SecsItem.U4((uint)milestone).Named("PRJOBMILESTONE"),
             ServiceReplyItems.Result(isSuccessful, errors));
@@ -426,13 +416,13 @@ internal static class ProcessJobCodec
                 : null;
 
     internal static SecsItem EventBody(
-        DateTimeOffset at,
+        SecsItem at,
         string processJobId,
         ProcessJobEvent processJobEvent,
         IReadOnlyList<ProcessJobVariable> variables)
         => SecsItem.L(
             SecsItem.U4((uint)processJobEvent).Named("PREVENTID"),
-            Time(at),
+            at,
             SecsItem.A(processJobId).Named("PRJOBID"),
             SecsItem.L([.. variables.Select(static variable => SecsItem.L(
                 (variable.VariableId is { } id ? SecsItem.U4(id) : SecsItem.U4()).Named("VID"),
@@ -473,17 +463,9 @@ internal static class ProcessJobCodec
         };
     }
 
-    private static SecsItem Time(DateTimeOffset at)
-        => SecsItem.A(at.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture)).Named("TIMESTAMP");
+    internal static SecsItem Time(DateTimeOffset at, SecsTimeFormat format)
+        => SecsItem.A(SecsTime.Format(at, format)).Named("TIMESTAMP");
 
     private static DateTime? ReadTime(SecsItem item)
-        => TryReadText(item, out var text)
-            && DateTime.TryParseExact(
-                text,
-                TimeFormats,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out var at)
-                ? at
-                : null;
+        => TryReadText(item, out var text) && SecsTime.TryParse(text, out var at) ? at.UtcDateTime : null;
 }

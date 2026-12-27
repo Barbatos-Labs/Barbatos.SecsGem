@@ -386,7 +386,7 @@ number and nothing else:
 
 | | |
 | --- | --- |
-| `Clock` | `Now`, as sixteen characters. |
+| `Clock` | `Now`, in the form `GemOptions.TimeFormat` says: sixteen characters unless told otherwise. |
 | `ControlState`, `PreviousControlState` | 1 to 5, and 0 for a machine that has not left its first state. |
 | `AlarmsEnabled`, `AlarmsSet`, `EventsEnabled` | Lists of identifiers, in order. |
 | `SpoolCountActual`, `SpoolCountTotal` | `U4`. |
@@ -421,14 +421,25 @@ are the options this library already has, so they need a number as well and noth
 | `SpoolEnabled` | `SpoolingEnabled` | Whether losing the host starts a spool. |
 | `WBitS5` | `AlarmReportsExpectReply` | Whether an alarm report asks for an answer. |
 | `WBitS6` | `EventReportsExpectReply` | The same for event reports and traces. |
+| `TimeFormat` | `TimeFormat` | `U1`: 0 for `YYMMDDhhmmss`, 1 for `YYYYMMDDhhmmsscc`, 2 for `YYYY-MM-DDThh:mm:ss.sTZD`. |
 
-The last four are read as `BOOLEAN` and set with one, or with a number that is 0 or 1. The three about
+The four switches are read as `BOOLEAN` and set with one, or with a number that is 0 or 1. The three about
 the spool need a spool: a machine without one refuses the model when it is built.
 
 **`SpoolEnabled` decides whether a spool starts, and not when one ends.** Switched off while there are
 reports waiting, those stay, new ones still go behind them, and the next loss of the host starts
 nothing. GPD Global's manual says so. Keithley's, which calls it `ConfigSpool`, counts switching it off
 among the ways to end a spool. A host that wants that sends S6F23 with RSDC 1.
+
+**`TimeFormat` is about what the machine sends**: S2F18, the clock and the spool's times among the
+variables, the time of an exception and that of a trace. It reads all three whatever it is set to. The
+extended form names its zone, and it is always UTC here: a host that set the clock to local time in one
+of the other two, which name none, will read a `Z` that is not true. `ProcessJobEquipment` and
+`PerformanceTracker` have a `TimeFormat` of their own, since neither depends on this package:
+
+```csharp
+equipment.ConstantsChanged += (_, _) => processJobs.TimeFormat = performance.TimeFormat = options.TimeFormat;
+```
 
 **A restart forgets them.** The machine starts from its `GemOptions` again. Save what a host set if it
 is to last:

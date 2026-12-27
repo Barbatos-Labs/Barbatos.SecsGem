@@ -213,7 +213,7 @@ await objects.GetAttributesAsync("EPTTracker", "PM1", ["EPTState", "TaskName", "
 | `PreviousEPTState` | `U1` | as `EPTState`, and 3 for no state: it has not moved since it came up |
 | `PreviousTaskName`, `PreviousTaskType` | `A`, `U1` | the last task to have ended; zero-length and 0 for none |
 | `TaskName`, `TaskType` | `A`, `U1` | the task in hand, blocked or not; zero-length and 0 for none |
-| `EPTTransitionTimestamp` | `A` | when the last transition was, in the 16-character form, UTC |
+| `EPTTransitionTimestamp` | `A` | when the last transition was, in UTC and in the form `PerformanceTracker.TimeFormat` says: 16 characters by default |
 | `Transition` | `U1` | its number |
 | `TrackerEventID` | `I4` | the `CEID` it is reported with; empty when the equipment gave none |
 

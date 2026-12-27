@@ -5,7 +5,6 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
-using System.Globalization;
 using System.Threading.Channels;
 using Barbatos.SecsGem.Gem.Internal;
 using Barbatos.SecsGem.Hsms;
@@ -1222,7 +1221,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             },
             Item = SecsItem.L(
             [
-                SecsItem.A(Now.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIMESTAMP"),
+                GemItems.Time(Now, _options.TimeFormat).Named("TIMESTAMP"),
                 SecsItem.A(exceptionId).Named("EXID"),
                 .. rest(),
             ]),
@@ -2585,6 +2584,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         GemStandardConstant.SpoolEnabled => SecsItem.Boolean(_options.SpoolingEnabled),
         GemStandardConstant.WBitS5 => SecsItem.Boolean(_options.AlarmReportsExpectReply),
         GemStandardConstant.WBitS6 => SecsItem.Boolean(_options.EventReportsExpectReply),
+        GemStandardConstant.TimeFormat => SecsItem.U1((byte)_options.TimeFormat),
         _ => throw new ArgumentOutOfRangeException(nameof(constant), constant, "The builder let it through."),
     };
 
@@ -2603,6 +2603,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         {
             GemStandardConstant.EstablishCommunicationsTimeout => isNumber && number is > 0 and <= ushort.MaxValue,
             GemStandardConstant.MaxSpoolTransmit => isNumber && number <= int.MaxValue,
+            GemStandardConstant.TimeFormat => isNumber && number <= (uint)SecsTimeFormat.Extended,
             _ => isOn is not null,
         };
 
@@ -2639,6 +2640,10 @@ public sealed partial class GemEquipment : IAsyncDisposable
             case GemStandardConstant.WBitS6:
                 _options.EventReportsExpectReply = isOn is true;
                 break;
+
+            case GemStandardConstant.TimeFormat:
+                _options.TimeFormat = (SecsTimeFormat)number;
+                break;
         }
 
         return true;
@@ -2647,7 +2652,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private SecsMessage OnTimeRequest() => new(2, 18, replyExpected: false)
     {
         Name = "DateAndTimeData",
-        Item = GemItems.Time(Now),
+        Item = GemItems.Time(Now, _options.TimeFormat),
     };
 
     // An offset, not a clock change. See the remarks on GemOptions.AcceptHostClockSet.
@@ -3944,7 +3949,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             Item = SecsItem.L(
                 SecsItem.U4(run.Request.Id).Named("TRID"),
                 SecsItem.U4((uint)run.Taken).Named("SMPLN"),
-                SecsItem.A(run.LastSampleAt.UtcDateTime.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("STIME"),
+                GemItems.Time(run.LastSampleAt.UtcDateTime, _options.TimeFormat).Named("STIME"),
                 samples),
         };
 
@@ -5607,7 +5612,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     private SecsItem ReadStandardVariable(GemStandardVariable variable) => variable switch
     {
-        GemStandardVariable.Clock => GemItems.Time(Now),
+        GemStandardVariable.Clock => GemItems.Time(Now, _options.TimeFormat),
         GemStandardVariable.ControlState => SecsItem.U1((byte)_control),
         GemStandardVariable.PreviousControlState => SecsItem.U1((byte)_previousControl),
         GemStandardVariable.AlarmsEnabled => GemItems.IdList([.. Model.Alarms.Keys.Where(Model.IsAlarmEnabled).Order()]),
@@ -5630,7 +5635,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private SecsItem ByTheClock(long ticks)
         => ticks == 0
             ? SecsItem.A(string.Empty)
-            : GemItems.Time(new DateTime(Math.Max(0, ticks + _clockOffset.Ticks), DateTimeKind.Utc));
+            : GemItems.Time(new DateTime(Math.Max(0, ticks + _clockOffset.Ticks), DateTimeKind.Utc), _options.TimeFormat);
 
     // ----------------------------------------------------------------- bodies
 

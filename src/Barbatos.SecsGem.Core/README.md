@@ -71,6 +71,18 @@ One sharp edge worth knowing before it bites: **`Count` on a text item is bytes,
 That is E5's definition, not a convenience, and it is why a text item cannot hold a sequence the
 way a numeric item can.
 
+### A time is a text in one of three forms
+
+E5 has twelve characters, sixteen, and the extended form. `SecsTime` writes and reads them:
+
+```csharp
+SecsTime.Format(now, SecsTimeFormat.Extended)     // 2026-12-27T06:05:04.123Z
+SecsTime.TryParse(item.GetString(), out var at)   // any of the three, and fourteen characters
+```
+
+Both work in UTC. Only the extended form says which zone it is in, so with the others the two ends have
+to have settled that between them.
+
 ## Ownership is explicit, because pooled memory has to be
 
 A payload at or above `SecsCodecOptions.PooledPayloadThreshold` - 1024 bytes by default - is rented

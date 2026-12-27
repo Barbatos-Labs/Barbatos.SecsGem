@@ -124,6 +124,22 @@ public class PerformanceObjectProviderTests
             read);
     }
 
+    [Theory]
+    [InlineData(SecsTimeFormat.Characters12)]
+    [InlineData(SecsTimeFormat.Characters16)]
+    [InlineData(SecsTimeFormat.Extended)]
+    public async Task The_timestamp_has_the_form_the_tracker_was_given(SecsTimeFormat format)
+    {
+        var tracker = new PerformanceTracker();
+        Assert.Equal(SecsTimeFormat.Characters16, tracker.TimeFormat);
+        tracker.TimeFormat = format;
+        var module = tracker.AddModule(Chamber);
+
+        var read = await ReadAsync(new PerformanceObjectProvider(tracker), Chamber);
+
+        Assert.Equal(SecsItem.A(SecsTime.Format(module.StateSince, format)), read["EPTTransitionTimestamp"]);
+    }
+
     [Fact]
     public void The_codes_are_the_ones_the_manual_prints()
     {

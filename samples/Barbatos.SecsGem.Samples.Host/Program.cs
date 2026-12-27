@@ -75,6 +75,7 @@ internal static class Program
     private const uint SpoolStartVariable = 6;
     private const uint RetryConstant = 101;
     private const uint TransmitConstant = 102;
+    private const uint TimeFormatConstant = 103;
     private const uint ProcessEndEvent = 1_001;
     private const uint OfflineEvent = 3_000;
     private const uint LocalEvent = 3_001;
@@ -1190,6 +1191,7 @@ internal static class Program
             .AddMessageRecognitionEvent(3_200)
             .AddStandardConstant(RetryConstant, GemStandardConstant.EstablishCommunicationsTimeout)
             .AddStandardConstant(TransmitConstant, GemStandardConstant.MaxSpoolTransmit)
+            .AddStandardConstant(TimeFormatConstant, GemStandardConstant.TimeFormat)
 
             // The limit event is the machine's to name, because S2F45 carries no CEID: a host sets
             // the limit it cares about and the equipment says what it calls crossing it.
@@ -1475,9 +1477,10 @@ internal static class Program
         }
 
         // How the machine is to behave towards this host: ask again after twenty seconds, and hand over
-        // at most five hundred messages for one S6F23. All of it is taken, or none.
+        // at most five hundred messages for one S6F23, with every time in the form that names its zone.
+        // All of it is taken, or none.
         var constants = await host.WriteConstantsAsync(
-            [(RetryConstant, SecsItem.U2(20)), (TransmitConstant, SecsItem.U4(500))],
+            [(RetryConstant, SecsItem.U2(20)), (TransmitConstant, SecsItem.U4(500)), (TimeFormatConstant, SecsItem.U1((byte)SecsTimeFormat.Extended))],
             cancellationToken);
 
         using (var inForce = await host.ReadConstantsAsync([RetryConstant, TransmitConstant], cancellationToken))
@@ -1486,6 +1489,12 @@ internal static class Program
             ok &= constants == GemEquipmentConstantAcknowledgement.Accepted
                 && inForce.Item[0].FirstValueOrDefault<ushort>() == 20
                 && inForce.Item[1].FirstValueOrDefault<uint>() == 500;
+        }
+
+        using (var clock = await host.ReadStatusAsync([ClockVariable], cancellationToken))
+        {
+            Console.WriteLine($"   S1F3  -> clock {clock.Item![0].GetString()}");
+            ok &= SecsTime.TryParse(clock.Item[0].GetString(), out _) && clock.Item[0].GetString().EndsWith('Z');
         }
 
         // The first thing to ask a machine that may have been alone for a while. What it held comes in

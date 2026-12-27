@@ -97,6 +97,20 @@ public sealed class GemOptions
     /// </remarks>
     public bool EventReportsExpectReply { get; set; } = true;
 
+    /// <summary>Gets or sets the form of every time this equipment sends.</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>TIME</c> in S2F18, <c>TIMESTAMP</c> in the reports of exceptions, <c>STIME</c> of a trace, and
+    /// the clock and the spool's two times of <see cref="GemStandardVariable"/>. A report that waited in
+    /// a spool keeps the form it was written in. What the equipment reads may have any of the three.
+    /// </para>
+    /// <para>
+    /// The extended form says that the time is in UTC. A host that set the clock to its own local time, in
+    /// a form that names no zone, gets that time back with the wrong one.
+    /// </para>
+    /// </remarks>
+    public SecsTimeFormat TimeFormat { get; set; } = SecsTimeFormat.Characters16;
+
     /// <summary>Gets or sets a value indicating whether S5F1 asks for an S5F2.</summary>
     public bool AlarmReportsExpectReply { get; set; } = true;
 
@@ -247,6 +261,11 @@ public sealed class GemOptionsValidator : IValidateOptions<GemOptions>
         if (options.MaxSpoolTransmit < 0)
         {
             failures.Add($"{nameof(GemOptions.MaxSpoolTransmit)} must not be negative. Zero means all of them.");
+        }
+
+        if (!Enum.IsDefined(options.TimeFormat))
+        {
+            failures.Add($"{nameof(GemOptions.TimeFormat)} is {options.TimeFormat}, and a time has one of three forms.");
         }
 
         if (options.MaxTraces < 1)

@@ -56,6 +56,7 @@ internal static class Program
     internal const uint SetpointConstant = 100;
     internal const uint RetryConstant = 101;
     internal const uint TransmitConstant = 102;
+    internal const uint TimeFormatConstant = 103;
     internal const uint ProcessStartEvent = 1_000;
     internal const uint ProcessEndEvent = 1_001;
     internal const uint AlarmSetEvent = 2_000;
@@ -178,6 +179,7 @@ internal static class Program
                         // Two that are about GEM and not about the chamber. The library sets them.
                         .AddStandardConstant(RetryConstant, GemStandardConstant.EstablishCommunicationsTimeout)
                         .AddStandardConstant(TransmitConstant, GemStandardConstant.MaxSpoolTransmit)
+                        .AddStandardConstant(TimeFormatConstant, GemStandardConstant.TimeFormat)
                         .AddConstant(new GemEquipmentConstant
                         {
                             Id = SetpointConstant,

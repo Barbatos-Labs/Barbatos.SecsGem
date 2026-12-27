@@ -348,6 +348,7 @@ internal static class Program
                     .AddStatusVariable(1u, "Pressure", () => SecsItem.F8(1013.25))
                     .AddEvent(1_000u, "ProcessStart")
                     .AddStandardConstant(100u, GemStandardConstant.OverWriteSpool)
+                    .AddStandardConstant(101u, GemStandardConstant.TimeFormat)
                     .AddMessageRecognitionEvent(3_200u)
                     .AddConstantChangeEvent(3_201u, 20u)
                     .AddProcessProgramChangeEvent(3_202u, 21u, 22u)
@@ -388,6 +389,10 @@ internal static class Program
         Assert(!await equipment.ReportProcessProgramChangeAsync("ETCH-7", GemProcessProgramChange.Edited), "a program change was reported to nobody");
         Assert(equipment.Model.Variables[20u].Read().Equals(SecsItem.U4(100u)), "ECIDChange was not the constant");
         Assert(equipment.Model.Variables[22u].Read().Equals(SecsItem.U1(2)), "PPChangeStatus was not 2");
+
+        Assert(equipment.Model.Constants[101u].Write!(SecsItem.U1((byte)SecsTimeFormat.Extended)), "TimeFormat 2 was refused");
+        Assert(equipment.Model.Constants[101u].Read().Equals(SecsItem.U1(2)), "TimeFormat was not 2");
+        Assert(SecsTime.TryParse(SecsTime.Format(DateTimeOffset.UnixEpoch, SecsTimeFormat.Extended), out var epoch) && epoch == DateTimeOffset.UnixEpoch, "a time did not come back");
 
         equipment.SelectSpooledMessages([(6, 11)]);
         Assert(equipment.SpooledMessages.Count == 1, "the machine's own spooling selection did not replace the default");

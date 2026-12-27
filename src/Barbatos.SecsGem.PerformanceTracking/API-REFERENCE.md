@@ -25,6 +25,7 @@ E116 has none: this is the package, and every one of its tests runs without a li
 | --- | --- | --- |
 | constructor | `PerformanceTracker(TimeProvider? clock = null)` | `null` means `TimeProvider.System`. A test passes `FakeTimeProvider` and advances it. |
 | `Modules` | `IReadOnlyCollection<PerformanceModule> { get; }` | A snapshot, taken under the lock. |
+| `TimeFormat` | `SecsTimeFormat { get; set; }` | Of `EPTTransitionTimestamp`. Sixteen characters by default. |
 | `MaximumNameLength` | `const int` = 80 | Of a module's identifier and of its element name. |
 | `AddModule` | `PerformanceModule AddModule(string moduleId, PerformanceModuleOptions? options = null)` | Declares hardware, and raises transition 1. Declaring twice returns the same module, resets nothing and does not look at the options. `ArgumentException` for a name that is empty, too long or another module's, and for a code there is none of. |
 | `FindModule` | `PerformanceModule? FindModule(string moduleId)` | |

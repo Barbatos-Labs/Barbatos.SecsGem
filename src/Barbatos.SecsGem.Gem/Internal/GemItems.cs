@@ -228,10 +228,11 @@ internal static class GemItems
         return false;
     }
 
-    /// <summary>Writes TIME in the sixteen-character form, which carries hundredths.</summary>
+    /// <summary>Writes TIME.</summary>
     /// <param name="instant">The instant, in UTC.</param>
-    internal static SecsItem Time(DateTime instant)
-        => SecsItem.A(instant.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIME");
+    /// <param name="format">The form. A host's is always the one with sixteen characters.</param>
+    internal static SecsItem Time(DateTime instant, SecsTimeFormat format = SecsTimeFormat.Characters16)
+        => SecsItem.A(SecsTime.Format(new DateTimeOffset(instant, TimeSpan.Zero), format)).Named("TIME");
 
     /// <summary>Reads TIME, which is a text in one of the formats E5 allows.</summary>
     /// <param name="item">The item, or <see langword="null"/> for a message that was a header.</param>
@@ -247,27 +248,14 @@ internal static class GemItems
     /// <summary>Reads one of the timestamp formats E5 allows.</summary>
     /// <param name="text">TIME.</param>
     /// <param name="value">The instant, in UTC.</param>
-    /// <returns><see langword="false"/> when the text is none of the three formats.</returns>
+    /// <returns><see langword="false"/> when the text is none of them.</returns>
     internal static bool TryParseTimestamp(string text, out DateTime value)
     {
-        var trimmed = text.Trim();
-        string[] patterns = ["yyyyMMddHHmmssff", "yyyyMMddHHmmss", "yyMMddHHmmss"];
+        var isTime = SecsTime.TryParse(text, out var instant);
 
-        foreach (var pattern in patterns)
-        {
-            if (DateTime.TryParseExact(
-                trimmed,
-                pattern,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out value))
-            {
-                return true;
-            }
-        }
+        value = instant.UtcDateTime;
 
-        value = default;
-        return false;
+        return isTime;
     }
 
     /// <summary>Writes a DSPER in its longer form, <c>hhmmsscc</c>.</summary>

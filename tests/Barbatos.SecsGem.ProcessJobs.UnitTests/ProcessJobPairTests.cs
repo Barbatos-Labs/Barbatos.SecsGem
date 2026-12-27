@@ -286,6 +286,29 @@ public sealed class ProcessJobPairTests
         Assert.Equal(ProcessJobGrant.Busy, await pair.Host.InquireAsync(9_000, 5, token));
     }
 
+    [Theory(Timeout = 15_000)]
+    [InlineData(SecsTimeFormat.Characters12, 0)]
+    [InlineData(SecsTimeFormat.Characters16, 120)]
+    [InlineData(SecsTimeFormat.Extended, 123)]
+    public async Task Both_reports_have_the_form_of_time_the_machine_was_given(SecsTimeFormat format, int milliseconds)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var second = new DateTimeOffset(2026, 12, 22, 23, 59, 58, TimeSpan.FromHours(7));
+        await using var pair = ProcessJobPair.Start(at: second.AddMilliseconds(123));
+        await pair.OpenAsync();
+        Assert.Equal(SecsTimeFormat.Characters16, pair.Equipment.TimeFormat);
+        pair.Equipment.TimeFormat = format;
+
+        List<DateTime?> seen = [];
+        pair.Host.EventNotified += (_, happened) => seen.Add(happened.At);
+        pair.Host.Alerted += (_, alert) => seen.Add(alert.At);
+        await pair.Equipment.NotifyAsync("PJ-1", ProcessJobEvent.StateChange, cancellationToken: token);
+        await pair.Equipment.AlertAsync("PJ-1", ProcessJobMilestone.Setup, cancellationToken: token);
+
+        var expected = second.AddMilliseconds(milliseconds).UtcDateTime;
+        Assert.Equal([expected, expected], seen);
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task An_event_carries_what_the_machine_reports_with_it()
     {

@@ -72,6 +72,14 @@ public sealed class PerformanceTracker
     /// </remarks>
     public PerformanceTracker(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
+    /// <summary>Gets or sets the form <see cref="PerformanceObjectProvider"/> gives <c>EPTTransitionTimestamp</c>.</summary>
+    /// <remarks>
+    /// Here because an application has the tracker, and the provider is the container's. Keithley's manual
+    /// has GEM's <c>TimeFormat</c> constant decide it. This package does not know that constant: an
+    /// application that has it sets both.
+    /// </remarks>
+    public SecsTimeFormat TimeFormat { get; set; } = SecsTimeFormat.Characters16;
+
     /// <summary>Raised after a module makes one of E116's nine transitions.</summary>
     /// <remarks>
     /// <para>

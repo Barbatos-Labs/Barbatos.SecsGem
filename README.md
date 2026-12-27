@@ -276,7 +276,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 150 | **A refused S2F15 changes nothing.** A host sets several constants at once, and one the machine would not take used to leave the ones before it changed. | Done |
 | 151 | **The constants GEM names.** A host sets the retry interval, the spool and the W bits with S2F15: an application gives each a number, and the library obeys it. | Done |
 | 152 | **What an operator does is an event.** Reading the host's message, changing a constant, creating, editing or deleting a process program: the application says when, and the report says which. | Done |
-| next | **The form of the time.** GEM has a constant for it, and a clock here is always sixteen characters. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 153 | **The form of the time.** A host chooses between twelve characters, sixteen and the extended form, and every time the equipment sends follows. | Done |
+| next | **The other standards' tables.** The variables, events and constants the two manuals print for carriers, substrates and jobs, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

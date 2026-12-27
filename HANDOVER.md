@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 152. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 153. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -91,11 +91,9 @@ gives an attempt up, where its section 3 and GPD's have both switches do nothing
 And page 7-140 of KIGEM-901 prints S1F2 for the host that agrees and for the one that does not,
 where GPD's 4.14.3.2 prints S1F0 for the second.
 
-**What `Gem` still lacks of E30**, found by reading section 4 of GPD's manual and section 3 of
-KIGEM-901 beside the code, is one thing, and the next chapter takes it:
-
-- **The form of the time.** Both manuals have a constant `TimeFormat`, 0 for twelve characters and 1
-  for sixteen, and GPD's a third for the extended form. Here a clock is written with sixteen.
+**What reading section 4 of GPD's manual and section 3 of KIGEM-901 beside `Gem` turned up is done**,
+with chapter 153. The tables those manuals print after them, of variables, events and constants, have
+been read for the names GEM itself gives, and not for the other standards'.
 
 An on-line machine whose handler throws, or returns without answering a W=1 primary, answers nothing,
 and its host waits out T3. Function 0 would end that wait and was not chosen: KIGEM-901 section 3 has

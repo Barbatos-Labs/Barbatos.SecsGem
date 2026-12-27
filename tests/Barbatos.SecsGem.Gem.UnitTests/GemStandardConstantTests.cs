@@ -357,6 +357,7 @@ public sealed class GemStandardConstantTests
     [InlineData(GemStandardConstant.SpoolEnabled, false)]
     [InlineData(GemStandardConstant.WBitS5, true)]
     [InlineData(GemStandardConstant.WBitS6, true)]
+    [InlineData(GemStandardConstant.TimeFormat, true)]
     public async Task A_machine_without_a_spool_has_nothing_to_set_on_one(GemStandardConstant constant, bool isFine)
     {
         if (isFine)

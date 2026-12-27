@@ -175,6 +175,7 @@ was reworded.
 - 150. A refused S2F15 changes nothing
 - 151. The constants GEM names
 - 152. What an operator does is an event
+- 153. The form of the time
 
 ## 0. The repository and its build
 
@@ -5785,7 +5786,7 @@ starts from the options again, so that is where to save them.
 
 ## 152. What an operator does is an event
 
-feat - its hash is added by the next chapter
+`73812ff` - feat
 
 GEM has a machine tell its host three things that somebody does at it: they have read the host's
 message, they have changed an equipment constant, or they have created, edited or deleted a process
@@ -5806,3 +5807,26 @@ manual. They differ on the name of the first variable, ECIDChange in one and ECI
 on those of the events. A host's own S2F15, S7F3 and S7F17 are not reported to it.
 
 24 controls, each caught.
+
+## 153. The form of the time
+
+feat - its hash is added by the next chapter
+
+GEM has an equipment constant that says how a machine writes a time, and both manuals print it: 0
+for twelve characters, 1 for sixteen. GPD Global's has 2 for the extended form, which names its
+zone, and Keithley's describes that one beside the times it applies to. Here a machine wrote sixteen
+whatever a host asked for, and could not read the extended form from a host that sent it.
+
+GemStandardConstant.TimeFormat is that constant, and GemOptions.TimeFormat what it sets. S2F18, the
+clock and the spool's two times, the time of an exception and that of a trace follow it. Every
+reader of a time in Gem, on either end, takes all three.
+
+SecsTime, in Core, writes and reads them, for Gem and for the two other packages that send a time:
+ProcessJobEquipment and PerformanceTracker each have a TimeFormat of their own, because neither
+knows of GEM. ProcessJobs could read the extended form already, except with more than seven decimals
+of a second, and the form has room for eleven.
+
+The extended form is written in UTC. A host that set the clock to its own local time in one of the
+forms that name no zone will read that time with a Z behind it. The documentation says so.
+
+25 controls, each caught.

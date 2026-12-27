@@ -3,7 +3,6 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Globalization;
 using Barbatos.SecsGem.Objects;
 
 namespace Barbatos.SecsGem.PerformanceTracking;
@@ -40,9 +39,6 @@ public sealed class PerformanceObjectProvider : IObjectProvider
 {
     /// <summary>The object type a module is - E116's own name for it.</summary>
     public const string TrackerType = "EPTTracker";
-
-    /// <summary>The 16-character form <c>TIMESTAMP</c> has in the catalogue.</summary>
-    private const string TimeFormat = "yyyyMMddHHmmssff";
 
     private static readonly string[] AttributeNames =
     [
@@ -149,7 +145,7 @@ public sealed class PerformanceObjectProvider : IObjectProvider
         return attributes;
     }
 
-    private static SecsItem? Read(PerformanceModule module, string name) => name switch
+    private SecsItem? Read(PerformanceModule module, string name) => name switch
     {
         // Nought and a zero-length text while nothing is in the way: the code for "not blocked" is a code,
         // and a module that came unblocked must not go on telling a host why it was not.
@@ -165,7 +161,7 @@ public sealed class PerformanceObjectProvider : IObjectProvider
         "PreviousTaskType" => SecsItem.U1((byte)(module.PreviousTask?.TaskType ?? PerformanceTaskType.NoTask)),
         "TaskName" => Text(module.CurrentTask?.Name),
         "TaskType" => SecsItem.U1((byte)(module.CurrentTask?.TaskType ?? PerformanceTaskType.NoTask)),
-        "EPTTransitionTimestamp" => SecsItem.A(module.StateSince.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture)),
+        "EPTTransitionTimestamp" => SecsItem.A(SecsTime.Format(module.StateSince, _tracker.TimeFormat)),
         "Transition" => SecsItem.U1((byte)module.Transition),
 
         // Nought is an event a machine may have, so one nobody named is an empty item.

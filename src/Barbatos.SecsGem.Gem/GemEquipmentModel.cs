@@ -835,6 +835,8 @@ public sealed class GemEquipmentModelBuilder
                 => ("s", static () => SecsItem.U2(1), static () => SecsItem.U2(ushort.MaxValue)),
             GemStandardConstant.MaxSpoolTransmit
                 => (string.Empty, static () => SecsItem.U4(0), static () => SecsItem.U4(int.MaxValue)),
+            GemStandardConstant.TimeFormat
+                => (string.Empty, static () => SecsItem.U1((byte)SecsTimeFormat.Characters12), static () => SecsItem.U1((byte)SecsTimeFormat.Extended)),
             _ => (string.Empty, (Func<SecsItem>)(static () => SecsItem.Boolean(false)), (Func<SecsItem>)(static () => SecsItem.Boolean(true))),
         };
 

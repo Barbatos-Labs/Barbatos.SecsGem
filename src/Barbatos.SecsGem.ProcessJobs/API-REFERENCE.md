@@ -146,6 +146,7 @@ values `PRCMDNAME` prints.
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | S16F1, F3, F5, F11, F15, F17, F19, F21, F23, F25, F29. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | |
 | `AnswerMultiBlockInquiry` | `Func<uint, uint, ProcessJobGrant> { get; set; }` | S16F1: `DATAID` and `DATALENGTH`. Grants by default, and nothing holds a host to it. |
+| `TimeFormat` | `SecsTimeFormat { get; set; }` | Of `TIMESTAMP` in S16F7 and S16F9. Sixteen characters by default. GEM's `TimeFormat` constant does not reach it: see the Gem package. |
 | `AcceptCommandParameters` | `Func<string, string, IReadOnlyList<ProcessJobParameter>, ServiceError?>? { get; set; }` | S16F5, asked before the command is performed when it has parameters. An error refuses it; so does having nobody here. |
 | `AlertAsync` | `ValueTask AlertAsync(string processJobId, ProcessJobMilestone milestone, IReadOnlyList<ServiceError>? errors = null, CancellationToken = default)` | S16F7. Any error makes `ACKA` false. |
 | `AlertAsync` | `ValueTask AlertAsync(ProcessJobStateChangedEventArgs change, CancellationToken = default)` | S16F7 when the change is a milestone, and nothing when it is not. |

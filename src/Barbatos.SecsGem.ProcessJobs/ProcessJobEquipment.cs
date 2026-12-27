@@ -82,6 +82,12 @@ public sealed class ProcessJobEquipment
     public Func<uint, uint, ProcessJobGrant> AnswerMultiBlockInquiry { get; set; }
         = static (_, _) => ProcessJobGrant.Granted;
 
+    /// <summary>Gets or sets the form of <c>TIMESTAMP</c> in the two reports.</summary>
+    /// <remarks>
+    /// This package does not know GEM's <c>TimeFormat</c> constant. An application that has it sets both.
+    /// </remarks>
+    public SecsTimeFormat TimeFormat { get; set; } = SecsTimeFormat.Characters16;
+
     /// <summary>
     /// Gets or sets who takes the parameters of a command, or <see langword="null"/> when nobody does.
     /// </summary>
@@ -155,7 +161,7 @@ public sealed class ProcessJobEquipment
         return NotifyAsync(
             7,
             "ProcessJobAlertNotify",
-            ProcessJobCodec.AlertBody(_clock.GetUtcNow(), processJobId, milestone, errors is not { Count: > 0 }, errors ?? []),
+            ProcessJobCodec.AlertBody(ProcessJobCodec.Time(_clock.GetUtcNow(), TimeFormat), processJobId, milestone, errors is not { Count: > 0 }, errors ?? []),
             cancellationToken);
     }
 
@@ -203,7 +209,7 @@ public sealed class ProcessJobEquipment
         return NotifyAsync(
             9,
             "ProcessJobEventNotify",
-            ProcessJobCodec.EventBody(_clock.GetUtcNow(), processJobId, processJobEvent, variables ?? []),
+            ProcessJobCodec.EventBody(ProcessJobCodec.Time(_clock.GetUtcNow(), TimeFormat), processJobId, processJobEvent, variables ?? []),
             cancellationToken);
     }
 

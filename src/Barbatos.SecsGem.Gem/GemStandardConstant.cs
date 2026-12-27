@@ -21,8 +21,7 @@ namespace Barbatos.SecsGem.Gem;
 /// taken.
 /// </para>
 /// <para>
-/// TimeFormat is not here, because the clock is always written with sixteen characters. Neither is
-/// WBitS10: an operator's message always asks for the answer that says it was heard.
+/// WBitS10 is not here: an operator's message always asks for the answer that says it was heard.
 /// </para>
 /// </remarks>
 public enum GemStandardConstant
@@ -55,4 +54,11 @@ public enum GemStandardConstant
 
     /// <summary>WBitS6, whether an event report or a trace asks for an answer. It is <see cref="GemOptions.EventReportsExpectReply"/>.</summary>
     WBitS6,
+
+    /// <summary>TimeFormat, a <c>U1</c>: 0 for twelve characters, 1 for sixteen, 2 for the extended form. It is <see cref="GemOptions.TimeFormat"/>.</summary>
+    /// <remarks>
+    /// Of the two manuals one prints a <c>U4</c>, and one describes the constant without the 2 and the
+    /// times with it.
+    /// </remarks>
+    TimeFormat,
 }
