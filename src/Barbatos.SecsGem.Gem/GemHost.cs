@@ -309,6 +309,13 @@ public sealed partial class GemHost : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemDiscreteDataEventArgs>? DiscreteDataReceived;
 
+    /// <summary>Raised when the equipment asks to go on-line - S1F1 - before it is answered.</summary>
+    /// <remarks>
+    /// The handler may set <see cref="GemOnlineRequestEventArgs.IsAllowed"/> to <see langword="false"/>.
+    /// Without a handler the machine is let on-line.
+    /// </remarks>
+    public event EventHandler<GemOnlineRequestEventArgs>? OnlineRequested;
+
     /// <summary>Raised when the equipment reports an error in stream 9.</summary>
     public event EventHandler<GemHostErrorEventArgs>? ErrorReported;
 
@@ -2969,11 +2976,24 @@ public sealed partial class GemHost : IAsyncDisposable
         return alarms;
     }
 
-    private SecsMessage OnAreYouThere() => new(1, 2, replyExpected: false)
+    private SecsMessage OnAreYouThere()
     {
-        Name = "OnLineData",
-        Item = Identity(),
-    };
+        var request = new GemOnlineRequestEventArgs();
+        OnlineRequested?.Invoke(this, request);
+
+        if (!request.IsAllowed)
+        {
+            _logger.LogInformation("The equipment asked to go on-line and was refused with S1F0.");
+
+            return new SecsMessage(1, 0, replyExpected: false) { Name = "AbortTransaction" };
+        }
+
+        return new SecsMessage(1, 2, replyExpected: false)
+        {
+            Name = "OnLineData",
+            Item = Identity(),
+        };
+    }
 
     private SecsMessage OnEstablishCommunications()
     {

@@ -177,8 +177,8 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `InquireMultiBlockAsync` | `ValueTask<GemMultiBlockGrant> InquireMultiBlockAsync(uint length, CancellationToken cancellationToken = default)` | S6F5, answered by S6F6's `GRANT6`. **Never spooled**: a question, not news. With no link it answers `NoSpace`, the table having no code for "nobody was listening" and `Busy` inviting a pointless retry. Sends nothing afterwards and measures nothing - how much fits in a block is the link's business and whether a report is worth the round trip is the application's. `DATALENGTH` is passed through as given; the reference records no units for it. |
 | `ReportProcessProgramVerificationAsync` | `ValueTask<bool> ReportProcessProgramVerificationAsync(GemProcessProgramVerification verification, CancellationToken cancellationToken = default)` | S7F27, for something found at another time than after an S7F23 or an S7F31, which are reported by themselves. `true` when the host confirmed it. **Not spooled**: a held result is about a program that may have been replaced since. |
 | `InquireProcessProgramVerificationAsync` | `ValueTask<GemProcessProgramGrant> InquireProcessProgramVerificationAsync(uint length, CancellationToken cancellationToken = default)` | S7F29, whether a long S7F27 may be sent. `Busy` when the link is down, `WillNotAccept` for an answer without a code. HSMS has no blocks, so the report above does not ask first. |
-| `GoOnline` | `bool GoOnline(bool remote = true)` | The operator's switch. From off-line it is refused - returns `false` - unless communication is established. On-line it moves between local and remote, with or without a host. |
-| `GoOffline` | `bool GoOffline()` | The operator's switch. From `HostOffline` it takes away the host's way back. `false` when already there. |
+| `GoOnlineAsync` | `ValueTask<bool> GoOnlineAsync(bool remote = true, CancellationToken cancellationToken = default)` | The operator's switch. From `EquipmentOffline` it goes to `AttemptOnline` and sends S1F1: S1F2 is on-line, anything else is `FailedOnlineControlState` and `false`. From `HostOffline` it asks nothing and returns `false`. On-line it moves between local and remote, with or without a host. Cancelling ends an attempt as a refusal does, and throws. |
+| `GoOffline` | `bool GoOffline()` | The operator's switch. From `HostOffline` it takes away the host's way back. `false` when already there, and while an S1F1 waits for its answer. |
 | `CommunicationStateChanged` | `event EventHandler<GemCommunicationStateChangedEventArgs>?` | Raised on the thread that made the transition. Keep handlers short. |
 | `ControlStateChanged` | `event EventHandler<GemControlStateChangedEventArgs>?` | As above. For a host's S1F15 or S1F17, after the answer; always before the report of `AddControlStateEvents` is built. |
 | `DisposeAsync` | `ValueTask DisposeAsync()` | Stops the retry timer. **Does not** dispose the connection, which it does not own. |
@@ -303,8 +303,8 @@ three questions.
 | Member | Meaning |
 | --- | --- |
 | `EquipmentOffline` = 1 | Off-line by the equipment's own decision. S1F17 is refused. |
-| `AttemptOnline` = 2 | Transient: trying to go on-line. |
-| `HostOffline` = 3 | Off-line because the host asked with S1F15. S1F17 is accepted. |
+| `AttemptOnline` = 2 | Off-line, and asking the host with S1F1. A machine that starts here waits for its first host. |
+| `HostOffline` = 3 | Off-line because the host asked with S1F15, or did not agree to on-line. S1F17 is accepted. |
 | `OnlineLocal` = 4 | On-line, control at the machine. The host may read, not command. |
 | `OnlineRemote` = 5 | On-line, control at the host. Remote commands are accepted. |
 
@@ -1776,6 +1776,7 @@ established.
 | `TraceReportReceived` | `event EventHandler<GemTraceReportEventArgs>?` | S6F27. The values are views into the arriving message and die with the handler. **Not raised** when a field cannot be read: that is logged, and answered with S6F28 like every other, since S6F28 has no code. |
 | `DiscreteDataReceived` | `event EventHandler<GemDiscreteDataEventArgs>?` | S6F3 and S6F9. A machine may report every event with S6F3, so a host that has to work with any machine listens to this and to `EventReportReceived`. A handler that sets nothing accepts. **Not raised** for a body this end cannot read whole: answered `ACKC6` 1 and logged. |
 | `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. A list of blocks where S10F1 carries one is raised with every line, joined by a newline. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
+| `OnlineRequested` | `event EventHandler<GemOnlineRequestEventArgs>?` | S1F1, before the answer. S1F2 lets the machine on-line, and S1F0 does not. **Allows by default**. |
 | `ErrorReported` | `event EventHandler<GemHostErrorEventArgs>?` | Stream 9. No reply exists to send. A request the report is about ends with `SecsRefusedException` as well. |
 | `CommunicationStateChanged` | `event EventHandler<GemHostCommunicationStateChangedEventArgs>?` | |
 
@@ -1983,6 +1984,7 @@ What S6F3, S6F8 and S6F9 carry. All three types are sealed, and a machine builds
 | `GemDiscreteDataEventArgs` | `Data`, a `GemDiscreteData` valid only inside the handler, `FormCode` (PFCD, null for S6F3) and `Function` - 3 or 9 | `Acknowledgement` (ACKC6) |
 | `GemHostAlarmEventArgs` | `Alarm` | `Acknowledgement` (ACKC5) |
 | `GemMultiBlockInquiryEventArgs` | `DataId`, `Length` - DATALENGTH as the machine sent it, in whatever it and the host have agreed it counts; the reference records no units | `Grant` (GRANT6), **defaulting to `Ok`** |
+| `GemOnlineRequestEventArgs` | nothing: S1F1 is a header | `IsAllowed`, **defaulting to `true`**. `false` answers S1F0 |
 | `GemProcessProgramVerificationEventArgs` | `Verification` | - S7F28 is a header |
 | `GemProcessProgramVerificationInquiryEventArgs` | `Length` | `Grant` (PPGNT), **defaulting to `Ok`** |
 | `GemHostExceptionEventArgs` | `Exception` - a `GemExceptionPost` of `PostedAt` (null when TIMESTAMP would not parse), `Id`, `Type`, `Message` and `Recoveries` -, `Stage` (`GemExceptionStage`: `Posted` 9, `Cleared` 11, `RecoveryComplete` 15) and `Recovery`, a `GemExceptionRecoveryResult?` that is null unless the stage is the last. A completed recovery carries no type and no message | - the confirmations are headers |
@@ -2040,7 +2042,8 @@ truthiness rather than for zero has it exactly backwards.
 | `SoftwareRevision` | `string { get; set; }` | `"0.1.0"` | SOFTREV. |
 | `CommunicationEnabled` | `bool { get; set; }` | `true` | `false` is E30's DISABLED state. |
 | `EstablishCommunicationsRetryInterval` | `TimeSpan { get; set; }` | 30 s | E30's WAIT DELAY. Runs on `TimeProvider`. |
-| `DefaultControlState` | `GemControlState { get; set; }` | `OnlineRemote` | Where the machine starts, and only that. Must be a state the equipment can choose. |
+| `DefaultControlState` | `GemControlState { get; set; }` | `OnlineRemote` | Where the machine starts, and only that. Any of the five. `AttemptOnline` asks the first host there is. |
+| `FailedOnlineControlState` | `GemControlState { get; set; }` | `HostOffline` | Where an attempt to go on-line ends when the host does not agree: `HostOffline` or `EquipmentOffline`. |
 | `EventReportForm` | `GemEventReportForm { get; set; }` | `EventReport` | Which message an event is reported with: `EventReport` S6F11, `AnnotatedEventReport` S6F13, `DiscreteVariables` S6F3. Anything else is refused at start. |
 | `EventReportsExpectReply` | `bool { get; set; }` | `true` | Clearing it makes every form of event report fire-and-forget. |
 | `AlarmReportsExpectReply` | `bool { get; set; }` | `true` | |
@@ -2062,9 +2065,8 @@ truthiness rather than for zero has it exactly backwards.
 `public sealed class GemOptionsValidator : IValidateOptions<GemOptions>`
 
 Registered by `AddGemEquipment` with `ValidateOnStart`. Refuses an empty or over-long `ModelName`,
-an over-long `SoftwareRevision`, a non-positive retry interval, and a `DefaultControlState` of
-`AttemptOnline` or `HostOffline` - the first is transient and the second is the host's decision to
-make.
+an over-long `SoftwareRevision`, a non-positive retry interval, a `DefaultControlState` that is no
+control state, and a `FailedOnlineControlState` that is not one of the two an attempt can end in.
 
 ---
 

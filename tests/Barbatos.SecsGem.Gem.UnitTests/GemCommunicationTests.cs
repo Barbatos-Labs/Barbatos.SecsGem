@@ -289,18 +289,23 @@ public class GemCommunicationTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Going_online_is_refused_until_there_is_a_conversation_to_be_online_to()
+    public async Task Going_online_fails_until_there_is_a_conversation_to_be_online_to()
     {
-        await using var link = GemLink.Start(configure: o => o.DefaultControlState = GemControlState.EquipmentOffline);
+        await using var link = GemLink.Start(configure: o =>
+        {
+            o.DefaultControlState = GemControlState.EquipmentOffline;
+            o.FailedOnlineControlState = GemControlState.EquipmentOffline;
+        });
 
         await link.SelectAsync();
 
-        Assert.False(link.Equipment.GoOnline());
+        Assert.False(await link.Equipment.GoOnlineAsync(cancellationToken: GemLink.Token));
         Assert.Equal(GemControlState.EquipmentOffline, link.Equipment.ControlState);
 
+        // And no S1F1 went out, which this would read in its place.
         using var request = await link.EstablishAsync();
 
-        Assert.True(link.Equipment.GoOnline());
+        Assert.True(await link.GoOnlineAsync());
         Assert.Equal(GemControlState.OnlineRemote, link.Equipment.ControlState);
     }
 
@@ -313,10 +318,8 @@ public class GemCommunicationTests
         List<GemControlState> seen = [];
         link.Equipment.ControlStateChanged += (_, e) => seen.Add(e.Current);
 
-        Assert.True(link.Equipment.GoOnline());
+        Assert.True(await link.GoOnlineAsync());
 
-        // E30 draws ATTEMPT ON-LINE as a state, so it is reported as one rather than being skipped
-        // because nothing here needs to pause in it.
         Assert.Equal([GemControlState.AttemptOnline, GemControlState.OnlineRemote], seen);
     }
 

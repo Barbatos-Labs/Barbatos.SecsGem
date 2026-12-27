@@ -57,10 +57,30 @@ public sealed class GemOptions
     /// <see cref="GemControlState.OnlineRemote"/> suits equipment that exists to be driven;
     /// <see cref="GemControlState.OnlineLocal"/> suits a machine where a person is normally in
     /// charge; <see cref="GemControlState.EquipmentOffline"/> means it will not go on-line until
-    /// <see cref="GemEquipment.GoOnline"/> is called.
+    /// <see cref="GemEquipment.GoOnlineAsync"/> is called, and <see cref="GemControlState.HostOffline"/>
+    /// until the host sends S1F17.
+    /// </para>
+    /// <para>
+    /// <see cref="GemControlState.AttemptOnline"/> asks the first host there is. The machine waits in
+    /// that state until communications are established, sends its S1F1, and goes on-line or to
+    /// <see cref="FailedOnlineControlState"/>.
     /// </para>
     /// </remarks>
     public GemControlState DefaultControlState { get; set; } = GemControlState.OnlineRemote;
+
+    /// <summary>Gets or sets the off-line state an attempt to go on-line ends in when the host does not agree.</summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="GemControlState.HostOffline"/> leaves the next word to the host, which brings the
+    /// machine on-line with S1F17 when it is ready. <see cref="GemControlState.EquipmentOffline"/>
+    /// leaves it to the operator: S1F17 is refused, and <see cref="GemEquipment.GoOnlineAsync"/> asks
+    /// again.
+    /// </para>
+    /// <para>
+    /// The default is the first, because the operator has said the machine is to be on-line.
+    /// </para>
+    /// </remarks>
+    public GemControlState FailedOnlineControlState { get; set; } = GemControlState.HostOffline;
 
     /// <summary>Gets or sets which message an event is reported with.</summary>
     /// <remarks>
@@ -260,12 +280,18 @@ public sealed class GemOptionsValidator : IValidateOptions<GemOptions>
                 + "spool, or give it a path.");
         }
 
-        if (options.DefaultControlState is GemControlState.AttemptOnline or GemControlState.HostOffline)
+        if (!Enum.IsDefined(options.DefaultControlState))
         {
             failures.Add(
-                $"{nameof(GemOptions.DefaultControlState)} must be a state the equipment can choose: "
-                + "EquipmentOffline, OnlineLocal or OnlineRemote. AttemptOnline is transient and "
-                + "HostOffline is the host's decision to make.");
+                $"{nameof(GemOptions.DefaultControlState)} is {(int)options.DefaultControlState}, which is no "
+                + "control state. They are numbered from 1.");
+        }
+
+        if (options.FailedOnlineControlState is not (GemControlState.EquipmentOffline or GemControlState.HostOffline))
+        {
+            failures.Add(
+                $"{nameof(GemOptions.FailedOnlineControlState)} is {options.FailedOnlineControlState}. An attempt "
+                + "to go on-line that fails ends in EquipmentOffline or HostOffline.");
         }
 
         if (!Enum.IsDefined(options.EventReportForm))

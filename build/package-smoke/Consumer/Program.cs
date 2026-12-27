@@ -2289,6 +2289,10 @@ internal static class Program
         Assert(gem.GoOffline() && !gem.IsOnline, "the machine did not go off-line");
         Assert(!link.PrimaryGate!.MayArrive(2, 49) && link.PrimaryGate.MayArrive(1, 17), "off-line let S2F49 in, or kept S1F17 out");
 
+        // Nobody is there to be asked, so the attempt ends at once, where the host has the next word.
+        Assert(!await gem.GoOnlineAsync(), "the machine went on-line with nobody to agree to it");
+        Assert(gem.ControlState == new GemOptions().FailedOnlineControlState, $"the attempt ended in {gem.ControlState}");
+
         Assert(
             EnhancedServicesEquipment.HandledMessages is [(2, 49)],
             $"the enhanced set declares {EnhancedServicesEquipment.HandledMessages.Count} primaries, not S2F49 alone");

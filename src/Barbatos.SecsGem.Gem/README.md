@@ -96,16 +96,17 @@ equipment.ControlState    // EquipmentOffline, AttemptOnline, HostOffline, Onlin
 equipment.IsOnline        // does it take part at all?
 equipment.IsOnlineRemote  // may the host command this machine?
 
-equipment.GoOffline();             // the operator's switch
-equipment.GoOnline(remote: false); // and the other one, which also moves between local and remote
+equipment.GoOffline();                        // the operator's switch
+await equipment.GoOnlineAsync(remote: false); // and the other one, which asks the host
 ```
 
-`EquipmentOffline` is the machine's own decision. `HostOffline` is the host having asked with S1F15.
+`EquipmentOffline` is the machine's own decision. `HostOffline` is an operator who wants the machine
+on-line and a host that does not: it asked with S1F15, or did not agree when the machine asked.
 Collapsing them would leave an operator with no way to find out why the machine is not taking
 orders, and there is a difference a host can observe: **S1F17 brings a machine back from
 `HostOffline`, and is refused with ONLACK 1 in `EquipmentOffline`.** The machine's own decision is
 not the host's to overrule. Whether it comes back local or remote is the operator's too: it is
-whichever `GoOnline` last said.
+whichever `GoOnlineAsync` last said.
 
 **An off-line machine takes no part.** Three things follow, and they are the same for both states:
 
@@ -120,11 +121,35 @@ the connection as its `PrimaryGate`, so the carriers and wafer maps of the packa
 aborted too, and a report one of them tries to send throws a `SecsException` as it would with the
 link down.
 
+### Going on-line is a question
+
+From `EquipmentOffline`, `GoOnlineAsync` puts the machine in `AttemptOnline` and sends S1F1. The host
+answers S1F2 and the machine is on-line, or it answers S1F0. No answer within T3, a lost link and no
+host at all count as S1F0. The call then returns `false`, and the machine is in
+`FailedOnlineControlState`:
+
+| `FailedOnlineControlState` | Who has the next word |
+| --- | --- |
+| `HostOffline`, the default | The host, with S1F17 when it is ready. |
+| `EquipmentOffline` | The operator, with `GoOnlineAsync` again. S1F17 is refused. |
+
+While S1F1 waits for its answer `GoOffline` does nothing, as E30 has it; cancel the token to give up.
+In `HostOffline` `GoOnlineAsync` asks nothing and returns `false`: the operator has asked already.
+`GoOffline` first makes it a new attempt. On-line, the call only moves between local and remote.
+
+At the other end `GemHost` raises `OnlineRequested` for every S1F1, and lets the machine on-line
+unless a handler sets `IsAllowed` to `false`.
+
+```csharp
+host.OnlineRequested += (_, request) => request.IsAllowed = !maintenance;
+```
+
 ### Control is not communication
 
 E30 has two state models, and losing the link moves only one of them. A machine that was on-line
 stays on-line and spools; one that an operator took off-line is still off-line when the host comes
-back. `DefaultControlState` is where the machine starts, and is not consulted again.
+back. `DefaultControlState` is where the machine starts, and is not consulted again. It may be any of
+the five: `HostOffline` waits for an S1F17, and `AttemptOnline` waits for the first host and asks it.
 
 ### Telling the host
 
@@ -1383,6 +1408,7 @@ TIACK 1 instead.
       "ModelName": "BRBTOS-1",
       "SoftwareRevision": "0.1.0",
       "DefaultControlState": "OnlineRemote",
+      "FailedOnlineControlState": "HostOffline",
       "EstablishCommunicationsRetryInterval": "00:00:30",
       "EventReportsExpectReply": true
     }

@@ -167,6 +167,7 @@ was reworded.
 - 142. A machine asks its host which program a lot needs
 - 143. A question the far end refuses ends when it says so
 - 144. An off-line machine takes no part
+- 145. A machine asks before it goes on-line
 
 ## 0. The repository and its build
 
@@ -5540,7 +5541,7 @@ what GEM has it refuse.
 
 ## 144. An off-line machine takes no part
 
-feat! - its hash is added by the next chapter
+`ab8a592` - feat!
 
 An off-line machine here answered everything its host asked, went on reporting events and alarms,
 and kept them in the spool when the link was down. GEM has it take no part. Two equipment makers'
@@ -5587,3 +5588,41 @@ tick fell between a start and the reset after it. It waits for the program now.
 Not done, and next: going on-line is still a decision here where GEM has the machine ask, with S1F1.
 
 42 controls, each caught.
+
+## 145. A machine asks before it goes on-line
+
+feat! - its hash is added by the next chapter
+
+An operator's on-line switch here put the machine on-line at once. GEM has the machine ask: it
+goes to ATTEMPT ON-LINE, sends S1F1, and is on-line when its host answers S1F2.
+
+`GemEquipment.GoOnlineAsync` replaces `GoOnline`:
+
+- From `EquipmentOffline` it asks. S1F0, any other refusal, T3, a link that is lost and a host
+  that is not there all end the attempt in `GemOptions.FailedOnlineControlState`, and the call
+  returns `false`. The default is `HostOffline`, where the host may still bring the machine
+  on-line with S1F17. The other choice is `EquipmentOffline`, where the operator has to ask again.
+- From `HostOffline` it asks nothing. The transition table has no such row: the operator wants the
+  machine on-line there already, and the host has not agreed.
+- On-line it moves between local and remote, as before, with or without a host.
+- What it last said of local and remote is remembered in every state, the attempt included.
+
+`GoOffline` does nothing while the question waits for its answer, which T3 bounds. The caller can
+give the attempt up by cancelling it. An attempt that fails is no event: the machine was off-line
+all along.
+
+A machine may start in any of the five control states. The validator used to refuse two of them.
+`HostOffline` leaves it to the host. `AttemptOnline` asks the first host there is; until there is
+one, nothing has been asked and the operator can still go off-line. The sources do not say how
+long a machine waits there, so that part is this library's reading.
+
+`GemHost` raises `OnlineRequested` on S1F1 and answers S1F0 when a handler says no. It used to let
+every machine on-line, with no way to say otherwise.
+
+The sources are the three manuals of chapter 144. Two places in them differ, and HANDOVER names
+both.
+
+Not done, and next: a host answers S1F2, S1F13 and S1F14 with a model name of its own, where E5
+has it send a list of nothing.
+
+38 controls, each caught.

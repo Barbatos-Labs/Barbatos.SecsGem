@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 144. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 145. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -81,16 +81,20 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 
 That is the end of what chapter 117 set out to do.
 
-**The next gap is ATTEMPT ON-LINE, in `Gem`.** Chapter 144 did the rest of E30's control state: what
-an off-line machine answers and sends (`HsmsConnection.PrimaryGate`, set by `GemEquipment`), a
-control state that does not follow the link, and its three events. What is left is the asking. An
-operator's on-line switch puts the machine in ATTEMPT ON-LINE, where it sends S1F1. S1F2 puts it
-on-line; S1F0, T3 or a lost link puts it in EQUIPMENT OFF-LINE or HOST OFF-LINE, as configured, and
-the operator's switches are ignored in between. `GoOnline` passes through the state and asks
-nothing. The two off-line states and the attempt may also be what a machine starts in, and
-`GemOptionsValidator` allows only the first. The rule is printed in Keithley's "KIGEM Automation
-Software Reference Manual" (KIGEM-901-01), section 3, and "User's Manual" (KIGEM-900-01), both on
-tek.com, and in sections 3.2 and 4.14 of GPD Global's, below.
+**E30's control state is done**, with chapters 144 and 145: what an off-line machine answers and
+sends (`HsmsConnection.PrimaryGate`, set by `GemEquipment`), a control state that does not follow the
+link, its three events, and the S1F1 with which a machine asks to go on-line. The rule is printed in
+Keithley's "KIGEM Automation Software Reference Manual" (KIGEM-901-01), section 3, and "User's
+Manual" (KIGEM-900-01), both on tek.com, and in sections 3.2 and 4.14 of GPD Global's, below. Two
+places in Keithley's differ and were not followed. The button in section 5 of KIGEM-900 gives an
+attempt up, where its section 3 and GPD's have both switches do nothing while one lasts. And page
+7-140 of KIGEM-901 prints S1F2 for the host that agrees and for the one that does not, where GPD's
+4.14.3.2 prints S1F0 for the second.
+
+**The next gap is what a host says it is, in `Gem`.** `GemHost` sends its own `MDLN` and `SOFTREV` in
+S1F2, S1F13 and S1F14. Section 7 of KIGEM-901 and of GPD's manual has it send a zero-length list in
+all three.
+`GemHostOptions.ModelName` and `SoftwareRevision` have no other use, so they go with it.
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

@@ -58,8 +58,9 @@ public enum GemCommunicationState
 /// <para>
 /// The distinction that matters in practice is between <see cref="EquipmentOffline"/> and
 /// <see cref="HostOffline"/>. Both refuse host commands, and they are not the same event: the first
-/// is the machine's own decision, the second is the host having asked for it with S1F15. Equipment
-/// that collapses the two cannot tell an operator why it will not take commands.
+/// is the machine's own decision, and in the second the operator wants the machine on-line and the host
+/// does not, or not yet. Equipment that collapses the two cannot tell an operator why it will not take
+/// commands.
 /// </para>
 /// <para>
 /// The numbers are those GEM equipment reports in its <c>CONTROLSTATE</c> variable.
@@ -70,10 +71,10 @@ public enum GemControlState
     /// <summary>Off-line by the equipment's own decision. S1F17 is refused.</summary>
     EquipmentOffline = 1,
 
-    /// <summary>Trying to go on-line, which needs communication established first.</summary>
+    /// <summary>Off-line, and asking the host with S1F1 to be on-line. Lasts until it answers or T3 is over.</summary>
     AttemptOnline = 2,
 
-    /// <summary>Off-line because the host asked for it with S1F15. S1F17 is accepted.</summary>
+    /// <summary>Off-line because the host asked for it with S1F15, or did not agree to on-line. S1F17 is accepted.</summary>
     HostOffline = 3,
 
     /// <summary>On-line, with control at the machine. The host may read but not command.</summary>

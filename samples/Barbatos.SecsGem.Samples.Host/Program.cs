@@ -1145,6 +1145,27 @@ internal static class Program
                     lotJobs),
                 cts.Token);
 
+            // The operator's switch, and only here because it is at the machine's end. Going on-line is
+            // a question: the machine sends S1F1, and a host that is not ready answers S1F0.
+            Console.WriteLine();
+            Console.WriteLine("-- the operator's switch --");
+            Console.WriteLine();
+
+            var ready = false;
+            host.OnlineRequested += (_, request) => request.IsAllowed = Volatile.Read(ref ready);
+
+            equipment.GoOffline();
+            var refused = await equipment.GoOnlineAsync(cancellationToken: cts.Token);
+            Console.WriteLine($"   S1F1  <- refused, and the machine is in {equipment.ControlState}");
+            ok &= !refused && equipment.ControlState is GemControlState.HostOffline;
+
+            // There the next word is the host's: S1F17. The operator asks again by going off first.
+            Volatile.Write(ref ready, true);
+            equipment.GoOffline();
+            var allowed = await equipment.GoOnlineAsync(cancellationToken: cts.Token);
+            Console.WriteLine($"   S1F1  <- allowed, and the machine is in {equipment.ControlState}");
+            ok &= allowed && equipment.IsOnlineRemote;
+
             Console.WriteLine();
             Console.WriteLine("-- decode paths --");
             Console.WriteLine();

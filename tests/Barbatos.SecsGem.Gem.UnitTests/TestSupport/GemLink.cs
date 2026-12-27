@@ -359,6 +359,33 @@ internal sealed class GemLink : IAsyncDisposable
         return frame.DetachData()!;
     }
 
+    /// <summary>Answers a primary the test has read with an empty secondary.</summary>
+    /// <param name="primary">The frame from <see cref="ReadAsync"/>.</param>
+    /// <param name="function">The function to answer with. 2 for S1F1 is the list of nothing a host has to say.</param>
+    /// <returns>A task that completes once the bytes are flushed.</returns>
+    public async Task AnswerAsync(HsmsMessage primary, byte function)
+    {
+        using var reply = new SecsMessage(primary.Data!.S, function, replyExpected: false)
+        {
+            Item = function == 0 ? null : SecsItem.L(),
+        };
+
+        await SendDataAsync(reply, primary.Header.SystemBytes).ConfigureAwait(false);
+    }
+
+    /// <summary>Has the operator go on-line, and the host agree.</summary>
+    /// <param name="remote">Which of the two on-line states.</param>
+    /// <returns>What <see cref="GemEquipment.GoOnlineAsync"/> returned.</returns>
+    public async Task<bool> GoOnlineAsync(bool remote = true)
+    {
+        var asked = Equipment.GoOnlineAsync(remote, Token).AsTask();
+        using var question = await ReadFrameAsync().ConfigureAwait(false);
+        Assert.Equal((1, 1), (question.Data!.S, question.Data.F));
+        await AnswerAsync(question, 2).ConfigureAwait(false);
+
+        return await asked.ConfigureAwait(false);
+    }
+
     /// <summary>Takes the link out of Selected and leaves the transport up, so that it can be selected again.</summary>
     /// <returns>A task that completes once the equipment has noticed.</returns>
     public async Task DeselectAsync()

@@ -114,6 +114,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private readonly ControlGate _gateKeeper;
     private bool _remote;
     private bool _startReported;
+
+    // It started in ATTEMPT ON-LINE and there has been no host to ask.
+    private bool _awaitingHost;
     private SecsMessage? _farewell;
     private readonly ConcurrentQueue<GemControlState> _controlEvents = new();
     private ITimer? _retry;
@@ -207,6 +210,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             : GemCommunicationState.Disabled;
         _control = options.DefaultControlState;
         _remote = options.DefaultControlState is not GemControlState.OnlineLocal;
+        _awaitingHost = options.DefaultControlState is GemControlState.AttemptOnline;
 
         _gateKeeper = new ControlGate(this);
         _connection.PrimaryGate = _gateKeeper;
@@ -677,6 +681,14 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
                     case LinkEvent.HostEstablished:
                         OnCommunicating("S1F13 from the host");
+                        break;
+
+                    case LinkEvent.OnlineRequestDue:
+                        if (TryTakeAwaitedHost())
+                        {
+                            await RequestOnlineAsync(cancellationToken).ConfigureAwait(false);
+                        }
+
                         break;
 
                     case LinkEvent.ControlEventDue:
@@ -1512,57 +1524,135 @@ public sealed partial class GemEquipment : IAsyncDisposable
         return (GemTerminalAcknowledgement)code;
     }
 
-    /// <summary>Moves the equipment on-line by its own decision.</summary>
+    /// <summary>Actuates the operator's on-line switch, which asks the host with S1F1.</summary>
     /// <param name="remote">Whether control goes to the host rather than to the machine.</param>
-    /// <returns><see langword="true"/> when the equipment is now on-line as asked.</returns>
+    /// <param name="cancellationToken">Gives the attempt up, which then ends as a refused one does.</param>
+    /// <returns><see langword="true"/> when the equipment is on-line.</returns>
     /// <remarks>
     /// <para>
-    /// From off-line it needs a host to be there: E30's ATTEMPT ON-LINE is a question to one.
+    /// <strong>From <see cref="GemControlState.EquipmentOffline"/> it is a question.</strong> The
+    /// machine goes to <see cref="GemControlState.AttemptOnline"/> and sends S1F1. S1F2 puts it
+    /// on-line. S1F0, no answer within T3, a link that is lost or a host that is not there puts it in
+    /// <see cref="GemOptions.FailedOnlineControlState"/>, and none of them is an exception.
+    /// </para>
+    /// <para>
+    /// <strong>From <see cref="GemControlState.HostOffline"/> it does nothing</strong> and returns
+    /// <see langword="false"/>. The operator already wants the machine on-line there, and the host has
+    /// not agreed yet. <see cref="GoOffline"/> first makes it a new attempt.
     /// </para>
     /// <para>
     /// <strong>On-line, this is the switch between local and remote</strong>, and it works whether a
-    /// host is there or not. Only the operator has it: a host can ask for on-line with S1F17, and gets
-    /// whichever of the two was last chosen here.
+    /// host is there or not. Only the operator has it: a machine that comes on-line, by either end's
+    /// doing, gets whichever of the two was last chosen here, in any state.
     /// </para>
     /// </remarks>
-    public bool GoOnline(bool remote = true)
+    public async ValueTask<bool> GoOnlineAsync(bool remote = true, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-
-        if (!IsOnline && !IsCommunicating)
-        {
-            return false;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
         _remote = remote;
 
         // From one on-line state to the other there is nothing to attempt, and a machine that passed
         // through off-line on the way would abort whatever its host was asking.
-        if (!IsOnline)
+        AnnounceControl(ChangeControl(OnlineState, "the operator chose between local and remote", IsOnlineState));
+
+        var attempt = ChangeControl(
+            GemControlState.AttemptOnline,
+            "the operator asked to go on-line",
+            static state => state == GemControlState.EquipmentOffline);
+
+        if (attempt is null)
         {
-            SetControl(GemControlState.AttemptOnline, "the equipment asked to go on-line");
+            return IsOnline;
         }
 
-        SetControl(
-            remote ? GemControlState.OnlineRemote : GemControlState.OnlineLocal,
-            "the equipment went on-line");
+        try
+        {
+            AnnounceControl(attempt);
+        }
+        catch
+        {
+            // An application that throws at the news must not leave the machine in a state that only the
+            // end of an attempt leads out of.
+            ChangeControl(_options.FailedOnlineControlState, "the attempt was not made", IsAttempt);
+            throw;
+        }
 
-        return true;
+        return await RequestOnlineAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Moves the equipment off-line by its own decision.</summary>
+    /// <summary>Actuates the operator's off-line switch.</summary>
     /// <returns><see langword="true"/> when the state changed.</returns>
+    /// <remarks>
+    /// It asks nobody. While an S1F1 of <see cref="GoOnlineAsync"/> waits for its answer the switch does
+    /// nothing, as E30 has it: cancel that call instead. A machine that started in
+    /// <see cref="GemControlState.AttemptOnline"/> and has had no host to ask yet does go off-line.
+    /// </remarks>
     public bool GoOffline()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_control == GemControlState.EquipmentOffline)
+        var change = ChangeControl(
+            GemControlState.EquipmentOffline,
+            "the operator went off-line",
+            state => !IsAttempt(state) || _awaitingHost);
+
+        AnnounceControl(change);
+
+        return change is not null;
+    }
+
+    private GemControlState OnlineState => _remote ? GemControlState.OnlineRemote : GemControlState.OnlineLocal;
+
+    private static bool IsAttempt(GemControlState state) => state == GemControlState.AttemptOnline;
+
+    /// <summary>Says once that a machine which started in the attempt has a host to ask.</summary>
+    private bool TryTakeAwaitedHost()
+    {
+        lock (_gate)
         {
-            return false;
+            var awaited = _awaitingHost;
+            _awaitingHost = false;
+
+            return awaited;
+        }
+    }
+
+    /// <summary>Sends the S1F1 of the attempt, and leaves the attempt whatever comes of it.</summary>
+    private async ValueTask<bool> RequestOnlineAsync(CancellationToken cancellationToken)
+    {
+        var allowed = false;
+        var reason = "there is no host to ask";
+
+        try
+        {
+            if (IsCommunicating)
+            {
+                reason = "S1F1 was not answered";
+
+                using var request = new SecsMessage(1, 1, replyExpected: true) { Name = "AreYouThere" };
+                using var reply = await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
+
+                // The host has no model name to give, so what it sent with S1F2 is not looked at.
+                allowed = reply is { S: 1, F: 2 };
+                reason = $"S{reply.S}F{reply.F} from the host";
+            }
+        }
+        catch (SecsException exception)
+        {
+            reason = exception is SecsRefusedException ? "the host refused S1F1" : reason;
+            _logger.LogInformation(exception, "The host did not let the equipment go on-line.");
+        }
+        finally
+        {
+            AnnounceControl(ChangeControl(
+                allowed ? OnlineState : _options.FailedOnlineControlState,
+                reason,
+                IsAttempt));
         }
 
-        SetControl(GemControlState.EquipmentOffline, "the equipment went off-line");
-        return true;
+        return allowed;
     }
 
     /// <summary>Handles one inbound primary. Wired to every pair in <see cref="HandledMessages"/>.</summary>
@@ -1850,6 +1940,10 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
 
         _startReported = true;
+
+        // And starting in the attempt is asking the first host there is. On the loop, because this is
+        // inside the exchange that found it.
+        _events.Writer.TryWrite(LinkEvent.OnlineRequestDue);
     }
 
     private void OnLinkLost()
@@ -1898,17 +1992,15 @@ public sealed partial class GemEquipment : IAsyncDisposable
         CommunicationStateChanged?.Invoke(this, new GemCommunicationStateChangedEventArgs(previous, state, reason));
     }
 
-    private void SetControl(GemControlState state, string? reason) => AnnounceControl(ChangeControl(state, reason));
-
     /// <summary>Changes the control state and tells nobody yet.</summary>
     /// <param name="state">The state to be in.</param>
     /// <param name="reason">Why.</param>
-    /// <param name="from">Which states this may be left from. For a host, which must not undo what an operator does at the same moment.</param>
+    /// <param name="from">Which states this may be left from, so that neither end undoes what the other does at the same moment.</param>
     /// <returns>What there is to tell, or <see langword="null"/> when nothing changed.</returns>
     private GemControlStateChangedEventArgs? ChangeControl(
         GemControlState state,
         string? reason,
-        Func<GemControlState, bool>? from = null)
+        Func<GemControlState, bool> from)
     {
         GemControlState previous;
 
@@ -1916,12 +2008,13 @@ public sealed partial class GemEquipment : IAsyncDisposable
         {
             previous = _control;
 
-            if (previous == state || from?.Invoke(previous) == false)
+            if (previous == state || !from(previous))
             {
                 return null;
             }
 
             _control = state;
+            _awaitingHost = false;
         }
 
         _logger.LogInformation("Control state {Previous} -> {Current} ({Reason}).", previous, state, reason);
@@ -1943,8 +2036,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
         finally
         {
-            // An attempt is no event. The host hears of the rest whatever the application did.
-            if (change.Current is not GemControlState.AttemptOnline)
+            // An attempt is no event, and nor is one that failed: the machine was off-line all along.
+            // The host hears of the rest whatever the application did.
+            if (!IsAttempt(change.Current) && (IsOnlineState(change.Current) || !IsAttempt(change.Previous)))
             {
                 QueueControlEvent(change.Current);
             }
@@ -2103,7 +2197,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         // equipment's own off-line: E30 gives that ONLACK 1, and answering 0 would promise a
         // transition that is not going to happen.
         var change = ChangeControl(
-            _remote ? GemControlState.OnlineRemote : GemControlState.OnlineLocal,
+            OnlineState,
             "S1F17 from the host",
             static state => state == GemControlState.HostOffline);
 
@@ -5190,6 +5284,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         public bool MayLeave(SecsMessage primary)
             => owner.IsOnline
                 || primary is { S: 1, F: 13 }
+                || (primary is { S: 1, F: 1 } && IsAttempt(owner._control))
                 || ReferenceEquals(primary, Volatile.Read(ref owner._farewell));
     }
 
@@ -5199,6 +5294,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         Deselected,
         RetryDue,
         HostEstablished,
+        OnlineRequestDue,
         ControlEventDue,
         TransmitSpool,
         TraceDue,

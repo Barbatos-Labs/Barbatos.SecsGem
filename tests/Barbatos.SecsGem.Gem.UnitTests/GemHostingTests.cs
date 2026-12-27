@@ -149,14 +149,34 @@ public class GemHostingTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_transient_control_state_cannot_be_the_default_one()
+    public async Task A_machine_starts_in_any_control_state_there_is_and_in_no_other()
     {
-        await using var provider = Build(configure: options => options.DefaultControlState = GemControlState.AttemptOnline);
+        foreach (var state in Enum.GetValues<GemControlState>())
+        {
+            await using var any = Build(configure: options => options.DefaultControlState = state);
+            Assert.Equal(state, any.GetRequiredService<GemEquipment>().ControlState);
+        }
+
+        await using var provider = Build(configure: static options => options.DefaultControlState = 0);
 
         var error = Assert.Throws<OptionsValidationException>(
             () => provider.GetRequiredService<IOptions<GemOptions>>().Value);
 
-        Assert.Contains("AttemptOnline is transient", error.Message, StringComparison.Ordinal);
+        Assert.Contains("DefaultControlState is 0, which is no control state", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(GemControlState.AttemptOnline)]
+    [InlineData(GemControlState.OnlineLocal)]
+    [InlineData(GemControlState.OnlineRemote)]
+    public async Task An_attempt_that_fails_ends_in_one_of_the_two_off_line_states(GemControlState state)
+    {
+        await using var provider = Build(configure: options => options.FailedOnlineControlState = state);
+
+        var error = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IOptions<GemOptions>>().Value);
+
+        Assert.Contains($"FailedOnlineControlState is {state}", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Registering GEM twice, with all its optional sets, declares each of them once.</summary>

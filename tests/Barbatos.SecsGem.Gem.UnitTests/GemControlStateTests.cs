@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Hsms;
 using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
@@ -161,7 +162,7 @@ public sealed class GemControlStateTests
         using var again = await link.EstablishAsync();
 
         // The next one off the same loop, so a second Remote would be in front of it.
-        Assert.True(link.Equipment.GoOnline(remote: false));
+        Assert.True(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
         await AssertEventAsync(link, Local);
     }
 
@@ -219,7 +220,7 @@ public sealed class GemControlStateTests
         _ = TestContext.Current.CancellationToken;
         await using var link = GemLink.Start();
         await link.OpenAsync();
-        Assert.True(link.Equipment.GoOnline(remote: false));
+        Assert.True(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
 
         using var off = await link.RequestAsync(new SecsMessage(1, 15));
         using var on = await link.RequestAsync(new SecsMessage(1, 17));
@@ -238,9 +239,9 @@ public sealed class GemControlStateTests
         List<GemControlState> seen = [];
         link.Equipment.ControlStateChanged += (_, change) => seen.Add(change.Current);
 
-        Assert.True(link.Equipment.GoOnline(remote: false));
+        Assert.True(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
         await AssertEventAsync(link, Local);
-        Assert.True(link.Equipment.GoOnline(remote: true));
+        Assert.True(await link.Equipment.GoOnlineAsync(remote: true, GemLink.Token));
         await AssertEventAsync(link, Remote);
 
         Assert.Equal([GemControlState.OnlineLocal, GemControlState.OnlineRemote], seen);
@@ -256,7 +257,7 @@ public sealed class GemControlStateTests
         link.Equipment.ControlStateChanged += (_, change) => seen.Add(change.Current);
 
         // It started off-line as well, which is nobody's event either.
-        Assert.True(link.Equipment.GoOnline());
+        Assert.True(await link.GoOnlineAsync());
         await AssertEventAsync(link, Remote);
         Assert.True(link.Equipment.GoOffline());
         await AssertEventAsync(link, Offline);
@@ -270,13 +271,13 @@ public sealed class GemControlStateTests
         _ = TestContext.Current.CancellationToken;
         await using var link = GemLink.Start();
 
-        Assert.True(link.Equipment.GoOnline(remote: false));
+        Assert.True(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
         Assert.Equal(GemControlState.OnlineLocal, link.Equipment.ControlState);
 
         // From off-line there is a question to ask, and nobody to ask it of.
         Assert.True(link.Equipment.GoOffline());
-        Assert.False(link.Equipment.GoOnline());
-        Assert.Equal(GemControlState.EquipmentOffline, link.Equipment.ControlState);
+        Assert.False(await link.Equipment.GoOnlineAsync(cancellationToken: GemLink.Token));
+        Assert.Equal(GemControlState.HostOffline, link.Equipment.ControlState);
     }
 
     [Fact(Timeout = 15_000)]
@@ -362,7 +363,7 @@ public sealed class GemControlStateTests
         await AssertNothingWasSentAsync(link);
 
         broken = false;
-        Assert.True(link.Equipment.GoOnline(remote: false));
+        Assert.True(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
         await AssertEventAsync(link, Local);
         Assert.False(link.EquipmentRunning.IsCompleted);
     }
@@ -393,6 +394,285 @@ public sealed class GemControlStateTests
         Assert.Equal(3, (int)GemControlState.HostOffline);
         Assert.Equal(4, (int)GemControlState.OnlineLocal);
         Assert.Equal(5, (int)GemControlState.OnlineRemote);
+    }
+
+    // ----------------------------------------------------------------- asking
+
+    [Fact(Timeout = 15_000)]
+    public async Task It_asks_with_S1F1_and_waits_for_the_answer()
+    {
+        await using var link = GemLink.Start(Model, StartsOffline);
+        await link.OpenAsync();
+
+        var asked = link.Equipment.GoOnlineAsync(cancellationToken: TestContext.Current.CancellationToken).AsTask();
+        using var question = await link.ReadAsync();
+        Assert.Equal((1, 1, true), (question.Data!.S, question.Data.F, question.Header.ReplyExpected));
+        Assert.Null(question.Data.Item);
+        Assert.Equal(GemControlState.AttemptOnline, link.Equipment.ControlState);
+
+        // Still off-line, to the host and to the application.
+        using var aborted = await link.RequestAsync(new SecsMessage(1, 3) { Item = SecsItem.L() });
+        Assert.Equal((1, 0), (aborted.S, aborted.F));
+        using var refused = await link.RequestAsync(new SecsMessage(1, 17));
+        Assert.Equal((byte)GemOnlineAcknowledgement.Refused, refused.Item!.FirstValueOrDefault<byte>());
+        Assert.False(await link.Equipment.TriggerEventAsync(1_000, GemLink.Token));
+
+        // And neither switch does anything but say which of the two on-line states is wanted.
+        Assert.False(link.Equipment.GoOffline());
+        Assert.False(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
+        Assert.Equal(GemControlState.AttemptOnline, link.Equipment.ControlState);
+        Assert.False(asked.IsCompleted);
+
+        await link.AnswerAsync(question, 2);
+        Assert.True(await asked);
+        Assert.Equal(GemControlState.OnlineLocal, link.Equipment.ControlState);
+        await AssertEventAsync(link, Local);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("S1F0", GemControlState.HostOffline)]
+    [InlineData("S1F0", GemControlState.EquipmentOffline)]
+    [InlineData("S9F3", GemControlState.HostOffline)]
+    [InlineData("S1F4", GemControlState.HostOffline)]
+    [InlineData("T3", GemControlState.HostOffline)]
+    [InlineData("T3", GemControlState.EquipmentOffline)]
+    public async Task An_attempt_that_fails_ends_off_line_where_it_was_told_to(string how, GemControlState ends)
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = GemLink.Start(Model, options =>
+        {
+            StartsOffline(options);
+            options.FailedOnlineControlState = ends;
+        });
+        await link.OpenAsync();
+        List<GemControlState> seen = [];
+        link.Equipment.ControlStateChanged += (_, change) => seen.Add(change.Current);
+
+        var asked = link.Equipment.GoOnlineAsync(cancellationToken: GemLink.Token).AsTask();
+        using var question = await link.ReadAsync();
+
+        switch (how)
+        {
+            case "S1F0":
+                await link.AnswerAsync(question, 0);
+                break;
+
+            case "S1F4":
+                await link.AnswerAsync(question, 4);
+                break;
+
+            case "S9F3":
+                using (var report = new SecsMessage(9, 3, replyExpected: false) { Item = SecsItem.B(HeaderOf(question)) })
+                {
+                    await link.SendDataAsync(report, 0x7001);
+                }
+
+                break;
+
+            default:
+                Assert.False(asked.IsCompleted);
+                await link.AdvanceUntilAsync(TimeSpan.FromSeconds(5), () => asked.IsCompleted, "T3 to expire");
+
+                // The connection reports its own timer, off-line or not.
+                using (var timeout = await link.ReadAsync())
+                {
+                    Assert.Equal((9, 9), (timeout.Data!.S, timeout.Data.F));
+                }
+
+                break;
+        }
+
+        Assert.False(await asked);
+        Assert.Equal([GemControlState.AttemptOnline, ends], seen);
+
+        // It was off-line before and is off-line now, which is no event: S1F18 is the next thing out.
+        // Where the attempt ended is who has the next word.
+        using var on = await link.RequestAsync(new SecsMessage(1, 17));
+        Assert.Equal((1, 18), (on.S, on.F));
+        Assert.Equal(
+            ends is GemControlState.HostOffline ? GemOnlineAcknowledgement.Accepted : GemOnlineAcknowledgement.Refused,
+            (GemOnlineAcknowledgement)on.Item!.FirstValueOrDefault<byte>());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_attempt_ends_with_the_link()
+    {
+        await using var link = GemLink.Start(Model, StartsOffline);
+        await link.OpenAsync();
+
+        var asked = link.Equipment.GoOnlineAsync(cancellationToken: TestContext.Current.CancellationToken).AsTask();
+        using var question = await link.ReadAsync();
+        await link.DropAsync();
+
+        Assert.False(await asked);
+        Assert.Equal(GemControlState.HostOffline, link.Equipment.ControlState);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_attempt_that_is_given_up_ends_as_one_that_failed()
+    {
+        await using var link = GemLink.Start(Model, StartsOffline);
+        await link.OpenAsync();
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var asked = link.Equipment.GoOnlineAsync(cancellationToken: giveUp.Token).AsTask();
+        using var question = await link.ReadAsync();
+        await giveUp.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asked);
+        Assert.Equal(GemControlState.HostOffline, link.Equipment.ControlState);
+
+        // The host's yes comes too late, and moves nothing.
+        await link.AnswerAsync(question, 2);
+        await AssertNothingWasSentAsync(link);
+        Assert.Equal(GemControlState.HostOffline, link.Equipment.ControlState);
+
+        // One cancelled before it began has asked nothing and changed nothing.
+        Assert.True(link.Equipment.GoOffline());
+        await AssertEventAsync(link, Offline);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => link.Equipment.GoOnlineAsync(cancellationToken: giveUp.Token).AsTask());
+        Assert.Equal(GemControlState.EquipmentOffline, link.Equipment.ControlState);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_application_that_throws_at_the_attempt_does_not_leave_the_machine_in_it()
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = GemLink.Start(Model, StartsOffline);
+        await link.OpenAsync();
+        link.Equipment.ControlStateChanged += static (_, _) => throw new InvalidOperationException("a broken panel");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => link.Equipment.GoOnlineAsync(cancellationToken: GemLink.Token).AsTask());
+
+        Assert.Equal(GemControlState.HostOffline, link.Equipment.ControlState);
+        await AssertNothingWasSentAsync(link);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_operator_does_not_overrule_a_host_that_said_off_line()
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = GemLink.Start();
+        await link.OpenAsync();
+        using var off = await link.RequestAsync(new SecsMessage(1, 15));
+
+        // The operator wants it on-line already. What the switch still says is local or remote.
+        Assert.False(await link.Equipment.GoOnlineAsync(remote: false, GemLink.Token));
+        Assert.Equal(GemControlState.HostOffline, link.Equipment.ControlState);
+        await AssertNothingWasSentAsync(link);
+
+        using var on = await link.RequestAsync(new SecsMessage(1, 17));
+        Assert.Equal(GemControlState.OnlineLocal, link.Equipment.ControlState);
+
+        // Off and on again is a new question.
+        using var again = await link.RequestAsync(new SecsMessage(1, 15));
+        Assert.True(link.Equipment.GoOffline());
+        Assert.True(await link.GoOnlineAsync());
+        Assert.Equal(GemControlState.OnlineRemote, link.Equipment.ControlState);
+    }
+
+    // ----------------------------------------------------------------- where it starts
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_that_starts_in_the_attempt_asks_its_first_host()
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = GemLink.Start(Model, static o => o.DefaultControlState = GemControlState.AttemptOnline);
+
+        // It waits for one, and the wait is not the question: S1F13 goes first, and is refused.
+        await link.SelectAsync();
+        using var denied = await link.EstablishAsync(GemCommunicationAcknowledgement.Denied);
+        Assert.Equal(GemControlState.AttemptOnline, link.Equipment.ControlState);
+
+        using var established = await link.RequestAsync(new SecsMessage(1, 13) { Item = SecsItem.L() });
+        using var question = await link.ReadAsync();
+        Assert.Equal((1, 1), (question.Data!.S, question.Data.F));
+        Assert.False(link.Equipment.GoOffline());
+
+        await link.AnswerAsync(question, 2);
+        await AssertEventAsync(link, Remote);
+        Assert.Equal(GemControlState.OnlineRemote, link.Equipment.ControlState);
+
+        // Once. The next host finds the machine as this one left it.
+        await link.DeselectAsync();
+        await link.SelectAsync();
+        using var next = await link.EstablishAsync();
+        await AssertNothingWasSentAsync(link);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task An_operator_can_take_a_machine_back_that_waits_for_its_first_host()
+    {
+        _ = TestContext.Current.CancellationToken;
+        var logger = new RecordingLogger<GemEquipment>();
+        await using var link = GemLink.Start(
+            configure: static o => o.DefaultControlState = GemControlState.AttemptOnline,
+            logger: logger);
+
+        Assert.False(await link.Equipment.GoOnlineAsync(cancellationToken: GemLink.Token));
+        Assert.True(link.Equipment.GoOffline());
+        Assert.False(link.Equipment.GoOffline());
+
+        await link.OpenAsync();
+        await AssertNothingWasSentAsync(link);
+        Assert.Equal(GemControlState.EquipmentOffline, link.Equipment.ControlState);
+
+        // The switch is on again from here, and asks once.
+        Assert.True(await link.GoOnlineAsync());
+        await AssertNothingWasSentAsync(link);
+
+        // And nothing was tried on the way that the gate had to stop.
+        Assert.DoesNotContain(
+            logger.From(LogLevel.Information),
+            static line => line.Contains("did not let the equipment go on-line", StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_can_start_by_leaving_it_to_the_host()
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = GemLink.Start(Model, static o => o.DefaultControlState = GemControlState.HostOffline);
+        await link.OpenAsync();
+
+        using var on = await link.RequestAsync(new SecsMessage(1, 17));
+        Assert.Equal((byte)GemOnlineAcknowledgement.Accepted, on.Item!.FirstValueOrDefault<byte>());
+        await AssertEventAsync(link, Remote);
+    }
+
+    // ----------------------------------------------------------------- the host's half
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_lets_a_machine_on_line_or_does_not()
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var pair = GemPair.Start(gem: StartsOffline);
+        await pair.OpenAsync();
+        var allowed = false;
+        var asked = 0;
+        pair.Host.OnlineRequested += (_, request) =>
+        {
+            Assert.True(request.IsAllowed);
+            request.IsAllowed = Volatile.Read(ref allowed);
+            Interlocked.Increment(ref asked);
+        };
+
+        Assert.False(await GemPair.SentAsync(pair.Equipment.GoOnlineAsync(cancellationToken: GemPair.Token)));
+        Assert.Equal(GemControlState.HostOffline, pair.Equipment.ControlState);
+
+        Assert.True(pair.Equipment.GoOffline());
+        Volatile.Write(ref allowed, true);
+        Assert.True(await GemPair.SentAsync(pair.Equipment.GoOnlineAsync(cancellationToken: GemPair.Token)));
+        Assert.Equal(GemControlState.OnlineRemote, pair.Equipment.ControlState);
+        Assert.Equal(2, asked);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_that_has_no_opinion_lets_it()
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var pair = GemPair.Start(gem: StartsOffline);
+        await pair.OpenAsync();
+
+        Assert.True(await GemPair.SentAsync(pair.Equipment.GoOnlineAsync(cancellationToken: GemPair.Token)));
     }
 
     // ----------------------------------------------------------------- the link
@@ -432,6 +712,17 @@ public sealed class GemControlStateTests
 
         await link.Equipment.DisposeAsync();
         Assert.Null(link.Connection.PrimaryGate);
+    }
+
+    private static void StartsOffline(GemOptions options) => options.DefaultControlState = GemControlState.EquipmentOffline;
+
+    /// <summary>The ten bytes a report of stream 9 carries.</summary>
+    private static byte[] HeaderOf(HsmsMessage message)
+    {
+        var bytes = new byte[MessageHeader.Length];
+        message.Header.WriteTo(bytes);
+
+        return bytes;
     }
 
     private static async Task AssertEventAsync(GemLink link, uint expected)

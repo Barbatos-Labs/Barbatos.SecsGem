@@ -639,6 +639,28 @@ public sealed class GemMultiBlockInquiryEventArgs : EventArgs
     public GemMultiBlockGrant Grant { get; set; } = GemMultiBlockGrant.Ok;
 }
 
+/// <summary>A machine that asks to be on-line - S1F1.</summary>
+/// <remarks>
+/// S1F1 is only "are you there". From a machine that is off-line it says that the operator has actuated
+/// the on-line switch, and the host's answer decides. A machine that is on-line may send it to find out
+/// whether the link works, and a host that allows what it already has changes nothing.
+/// </remarks>
+public sealed class GemOnlineRequestEventArgs : EventArgs
+{
+    internal GemOnlineRequestEventArgs()
+    {
+    }
+
+    /// <summary>Gets or sets a value indicating whether the machine may go on-line.</summary>
+    /// <remarks>
+    /// <see langword="true"/> unless a handler says otherwise, which answers S1F2.
+    /// <see langword="false"/> answers S1F0. The machine is then off-line until its operator asks again
+    /// or this host sends <see cref="GemHost.RequestOnlineAsync"/>, and which of the two is the
+    /// machine's configuration.
+    /// </remarks>
+    public bool IsAllowed { get; set; } = true;
+}
+
 /// <summary>A group of trace samples the equipment sent - S6F1.</summary>
 /// <remarks>
 /// <para>

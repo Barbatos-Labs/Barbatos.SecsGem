@@ -188,7 +188,7 @@ public class GemHostProcessProgramTests
         // On-line again, local as well as remote, it asks.
         foreach (var remote in new[] { false, true })
         {
-            Assert.True(pair.Equipment.GoOnline(remote));
+            Assert.True(await pair.Equipment.GoOnlineAsync(remote, GemPair.Token));
             await AskAsync(question, pair.Equipment.HostProcessPrograms);
         }
     }

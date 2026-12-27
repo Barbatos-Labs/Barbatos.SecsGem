@@ -160,7 +160,7 @@ public class GemResetTests
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        Assert.True(pair.Equipment.GoOnline(remote: false));
+        Assert.True(await pair.Equipment.GoOnlineAsync(remote: false, GemPair.Token));
 
         // Reset 1 takes the default, which is E30's rule for anything that changes what the
         // machine does - and S2F19 being one byte long does not make it safer than S2F41.

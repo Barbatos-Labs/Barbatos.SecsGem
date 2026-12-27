@@ -202,7 +202,7 @@ public class GemNamelistAndDiagnosticTests
 
         // The pair comes up in remote control, so the operator takes the machine first. Off-line would
         // not do: the command would be aborted, and nothing would have looked at its flag.
-        Assert.True(pair.Equipment.GoOnline(remote: false));
+        Assert.True(await pair.Equipment.GoOnlineAsync(remote: false, GemPair.Token));
 
         // The shorter message is not the safer one: the control-state rule is E30's and applies to
         // both commands. So LOCKED is refused - and refused as CannotPerformNow, because CMDA has
