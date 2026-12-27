@@ -60,6 +60,7 @@ keeps one link up; call `RunAsync` once.
 | `FastPathFrames` | `long { get; }` | Frames that arrived whole, accumulated across reconnections. |
 | `SlowPathFrames` | `long { get; }` | Frames that spanned reads, accumulated across reconnections. |
 | `OpenTransactions` | `int { get; }` | Sent primaries still waiting for a secondary. |
+| `PrimaryGate` | `ISecsPrimaryGate? { get; set; }` | What decides which primaries cross at the moment. `null`, the default, lets everything through. `GemEquipment` sets it. |
 | `DisposeAsync` | `ValueTask DisposeAsync()` | Closes any live link and fails every open transaction. |
 
 **`SendAsync` throws**
@@ -67,7 +68,7 @@ keeps one link up; call `RunAsync` once.
 | Exception | When |
 | --- | --- |
 | `ArgumentException` | `primary` has W clear. Use `PostAsync`. |
-| `SecsException` | The connection is not `Selected`, the link closed before the reply arrived, **or the link closed while the frame was on its way out**. |
+| `SecsException` | The connection is not `Selected`, the link closed before the reply arrived, **or the link closed while the frame was on its way out**. Or `PrimaryGate` does not let the message leave. |
 | `SecsRefusedException` | The peer replied with function 0, or reported this message with S9F1, S9F3, S9F5, S9F7 or S9F11. `Refusal` says which. |
 | `SecsDecodeException` | The reply arrived and its body does not decode. S9F7 goes to the peer. |
 | `SecsTimeoutException` (`Timer == SecsTimer.T3`) | No reply within T3. S9F9 goes to the peer first when `SendS9F9OnReplyTimeout` is set. |
@@ -95,6 +96,7 @@ window repeatedly to say so.
 | A data message with a non-zero PType | Reject.req `PtypeNotSupported`. |
 | A data message while not `Selected` | Reject.req `EntityNotSelected`. |
 | A data message for another device id | S9F1. Not for a stream 9 message, which is heard whatever id it comes under. |
+| A primary `PrimaryGate` does not let in | SxF0, or nothing when W is clear. Whether anything handles it, or it decodes, is not looked at. |
 | A primary no handler claims | S9F3 or S9F5, per the routing table. |
 | A body that does not decode | S9F7, and the link survives. The wait ends if it was a reply, and nothing is reported if it was stream 9. |
 | SxF0 | Ends the transaction it answers with `SecsRefusedException`. No handler hears it. |
@@ -173,6 +175,18 @@ second half is what makes automatic S9F3 and S9F5 possible.
 
 Replace the registration to resolve handlers from a container instead:
 `builder.Services.AddSingleton<ISecsMessageRouter, MyRouter>()`.
+
+### `ISecsPrimaryGate`
+
+`public interface ISecsPrimaryGate`
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `MayArrive` | `bool MayArrive(byte stream, byte function)` | Asked when the message has its turn, behind whatever arrived before it. `false` aborts it. |
+| `MayLeave` | `bool MayLeave(SecsMessage primary)` | Asked as the frame is about to be written. `false` throws at the sender. |
+
+Never asked about a reply or a message of stream 9. Called on whichever thread is sending or
+receiving, so both have to be quick and must not call back into the connection.
 
 ### `SecsMessageRouter`
 

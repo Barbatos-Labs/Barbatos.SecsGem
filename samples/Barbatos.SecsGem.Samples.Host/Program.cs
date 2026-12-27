@@ -71,6 +71,9 @@ internal static class Program
     /// </remarks>
     private const uint AvailabilityVariable = 3;
     private const uint ProcessEndEvent = 1_001;
+    private const uint OfflineEvent = 3_000;
+    private const uint LocalEvent = 3_001;
+    private const uint RemoteEvent = 3_002;
     private const uint PressureLimitEvent = 2_500;
     private const uint HostReport = 6_000;
 
@@ -336,6 +339,7 @@ internal static class Program
 
     /// <summary>The loopback chamber's pressure, which the conversation moves to cross a band.</summary>
     private static double _pressure = 1_013.25d;
+    private static int _controlState = (int)GemControlState.OnlineRemote;
 
     /// <summary>The tool E10 is accounting for, so the status variable above can read it.</summary>
     private static ProductivityTracker? _productivity;
@@ -1081,7 +1085,12 @@ internal static class Program
         equipmentLink.StateChanged += (_, state) => Console.WriteLine($"   [equipment link] {state}");
         hostLink.StateChanged += (_, state) => Console.WriteLine($"   [host link]      {state}");
         equipment.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [equipment comms]   {state}");
-        equipment.ControlStateChanged += (_, state) => Console.WriteLine($"   [equipment control] {state}");
+        equipment.ControlStateChanged += (_, state) =>
+        {
+            // Before the event report is built, so the report has the new state in it.
+            Volatile.Write(ref _controlState, (int)state.Current);
+            Console.WriteLine($"   [equipment control] {state}");
+        };
         host.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [host comms]        {state}");
 
         var running = Task.WhenAll(
@@ -1156,7 +1165,8 @@ internal static class Program
     /// <summary>What the loopback equipment publishes.</summary>
     private static GemEquipmentModel BuildModel()
         => new GemEquipmentModelBuilder()
-            .AddStatusVariable(ControlStateVariable, "ControlState", () => SecsItem.U1(5))
+            .AddStatusVariable(ControlStateVariable, "ControlState", () => SecsItem.U1((byte)Volatile.Read(ref _controlState)))
+            .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
 
             // The limit event is the machine's to name, because S2F45 carries no CEID: a host sets
             // the limit it cares about and the equipment says what it calls crossing it.
@@ -1360,6 +1370,14 @@ internal static class Program
             ok &= arrived is not null && arrived.Rows.Count > 0;
 
             var asked = await host.RequestProcessProgramAsync(HostProgram, cts.Token);
+
+            // The map may be the first start's, when the machine got to it before the reset did, and
+            // then this lot has not run yet.
+            for (var attempt = 0; asked is null && attempt < 100; attempt++)
+            {
+                await Task.Delay(100, cts.Token);
+                asked = await host.RequestProcessProgramAsync(HostProgram, cts.Token);
+            }
 
             Console.WriteLine($"   S7F5  -> {HostProgram}, {asked?.Length ?? 0} byte(s), which the machine had asked this host for");
             ok &= asked?.Span.SequenceEqual(HostProgramBody) == true;
@@ -1605,12 +1623,31 @@ internal static class Program
         Console.WriteLine();
 
         // The one message in GEM that changes nothing, which makes it the right first thing to
-        // send when a link is behaving oddly: it proves a body crosses in both directions. A
-        // machine is expected to answer it off-line as well as on, so a refusal is itself a
-        // finding.
+        // send when a link is behaving oddly: it proves a body crosses in both directions.
         var echoed = await host.LoopbackAsync(new byte[] { 0x00, 0x7F, 0xFF, 0x01 }, cancellationToken);
         Console.WriteLine($"   S2F25 -> echo matched: {echoed}");
         ok &= echoed;
+
+        // Off-line and back. In between, the machine aborts whatever it is asked - the loopback as
+        // much as a recipe - and says it went with the one event an off-line machine sends.
+        var offline = await host.RequestOfflineAsync(cancellationToken);
+        ok &= offline == GemOfflineAcknowledgement.Acknowledged;
+
+        try
+        {
+            await host.LoopbackAsync(new byte[] { 0x01 }, cancellationToken);
+            Console.WriteLine("   S2F25 -> answered off-line");
+            ok = false;
+        }
+        catch (SecsRefusedException refused)
+        {
+            Console.WriteLine($"   S1F15 -> OFLACK={offline}, and then S2F25 -> {refused.Refusal}");
+            ok &= refused.Refusal is SecsRefusal.Aborted;
+        }
+
+        var online = await host.RequestOnlineAsync(cancellationToken);
+        Console.WriteLine($"   S1F17 -> ONLACK={online}");
+        ok &= online == GemOnlineAcknowledgement.Accepted;
 
         // S2F21 is S2F41 with the detail taken out: same command table, same control-state rule,
         // and three codes where HCACK has seven. START answers CompletionLater above, and there is

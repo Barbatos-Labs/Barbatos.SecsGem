@@ -141,8 +141,8 @@ internal sealed class GemPair : IAsyncDisposable
             SoftwareRevision = "0.1.0",
 
             // On-line and remote, because that is the state a host does anything in: off-line
-            // equipment answers S1F1 with a zero-length list and refuses remote commands, which
-            // would make most of these tests a test of being off-line.
+            // equipment aborts nearly everything, which would make most of these tests a test of being
+            // off-line.
             DefaultControlState = GemControlState.OnlineRemote,
         };
 

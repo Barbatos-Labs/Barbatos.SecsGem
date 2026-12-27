@@ -47,12 +47,18 @@ public sealed class GemOptions
     /// </remarks>
     public TimeSpan EstablishCommunicationsRetryInterval { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Gets or sets the control state to attempt once communication is established.</summary>
+    /// <summary>Gets or sets the control state the equipment starts in.</summary>
     /// <remarks>
+    /// <para>
+    /// From the start, and only then: a link that goes and comes back leaves the control state as the
+    /// operator or the host last left it.
+    /// </para>
+    /// <para>
     /// <see cref="GemControlState.OnlineRemote"/> suits equipment that exists to be driven;
     /// <see cref="GemControlState.OnlineLocal"/> suits a machine where a person is normally in
     /// charge; <see cref="GemControlState.EquipmentOffline"/> means it will not go on-line until
-    /// something asks.
+    /// <see cref="GemEquipment.GoOnline"/> is called.
+    /// </para>
     /// </remarks>
     public GemControlState DefaultControlState { get; set; } = GemControlState.OnlineRemote;
 

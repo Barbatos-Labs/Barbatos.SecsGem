@@ -47,8 +47,13 @@ public enum GemCommunicationState
 /// <remarks>
 /// <para>
 /// This is the model that decides whether the host may <em>command</em> the equipment or only watch
-/// it. Off-line means the equipment answers almost nothing; on-line local means a person at the
-/// machine is in charge; on-line remote means the host is.
+/// it. Off-line means the equipment answers S1F13 and S1F17, aborts everything else with function 0,
+/// and starts nothing; on-line local means a person at the machine is in charge; on-line remote means
+/// the host is.
+/// </para>
+/// <para>
+/// <strong>It is not about the link.</strong> A machine that loses its host stays in the state it was
+/// in, and so keeps its reports for that host if it spools.
 /// </para>
 /// <para>
 /// The distinction that matters in practice is between <see cref="EquipmentOffline"/> and
@@ -56,23 +61,26 @@ public enum GemCommunicationState
 /// is the machine's own decision, the second is the host having asked for it with S1F15. Equipment
 /// that collapses the two cannot tell an operator why it will not take commands.
 /// </para>
+/// <para>
+/// The numbers are those GEM equipment reports in its <c>CONTROLSTATE</c> variable.
+/// </para>
 /// </remarks>
 public enum GemControlState
 {
-    /// <summary>Off-line by the equipment's own decision. Only S1F1, S1F13 and S1F17 are answered.</summary>
-    EquipmentOffline,
+    /// <summary>Off-line by the equipment's own decision. S1F17 is refused.</summary>
+    EquipmentOffline = 1,
 
     /// <summary>Trying to go on-line, which needs communication established first.</summary>
-    AttemptOnline,
+    AttemptOnline = 2,
 
-    /// <summary>Off-line because the host asked for it with S1F15.</summary>
-    HostOffline,
+    /// <summary>Off-line because the host asked for it with S1F15. S1F17 is accepted.</summary>
+    HostOffline = 3,
 
     /// <summary>On-line, with control at the machine. The host may read but not command.</summary>
-    OnlineLocal,
+    OnlineLocal = 4,
 
     /// <summary>On-line, with control at the host. Remote commands are accepted.</summary>
-    OnlineRemote,
+    OnlineRemote = 5,
 }
 
 /// <summary>Reports a communication state transition.</summary>

@@ -760,8 +760,8 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <para>
     /// <strong>The one message here that changes nothing</strong>, which is what makes it the right
     /// first thing to send when a link is behaving oddly: it proves a body crosses in both
-    /// directions without touching the machine's state. A machine is expected to answer it
-    /// off-line as well as on, so a refusal is itself a finding.
+    /// directions without touching the machine's state. A machine that is off-line aborts it, as it
+    /// does nearly everything: a <see cref="SecsRefusedException"/>, and bytes crossed all the same.
     /// </para>
     /// <para>
     /// Returns whether the echo matched rather than the bytes, because a loopback whose answer you

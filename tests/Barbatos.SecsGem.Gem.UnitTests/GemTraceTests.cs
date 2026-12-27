@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Microsoft.Extensions.Logging;
+
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
 /// <summary>
@@ -112,6 +114,32 @@ public class GemTraceTests
         await Task.Delay(20, GemPair.Token);
 
         Assert.Equal(2, groups.Count);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_trace_goes_on_sampling_off_line_and_its_groups_go_nowhere()
+    {
+        var logger = new RecordingLogger<GemEquipment>();
+        await using var link = GemLink.Start(Model, spool: new GemInMemorySpool(), traces: true, logger: logger);
+        await link.OpenAsync();
+        using var started = await link.RequestAsync(new SecsMessage(2, 23)
+        {
+            Item = SecsItem.L(
+                SecsItem.U4(1u), SecsItem.A("000001"), SecsItem.U4(3u), SecsItem.U4(1u), SecsItem.L(SecsItem.U4(1u))),
+        });
+        Assert.Equal((byte)GemTraceAcknowledgement.Accepted, started.Item!.FirstValueOrDefault<byte>());
+
+        Assert.True(link.Equipment.GoOffline());
+        link.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        // The next S1F13 of the equipment comes from the loop that samples, behind the sample.
+        await link.DeselectAsync();
+        await link.SelectAsync();
+        using var again = await link.EstablishAsync();
+
+        // Not a delivery that failed: nobody was to have it, so nobody is told it went missing.
+        Assert.Equal(0, link.Equipment.SpoolCountActual);
+        Assert.DoesNotContain(logger.From(LogLevel.Warning), static line => line.Contains("S6F1", StringComparison.Ordinal));
     }
 
     [Fact(Timeout = 15_000)]

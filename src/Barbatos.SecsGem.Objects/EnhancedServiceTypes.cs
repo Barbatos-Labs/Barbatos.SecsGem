@@ -196,7 +196,8 @@ public interface IEnhancedServiceProvider
     /// <strong>The control state is yours to check.</strong> This package does not depend on GEM
     /// and so cannot see whether the equipment is on-line remote; an implementation that performs
     /// work must gate it the way <c>GemRemoteCommand.RequiresRemoteControl</c> does, or a host can
-    /// drive a machine an operator has taken offline. The E87 package says the same thing about
+    /// drive a machine that a person at it has in local. (Off-line, <c>GemEquipment</c> on the same
+    /// connection aborts the request before it gets here.) The E87 package says the same thing about
     /// its carrier actions, and for the same reason.
     /// </para>
     /// </remarks>

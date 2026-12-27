@@ -166,6 +166,7 @@ was reworded.
 - 141. A control job ends when its process jobs do
 - 142. A machine asks its host which program a lot needs
 - 143. A question the far end refuses ends when it says so
+- 144. An off-line machine takes no part
 
 ## 0. The repository and its build
 
@@ -5496,7 +5497,7 @@ has the manual that prints the rule.
 
 ## 143. A question the far end refuses ends when it says so
 
-fix - its hash is added by the next chapter
+`3cec341` - fix
 
 A host asked an off-line machine for a recipe and was told the machine did not have it. GEM has an
 off-line machine answer nearly everything with function 0 of the stream, function 0 has no body, and
@@ -5536,3 +5537,53 @@ Found while reading, and next: the machine's half. A machine here that is off-li
 what GEM has it refuse.
 
 29 controls, each caught.
+
+## 144. An off-line machine takes no part
+
+feat! - its hash is added by the next chapter
+
+An off-line machine here answered everything its host asked, went on reporting events and alarms,
+and kept them in the spool when the link was down. GEM has it take no part. Two equipment makers'
+manuals print the state model, its transition table and the scenarios, and agree.
+
+Off-line, for both off-line states:
+
+- Every primary but S1F13 and S1F17 is answered with function 0 of its stream, S1F1 and S1F15
+  included. S1F1 used to get a zero-length list, and S2F25 its echo.
+- Nothing is reported and nothing is spooled. The methods that report say so as they do with no
+  host.
+
+**The rule is about the machine, so it is kept on the link.** A GEM machine also serves carriers,
+wafer maps and recipes, from packages that do not know GEM. `HsmsConnection.PrimaryGate` decides
+which primaries cross, in either direction, and `GemEquipment` puts its own there. It is asked when
+a message has its turn: an S1F15 and the question right behind it are answered in that order. A
+report that was waiting for the link when the machine went off-line does not leave.
+
+**Control is not communication.** Losing the link took the machine off-line and finding it again put
+it back on-line, so an operator's off-line lasted until the next reconnection. The control state now
+starts as `DefaultControlState` and is moved by the operator and the host alone. A machine that was
+on-line stays so and spools.
+
+**The machine reports its own control state.** `AddControlStateEvents` names three events, and the
+equipment triggers them: the state the first host finds, each change between local and remote, and
+going off-line. The last is the one report an off-line machine sends. It goes behind the S1F16, so
+an application could not have sent it. `ControlStateChanged` is raised behind that answer too.
+
+- `GoOnline` moves between local and remote directly, with or without a host. It went through
+  ATTEMPT ON-LINE, which is an off-line state.
+- S1F17 brings back whichever of the two the operator last chose, and goes there directly.
+- An S1F13 from the host is answered before anything follows from it.
+- `GemControlState` has the numbers of `CONTROLSTATE`, 1 to 5. They were 0 to 4.
+
+Breaking for a host that polled an off-line machine: it gets `SecsRefusedException` with `Aborted`.
+Breaking for an application that waited for the control state to follow the link.
+
+The host sample sends a machine off-line, is refused its loopback, and fetches it back, in one
+process and over TCP. The smoke test does it to a machine that also serves S2F49.
+
+The sample's last step over TCP read a program before the machine had fetched it, when the machine's
+tick fell between a start and the reset after it. It waits for the program now.
+
+Not done, and next: going on-line is still a decision here where GEM has the machine ask, with S1F1.
+
+42 controls, each caught.

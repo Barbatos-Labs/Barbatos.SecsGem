@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 141. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 144. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -81,16 +81,16 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 
 That is the end of what chapter 117 set out to do.
 
-**The next gap is what an off-line machine does, in `Gem`.** Three public manuals print E30's rule:
-Keithley's "KIGEM Automation Software Reference Manual" (KIGEM-901-01) and "User's Manual"
-(KIGEM-900-01), both on tek.com, and GPD Global's below, whose section 3.2 has the transition table.
-Off-line, the equipment sends no primary but S1F13, and S1F1 while it tries to go on-line, answers
-every primary of the host's but S1F13 and S1F17 with function 0 of its stream, and puts nothing in the
-spool. On-line it never answers function 0, except to close the transaction of a message it has
-reported. Here `GemEquipment.HandleAsync` does not look at the control state, S1F1 is answered with an
-empty list, `GoOnline` sends no S1F1, and events and alarms go out off-line. The README's rows that
-say "answered off-line" argue for that, and are to be read against the manuals first. **The host's
-half is done**: function 0 is a `SecsRefusedException`, and `null` from `AreYouThereAsync`.
+**The next gap is ATTEMPT ON-LINE, in `Gem`.** Chapter 144 did the rest of E30's control state: what
+an off-line machine answers and sends (`HsmsConnection.PrimaryGate`, set by `GemEquipment`), a
+control state that does not follow the link, and its three events. What is left is the asking. An
+operator's on-line switch puts the machine in ATTEMPT ON-LINE, where it sends S1F1. S1F2 puts it
+on-line; S1F0, T3 or a lost link puts it in EQUIPMENT OFF-LINE or HOST OFF-LINE, as configured, and
+the operator's switches are ignored in between. `GoOnline` passes through the state and asks
+nothing. The two off-line states and the attempt may also be what a machine starts in, and
+`GemOptionsValidator` allows only the first. The rule is printed in Keithley's "KIGEM Automation
+Software Reference Manual" (KIGEM-901-01), section 3, and "User's Manual" (KIGEM-900-01), both on
+tek.com, and in sections 3.2 and 4.14 of GPD Global's, below.
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

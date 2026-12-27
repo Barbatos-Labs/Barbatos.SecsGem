@@ -171,7 +171,7 @@ public class GemCommunicationTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task Losing_the_link_ends_the_conversation_and_takes_the_equipment_offline()
+    public async Task Losing_the_link_ends_the_conversation_and_leaves_the_control_state_alone()
     {
         await using var link = GemLink.Start();
         await link.OpenAsync();
@@ -183,16 +183,9 @@ public class GemCommunicationTests
 
         await GemLink.WaitUntilAsync(() => !link.Equipment.IsCommunicating, "the conversation to end");
 
-        // The control state is set a line later on the same loop, so waiting for the conversation
-        // to end is not waiting for this - poll the thing being asserted. No host can see that gap,
-        // because the link it would have to ask over is the one that just went.
-        await GemLink.WaitUntilAsync(
-            () => link.Equipment.ControlState == GemControlState.EquipmentOffline,
-            "the equipment to go off-line");
-
-        // EquipmentOffline, not HostOffline. The host did not ask for this, and conflating the two
-        // throws away the only information an operator has about why commands are being refused.
-        Assert.Equal(GemControlState.EquipmentOffline, link.Equipment.ControlState);
+        // E30 has two state models and this is the other one. An off-line machine keeps no reports, so
+        // going off-line here would empty the spool of the very ones it exists for.
+        Assert.Equal(GemControlState.OnlineRemote, link.Equipment.ControlState);
     }
 
     // ----------------------------------------------------------------- control state
@@ -227,17 +220,17 @@ public class GemCommunicationTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task S1F1_answers_with_a_zero_length_list_when_offline()
+    public async Task S1F1_is_aborted_when_offline()
     {
         await using var link = GemLink.Start(configure: o => o.DefaultControlState = GemControlState.EquipmentOffline);
         await link.OpenAsync();
 
         using var reply = await link.RequestAsync(new SecsMessage(1, 1, replyExpected: true));
 
-        // E30 is specific about this. It is how a host learns the machine is alive but not
-        // available, without having to ask a second question.
-        Assert.True(reply.Item!.IsList);
-        Assert.Equal(0, reply.Item.Count);
+        // E5's L,0 is a host answering, which has no identity to give. A machine that is off-line
+        // ends the transaction.
+        Assert.Equal((1, 0), (reply.S, reply.F));
+        Assert.Null(reply.Item);
     }
 
     [Fact(Timeout = 15_000)]

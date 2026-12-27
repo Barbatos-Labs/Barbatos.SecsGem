@@ -2267,7 +2267,9 @@ internal static class Program
             // GEM and both halves of E39 on one machine. Both declare primaries of stream 2, and only
             // a restore from the real .nupkg files can prove they do not tread on each other.
             .AddGemEquipment(
-                model => model.AddStatusVariable(1u, "ControlState", () => SecsItem.U1(5)),
+                model => model
+                    .AddStatusVariable(1u, "ControlState", () => SecsItem.U1(5))
+                    .AddControlStateEvents(offline: 3_000u, local: 3_001u, remote: 3_002u),
                 runAsHostedService: false)
             .AddObjectProvider()
             .AddEnhancedServiceProvider<EnhancedInMemoryProvider>();
@@ -2276,6 +2278,16 @@ internal static class Program
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
         var equipment = provider.GetRequiredService<EnhancedServicesEquipment>();
+
+        // Off-line covers the whole link: the gate is on the connection the two packages share, and it
+        // has not heard of either of them.
+        var gem = provider.GetRequiredService<GemEquipment>();
+        var link = provider.GetRequiredService<HsmsConnection>();
+
+        Assert(gem.Model.ControlStateEvents == new GemControlStateEvents(3_000u, 3_001u, 3_002u), "the control state events were lost");
+        Assert(gem.IsOnline && link.PrimaryGate!.MayArrive(2, 49), "a machine that starts on-line does not take S2F49");
+        Assert(gem.GoOffline() && !gem.IsOnline, "the machine did not go off-line");
+        Assert(!link.PrimaryGate!.MayArrive(2, 49) && link.PrimaryGate.MayArrive(1, 17), "off-line let S2F49 in, or kept S1F17 out");
 
         Assert(
             EnhancedServicesEquipment.HandledMessages is [(2, 49)],

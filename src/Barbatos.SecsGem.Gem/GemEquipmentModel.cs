@@ -44,7 +44,8 @@ public sealed class GemEquipmentModel
         FrozenDictionary<string, GemRemoteCommand> remoteCommands,
         IReadOnlyList<GemReport> reports,
         FrozenDictionary<byte, uint[]> statusForms,
-        FrozenDictionary<byte, GemReset> resets)
+        FrozenDictionary<byte, GemReset> resets,
+        GemControlStateEvents? controlStateEvents)
     {
         Variables = variables;
         Constants = constants;
@@ -53,6 +54,7 @@ public sealed class GemEquipmentModel
         RemoteCommands = remoteCommands;
         StatusForms = statusForms;
         Resets = resets;
+        ControlStateEvents = controlStateEvents;
 
         _initial = new LinkState(
             reports.ToFrozenDictionary(report => report.Id, report => report.VariableIds.ToArray()),
@@ -76,6 +78,10 @@ public sealed class GemEquipmentModel
 
     /// <summary>Gets every collection event, by identifier.</summary>
     public IReadOnlyDictionary<uint, GemCollectionEvent> Events { get; }
+
+    /// <summary>Gets the events this machine reports its control state with, or <see langword="null"/> when it reports none.</summary>
+    /// <remarks>They are in <see cref="Events"/> as well, and a host links and enables them like any other.</remarks>
+    public GemControlStateEvents? ControlStateEvents { get; }
 
     /// <summary>Gets every alarm, by identifier.</summary>
     public IReadOnlyDictionary<ulong, GemAlarm> Alarms { get; }
@@ -627,6 +633,7 @@ public sealed class GemEquipmentModelBuilder
     private readonly Dictionary<uint, GemVariable> _variables = [];
     private readonly Dictionary<uint, GemEquipmentConstant> _constants = [];
     private readonly Dictionary<uint, GemCollectionEvent> _events = [];
+    private GemControlStateEvents? _controlStateEvents;
     private readonly Dictionary<ulong, GemAlarm> _alarms = [];
     private readonly Dictionary<string, GemRemoteCommand> _commands = new(StringComparer.Ordinal);
     private readonly List<GemReport> _reports = [];
@@ -766,6 +773,41 @@ public sealed class GemEquipmentModelBuilder
         {
             throw new ArgumentException($"Collection event {id} is already defined.", nameof(id));
         }
+
+        return this;
+    }
+
+    /// <summary>Adds the three events a machine reports its control state with, and has it report them.</summary>
+    /// <param name="offline">The CEID for going off-line.</param>
+    /// <param name="local">The CEID for being on-line with control at the machine.</param>
+    /// <param name="remote">The CEID for being on-line with control at the host.</param>
+    /// <param name="enabledByDefault">Whether they report before the host says otherwise.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">An identifier is already used, or used twice here.</exception>
+    /// <exception cref="InvalidOperationException">They were added before.</exception>
+    /// <remarks>
+    /// <para>
+    /// The equipment triggers these itself, and it has to: going off-line is an event, and an
+    /// off-line machine sends none. This one is let out, once, behind the reply to the S1F15 that
+    /// asked for it. An application that triggered an event of its own from
+    /// <see cref="GemEquipment.ControlStateChanged"/> would find it too late.
+    /// </para>
+    /// <para>
+    /// Report <see cref="GemEquipment.ControlState"/> with them, in the report linked to each. Its
+    /// numbers are <c>CONTROLSTATE</c>'s.
+    /// </para>
+    /// </remarks>
+    public GemEquipmentModelBuilder AddControlStateEvents(uint offline, uint local, uint remote, bool enabledByDefault = true)
+    {
+        if (_controlStateEvents is not null)
+        {
+            throw new InvalidOperationException("The control state events are already defined.");
+        }
+
+        AddEvent(offline, "EquipmentOffline", enabledByDefault);
+        AddEvent(local, "ControlStateLocal", enabledByDefault);
+        AddEvent(remote, "ControlStateRemote", enabledByDefault);
+        _controlStateEvents = new GemControlStateEvents(offline, local, remote);
 
         return this;
     }
@@ -954,6 +996,7 @@ public sealed class GemEquipmentModelBuilder
             _commands.ToFrozenDictionary(StringComparer.Ordinal),
             _reports,
             _statusForms.ToFrozenDictionary(),
-            _resets.ToFrozenDictionary());
+            _resets.ToFrozenDictionary(),
+            _controlStateEvents);
     }
 }

@@ -54,6 +54,9 @@ internal static class Program
     internal const uint ProcessEndEvent = 1_001;
     internal const uint AlarmSetEvent = 2_000;
     internal const uint AlarmClearedEvent = 2_001;
+    internal const uint OfflineEvent = 3_000;
+    internal const uint LocalEvent = 3_001;
+    internal const uint RemoteEvent = 3_002;
     internal const uint DefaultReport = 5_000;
     internal const ulong PressureAlarm = 9_000;
     internal const uint PressureLimitEvent = 2_500;
@@ -202,6 +205,11 @@ internal static class Program
                         // nothing. A form is the machine's own where a report is the host's: no
                         // S2F33 defines one and a re-establish does not clear it.
                         .AddStatusForm(1, ControlStateVariable, PressureVariable)
+
+                        // What the operator and the host do to the control state, reported by the
+                        // equipment itself: an off-line machine sends nothing, and the event that
+                        // says it went is the one exception.
+                        .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
 
                         // A default report, which a host is free to replace entirely with S2F33.
                         .AddReport(DefaultReport, ControlStateVariable, PressureVariable, LotIdVariable)
@@ -459,7 +467,15 @@ internal static class Program
 
         connection.StateChanged += (_, state) => Console.WriteLine($"   [link]    {state}");
         equipment.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [comms]   {state}");
-        equipment.ControlStateChanged += (_, state) => Console.WriteLine($"   [control] {state}");
+
+        // The variable is set here and not on the machine's own tick, because this runs before the
+        // event report is built.
+        var chamber = app.Services.GetRequiredService<Chamber>();
+        equipment.ControlStateChanged += (_, state) =>
+        {
+            chamber.ControlState = (byte)state.Current;
+            Console.WriteLine($"   [control] {state}");
+        };
 
         Console.WriteLine("Barbatos.SecsGem - GEM equipment (passive) on 127.0.0.1:5000, device 7");
         Console.WriteLine("Waiting for a host. Ctrl+C to stop.");
@@ -618,7 +634,6 @@ internal sealed class ChamberRunner(
             }
 
             chamber.Drift();
-            chamber.ControlState = (byte)equipment.ControlState;
 
             // The object model follows the machine rather than being a copy of it taken once: a
             // host reading CH-1 Pressure over stream 14 should see what the pressure is now.

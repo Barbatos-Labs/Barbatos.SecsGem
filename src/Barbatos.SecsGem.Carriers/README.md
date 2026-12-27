@@ -279,8 +279,9 @@ depends on it.
 - **S3F33 to F36, pods and reticles**, which belong to another standard.
 - **S3F1 to F16, material that is not a carrier**, in
   [`Barbatos.SecsGem.Material`](../Barbatos.SecsGem.Material/README.md).
-- **The control state.** This package cannot see whether the equipment is on-line remote. A machine
-  whose operators can take it off-line refuses these requests itself.
+- **The control state.** With `GemEquipment` on the same connection, an off-line machine aborts these
+  requests before they get here. Local or remote this package cannot see: a machine that takes them
+  in remote only refuses them itself.
 - **The hand-off with a vehicle**, which is parallel wires and SEMI E84.
 
 ## Documentation

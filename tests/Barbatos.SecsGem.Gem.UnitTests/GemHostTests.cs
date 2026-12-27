@@ -293,8 +293,7 @@ public class GemHostTests
 
         Assert.Equal(GemOfflineAcknowledgement.Acknowledged, await pair.Host.RequestOfflineAsync(GemPair.Token));
 
-        // E30 has off-line equipment answer S1F1 with a zero-length list rather than its identity,
-        // which is how a host learns the machine is alive but not available without asking twice.
+        // S1F0, which is how a host learns the machine is alive but not available without asking twice.
         Assert.Null(await pair.Host.AreYouThereAsync(GemPair.Token));
 
         Assert.Equal(GemOnlineAcknowledgement.Accepted, await pair.Host.RequestOnlineAsync(GemPair.Token));

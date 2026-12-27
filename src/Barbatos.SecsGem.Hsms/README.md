@@ -159,6 +159,29 @@ is not enough: each end numbers its own messages, and a report about a reply can
 a question. The report still goes to the handler of stream 9. S9F9 never ends a wait, because it
 carries the header of something its sender sent.
 
+### When this end takes no part
+
+Some equipment has a state in which it answers nearly nothing: GEM calls it off-line. That is a rule
+about the machine and not about one package of messages, so it is kept here, where all of them meet:
+
+```csharp
+connection.PrimaryGate = new MaintenanceGate();
+
+internal sealed class MaintenanceGate : ISecsPrimaryGate
+{
+    public bool MayArrive(byte stream, byte function) => (stream, function) is (1, 13);
+
+    public bool MayLeave(SecsMessage primary) => primary is { S: 1, F: 13 };
+}
+```
+
+A primary that may not arrive is answered with function 0 of its stream, or dropped when it asks for
+no reply, and its handler never hears of it. That comes before S9F3, S9F5 and S9F7, because a machine
+that is answering nothing does not say what it would have understood. A primary that may not leave
+throws a `SecsException`. Replies and stream 9 are never asked about.
+
+`GemEquipment` puts its own gate here. Set one yourself only where there is no GEM layer.
+
 ## Automatic Stream 9
 
 | Report | When | Carries |

@@ -45,7 +45,7 @@ namespace Barbatos.SecsGem.Gem;
 /// winner. So the establish transition is posted to this object's loop and applied there, in
 /// order, after whatever the loop was already doing. The control state is cheaper - a host asking
 /// for off-line has to be answered with the state its request produced - so those transitions
-/// happen in the handler, under a gate that keeps the field and the event consistent.
+/// happen in the handler, under a lock, and what they set off comes behind the answer.
 /// </para>
 /// </remarks>
 public sealed partial class GemEquipment : IAsyncDisposable
@@ -111,6 +111,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     private GemCommunicationState _communication;
     private GemControlState _control;
+    private readonly ControlGate _gateKeeper;
+    private bool _remote;
+    private bool _startReported;
+    private SecsMessage? _farewell;
+    private readonly ConcurrentQueue<GemControlState> _controlEvents = new();
     private ITimer? _retry;
     private TimeSpan _clockOffset;
     private int _dataId;
@@ -200,7 +205,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
         _communication = options.CommunicationEnabled
             ? GemCommunicationState.WaitingToRetry
             : GemCommunicationState.Disabled;
-        _control = GemControlState.EquipmentOffline;
+        _control = options.DefaultControlState;
+        _remote = options.DefaultControlState is not GemControlState.OnlineLocal;
+
+        _gateKeeper = new ControlGate(this);
+        _connection.PrimaryGate = _gateKeeper;
     }
 
     /// <summary>Every stream and function this object answers.</summary>
@@ -533,7 +542,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemLimitsCrossedEventArgs>? LimitsCrossed;
 
-    /// <summary>Raised after the control state changes.</summary>
+    /// <summary>Raised after the control state changes, and after the reply to a host that asked for it.</summary>
+    /// <remarks>
+    /// To have the host told, use <see cref="GemEquipmentModelBuilder.AddControlStateEvents"/>. An event
+    /// triggered from here is too late for going off-line, because an off-line machine sends none.
+    /// </remarks>
     public event EventHandler<GemControlStateChangedEventArgs>? ControlStateChanged;
 
     /// <summary>Gets what this equipment publishes.</summary>
@@ -544,6 +557,13 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     /// <summary>Gets the control state.</summary>
     public GemControlState ControlState => _control;
+
+    /// <summary>Gets a value indicating whether the control state is one of the two on-line ones.</summary>
+    /// <remarks>
+    /// Says nothing about the link: a machine can be on-line with no host there, and it is the one that
+    /// keeps its reports. <see cref="IsCommunicating"/> is about the host.
+    /// </remarks>
+    public bool IsOnline => IsOnlineState(_control);
 
     /// <summary>Gets the process programs the host keeps, as this machine asks for them.</summary>
     /// <remarks>
@@ -659,6 +679,10 @@ public sealed partial class GemEquipment : IAsyncDisposable
                         OnCommunicating("S1F13 from the host");
                         break;
 
+                    case LinkEvent.ControlEventDue:
+                        await ReportControlEventAsync(cancellationToken).ConfigureAwait(false);
+                        break;
+
                     case LinkEvent.TransmitSpool:
                         await TransmitSpoolAsync(cancellationToken).ConfigureAwait(false);
                         break;
@@ -725,7 +749,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return false;
         }
 
-        if (!IsCommunicating && !IsSpooling)
+        if (!MayReport)
         {
             return false;
         }
@@ -737,6 +761,16 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         return await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Whether a report has anywhere to go: a host that is there, or a spool that waits for it.</summary>
+    /// <remarks>Off-line it has neither. GEM keeps reports out of the spool there as well as off the link.</remarks>
+    private bool MayReport => IsOnline && (IsCommunicating || IsSpooling);
+
+    private static bool IsOnlineState(GemControlState state)
+        => state is GemControlState.OnlineLocal or GemControlState.OnlineRemote;
+
+    /// <summary>Whether a message that is not kept can be sent.</summary>
+    private bool MaySend => IsOnline && IsCommunicating;
 
     private async ValueTask<bool> SendOrSpoolAsync(SecsMessage message, CancellationToken cancellationToken)
     {
@@ -903,7 +937,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             ApplyEventToTraces((uint)data.EventId);
         }
 
-        if (data.EventId > uint.MaxValue || !Model.IsEventEnabled((uint)data.EventId) || (!IsCommunicating && !IsSpooling))
+        if (data.EventId > uint.MaxValue || !Model.IsEventEnabled((uint)data.EventId) || !MayReport)
         {
             return false;
         }
@@ -1073,7 +1107,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(exceptionId);
 
-        if (!IsCommunicating && !IsSpooling)
+        if (!MayReport)
         {
             return false;
         }
@@ -1129,7 +1163,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!IsCommunicating)
+        if (!MaySend)
         {
             return false;
         }
@@ -1176,7 +1210,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(verification);
 
-        if (!IsCommunicating)
+        if (!MaySend)
         {
             return false;
         }
@@ -1217,7 +1251,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!IsCommunicating)
+        if (!MaySend)
         {
             return GemProcessProgramGrant.Busy;
         }
@@ -1257,7 +1291,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (!IsCommunicating || _control is not (GemControlState.OnlineLocal or GemControlState.OnlineRemote))
+            if (!MaySend)
             {
                 throw new SecsException(
                     $"S{primary.S}F{primary.F} was not sent: communication is {_communication} and control is {_control}, so there is no host to ask.");
@@ -1300,10 +1334,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!IsCommunicating)
+        if (!MaySend)
         {
             _logger.LogInformation(
-                "S6F5 was not sent: the link is not communicating, so there is nobody to grant it.");
+                "S6F5 was not sent: communication is {Communication} and control is {Control}, so there is nobody to grant it.",
+                _communication,
+                _control);
 
             return GemMultiBlockGrant.NoSpace;
         }
@@ -1453,7 +1489,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(text);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!IsCommunicating)
+        if (!MaySend)
         {
             return null;
         }
@@ -1478,21 +1514,35 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     /// <summary>Moves the equipment on-line by its own decision.</summary>
     /// <param name="remote">Whether control goes to the host rather than to the machine.</param>
-    /// <returns><see langword="true"/> when the state changed.</returns>
+    /// <returns><see langword="true"/> when the equipment is now on-line as asked.</returns>
     /// <remarks>
-    /// Refused unless communication is established: E30's ATTEMPT ON-LINE exists because on-line
-    /// without a host to be on-line to is not a state worth being in.
+    /// <para>
+    /// From off-line it needs a host to be there: E30's ATTEMPT ON-LINE is a question to one.
+    /// </para>
+    /// <para>
+    /// <strong>On-line, this is the switch between local and remote</strong>, and it works whether a
+    /// host is there or not. Only the operator has it: a host can ask for on-line with S1F17, and gets
+    /// whichever of the two was last chosen here.
+    /// </para>
     /// </remarks>
     public bool GoOnline(bool remote = true)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!IsCommunicating)
+        if (!IsOnline && !IsCommunicating)
         {
             return false;
         }
 
-        SetControl(GemControlState.AttemptOnline, "the equipment asked to go on-line");
+        _remote = remote;
+
+        // From one on-line state to the other there is nothing to attempt, and a machine that passed
+        // through off-line on the way would abort whatever its host was asking.
+        if (!IsOnline)
+        {
+            SetControl(GemControlState.AttemptOnline, "the equipment asked to go on-line");
+        }
+
         SetControl(
             remote ? GemControlState.OnlineRemote : GemControlState.OnlineLocal,
             "the equipment went on-line");
@@ -1549,6 +1599,14 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return;
         }
 
+        // S1F15 and S1F17 change what this machine does with the next message, so the state changes
+        // before their answer. Whoever is told about it is told after.
+        if (transaction.S == 1 && transaction.F is 15 or 17)
+        {
+            await HandleControlRequestAsync(transaction, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var reply = (transaction.S, transaction.F) switch
         {
             (1, 1) => OnAreYouThere(),
@@ -1561,8 +1619,6 @@ public sealed partial class GemEquipment : IAsyncDisposable
             (1, 23) => OnCollectionEventNamelist(transaction.Message),
             (2, 25) => OnLoopback(transaction.Message),
             (1, 13) => OnEstablishCommunications(),
-            (1, 15) => OnRequestOffline(),
-            (1, 17) => OnRequestOnline(),
             (2, 13) => OnConstantRequest(transaction.Message),
             (2, 15) => OnNewConstants(transaction.Message),
             (2, 17) => OnTimeRequest(),
@@ -1642,6 +1698,16 @@ public sealed partial class GemEquipment : IAsyncDisposable
                 await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        // After the reply, because the conversation opens with a report of the control state and a
+        // host waits for its S1F14 first. Posted to this object's loop and not applied here, because
+        // this handler runs on the connection's dispatch loop while the equipment's own S1F13 may
+        // still be in flight on the GEM loop - and two writers to the communication state is exactly
+        // how an established conversation gets overwritten with WaitingToRetry a moment later.
+        if (transaction is { S: 1, F: 13 } && _options.CommunicationEnabled)
+        {
+            _events.Writer.TryWrite(LinkEvent.HostEstablished);
+        }
     }
 
     /// <summary>Stops the retry timer and releases what this object owns.</summary>
@@ -1656,6 +1722,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         _disposed = true;
         _connection.StateChanged -= OnConnectionStateChanged;
+
+        if (ReferenceEquals(_connection.PrimaryGate, _gateKeeper))
+        {
+            _connection.PrimaryGate = null;
+        }
+
         StopRetry();
 
         // Traces hold a timer each and a part-filled group of pooled items, so they are released
@@ -1767,12 +1839,17 @@ public sealed partial class GemEquipment : IAsyncDisposable
             _sides.Clear();
         }
 
+        // Nothing about the control state. An operator who took the machine off-line has not changed
+        // their mind because the link came back.
         SetCommunication(GemCommunicationState.Communicating, reason);
 
-        if (_options.DefaultControlState != GemControlState.EquipmentOffline)
+        // Starting on-line is entering it, and GEM has an event for that. The first host hears it.
+        if (!_startReported && IsOnline)
         {
-            GoOnline(_options.DefaultControlState == GemControlState.OnlineRemote);
+            QueueControlEvent(_control);
         }
+
+        _startReported = true;
     }
 
     private void OnLinkLost()
@@ -1781,10 +1858,6 @@ public sealed partial class GemEquipment : IAsyncDisposable
         SetCommunication(
             _options.CommunicationEnabled ? GemCommunicationState.WaitingToRetry : GemCommunicationState.Disabled,
             "the link is no longer selected");
-
-        // Off-line, because there is nobody to be on-line to. Not HostOffline: the host did not
-        // ask for this, and conflating the two loses the only information an operator has about why.
-        SetControl(GemControlState.EquipmentOffline, "the link went down");
     }
 
     private void ArmRetry(string reason)
@@ -1825,7 +1898,17 @@ public sealed partial class GemEquipment : IAsyncDisposable
         CommunicationStateChanged?.Invoke(this, new GemCommunicationStateChangedEventArgs(previous, state, reason));
     }
 
-    private void SetControl(GemControlState state, string? reason)
+    private void SetControl(GemControlState state, string? reason) => AnnounceControl(ChangeControl(state, reason));
+
+    /// <summary>Changes the control state and tells nobody yet.</summary>
+    /// <param name="state">The state to be in.</param>
+    /// <param name="reason">Why.</param>
+    /// <param name="from">Which states this may be left from. For a host, which must not undo what an operator does at the same moment.</param>
+    /// <returns>What there is to tell, or <see langword="null"/> when nothing changed.</returns>
+    private GemControlStateChangedEventArgs? ChangeControl(
+        GemControlState state,
+        string? reason,
+        Func<GemControlState, bool>? from = null)
     {
         GemControlState previous;
 
@@ -1833,16 +1916,108 @@ public sealed partial class GemEquipment : IAsyncDisposable
         {
             previous = _control;
 
-            if (previous == state)
+            if (previous == state || from?.Invoke(previous) == false)
             {
-                return;
+                return null;
             }
 
             _control = state;
         }
 
         _logger.LogInformation("Control state {Previous} -> {Current} ({Reason}).", previous, state, reason);
-        ControlStateChanged?.Invoke(this, new GemControlStateChangedEventArgs(previous, state, reason));
+
+        return new GemControlStateChangedEventArgs(previous, state, reason);
+    }
+
+    /// <summary>Tells the application, and has the loop tell the host.</summary>
+    private void AnnounceControl(GemControlStateChangedEventArgs? change)
+    {
+        if (change is null)
+        {
+            return;
+        }
+
+        try
+        {
+            ControlStateChanged?.Invoke(this, change);
+        }
+        finally
+        {
+            // An attempt is no event. The host hears of the rest whatever the application did.
+            if (change.Current is not GemControlState.AttemptOnline)
+            {
+                QueueControlEvent(change.Current);
+            }
+        }
+    }
+
+    private void QueueControlEvent(GemControlState state)
+    {
+        if (Model.ControlStateEvents is null)
+        {
+            return;
+        }
+
+        _controlEvents.Enqueue(state);
+        _events.Writer.TryWrite(LinkEvent.ControlEventDue);
+    }
+
+    /// <summary>Reports the next control state event, on this object's own loop so that they go in order.</summary>
+    private async ValueTask ReportControlEventAsync(CancellationToken cancellationToken)
+    {
+        if (!_controlEvents.TryDequeue(out var state) || Model.ControlStateEvents is not { } events)
+        {
+            return;
+        }
+
+        var eventId = state switch
+        {
+            GemControlState.OnlineLocal => events.Local,
+            GemControlState.OnlineRemote => events.Remote,
+            _ => events.Offline,
+        };
+
+        try
+        {
+            await ReportControlEventAsync(eventId, eventId == events.Offline, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A variable that could not be read, most likely, and this is the loop that keeps the
+            // conversation with the host going.
+            _logger.LogError(exception, "Collection event {EventId} for control state {State} was not reported.", eventId, state);
+        }
+    }
+
+    private async ValueTask ReportControlEventAsync(uint eventId, bool offline, CancellationToken cancellationToken)
+    {
+        if (!offline || IsOnline)
+        {
+            await TriggerEventAsync(eventId, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // The one report an off-line machine sends. It is not kept when there is no host to have it:
+        // nothing is, off-line.
+        ApplyEventToTraces(eventId);
+
+        if (!IsCommunicating || !Model.IsEventEnabled(eventId))
+        {
+            return;
+        }
+
+        using var farewell = BuildEventReport(eventId, _options.EventReportForm);
+
+        Volatile.Write(ref _farewell, farewell);
+
+        try
+        {
+            await SendReportAsync(farewell, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Volatile.Write(ref _farewell, null);
+        }
     }
 
     // ----------------------------------------------------------------- inbound, stream 1
@@ -1851,12 +2026,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         Name = "OnLineData",
 
-        // E30 is specific about this: off-line equipment answers S1F1 with a zero-length list
-        // rather than its identity. It is how a host learns the machine is alive but not available
-        // without having to ask a second question.
-        Item = _control == GemControlState.EquipmentOffline || _control == GemControlState.HostOffline
-            ? SecsItem.L()
-            : Identity(),
+        Item = Identity(),
     };
 
     private SecsMessage OnMaterialTransferStatus()
@@ -1880,17 +2050,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     private SecsMessage OnEstablishCommunications()
     {
-        // Whether to accept depends only on configuration, so the answer can be given here. The
-        // transition is posted to this object's loop instead of applied here, because this handler
-        // runs on the connection's dispatch loop while the equipment's own S1F13 may still be in
-        // flight on the GEM loop - and two writers to the communication state is exactly how an
-        // established conversation gets overwritten with WaitingToRetry a moment later.
+        // Whether to accept depends only on configuration, so the answer can be given here. What
+        // follows from accepting is in HandleAsync, behind the reply.
         var accepted = _options.CommunicationEnabled;
-
-        if (accepted)
-        {
-            _events.Writer.TryWrite(LinkEvent.HostEstablished);
-        }
 
         return new SecsMessage(1, 14, replyExpected: false)
         {
@@ -1903,43 +2065,57 @@ public sealed partial class GemEquipment : IAsyncDisposable
         };
     }
 
-    private SecsMessage OnRequestOffline()
+    private async ValueTask HandleControlRequestAsync(SecsTransaction transaction, CancellationToken cancellationToken)
     {
-        SetControl(GemControlState.HostOffline, "S1F15 from the host");
+        var (reply, change) = transaction.F == 15 ? OnRequestOffline() : OnRequestOnline();
 
-        return new SecsMessage(1, 16, replyExpected: false)
+        using (reply)
+        {
+            try
+            {
+                if (transaction.ReplyExpected)
+                {
+                    await transaction.ReplyAsync(reply, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                // Also when the reply could not be sent: the state has changed all the same.
+                AnnounceControl(change);
+            }
+        }
+    }
+
+    private (SecsMessage Reply, GemControlStateChangedEventArgs? Change) OnRequestOffline()
+    {
+        var change = ChangeControl(GemControlState.HostOffline, "S1F15 from the host", IsOnlineState);
+
+        return (new SecsMessage(1, 16, replyExpected: false)
         {
             Name = "OffLineAcknowledge",
             Item = SecsItem.B((byte)GemOfflineAcknowledgement.Acknowledged).Named("OFLACK"),
-        };
+        }, change);
     }
 
-    private SecsMessage OnRequestOnline()
+    private (SecsMessage Reply, GemControlStateChangedEventArgs? Change) OnRequestOnline()
     {
-        GemOnlineAcknowledgement onlack;
+        // Local or remote is the operator's switch, and the host has no say in it. Nor has it in the
+        // equipment's own off-line: E30 gives that ONLACK 1, and answering 0 would promise a
+        // transition that is not going to happen.
+        var change = ChangeControl(
+            _remote ? GemControlState.OnlineRemote : GemControlState.OnlineLocal,
+            "S1F17 from the host",
+            static state => state == GemControlState.HostOffline);
 
-        if (_control is GemControlState.OnlineLocal or GemControlState.OnlineRemote)
-        {
-            onlack = GemOnlineAcknowledgement.AlreadyOnline;
-        }
-        else if (!IsCommunicating || _control == GemControlState.EquipmentOffline)
-        {
-            // The equipment's own off-line is not the host's to overrule. E30 gives it ONLACK 1
-            // for exactly this, and answering 0 would promise a transition that is not going to
-            // happen.
-            onlack = GemOnlineAcknowledgement.Refused;
-        }
-        else
-        {
-            GoOnline(_options.DefaultControlState != GemControlState.OnlineLocal);
-            onlack = GemOnlineAcknowledgement.Accepted;
-        }
+        var onlack = change is not null ? GemOnlineAcknowledgement.Accepted
+            : IsOnline ? GemOnlineAcknowledgement.AlreadyOnline
+            : GemOnlineAcknowledgement.Refused;
 
-        return new SecsMessage(1, 18, replyExpected: false)
+        return (new SecsMessage(1, 18, replyExpected: false)
         {
             Name = "OnLineAcknowledge",
             Item = SecsItem.B((byte)onlack).Named("ONLACK"),
-        };
+        }, change);
     }
 
     private SecsMessage OnStatusRequest(SecsMessage request)
@@ -3623,9 +3799,8 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <para>
     /// <strong>The one message in this package that means nothing at all</strong>, and that is its
     /// use: <c>ABS</c> goes out and the same <c>ABS</c> comes back, so a host learns that the link
-    /// carries a body in both directions without changing anything on the machine. No control
-    /// state is consulted for the same reason - a diagnostic that an off-line machine refused
-    /// would be a diagnostic you could not run when you most need it.
+    /// carries a body in both directions without changing anything on the machine. Off-line it is
+    /// aborted like the rest, and the host learns the same from that.
     /// </para>
     /// <para>
     /// Echoed as it arrived, whatever format that was. E5 defines <c>ABS</c> as a binary, and a
@@ -4226,7 +4401,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <summary>Holds a message that could not be delivered. Does nothing when spooling is off.</summary>
     private async ValueTask<bool> SpoolAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!IsSpooling)
+        if (!IsSpooling || !IsOnline)
         {
             return false;
         }
@@ -4320,7 +4495,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         var budget = _options.MaxSpoolTransmit <= 0 ? int.MaxValue : _options.MaxSpoolTransmit;
         var sent = 0;
 
-        while (sent < budget && IsCommunicating)
+        while (sent < budget && MaySend)
         {
             GemSpooledMessage? held;
 
@@ -4589,7 +4764,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
         var linked = set ? alarm.SetEventId : alarm.ClearEventId;
 
-        if (!IsCommunicating && !IsSpooling)
+        if (!MayReport)
         {
             // Nobody to tell, and it has happened all the same.
             if (linked != 0)
@@ -4707,6 +4882,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     private async ValueTask SendReportAsync(SecsMessage message, CancellationToken cancellationToken)
     {
+        // A trace goes on sampling while the machine is off-line, and its groups go nowhere.
+        if (!IsOnline && !ReferenceEquals(message, Volatile.Read(ref _farewell)))
+        {
+            return;
+        }
+
         try
         {
             if (message.ReplyExpected)
@@ -4996,12 +5177,29 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private static bool TryParseTimestamp(string text, out DateTime value)
         => GemItems.TryParseTimestamp(text, out value);
 
+    /// <summary>What crosses the link in the control state this machine is in.</summary>
+    /// <remarks>
+    /// On the connection and not in <see cref="HandleAsync"/>, because off-line is about the machine:
+    /// the wafer maps and carriers of the packages beside this one are as unavailable as stream 2.
+    /// </remarks>
+    private sealed class ControlGate(GemEquipment owner) : ISecsPrimaryGate
+    {
+        public bool MayArrive(byte stream, byte function)
+            => owner.IsOnline || (stream, function) is (1, 13) or (1, 17);
+
+        public bool MayLeave(SecsMessage primary)
+            => owner.IsOnline
+                || primary is { S: 1, F: 13 }
+                || ReferenceEquals(primary, Volatile.Read(ref owner._farewell));
+    }
+
     private enum LinkEvent
     {
         Selected,
         Deselected,
         RetryDue,
         HostEstablished,
+        ControlEventDue,
         TransmitSpool,
         TraceDue,
         VerificationDue,

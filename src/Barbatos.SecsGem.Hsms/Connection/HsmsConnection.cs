@@ -74,6 +74,7 @@ public sealed class HsmsConnection : IAsyncDisposable
     private readonly PendingTransactions _pending;
 
     private Session? _session;
+    private ISecsPrimaryGate? _primaryGate;
     private HsmsConnectionState _state;
     private long _fastPathFrames;
     private long _slowPathFrames;
@@ -210,6 +211,17 @@ public sealed class HsmsConnection : IAsyncDisposable
         _logger.LogInformation("SECS/GEM connection stopped.");
     }
 
+    /// <summary>Gets or sets what decides which primaries cross at the moment. <see langword="null"/> lets everything through.</summary>
+    /// <remarks>
+    /// GEM equipment puts itself here for as long as it lives, so that off-line means the same for
+    /// every package on the link. An application that has no GEM layer can put its own.
+    /// </remarks>
+    public ISecsPrimaryGate? PrimaryGate
+    {
+        get => Volatile.Read(ref _primaryGate);
+        set => Volatile.Write(ref _primaryGate, value);
+    }
+
     /// <summary>Sends a primary message and waits for its secondary, under T3.</summary>
     /// <param name="primary">The primary. Must have W set. The caller keeps ownership.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
@@ -218,7 +230,7 @@ public sealed class HsmsConnection : IAsyncDisposable
     /// <exception cref="ArgumentException"><paramref name="primary"/> has W clear - use <see cref="PostAsync"/>.</exception>
     /// <exception cref="SecsException">
     /// The connection is not selected, or the link closed - before the reply arrived, or while the
-    /// frame was still on its way out.
+    /// frame was still on its way out. Or <see cref="PrimaryGate"/> does not let the message leave.
     /// </exception>
     /// <exception cref="SecsRefusedException">
     /// The far end said no answer is coming: it replied with function 0, or reported this message with
@@ -290,7 +302,9 @@ public sealed class HsmsConnection : IAsyncDisposable
     /// <returns>A task that completes once the message has been flushed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="message"/> has W set - use <see cref="SendAsync"/>.</exception>
-    /// <exception cref="SecsException">The connection is not selected.</exception>
+    /// <exception cref="SecsException">
+    /// The connection is not selected, or <see cref="PrimaryGate"/> does not let the message leave.
+    /// </exception>
     public async ValueTask PostAsync(SecsMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -774,7 +788,16 @@ public sealed class HsmsConnection : IAsyncDisposable
             return;
         }
 
-        // Nobody claims it. Read what is needed before the message goes.
+        // Nobody claims it, and it is not for the far end to learn that from a machine that is
+        // answering nothing.
+        if (!MayArrive(message.S, message.F))
+        {
+            message.Dispose();
+            await AbortAsync(session, header, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Read what is needed before the message goes.
         var isErrorReport = S9Messages.IsErrorReport(message);
         var knownStream = _router.IsKnownStream(message.S);
         var identity = $"S{message.S}F{message.F}";
@@ -815,6 +838,14 @@ public sealed class HsmsConnection : IAsyncDisposable
                 {
                     try
                     {
+                        // Here and not on arrival: what came before it may have shut the gate, or
+                        // opened it.
+                        if (!MayArrive(transaction.S, transaction.F))
+                        {
+                            await AbortAsync(transaction, cancellationToken).ConfigureAwait(false);
+                            continue;
+                        }
+
                         await handler(transaction, cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -968,6 +999,13 @@ public sealed class HsmsConnection : IAsyncDisposable
                 throw new SecsException($"The link closed before {header} could be sent.");
             }
 
+            // With the lock held, so that nothing which was allowed when it queued goes out behind
+            // the reply that said this end is off-line.
+            if (data is { IsPrimary: true } primary)
+            {
+                RequireLeave(primary);
+            }
+
             var result = await _encoder
                 .WriteAsync(session.Connection.Pipe.Output, header, data, cancellationToken)
                 .ConfigureAwait(false);
@@ -1004,6 +1042,50 @@ public sealed class HsmsConnection : IAsyncDisposable
     /// diagnosable problem with an undiagnosable one, so the report is best-effort and the
     /// original failure is the one that propagates.
     /// </remarks>
+    private bool MayArrive(byte stream, byte function)
+        => stream == 9 || PrimaryGate is not { } gate || gate.MayArrive(stream, function);
+
+    private void RequireLeave(SecsMessage primary)
+    {
+        if (primary.S != 9 && PrimaryGate is { } gate && !gate.MayLeave(primary))
+        {
+            throw new SecsException($"{primary} was not sent: this end is off-line, and sends nothing of the kind.", primary);
+        }
+    }
+
+    /// <summary>Answers a primary with function 0 of its stream, from its header alone.</summary>
+    private async ValueTask AbortAsync(Session session, MessageHeader header, CancellationToken cancellationToken)
+    {
+        using var transaction = new SecsTransaction(
+            new SecsMessage(header.Stream, header.Function, header.ReplyExpected),
+            header,
+            (secondary, replyHeader, token) => SendFrameAsync(session, replyHeader, secondary, token));
+
+        try
+        {
+            await AbortAsync(transaction, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SecsException exception)
+        {
+            // The link is going, and the actor this runs on is about to find that out for itself.
+            _logger.LogWarning(exception, "Could not abort {Message}.", header);
+        }
+    }
+
+    private async ValueTask AbortAsync(SecsTransaction transaction, CancellationToken cancellationToken)
+    {
+        if (!transaction.ReplyExpected)
+        {
+            _logger.LogInformation("{Transaction} arrived while this end is off-line; dropping it.", transaction);
+            return;
+        }
+
+        _logger.LogInformation("{Transaction} arrived while this end is off-line; aborting it.", transaction);
+
+        using var abort = new SecsMessage(transaction.S, 0, replyExpected: false) { Name = "AbortTransaction" };
+        await transaction.ReplyAsync(abort, cancellationToken).ConfigureAwait(false);
+    }
+
     private async ValueTask TryPostErrorReportAsync(Session session, SecsMessage report)
     {
         using var owned = report;
@@ -1026,12 +1108,20 @@ public sealed class HsmsConnection : IAsyncDisposable
         if (error is SecsDecodeException { Header: { } header })
         {
             // The answer to something this entity sent, and as much of it as there will ever be.
-            var answered = (header.Function & 1) == 0 && _pending.TryFail(header.SystemBytes, error);
+            var isPrimary = (header.Function & 1) != 0;
+            var answered = !isPrimary && _pending.TryFail(header.SystemBytes, error);
 
             // Never a report about a report, here as anywhere else.
             if (header.Stream == 9)
             {
                 _logger.LogWarning(error, "The peer's {Message} failed to decode.", header);
+                return;
+            }
+
+            // Whether it could be read is not the question while nothing is being read.
+            if (isPrimary && !MayArrive(header.Stream, header.Function))
+            {
+                await AbortAsync(session, header, cancellationToken).ConfigureAwait(false);
                 return;
             }
 

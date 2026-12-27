@@ -93,21 +93,53 @@ the day exchanging denied requests, each one a transaction the other has to answ
 
 ```csharp
 equipment.ControlState    // EquipmentOffline, AttemptOnline, HostOffline, OnlineLocal, OnlineRemote
+equipment.IsOnline        // does it take part at all?
 equipment.IsOnlineRemote  // may the host command this machine?
+
+equipment.GoOffline();             // the operator's switch
+equipment.GoOnline(remote: false); // and the other one, which also moves between local and remote
 ```
 
 `EquipmentOffline` is the machine's own decision. `HostOffline` is the host having asked with S1F15.
-Both refuse remote commands, and collapsing them would leave an operator with no way to find out
-why the machine is not taking orders.
+Collapsing them would leave an operator with no way to find out why the machine is not taking
+orders, and there is a difference a host can observe: **S1F17 brings a machine back from
+`HostOffline`, and is refused with ONLACK 1 in `EquipmentOffline`.** The machine's own decision is
+not the host's to overrule. Whether it comes back local or remote is the operator's too: it is
+whichever `GoOnline` last said.
 
-Two consequences you can observe:
+**An off-line machine takes no part.** Three things follow, and they are the same for both states:
 
-- **S1F1 answers with a zero-length list while off-line**, not with the model name. E30 is specific
-  about this: it is how a host learns the machine is alive but not available without asking a
-  second question.
-- **S1F17 is refused with ONLACK 1 while the equipment itself is off-line.** The machine's own
-  decision is not the host's to overrule, and answering 0 would promise a transition that is not
-  going to happen.
+- **Everything it is asked but S1F13 and S1F17 is aborted with function 0** of its stream, S1F1
+  included. In `GemHost` that is a `SecsRefusedException`, and `null` from `AreYouThereAsync`.
+- **It reports nothing.** Events, alarms and traces go nowhere, and the methods that send them say
+  so as they do when there is no host: `false`, `null`, `Busy`.
+- **And keeps nothing.** The spool is for a machine that is on-line and has lost its host.
+
+This covers the whole link, not just the messages of this package. `GemEquipment` puts itself on
+the connection as its `PrimaryGate`, so the carriers and wafer maps of the packages beside it are
+aborted too, and a report one of them tries to send throws a `SecsException` as it would with the
+link down.
+
+### Control is not communication
+
+E30 has two state models, and losing the link moves only one of them. A machine that was on-line
+stays on-line and spools; one that an operator took off-line is still off-line when the host comes
+back. `DefaultControlState` is where the machine starts, and is not consulted again.
+
+### Telling the host
+
+```csharp
+.AddStatusVariable(1, "ControlState", () => SecsItem.U1((byte)controlState), "")
+.AddControlStateEvents(offline: 3_000, local: 3_001, remote: 3_002)
+.AddReport(5_000, 1)
+```
+
+With those three events declared the equipment reports them itself: which on-line state the first
+host finds it in, each change between local and remote, and going off-line. That last one is why
+they are not yours to trigger. It has to follow the S1F16 and it has to get past the rule above,
+and an event triggered from `ControlStateChanged` would be too late for it. The handler runs before
+the report is built, so a variable set there is in it. The numbers of `GemControlState` are the ones
+`CONTROLSTATE` is reported with, 1 to 5.
 
 A remote command is gated on the control state by default:
 
@@ -1374,7 +1406,8 @@ place to be careful, and it is where the first version of this layer had a bug: 
 host while the equipment's own S1F13 was still in flight gave two writers to the communication
 state, and the loser silently undid the winner. So the establish transition is **posted** to the
 equipment's loop and applied there in order. Control transitions happen in the handler, under a
-gate, because a host asking for off-line has to be answered with the state its request produced.
+lock, because the next message is answered by the state they leave behind. `ControlStateChanged`
+and the event report come after the answer.
 
 ## A word with the operator
 
@@ -1531,9 +1564,8 @@ the fuller answer sends S2F41 with an empty parameter list.
 
 **S2F25 is the one message here that changes nothing**, which makes it the right first thing to
 send when a link is behaving oddly - it proves a body crosses in both directions without touching
-the machine. It is answered **off-line as well as on**, deliberately: refusing it would make the
-link untestable in exactly the state where a host most wants to test it. And it goes both ways, so
-`GemHost` answers it too.
+the machine. A machine that is off-line aborts it like the rest, and that crossed the link as well.
+It goes both ways, so `GemHost` answers it too.
 
 ```csharp
 await host.LoopbackAsync([0x00, 0x7F, 0xFF]);     // true when the echo matched exactly

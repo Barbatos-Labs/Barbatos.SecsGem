@@ -155,12 +155,12 @@ public class GemResetTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_reset_that_needs_remote_control_is_denied_off_line_and_one_that_does_not_runs()
+    public async Task A_reset_that_needs_remote_control_is_denied_in_local_and_one_that_does_not_runs()
     {
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        await GemPair.SentAsync(pair.Host.RequestOfflineAsync(GemPair.Token));
+        Assert.True(pair.Equipment.GoOnline(remote: false));
 
         // Reset 1 takes the default, which is E30's rule for anything that changes what the
         // machine does - and S2F19 being one byte long does not make it safer than S2F41.

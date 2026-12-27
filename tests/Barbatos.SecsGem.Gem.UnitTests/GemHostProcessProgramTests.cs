@@ -210,9 +210,7 @@ public class GemHostProcessProgramTests
         Assert.Contains("S7F5 was not sent", thrown.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The control state follows the communication state a moment later, so on-line is not enough.
-    /// </summary>
+    /// <summary>The control state outlives the link, so on-line is not enough.</summary>
     [Fact(Timeout = 15_000)]
     public async Task A_machine_that_has_just_lost_its_host_asks_nothing_though_it_is_still_on_line()
     {

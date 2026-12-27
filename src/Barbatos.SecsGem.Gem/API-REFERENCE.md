@@ -8,6 +8,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
 - [State models](#state-models)
   - [`GemCommunicationState`](#gemcommunicationstate)
   - [`GemControlState`](#gemcontrolstate)
+  - [`GemControlStateEvents`](#gemcontrolstateevents)
   - [`GemCommunicationStateChangedEventArgs`](#gemcommunicationstatechangedeventargs)
   - [`GemControlStateChangedEventArgs`](#gemcontrolstatechangedeventargs)
 - [The object model](#the-object-model)
@@ -146,7 +147,8 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction transaction, CancellationToken cancellationToken = default)` | Handles one inbound primary. Wired to every pair in `HandledMessages`. |
 | `Model` | `GemEquipmentModel { get; }` | |
 | `CommunicationState` | `GemCommunicationState { get; }` | |
-| `ControlState` | `GemControlState { get; }` | |
+| `ControlState` | `GemControlState { get; }` | Starts as `DefaultControlState`. A link that goes and comes back does not move it. |
+| `IsOnline` | `bool { get; }` | `OnlineLocal` or `OnlineRemote`. Off-line, the connection aborts all but S1F13 and S1F17, and nothing is reported or spooled. |
 | `IsCommunicating` | `bool { get; }` | Whether application messages may flow. **Not** the same as `HsmsConnection.IsSelected`. |
 | `IsOnlineRemote` | `bool { get; }` | Whether the host may send remote commands. |
 | `HostProcessPrograms` | `GemHostProcessPrograms { get; }` | The process programs the host keeps, as this machine asks for them. Needs no store here - see [`GemHostProcessPrograms`](#gemhostprocessprograms). |
@@ -175,25 +177,26 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `InquireMultiBlockAsync` | `ValueTask<GemMultiBlockGrant> InquireMultiBlockAsync(uint length, CancellationToken cancellationToken = default)` | S6F5, answered by S6F6's `GRANT6`. **Never spooled**: a question, not news. With no link it answers `NoSpace`, the table having no code for "nobody was listening" and `Busy` inviting a pointless retry. Sends nothing afterwards and measures nothing - how much fits in a block is the link's business and whether a report is worth the round trip is the application's. `DATALENGTH` is passed through as given; the reference records no units for it. |
 | `ReportProcessProgramVerificationAsync` | `ValueTask<bool> ReportProcessProgramVerificationAsync(GemProcessProgramVerification verification, CancellationToken cancellationToken = default)` | S7F27, for something found at another time than after an S7F23 or an S7F31, which are reported by themselves. `true` when the host confirmed it. **Not spooled**: a held result is about a program that may have been replaced since. |
 | `InquireProcessProgramVerificationAsync` | `ValueTask<GemProcessProgramGrant> InquireProcessProgramVerificationAsync(uint length, CancellationToken cancellationToken = default)` | S7F29, whether a long S7F27 may be sent. `Busy` when the link is down, `WillNotAccept` for an answer without a code. HSMS has no blocks, so the report above does not ask first. |
-| `GoOnline` | `bool GoOnline(bool remote = true)` | The equipment's own decision. Refused - returns `false` - unless communication is established. |
-| `GoOffline` | `bool GoOffline()` | The equipment's own decision. |
+| `GoOnline` | `bool GoOnline(bool remote = true)` | The operator's switch. From off-line it is refused - returns `false` - unless communication is established. On-line it moves between local and remote, with or without a host. |
+| `GoOffline` | `bool GoOffline()` | The operator's switch. From `HostOffline` it takes away the host's way back. `false` when already there. |
 | `CommunicationStateChanged` | `event EventHandler<GemCommunicationStateChangedEventArgs>?` | Raised on the thread that made the transition. Keep handlers short. |
-| `ControlStateChanged` | `event EventHandler<GemControlStateChangedEventArgs>?` | As above. |
+| `ControlStateChanged` | `event EventHandler<GemControlStateChangedEventArgs>?` | As above. For a host's S1F15 or S1F17, after the answer; always before the report of `AddControlStateEvents` is built. |
 | `DisposeAsync` | `ValueTask DisposeAsync()` | Stops the retry timer. **Does not** dispose the connection, which it does not own. |
 
-**What `HandledMessages` contains**
+**What `HandledMessages` contains.** All of it is for a machine that is on-line. Off-line, S1F13 and
+S1F17 are answered and everything else gets function 0 of its stream.
 
 | S/F | Message | Answered with |
 | --- | --- | --- |
-| S1F1 | Are You There | S1F2 - identity, or a zero-length list while off-line |
+| S1F1 | Are You There | S1F2 - identity |
 | S1F3 | Selected Equipment Status Request | S1F4 |
 | S1F5 | Formatted Status Request | S1F6 - the form's `SV` values, or a zero-length list for no such form |
 | S1F7 | Fixed Form Request | S1F8 - an `SVNAME` beside every `SV`, nested per entry |
 | S1F9 | Material Transfer Status Request | S1F10 - `TSIP` and `TSOP`, a byte each, or an empty list for a machine without material ports |
 | S1F11 | Status Variable Namelist Request | S1F12 - SVID, SVNAME, UNITS |
 | S1F13 | Establish Communications Request | S1F14 (COMMACK) |
-| S1F15 | Request Off-Line | S1F16 (OFLACK) |
-| S1F17 | Request On-Line | S1F18 (ONLACK) |
+| S1F15 | Request Off-Line | S1F16 (OFLACK), then the event of `AddControlStateEvents` |
+| S1F17 | Request On-Line | S1F18 (ONLACK): 0 from `HostOffline`, 1 from the other off-line states, 2 on-line. Then the event |
 | S1F21 | Data Variable Namelist Request | S1F22 - VID, DVVALNAME, UNITS. Data variables only: a status variable asked for here comes back named nothing, like any identifier the machine has not got |
 | S1F23 | Collection Event Namelist Request | S1F24 - CEID, CENAME and the variables the event is about. The machine's own description, not the host's current report links |
 | S2F13 | Equipment Constant Request | S2F14 |
@@ -212,7 +215,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | S2F21 | Remote Command - the one with no parameters | S2F22 (CMDA). Same command table and same control-state rule as S2F41; seven codes narrowed onto three |
 | S2F27 | Initiate Processing Request | S2F28 (`CMDA`) - through `AnswerInitiateProcessing`, which refuses by default |
 | S2F39 | Multi-block Inquire | S2F40 (`GRANT`) - through `AnswerMultiBlockInquiry`, which grants by default; a number no `U4` holds is refused without asking it |
-| S2F25 | Loopback Diagnostic Request | S2F26 - the body echoed. Answered **off-line as well as on**, since it changes nothing and refusing it would make the link untestable where a host most wants to test it |
+| S2F25 | Loopback Diagnostic Request | S2F26 - the body echoed |
 | S2F41 | Host Command Send | S2F42 (HCACK, and the parameters refused). A pair that cannot be read - no value, more than one, a name that is not text, a name given twice - refuses the command with HCACK 3 and a `CPNAME`/`CPACK` entry for it (3, 3, 1 with the name echoed, 2); the handler is never run with fewer parameters than the host sent |
 | S5F3 | Enable/Disable Alarm Send | S5F4 (ACKC5) |
 | S5F5 | List Alarms Request | S5F6 - ALCD, ALID, ALTX. The ALIDs are **one item**, a vector, and a zero-length one asks for all; a list of them is read too |
@@ -261,7 +264,8 @@ known stream and S9F3 for a stream that is not there at all.
 
 | S/F | When | Waits for |
 | --- | --- | --- |
-| S1F13 | The link reaches Selected, and on each retry | S1F14, under T3 |
+| S1F13 | The link reaches Selected, and on each retry, off-line as well | S1F14, under T3 |
+| S6F11, S6F13 or S6F3 | The control state changed, or a first host is there, and `AddControlStateEvents` was called | As below |
 | S6F11, S6F13 or S6F3 | `TriggerEventAsync`, when the event is enabled: `EventReportForm` says which | S6F12, S6F14 or S6F4, when `EventReportsExpectReply` |
 | S6F3 | `SendDiscreteVariableDataAsync`, under the same two gates | S6F4, when `EventReportsExpectReply` |
 | S6F9 | `SendFormattedVariableDataAsync`, under the same two gates | S6F10, when `EventReportsExpectReply` |
@@ -298,14 +302,22 @@ three questions.
 
 | Member | Meaning |
 | --- | --- |
-| `EquipmentOffline` | Off-line by the equipment's own decision. |
-| `AttemptOnline` | Transient: trying to go on-line. |
-| `HostOffline` | Off-line because the host asked with S1F15. |
-| `OnlineLocal` | On-line, control at the machine. The host may read, not command. |
-| `OnlineRemote` | On-line, control at the host. Remote commands are accepted. |
+| `EquipmentOffline` = 1 | Off-line by the equipment's own decision. S1F17 is refused. |
+| `AttemptOnline` = 2 | Transient: trying to go on-line. |
+| `HostOffline` = 3 | Off-line because the host asked with S1F15. S1F17 is accepted. |
+| `OnlineLocal` = 4 | On-line, control at the machine. The host may read, not command. |
+| `OnlineRemote` = 5 | On-line, control at the host. Remote commands are accepted. |
 
-`EquipmentOffline` and `HostOffline` both refuse commands and are **not** the same event. An
+`EquipmentOffline` and `HostOffline` both take no part and are **not** the same state. An
 implementation that collapses them cannot tell an operator why the machine will not take orders.
+The numbers are those of the `CONTROLSTATE` variable.
+
+### `GemControlStateEvents`
+
+`public sealed record GemControlStateEvents(uint Offline, uint Local, uint Remote)`
+
+The CEIDs given to `GemEquipmentModelBuilder.AddControlStateEvents`. Both off-line states report the
+one event.
 
 ### `GemCommunicationStateChangedEventArgs`
 
@@ -346,6 +358,7 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `DefinedReports` | `IReadOnlyCollection<uint> { get; }` | |
 | `VariablesForReport` | `IReadOnlyList<uint> VariablesForReport(uint reportId)` | Empty when not defined. |
 | `ReportsForEvent` | `IReadOnlyList<uint> ReportsForEvent(uint eventId)` | Empty when nothing is linked. |
+| `ControlStateEvents` | `GemControlStateEvents? { get; }` | The events the machine reports its control state with, or `null` when it reports none. They are in `Events` as well. |
 | `IsEventEnabled` | `bool IsEventEnabled(uint eventId)` | |
 | `IsAlarmEnabled` | `bool IsAlarmEnabled(ulong alarmId)` | |
 | `Reset` | `void Reset()` | Back to what the model was built with. Called when communication is re-established. |
@@ -375,6 +388,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | `AddVariable` | `GemEquipmentModelBuilder AddVariable(GemVariable variable)` | |
 | `AddConstant` | `GemEquipmentModelBuilder AddConstant(GemEquipmentConstant constant)` | |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, bool enabledByDefault = true)` | |
+| `AddControlStateEvents` | `GemEquipmentModelBuilder AddControlStateEvents(uint offline, uint local, uint remote, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. The off-line one follows the S1F16 and is never spooled. Throws `InvalidOperationException` the second time. |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, IReadOnlyList<uint> variableIds, bool enabledByDefault = true)` | The same, declaring what the event is *about* - answered by S1F24. Not the same thing as the reports a host links to it with S2F35: this is the machine's description and does not change when the host changes its subscription. The two-argument form is this one with an empty list, which S1F24 reports as an event about nothing in particular rather than as a refusal. |
 | `AddStatusForm` | `GemEquipmentModelBuilder AddStatusForm(byte code, params uint[] variableIds)` | What an `SFCD` selects in S1F5 and S1F7. **Not a report**: a form is the machine's own, a host cannot define one with S2F33, and a re-establish does not clear it. `Build()` refuses a form naming a variable that does not exist or one that is a *data* variable, since those rows ask for status. A code of zero is allowed, unlike the identifiers elsewhere here - `SFCD` has no table, so nothing in the reference reserves it. |
 | `AddReport` | `GemEquipmentModelBuilder AddReport(uint id, params uint[] variableIds)` | A default a host may replace with S2F33. |
@@ -2026,7 +2040,7 @@ truthiness rather than for zero has it exactly backwards.
 | `SoftwareRevision` | `string { get; set; }` | `"0.1.0"` | SOFTREV. |
 | `CommunicationEnabled` | `bool { get; set; }` | `true` | `false` is E30's DISABLED state. |
 | `EstablishCommunicationsRetryInterval` | `TimeSpan { get; set; }` | 30 s | E30's WAIT DELAY. Runs on `TimeProvider`. |
-| `DefaultControlState` | `GemControlState { get; set; }` | `OnlineRemote` | Must be a state the equipment can choose. |
+| `DefaultControlState` | `GemControlState { get; set; }` | `OnlineRemote` | Where the machine starts, and only that. Must be a state the equipment can choose. |
 | `EventReportForm` | `GemEventReportForm { get; set; }` | `EventReport` | Which message an event is reported with: `EventReport` S6F11, `AnnotatedEventReport` S6F13, `DiscreteVariables` S6F3. Anything else is refused at start. |
 | `EventReportsExpectReply` | `bool { get; set; }` | `true` | Clearing it makes every form of event report fire-and-forget. |
 | `AlarmReportsExpectReply` | `bool { get; set; }` | `true` | |

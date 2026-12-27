@@ -200,10 +200,9 @@ public class GemNamelistAndDiagnosticTests
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
 
-        // The pair comes up in remote control, so the machine is sent off-line first - which is
-        // also the honest way round: a command refused for the control state is a thing that
-        // happens to a host that was in charge a moment ago.
-        await pair.Host.RequestOfflineAsync(GemPair.Token);
+        // The pair comes up in remote control, so the operator takes the machine first. Off-line would
+        // not do: the command would be aborted, and nothing would have looked at its flag.
+        Assert.True(pair.Equipment.GoOnline(remote: false));
 
         // The shorter message is not the safer one: the control-state rule is E30's and applies to
         // both commands. So LOCKED is refused - and refused as CannotPerformNow, because CMDA has
@@ -262,16 +261,18 @@ public class GemNamelistAndDiagnosticTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task The_loopback_is_answered_off_line_because_a_diagnostic_you_cannot_run_is_no_use()
+    public async Task The_loopback_is_no_exception_to_off_line()
     {
         await using var pair = GemPair.Start(Model);
         await pair.OpenAsync();
         await pair.Host.RequestOfflineAsync(GemPair.Token);
 
-        // Every other message that changes anything consults the control state. This one changes
-        // nothing, and refusing it would make the link untestable in exactly the state where a
-        // host most wants to test it.
-        Assert.True(await pair.Host.LoopbackAsync(new byte[] { 9 }, GemPair.Token));
+        // E30 leaves an off-line machine S1F13 and S1F17, and the abort of this one is as good a
+        // sign that bytes cross.
+        var refused = await Assert.ThrowsAsync<SecsRefusedException>(
+            async () => await pair.Host.LoopbackAsync(new byte[] { 9 }, GemPair.Token));
+
+        Assert.Equal(SecsRefusal.Aborted, refused.Refusal);
     }
 
     [Fact(Timeout = 15_000)]
