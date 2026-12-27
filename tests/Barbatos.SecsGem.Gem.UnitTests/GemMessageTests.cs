@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
@@ -191,6 +192,160 @@ public class GemMessageTests
 
         Assert.Equal((byte)GemEquipmentConstantAcknowledgement.OutOfRange, refused.Item!.FirstValueOrDefault<byte>());
         Assert.Equal(55u, stored);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_refused_S2F15_leaves_every_constant_as_it_was()
+    {
+        _ = TestContext.Current.CancellationToken;
+        List<string> writes = [];
+        var first = 1u;
+        var second = 2u;
+        await using var link = GemLink.Start(model: builder => builder
+            .AddConstant(Constant(1, () => first, value => first = value, writes))
+            .AddConstant(Constant(2, () => second, value => second = value, writes)));
+        await link.OpenAsync();
+
+        // The first twice, so that going back in the wrong order would show.
+        Assert.Equal(GemEquipmentConstantAcknowledgement.OutOfRange, await SetAsync(link, (1, 10), (1, 11), (2, 500)));
+        Assert.Equal((1u, 2u), (first, second));
+        Assert.Equal<string[]>(["1=10", "1=11", "2=500", "1=10", "1=1"], [.. writes]);
+
+        writes.Clear();
+        Assert.Equal(GemEquipmentConstantAcknowledgement.UnknownConstant, await SetAsync(link, (1, 10), (3, 1)));
+        Assert.Empty(writes);
+        Assert.Equal(GemEquipmentConstantAcknowledgement.Accepted, await SetAsync(link, (1, 10), (2, 20)));
+        Assert.Equal((10u, 20u), (first, second));
+        Assert.Equal<string[]>(["1=10", "2=20"], [.. writes]);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_constant_that_can_say_no_beforehand_keeps_the_others_from_being_written()
+    {
+        _ = TestContext.Current.CancellationToken;
+        List<string> writes = [];
+        var first = 1u;
+        await using var link = GemLink.Start(model: builder => builder
+            .AddConstant(Constant(1, () => first, value => first = value, writes))
+            .AddConstant(new GemEquipmentConstant
+            {
+                Id = 2,
+                Name = "Second",
+                Read = static () => SecsItem.U4(2),
+                Check = static item => item.FirstValueOrDefault<uint>() <= 100,
+                Write = item =>
+                {
+                    writes.Add($"2={item.FirstValueOrDefault<uint>()}");
+
+                    // Its own check is not the last word.
+                    return item.FirstValueOrDefault<uint>() != 50;
+                },
+            }));
+        await link.OpenAsync();
+
+        Assert.Equal(GemEquipmentConstantAcknowledgement.OutOfRange, await SetAsync(link, (1, 10), (2, 500)));
+        Assert.Empty(writes);
+        Assert.Equal(GemEquipmentConstantAcknowledgement.OutOfRange, await SetAsync(link, (1, 10), (2, 50)));
+        Assert.Equal<string[]>(["1=10", "2=50", "1=1"], [.. writes]);
+        Assert.Equal(GemEquipmentConstantAcknowledgement.Accepted, await SetAsync(link, (1, 10), (2, 60)));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_constant_that_throws_is_written_back_with_the_rest()
+    {
+        _ = TestContext.Current.CancellationToken;
+        List<string> writes = [];
+        var first = 1u;
+        var second = 2u;
+        await using var link = GemLink.Start(model: builder => builder
+            .AddConstant(Constant(1, () => first, value => first = value, writes))
+            .AddConstant(new GemEquipmentConstant
+            {
+                Id = 2,
+                Name = "Second",
+                Read = () => SecsItem.U4(second),
+                Write = item =>
+                {
+                    second = item.FirstValueOrDefault<uint>();
+                    return second == 2 ? true : throw new InvalidOperationException("the valve is stuck");
+                },
+            }));
+        await link.OpenAsync();
+
+        // Without the W bit, because what a handler that threw answers is not the point here.
+        using var setting = new SecsMessage(2, 15, replyExpected: false)
+        {
+            Item = SecsItem.L(
+                SecsItem.L(SecsItem.U4(1), SecsItem.U4(10)),
+                SecsItem.L(SecsItem.U4(2), SecsItem.U4(20))),
+        };
+        await link.SendDataAsync(setting, 0x7001);
+        using var next = await link.RequestAsync(new SecsMessage(1, 1));
+        Assert.Equal((1u, 2u), (first, second));
+        Assert.Equal<string[]>(["1=10", "1=1"], [.. writes]);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_constant_that_does_not_go_back_is_logged_and_the_others_do(bool isThrowing)
+    {
+        _ = TestContext.Current.CancellationToken;
+        var log = new RecordingLogger<GemEquipment>();
+        List<string> writes = [];
+        var first = 1u;
+        var isWritten = false;
+        await using var link = GemLink.Start(
+            model: builder => builder
+                .AddConstant(Constant(1, () => first, value => first = value, writes))
+                .AddConstant(new GemEquipmentConstant
+                {
+                    Id = 2,
+                    Name = "OneWay",
+                    Read = static () => SecsItem.U4(2),
+                    Write = _ => isWritten
+                        ? isThrowing ? throw new InvalidOperationException("one way") : false
+                        : isWritten = true,
+                }),
+            logger: log);
+        await link.OpenAsync();
+
+        Assert.Equal(GemEquipmentConstantAcknowledgement.OutOfRange, await SetAsync(link, (1, 10), (2, 20), (1, 500)));
+        Assert.Equal(1u, first);
+        Assert.Contains(log.From(LogLevel.Error), static line => line.Contains("constant 2 did not take its own value back", StringComparison.Ordinal));
+    }
+
+    private static GemEquipmentConstant Constant(uint id, Func<uint> read, Action<uint> write, List<string> writes) => new()
+    {
+        Id = id,
+        Name = $"Constant{id}",
+        Read = () => SecsItem.U4(read()),
+        Write = item =>
+        {
+            var value = item.FirstValueOrDefault<uint>();
+            writes.Add($"{id}={value}");
+
+            if (value > 100)
+            {
+                return false;
+            }
+
+            write(value);
+            return true;
+        },
+    };
+
+    private static SecsMessage Setting(params (uint Id, uint Value)[] values) => new(2, 15, replyExpected: true)
+    {
+        Item = SecsItem.L([.. values.Select(static one => SecsItem.L(SecsItem.U4(one.Id), SecsItem.U4(one.Value)))]),
+    };
+
+    private static async Task<GemEquipmentConstantAcknowledgement> SetAsync(GemLink link, params (uint Id, uint Value)[] values)
+    {
+        using var reply = await link.RequestAsync(Setting(values));
+        Assert.Equal((2, 16), (reply.S, reply.F));
+
+        return (GemEquipmentConstantAcknowledgement)reply.Item!.FirstValueOrDefault<byte>();
     }
 
     // ----------------------------------------------------------------- the clock

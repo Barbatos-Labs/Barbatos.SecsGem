@@ -70,7 +70,7 @@ public sealed class GemVariable
 /// </summary>
 /// <remarks>
 /// A constant with no <see cref="Write"/> is read-only, and an attempt to set it is answered with
-/// <see cref="GemEquipmentConstantAcknowledgement.OutOfRange"/> rather than being accepted and
+/// <see cref="GemEquipmentConstantAcknowledgement.UnknownConstant"/> rather than being accepted and
 /// quietly dropped. Range checking belongs inside <see cref="Write"/>: only the equipment knows
 /// whether a value is reachable, and a model that held a minimum and a maximum would be describing
 /// a machine it cannot see.
@@ -92,10 +92,25 @@ public sealed class GemEquipmentConstant
 
     /// <summary>Gets the delegate that applies a new value, or <see langword="null"/> when read-only.</summary>
     /// <remarks>
-    /// Returns <see langword="false"/> to reject the value as out of range. The item passed in
-    /// belongs to the incoming message: read it, do not keep it, and do not dispose it.
+    /// <para>
+    /// Returns <see langword="false"/> to reject the value as out of range, and has then changed
+    /// nothing. The item passed in belongs to the incoming message: read it, do not keep it, and do not
+    /// dispose it.
+    /// </para>
+    /// <para>
+    /// An S2F15 that is refused changes none of its constants. When a later one in the message is
+    /// rejected, this is called again with what <see cref="Read"/> gave before, so it has to accept
+    /// that. A machine that should not see the new value even for a moment sets <see cref="Check"/>.
+    /// </para>
     /// </remarks>
     public Func<SecsItem, bool>? Write { get; init; }
+
+    /// <summary>Gets the delegate that says whether <see cref="Write"/> would take a value, or <see langword="null"/> when only trying tells.</summary>
+    /// <remarks>
+    /// Asked for every constant of an S2F15 before the first is written. It must change nothing, and
+    /// <see cref="Write"/> may still refuse afterwards.
+    /// </remarks>
+    public Func<SecsItem, bool>? Check { get; init; }
 
     /// <summary>Gets the smallest value the host may set, for S2F30. Optional.</summary>
     /// <remarks>

@@ -172,6 +172,7 @@ was reworded.
 - 147. A machine asks its host for the time
 - 148. A spool keeps the order
 - 149. The variables GEM names
+- 150. A refused S2F15 changes nothing
 
 ## 0. The repository and its build
 
@@ -5707,7 +5708,7 @@ by the gate and held all the same.
 
 ## 149. The variables GEM names
 
-feat - its hash is added by the next chapter
+`a15abe5` - feat
 
 GEM asks a machine for some status variables by name and leaves their numbers to it. An application
 had to write a delegate for each, and the sample kept a copy of the control state in a field of its
@@ -5729,3 +5730,24 @@ The sample had a race that this chapter ran into once: a trace that deletes itse
 equipment's own loop, and a host that deletes it at the same moment may be first. Either is fine.
 
 25 controls, each caught.
+
+## 150. A refused S2F15 changes nothing
+
+fix - its hash is added by the next chapter
+
+A host sets any number of equipment constants with one S2F15. E5 answers for all of them at once:
+with an EAC that is not 0, no constant in the message has changed. KIGEM-901 (S2F16) and GPD
+Global's manual (7.2.3) both print it. Here a value that was out of range left the ones before it
+changed, with a comment saying that nobody promised otherwise, while the remark on GemHost's own
+WriteConstantsAsync said the opposite.
+
+What was written before the refusal is now written back, last first, with what Read gave before. The
+same goes for a delegate that throws. If a constant does not take its old value, the log says which.
+
+For a setpoint that a chamber starts to follow, a moment is too long. GemEquipmentConstant.Check
+says whether Write would take a value, and is asked for every constant in the message before any is
+written. It is optional.
+
+The remark on a read-only constant said EAC 3. The answer has always been 1, and now it says so.
+
+8 controls, each caught.

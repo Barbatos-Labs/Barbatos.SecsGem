@@ -466,7 +466,8 @@ zero-length item for a data variable; a report may name either.
 | `Name` | `required string { get; init; }` | |
 | `Units` | `string { get; init; }` | |
 | `Read` | `required Func<SecsItem> { get; init; }` | The caller disposes what it returns. |
-| `Write` | `Func<SecsItem, bool>? { get; init; }` | `null` is read-only. Return `false` to reject as out of range. The item passed in belongs to the incoming message: read it, do not keep it, do not dispose it. |
+| `Check` | `Func<SecsItem, bool>? { get; init; }` | Whether `Write` would take the value, asked for every constant of an S2F15 before the first is written. It changes nothing. `null` when only trying tells. |
+| `Write` | `Func<SecsItem, bool>? { get; init; }` | `null` is read-only, and setting it is answered EAC 1. Return `false` to reject as out of range. Called again with the value from before when a later constant of the same S2F15 is refused, since that S2F15 then changes nothing. The item passed in belongs to the incoming message: read it, do not keep it, do not dispose it. |
 | `Minimum` | `Func<SecsItem>? { get; init; }` | For S2F30 only. `null` reports empty text. |
 | `Maximum` | `Func<SecsItem>? { get; init; }` | As above. |
 | `Default` | `Func<SecsItem>? { get; init; }` | The factory default, for S2F30. |

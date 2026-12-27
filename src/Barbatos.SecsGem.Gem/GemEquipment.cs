@@ -2446,20 +2446,9 @@ public sealed partial class GemEquipment : IAsyncDisposable
             }
         }
 
-        // Existence and writability are checked for the whole batch before anything is applied, so
-        // EAC 1 means nothing changed. A value the equipment then refuses is EAC 3, and the writes
-        // that already succeeded stand - E30 promises atomicity for neither, and pretending
-        // otherwise would need a rollback only the application could implement.
-        if (eac == GemEquipmentConstantAcknowledgement.Accepted)
+        if (eac == GemEquipmentConstantAcknowledgement.Accepted && !TryWriteConstants(pending))
         {
-            foreach (var (constant, value) in pending)
-            {
-                if (!constant.Write!(value))
-                {
-                    eac = GemEquipmentConstantAcknowledgement.OutOfRange;
-                    break;
-                }
-            }
+            eac = GemEquipmentConstantAcknowledgement.OutOfRange;
         }
 
         return new SecsMessage(2, 16, replyExpected: false)
@@ -2467,6 +2456,76 @@ public sealed partial class GemEquipment : IAsyncDisposable
             Name = "NewEquipmentConstantAcknowledge",
             Item = SecsItem.B((byte)eac).Named("EAC"),
         };
+    }
+
+    /// <summary>Writes every one of the constants, or leaves them all as they were.</summary>
+    /// <remarks>
+    /// An EAC that is not nought tells the host that nothing changed, whichever one it was about. The
+    /// machine is asked about all of them first where it can say, and what was written before a refusal
+    /// is written back where it could not.
+    /// </remarks>
+    private bool TryWriteConstants(List<(GemEquipmentConstant Constant, SecsItem Value)> values)
+    {
+        if (values.Exists(static one => one.Constant.Check is { } check && !check(one.Value)))
+        {
+            return false;
+        }
+
+        var before = new Stack<(GemEquipmentConstant Constant, SecsItem Value)>(values.Count);
+        var isWritten = false;
+
+        try
+        {
+            isWritten = values.TrueForAll(one =>
+            {
+                var value = one.Constant.Read();
+
+                // Before it is tried and not after: a delegate that throws may have got half way.
+                before.Push((one.Constant, value));
+
+                if (one.Constant.Write!(one.Value))
+                {
+                    return true;
+                }
+
+                // It refused, so it has nothing to take back.
+                before.Pop().Value.Dispose();
+                return false;
+            });
+
+            return isWritten;
+        }
+        finally
+        {
+            // Backwards, for a constant that the host named twice.
+            while (before.TryPop(out var one))
+            {
+                using (one.Value)
+                {
+                    if (!isWritten)
+                    {
+                        WriteBack(one.Constant, one.Value);
+                    }
+                }
+            }
+        }
+    }
+
+    private void WriteBack(GemEquipmentConstant constant, SecsItem value)
+    {
+        try
+        {
+            if (constant.Write!(value))
+            {
+                return;
+            }
+
+            _logger.LogError("Equipment constant {Constant} did not take its own value back; the host was told that it did not change.", constant.Id);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Equipment constant {Constant} did not take its own value back; the host was told that it did not change.", constant.Id);
+        }
     }
 
     private SecsMessage OnTimeRequest() => new(2, 18, replyExpected: false)

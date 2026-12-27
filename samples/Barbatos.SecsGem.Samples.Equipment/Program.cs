@@ -179,17 +179,13 @@ internal static class Program
                             Units = "mbar",
                             Read = () => SecsItem.F8(chamber.Setpoint),
 
-                            // Writable, with the range check where only the machine knows it.
+                            // Writable, with the range check where only the machine knows it. It is
+                            // asked before any constant of the message is written, so the chamber does
+                            // not follow a setpoint that comes with one the machine refuses.
+                            Check = static item => item.FirstValueOrDefault<double>() is >= 100d and <= 2_000d,
                             Write = item =>
                             {
-                                var candidate = item.FirstValueOrDefault<double>();
-
-                                if (candidate is < 100d or > 2_000d)
-                                {
-                                    return false;
-                                }
-
-                                chamber.Setpoint = candidate;
+                                chamber.Setpoint = item.FirstValueOrDefault<double>();
                                 return true;
                             },
                         })

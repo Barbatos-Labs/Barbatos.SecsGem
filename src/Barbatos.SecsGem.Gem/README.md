@@ -296,6 +296,15 @@ taken. The bounds are for the namelist and nothing else - a setpoint may be limi
 what the chamber is doing right now, which no static minimum can express, so `Write` remains the
 authority.
 
+**A refused S2F15 changes nothing.** A host may set several constants at once, and an EAC that is not
+0 tells it that all of them are as they were. When the third is refused, the first two are written
+back with what `Read` gave before. For a setpoint the chamber would start to follow, that is a moment
+too long: `Check` is asked about every constant in the message before the first is written.
+
+```csharp
+    Check = item => chamber.MayHaveSetpoint(item.FirstValueOrDefault<double>()),
+```
+
 **Enabled and in-alarm are different questions.** S5F3 configures the first; S5F6 reports the
 second, in ALCD's top bit:
 
