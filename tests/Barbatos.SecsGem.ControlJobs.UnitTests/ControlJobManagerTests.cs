@@ -993,22 +993,6 @@ public class ControlJobManagerTests
     }
 
     [Fact]
-    public void A_job_that_has_been_selected_cannot_be_changed()
-    {
-        var manager = Queued();
-
-        Assert.True(manager.Select("CJ-1").IsAccepted);
-
-        var refusal = manager.Describe("CJ-1", new ControlJobProperties { Carriers = ["CAR-009"] });
-
-        // Changing the material under a job whose carriers are being brought in is the kind of
-        // edit that loses wafers.
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains(nameof(ControlJobState.Selected), refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal("CAR-001", Assert.Single(Job(manager).Carriers));
-    }
-
-    [Fact]
     public void The_carriers_a_job_was_given_are_copied_rather_than_held()
     {
         var manager = new ControlJobManager();

@@ -15,7 +15,7 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// Everything but commanding one, which is <c>S16F27</c>. See <see cref="ControlJobEquipment"/>.
 /// </para>
 /// <para>
-/// <strong>What a host can and cannot do.</strong> It creates a job, changes what a queued job is for, and
+/// <strong>What a host can and cannot do.</strong> It creates a job, changes what a job is for until it runs, and
 /// deletes it once it is over. It cannot assign <c>State</c>: a job that a host declared <c>Executing</c>
 /// without the machine starting it would be a lie told in an attribute. Every change goes through
 /// <see cref="ControlJobManager"/>, and what it refuses is the error the host is given.
@@ -114,8 +114,8 @@ public sealed class ControlJobObjectProvider : IObjectProvider
 
     /// <inheritdoc/>
     /// <remarks>
-    /// What the job is for, and only while it is <see cref="ControlJobState.Queued"/>. Its state and how it
-    /// ended are the machine's, and who starts it is said once, when it is created.
+    /// What the job is for, while <see cref="ControlJobManager.Describe"/> takes it, which is mostly until it
+    /// runs. Its state and how it ended are the machine's, and who starts it is said once, when it is created.
     /// </remarks>
     public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
         ObjectName name,
@@ -124,7 +124,7 @@ public sealed class ControlJobObjectProvider : IObjectProvider
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Through the manager rather than onto the field, so a job that has been selected refuses the edit
+        // Through the manager rather than onto the field, so a job that is running refuses the edit
         // here as it would anywhere else - and in one call, so it is taken whole.
         return ValueTask.FromResult(TryRead(attributes, SettableNames, out var properties, out var errors)
             ? Errors(_manager.Describe(name.ObjectId, properties))

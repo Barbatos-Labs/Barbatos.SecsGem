@@ -114,7 +114,8 @@ public sealed class ControlJobProcessBridge
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// For <see cref="ControlJobManager.CheckProperties"/>. Every process job has to be one this machine
-    /// has, still queued, listed once, and in no other control job that is not over.
+    /// has, still queued, listed once, and in no other control job that is not over. One that is in this
+    /// control job already may be further than that, and has to stay while it is running.
     /// </remarks>
     public ServiceError? Check(string controlJobId, ControlJobProperties properties)
     {
@@ -122,6 +123,9 @@ public sealed class ControlJobProcessBridge
         ArgumentNullException.ThrowIfNull(properties);
 
         HashSet<string> named = new(StringComparer.Ordinal);
+        HashSet<string> before = new(
+            (_controlJobs.Find(controlJobId)?.Processing ?? []).Select(static entry => entry.ProcessJobId),
+            StringComparer.Ordinal);
 
         foreach (var processJobId in (properties.Processing ?? []).Select(static entry => entry.ProcessJobId))
         {
@@ -139,7 +143,7 @@ public sealed class ControlJobProcessBridge
                     $"there is no process job '{processJobId}'.");
             }
 
-            if (job.State is not ProcessJobState.Queued)
+            if (job.State is not ProcessJobState.Queued && !before.Contains(processJobId))
             {
                 return new ServiceError(
                     ServiceErrorCodes.InvalidAttributeValue,
@@ -157,7 +161,15 @@ public sealed class ControlJobProcessBridge
             }
         }
 
-        return null;
+        var dropped = properties.Processing is null
+            ? null
+            : before.FirstOrDefault(processJobId => !named.Contains(processJobId) && _processJobs.Find(processJobId) is { IsActive: true });
+
+        return dropped is null
+            ? null
+            : new ServiceError(
+                ServiceErrorCodes.InvalidAttributeValue,
+                $"process job '{dropped}' is running, so it cannot leave control job '{controlJobId}'.");
     }
 
     /// <summary>What becomes of a process job, or <see langword="null"/> for one this machine does not have.</summary>

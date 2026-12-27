@@ -66,7 +66,8 @@ public sealed class ControlJobSubstrateBridge
 
     /// <summary>Listens, so that a job that starts sends its wafers by itself. Attaching twice listens once.</summary>
     /// <remarks>
-    /// The wafers of a carrier that comes in while the job is running are sent when they are made.
+    /// The wafers of a carrier that comes in while the job is running are sent when they are made, and those
+    /// whose destination a host left empty when it says one.
     /// </remarks>
     public void Attach()
     {
@@ -75,6 +76,7 @@ public sealed class ControlJobSubstrateBridge
             if (!IsAttached)
             {
                 _jobs.JobStateChanged += OnJobStateChanged;
+                _jobs.JobChanged += OnJobChanged;
                 _wafers.Opened += OnCarrierOpened;
                 IsAttached = true;
             }
@@ -89,6 +91,7 @@ public sealed class ControlJobSubstrateBridge
             if (IsAttached)
             {
                 _jobs.JobStateChanged -= OnJobStateChanged;
+                _jobs.JobChanged -= OnJobChanged;
                 _wafers.Opened -= OnCarrierOpened;
                 IsAttached = false;
             }
@@ -433,6 +436,14 @@ public sealed class ControlJobSubstrateBridge
     private void OnJobStateChanged(object? sender, ControlJobStateChangedEventArgs arguments)
     {
         if (arguments.Transition is ControlJobTransition.SelectedToExecuting or ControlJobTransition.WaitingForStartToExecuting)
+        {
+            DirectByItself(arguments.Job, carrierId: null);
+        }
+    }
+
+    private void OnJobChanged(object? sender, ControlJobChangedEventArgs arguments)
+    {
+        if (arguments.Job.IsActive && arguments.Properties.MaterialOutput is not null)
         {
             DirectByItself(arguments.Job, carrierId: null);
         }

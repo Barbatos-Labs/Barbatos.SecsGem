@@ -138,6 +138,50 @@ public class ControlJobSubstrateBridgeTests
         Assert.Single(machine.Directed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_wafer_nobody_had_a_place_for_is_sent_when_the_host_says_one(bool isPaused)
+    {
+        var machine = Build();
+
+        machine.Run(Output((new("CAR-A", [1]), null)));
+        Assert.Equal(["CAR-A-01"], Assert.Single(machine.Directed).Undecided);
+
+        if (isPaused)
+        {
+            Assert.True(machine.Jobs.Pause(Lot).IsAccepted);
+            Assert.True(machine.Jobs.Describe(Lot, new ControlJobProperties { DataCollectionPlan = "PLAN" }).IsAccepted);
+            Assert.Single(machine.Directed);
+        }
+
+        ControlJobProperties said = new() { MaterialOutput = Output((new("CAR-A", [1]), new("CAR-B", [7]))).MaterialOutput };
+
+        Assert.True(machine.Jobs.Describe(Lot, said).IsAccepted);
+        Assert.Equal(2, machine.Directed.Count);
+        Assert.Equal("CAR-B-SLOT-07", machine.To("CAR-A-01"));
+    }
+
+    [Fact]
+    public void An_output_that_is_changed_before_the_job_runs_sends_nothing_yet()
+    {
+        var machine = Build();
+
+        Assert.True(machine.Jobs.Create(Lot, Output((new("CAR-A", [1]), null))).IsAccepted);
+        Assert.True(machine.Jobs.Select(Lot).IsAccepted);
+        Assert.True(machine.Jobs.Describe(Lot, Output((new("CAR-A", [1]), new("CAR-B", [7])))).IsAccepted);
+        Assert.Empty(machine.Directed);
+        Assert.True(machine.Jobs.MaterialReady(Lot).IsAccepted);
+        Assert.Equal("CAR-B-SLOT-07", machine.To("CAR-A-01"));
+
+        // Nor does a bridge that no longer listens.
+        machine = Build();
+        machine.Run(Output((new("CAR-A", [1]), null)));
+        machine.Bridge.Detach();
+        Assert.True(machine.Jobs.Describe(Lot, new() { MaterialOutput = Output((new("CAR-A", [1]), new("CAR-B", [7]))).MaterialOutput }).IsAccepted);
+        Assert.Single(machine.Directed);
+    }
+
     [Fact]
     public void They_are_sent_whether_or_not_anybody_listens()
     {

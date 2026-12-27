@@ -217,6 +217,8 @@ public class ControlJobObjectProviderTests
         var (manager, provider) = Loaded();
 
         Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.MaterialReady("CJ-1").IsAccepted);
+        Assert.True(manager.Start("CJ-1").IsAccepted);
         Assert.Equal(
             [ServiceErrorCodes.CommandNotValidForState],
             await provider.TellAsync(Type, "CJ-1", TestJob.Processing("PJ-9")));

@@ -442,7 +442,8 @@ go on. A host that wants those held as well sends each an S16F5. The manuals thi
 that a resume goes back to starting process jobs.
 
 **A control job may list only process jobs this machine has**, still queued, once each, and in no
-other control job. `Check` is that rule, and the registration puts it in
+other control job. When a host changes the list of a paused job, those that were in it may be further than
+that, and one that is running has to stay. `Check` is that rule, and the registration puts it in
 `ControlJobManager.CheckProperties` when nothing is there. It means that a host creates the process
 jobs first, which is the order both manuals show.
 
@@ -516,8 +517,10 @@ join.
 
 **What it does not do.** It moves no wafer, and it does not look for one that a host sends to a slot with
 somebody in it: `MtrlOutSpec` may name a slot that will be empty by then, and `MoveTo` refuses if it is
-not. A change of `MtrlOutSpec` is possible only while the job is queued, so a host that left a destination
-open says it before the job is selected.
+not.
+
+**A host that left a destination open can say it later**, also while the job runs. An attached bridge
+sends the wafers then.
 
 ## What none of the bridges does
 

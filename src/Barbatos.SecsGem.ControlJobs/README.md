@@ -99,8 +99,7 @@ The rules this package keeps:
 - Only a **finished** job or a **queued** one can be deleted. Deleting one in between would leave
   its material with nothing to account for it. Deleting a queued job calls it off.
 - A **full queue** takes no more jobs, on a machine that says in `QueueSpace` how many it holds.
-- A queued job can be **changed**; a selected one cannot. Changing the material under a job whose
-  carriers are already arriving is the kind of edit that loses wafers.
+- A job can be **changed** while it is not `Executing`: see [below](#until-when-a-job-can-be-changed).
 - A **reorder** must name every queued job exactly once - one that left a job out would be a
   deletion wearing a reorder's clothes. **Head of queue** moves one queued job to the front.
 
@@ -229,8 +228,7 @@ await objects.DeleteAsync(created.ObjectSpecification);
 
 **States are readable and not writable.** `State` and `Completion` are the machine's: a host that
 could write `State` would start a job by saying it had started. `StartMethod` is given in a create
-and is read-only after it. The rest can be set while the job is `Queued`. That is stricter than one
-source, a vendor's page that lets a host change where material goes once the job is running.
+and is read-only after it. The rest can be set [until the job runs](#until-when-a-job-can-be-changed).
 
 **A create names the process jobs.** One without `ProcessingCtrlSpec` is `InsufficientParameters`,
 and an empty one `InvalidAttributeValue`; everything else has a default. The process jobs need not
@@ -302,6 +300,26 @@ all, whether a verified carrier has to be at a port, what a stopped carrier does
 options rather than guesses. Nothing in *this* package knows E87 exists, which is the property
 that makes the join possible at all.
 
+## Until when a job can be changed
+
+`Describe` changes what a job is for, and S14F3 goes through it. What the Mitsubishi manual prints is
+the rule here: anything while the job is not `Executing` or over, and `MtrlOutSpec` also while it is
+`Executing`. To change more of a job that runs, pause it.
+
+| | `Queued`, `Selected` | `WaitingForStart` | `Executing` | `Paused` |
+| --- | --- | --- | --- | --- |
+| `MtrlOutSpec` | any | any | a destination that was left empty | a destination that was left empty |
+| `CarrierInputSpec` | any | one more, and none less | no | one more, and none less |
+| the other five | any | any | no | any |
+
+The refusal is `CommandNotValidForState`, and `VerificationError` for an output that changes more than an
+empty destination. The manual has that rule of the output before the job runs as well, where nothing has
+been sent anywhere yet, and this library does not. That a carrier which has come in for a job cannot be taken
+from it is this library's own, and so is refusing a job that is being ended.
+
+`JobChanged` says that it happened, and what was said. A machine that has asked for the carriers of a
+selected job looks at them again: one that is given a new carrier waits for `MaterialReady` once more.
+
 ## How far its process jobs are
 
 This package has no process jobs, so `CurrentPRJob` and `PRJobStatusList` are there once a machine says
@@ -360,7 +378,7 @@ gone. `Completion` says how the job ended, once it has.
 
 `MovedToHead` is raised when a job was put at the head of the queue. That is no transition, and one
 of the two manuals has a collection event for it, because nothing else says that the order has
-changed.
+changed. `JobChanged` is raised when what a job is for was changed, with what was said.
 
 ## Outliving the process
 

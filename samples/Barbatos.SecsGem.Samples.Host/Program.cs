@@ -3461,7 +3461,18 @@ internal static class Program
                 Console.WriteLine($"   S16F27 -> Start {late.Error}");
                 ok &= !late.IsAccepted && late.Error?.Code == ServiceErrorCodes.CommandNotValidForState;
 
+                // What a job is for can be changed while it does not run. This one runs, until it is paused.
+                ObjectAttribute[] plan = [new ObjectAttribute { Name = "DataCollectionPlan", Value = SecsItem.A("LOT-TRACE") }];
+                var tooLate = await objects.SetAttributesAsync("ControlJob", JobName, plan, cancellationToken);
                 var held = await flow.JobHost.CommandAsync(JobName, ControlJobCommand.Pause, cancellationToken: cancellationToken);
+                var planned = await objects.SetAttributesAsync("ControlJob", JobName, plan, cancellationToken);
+
+                Console.WriteLine($"   S14F3  -> {tooLate.Errors.FirstOrDefault()}");
+                Console.WriteLine($"   S14F3  -> OBJACK={planned.Acknowledgement} once it is paused, and its plan is {flow.Jobs.Find(JobName)?.DataCollectionPlan}");
+                ok &= tooLate.Errors is [{ Code: ServiceErrorCodes.CommandNotValidForState }]
+                    && planned.IsSuccessful
+                    && flow.Jobs.Find(JobName) is { DataCollectionPlan: "LOT-TRACE" };
+
                 var freed = await flow.JobHost.CommandAsync(JobName, ControlJobCommand.Resume, cancellationToken: cancellationToken);
 
                 Console.WriteLine($"   S16F27 -> Pause and Resume, and it is {flow.Jobs.Find(JobName)?.State}");

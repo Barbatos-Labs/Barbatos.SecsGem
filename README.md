@@ -294,6 +294,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 168 | **Where a wafer goes when it is done.** The fifth join in `MaterialFlow`: E94's `MtrlOutSpec` and `MtrlOutByStatus` become the destinations of E90's wafers, and a wafer that changed carriers leaves with the one it is in. | Done |
 | 169 | **A job stops at the event its host named.** `PauseEvent` and `PRPAUSEEVENT` were kept and reported. `GemEquipment.EventOccurred` tells the machine of its own collection events, and both job managers pause by them. | Done |
 | 170 | **A control job says how far its process jobs are.** `CurrentPRJob` and `PRJobStatusList` were left out, because `ControlJobs` has no process jobs. A machine that has says so, and `MaterialFlow` does it for one. | Done |
+| 171 | **A control job can be changed until it runs.** Only a queued one could be. A paused one can be now, and a running one can be told a destination that was left empty, which sends its wafers there. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

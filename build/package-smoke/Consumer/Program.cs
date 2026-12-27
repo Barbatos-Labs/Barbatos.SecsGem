@@ -2097,6 +2097,12 @@ internal static class Program
         Assert(manager.Command("CJ-1", ControlJobCommand.HeadOfQueue).IsAccepted, "a queued job would not go to the head");
         Assert(moved is ["CJ-1"], "nobody was told that the queue was reordered");
 
+        var said = string.Empty;
+
+        manager.JobChanged += (_, args) => said = args.Properties.DataCollectionPlan;
+        Assert(manager.Describe("CJ-1", new ControlJobProperties { DataCollectionPlan = "PLAN" }).IsAccepted, "a queued job could not be changed");
+        Assert(said == "PLAN", "nobody was told that the job was changed");
+
         // Three packages, one stream, five object types. A packaging mistake that left one of them
         // out of the composite would show up here and nowhere in the test suite.
         var objects = provider.GetRequiredService<ObjectServices>().Provider;

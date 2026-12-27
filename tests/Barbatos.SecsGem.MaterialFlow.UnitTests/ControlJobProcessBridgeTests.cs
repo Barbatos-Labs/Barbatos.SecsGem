@@ -80,6 +80,29 @@ public sealed class ControlJobProcessBridgeTests
         => [.. processJobIds.Select(static id => new ControlJobProcessing(id))];
 
     [Fact]
+    public void A_paused_lot_keeps_the_process_jobs_that_run_and_may_change_the_others()
+    {
+        var machine = Build(["PJ-1", "PJ-2", "PJ-3", "PJ-4"]);
+
+        machine.Create("PJ-5", "PJ-6");
+        machine.Run("PJ-1");
+        machine.Put("PJ-2", ProcessJobState.Processing);
+        machine.Put("PJ-6", ProcessJobState.Processing);
+
+        ServiceError? Says(params string[] processJobIds)
+            => machine.Bridge.Check(Lot, new ControlJobProperties { Processing = Listing(processJobIds) });
+
+        // The one that is over may go, one that is queued may, and another may come in.
+        Assert.Null(Says("PJ-1", "PJ-2", "PJ-3", "PJ-4"));
+        Assert.Null(Says("PJ-2", "PJ-5"));
+        Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, Says("PJ-1", "PJ-3")?.Code);
+
+        // Not one that is running already, and a change of something else asks nothing of them.
+        Assert.Equal(ServiceErrorCodes.InvalidAttributeValue, Says("PJ-2", "PJ-6")?.Code);
+        Assert.Null(machine.Bridge.Check(Lot, new ControlJobProperties { DataCollectionPlan = "PLAN" }));
+    }
+
+    [Fact]
     public void A_process_job_is_as_far_as_its_attribute_says()
     {
         var machine = Build(["PJ-1", "PJ-2", "PJ-3", "PJ-4"]);

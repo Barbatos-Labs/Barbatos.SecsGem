@@ -83,7 +83,7 @@ public class ControlJobWireTests
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task A_host_can_change_a_queued_job_and_is_told_which_state_refused_it_once_it_is_selected()
+    public async Task A_host_can_change_a_job_and_is_told_which_state_refused_it_once_it_runs()
     {
         var token = TestContext.Current.CancellationToken;
         await using var pair = ControlJobPair.Start(static manager => Assert.True(manager.Create("CJ-1", ["CAR-001"]).IsAccepted));
@@ -93,20 +93,24 @@ public class ControlJobWireTests
         Assert.Equal("PJ-2", Assert.Single(pair.Job().Processing).ProcessJobId);
 
         Assert.True(pair.Manager.Select("CJ-1").IsAccepted);
+        Assert.True(pair.Manager.MaterialReady("CJ-1").IsAccepted);
 
         var refused = await pair.Host.SetAttributesAsync(Type, "CJ-1", [Processing("PJ-3")], token);
         var error = Assert.Single(refused.Errors);
 
-        // What runs in a job whose carriers are being brought in is not a thing a host may change, and
-        // the words that say so reach it.
+        // What a running job runs is not a thing a host may change, and the words that say so reach it.
         Assert.Equal(ServiceErrorCodes.CommandNotValidForState, error.Code);
-        Assert.Contains(nameof(ControlJobState.Selected), error.Text, StringComparison.Ordinal);
+        Assert.Contains(nameof(ControlJobState.Executing), error.Text, StringComparison.Ordinal);
         Assert.Equal("PJ-2", Assert.Single(pair.Job().Processing).ProcessJobId);
+
+        Assert.True(pair.Manager.Pause("CJ-1").IsAccepted);
+        Assert.True((await pair.Host.SetAttributesAsync(Type, "CJ-1", [Processing("PJ-3")], token)).IsSuccessful);
+        Assert.Equal("PJ-3", Assert.Single(pair.Job().Processing).ProcessJobId);
 
         // Nor may one start a job by saying that it has started.
         refused = await pair.Host.SetAttributesAsync(Type, "CJ-1", [Text("State", "Executing")], token);
         Assert.Equal(ServiceErrorCodes.ReadOnlyAttribute, Assert.Single(refused.Errors).Code);
-        Assert.Equal(ControlJobState.Selected, pair.Job().State);
+        Assert.Equal(ControlJobState.Paused, pair.Job().State);
     }
 
     [Fact(Timeout = 15_000)]

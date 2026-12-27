@@ -35,7 +35,7 @@ connection and no messages: nearly all of its tests never open a link.
 | `Delete` | `ControlJobResult Delete(string controlJobId)` | Only a finished job, or a `Queued` one, which is called off. |
 | `Find` | `ControlJob? Find(string controlJobId)` | |
 | `Reorder` | `ControlJobResult Reorder(IReadOnlyList<string> controlJobIds)` | Every queued job exactly once; naming one twice, leaving one out, or naming one that is not in the queue is refused. |
-| `Describe` | `ControlJobResult Describe(string controlJobId, ControlJobProperties properties)` | Only while `Queued`. A property that is `null` is left as it is; an empty list is none. |
+| `Describe` | `ControlJobResult Describe(string controlJobId, ControlJobProperties properties)` | Until the job runs, with [three things narrower](README.md#until-when-a-job-can-be-changed). A property that is `null` is left as it is; an empty list is none. Raises `JobChanged`. |
 | `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)` | Does what S16F27 asks. A number with no name is refused, not thrown, and so is an action with a command that ends nothing. |
 | `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises `MovedToHead`. |
 | `SelectNext` | `ControlJobResult SelectNext()` | The head of the queue, whichever that is. `Busy` while as many are selected as `ConcurrentJobs`. |
@@ -53,6 +53,7 @@ connection and no messages: nearly all of its tests never open a link.
 | `ProcessJobsFinished` | `ControlJobResult ProcessJobsFinished(string controlJobId)` | Ends a job that is being ended, from any state, the way `Ending` says; and an `Executing` one as `Completed`. |
 | `JobStateChanged` | `event EventHandler<ControlJobStateChangedEventArgs>?` | After a job is created, moves or is gone. Inside the lock. |
 | `MovedToHead` | `event EventHandler<ControlJobEventArgs>?` | After each successful `MoveToHead`, inside the lock. |
+| `JobChanged` | `event EventHandler<ControlJobChangedEventArgs>?` | After each successful `Describe`, inside the lock. |
 
 `Abort`, `Stop` and `Cancel` have no method of their own: they arrive through `Command`, because
 all three are one transition with three reasons. A cancel needs a `Queued` job; an abort and a stop
@@ -162,7 +163,7 @@ for a parameter of the machine's own. `ActionName` is the name of the other one,
 | S14F9 | Creates a job, `Queued`, under the `ObjID` the host sent or a name the machine makes up. Without `ProcessingCtrlSpec` it is `InsufficientParameters`. An unknown attribute or a value that cannot be read refuses all of it. |
 | S14F11 | Deletes a finished job or a queued one. One in between is refused with `CommandNotValidForState`. |
 | S14F1, S1F19 | Reads the ten attributes in the [README](README.md#over-the-wire), and the two about process jobs where `ControlJobManager.ProcessJobStatus` is set. A job that has not ended reads a zero-length `Completion`. |
-| S14F3 | Writes seven of them, through the manager, so only while the job is `Queued`. `State`, `Completion`, `StartMethod` and the two about process jobs are `ReadOnlyAttribute`, any other name `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. They are taken in one call or not at all. |
+| S14F3 | Writes seven of them, through the manager, so mostly until the job runs. `State`, `Completion`, `StartMethod` and the two about process jobs are `ReadOnlyAttribute`, any other name `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. They are taken in one call or not at all. |
 
 Finished jobs are among the instances until a host deletes them.
 
@@ -188,6 +189,8 @@ job sees the state the event announces.
 `CompletedToRemoved = 13`.
 
 `ControlJobEventArgs`: `Job`. For `MovedToHead`.
+
+`ControlJobChangedEventArgs`: `Job`, as it is now, and `Properties`, what was said. For `JobChanged`.
 
 ## Registration
 

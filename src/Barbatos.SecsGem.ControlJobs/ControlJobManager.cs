@@ -63,6 +63,14 @@ public sealed class ControlJobManager
     /// </remarks>
     public event EventHandler<ControlJobEventArgs>? MovedToHead;
 
+    /// <summary>Raised after <see cref="Describe"/> has changed what a job is for.</summary>
+    /// <remarks>
+    /// No transition either. A machine that has acted on what the job said before, by asking for its carriers
+    /// for instance, hears here that it says something else. Raised inside the manager's lock. Queue the work;
+    /// do not call back in.
+    /// </remarks>
+    public event EventHandler<ControlJobChangedEventArgs>? JobChanged;
+
     /// <summary>Gets or sets how many jobs the queue holds, or <see langword="null"/> for no stated limit.</summary>
     /// <remarks>
     /// A create is refused while the queue is full. Only jobs that are queued count, so a job that is
@@ -387,23 +395,36 @@ public sealed class ControlJobManager
         }
     }
 
-    /// <summary>Changes what a queued job is for.</summary>
+    /// <summary>Changes what a job is for.</summary>
     /// <param name="controlJobId">Which job.</param>
     /// <param name="properties">What it is for now. What is not said there is left as it is.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only while the job is <see cref="ControlJobState.Queued"/>. A host may change its mind about
-    /// a job that has not been chosen yet; changing the material under a job whose carriers are
-    /// already being brought in is the kind of edit that loses wafers, so it is refused. This is
-    /// what the settable attributes on <see cref="ControlJobObjectProvider"/> go through.
+    /// <para>
+    /// While the job is not <see cref="ControlJobState.Executing"/>, and neither over nor being ended. A
+    /// running one is paused first. This is what the settable attributes on
+    /// <see cref="ControlJobObjectProvider"/> go through, and all of it is done or none.
+    /// </para>
+    /// <para>
+    /// Three things are narrower. From its start on, running or paused, a job's output can have a destination
+    /// filled in that was left empty and nothing else, because the wafers have been sent. Its
+    /// <see cref="ControlJobProperties.StartMethod"/> is settled once its material is there. And from then on it
+    /// may be given a carrier and not lose one.
+    /// </para>
+    /// <para>
+    /// A selected job that is given a new carrier waits for <see cref="MaterialReady"/> again.
+    /// </para>
     /// </remarks>
     public ControlJobResult Describe(string controlJobId, ControlJobProperties properties)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
         ArgumentNullException.ThrowIfNull(properties);
 
-        if (Find(controlJobId) is { State: ControlJobState.Queued } && Check(controlJobId, properties) is { } error)
+        // Where the job stands comes first, and is asked again below, because the job may have moved.
+        if (Find(controlJobId) is { } found
+            && Settled(found, properties) is null
+            && Check(controlJobId, properties) is { } error)
         {
             return new ControlJobResult { IsAccepted = false, Error = error };
         }
@@ -415,14 +436,18 @@ public sealed class ControlJobManager
                 return refusal;
             }
 
-            if (job.State is not ControlJobState.Queued)
+            if (Settled(job, properties) is { } settled)
             {
-                return ControlJobResult.Refused(
-                    ServiceErrorCodes.CommandNotValidForState,
-                    $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be changed.");
+                return new ControlJobResult { IsAccepted = false, Error = settled };
+            }
+
+            if (job.State is ControlJobState.Selected && properties.Carriers?.Except(job.Carriers).Any() is true)
+            {
+                job.IsMaterialReady = false;
             }
 
             Apply(job, properties);
+            JobChanged?.Invoke(this, new ControlJobChangedEventArgs { Job = job, Properties = properties });
 
             return ControlJobResult.Ok;
         }
@@ -1048,6 +1073,61 @@ public sealed class ControlJobManager
         }
 
         return CheckProperties?.Invoke(controlJobId, properties);
+    }
+
+    /// <summary>What of this can no longer be changed about a job, or <see langword="null"/>.</summary>
+    private static ServiceError? Settled(ControlJob job, ControlJobProperties said)
+    {
+        static ServiceError TooLate(string what) => new(ServiceErrorCodes.CommandNotValidForState, what);
+
+        if (job.IsFinished || job.Ending is not null)
+        {
+            return TooLate($"control job '{job.ControlJobId}' is {(job.IsFinished ? job.State : "being ended")}, and is not changed any more.");
+        }
+
+        var isMoreThanOutput = said.Processing is not null
+            || said.Carriers is not null
+            || said.StartMethod is not null
+            || said.ProcessOrder is not null
+            || said.MaterialOutputByStatus is not null
+            || said.PauseEventIds is not null
+            || said.DataCollectionPlan is not null;
+
+        if (job.State is ControlJobState.Executing && isMoreThanOutput)
+        {
+            return TooLate($"control job '{job.ControlJobId}' is {job.State}; pause it to change it.");
+        }
+
+        if (job.State is not (ControlJobState.Queued or ControlJobState.Selected))
+        {
+            if (said.StartMethod is not null)
+            {
+                return TooLate($"control job '{job.ControlJobId}' is {job.State}; how it starts is settled.");
+            }
+
+            if (said.Carriers is { } carriers && job.Carriers.Except(carriers).FirstOrDefault() is { } lost)
+            {
+                return TooLate($"control job '{job.ControlJobId}' is {job.State}, and carrier '{lost}' has come in for it.");
+            }
+        }
+
+        return job.IsActive && said.MaterialOutput is { } output && !IsFilledIn(job.MaterialOutput, output)
+            ? new ServiceError(
+                ServiceErrorCodes.VerificationError,
+                $"control job '{job.ControlJobId}' has started, so only a destination that was left empty can be said.")
+            : null;
+    }
+
+    /// <summary>Whether one output is the other with nothing changed but destinations that were empty.</summary>
+    private static bool IsFilledIn(IReadOnlyList<ControlJobMaterialMove> before, IReadOnlyList<ControlJobMaterialMove> after)
+    {
+        static bool Same(ControlJobSlots? one, ControlJobSlots? other)
+            => one?.CarrierId == other?.CarrierId && (one?.Slots ?? []).SequenceEqual(other?.Slots ?? []);
+
+        return before.Count == after.Count
+            && before.Zip(after).All(static pair =>
+                Same(pair.First.Source, pair.Second.Source)
+                && (pair.First.Destination is null || Same(pair.First.Destination, pair.Second.Destination)));
     }
 
     /// <summary>Puts on a job what was said about it, copying every list.</summary>

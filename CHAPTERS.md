@@ -193,6 +193,7 @@ was reworded.
 - 168. Where a wafer goes when it is done
 - 169. A job stops at the event its host named
 - 170. A control job says how far its process jobs are
+- 171. A control job can be changed until it runs
 
 ## 0. The repository and its build
 
@@ -6277,7 +6278,7 @@ The packages stay apart. Joining them is two lines of the application's, and the
 
 ## 170. A control job says how far its process jobs are
 
-feat - its hash is added by the next chapter
+feat - `171f6e0`
 
 Two attributes of a control job are about its process jobs, and this library left both out because
 ControlJobs has no process jobs: CurrentPRJob, the ones that are running, and PRJobStatusList, how
@@ -6297,3 +6298,25 @@ The Mitsubishi manual prints both attributes, with the state in U1. Keithley's p
 PRJobStatusList alone, with the state in I4; U1 is what both print for PRJobState itself.
 
 18 controls, each caught.
+
+## 171. A control job can be changed until it runs
+
+feat - its hash is added by the next chapter
+
+Describe, and S14F3 through it, changed a control job only while it was queued. The Mitsubishi
+manual prints for each attribute when a host can no longer set it: once the job is executing, or
+complete. And MtrlOutSpec may be set while it is executing, where a destination was left empty.
+
+- A job can be changed until it runs, and again while it is paused. One that is over or being ended
+  cannot.
+- From its start on, its output takes a destination that was left empty and no other change. The
+  error is 9, as the manual has it. Before the start any output is taken, which is wider than the
+  manual: nothing has been sent anywhere yet.
+- Once its material is there, a job starts the way it said and loses no carrier. That is this
+  library's own. A selected job that is given a new carrier waits for MaterialReady again.
+- JobChanged says that it happened and what was said. ControlJobSubstrateBridge listens to it, so a
+  wafer that nobody had a place for goes when the host names one.
+- ControlJobProcessBridge.Check takes a paused job's process jobs as far as they are, and refuses
+  to let go of one that is running.
+
+41 controls, each caught.

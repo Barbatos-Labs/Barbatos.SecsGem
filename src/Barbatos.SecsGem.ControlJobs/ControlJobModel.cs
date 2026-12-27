@@ -276,6 +276,16 @@ public sealed class ControlJobEventArgs : EventArgs
     public required ControlJob Job { get; init; }
 }
 
+/// <summary>What a control job is for has been changed.</summary>
+public sealed class ControlJobChangedEventArgs : EventArgs
+{
+    /// <summary>The job, as it is now.</summary>
+    public required ControlJob Job { get; init; }
+
+    /// <summary>What was said. What is <see langword="null"/> there was left as it was.</summary>
+    public required ControlJobProperties Properties { get; init; }
+}
+
 /// <summary>A control job was created, changed state or is gone - E94.</summary>
 /// <remarks>
 /// E94 defines collection events for these, and this is where they come out. As with E87 and E90,

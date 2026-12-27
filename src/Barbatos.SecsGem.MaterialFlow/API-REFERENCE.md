@@ -281,7 +281,7 @@ from there. Call `BeginNext`, `Command` and `Finish` from outside the handlers o
 | --- | --- | --- |
 | constructor | `ControlJobSubstrateBridge(CarrierManager carriers, ControlJobManager jobs, SubstrateTracker substrates, CarrierSubstrateBridge wafers)` | The names of wafers and slots are the ones in `wafers.Options`. |
 | `IsAttached` | `bool { get; }` | Whether it is listening. |
-| `Attach` | `void Attach()` | Listens to the control jobs and to `CarrierSubstrateBridge.Opened`. A job that starts sends its wafers, and a carrier that comes in while it is running or paused has its own sent. Attaching twice listens once. |
+| `Attach` | `void Attach()` | Listens to the control jobs and to `CarrierSubstrateBridge.Opened`. A job that starts sends its wafers. While it is running or paused, so does a carrier that comes in, and a host that changes `MtrlOutSpec`. Attaching twice listens once. |
 | `Detach` | `void Detach()` | Stops listening. The destinations stay. |
 | `Direct` | `ControlJobSubstrateResult Direct(string controlJobId)` | Follows `MtrlOutSpec`, in any state of the job. |
 | `Grade` | `ControlJobSubstrateResult Grade(string controlJobId, string substrateId, byte materialStatus)` | Sets the wafer's `MaterialStatus` and follows `MtrlOutByStatus`. Asks the carriers, so not from a handler of the control jobs or the substrates. |
