@@ -2019,6 +2019,33 @@ internal static class Program
             (await objects.DeleteAsync(new ObjectName(SubstrateObjectProvider.SubstrateType, "W02"), [], CancellationToken.None).ConfigureAwait(false)).Count == 0
                 && tracker.Substrates.Count == 0,
             "a host could not say that a wafer is gone");
+
+        // And one that a host tells of, with a service that goes by its name.
+        var told = SubstrateObjectProvider.UpdateRequest(
+            "W04",
+            [
+                new ObjectAttribute { Name = "SubstType", Value = SecsItem.U1(0) },
+                new ObjectAttribute { Name = "SubstProcState", Value = SecsItem.U1(0) },
+                new ObjectAttribute { Name = "SubstLocID", Value = SecsItem.A("CHUCK") },
+                new ObjectAttribute { Name = "MaterialStatus", Value = SecsItem.U1(3) },
+            ]);
+        var telling = new ObjectServiceRequest
+        {
+            Service = told.Service,
+            Target = new ObjectName(SubstrateObjectProvider.SubstrateType, "W04"),
+            Parameters = told.Parameters,
+        };
+
+        Assert(
+            (await objects.RequestServiceAsync(telling, CancellationToken.None).ConfigureAwait(false)).Acknowledgement
+                is ObjectServiceAcknowledgement.NoSuchObject or ObjectServiceAcknowledgement.UnknownService,
+            "a host told of a wafer and nobody let it");
+        tracker.AllowsHostUpdates = true;
+        Assert(
+            (await objects.RequestServiceAsync(telling, CancellationToken.None).ConfigureAwait(false)).Acknowledgement is ObjectServiceAcknowledgement.Completed
+                && tracker.FindSubstrate("W04") is { LocationId: "CHUCK", MaterialStatus: 3 }
+                && tracker.AcknowledgeRemoval("W04").IsAccepted,
+            "a wafer a host told of is not where it said");
         Assert(!numbers.Skip(before).Any(static one => one.StartsWith("CHUCK", StringComparison.Ordinal)), "a silent chuck spoke");
         numbers.RemoveRange(before, numbers.Count - before);
 

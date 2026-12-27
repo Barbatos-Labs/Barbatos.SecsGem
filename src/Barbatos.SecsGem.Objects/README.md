@@ -292,7 +292,8 @@ nor reads them, and a host cannot set them.
 The other members refuse until you override them. `WriteAsync` refuses each attribute as read-only,
 `CreateAsync` and `DeleteAsync` say that such an object is not made or removed by asking, and so on
 for attaching, acting and services. `FindOwnerAsync` is for a machine whose modules have objects of
-their own.
+their own. A service that makes the object it is about says so in `CreatesWithServiceAsync`, and is then
+asked for one that is not there.
 
 **Whether a host may do something now is yours to check.** This package does not depend on GEM and
 cannot see whether the equipment is on-line remote.

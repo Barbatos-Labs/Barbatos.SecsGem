@@ -41,6 +41,9 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     /// <summary>The object type a batch location is.</summary>
     public const string BatchLocationType = "BatchLoc";
 
+    /// <summary>The service with which a host tells a machine about a substrate - <c>SVCNAME</c> of S14F19.</summary>
+    public const string UpdateService = "UpdateSubstrateObject";
+
     private static readonly string[] SubstrateAttributeNames =
     [
         "SubstState",
@@ -52,6 +55,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "BatchLocID",
         "SubstPosInBatch",
         "LotID",
+        "MaterialStatus",
         "SubstType",
         "SubstUsage",
         "SubstIDStatus",
@@ -68,6 +72,23 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     private static readonly string[] SettableNames =
     [
         "LotID",
+        "SubstType",
+        "SubstUsage",
+    ];
+
+    /// <summary>What a host may give in an <see cref="UpdateService"/>, with <c>ObjID</c>.</summary>
+    private static readonly string[] UpdatableNames =
+    [
+        "BatchLocID",
+        "LotID",
+        "MaterialStatus",
+        "SubstDestination",
+        "SubstHistory",
+        "SubstLocID",
+        "SubstPosInBatch",
+        "SubstProcState",
+        "SubstSource",
+        "SubstState",
         "SubstType",
         "SubstUsage",
     ];
@@ -234,6 +255,83 @@ public sealed class SubstrateObjectProvider : IObjectProvider
                 : [ObjectErrors.UnknownInstance(name.ObjectType, name.ObjectId)]);
     }
 
+    /// <inheritdoc/>
+    /// <remarks><see cref="UpdateService"/> alone, and only where <see cref="SubstrateTracker.AllowsHostUpdates"/> is set.</remarks>
+    public ValueTask<IReadOnlyList<string>> GetServiceNamesAsync(string objectType, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult<IReadOnlyList<string>>(Serves(objectType, UpdateService) ? [UpdateService] : []);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<string>> GetServiceParameterNamesAsync(
+        string objectType,
+        string service,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult<IReadOnlyList<string>>(Serves(objectType, service)
+            ? ["ObjectAction", "ObjSpec", "OperationID", "SubstrateObjectAttributes"]
+            : []);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>A host may tell a machine of a substrate that it does not have, and it then has it.</remarks>
+    public ValueTask<bool> CreatesWithServiceAsync(string objectType, string service, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(Serves(objectType, service));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<ObjectServiceResult> RequestServiceAsync(ObjectServiceRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(request.Target is { } target && Serves(target.ObjectType, request.Service)
+            ? Update(request, target)
+            : ObjectServiceResult.From(ObjectServiceAcknowledgement.UnknownService));
+    }
+
+    /// <summary>Makes the request with which a host tells a machine about a substrate.</summary>
+    /// <param name="substrateId">Which substrate. One the machine does not have begins there.</param>
+    /// <param name="attributes">
+    /// What to say of it. <c>SubstType</c> has to be there, and <c>SubstState</c> or <c>SubstProcState</c>.
+    /// <c>ObjID</c> is put in front.
+    /// </param>
+    /// <returns>For <see cref="ObjectServices.RequestServiceAsync"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ObjectServiceRequest UpdateRequest(string substrateId, IReadOnlyList<ObjectAttribute> attributes)
+    {
+        ArgumentNullException.ThrowIfNull(substrateId);
+        ArgumentNullException.ThrowIfNull(attributes);
+
+        var specification = $"{SubstrateType}:{substrateId}";
+
+        return new ObjectServiceRequest
+        {
+            ObjectSpecification = specification,
+            Service = UpdateService,
+            Parameters =
+            [
+                ObjectParameter.Of("ObjectAction", UpdateService),
+                ObjectParameter.Of("ObjSpec", specification),
+                new ObjectParameter
+                {
+                    Name = "SubstrateObjectAttributes",
+                    Value = Listed([new ObjectAttribute { Name = "ObjID", Value = SecsItem.A(substrateId) }, .. attributes]),
+                },
+            ],
+        };
+    }
+
+    private bool Serves(string objectType, string service)
+        => objectType == SubstrateType && service == UpdateService && _tracker.AllowsHostUpdates;
+
     private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
     {
         List<ObjectAttribute> attributes = new(names.Count);
@@ -264,6 +362,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstSource" => SecsItem.A(substrate.SourceLocationId),
         "SubstDestination" => SecsItem.A(substrate.DestinationLocationId),
         "LotID" => SecsItem.A(substrate.LotId),
+        "MaterialStatus" => substrate.MaterialStatus is { } status ? SecsItem.U1(status) : SecsItem.U1(),
 
         // Nought is a wafer and nought is product, so what nobody said is an empty item and not a zero.
         "SubstType" => substrate.Kind is { } kind ? SecsItem.U1((byte)kind) : SecsItem.U1(),
@@ -319,92 +418,57 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             return [new ServiceError(ServiceErrorCodes.InsufficientParameters, "a substrate is registered by its name, in ObjID or OBJSPEC")];
         }
 
-        var substrate = new Substrate(request.ObjectId);
-        string? location = null;
-        string? batch = null;
-        string? position = null;
-        string? source = null;
+        return ReadGiven(request.Attributes, out var given) is { Count: > 0 } unread
+            ? unread
+            : Begin(request.ObjectId, given);
+    }
 
-        foreach (var attribute in request.Attributes)
+    /// <summary>Begins a substrate as a host describes it.</summary>
+    private IReadOnlyList<ServiceError> Begin(string substrateId, Given given)
+    {
+        // Nought is the only state a substrate begins in.
+        if ((given.TransportState ?? 0) != 0)
         {
-            var value = attribute.Value;
-            var text = string.Empty;
-            var isText = TryReadText(value, out var read);
-
-            if (isText)
-            {
-                text = read!;
-            }
-
-            // An empty code is one nobody gave. Nought is the only state a substrate begins in.
-            var isRead = attribute.Name switch
-            {
-                "SubstState" or "SubstProcState" or "SubstIDStatus" => value.Count == 0 || Code(value) is 0,
-                "SubstLocID" => isText && (location = text) is not null,
-                "BatchLocID" => isText && (batch = text) is not null,
-                "SubstPosInBatch" => isText && (position = text) is not null,
-                "SubstSource" => isText && (source = text) is not null,
-                "SubstDestination" => isText && (substrate.DestinationLocationId = text) is not null,
-                "SubstHistory" => value is { IsList: true, Count: 0 },
-                "LotID" => isText && (substrate.LotId = text) is not null,
-                "SubstType" => value.Count == 0
-                    || (Code(value) is { } kind && Enum.IsDefined((SubstrateKind)kind) && (substrate.Kind = (SubstrateKind)kind) is not null),
-                "SubstUsage" => value.Count == 0 || (substrate.Usage = (SubstrateUsage?)Code(value)) is not null,
-                _ => isText && (substrate.AcquiredId = text) is not null,
-            };
-
-            if (!isRead)
-            {
-                return [ObjectErrors.InvalidValue(attribute.Name)];
-            }
+            return [ObjectErrors.InvalidValue("SubstState")];
         }
 
-        // Empty is what an object says of the way it is not at: one in a batch location has no SubstLocID.
-        location ??= string.Empty;
-        batch ??= string.Empty;
-        position ??= string.Empty;
-
-        if (location.Length > 0 && batch.Length + position.Length > 0)
+        if ((given.ProcessingState ?? 0) != 0)
         {
-            return [new ServiceError(
-                ServiceErrorCodes.ParametersImproperlySpecified,
-                "a substrate is at SubstLocID or at BatchLocID and SubstPosInBatch, and not at both")];
+            return [ObjectErrors.InvalidValue("SubstProcState")];
         }
 
-        if (location.Length == 0)
+        if ((given.IdState ?? 0) != 0)
         {
-            if (batch.Length == 0 || position.Length == 0)
-            {
-                return [new ServiceError(
-                    ServiceErrorCodes.InsufficientParameters,
-                    "a substrate is registered at a place, in SubstLocID or in BatchLocID and SubstPosInBatch")];
-            }
-
-            // Found and not put together: a place may be called BOAT.3 and be no position of any boat.
-            if (_tracker.FindBatchLocation(batch)?.Positions.FirstOrDefault(one => one.BatchPosition == position) is not { } found)
-            {
-                return [new ServiceError(
-                    ServiceErrorCodes.InvalidAttributeValue,
-                    $"there is no position '{position}' in a batch location '{batch}'")];
-            }
-
-            location = found.LocationId;
-        }
-        else if (_tracker.FindLocation(location) is { Batch: not null })
-        {
-            return [new ServiceError(
-                ServiceErrorCodes.InvalidAttributeValue,
-                $"there is no substrate location '{location}': that is a position in a batch location")];
+            return [ObjectErrors.InvalidValue("SubstIDStatus")];
         }
 
-        if (source is { Length: > 0 } && source != location)
+        if (PlaceOf(given, out var location) is { } nowhere)
+        {
+            return [nowhere];
+        }
+
+        if (location is null)
+        {
+            return [Unplaced("a substrate is registered at a place, in SubstLocID or in BatchLocID and SubstPosInBatch")];
+        }
+
+        if (given.Source is { Length: > 0 } source && source != location)
         {
             return [new ServiceError(
                 ServiceErrorCodes.InvalidAttributeValue,
                 $"a substrate begins at its source, and SubstSource is '{source}' where it is at '{location}'")];
         }
 
-        substrate.SourceLocationId = location;
+        var substrate = new Substrate(substrateId)
+        {
+            SourceLocationId = location,
+            DestinationLocationId = given.Destination ?? string.Empty,
+            LotId = given.LotId ?? string.Empty,
+            AcquiredId = given.AcquiredId ?? string.Empty,
+            Kind = given.Kind,
+            Usage = given.Usage,
+            MaterialStatus = given.MaterialStatus,
+        };
 
         // The name is looked at again inside, where nobody can take it in between. Out here it is only to say
         // which of the two refusals it was.
@@ -415,6 +479,261 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             ? []
             : [new ServiceError(isTaken ? ServiceErrorCodes.ObjectIdentifierInUse : ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
     }
+
+    private static ServiceError Unplaced(string what) => new(ServiceErrorCodes.InsufficientParameters, what);
+
+    /// <summary>The location a host means, or <see langword="null"/> when it named none.</summary>
+    private ServiceError? PlaceOf(Given given, out string? locationId)
+    {
+        // Empty is what an object says of the way it is not at: one in a batch location has no SubstLocID.
+        var (location, batch, position) = (given.Location ?? string.Empty, given.Batch ?? string.Empty, given.Position ?? string.Empty);
+
+        locationId = location.Length > 0 ? location : null;
+
+        if (location.Length > 0 && batch.Length + position.Length > 0)
+        {
+            return new ServiceError(
+                ServiceErrorCodes.ParametersImproperlySpecified,
+                "a substrate is at SubstLocID or at BatchLocID and SubstPosInBatch, and not at both");
+        }
+
+        if (location.Length > 0)
+        {
+            return _tracker.FindLocation(location) is { Batch: not null }
+                ? new ServiceError(
+                    ServiceErrorCodes.InvalidAttributeValue,
+                    $"there is no substrate location '{location}': that is a position in a batch location")
+                : null;
+        }
+
+        if (batch.Length + position.Length == 0)
+        {
+            return null;
+        }
+
+        if (batch.Length == 0 || position.Length == 0)
+        {
+            return Unplaced("a place in a batch location is named by BatchLocID and SubstPosInBatch together");
+        }
+
+        // Found and not put together: a place may be called BOAT.3 and be no position of any boat.
+        locationId = _tracker.FindBatchLocation(batch)?.Positions.FirstOrDefault(one => one.BatchPosition == position)?.LocationId;
+
+        return locationId is null
+            ? new ServiceError(
+                ServiceErrorCodes.InvalidAttributeValue,
+                $"there is no position '{position}' in a batch location '{batch}'")
+            : null;
+    }
+
+    /// <summary>What a host says of a substrate. <see langword="null"/> is what it did not say.</summary>
+    private sealed class Given
+    {
+        public byte? TransportState;
+        public byte? ProcessingState;
+        public byte? IdState;
+        public byte? MaterialStatus;
+        public string? Location;
+        public string? Batch;
+        public string? Position;
+        public string? Source;
+        public string? Destination;
+        public string? LotId;
+        public string? AcquiredId;
+        public SubstrateKind? Kind;
+        public SubstrateUsage? Usage;
+    }
+
+    private static IReadOnlyList<ServiceError> ReadGiven(IReadOnlyList<ObjectAttribute> attributes, out Given given)
+    {
+        given = new Given();
+
+        foreach (var attribute in attributes)
+        {
+            var value = attribute.Value;
+            byte? kind = null;
+            byte? usage = null;
+
+            var isRead = attribute.Name switch
+            {
+                "SubstState" => TryReadCode(value, out given.TransportState),
+                "SubstProcState" => TryReadCode(value, out given.ProcessingState),
+                "SubstIDStatus" => TryReadCode(value, out given.IdState),
+                "MaterialStatus" => TryReadCode(value, out given.MaterialStatus),
+                "SubstLocID" => TryReadText(value, out given.Location),
+                "BatchLocID" => TryReadText(value, out given.Batch),
+                "SubstPosInBatch" => TryReadText(value, out given.Position),
+                "SubstSource" => TryReadText(value, out given.Source),
+                "SubstDestination" => TryReadText(value, out given.Destination),
+                "SubstHistory" => value is { IsList: true, Count: 0 },
+                "LotID" => TryReadText(value, out given.LotId),
+                "SubstType" => TryReadCode(value, out kind) && (kind is null || Enum.IsDefined((SubstrateKind)kind)),
+                "SubstUsage" => TryReadCode(value, out usage),
+                _ => TryReadText(value, out given.AcquiredId),
+            };
+
+            if (!isRead)
+            {
+                return [ObjectErrors.InvalidValue(attribute.Name)];
+            }
+
+            given.Kind = (SubstrateKind?)kind ?? given.Kind;
+            given.Usage = (SubstrateUsage?)usage ?? given.Usage;
+        }
+
+        return [];
+    }
+
+    // ------------------------------------------------------------ UpdateSubstrateObject
+
+    private ObjectServiceResult Update(ObjectServiceRequest request, ObjectName target)
+    {
+        IReadOnlyList<ObjectAttribute>? attributes = null;
+        var (hasAction, hasSpecification) = (false, false);
+
+        foreach (var parameter in request.Parameters)
+        {
+            var isRight = parameter.Name switch
+            {
+                "ObjectAction" => hasAction = TryReadText(parameter.Value, out var action) && action == UpdateService,
+                "ObjSpec" => hasSpecification = TryReadText(parameter.Value, out var specification)
+                    && ObjectName.TryParse(specification!, out var path)
+                    && path is [var one]
+                    && one.ObjectId == target.ObjectId
+                    && (one.ObjectType.Length == 0 || one.ObjectType == target.ObjectType),
+                "OperationID" => true,
+                "SubstrateObjectAttributes" => (attributes = ReadAttributes(parameter.Value)) is not null,
+                _ => false,
+            };
+
+            if (!isRight)
+            {
+                return Refused(ObjectServiceAcknowledgement.InvalidParameter, new ServiceError(
+                    ServiceErrorCodes.ParametersImproperlySpecified,
+                    $"the value given for {parameter.Name} is not one {UpdateService} takes"));
+            }
+        }
+
+        if (!hasAction || !hasSpecification || attributes is null)
+        {
+            return Refused(ObjectServiceAcknowledgement.InvalidParameter, Unplaced(
+                $"{UpdateService} is asked for with ObjectAction, ObjSpec and SubstrateObjectAttributes"));
+        }
+
+        ObjectAttribute[] names = [.. attributes.Where(static one => one.Name == "ObjID")];
+        ObjectAttribute[] rest = [.. attributes.Where(static one => one.Name != "ObjID")];
+
+        if (names is not [var name] || !TryReadText(name.Value, out var substrateId) || substrateId != target.ObjectId)
+        {
+            return Refused(ObjectServiceAcknowledgement.InvalidParameter, ObjectErrors.InvalidValue("ObjID"));
+        }
+
+        if (ObjectErrors.NotSettable(SubstrateType, rest, ["ObjType", .. SubstrateAttributeNames], UpdatableNames) is { Count: > 0 } refused)
+        {
+            return Refused(ObjectServiceAcknowledgement.InvalidParameter, [.. refused]);
+        }
+
+        if (ReadGiven(rest, out var given) is { Count: > 0 } unread)
+        {
+            return Refused(ObjectServiceAcknowledgement.InvalidParameter, [.. unread]);
+        }
+
+        if (given.Kind is null || (given.TransportState is null && given.ProcessingState is null))
+        {
+            return Refused(ObjectServiceAcknowledgement.InvalidParameter, Unplaced(
+                $"{UpdateService} needs SubstType, and SubstState or SubstProcState"));
+        }
+
+        var errors = _tracker.FindSubstrate(substrateId) is { } substrate ? Change(substrate, given) : Begin(substrateId, given);
+
+        return errors.Count > 0
+            ? Refused(ObjectServiceAcknowledgement.NotCompleted, [.. errors])
+            : Answer(
+                ObjectServiceAcknowledgement.Completed,
+                [],
+                [new ObjectAttribute { Name = "ObjID", Value = SecsItem.A(substrateId) }, .. Told(substrateId, rest)]);
+    }
+
+    /// <summary>What the machine has now for each attribute it was given.</summary>
+    private IReadOnlyList<ObjectAttribute> Told(string substrateId, IReadOnlyList<ObjectAttribute> given)
+        => _tracker.FindSubstrate(substrateId) is { } substrate
+            ? Collect(
+                [.. given.Select(static one => one.Name)],
+                attribute => SubstrateAttribute(substrate, _tracker.FindLocation(substrate.LocationId), attribute))
+            : [];
+
+    private IReadOnlyList<ServiceError> Change(Substrate substrate, Given given)
+    {
+        if (PlaceOf(given, out var location) is { } nowhere)
+        {
+            return [nowhere];
+        }
+
+        if (given.Source is { Length: > 0 } source && source != substrate.SourceLocationId)
+        {
+            return [new ServiceError(
+                ServiceErrorCodes.InvalidAttributeValue,
+                $"substrate '{substrate.SubstrateId}' came from '{substrate.SourceLocationId}', and not from '{source}'")];
+        }
+
+        var result = _tracker.Update(
+            substrate.SubstrateId,
+            location,
+            (SubstrateTransportState?)given.TransportState,
+            (SubstrateProcessingState?)given.ProcessingState,
+            given.LotId,
+            given.Usage,
+            given.Kind,
+            given.Destination,
+            given.MaterialStatus);
+
+        return result.IsAccepted ? [] : [new ServiceError(ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
+    }
+
+    private static List<ObjectAttribute>? ReadAttributes(SecsItem item)
+    {
+        if (!item.IsList)
+        {
+            return null;
+        }
+
+        List<ObjectAttribute> attributes = new(item.Count);
+
+        foreach (var entry in item.Items)
+        {
+            if (entry is not { IsList: true, Count: 2 } || !TryReadText(entry[0], out var name) || name is null or "")
+            {
+                return null;
+            }
+
+            attributes.Add(new ObjectAttribute { Name = name, Value = entry[1] });
+        }
+
+        return attributes;
+    }
+
+    private static ObjectServiceResult Refused(ObjectServiceAcknowledgement acknowledgement, params ServiceError[] errors)
+        => Answer(acknowledgement, errors, []);
+
+    /// <summary>S14F20 as the service answers it, which says the acknowledgement once more inside.</summary>
+    private static ObjectServiceResult Answer(
+        ObjectServiceAcknowledgement acknowledgement,
+        IReadOnlyList<ServiceError> errors,
+        IReadOnlyList<ObjectAttribute> attributes)
+        => new()
+        {
+            Acknowledgement = acknowledgement,
+            Errors = errors,
+            Parameters =
+            [
+                ObjectParameter.Of("ObjectLinkID", 0u),
+                new ObjectParameter { Name = "ObjectActionStatus", Value = SecsItem.U1((byte)acknowledgement) },
+                new ObjectParameter { Name = "ObjectActionParameterResult", Value = Listed(attributes) },
+            ],
+        };
+
+    private static SecsItem Listed(IEnumerable<ObjectAttribute> attributes)
+        => SecsItem.L([.. attributes.Select(static one => SecsItem.L(SecsItem.A(one.Name), one.Value))]);
 
     private IReadOnlyList<ServiceError> Write(string substrateId, IReadOnlyList<ObjectAttribute> attributes)
     {
@@ -485,6 +804,14 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     }
 
     /// <summary>Reads one code, or <see langword="null"/> when there is none to read.</summary>
+    /// <summary>Reads a code. An empty one is one nobody gave.</summary>
+    private static bool TryReadCode(SecsItem item, out byte? code)
+    {
+        code = item.Count == 0 ? null : Code(item);
+
+        return item.Count == 0 || code is not null;
+    }
+
     private static byte? Code(SecsItem item)
         => ServiceReplyItems.TryReadUnsigned(item, byte.MaxValue, out var code) ? (byte)code : null;
 

@@ -74,6 +74,13 @@ public sealed class Substrate
     /// <summary>The lot it belongs to.</summary>
     public string LotId { get; internal set; } = string.Empty;
 
+    /// <summary>How its processing came out by the machine's own measure - <c>MaterialStatus</c>.</summary>
+    /// <remarks>
+    /// The numbers are the machine's, and <see langword="null"/> when nobody said one. E94 sends material on
+    /// by this number: <c>MtrlOutByStatus</c> of a control job.
+    /// </remarks>
+    public byte? MaterialStatus { get; internal set; }
+
     /// <summary>What it is for, or <see langword="null"/> when nobody said.</summary>
     /// <remarks>
     /// A number <see cref="SubstrateUsage"/> has no name for is a usage of the fab's own, and is kept.

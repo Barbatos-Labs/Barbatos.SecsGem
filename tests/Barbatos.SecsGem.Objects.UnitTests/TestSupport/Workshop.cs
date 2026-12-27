@@ -136,6 +136,12 @@ internal sealed class Workshop : IObjectProvider
         CancellationToken cancellationToken)
         => ValueTask.FromResult<IReadOnlyList<string>>(service == "PURGE" ? ["GAS", "SECONDS"] : []);
 
+    /// <summary>A chamber that is purged need not be there. This is what a service that makes one looks like.</summary>
+    public bool PurgeMakesChambers { get; set; }
+
+    public ValueTask<bool> CreatesWithServiceAsync(string objectType, string service, CancellationToken cancellationToken)
+        => ValueTask.FromResult(PurgeMakesChambers && objectType == "Chamber" && service == "PURGE");
+
     public ValueTask<ObjectServiceResult> RequestServiceAsync(ObjectServiceRequest request, CancellationToken cancellationToken)
     {
         Reached.Add($"{request.Service} {request.Target?.ToString() ?? "nothing"} {request.OperationId} {request.DataId} "

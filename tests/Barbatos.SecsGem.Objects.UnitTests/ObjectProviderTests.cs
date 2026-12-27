@@ -204,6 +204,26 @@ public class ObjectProviderTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task A_service_about_what_is_not_there_goes_to_the_one_that_makes_it()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workshop = new Workshop { PurgeMakesChambers = true };
+        IObjectProvider all = new CompositeObjectProvider(new Plain("Chamber", "PMX"), workshop);
+
+        async Task<ObjectServiceAcknowledgement> AskAsync(string name)
+            => (await all.RequestServiceAsync(new ObjectServiceRequest { Service = "PURGE", Target = new ObjectName("Chamber", name) }, token)).Acknowledgement;
+
+        Assert.True(await all.CreatesWithServiceAsync("Chamber", "PURGE", token));
+        Assert.False(await all.CreatesWithServiceAsync("Chamber", "VENT", token));
+        Assert.False(await all.CreatesWithServiceAsync("Lot", "PURGE", token));
+        Assert.Equal(ObjectServiceAcknowledgement.CompletionLater, await AskAsync("PM9"));
+
+        // One that is there is asked where it is, and that provider knows no such service.
+        Assert.Equal(ObjectServiceAcknowledgement.UnknownService, await AskAsync("PMX"));
+        Assert.Single(workshop.Reached);
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task A_service_goes_to_the_object_it_is_about_or_to_the_first_that_knows_it()
     {
         var token = TestContext.Current.CancellationToken;

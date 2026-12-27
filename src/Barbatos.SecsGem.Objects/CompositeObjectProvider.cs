@@ -180,6 +180,10 @@ public sealed class CompositeObjectProvider : IObjectProvider
             provider => provider.GetServiceParameterNamesAsync(objectType, service, cancellationToken)).ConfigureAwait(false);
 
     /// <inheritdoc/>
+    public async ValueTask<bool> CreatesWithServiceAsync(string objectType, string service, CancellationToken cancellationToken)
+        => await CreatorAsync(objectType, service, cancellationToken).ConfigureAwait(false) is not null;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// One about no object goes to each provider in turn, until one knows the service.
     /// </remarks>
@@ -191,7 +195,10 @@ public sealed class CompositeObjectProvider : IObjectProvider
 
         if (request.Target is { } target)
         {
-            return await HolderAsync(target, cancellationToken).ConfigureAwait(false) is { } holder
+            var holder = await HolderAsync(target, cancellationToken).ConfigureAwait(false)
+                ?? await CreatorAsync(target.ObjectType, request.Service, cancellationToken).ConfigureAwait(false);
+
+            return holder is not null
                 ? await holder.RequestServiceAsync(request, cancellationToken).ConfigureAwait(false)
                 : ObjectServiceResult.From(
                     ObjectServiceAcknowledgement.NoSuchObject,
@@ -241,6 +248,20 @@ public sealed class CompositeObjectProvider : IObjectProvider
         }
 
         return having;
+    }
+
+    /// <summary>The provider that makes an object of a type with a service.</summary>
+    private async ValueTask<IObjectProvider?> CreatorAsync(string objectType, string service, CancellationToken cancellationToken)
+    {
+        foreach (var provider in await HavingAsync(objectType, cancellationToken).ConfigureAwait(false))
+        {
+            if (await provider.CreatesWithServiceAsync(objectType, service, cancellationToken).ConfigureAwait(false))
+            {
+                return provider;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The provider that has an object.</summary>

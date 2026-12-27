@@ -910,6 +910,7 @@ internal static class Program
         // host unless it says so.
         substrateTracker.AddLocation(LoadLockLocation);
         substrateTracker.AllowsHostRegistration = true;
+        substrateTracker.AllowsHostUpdates = true;
 
         // It has a reader for what is scribed on a wafer. A lot from a carrier goes past it unread.
         substrateTracker.HasIdReader = true;
@@ -3734,6 +3735,34 @@ internal static class Program
                 Console.WriteLine($"   S14F1  -> OBJACK={isInTheBoat.Acknowledgement}, BOAT holds {inTheBoat}");
                 ok &= inTheBoat is "'', 'MONITOR-1', '', ''";
 
+                // The host changes its mind: nothing is to be done with it, and it goes back to the load
+                // lock. It cannot say that something has been done, because the machine knows better.
+                async Task<(bool IsDone, string Why)> UpdateAsync(SubstrateProcessingState state)
+                {
+                    var answer = await objects.RequestServiceAsync(
+                        SubstrateObjectProvider.UpdateRequest(
+                            Monitor,
+                            [
+                                new ObjectAttribute { Name = "SubstType", Value = SecsItem.U1((byte)SubstrateKind.Wafer) },
+                                new ObjectAttribute { Name = "SubstProcState", Value = SecsItem.U1((byte)state) },
+                                new ObjectAttribute { Name = "SubstLocID", Value = SecsItem.A(LoadLockLocation) },
+                            ]),
+                        cancellationToken: cancellationToken);
+
+                    return (answer.IsAccepted, string.Join(", ", answer.Errors));
+                }
+
+                var pretended = await UpdateAsync(SubstrateProcessingState.Processed);
+                var whereItStayed = monitor?.LocationId;
+                var skipped = await UpdateAsync(SubstrateProcessingState.Skipped);
+
+                Console.WriteLine($"   S14F19 -> {pretended.Why}");
+                Console.WriteLine($"   S14F19 -> done={skipped.IsDone}, {Monitor} is {monitor?.ProcessingState} at {monitor?.LocationId}");
+                ok &= !pretended.IsDone
+                    && whereItStayed is "BOAT.2"
+                    && skipped.IsDone
+                    && monitor is { ProcessingState: SubstrateProcessingState.Skipped, TransportState: SubstrateTransportState.AtDestination };
+
                 // Only if it is the lot the host thinks it is, and it is not.
                 var mistaken = await objects.DeleteAsync(
                     ObjectName.Format(new ObjectName("Substrate", Monitor)),
@@ -3748,7 +3777,7 @@ internal static class Program
                 Console.WriteLine($"   S14F11 -> OBJACK={takenOut.Acknowledgement}, tracked={substrates.FindSubstrate(Monitor) is not null}");
                 ok &= registered.Status.IsSuccessful
                     && !twice.Status.IsSuccessful
-                    && monitor is { SourceLocationId: LoadLockLocation, LocationId: "BOAT.2", Usage: SubstrateUsage.Test }
+                    && monitor is { SourceLocationId: LoadLockLocation, LocationId: LoadLockLocation, Usage: SubstrateUsage.Test }
                     && takenOut.IsSuccessful
                     && substrates.FindSubstrate(Monitor) is null;
 

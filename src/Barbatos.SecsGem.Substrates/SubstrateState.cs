@@ -39,6 +39,9 @@ public sealed class SubstrateSnapshot
     /// <summary>The lot it belongs to.</summary>
     public string LotId { get; init; } = string.Empty;
 
+    /// <summary>How its processing had come out by the machine's own measure.</summary>
+    public byte? MaterialStatus { get; init; }
+
     /// <summary>What it is for.</summary>
     public SubstrateUsage? Usage { get; init; }
 

@@ -94,6 +94,7 @@ inside a transaction, so none should take long.
 | `ActOnSupervisedAsync` | `ValueTask<ObjectActionResult> (ObjectSupervisedActionRequest, CancellationToken)` | S14F17. Default: refuses. |
 | `GetServiceNamesAsync` | `ValueTask<IReadOnlyList<string>> (string objectType, CancellationToken)` | S14F25. Default: none. |
 | `GetServiceParameterNamesAsync` | `ValueTask<IReadOnlyList<string>> (string objectType, string service, CancellationToken)` | S14F27. Default: none. |
+| `CreatesWithServiceAsync` | `ValueTask<bool> (string objectType, string service, CancellationToken)` | Whether an S14F19 may name an object that is not there, because the service makes it. Default: `false`, and that request is `NoSuchObject`. |
 | `RequestServiceAsync` | `ValueTask<ObjectServiceResult> (ObjectServiceRequest, CancellationToken)` | S14F19. Default: `UnknownService`. |
 
 `ObjectServices` settles everything that is the same for every provider before it asks one: a name

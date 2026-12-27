@@ -290,6 +290,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 164 | **The next lot while this one runs.** E94 selects the next control job before the last is over, and a machine may run several: `ConcurrentJobs`. | Done |
 | 165 | **A lot that is over goes with its material.** E94's thirteenth transition: a control job is deleted by itself when the last of its carriers has left the machine. | Done |
 | 166 | **What the build machines had been saying.** CI had failed since chapter 117: a line ending on Windows, and six tests that failed now and then. Four of those had found three defects of the library. | Done |
+| 167 | **A host tells a machine about a wafer.** E90's `UpdateSubstrateObject`, an S14F19 that moves a substrate, labels it, or begins one; and a substrate's `MaterialStatus`. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

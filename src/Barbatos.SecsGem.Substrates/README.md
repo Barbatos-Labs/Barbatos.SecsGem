@@ -147,6 +147,7 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | `BatchLocID`, `SubstPosInBatch` | `A` | Which batch location it is in and at which position, when it is in one. `SubstLocID` is empty then. See [below](#a-place-that-holds-several) |
 | `SubstHistory` | `L` | Where it has been: `L,3` for each place, with its name, the time in and the time out. See [below](#where-a-wafer-has-been) |
 | `LotID` | `A` | A host may set it |
+| `MaterialStatus` | `U1` | How its processing came out, in the machine's own numbers. Empty when nobody said. E94's `MtrlOutByStatus` sends material on by it |
 | `SubstType` | `U1` | `SubstrateKind`: 0 wafer, 1 flat panel, 2 compact disc, 3 mask or reticle. A host may set it |
 | `SubstUsage` | `U1` | `SubstrateUsage`: 0 product, 1 test, 2 filler, 3 cleaning, and a fab's own past those. A host may set it |
 | `SubstIDStatus` | `U1` | `SubstrateIdState`: 0 not confirmed, 1 waiting for host, 2 confirmed, 3 confirmation failed. Empty on a machine that [reads none](#is-it-the-wafer-it-was-taken-for) |
@@ -272,8 +273,7 @@ tracker.Cancel("W01");                         // or that it is not
   neither. Neither prints a number for the transitions, so 15 to 20 are this library's, in the order the
   first prints them. It has the way to `WaitingForHost` twice and does not say what sets the two apart.
   Neither prints a message for the host's two answers: `Proceed` and `Cancel` are for the application to
-  call, from a remote command for example. The second does print one for a service E90 has beside them,
-  `UpdateSubstrateObject`, which is an S14F19.
+  call, from a remote command for example.
 
 ## A host that registers a wafer
 
@@ -312,6 +312,40 @@ await objects.DeleteAsync(ObjectName.Format(new ObjectName("Substrate", "W01")))
   takes the places of a history and drops their times. This one refuses, because it was not there.
 - **One that a host says is gone is gone**, from whatever state it was in. That is
   `AcknowledgeRemoval`, and its transition is 9 unless the substrate was at its destination.
+
+## A host that tells a machine about a wafer
+
+`UpdateSubstrateObject` is a service of E90 that goes as an S14F19. With it a host puts a wafer somewhere,
+labels it, and begins one that the machine does not have. This package does not serve it until it is told
+to, and then S14F25 and S14F27 list it too:
+
+```csharp
+tracker.AllowsHostUpdates = true;
+```
+
+The host asks through object services, and `UpdateRequest` writes the parameters:
+
+```csharp
+var reply = await objects.RequestServiceAsync(SubstrateObjectProvider.UpdateRequest("W01",
+[
+    new ObjectAttribute { Name = "SubstType", Value = SecsItem.U1((byte)SubstrateKind.Wafer) },
+    new ObjectAttribute { Name = "SubstProcState", Value = SecsItem.U1((byte)SubstrateProcessingState.Skipped) },
+    new ObjectAttribute { Name = "SubstLocID", Value = SecsItem.A("SLOT-1") },
+]));
+```
+
+- **`SubstType` and a state are needed**, `SubstState` or `SubstProcState`. The rest may be left out, and
+  what is left out stays as it is. `MaterialStatus`, which S14F3 may not set, may be given here.
+- **A state is compared and not written.** `SubstState` has to be what the wafer is at the place it is put,
+  and `SubstProcState` what it is. A host cannot say that a wafer has been worked on. The one state it may
+  change is of a wafer with everything to do, which it may call skipped.
+- **A wafer it puts somewhere is moved** by the rules of `MoveTo`, and the events of a move are raised.
+- **A wafer the machine does not have begins there**, by the rules of a [registered one](#a-host-that-registers-a-wafer),
+  whether `AllowsHostRegistration` is on or not.
+- **It is done whole or not at all.** The answer says why not: `InvalidParameter` for a request that is not
+  one, and `NotCompleted` for one that the wafer or the machine does not allow.
+- **What it stands on is one manual**, which prints the request and the answer. That a state is compared
+  and not written is this library's rule.
 
 ## With E87
 
@@ -424,8 +458,6 @@ Restoring raises nothing and is refused for a tracker that already has substrate
 
 ## What is not here yet
 
-- **What a manual prints and this package does not track**: a substrate's `MaterialStatus`, and the
-  service `UpdateSubstrateObject`.
 - Writing the snapshot anywhere. `Capture` hands back a plain object and this package depends on no
   serializer; where it goes is the application's.
 

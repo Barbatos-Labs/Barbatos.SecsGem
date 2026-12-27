@@ -127,6 +127,20 @@ public sealed class SubstrateTracker
     /// </remarks>
     public bool AllowsHostRegistration { get; set; }
 
+    /// <summary>Whether a host may tell this machine about a substrate with <c>UpdateSubstrateObject</c>, an S14F19.</summary>
+    /// <remarks>
+    /// <para>
+    /// Default <see langword="false"/>, and then there is no such service. E90 has it as one more thing a
+    /// machine may do beside what it has to.
+    /// </para>
+    /// <para>
+    /// On, a host puts a substrate somewhere, labels it, and says that one is to be skipped. A substrate it
+    /// names that this machine does not have begins like any other. How far its work is stays the machine's to
+    /// say.
+    /// </para>
+    /// </remarks>
+    public bool AllowsHostUpdates { get; set; }
+
     /// <summary>Whether this machine reads the identifiers off its substrates.</summary>
     /// <remarks>
     /// Default <see langword="false"/>, and then a substrate has no <see cref="Substrate.IdState"/>. E90 has
@@ -391,6 +405,7 @@ public sealed class SubstrateTracker
                     ProcessingState = substrate.ProcessingState,
                     SlotId = substrate.SlotId,
                     LotId = substrate.LotId,
+                    MaterialStatus = substrate.MaterialStatus,
                     Usage = substrate.Usage,
                     Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
@@ -530,6 +545,7 @@ public sealed class SubstrateTracker
                     ProcessingState = processing,
                     SlotId = substrate.SlotId,
                     LotId = substrate.LotId,
+                    MaterialStatus = substrate.MaterialStatus,
                     Usage = substrate.Usage,
                     Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
@@ -689,6 +705,7 @@ public sealed class SubstrateTracker
     /// <param name="kind">What kind it is, or <see langword="null"/> to leave it.</param>
     /// <param name="destinationLocationId">Where it is going, or <see langword="null"/> to leave it.</param>
     /// <param name="acquiredId">What was read off the substrate, or <see langword="null"/> to leave it.</param>
+    /// <param name="materialStatus">How its processing came out by the machine's own measure, or <see langword="null"/> to leave it.</param>
     /// <returns>Whether the substrate is there.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
     /// <remarks>
@@ -704,7 +721,8 @@ public sealed class SubstrateTracker
         SubstrateUsage? usage = null,
         SubstrateKind? kind = null,
         string? destinationLocationId = null,
-        string? acquiredId = null)
+        string? acquiredId = null,
+        byte? materialStatus = null)
     {
         ArgumentNullException.ThrowIfNull(substrateId);
 
@@ -732,8 +750,81 @@ public sealed class SubstrateTracker
             substrate.Kind = kind ?? substrate.Kind;
             substrate.DestinationLocationId = destinationLocationId ?? substrate.DestinationLocationId;
             substrate.AcquiredId = acquiredId ?? substrate.AcquiredId;
+            substrate.MaterialStatus = materialStatus ?? substrate.MaterialStatus;
 
             return SubstrateResult.Ok;
+        }
+    }
+
+    /// <summary>Takes a host's word for a substrate, all of it or none.</summary>
+    /// <remarks>
+    /// A state in it is not written but compared: with where the substrate is once it has been moved, and with
+    /// how far its work is. The one a host may change is one that needs no work of the machine's, which is that
+    /// a substrate is to be skipped.
+    /// </remarks>
+    internal SubstrateResult Update(
+        string substrateId,
+        string? locationId,
+        SubstrateTransportState? transportState,
+        SubstrateProcessingState? processingState,
+        string? lotId,
+        SubstrateUsage? usage,
+        SubstrateKind? kind,
+        string? destinationLocationId,
+        byte? materialStatus)
+    {
+        lock (_gate)
+        {
+            if (!TryFind(substrateId, out var substrate, out var refusal))
+            {
+                return refusal;
+            }
+
+            var isSkipped = processingState is SubstrateProcessingState.Skipped
+                && substrate.ProcessingState is SubstrateProcessingState.NeedsProcessing;
+
+            if (processingState is { } state && state != substrate.ProcessingState && !isSkipped)
+            {
+                return SubstrateResult.Refused(
+                    $"substrate '{substrateId}' is {substrate.ProcessingState}, and that it is {state} is not a host's to say.");
+            }
+
+            var expected = substrate.TransportState;
+            var isMoved = locationId is not null && !string.Equals(locationId, substrate.LocationId, StringComparison.Ordinal);
+
+            if (isMoved)
+            {
+                if (WhyNotTo(substrate, locationId!) is { } reason)
+                {
+                    return SubstrateResult.Refused(reason);
+                }
+
+                expected = TransportStateFor(
+                    substrate.SourceLocationId,
+                    destinationLocationId ?? substrate.DestinationLocationId,
+                    substrate.IsFinished || isSkipped,
+                    locationId!);
+            }
+
+            if (transportState is { } said && said != expected)
+            {
+                return SubstrateResult.Refused(
+                    $"substrate '{substrateId}' would be {expected} at '{locationId ?? substrate.LocationId}', and not {said}.");
+            }
+
+            var described = Describe(substrateId, lotId, usage, kind, destinationLocationId, materialStatus: materialStatus);
+
+            if (!described.IsAccepted)
+            {
+                return described;
+            }
+
+            if (isSkipped)
+            {
+                Skip(substrateId);
+            }
+
+            return isMoved ? MoveTo(substrateId, locationId!) : SubstrateResult.Ok;
         }
     }
 
@@ -778,20 +869,9 @@ public sealed class SubstrateTracker
                 return refusal;
             }
 
-            if (substrate.ProcessingState is SubstrateProcessingState.Lost)
+            if (WhyNotTo(substrate, locationId) is { } reason)
             {
-                return SubstrateResult.Refused($"substrate '{substrateId}' is {SubstrateProcessingState.Lost}.");
-            }
-
-            if (substrate.ProcessingState is SubstrateProcessingState.InProcess)
-            {
-                return SubstrateResult.Refused(
-                    $"substrate '{substrateId}' is {SubstrateProcessingState.InProcess} and cannot be moved.");
-            }
-
-            if (!_locations.TryGetValue(locationId, out var destination))
-            {
-                return SubstrateResult.Refused($"there is no location '{locationId}'.");
+                return SubstrateResult.Refused(reason);
             }
 
             if (string.Equals(substrate.LocationId, locationId, StringComparison.Ordinal))
@@ -799,12 +879,7 @@ public sealed class SubstrateTracker
                 return SubstrateResult.Ok;
             }
 
-            if (destination.State is SubstrateLocationState.Occupied)
-            {
-                return SubstrateResult.Refused(
-                    $"location '{locationId}' already holds substrate '{destination.SubstrateId}'.");
-            }
-
+            var destination = _locations[locationId];
             var now = _timeProvider.GetUtcNow();
 
             Depart(substrate, now);
@@ -1229,19 +1304,34 @@ public sealed class SubstrateTracker
     /// substrate that still needs work has only been put back.
     /// </remarks>
     private static SubstrateTransportState TransportStateFor(Substrate substrate, string locationId)
+        => TransportStateFor(substrate.SourceLocationId, substrate.DestinationLocationId, substrate.IsFinished, locationId);
+
+    private static SubstrateTransportState TransportStateFor(string source, string destination, bool isFinished, string locationId)
     {
-        var isSource = string.Equals(substrate.SourceLocationId, locationId, StringComparison.Ordinal);
-        var isDestination = substrate.DestinationLocationId.Length > 0
-            ? string.Equals(substrate.DestinationLocationId, locationId, StringComparison.Ordinal)
+        var isSource = string.Equals(source, locationId, StringComparison.Ordinal);
+        var isDestination = destination.Length > 0
+            ? string.Equals(destination, locationId, StringComparison.Ordinal)
             : isSource;
 
-        if (isDestination && (substrate.IsFinished || !isSource))
+        if (isDestination && (isFinished || !isSource))
         {
             return SubstrateTransportState.AtDestination;
         }
 
         return isSource ? SubstrateTransportState.AtSource : SubstrateTransportState.AtWork;
     }
+
+    /// <summary>Why a substrate cannot be at a location, or <see langword="null"/> when it can.</summary>
+    private string? WhyNotTo(Substrate substrate, string locationId)
+        => substrate.ProcessingState is SubstrateProcessingState.Lost
+            ? $"substrate '{substrate.SubstrateId}' is {SubstrateProcessingState.Lost}."
+            : substrate.ProcessingState is SubstrateProcessingState.InProcess
+                ? $"substrate '{substrate.SubstrateId}' is {SubstrateProcessingState.InProcess} and cannot be moved."
+                : !_locations.TryGetValue(locationId, out var location)
+                    ? $"there is no location '{locationId}'."
+                    : location.SubstrateId is { } holds && holds != substrate.SubstrateId
+                        ? $"location '{locationId}' already holds substrate '{holds}'."
+                        : null;
 
     /// <summary>Which of E90's transitions a change of transport state is.</summary>
     private static SubstrateTransition TransitionOf(SubstrateTransportState previous, SubstrateTransportState next)

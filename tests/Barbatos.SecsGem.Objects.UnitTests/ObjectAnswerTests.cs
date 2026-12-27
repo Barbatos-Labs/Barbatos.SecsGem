@@ -580,6 +580,31 @@ public class ObjectAnswerTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task A_service_that_makes_its_object_is_asked_for_by_the_name_it_is_to_have()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (pair, machine) = await OpenAsync();
+        await using var link = pair;
+
+        machine.PurgeMakesChambers = true;
+
+        async Task<ObjectServiceAcknowledgement> AskAsync(string specification, string service = "PURGE")
+            => (await pair.Asker.RequestServiceAsync(
+                new ObjectServiceRequest { Service = service, ObjectSpecification = specification },
+                cancellationToken: token)).Acknowledgement;
+
+        Assert.Equal(ObjectServiceAcknowledgement.CompletionLater, await AskAsync("Chamber:PM9>"));
+        Assert.Equal(["PURGE Chamber:PM9> 0 0 "], machine.Reached);
+
+        // Another service, another type, a name with no type, and one inside something that is not there.
+        Assert.Equal(ObjectServiceAcknowledgement.NoSuchObject, await AskAsync("Chamber:PM9>", "VENT"));
+        Assert.Equal(ObjectServiceAcknowledgement.NoSuchObject, await AskAsync("Robot:R9>"));
+        Assert.Equal(ObjectServiceAcknowledgement.NoSuchObject, await AskAsync("PM9"));
+        Assert.Equal(ObjectServiceAcknowledgement.NoSuchObject, await AskAsync("Chamber:PM8>Chamber:PM9>"));
+        Assert.Single(machine.Reached);
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task A_service_about_no_object_is_one_about_the_machine()
     {
         var token = TestContext.Current.CancellationToken;

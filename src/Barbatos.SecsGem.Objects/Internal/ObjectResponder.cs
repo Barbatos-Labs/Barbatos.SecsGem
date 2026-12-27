@@ -497,6 +497,16 @@ internal sealed class ObjectResponder
 
             provider = found?.Provider;
             target = found?.Name;
+
+            // One that is not there may be what the service is to make.
+            if (found is null
+                && ObjectName.TryParse(specification, out var path)
+                && path is [{ ObjectType.Length: > 0 } missing]
+                && await _provider.CreatesWithServiceAsync(missing.ObjectType, service, cancellationToken).ConfigureAwait(false))
+            {
+                provider = _provider;
+                target = missing;
+            }
         }
 
         return ServiceReply(provider is null

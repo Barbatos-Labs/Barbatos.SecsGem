@@ -189,6 +189,14 @@ public interface IObjectProvider
         CancellationToken cancellationToken)
         => ValueTask.FromResult<IReadOnlyList<string>>([]);
 
+    /// <summary>Whether a service may name an object that is not there, because it makes it.</summary>
+    /// <param name="objectType">One of the types this provider has.</param>
+    /// <param name="service">What is wanted.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The default is <see langword="false"/>, and a request about nothing is then refused before it gets here.</returns>
+    ValueTask<bool> CreatesWithServiceAsync(string objectType, string service, CancellationToken cancellationToken)
+        => ValueTask.FromResult(false);
+
     /// <summary>Performs a service that has no message of its own - S14F19.</summary>
     /// <param name="request">Which object, what is wanted, and what with.</param>
     /// <param name="cancellationToken">Cancels the work.</param>

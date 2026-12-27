@@ -25,6 +25,7 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | constructor | `SubstrateTracker(TimeProvider? timeProvider = null)` | The clock behind `Substrate.History`. |
 | `HistoryCapacity` | `int { get; set; }` | How many places a history keeps, 256 unless set. When it is full the oldest but the first goes. Less than 2 throws. |
 | `AllowsHostRegistration` | `bool { get; set; }` | Whether a host may register a substrate with S14F9 and have one forgotten with S14F11. `false` unless set. |
+| `AllowsHostUpdates` | `bool { get; set; }` | Whether a host may tell of a substrate with `UpdateSubstrateObject`, an S14F19. `false` unless set. |
 | `FormatTime` | `Func<DateTimeOffset, string> { get; set; }` | How a time in a history reads to a host. `SecsTime.Format`, sixteen characters, unless set. |
 | `Substrates` | `IReadOnlyCollection<Substrate> { get; }` | A snapshot, taken under the lock. |
 | `Locations` | `IReadOnlyCollection<SubstrateLocation> { get; }` | |
@@ -35,7 +36,7 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | `FindSubstrate` | `Substrate? FindSubstrate(string substrateId)` | |
 | `FindLocation` | `SubstrateLocation? FindLocation(string locationId)` | |
 | `Add` | `SubstrateResult Add(string substrateId, string sourceLocationId, byte slotId = 0)` | Starts a substrate `AtSource` and `NeedsProcessing`. Refused for an unknown or occupied location, or a substrate already tracked. |
-| `Describe` | `SubstrateResult Describe(string substrateId, string? lotId = null, SubstrateUsage? usage = null, SubstrateKind? kind = null, string? destinationLocationId = null, string? acquiredId = null)` | The labels, settable at any time; `null` leaves one as it is. A destination naming no declared location is refused, and so is a kind that is none. |
+| `Describe` | `SubstrateResult Describe(string substrateId, string? lotId = null, SubstrateUsage? usage = null, SubstrateKind? kind = null, string? destinationLocationId = null, string? acquiredId = null, byte? materialStatus = null)` | The labels, settable at any time; `null` leaves one as it is. A destination naming no declared location is refused, and so is a kind that is none. |
 | `MoveTo` | `SubstrateResult MoveTo(string substrateId, string locationId)` | Derives the transport state from where it went. Refused while `InProcess`, once `Lost`, or into an occupied location. |
 | `AcknowledgeAtSource` | `SubstrateResult AcknowledgeAtSource(string substrateId)` | Transition 8: it is `AtDestination`, that is where it came from, and somebody says so. Nothing moves. |
 | `BeginProcessing` | `SubstrateResult BeginProcessing(string substrateId)` | Only from `NeedsProcessing` and only while `AtWork`. |
@@ -68,7 +69,7 @@ the tracker.
 
 `SubstrateId`, `TransportState`, `ProcessingState`, `LocationId`, `SourceLocationId`,
 `DestinationLocationId`, `SlotId` (`byte`, for the application: a host has no attribute for it),
-`LotId`, `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, `IdState`
+`LotId`, `MaterialStatus` (`byte?`), `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, `IdState`
 (`SubstrateIdState?`, `null` without a reader), `History` (`IReadOnlyList<SubstrateVisit>`), and `IsFinished` - true for every ending E90 names, `Skipped` and
 `Lost` included.
 
@@ -119,6 +120,8 @@ a host maps the reason to whatever code that message has.
 | `SubstrateType` | `const string` = `"Substrate"` | |
 | `SubstrateLocationType` | `const string` = `"SubstLoc"` | |
 | `BatchLocationType` | `const string` = `"BatchLoc"` | Among the types only on a machine that has one. |
+| `UpdateService` | `const string` = `"UpdateSubstrateObject"` | |
+| `UpdateRequest` | `static ObjectServiceRequest UpdateRequest(string substrateId, IReadOnlyList<ObjectAttribute> attributes)` | What a host gives to `ObjectServices.RequestServiceAsync`. `ObjID` is put in front of the attributes. |
 
 The attributes, their formats and their codes are in the
 [README](README.md#attributes-over-stream-14). A host may set `LotID`, `SubstType` and `SubstUsage`,
@@ -131,6 +134,12 @@ are taken in one call, so a refused set changes nothing. Of either kind of locat
 is on, and always for a location. On, a substrate without an `ObjID` or a place is
 `InsufficientParameters`, one with both kinds of place `ParametersImproperlySpecified`, one that is tracked already `ObjectIdentifierInUse`, and a value it cannot
 begin with, or a place that is taken or not there, `InvalidAttributeValue`.
+
+`RequestServiceAsync` answers `UnknownService` unless `SubstrateTracker.AllowsHostUpdates` is on. On, a
+request that lacks something or holds what it may not is `InvalidParameter`, one that cannot be done
+`NotCompleted`, and one that is done `Completed`. The reply has `ObjectLinkID` (0), `ObjectActionStatus`
+(the acknowledgement) and `ObjectActionParameterResult`: what the substrate has now for each attribute
+that was given, and nothing in it after a refusal.
 
 ## Events
 

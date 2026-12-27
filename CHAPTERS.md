@@ -189,6 +189,7 @@ was reworded.
 - 164. The next lot while this one runs
 - 165. A lot that is over goes with its material
 - 166. What the build machines had been saying
+- 167. A host tells a machine about a wafer
 
 ## 0. The repository and its build
 
@@ -6168,7 +6169,7 @@ A job that names no carrier is still the application's to delete.
 
 ## 166. What the build machines had been saying
 
-fix - its hash is added by the next chapter
+4ecd1f4
 
 CI had failed on every push to main since chapter 117, and nobody had looked, because everything
 passed here. One test failed on Windows each time. Six more failed now and then, and four of those
@@ -6191,3 +6192,30 @@ had found a defect.
 HANDOVER says to look at CI after each push.
 
 11 controls, each caught.
+
+## 167. A host tells a machine about a wafer
+
+feat - its hash is added by the next chapter
+
+E90 has a service beside its state model with which a host moves a substrate, labels it, or begins
+one that the machine does not have: `UpdateSubstrateObject`, an S14F19. Page 7-48 of KIGEM-901
+prints the request and the answer, and the README had it among what this package does not do.
+
+- SubstrateTracker.AllowsHostUpdates turns it on. It is off by default, like a host's registration,
+  and separate from it. S14F25 and S14F27 list the service where it is on.
+- SubstrateObjectProvider.UpdateRequest writes the request for a host.
+- A state in it is compared and not written: with where the substrate is once it has been moved,
+  and with how far its work is. The one state a host may change is of a substrate with everything
+  to do, which it may call skipped. The manual does not say this. It is the library's rule, because
+  a host's word for work that a machine has not done is worth nothing.
+- It is done whole or not at all, and the answer has what the substrate has now for each attribute
+  that was given.
+- A substrate has a MaterialStatus, in the machine's own numbers. E94 sends material on by it. It
+  is in the snapshot, and Describe sets it.
+- IObjectProvider.CreatesWithServiceAsync is new. Object services refused a request about an object
+  that is not there before any provider saw it, so no service could make one. The default is that
+  none does.
+
+CI is green on both legs for the first time since chapter 117.
+
+39 controls, each caught.
