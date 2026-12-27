@@ -3208,7 +3208,22 @@ internal static class Program
             // would.
             var machine = flow.Machine;
 
+            // E87 numbers its transitions, and a machine usually has a collection event for each. The
+            // host's answers move the machine from the link's thread, hence the lock-free queue.
+            var transitions = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            void OnCarrier(object? sender, CarrierStateChangedEventArgs args)
+                => transitions.Enqueue(args.Reason is { } reason ? $"{(int)args.Transition} {reason}" : $"{(int)args.Transition}");
+            void OnPort(object? sender, PortStateChangedEventArgs args)
+                => transitions.Enqueue($"port {string.Join('+', args.Transitions)}");
+
+            machine.CarrierStateChanged += OnCarrier;
+            machine.PortStateChanged += OnPort;
+
+            // The vehicle comes, cannot put it down, and comes again.
             machine.SetTransferState(1, PortTransferState.ReadyToLoad);
+            machine.BeginTransfer(1);
+            machine.FailTransfer(1);
+            machine.BeginTransfer(1);
             machine.PlaceCarrier(1);
 
             // The label was read and nobody had announced this carrier, so E87 leaves it waiting
@@ -3256,6 +3271,14 @@ internal static class Program
 
             Console.WriteLine($"   [machine] access {(machine.BeginAccess(CarrierName).IsAccepted ? "begun" : "still refused")}");
             ok &= machine.FindCarrier(CarrierName)?.AccessStatus == CarrierAccessStatus.InAccess;
+
+            machine.CarrierStateChanged -= OnCarrier;
+            machine.PortStateChanged -= OnPort;
+
+            var walked = string.Join(", ", transitions);
+
+            Console.WriteLine($"   [machine] E87's transitions: {walked}");
+            ok &= walked == "port 8, port 6, port 10+5, port 6, 3, 12, 17, port 2, 8, 13, 18";
 
             // Proceeding again is refused, and the refusal names the states - which is what makes
             // CAACK 2 worth reading rather than guessing at.

@@ -22,6 +22,7 @@ namespace Barbatos.SecsGem.Carriers;
 ///
 /// IdNotRead ------- read, and it is the expected one -------------&gt; IdVerificationOk
 ///     |     ------- not readable, or not the one its port expects &gt; WaitingForHost
+///     |     ------- no reader, and the port is bound to it -------&gt; either, as BypassReadId says
 ///
 /// WaitingForHost -- ProceedWithCarrier ----------------------------&gt; IdVerificationOk
 ///     |     ------- CancelCarrier --------------------------------&gt; IdVerificationFailed
@@ -129,9 +130,11 @@ public enum CarrierAccessStatus
 /// TransferBlocked -- the port can accept a carrier -----&gt; ReadyToLoad
 ///     |     -------- the carrier on it may be taken ----&gt; ReadyToUnload
 ///
-/// ReadyToLoad ------ a carrier is placed ---------------&gt; TransferBlocked
-/// ReadyToUnload ---- the carrier is removed ------------&gt; TransferBlocked
+/// ReadyToLoad ------ a carrier is coming, or placed ----&gt; TransferBlocked
+/// ReadyToUnload ---- it is going, or gone --------------&gt; TransferBlocked
 ///     |     -------- CarrierReCreate -------------------&gt; TransferBlocked
+///
+/// TransferBlocked -- the transfer did not happen -------&gt; the one it was
 /// </code>
 /// <para>
 /// <see cref="TransferBlocked"/> is the resting state in service, not an error: a port holding a

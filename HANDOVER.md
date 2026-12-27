@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 155. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 156. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -94,10 +94,11 @@ where GPD's 4.14.3.2 prints S1F0 for the second.
 **What reading section 4 of GPD's manual and section 3 of KIGEM-901 beside `Gem` turned up is done**,
 with chapter 153. The tables those manuals print after them, of variables, events and constants, have
 been read for the names GEM itself gives. For the other standards the two manuals are KIGEM-901 and
-the Mitsubishi one, and what they print is a numbered state table for each: E40's and E94's are
-done, in chapters 154 and 155, and E87's and E90's come next. None of the events of those two says
-which transition it is. Not done of E94: more than one control job at a time, and a job that is
-deleted by itself when its material has left.
+the Mitsubishi one, and what they print is a numbered state table for each: E40's, E94's and E87's
+are done, in chapters 154 to 156, and E90's comes next. None of the events of `Substrates` says which
+transition it is. Not done of E94: more than one control job at a time, and a job that is deleted by
+itself when its material has left. Not done of E87: the events that are only the machine's to know,
+such as a clamp or a door, which `Carriers` leaves to the application and says so.
 
 An on-line machine whose handler throws, or returns without answering a W=1 primary, answers nothing,
 and its host waits out T3. Function 0 would end that wait and was not chosen: KIGEM-901 section 3 has

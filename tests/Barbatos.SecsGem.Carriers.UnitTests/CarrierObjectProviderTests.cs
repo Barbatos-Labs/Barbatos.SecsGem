@@ -21,7 +21,7 @@ public sealed class CarrierObjectProviderTests
     private static readonly string[] PortNames =
     [
         "PTN", "LocationID", "CarrierID", "PortTransferState", "AccessMode",
-        "PortAssociationState", "LoadPortReservationState",
+        "PortAssociationState", "LoadPortReservationState", "CarrierIDReaderStatus",
     ];
 
     private static CarrierManager Occupied()
@@ -54,7 +54,7 @@ public sealed class CarrierObjectProviderTests
         Assert.Equal((byte)CarrierAccessStatus.NotAccessed, read["CarrierAccessingStatus"].FirstValueOrDefault<byte>());
 
         // Why the map waits, which is a number a host has to be told apart from nought.
-        Assert.Equal((byte)CarrierSlotMapReason.VerificationByEquipmentUnsuccessful, read["Reason"].FirstValueOrDefault<byte>());
+        Assert.Equal((byte)CarrierReason.VerificationByEquipmentUnsuccessful, read["Reason"].FirstValueOrDefault<byte>());
 
         // One item a slot and one pair a slot, in the order of the slots.
         Assert.Equal([3, 3, 3, 3], read["SlotMap"].Items.ToArray().Select(one => (int)one.FirstValueOrDefault<byte>()));
@@ -79,6 +79,7 @@ public sealed class CarrierObjectProviderTests
     {
         var manager = Occupied();
         Accepted(manager.DoAtPort(PortActions.ReserveAtPort, 2));
+        Accepted(manager.SetIdReaderAvailable(2, isAvailable: false));
 
         var first = await ReadAsync(manager, "LoadPort", "1");
         var second = await ReadAsync(manager, CarrierObjectProvider.LoadPortType, CarrierObjectProvider.PortObjectId(2));
@@ -93,6 +94,8 @@ public sealed class CarrierObjectProviderTests
         Assert.Equal((byte)PortAccessMode.Manual, first["AccessMode"].FirstValueOrDefault<byte>());
         Assert.Equal((byte)PortReservationState.Reserved, second["LoadPortReservationState"].FirstValueOrDefault<byte>());
         Assert.Equal(string.Empty, second["CarrierID"].GetString());
+        Assert.Equal((byte)1, first["CarrierIDReaderStatus"].FirstValueOrDefault<byte>());
+        Assert.Equal((byte)0, second["CarrierIDReaderStatus"].FirstValueOrDefault<byte>());
 
         Assert.Equal(["CarrierID"], shelf.Keys);
         Assert.Equal(string.Empty, shelf["CarrierID"].GetString());

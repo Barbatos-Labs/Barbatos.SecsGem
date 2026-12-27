@@ -29,6 +29,7 @@ messages: `CarrierEquipment` puts stream 3 in front of this.
 | `Ports` | `IReadOnlyCollection<LoadPort> { get; }` | By number. |
 | `StorageLocations` | `IReadOnlyCollection<CarrierStorageLocation> { get; }` | By name. Empty for a machine with no buffer. |
 | `CarrierOutQueue` | `IReadOnlyList<CarrierOutRequest> { get; }` | What the host wants out of the buffer, in the order it asked. |
+| `BypassReadId` | `bool { get; set; }` | `BypassReadID`: a bound carrier is agreed when there is no reader to check it. `false` by default. Not in a snapshot. |
 | `AddPort` | `LoadPort AddPort(byte portId, string? locationId = null)` | Out of service until told otherwise. The place is `LP1` for port 1 by default. Twice returns the same port. |
 | `AddStorageLocation` | `CarrierStorageLocation AddStorageLocation(string locationId)` | A name is one place: `ArgumentException` when a port has it. |
 | `FindCarrier`, `FindPort`, `FindStorageLocation` | | `null` when there is none. |
@@ -37,14 +38,17 @@ What the machine itself says:
 
 | Member | Signature | Notes |
 | --- | --- | --- |
-| `SetServiceStatus` | `CarrierActionResult SetServiceStatus(byte portId, bool inService)` | Not out of service with a carrier on it, or reserved. In service is `TransferBlocked`. |
+| `SetServiceStatus` | `CarrierActionResult SetServiceStatus(byte portId, bool inService)` | Not out of service with a carrier on it or on its way, or reserved. In service is `TransferBlocked`. |
 | `SetTransferState` | `CarrierActionResult SetTransferState(byte portId, PortTransferState state)` | The three in-service states. Has to fit what is on the port. |
-| `PlaceCarrier` | `CarrierActionResult PlaceCarrier(byte portId)` | Only from `ReadyToLoad`. Uses up the reservation. |
-| `ReadCarrierId` | `CarrierActionResult ReadCarrierId(byte portId, string? carrierId)` | `null` for a label nobody could read. |
+| `BeginTransfer` | `CarrierActionResult BeginTransfer(byte portId)` | From `ReadyToLoad` or `ReadyToUnload`. The port is `TransferBlocked` until the carrier is there or gone. |
+| `FailTransfer` | `CarrierActionResult FailTransfer(byte portId)` | Only after `BeginTransfer`. The port is ready for the same transfer again. |
+| `SetIdReaderAvailable` | `CarrierActionResult SetIdReaderAvailable(byte portId, bool isAvailable)` | Whether the reader of a port works. |
+| `PlaceCarrier` | `CarrierActionResult PlaceCarrier(byte portId)` | From `ReadyToLoad`, or after `BeginTransfer` from there. Uses up the reservation. |
+| `ReadCarrierId` | `CarrierActionResult ReadCarrierId(byte portId, string? carrierId)` | `null` for a label nobody could read, or that there is no reader for. |
 | `ReadSlotMap` | `CarrierActionResult ReadSlotMap(string carrierId, IReadOnlyList<CarrierSlotState>? slotMap)` | Once the identifier is agreed, once. `null` for one that could not be read. |
 | `BeginAccess` | `CarrierActionResult BeginAccess(string carrierId)` | Refused unless both verifications are agreed. |
 | `EndAccess` | `CarrierActionResult EndAccess(string carrierId, bool stopped = false)` | |
-| `RemoveCarrier` | `CarrierActionResult RemoveCarrier(byte portId)` | Only from `ReadyToUnload`. The carrier ends. |
+| `RemoveCarrier` | `CarrierActionResult RemoveCarrier(byte portId)` | From `ReadyToUnload`, or after `BeginTransfer` from there. The carrier ends. |
 | `StoreCarrier` | `CarrierActionResult StoreCarrier(string locationId, string carrierId)` | From a port, another place, or - after a restart - from nowhere. |
 | `FetchCarrier` | `CarrierActionResult FetchCarrier(string locationId, byte portId)` | To a port that is ready to load and nobody's. Takes the carrier out of the queue. |
 
@@ -69,7 +73,7 @@ manager.
 | --- | --- | --- |
 | `CarrierId` | `string` | `CARRIERID` |
 | `IdStatus`, `SlotMapStatus`, `AccessStatus` | enums | |
-| `SlotMapReason` | `CarrierSlotMapReason?` | Why the slot map waits or waited; `null` when it never did. |
+| `SlotMapReason` | `CarrierReason?` | Why the slot map waits or waited; `null` when it never did. |
 | `IsVerified` | `bool` | Both are agreed. |
 | `PortId`, `LocationId` | `byte?`, `string` | Where it is. A carrier in the buffer has no port, and one that is only expected neither. |
 | `Capacity`, `SubstrateCount` | `byte` | `DefaultCapacity` is 25. Follow the slot map once that is read. |
@@ -77,8 +81,9 @@ manager.
 | `Usage` | `string` | |
 
 `LoadPort`: `PortId`, `LocationId`, `TransferState`, `AccessMode`, `AssociationState`,
-`ReservationState`, `AssociatedCarrierId` (`string?`), `IsOccupied` and `IsInService`. A port that
-is associated and not occupied is bound to a carrier that is coming.
+`ReservationState`, `AssociatedCarrierId` (`string?`), `IsOccupied`, `IsTransferring`,
+`IsIdReaderAvailable` and `IsInService`. A port that is associated and not occupied is bound to a
+carrier that is coming.
 
 `CarrierStorageLocation`: `LocationId`, `CarrierId` (`string?`), `IsOccupied`.
 
@@ -102,7 +107,7 @@ list of `U1`, the content map as a list of pairs.
 | --- | --- |
 | `CarrierIdStatus` | `IdNotRead = 0`, `WaitingForHost = 1`, `IdVerificationOk = 2`, `IdVerificationFailed = 3` |
 | `CarrierSlotMapStatus` | `SlotMapNotRead = 0`, `WaitingForHost = 1`, `SlotMapVerificationOk = 2`, `SlotMapVerificationFailed = 3` |
-| `CarrierSlotMapReason : byte` | `VerificationNeeded = 0`, `VerificationByEquipmentUnsuccessful = 1`, `ReadFail = 2`, `ImproperSubstratePosition = 3` |
+| `CarrierReason : byte` | `VerificationNeeded = 0`, `VerificationByEquipmentUnsuccessful = 1`, `ReadFail = 2`, `ImproperSubstratePosition = 3`, `WrongPort = 4`, `CancelledByHost = 5` |
 | `CarrierSlotState : byte` | `Undefined = 0`, `Empty = 1`, `NotEmpty = 2`, `CorrectlyOccupied = 3`, `DoubleSlotted = 4`, `CrossSlotted = 5` |
 | `CarrierAccessStatus` | `NotAccessed = 0`, `InAccess = 1`, `CarrierComplete = 2`, `CarrierStopped = 3` |
 | `PortTransferState` | `OutOfService = 0`, `TransferBlocked = 1`, `ReadyToLoad = 2`, `ReadyToUnload = 3` |
@@ -110,6 +115,15 @@ list of `U1`, the content map as a list of pairs.
 | `PortAssociationState` | `NotAssociated = 0`, `Associated = 1` |
 | `PortReservationState` | `NotReserved = 0`, `Reserved = 1` |
 | `CarrierAcknowledgement : byte` | `Performed = 0`, `InvalidCommand = 1`, `CannotPerformNow = 2`, `InvalidData = 3`, `WillBePerformed = 4`, `Rejected = 5`, `PerformedWithErrors = 6`, `Other = 7` - `CAACK`, whose reserved codes all read as `Other` |
+
+`CarrierTransition` has E87's own numbers:
+
+| | |
+| --- | --- |
+| begins and ends | `Created = 1`, `Removed = 21` |
+| the label | `BeginsIdNotRead = 2`, `BeginsWaitingForHost = 3`, `BeginsIdVerificationOk = 4`, `BeginsIdVerificationFailed = 5`, `IdNotReadToVerificationOk = 6`, `IdNotReadToWaitingForHost = 7`, `IdWaitingForHostToVerificationOk = 8`, `IdWaitingForHostToVerificationFailed = 9`, `IdNotReadToWaitingForHostWithoutReader = 10`, `IdNotReadToVerificationOkWithoutReader = 11` |
+| the slot map | `BeginsSlotMapNotRead = 12`, `SlotMapNotReadToVerificationOk = 13`, `SlotMapNotReadToWaitingForHost = 14`, `SlotMapWaitingForHostToVerificationOk = 15`, `SlotMapWaitingForHostToVerificationFailed = 16` |
+| access | `BeginsNotAccessed = 17`, `NotAccessedToInAccess = 18`, `InAccessToComplete = 19`, `InAccessToStopped = 20` |
 
 Only `ACCESSMODE` and `CAACK` are items with a table in the catalogue. The other numbers are what
 the manual named in the README gives the status variables, and here they are what stream 14 answers.
@@ -206,11 +220,24 @@ All on `CarrierManager`, after the move and inside its lock.
 | Event | Arguments |
 | --- | --- |
 | `CarrierCreated`, `CarrierRemoved` | `CarrierEventArgs`: `Carrier`. A removed carrier is nowhere by then. |
-| `CarrierStateChanged` | `CarrierStateChangedEventArgs`: `Carrier`, `StateMachine` (`CarrierStateMachine`), `Previous`, `Current` |
-| `PortStateChanged` | `PortStateChangedEventArgs`: `Port`, `StateMachine` (`PortStateMachine`), `Previous`, `Current` |
+| `CarrierStateChanged` | `CarrierStateChangedEventArgs`: `Carrier`, `StateMachine` (`CarrierStateMachine`), `Transition` (`CarrierTransition`), `Previous` (`int?`), `Current`, `Reason` (`CarrierReason?`) |
+| `PortStateChanged` | `PortStateChangedEventArgs`: `Port`, `StateMachine` (`PortStateMachine`), `Transitions` (`IReadOnlyList<int>`), `Previous` (`int?`), `Current` |
+| `CarrierLocationChanged` | `CarrierLocationChangedEventArgs`: `Carrier`, `Previous`, `Current`. From one place in the machine to another. |
+| `CarrierIdReadFailed`, `UnknownCarrierId`, `IdReaderChanged` | `PortEventArgs`: `Port` |
+| `DuplicateCarrierId` | `PortEventArgs`: `Port`, and in `Carrier` the one that already has the name |
 | `ActionAccepted` | `CarrierActionEventArgs`: `Action`, `CarrierId`, `PortId`. What the machine now has to do. S3F19 raises a `CancelCarrierOut` for each carrier that was waiting. |
 
-`Previous` and `Current` are the numbers of the state machine's own enum.
+`Previous` and `Current` are the numbers of the state machine's own enum, and `Previous` is `null`
+for a state something begins in. A port is begun by `AddPort`.
+
+What the numbers in `Transitions` are, by `StateMachine`:
+
+| | |
+| --- | --- |
+| `TransferState` | 1 begins; 2 into service, 3 out of it; 4 from in service to blocked; 5 from ready for a transfer to ready to load or to unload; 6 from ready to load and 7 from ready to unload to blocked; 8 and 9 back again; 10 from blocked to ready for a transfer, because one failed |
+| `AccessMode` | 1 begins; 2 to auto; 3 to manual |
+| `AssociationState` | 1 begins; 2 associated; 3 not associated; 4 with another carrier than before |
+| `ReservationState` | 1 begins; 2 reserved; 3 not reserved |
 
 ## Registration
 

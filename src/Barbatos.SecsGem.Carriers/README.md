@@ -82,9 +82,15 @@ A machine that runs without a host gives the host's answer itself, with `Perform
 | --- | --- | --- |
 | the name that was expected | agreed | agreed, when the host has announced the carrier |
 | another name | the expected carrier ends, and the one that came waits for the host | waits for the host |
-| nothing it can read - `null` | the expected carrier waits for the host | nothing has a name; the host gives it one with `ProceedWithCarrier` or `CancelCarrier`, naming the port |
+| nothing it can read - `null` | the expected carrier waits for the host | nothing has a name, which `CarrierIdReadFailed` says; the host gives it one with `ProceedWithCarrier` or `CancelCarrier`, naming the port |
+| nothing, because there is no reader - `null` | the expected carrier waits for the host, or with `BypassReadId` is agreed | the same, and `UnknownCarrierId` says it |
 
-A name is in one place at a time: reading one that is already here is refused.
+`SetIdReaderAvailable` says that a port has no reader, or none that works. `BypassReadId` is the
+equipment constant E87 calls `BypassReadID`: a host sets it over stream 2, and the application hands
+it on.
+
+A name is in one place at a time: reading one that is already here is refused, and
+`DuplicateCarrierId` is raised with the carrier that has it and the port it turned up at again.
 
 ### What is in it
 
@@ -106,6 +112,21 @@ What a host may say about a carrier is `CarrierProperties`: `Capacity`, `Substra
 `ContentMap` (a lot and a substrate for each slot), `SlotMap` and `Usage`. It has to agree with
 itself and with what was said before - as many slots in each map as the capacity, no more substrates
 than slots - or the action is refused with every contradiction it has.
+
+### How it gets there
+
+`PlaceCarrier` and `RemoveCarrier` say that a carrier has arrived and has gone, and block the port
+as they do. E87 blocks it when the transfer begins, so a machine that sees that says so first:
+
+```csharp
+manager.BeginTransfer(1);              // from ready to load, or to unload: the port is blocked
+manager.PlaceCarrier(1);               // it is there
+
+manager.FailTransfer(1);               // or it is not, and the port is ready for it again
+```
+
+`StoreCarrier` and `FetchCarrier` end a transfer as well. Nobody can bind, reserve or take out of
+service a port in between.
 
 ### When it is done with
 
@@ -232,7 +253,7 @@ await objects.GetAttributesAsync("Carrier", "CAR-001", ["SlotMap", "ContentMap"]
 | Object | Called | Attributes |
 | --- | --- | --- |
 | `Carrier` | its identifier | `Capacity`, `SubstrateCount`, `ContentMap`, `SlotMap`, `Usage`, `CarrierIDStatus`, `CarrierAccessingStatus`, `SlotMapStatus`, `LocationID`, `Reason` |
-| `LoadPort` | its number | `PTN`, `LocationID`, `CarrierID`, `PortTransferState`, `AccessMode`, `PortAssociationState`, `LoadPortReservationState` |
+| `LoadPort` | its number | `PTN`, `LocationID`, `CarrierID`, `PortTransferState`, `AccessMode`, `PortAssociationState`, `LoadPortReservationState`, `CarrierIDReaderStatus` |
 | `StorageLocation` | its name | `CarrierID` |
 
 All three have `ObjType` and `ObjID`. The carrier's attributes are what the manuals of two equipment
@@ -243,10 +264,35 @@ set**: what a host decides about a carrier it says with S3F17, where an answer h
 ## Telling a host what happened
 
 E87's events are collection events, and the identifiers are the machine's. So the manager raises
-.NET events - `CarrierCreated`, `CarrierRemoved`, `CarrierStateChanged`, `PortStateChanged`,
-`ActionAccepted` - and which report goes with which is the application's to say, with
+.NET events, and which report goes with which is the application's to say, with
 `Barbatos.SecsGem.Gem`. They are raised **inside the manager's lock**: put the work on a queue, and
 do not call back in.
+
+E87 numbers its transitions, and an equipment maker's manual usually has a collection event for
+each, named by the number. `Transition` is that number:
+
+```csharp
+manager.CarrierStateChanged += (_, args) =>
+{
+    // 6 the label is the expected one ... 14 the slot map waits, and args.Reason says why
+    var ceid = 5110u + (uint)args.Transition;                    // the CEIDs are the machine's
+    reports.Writer.TryWrite((ceid, args.Carrier.CarrierId));
+};
+```
+
+| Event | Which of E87's |
+| --- | --- |
+| `CarrierCreated`, `CarrierRemoved` | carrier 1 and 21 |
+| `CarrierStateChanged` | carrier 2 to 20. A new carrier raises three, for the states it begins in, with `Previous` `null` |
+| `PortStateChanged` | the four state machines of a port, each numbered from 1: transfer to 10, association to 4, access mode and reservation to 3 |
+| `CarrierIdReadFailed`, `UnknownCarrierId`, `DuplicateCarrierId` | the three that no transition says |
+| `IdReaderChanged`, `CarrierLocationChanged` | a reader that stopped or works again; a carrier moved inside the machine |
+
+A port raises **one** event with **two** numbers where E87's model has a state between: 2 and 4 when
+it goes into service, 10 and 5 when a transfer failed. `Transitions` has them in order.
+
+`Reason` goes with carrier 7 and 14, where something waits for the host, and with 9 and 16, where the
+host refused it. One of the two manuals reports it with all four, and the other with 14.
 
 ## Outliving the process
 
@@ -273,6 +319,12 @@ becomes tracked substrates, and a control job learns that its carriers are here.
 depends on it.
 
 ## What is not here
+
+- **The events that are only the machine's to know**: a carrier clamped or unclamped, opened or
+  closed, one that will be complete soon, a buffer whose capacity changed. The manuals have a
+  collection event for each. There is no state here that they change and nothing to refuse, so an
+  application sends them itself.
+- **When a carrier will be ready to unload**, which one manual numbers 22 to 28 and does not support.
 
 - **S3F21 to F24, port groups.** Their bodies are printed twice, and no public source says what the
   group actions are or do.

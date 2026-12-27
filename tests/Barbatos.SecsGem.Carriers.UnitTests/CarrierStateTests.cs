@@ -140,7 +140,7 @@ public sealed class CarrierStateTests
         manager.Land();
         Assert.Equal(CarrierIdStatus.IdVerificationOk, carrier.IdStatus);
         Accepted(manager.ReadSlotMap(Name, Slots(1, 1, 0, 1)));
-        Assert.Equal(CarrierSlotMapReason.VerificationNeeded, carrier.SlotMapReason);
+        Assert.Equal(CarrierReason.VerificationNeeded, carrier.SlotMapReason);
     }
 
     [Theory]

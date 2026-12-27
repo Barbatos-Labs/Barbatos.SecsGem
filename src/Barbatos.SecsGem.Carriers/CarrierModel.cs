@@ -38,7 +38,7 @@ public sealed class Carrier
     public CarrierSlotMapStatus SlotMapStatus { get; internal set; }
 
     /// <summary>Gets why the slot map waits for the host, or <see langword="null"/> when it never has.</summary>
-    public CarrierSlotMapReason? SlotMapReason { get; internal set; }
+    public CarrierReason? SlotMapReason { get; internal set; }
 
     /// <summary>Gets how far through the carrier the equipment has got.</summary>
     public CarrierAccessStatus AccessStatus { get; internal set; }
@@ -128,6 +128,17 @@ public sealed class LoadPort
     /// <summary>Gets a value indicating whether there is a carrier on it, named or not.</summary>
     public bool IsOccupied { get; internal set; }
 
+    /// <summary>Gets a value indicating whether a carrier is on its way onto it, or off it.</summary>
+    /// <remarks>
+    /// From <see cref="CarrierManager.BeginTransfer"/> until the carrier is there or gone. The port is
+    /// <see cref="PortTransferState.TransferBlocked"/> all the while.
+    /// </remarks>
+    public bool IsTransferring { get; internal set; }
+
+    /// <summary>Gets a value indicating whether the reader of its labels works. True until the machine says otherwise.</summary>
+    /// <remarks>See <see cref="CarrierManager.SetIdReaderAvailable"/>.</remarks>
+    public bool IsIdReaderAvailable { get; internal set; } = true;
+
     /// <summary>Gets a value indicating whether the port is in service at all.</summary>
     public bool IsInService => TransferState is not PortTransferState.OutOfService;
 }
@@ -158,16 +169,45 @@ public sealed class CarrierStorageLocation
     public override string ToString() => CarrierId is null ? LocationId : $"{LocationId} ({CarrierId})";
 }
 
-/// <summary>A carrier began or ended - E87.</summary>
+/// <summary>A carrier began or ended - <see cref="CarrierTransition.Created"/> and <see cref="CarrierTransition.Removed"/>.</summary>
 /// <remarks>
 /// It begins <see cref="CarrierIdStatus.IdNotRead"/> when it was announced, and in the state the reading
-/// or the host's decision gave it when it was not. Neither is a
-/// <see cref="CarrierManager.CarrierStateChanged"/>, because there is no state it came from.
+/// or the host's decision gave it when it was not. The three states it begins in follow, each as a
+/// <see cref="CarrierManager.CarrierStateChanged"/> that came from nothing.
 /// </remarks>
 public sealed class CarrierEventArgs : EventArgs
 {
     /// <summary>Gets the carrier.</summary>
     public required Carrier Carrier { get; init; }
+}
+
+/// <summary>Something happened at a load port that is no change of its states.</summary>
+/// <remarks>
+/// For <see cref="CarrierManager.CarrierIdReadFailed"/>, <see cref="CarrierManager.UnknownCarrierId"/>,
+/// <see cref="CarrierManager.DuplicateCarrierId"/> and <see cref="CarrierManager.IdReaderChanged"/>.
+/// </remarks>
+public sealed class PortEventArgs : EventArgs
+{
+    /// <summary>Gets the port it happened at.</summary>
+    public required LoadPort Port { get; init; }
+
+    /// <summary>Gets the carrier that already has the name, for a duplicate, and <see langword="null"/> otherwise.</summary>
+    /// <remarks>It is not the one on the port: that one has no name, because its own is taken.</remarks>
+    public Carrier? Carrier { get; init; }
+}
+
+/// <summary>A carrier went from one place in the machine to another.</summary>
+/// <remarks>Arriving at a port from outside is not this, and neither is leaving the machine.</remarks>
+public sealed class CarrierLocationChangedEventArgs : EventArgs
+{
+    /// <summary>Gets the carrier.</summary>
+    public required Carrier Carrier { get; init; }
+
+    /// <summary>Gets where it was - <c>LocationID</c>.</summary>
+    public required string Previous { get; init; }
+
+    /// <summary>Gets where it is.</summary>
+    public required string Current { get; init; }
 }
 
 /// <summary>The host asked for something the machine has to do, or be told of.</summary>
@@ -218,14 +258,45 @@ public sealed class CarrierStateChangedEventArgs : EventArgs
     /// <summary>Which of the carrier's state machines moved.</summary>
     public required CarrierStateMachine StateMachine { get; init; }
 
-    /// <summary>What it was.</summary>
-    public required int Previous { get; init; }
+    /// <summary>Which of E87's transitions it was.</summary>
+    /// <remarks>
+    /// The machine that gives each its own <c>CEID</c> can look it up by this alone.
+    /// </remarks>
+    public required CarrierTransition Transition { get; init; }
+
+    /// <summary>What it was, or <see langword="null"/> for the state a carrier begins in.</summary>
+    public required int? Previous { get; init; }
 
     /// <summary>What it is.</summary>
     public required int Current { get; init; }
+
+    /// <summary>Why, for the transitions E87 reports a <c>Reason</c> with, and <see langword="null"/> for the rest.</summary>
+    /// <remarks>
+    /// With a label or a slot map that goes to waiting for the host, and with one that is refused after
+    /// that. A label that waits because there is no reader has none.
+    /// </remarks>
+    public CarrierReason? Reason { get; init; }
 }
 
 /// <summary>A load port changed state - E87.</summary>
+/// <remarks>
+/// <para>
+/// E87 numbers the transitions of each of the four state machines from one, so a number means something
+/// only together with <see cref="StateMachine"/>:
+/// </para>
+/// <list type="table">
+/// <item><term><see cref="PortStateMachine.TransferState"/></term><description>1 begins; 2 into service and
+/// 3 out of it; 4 from in service to blocked; 5 from ready for a transfer to ready to load or to unload;
+/// 6 from ready to load and 7 from ready to unload to blocked; 8 and 9 back again; 10 from blocked to
+/// ready for a transfer, because one failed.</description></item>
+/// <item><term><see cref="PortStateMachine.AccessMode"/></term><description>1 begins; 2 to auto; 3 to
+/// manual.</description></item>
+/// <item><term><see cref="PortStateMachine.AssociationState"/></term><description>1 begins; 2 associated;
+/// 3 not associated; 4 associated with another carrier than before.</description></item>
+/// <item><term><see cref="PortStateMachine.ReservationState"/></term><description>1 begins; 2 reserved; 3
+/// not reserved.</description></item>
+/// </list>
+/// </remarks>
 public sealed class PortStateChangedEventArgs : EventArgs
 {
     /// <summary>The port.</summary>
@@ -234,11 +305,89 @@ public sealed class PortStateChangedEventArgs : EventArgs
     /// <summary>Which of the port's state machines moved.</summary>
     public required PortStateMachine StateMachine { get; init; }
 
-    /// <summary>What it was.</summary>
-    public required int Previous { get; init; }
+    /// <summary>Which of E87's transitions it went through, in order. Nearly always one.</summary>
+    /// <remarks>
+    /// Two where E87's model has a state between two that a port can be in: 2 and 4 for a port put in
+    /// service, 10 and 5 for one whose transfer failed. A machine reports both.
+    /// </remarks>
+    public required IReadOnlyList<int> Transitions { get; init; }
+
+    /// <summary>What it was, or <see langword="null"/> for the state a port begins in.</summary>
+    public required int? Previous { get; init; }
 
     /// <summary>What it is.</summary>
     public required int Current { get; init; }
+}
+
+/// <summary>E87's transitions of a carrier, by the numbers E87 gives them.</summary>
+/// <remarks>
+/// Two manufacturers' manuals print the same twenty-one. One of them numbers seven more, for a carrier
+/// that says when it will be ready to unload, and says that its own software does not have them.
+/// </remarks>
+public enum CarrierTransition
+{
+    /// <summary>A carrier begins. Raised as <see cref="CarrierManager.CarrierCreated"/>.</summary>
+    Created = 1,
+
+    /// <summary>It begins announced, by a bind or a notification, or made new by the host.</summary>
+    BeginsIdNotRead = 2,
+
+    /// <summary>It begins with a label nobody had announced.</summary>
+    BeginsWaitingForHost = 3,
+
+    /// <summary>It begins named by the host, which lets it through.</summary>
+    BeginsIdVerificationOk = 4,
+
+    /// <summary>It begins named by the host, which refuses it.</summary>
+    BeginsIdVerificationFailed = 5,
+
+    /// <summary>The label is the one that was expected.</summary>
+    IdNotReadToVerificationOk = 6,
+
+    /// <summary>The label could not be read, or the port was bound to another carrier.</summary>
+    IdNotReadToWaitingForHost = 7,
+
+    /// <summary>The host lets a label through.</summary>
+    IdWaitingForHostToVerificationOk = 8,
+
+    /// <summary>The host refuses a label.</summary>
+    IdWaitingForHostToVerificationFailed = 9,
+
+    /// <summary>There is no reader, and the host is to say that it is the carrier the port was bound to.</summary>
+    IdNotReadToWaitingForHostWithoutReader = 10,
+
+    /// <summary>There is no reader, and the carrier the port was bound to is taken to be there.</summary>
+    IdNotReadToVerificationOkWithoutReader = 11,
+
+    /// <summary>It begins with a slot map nobody has read.</summary>
+    BeginsSlotMapNotRead = 12,
+
+    /// <summary>The slot map is the one the host gave.</summary>
+    SlotMapNotReadToVerificationOk = 13,
+
+    /// <summary>The slot map is left to the host.</summary>
+    SlotMapNotReadToWaitingForHost = 14,
+
+    /// <summary>The host agrees to a slot map.</summary>
+    SlotMapWaitingForHostToVerificationOk = 15,
+
+    /// <summary>The host refuses a slot map.</summary>
+    SlotMapWaitingForHostToVerificationFailed = 16,
+
+    /// <summary>It begins with nothing in it touched.</summary>
+    BeginsNotAccessed = 17,
+
+    /// <summary>The machine starts on it.</summary>
+    NotAccessedToInAccess = 18,
+
+    /// <summary>The machine has finished it.</summary>
+    InAccessToComplete = 19,
+
+    /// <summary>The machine stopped before that.</summary>
+    InAccessToStopped = 20,
+
+    /// <summary>A carrier ends. Raised as <see cref="CarrierManager.CarrierRemoved"/>.</summary>
+    Removed = 21,
 }
 
 /// <summary>Which of a carrier's state machines an event is about.</summary>

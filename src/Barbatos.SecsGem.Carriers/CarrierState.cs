@@ -110,6 +110,14 @@ public sealed class LoadPortSnapshot
     /// <summary>Gets whether there was a carrier on it.</summary>
     /// <remarks>Recorded, and not restored.</remarks>
     public bool IsOccupied { get; init; }
+
+    /// <summary>Gets whether a carrier was on its way onto it, or off it.</summary>
+    /// <remarks>Recorded, and not restored: a transfer that was interrupted is over.</remarks>
+    public bool IsTransferring { get; init; }
+
+    /// <summary>Gets whether the reader of its labels worked.</summary>
+    /// <remarks>Recorded, and not restored: a machine that has just started tries it.</remarks>
+    public bool IsIdReaderAvailable { get; init; } = true;
 }
 
 /// <summary>

@@ -28,8 +28,20 @@ public enum CarrierSlotState : byte
     CrossSlotted = 5,
 }
 
-/// <summary>Why a slot map was left for the host to decide - the <c>Reason</c> E87 reports with it.</summary>
-public enum CarrierSlotMapReason : byte
+/// <summary>Why a carrier waits for the host, or was refused - the <c>Reason</c> E87 reports with it.</summary>
+/// <remarks>
+/// <para>
+/// Nought to three are what a slot map waits for, with <see cref="CarrierTransition.SlotMapNotReadToWaitingForHost"/>.
+/// Two and four go with <see cref="CarrierTransition.IdNotReadToWaitingForHost"/>, and five with the two
+/// that end in a refusal.
+/// </para>
+/// <para>
+/// One manufacturer's manual has all of these, and another the first four. The first has a six as well,
+/// for a machine that cancels a carrier by itself because its name is taken. This one refuses the
+/// reading instead: see <see cref="CarrierManager.DuplicateCarrierId"/>.
+/// </para>
+/// </remarks>
+public enum CarrierReason : byte
 {
     /// <summary>The host gave no map to compare it with.</summary>
     VerificationNeeded = 0,
@@ -37,11 +49,17 @@ public enum CarrierSlotMapReason : byte
     /// <summary>It is not the map the host gave.</summary>
     VerificationByEquipmentUnsuccessful = 1,
 
-    /// <summary>The machine could not read one.</summary>
+    /// <summary>The machine could not read it: the slot map, or the label.</summary>
     ReadFail = 2,
 
     /// <summary>A substrate is not where it should be: double or cross slotted.</summary>
     ImproperSubstratePosition = 3,
+
+    /// <summary>It is on a port that was bound to another carrier.</summary>
+    WrongPort = 4,
+
+    /// <summary>The host said <c>CancelCarrier</c>.</summary>
+    CancelledByHost = 5,
 }
 
 /// <summary>What the host says is in one slot - one entry of <c>ContentMap</c>.</summary>

@@ -147,7 +147,7 @@ public sealed class CarrierManagerTests
 
         // Nobody said what was in it, so somebody has to say that what was found is right.
         Assert.Equal(CarrierSlotMapStatus.WaitingForHost, carrier.SlotMapStatus);
-        Assert.Equal(CarrierSlotMapReason.VerificationNeeded, carrier.SlotMapReason);
+        Assert.Equal(CarrierReason.VerificationNeeded, carrier.SlotMapReason);
         Assert.Equal(4, carrier.Capacity);
         Assert.Equal(3, carrier.SubstrateCount);
         NotNow(manager.BeginAccess(Name));
@@ -185,23 +185,23 @@ public sealed class CarrierManagerTests
         Assert.Equal("PRODUCT", carrier.Usage);
     }
 
-    public static TheoryData<CarrierSlotState[]?, CarrierSlotMapReason> MapsThatNeedAHost { get; } = new()
+    public static TheoryData<CarrierSlotState[]?, CarrierReason> MapsThatNeedAHost { get; } = new()
     {
-        { null, CarrierSlotMapReason.ReadFail },
-        { Slots(1, 1, 1, 1), CarrierSlotMapReason.VerificationByEquipmentUnsuccessful },
-        { Slots(1, 0, 1, 1), CarrierSlotMapReason.VerificationByEquipmentUnsuccessful },
-        { Slots(1, 1, 0), CarrierSlotMapReason.VerificationByEquipmentUnsuccessful },
+        { null, CarrierReason.ReadFail },
+        { Slots(1, 1, 1, 1), CarrierReason.VerificationByEquipmentUnsuccessful },
+        { Slots(1, 0, 1, 1), CarrierReason.VerificationByEquipmentUnsuccessful },
+        { Slots(1, 1, 0), CarrierReason.VerificationByEquipmentUnsuccessful },
         {
             [CarrierSlotState.CorrectlyOccupied, CarrierSlotState.CorrectlyOccupied, CarrierSlotState.Undefined, CarrierSlotState.CorrectlyOccupied],
-            CarrierSlotMapReason.VerificationByEquipmentUnsuccessful
+            CarrierReason.VerificationByEquipmentUnsuccessful
         },
         {
             [CarrierSlotState.CorrectlyOccupied, CarrierSlotState.DoubleSlotted, CarrierSlotState.Empty, CarrierSlotState.CorrectlyOccupied],
-            CarrierSlotMapReason.ImproperSubstratePosition
+            CarrierReason.ImproperSubstratePosition
         },
         {
             [CarrierSlotState.CrossSlotted, CarrierSlotState.CorrectlyOccupied, CarrierSlotState.Empty, CarrierSlotState.CorrectlyOccupied],
-            CarrierSlotMapReason.ImproperSubstratePosition
+            CarrierReason.ImproperSubstratePosition
         },
     };
 
@@ -209,7 +209,7 @@ public sealed class CarrierManagerTests
     [MemberData(nameof(MapsThatNeedAHost))]
     public void A_map_that_is_not_the_one_the_host_gave_waits_and_says_why(
         CarrierSlotState[]? read,
-        CarrierSlotMapReason reason)
+        CarrierReason reason)
     {
         var manager = WithPorts(1);
 
@@ -422,8 +422,9 @@ public sealed class CarrierManagerTests
 
         manager.CarrierCreated += (_, args) => said.Add($"+{args.Carrier.CarrierId}@{args.Carrier.LocationId}");
         manager.CarrierRemoved += (_, args) => said.Add($"-{args.Carrier.CarrierId}");
-        manager.CarrierStateChanged += (_, args) => said.Add($"{args.StateMachine} {args.Previous}>{args.Current}");
-        manager.PortStateChanged += (_, args) => said.Add($"{args.Port.PortId} {args.StateMachine} {args.Previous}>{args.Current}");
+        manager.CarrierStateChanged += (_, args) => said.Add($"{(int)args.Transition}: {args.StateMachine} {args.Previous}>{args.Current}");
+        manager.PortStateChanged += (_, args)
+            => said.Add($"{args.Port.PortId} {args.StateMachine} {string.Join('+', args.Transitions)}: {args.Previous}>{args.Current}");
         manager.ActionAccepted += (_, args) => said.Add($"{args.Action} {args.CarrierId}/{args.PortId}");
 
         manager.AddPort(1);
@@ -441,23 +442,30 @@ public sealed class CarrierManagerTests
 
         Assert.Equal(
         [
-            "1 TransferState 0>1",
-            "1 TransferState 1>2",
+            "1 TransferState 1: >0",
+            "1 AccessMode 1: >0",
+            "1 AssociationState 1: >0",
+            "1 ReservationState 1: >0",
+            "1 TransferState 2+4: 0>1",
+            "1 TransferState 8: 1>2",
             "+CAR-001@",
-            "1 ReservationState 0>1",
-            "1 AssociationState 0>1",
+            "2: IdStatus >0",
+            "12: SlotMapStatus >0",
+            "17: AccessStatus >0",
+            "1 ReservationState 2: 0>1",
+            "1 AssociationState 2: 0>1",
             "Bind CAR-001/1",
-            "1 ReservationState 1>0",
-            "1 TransferState 2>1",
-            "IdStatus 0>2",
-            "SlotMapStatus 0>1",
-            "SlotMapStatus 1>2",
+            "1 ReservationState 3: 1>0",
+            "1 TransferState 6: 2>1",
+            "6: IdStatus 0>2",
+            "14: SlotMapStatus 0>1",
+            "15: SlotMapStatus 1>2",
             "ProceedWithCarrier CAR-001/1",
-            "AccessStatus 0>1",
-            "AccessStatus 1>2",
-            "1 TransferState 1>3",
-            "1 AssociationState 1>0",
-            "1 TransferState 3>1",
+            "18: AccessStatus 0>1",
+            "19: AccessStatus 1>2",
+            "1 TransferState 9: 1>3",
+            "1 AssociationState 3: 1>0",
+            "1 TransferState 7: 3>1",
             "-CAR-001",
         ],
         said);

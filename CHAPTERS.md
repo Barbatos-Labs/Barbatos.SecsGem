@@ -178,6 +178,7 @@ was reworded.
 - 153. The form of the time
 - 154. A process job goes where E40 says
 - 155. A control job goes where E94 says
+- 156. A carrier goes where E87 says
 
 ## 0. The repository and its build
 
@@ -5874,7 +5875,7 @@ cancelled job is not in the list, and the milestone of a job whose material is d
 
 ## 155. A control job goes where E94 says
 
-feat! - its hash is added by the next chapter
+`df2a202` - feat!
 
 E94 prints its control job as a numbered table too, and the two manuals of chapter 154 have the same
 thirteen transitions. The states and the commands here were right already. What was missing is what
@@ -5903,3 +5904,36 @@ Breaking: Previous and Current are nullable, a job that ended while queued has n
 its State stays Queued, and Select refuses a job that is not at the head of the queue.
 
 30 controls, each caught.
+
+## 156. A carrier goes where E87 says
+
+feat! - its hash is added by the next chapter
+
+E87 has a numbered table for each of its state machines, and the two manuals of chapter 154 print
+the same twenty-one transitions for a carrier and twenty for a load port. The states were right
+already. What was missing is which transition a move is, and the moves a machine could not say.
+
+CarrierManager.CarrierStateChanged says in Transition which of the numbers it is, and in Reason why
+a label or a slot map waits for the host, or was refused by it. A carrier that begins raises the
+three states it begins in, after CarrierCreated, with Previous null: numbers 2 to 5, 12 and 17. A
+port says its numbers in Transitions, and there are two of them where E87's model has a state in
+between: into service is 2 and 4, and a transfer that failed is 10 and 5.
+
+- BeginTransfer blocks a port when a carrier sets out, as E87 has it, and FailTransfer makes it
+  ready again. Until now a port was blocked when the carrier was there, and a transfer that did not
+  happen could not be said at all.
+- A port may have no reader. SetIdReaderAvailable says so, and BypassReadId, which is E87's constant
+  BypassReadID, lets the carrier through that the port was bound to. Without it the host is asked.
+- CarrierIdReadFailed and UnknownCarrierId tell a host of a carrier nobody can name, at a port that
+  expected nobody. The documentation asked the application to do that by itself.
+- DuplicateCarrierId is raised when a label is refused because its name is here already.
+- CarrierLocationChanged is raised when a carrier goes from one place in the machine to another.
+- A load port has the attribute CarrierIDReaderStatus.
+
+Not done: the events that are only the machine's to know, such as a clamp or a door. There is no
+state here that they change, so an application sends them itself, and the README says so.
+
+Breaking: Previous is nullable on both events, AddPort raises the four states a port begins in, and
+CarrierSlotMapReason is CarrierReason, with two more members.
+
+48 controls, each caught.

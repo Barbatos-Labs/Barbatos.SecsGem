@@ -1806,6 +1806,10 @@ internal static class Program
         // And the rules, through the packaged assembly: a carrier nobody has verified cannot be
         // accessed, and the refusal says which state refused it.
         var manager = provider.GetRequiredService<CarrierManager>();
+        List<string> numbers = [];
+
+        manager.CarrierStateChanged += (_, args) => numbers.Add($"{(int)args.Transition}{args.Reason}");
+        manager.PortStateChanged += (_, args) => numbers.Add($"port {string.Join('+', args.Transitions)}");
 
         Assert(manager.SetServiceStatus(1, inService: true).IsAccepted, "the port refused to go in service");
         Assert(manager.SetTransferState(1, PortTransferState.ReadyToLoad).IsAccepted, "the port refused to be ready to load");
@@ -1818,6 +1822,8 @@ internal static class Program
                 Properties = new CarrierProperties { Capacity = 3, SlotMap = [CarrierSlotState.NotEmpty, CarrierSlotState.NotEmpty, CarrierSlotState.Empty] },
             }).IsAccepted,
             "the carrier could not be bound to its port");
+        Assert(manager.BeginTransfer(1).IsAccepted, "no transfer could begin at a port that is ready for one");
+        Assert(manager.FailTransfer(1).IsAccepted, "a transfer that had begun could not fail");
         Assert(manager.PlaceCarrier(1).IsAccepted, "the port refused the carrier it was held for");
 
         var tooEarly = manager.BeginAccess("CAR-SMOKE");
@@ -1843,6 +1849,25 @@ internal static class Program
         Assert(carrier is not null, "the carrier went missing");
         Assert(carrier!.AccessStatus == CarrierAccessStatus.InAccess, $"the carrier is {carrier.AccessStatus}");
         Assert(carrier.SubstrateCount == 2, $"the slot map counted {carrier.SubstrateCount} substrates, not two");
+        Assert(
+            numbers is ["port 2+4", "port 8", "2", "12", "17", "port 2", "port 2", "port 6", "port 10+5", "port 3", "port 6", "6", "13", "18"],
+            $"the transitions were [{string.Join(", ", numbers)}]");
+
+        // A second box with the first one's label, at a port that has no reader: the name was typed.
+        manager.AddPort(3);
+        List<string> told = [];
+
+        manager.DuplicateCarrierId += (_, args) => told.Add($"{args.Carrier?.CarrierId} at {args.Port.PortId}");
+        manager.UnknownCarrierId += (_, args) => told.Add($"nobody at {args.Port.PortId}");
+        Assert(
+            manager.SetServiceStatus(3, inService: true).IsAccepted
+                && manager.SetTransferState(3, PortTransferState.ReadyToLoad).IsAccepted
+                && manager.SetIdReaderAvailable(3, isAvailable: false).IsAccepted
+                && manager.PlaceCarrier(3).IsAccepted
+                && manager.ReadCarrierId(3, null).IsAccepted,
+            "a carrier could not be put down where there is no reader");
+        Assert(!manager.ReadCarrierId(3, "CAR-SMOKE").IsAccepted, "two carriers have one name");
+        Assert(told is ["nobody at 3", "CAR-SMOKE at 3"], $"the host would be told [{string.Join(", ", told)}]");
 
         // And the buffer: a carrier is in one place, and one that is wanted out is promised and waits.
         Assert(

@@ -61,6 +61,7 @@ public sealed class CarrierObjectProvider : IObjectProvider
         "AccessMode",
         "PortAssociationState",
         "LoadPortReservationState",
+        "CarrierIDReaderStatus",
     ];
 
     private static readonly string[] StorageAttributeNames =
@@ -196,6 +197,7 @@ public sealed class CarrierObjectProvider : IObjectProvider
         "AccessMode" => SecsItem.U1((byte)port.AccessMode),
         "PortAssociationState" => SecsItem.U1((byte)port.AssociationState),
         "LoadPortReservationState" => SecsItem.U1((byte)port.ReservationState),
+        "CarrierIDReaderStatus" => SecsItem.U1(port.IsIdReaderAvailable ? (byte)1 : (byte)0),
         _ => null,
     };
 
