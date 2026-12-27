@@ -19,6 +19,8 @@ Namespace `Barbatos.SecsGem`, except where noted. Concepts and worked examples l
 - [Exceptions](#exceptions)
   - [`SecsException`](#secsexception)
   - [`SecsDecodeException`](#secsdecodeexception)
+  - [`SecsRefusedException`](#secsrefusedexception)
+  - [`SecsRefusal`](#secsrefusal)
   - [`SecsTimeoutException`](#secstimeoutexception)
   - [`SecsTimer`](#secstimer)
 - [Serialization contracts](#serialization-contracts)
@@ -297,6 +299,31 @@ The base of everything this stack throws, so one `catch` covers the protocol.
 | ctor | `SecsDecodeException(string message, MessageHeader header)` | |
 | `Offset` | `long { get; }` | `-1` when unknown. |
 | `Header` | `MessageHeader? { get; }` | Present when the header parsed and only the body did not. **This is the recoverable case**: the frame was framed correctly, so the byte stream is still synchronised and the link can carry on. A `null` header means the stream is lost. |
+
+### `SecsRefusedException`
+
+`public sealed class SecsRefusedException : SecsException`
+
+The far end said that no answer is coming. It is not an answer: nothing has been said about whether
+what was asked for exists.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `SecsRefusedException(SecsRefusal refusal, SecsMessage? secsMessage = null)` | |
+| `Refusal` | `SecsRefusal { get; }` | How it was refused. |
+
+### `SecsRefusal`
+
+`public enum SecsRefusal : byte` - the function the far end said no with.
+
+| Member | Value | Message | Worth trying again |
+| --- | --- | --- | --- |
+| `Aborted` | 0 | SxF0 | Later: off-line GEM equipment answers this way |
+| `UnrecognizedDeviceId` | 1 | S9F1 | No: the two ends disagree about the device id |
+| `UnrecognizedStream` | 3 | S9F3 | No |
+| `UnrecognizedFunction` | 5 | S9F5 | No |
+| `IllegalData` | 7 | S9F7 | No: the far end could not read the body |
+| `DataTooLong` | 11 | S9F11 | No |
 
 ### `SecsTimeoutException`
 

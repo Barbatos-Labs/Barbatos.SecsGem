@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGem.Hsms;
+
 namespace Barbatos.SecsGem.Gem.UnitTests;
 
 /// <summary>
@@ -235,6 +237,71 @@ public class GemSpoolingTests
 
         Assert.Equal(0, link.Equipment.SpoolCountActual);
         Assert.Null(link.Equipment.SpoolStartTime);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_report_the_host_refuses_is_not_held_for_it(bool aborted)
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = await NotCommunicatingAsync(new GemInMemorySpool());
+        await CommunicateAsync(link);
+
+        var sending = link.Equipment.TriggerEventAsync(1_000, GemLink.Token).AsTask();
+        await RefuseAsync(link, aborted);
+        await sending;
+
+        // The spool is for a host that was not there. This one was, and would refuse it again.
+        Assert.Equal(0, link.Equipment.SpoolCountActual);
+        Assert.Equal(GemSpoolState.Inactive, link.Equipment.SpoolState);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_held_report_the_host_refuses_does_not_stop_the_ones_behind_it(bool aborted)
+    {
+        _ = TestContext.Current.CancellationToken;
+        await using var link = await NotCommunicatingAsync(new GemInMemorySpool());
+
+        foreach (var pressure in new[] { 100d, 200d, 300d })
+        {
+            _pressure = pressure;
+            await link.Equipment.TriggerEventAsync(1_000, GemLink.Token);
+        }
+
+        await CommunicateAsync(link);
+
+        using var rsda = await link.RequestAsync(new SecsMessage(6, 23, replyExpected: true)
+        {
+            Item = SecsItem.U1((byte)GemSpooledDataRequest.Transmit),
+        });
+
+        using var first = await link.ReceiveAsync();
+        Assert.Equal(100d, first.Item![2][0][1][0].FirstValueOrDefault<double>());
+
+        await RefuseAsync(link, aborted);
+
+        using var last = await link.ReceiveAsync();
+        Assert.Equal(300d, last.Item![2][0][1][0].FirstValueOrDefault<double>());
+
+        await GemLink.WaitUntilAsync(
+            () => link.Equipment.SpoolState == GemSpoolState.Inactive,
+            "the spool to go inactive");
+        Assert.Equal(0, link.Equipment.SpoolCountActual);
+    }
+
+    /// <summary>Takes the next S6F11 off the link and says no to it: function 0, or an S9F5 with its header.</summary>
+    private static async Task RefuseAsync(GemLink link, bool aborted)
+    {
+        using var report = await link.ReadAsync();
+        Assert.Equal((6, 11), (report.Header.Stream, report.Header.Function));
+
+        using var refusal = aborted
+            ? new SecsMessage(6, 0, replyExpected: false)
+            : S9Messages.UnrecognizedFunction(report.Header);
+        await link.SendDataAsync(refusal, aborted ? report.SystemBytes : 0x7777);
     }
 
     [Fact(Timeout = 15_000)]

@@ -172,8 +172,8 @@ anything.
 
 ## Timers and exceptions live here, the clocks do not
 
-`SecsTimer`, `SecsTimeoutException` and `SecsDecodeException` are in this package because the
-format spokes and the protocol engine both throw them. The timers themselves are not - a
+`SecsTimer`, `SecsTimeoutException`, `SecsRefusedException` and `SecsDecodeException` are in this
+package because what throws them and what catches them share nothing else. The timers themselves are not - a
 `TimeProvider` belongs where the sockets are.
 
 `SecsDecodeException.Header` is worth one line of explanation, because the HSMS engine depends on

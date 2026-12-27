@@ -58,8 +58,8 @@ public class GemTerminalTests
         // is the difference this capability being opt-in is for.
         Assert.Equal((byte)3, function);
 
-        await pair.AdvanceUntilAsync(TimeSpan.FromSeconds(5), () => asked.IsCompleted, "T3 to expire");
-        await Assert.ThrowsAsync<SecsTimeoutException>(() => asked);
+        var refused = await Assert.ThrowsAsync<SecsRefusedException>(() => asked);
+        Assert.Equal(SecsRefusal.UnrecognizedStream, refused.Refusal);
     }
 
     // ----------------------------------------------------------------- host to operator

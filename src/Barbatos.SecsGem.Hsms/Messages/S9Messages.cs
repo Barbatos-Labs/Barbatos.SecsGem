@@ -108,6 +108,30 @@ public static class S9Messages
         return message.S == 9;
     }
 
+    /// <summary>Reads which message a report refuses, when it is one of the reports that refuse a message.</summary>
+    /// <param name="report">The message.</param>
+    /// <param name="refused">MHEAD: the header of the message the far end could not take.</param>
+    /// <param name="refusal">Why it could not.</param>
+    /// <returns><see langword="true"/> for an S9F1, S9F3, S9F5, S9F7 or S9F11 that carries ten header bytes.</returns>
+    /// <remarks>
+    /// Not S9F9: SHEAD is the header of something its sender sent, so it is about the far end's
+    /// message and never about one of this end's. And not S9F13, which has no header in it.
+    /// </remarks>
+    internal static bool TryReadRefusal(SecsMessage report, out MessageHeader refused, out SecsRefusal refusal)
+    {
+        refused = default;
+        refusal = (SecsRefusal)report.F;
+
+        if (report is not { S: 9, F: 1 or 3 or 5 or 7 or 11, Item: { Format: SecsFormat.Binary, Count: MessageHeader.Length } body })
+        {
+            return false;
+        }
+
+        refused = MessageHeader.Parse(body.GetSpan<byte>());
+
+        return true;
+    }
+
     private static SecsMessage Report(byte function, in MessageHeader header, string name)
     {
         var bytes = new byte[MessageHeader.Length];

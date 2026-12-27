@@ -165,6 +165,7 @@ was reworded.
 - 140. Elements go in containers, and this names the container
 - 141. A control job ends when its process jobs do
 - 142. A machine asks its host which program a lot needs
+- 143. A question the far end refuses ends when it says so
 
 ## 0. The repository and its build
 
@@ -5464,7 +5465,7 @@ The two packages have 434 tests on three runtimes. 105 controls, each caught.
 
 ## 142. A machine asks its host which program a lot needs
 
-feat - its hash is added by the next chapter
+`f718194` - feat
 
 The catalogue lets either end send nine messages of stream 7, and here only the host did. In many
 fabs the host has the recipes, and a machine with a lot in front of it asks which one to run.
@@ -5492,3 +5493,46 @@ Found while reading, and next: an off-line machine here answers what GEM has it 
 has the manual that prints the rule.
 
 52 controls, each caught.
+
+## 143. A question the far end refuses ends when it says so
+
+fix - its hash is added by the next chapter
+
+A host asked an off-line machine for a recipe and was told the machine did not have it. GEM has an
+off-line machine answer nearly everything with function 0 of the stream, function 0 has no body, and
+in many rows of E5 a reply without a body means there is no such thing. Nothing in any package
+looked at the function number.
+
+`HsmsConnection.SendAsync` now returns an answer or throws, as soon as it is known that no answer is
+coming:
+
+- SxF0 is a `SecsRefusedException`, new in Core, and its `Refusal` is `Aborted`.
+- S9F1, S9F3, S9F5, S9F7 and S9F11 carry the header of the message they are about, so the wait for
+  that message ends there. It used to go on until T3, 45 seconds later. `Refusal` names the report,
+  which tells "not now" from "not ever". The report still goes to its handler.
+- A reply whose body does not decode throws `SecsDecodeException`. S9F7 went out for it before, and
+  the caller waited out T3 for the reply that had arrived.
+
+A report is matched by stream and function as well as by id. Each end numbers its own messages, so a
+report about a reply can carry the number of a question. S9F9 ends nothing: it carries the header of
+something its sender sent.
+
+**Two ends with different device ids answered each other's S9F1 for as long as the link held.** The
+report about a wrong device id arrives under the other end's id, was itself for another device, and
+was reported. A stream 9 message is now heard whatever id it comes under, and one that does not
+decode is no longer reported with an S9F7.
+
+In Gem, `AreYouThereAsync` reads S1F0 as it read the zero-length list: `null`, off-line. A report
+that the host refuses is dropped and logged, and not spooled: the spool is for a host that was not
+there. A spooled one that is refused leaves the spool. Left at the head it would have been refused
+again by every S6F23, with everything behind it waiting.
+
+Breaking for a caller that caught `SecsTimeoutException` to learn that the far end does not do
+something. Both are `SecsException`.
+
+The host sample asks for a stream nobody has and prints what it gets, in one process and over TCP.
+
+Found while reading, and next: the machine's half. A machine here that is off-line still answers
+what GEM has it refuse.
+
+29 controls, each caught.

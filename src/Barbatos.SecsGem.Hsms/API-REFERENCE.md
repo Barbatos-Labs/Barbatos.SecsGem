@@ -68,6 +68,8 @@ keeps one link up; call `RunAsync` once.
 | --- | --- |
 | `ArgumentException` | `primary` has W clear. Use `PostAsync`. |
 | `SecsException` | The connection is not `Selected`, the link closed before the reply arrived, **or the link closed while the frame was on its way out**. |
+| `SecsRefusedException` | The peer replied with function 0, or reported this message with S9F1, S9F3, S9F5, S9F7 or S9F11. `Refusal` says which. |
+| `SecsDecodeException` | The reply arrived and its body does not decode. S9F7 goes to the peer. |
 | `SecsTimeoutException` (`Timer == SecsTimer.T3`) | No reply within T3. S9F9 goes to the peer first when `SendS9F9OnReplyTimeout` is set. |
 | `ObjectDisposedException` (naming `HsmsConnection`) | The connection has been disposed. Use-after-dispose, and the only one of these an application should never have to handle. |
 
@@ -92,9 +94,11 @@ window repeatedly to say so.
 | An unknown SType | Reject.req `StypeNotSupported`. |
 | A data message with a non-zero PType | Reject.req `PtypeNotSupported`. |
 | A data message while not `Selected` | Reject.req `EntityNotSelected`. |
-| A data message for another device id | S9F1. |
+| A data message for another device id | S9F1. Not for a stream 9 message, which is heard whatever id it comes under. |
 | A primary no handler claims | S9F3 or S9F5, per the routing table. |
-| A body that does not decode | S9F7, and the link survives. |
+| A body that does not decode | S9F7, and the link survives. The wait ends if it was a reply, and nothing is reported if it was stream 9. |
+| SxF0 | Ends the transaction it answers with `SecsRefusedException`. No handler hears it. |
+| S9F1, S9F3, S9F5, S9F7 or S9F11 about an open transaction | Ends it with `SecsRefusedException`, and goes to its handler as well. |
 | A message past `MaxMessageLength` | S9F11, then the link drops. |
 | T7 or T8 expiry, or a failed Linktest | Drops the link; `RunAsync` reconnects after T5. |
 

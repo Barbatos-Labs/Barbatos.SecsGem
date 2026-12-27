@@ -81,17 +81,16 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 
 That is the end of what chapter 117 set out to do.
 
-**The next gap is what an off-line machine does, in `Gem`.** Keithley's "KIGEM Automation Software
-Reference Manual" (KIGEM-901-01, on tek.com) prints E30's rule: off-line, the equipment sends no
-primary but S1F13, and S1F1 while it tries to go on-line, and answers every primary of the host's
-but S1F13 and S1F17 with function 0 of its stream. On-line it never answers function 0. Here
-`GemEquipment.HandleAsync` does not look at the control state, S1F1 is answered with an empty list,
-and events and alarms go out off-line. The README's rows that say "answered off-line" argue for
-that, and are to be read against the manual first.
-
-**S9F5 ends no transaction.** A question the far end does not serve is reported with S9F5 or S9F3,
-and the asker still waits for T3. The report carries the header of the message it is about, so the
-connection could end the wait there.
+**The next gap is what an off-line machine does, in `Gem`.** Three public manuals print E30's rule:
+Keithley's "KIGEM Automation Software Reference Manual" (KIGEM-901-01) and "User's Manual"
+(KIGEM-900-01), both on tek.com, and GPD Global's below, whose section 3.2 has the transition table.
+Off-line, the equipment sends no primary but S1F13, and S1F1 while it tries to go on-line, answers
+every primary of the host's but S1F13 and S1F17 with function 0 of its stream, and puts nothing in the
+spool. On-line it never answers function 0, except to close the transaction of a message it has
+reported. Here `GemEquipment.HandleAsync` does not look at the control state, S1F1 is answered with an
+empty list, `GoOnline` sends no S1F1, and events and alarms go out off-line. The README's rows that
+say "answered off-line" argue for that, and are to be read against the manuals first. **The host's
+half is done**: function 0 is a `SecsRefusedException`, and `null` from `AreYouThereAsync`.
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

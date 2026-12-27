@@ -93,6 +93,67 @@ public sealed class SecsDecodeException : SecsException
 }
 
 /// <summary>
+/// Thrown when the far end said that no answer to a message is coming.
+/// </summary>
+/// <remarks>
+/// <para>
+/// There are two ways to say it. Function 0 of the message's own stream aborts the transaction, which
+/// is what GEM equipment that is off-line does with nearly everything, and what it refuses now it may
+/// take later. A stream 9 report says the message was not understood, and sending it again will not
+/// help. <see cref="Refusal"/> says which.
+/// </para>
+/// <para>
+/// Neither is an answer. A caller that asks for something and catches this has not been told that the
+/// thing does not exist.
+/// </para>
+/// </remarks>
+public sealed class SecsRefusedException : SecsException
+{
+    /// <summary>Initialises a new instance.</summary>
+    /// <param name="refusal">How the far end refused.</param>
+    /// <param name="secsMessage">The message it refused, when there is one to name.</param>
+    public SecsRefusedException(SecsRefusal refusal, SecsMessage? secsMessage = null)
+        : base(Describe(refusal, secsMessage), secsMessage)
+        => Refusal = refusal;
+
+    /// <summary>Gets how the far end refused.</summary>
+    public SecsRefusal Refusal { get; }
+
+    private static string Describe(SecsRefusal refusal, SecsMessage? message)
+    {
+        var name = message is null ? "The message" : $"S{message.S}F{message.F}";
+
+        return refusal is SecsRefusal.Aborted
+            ? $"{name} was aborted: the far end replied with function 0."
+            : $"{name} was refused: the far end reported S9F{(byte)refusal} ({refusal}).";
+    }
+}
+
+/// <summary>
+/// How the far end refused a message - the function it said so with, 0 of any stream or one of stream 9.
+/// </summary>
+public enum SecsRefusal : byte
+{
+    /// <summary>SxF0. The transaction was aborted, and nothing was said about the message itself.</summary>
+    Aborted = 0,
+
+    /// <summary>S9F1. The message was for a device that the far end is not.</summary>
+    UnrecognizedDeviceId = 1,
+
+    /// <summary>S9F3. The far end has nothing in this stream.</summary>
+    UnrecognizedStream = 3,
+
+    /// <summary>S9F5. The far end has the stream and not the function.</summary>
+    UnrecognizedFunction = 5,
+
+    /// <summary>S9F7. The far end could not read the body.</summary>
+    IllegalData = 7,
+
+    /// <summary>S9F11. The message was longer than the far end takes.</summary>
+    DataTooLong = 11,
+}
+
+/// <summary>
 /// Thrown when one of the HSMS protocol timers expires.
 /// </summary>
 /// <remarks>

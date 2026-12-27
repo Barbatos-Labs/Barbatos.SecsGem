@@ -421,8 +421,8 @@ internal static class Program
         }
 
         // Service programs and the spool, which between them declare the rest of stream 2. Both
-        // are opt-in and both have to be registered here or the host below waits out a T3 on a
-        // function nobody declared - the lesson the stream 4 chapter learned the hard way.
+        // are opt-in and both have to be registered here, or the host below is refused with S9F5 for
+        // a function nobody declared.
         foreach (var (stream, function) in GemEquipment.ServiceProgramMessages.Concat(GemEquipment.SpoolMessages))
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
@@ -1425,12 +1425,29 @@ internal static class Program
         Console.WriteLine($"   S1F13 -> COMMACK={commack}");
         ok &= commack == GemCommunicationAcknowledgement.Accepted;
 
-        // Null is not a failure: E30 has off-line equipment answer S1F1 with a zero-length list
-        // rather than its identity, which is how a host learns the machine is alive but not
-        // available without asking a second question.
+        // Null is not a failure: E30 has off-line equipment answer S1F1 with S1F0 rather than its
+        // identity, which is how a host learns the machine is alive but not available without asking
+        // a second question.
         var identity = await host.AreYouThereAsync(cancellationToken);
-        Console.WriteLine($"   S1F1  -> {identity?.ToString() ?? "a zero-length list: the machine is off-line"}");
+        Console.WriteLine($"   S1F1  -> {identity?.ToString() ?? "S1F0: the machine is off-line"}");
         ok &= identity is not null;
+
+        // A question the machine does not do. It reports the stream and answers nothing, and the wait
+        // ends there and not when T3 does.
+        using (var unknown = new SecsMessage(77, 1, replyExpected: true) { Name = "Nobody's" })
+        {
+            try
+            {
+                using var answer = await link.SendAsync(unknown, cancellationToken);
+                Console.WriteLine($"   S77F1 -> {answer}");
+                ok = false;
+            }
+            catch (SecsRefusedException refused)
+            {
+                Console.WriteLine($"   S77F1 -> {refused.Refusal}: {refused.Message}");
+                ok &= refused.Refusal is SecsRefusal.UnrecognizedStream;
+            }
+        }
 
         using (var status = await host.ReadStatusAsync([ControlStateVariable, PressureVariable], cancellationToken))
         {

@@ -398,10 +398,9 @@ internal sealed class GemPair : IAsyncDisposable
     /// </para>
     /// <para>
     /// <strong>It is for host requests too</strong>, which the stream 6 chapter learned the hard
-    /// way: a control that removed a request from the equipment's routing table made the machine answer
-    /// S9F5, left the host waiting on T3, and the whole run died on its own timeout with no
-    /// summary - so the control reported "found nothing" when what it had found was a hang. Wrap
-    /// any host call whose primary the equipment might not answer.
+    /// way: a control that made the machine not answer left the host waiting on T3, and the whole run
+    /// died on its own timeout with no summary - so the control reported "found nothing" when what it
+    /// had found was a hang. Wrap any host call whose primary the equipment might not answer.
     /// </para>
     /// </remarks>
     public static Task<T> SentAsync<T>(ValueTask<T> sending)
@@ -446,27 +445,6 @@ internal sealed class GemPair : IAsyncDisposable
         }
 
         Assert.Fail($"Timed out waiting for {what}.");
-    }
-
-    /// <summary>Advances the fake clock in steps until a condition holds.</summary>
-    /// <param name="step">How far to advance each time.</param>
-    /// <param name="condition">The condition.</param>
-    /// <param name="what">What is being waited for, for the failure message.</param>
-    /// <returns>A task that completes when the condition holds.</returns>
-    public async Task AdvanceUntilAsync(TimeSpan step, Func<bool> condition, string what)
-    {
-        for (var attempt = 0; attempt < 400; attempt++)
-        {
-            if (condition())
-            {
-                return;
-            }
-
-            Clock.Advance(step);
-            await Task.Delay(1, Token).ConfigureAwait(false);
-        }
-
-        Assert.Fail($"Timed out waiting for {what}, after advancing the clock by {step * 400}.");
     }
 
     /// <summary>Stops everything and waits for the loops to finish.</summary>

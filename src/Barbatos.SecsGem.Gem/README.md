@@ -680,6 +680,11 @@ what it missed: the first events after the link dropped are the ones that explai
 `GemSpoolOverflowPolicy.DiscardOldest` is there for equipment where the latest value matters more
 than the history.
 
+**A report the host refuses is not held.** The spool is for a host that was not there. One that
+answers S6F11 with S6F0, or reports it with S9F5, was there and would refuse it again, so the report
+is dropped and logged as an error. The same goes for one that is refused while the spool is being
+sent: it leaves the spool, and the reports behind it still go.
+
 `MaxSpoolTransmit` caps one burst. Without it, a thousand transactions land the moment a link
 recovers, which is how equipment knocks over the host that was waiting for it.
 
@@ -1199,8 +1204,8 @@ is asked implements `IGemProcessMatrix.FindProgramAsync`. `AddGemProcessPrograms
 neighbours are the machine's, and do nothing for a host.
 
 **A host that keeps no programs does not answer.** It reports S9F5, or S9F3, and that is no reply:
-the machine's question ends with a `SecsTimeoutException` when its T3 does, 45 seconds by default.
-Leave `HostProcessPrograms` alone on a machine whose host is known not to have any.
+the machine's question ends with a `SecsRefusedException`, and not with `null`, which would be a host
+that looked.
 
 S7F11 to S7F15 change the matrix and are only ever sent to a machine, as are the delete and the
 directory. The sources say who may send each of these messages. They do not say when a machine
@@ -1643,9 +1648,9 @@ One of those has a default worth knowing. `MultiBlockInquired` **grants** unless
 otherwise, because a handshake whose only purpose is to let a host refuse should not refuse by
 silence - a host with nothing wired up would otherwise stop a machine reporting at all.
 
-**Stream 9 is declared, and that matters.** An entity that has not declared stream 9 answers an
-incoming S9F5 with another S9F5, and the two ends then explain the problem to each other until
-something gives out. The hand-written host this replaced had that bug.
+**Stream 9 is declared, and that matters.** A report about a question ends the question with a
+`SecsRefusedException`, but a report about something sent without waiting has nobody else to tell, and
+`ErrorReported` hears both.
 
 **A stream 6 primary this end cannot read whole is refused and raised to nobody.** A `DATAID` no
 `U4` holds, a `CEID` that is not a number, one report in S6F11's list without a readable `RPTID`, a

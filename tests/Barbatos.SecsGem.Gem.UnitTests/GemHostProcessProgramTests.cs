@@ -159,15 +159,12 @@ public class GemHostProcessProgramTests
         await using var pair = GemPair.Start();
         await pair.OpenAsync();
 
-        // S9F5 is a report and no reply, so the question ends with T3 and as an exception. "No such
-        // program" would be a host that looked.
-        var asking = AskAsync(question, pair.Equipment.HostProcessPrograms);
-        await GemPair.WaitUntilAsync(
-            () => pair.Witness.Seen.Any(static one => (one.Stream, one.Function) == (9, 5)),
-            "the host to report S9F5");
-        pair.Clock.Advance(TimeSpan.FromSeconds(46));
+        // S9F5 is a report and no reply, so the question ends as an exception. "No such program" would
+        // be a host that looked.
+        var refused = await Assert.ThrowsAsync<SecsRefusedException>(
+            () => AskAsync(question, pair.Equipment.HostProcessPrograms));
 
-        await Assert.ThrowsAsync<SecsTimeoutException>(() => asking);
+        Assert.NotEqual(SecsRefusal.Aborted, refused.Refusal);
     }
 
     [Theory(Timeout = 15_000)]

@@ -686,9 +686,9 @@ public class GemHostTests
         Assert.Equal((byte)5, function);
 
         // And the request itself gets no answer, because an error report is not a secondary. It
-        // waits out T3 and throws - which is how "I do not do that" reaches a caller differently
-        // from "no, not now".
-        await pair.AdvanceUntilAsync(TimeSpan.FromSeconds(5), () => asked.IsCompleted, "T3 to expire");
-        await Assert.ThrowsAsync<SecsTimeoutException>(() => asked);
+        // throws at once - which is how "I do not do that" reaches a caller differently from "no,
+        // not now".
+        var refused = await Assert.ThrowsAsync<SecsRefusedException>(() => asked);
+        Assert.Equal(SecsRefusal.UnrecognizedFunction, refused.Refusal);
     }
 }

@@ -470,6 +470,14 @@ internal static class Program
 
         Assert(refused, "a machine with no host said that its host has no program for a lot");
 
+        // What a question ends with when the far end will not answer it, out of the packed Core.
+        using var question = new SecsMessage(7, 5);
+        var no = new SecsRefusedException(SecsRefusal.UnrecognizedFunction, question);
+
+        Assert(
+            no is SecsException && ReferenceEquals(no.SecsMessage, question) && no.Message.Contains("S9F5", StringComparison.Ordinal),
+            $"the packed refusal does not say what it is: {no.Message}");
+
         Assert(
             provider.GetService<IGemProcessMatrix>() is not null,
             "the matrix did not resolve from the packaged assembly");

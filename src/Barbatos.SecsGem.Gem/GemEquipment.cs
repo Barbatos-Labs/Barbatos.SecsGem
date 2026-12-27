@@ -4387,6 +4387,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
                 {
                     throw;
                 }
+                catch (SecsRefusedException ex)
+                {
+                    // Sent, and answered with a no. Left at the head it would be sent again and
+                    // refused again by every S6F23 from now on, with everything behind it waiting.
+                    _logger.LogError(ex, "The host refused a spooled {Held}, which has been dropped.", held);
+                }
                 catch (SecsException ex)
                 {
                     // Peeked, not taken, so it is still at the head and still first. This is the
@@ -4730,6 +4736,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (SecsRefusedException ex)
+        {
+            // Not spooled. The spool is for a host that was not there, and this one was: it would
+            // refuse the same message again when it asked for what was held.
+            _logger.LogError(ex, "The host refused S{S}F{F}, which has been dropped.", message.S, message.F);
         }
         catch (SecsException ex)
         {

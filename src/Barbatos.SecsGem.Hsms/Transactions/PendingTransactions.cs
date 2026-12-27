@@ -30,7 +30,7 @@ namespace Barbatos.SecsGem.Hsms;
 /// </remarks>
 internal sealed class PendingTransactions
 {
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<SecsMessage>> _data = new();
+    private readonly ConcurrentDictionary<int, OpenTransaction> _data = new();
     private readonly ConcurrentDictionary<int, TaskCompletionSource<MessageHeader>> _control = new();
     private readonly TimeProvider _timeProvider;
     private int _lastSystemBytes;
@@ -63,11 +63,12 @@ internal sealed class PendingTransactions
 
     /// <summary>Registers a waiter for a data secondary, before the primary is sent.</summary>
     /// <param name="systemBytes">The transaction id.</param>
+    /// <param name="primary">The primary, to hang off the exception of one that is refused.</param>
     /// <returns>The task the secondary will complete.</returns>
-    public Task<SecsMessage> ExpectSecondary(int systemBytes)
+    public Task<SecsMessage> ExpectSecondary(int systemBytes, SecsMessage primary)
     {
         var waiter = new TaskCompletionSource<SecsMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _data[systemBytes] = waiter;
+        _data[systemBytes] = new OpenTransaction(primary, waiter);
         return waiter.Task;
     }
 
@@ -146,7 +147,37 @@ internal sealed class PendingTransactions
     /// invented. Either way it is dropped rather than delivered as if it were a primary.
     /// </remarks>
     public bool TryCompleteSecondary(int systemBytes, SecsMessage secondary)
-        => _data.TryRemove(systemBytes, out var waiter) && waiter.TrySetResult(secondary);
+        => _data.TryRemove(systemBytes, out var open) && open.Waiter.TrySetResult(secondary);
+
+    /// <summary>Ends a wait with the far end's word that no answer is coming.</summary>
+    /// <param name="refused">The header of the primary it refused: the transaction's own, or the one a stream 9 report carries.</param>
+    /// <param name="refusal">How it was refused.</param>
+    /// <returns><see langword="false"/> when no open transaction sent that message.</returns>
+    /// <remarks>
+    /// The stream and function are compared as well as the id. Both ends number their own messages, so
+    /// a report about something else can carry a number that is in use here, and ending the wrong wait
+    /// would tell a caller its question was refused while the answer is on its way.
+    /// </remarks>
+    public bool TryRefuse(in MessageHeader refused, SecsRefusal refusal)
+        => _data.TryGetValue(refused.SystemBytes, out var open)
+            && open.Primary.S == refused.Stream
+            && open.Primary.F == refused.Function
+            && _data.TryRemove(refused.SystemBytes, out _)
+            && open.Waiter.TrySetException(new SecsRefusedException(refusal, open.Primary));
+
+    /// <summary>Ends a wait whose answer was a function 0, whatever stream it came in.</summary>
+    /// <param name="systemBytes">The transaction id from the secondary's header.</param>
+    /// <returns><see langword="false"/> when nothing was waiting.</returns>
+    public bool TryAbort(int systemBytes)
+        => _data.TryRemove(systemBytes, out var open)
+            && open.Waiter.TrySetException(new SecsRefusedException(SecsRefusal.Aborted, open.Primary));
+
+    /// <summary>Ends a wait whose answer arrived and could not be read.</summary>
+    /// <param name="systemBytes">The transaction id from the secondary's header.</param>
+    /// <param name="error">What was wrong with it.</param>
+    /// <returns><see langword="false"/> when nothing was waiting.</returns>
+    public bool TryFail(int systemBytes, Exception error)
+        => _data.TryRemove(systemBytes, out var open) && open.Waiter.TrySetException(error);
 
     /// <summary>Hands a control response to whoever is waiting for it.</summary>
     /// <param name="systemBytes">The transaction id from the response header.</param>
@@ -179,9 +210,9 @@ internal sealed class PendingTransactions
     {
         foreach (var systemBytes in _data.Keys)
         {
-            if (_data.TryRemove(systemBytes, out var waiter))
+            if (_data.TryRemove(systemBytes, out var open))
             {
-                waiter.TrySetException(error);
+                open.Waiter.TrySetException(error);
             }
         }
 
@@ -193,4 +224,7 @@ internal sealed class PendingTransactions
             }
         }
     }
+
+    /// <summary>A primary that was sent, and whoever is waiting for its answer.</summary>
+    private sealed record OpenTransaction(SecsMessage Primary, TaskCompletionSource<SecsMessage> Waiter);
 }

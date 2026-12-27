@@ -770,6 +770,8 @@ Denied and logged.
 Opt-in. Without `AddGemSpooling` or `AddGemFileSpooling`, S6F23 is not in the routing table and the connection answers S9F5
 for it.
 
+A report the host refuses, with S6F0 or a stream 9 message, is dropped and logged and not held.
+
 ### On `GemEquipment`
 
 | Member | Signature | Notes |
@@ -1303,8 +1305,8 @@ The programs the host keeps, as a machine asks for them. The instance is
 | `ReadMatrixAsync` | `ValueTask<IReadOnlyList<GemProcessMatrixEntry>> ReadMatrixAsync(CancellationToken cancellationToken = default)` | S7F9. |
 
 **Throws `SecsException`** while the machine is not communicating or is off-line, for a reply it
-cannot read, and for one about another program or other material. Throws `SecsTimeoutException`,
-which is one, when a host that keeps no programs lets T3 run out. None of these is spooled.
+cannot read, and for one about another program or other material. Throws `SecsRefusedException`,
+which is one, when a host that keeps no programs reports S9F3 or S9F5. None of these is spooled.
 
 ### `IGemProcessProgramStore`
 
@@ -1760,7 +1762,7 @@ established.
 | `TraceReportReceived` | `event EventHandler<GemTraceReportEventArgs>?` | S6F27. The values are views into the arriving message and die with the handler. **Not raised** when a field cannot be read: that is logged, and answered with S6F28 like every other, since S6F28 has no code. |
 | `DiscreteDataReceived` | `event EventHandler<GemDiscreteDataEventArgs>?` | S6F3 and S6F9. A machine may report every event with S6F3, so a host that has to work with any machine listens to this and to `EventReportReceived`. A handler that sets nothing accepts. **Not raised** for a body this end cannot read whole: answered `ACKC6` 1 and logged. |
 | `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. A list of blocks where S10F1 carries one is raised with every line, joined by a newline. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
-| `ErrorReported` | `event EventHandler<GemHostErrorEventArgs>?` | Stream 9. No reply exists to send. |
+| `ErrorReported` | `event EventHandler<GemHostErrorEventArgs>?` | Stream 9. No reply exists to send. A request the report is about ends with `SecsRefusedException` as well. |
 | `CommunicationStateChanged` | `event EventHandler<GemHostCommunicationStateChangedEventArgs>?` | |
 
 **Requests.** Every primary `GemEquipment` answers has one, which a test asserts rather than this
@@ -1768,7 +1770,7 @@ table claiming it.
 
 | Method | Sends | Returns |
 | --- | --- | --- |
-| `AreYouThereAsync` | S1F1 | `GemEquipmentIdentity?` - `null` for the zero-length list off-line equipment answers with. **Throws `SecsException`** for anything else that is not two items |
+| `AreYouThereAsync` | S1F1 | `GemEquipmentIdentity?` - `null` for the S1F0 off-line equipment answers with, and for a zero-length list. **Throws `SecsException`** for anything else that is not two items |
 | `EstablishCommunicationsAsync` | S1F13 | `GemCommunicationAcknowledgement`; sets `IsCommunicating` when accepted |
 | `ReadStatusAsync(svids)` | S1F3 | `SecsMessage` - **the caller disposes it**. Empty list asks for every status variable. Throws `SecsException` when another number of values came back than was asked for, except none at all: they carry no identifiers, so none could be told apart |
 | `ReadFormattedStatusAsync(formCode)` | S1F5 | `SecsMessage` - **the caller disposes it**. A zero-length body means no such form. Which form a code selects is the machine's to document; `SFCD` has no table |

@@ -220,12 +220,25 @@ public sealed class HsmsConnection : IAsyncDisposable
     /// The connection is not selected, or the link closed - before the reply arrived, or while the
     /// frame was still on its way out.
     /// </exception>
+    /// <exception cref="SecsRefusedException">
+    /// The far end said no answer is coming: it replied with function 0, or reported this message with
+    /// a stream 9 one.
+    /// </exception>
+    /// <exception cref="SecsDecodeException">The reply arrived, and its body does not decode. S9F7 went to the peer.</exception>
     /// <exception cref="SecsTimeoutException">T3 expired with no reply.</exception>
     /// <remarks>
+    /// <para>
+    /// <strong>What comes back is always an answer.</strong> Function 0 has no body, and handed over as
+    /// a reply it would read as an empty one, which in many rows of E5 means there is no such
+    /// thing. So it is an exception, and so is an S9F1, S9F3, S9F5, S9F7 or S9F11 that carries this
+    /// message's header. Such a report also still reaches the handler of stream 9, if there is one.
+    /// </para>
+    /// <para>
     /// On a T3 expiry this sends S9F9 to the peer when
     /// <see cref="SecsGemOptions.SendS9F9OnReplyTimeout"/> is set, and then throws. E5 says the
     /// entity whose transaction timer expired reports it; a peer that was merely slow otherwise
     /// has no idea its reply was abandoned.
+    /// </para>
     /// </remarks>
     public async ValueTask<SecsMessage> SendAsync(SecsMessage primary, CancellationToken cancellationToken = default)
     {
@@ -245,7 +258,7 @@ public sealed class HsmsConnection : IAsyncDisposable
 
         // Registered before the flush, never after: on an in-memory link the reply can be back
         // before this line would have run, and a reply with no waiter is discarded as late.
-        var waiter = _pending.ExpectSecondary(systemBytes);
+        var waiter = _pending.ExpectSecondary(systemBytes, primary);
 
         try
         {
@@ -679,7 +692,10 @@ public sealed class HsmsConnection : IAsyncDisposable
             return;
         }
 
-        if (header.DeviceId != _options.DeviceId)
+        // An error report is about something this entity sent, whoever it says it is from. An S9F1
+        // exists because the two ends disagree about the device id, so holding it to the id would
+        // refuse the one report that explains it - and answer it with another, for ever.
+        if (header.DeviceId != _options.DeviceId && header.Stream != 9)
         {
             frame.Dispose();
             _logger.LogWarning(
@@ -703,18 +719,45 @@ public sealed class HsmsConnection : IAsyncDisposable
             return;
         }
 
+        // Function 0 ends a transaction without answering it. It has no body, so passed on as a reply
+        // it would be read as an empty one, and an empty one means "no such thing" in many rows of E5.
+        if (message.F == 0)
+        {
+            message.Dispose();
+
+            if (_pending.TryAbort(header.SystemBytes))
+            {
+                _logger.LogWarning("{Message} arrived: the peer aborted the transaction.", header);
+            }
+            else
+            {
+                _logger.LogWarning("{Message} arrived about no open transaction; dropping it.", header);
+            }
+
+            return;
+        }
+
         // A secondary answers something this entity sent.
         if (!message.IsPrimary)
         {
             if (!_pending.TryCompleteSecondary(header.SystemBytes, message))
             {
                 _logger.LogWarning(
-                    "{Message} arrived with no open transaction; it is a reply that lost its race with T3.",
+                    "{Message} arrived with no open transaction; it is a reply that lost its race with T3, or to a message already refused.",
                     header);
                 message.Dispose();
             }
 
             return;
+        }
+
+        // The report carries the header of the message it is about, so whoever sent that need not wait
+        // out T3 to learn the same thing. It still goes to the handler below: ending a wait tells one
+        // caller, and the report is for whoever watches the link.
+        if (S9Messages.TryReadRefusal(message, out var refused, out var refusal)
+            && _pending.TryRefuse(refused, refusal))
+        {
+            _logger.LogWarning("{Report} ends the wait for {Message}: {Refusal}.", header, refused, refusal);
         }
 
         if (_router.TryGetHandler(message.S, message.F, out var handler) || (handler = _router.CatchAll) is not null)
@@ -982,7 +1025,22 @@ public sealed class HsmsConnection : IAsyncDisposable
     {
         if (error is SecsDecodeException { Header: { } header })
         {
-            _logger.LogWarning(error, "A message failed to decode; reporting S9F7.");
+            // The answer to something this entity sent, and as much of it as there will ever be.
+            var answered = (header.Function & 1) == 0 && _pending.TryFail(header.SystemBytes, error);
+
+            // Never a report about a report, here as anywhere else.
+            if (header.Stream == 9)
+            {
+                _logger.LogWarning(error, "The peer's {Message} failed to decode.", header);
+                return;
+            }
+
+            _logger.LogWarning(
+                error,
+                "{Message} failed to decode; reporting S9F7{Ended}.",
+                header,
+                answered ? " and ending the wait for it" : string.Empty);
+
             await TryPostErrorReportAsync(session, S9Messages.IllegalData(header)).ConfigureAwait(false);
             return;
         }

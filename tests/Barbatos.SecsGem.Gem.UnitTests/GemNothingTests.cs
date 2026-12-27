@@ -11,7 +11,7 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// </summary>
 public sealed class GemNothingTests
 {
-    private static async Task<object?> FetchAsync(string row, SecsItem? body)
+    private static async Task<object?> FetchAsync(string row, SecsItem? body, bool abort = false)
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -20,7 +20,7 @@ public sealed class GemNothingTests
             formatted: new GemInMemoryFormattedProcessProgramStore(),
             servicePrograms: new GemInMemoryServiceProgramStore(),
             answerEquipment: transaction => $"S{transaction.S}F{transaction.F + 1}" == row.Split(' ')[0]
-                ? new SecsMessage(transaction.S, (byte)(transaction.F + 1), replyExpected: false) { Item = body }
+                ? new SecsMessage(transaction.S, (byte)(abort ? 0 : transaction.F + 1), replyExpected: false) { Item = body }
                 : null);
 
         await pair.OpenAsync();
@@ -38,6 +38,31 @@ public sealed class GemNothingTests
             "S7F26" => await GemPair.SentAsync(host.RequestFormattedProcessProgramAsync("RECIPE-7", token)),
             _ => throw new ArgumentOutOfRangeException(nameof(row), row, "No such fetch."),
         };
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("S1F10")]
+    [InlineData("S2F6")]
+    [InlineData("S2F10")]
+    [InlineData("S7F6")]
+    [InlineData("S7F26")]
+    public async Task Function_0_is_not_a_machine_that_has_nothing(string row)
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        // It has no body, and no body is how these rows say there is no such thing. A host asking an
+        // off-line machine for a recipe was told the machine did not have it.
+        var refused = await Assert.ThrowsAsync<SecsRefusedException>(() => FetchAsync(row, null, abort: true));
+
+        Assert.Equal(SecsRefusal.Aborted, refused.Refusal);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task S1F0_is_a_machine_that_is_off_line()
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        Assert.Null(await FetchAsync("S1F2", null, abort: true));
     }
 
     [Fact(Timeout = 15_000)]

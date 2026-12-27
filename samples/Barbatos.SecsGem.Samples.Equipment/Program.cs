@@ -714,8 +714,8 @@ internal sealed class ChamberRunner(
                 catch (SecsException exception)
                 {
                     // A host that has not registered stream 12 answers S9F3 and never a secondary,
-                    // so this end waits out T3 and gets a SecsTimeoutException. Worth logging and
-                    // not worth stopping over: the wafers keep coming either way.
+                    // so this is a SecsRefusedException. Worth logging and not worth stopping over:
+                    // the wafers keep coming either way.
                     logger.LogWarning("The host did not take the wafer map: {Reason}", exception.Message);
                 }
 

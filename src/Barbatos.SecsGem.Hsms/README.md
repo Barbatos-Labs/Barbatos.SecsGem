@@ -124,6 +124,41 @@ watching.
 that returns without replying to a W=1 primary is logged as an error, because the symptom the peer
 sees is a T3 expiry several seconds later and a long way from the cause.
 
+### When the far end says no
+
+What `SendAsync` returns is an answer. Three things that come back are not one, and each ends the
+wait with an exception as soon as it arrives:
+
+| What arrives | What is thrown |
+| --- | --- |
+| SxF0, which aborts the transaction | `SecsRefusedException`, `Refusal` being `Aborted` |
+| S9F1, S9F3, S9F5, S9F7 or S9F11 carrying this message's header | `SecsRefusedException`, `Refusal` naming the report |
+| A reply whose body does not decode | `SecsDecodeException`, and S9F7 goes to the peer |
+
+```csharp
+try
+{
+    using var reply = await connection.SendAsync(request, cancellationToken);
+}
+catch (SecsRefusedException refused) when (refused.Refusal is SecsRefusal.Aborted)
+{
+    // Not now. A GEM machine that is off-line answers nearly everything this way.
+}
+catch (SecsRefusedException refused)
+{
+    // Not ever, as it stands: refused.Refusal is UnrecognizedFunction, IllegalData...
+}
+```
+
+**Function 0 has no body, and that is why it is not returned.** In many rows of E5 a reply
+without a body means there is no such thing, so a host that asked an off-line machine for a recipe
+would have been told the machine did not have it.
+
+**A report ends a wait only when it carries the header of the message that is waiting.** The id alone
+is not enough: each end numbers its own messages, and a report about a reply can carry the number of
+a question. The report still goes to the handler of stream 9. S9F9 never ends a wait, because it
+carries the header of something its sender sent.
+
 ## Automatic Stream 9
 
 | Report | When | Carries |
@@ -144,7 +179,9 @@ why registering a catch-all with `OnUnhandledPrimary` turns them off. An entity 
 message cannot also claim not to recognise one.
 
 An S9 message is never answered with another S9, and all of them go out with W clear. Both rules
-exist to stop the loop where two entities report each other's reports until the link saturates.
+exist to stop the loop where two entities report each other's reports until the link saturates. That
+holds for one whose body does not decode, and for one that arrives under another device id: S9F1
+exists because the two ends disagree about the id, so it is heard whatever id it comes under.
 
 Each report can be turned off: `SendS9F1OnUnknownDeviceId`, `SendS9F3F5OnUnhandledMessage`,
 `SendS9F9OnReplyTimeout`.
@@ -153,7 +190,7 @@ Each report can be turned off: `SendS9F1OnUnknownDeviceId`, `SendS9F3F5OnUnhandl
 
 | Timer | Scope | What expiry means |
 | --- | --- | --- |
-| T3 | A sent primary waiting for its secondary | The send throws `SecsTimeoutException`, and S9F9 goes to the peer. |
+| T3 | A sent primary waiting for its secondary | The send throws `SecsTimeoutException`, and S9F9 goes to the peer. A peer that says no ends the wait sooner. |
 | T5 | Between two connection attempts | Not an expiry: a floor on how often an active entity knocks. |
 | T6 | A control request waiting for its response | Select fails and the link drops; an explicit `LinkTestAsync` throws. |
 | T7 | Connected but not selected | The link is dropped rather than left half-open. |

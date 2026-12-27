@@ -26,7 +26,7 @@ namespace Barbatos.SecsGem.Gem;
 /// waits to see accepted. While there is no host to ask, or the machine is off-line, each throws a
 /// <see cref="SecsException"/>, because "the host has no such program" would be another answer. A
 /// host that does not keep programs never answers: it reports S9F3 or S9F5, and the question ends with
-/// a <see cref="SecsTimeoutException"/> when T3 does.
+/// a <see cref="SecsRefusedException"/>.
 /// </para>
 /// </remarks>
 public sealed class GemHostProcessPrograms

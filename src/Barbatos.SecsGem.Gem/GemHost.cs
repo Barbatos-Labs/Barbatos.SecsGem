@@ -121,9 +121,9 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <summary>Every primary this object answers.</summary>
     /// <remarks>
     /// <para>
-    /// Stream 9 is in here, and it matters: those messages expect no reply, but an entity that has
-    /// not declared stream 9 answers an incoming S9F5 with another S9F5, and the two ends then
-    /// explain the problem to each other until something gives out.
+    /// Stream 9 is in here, and it matters: those messages expect no reply. The connection ends a
+    /// question that one of them is about, but one about something sent without waiting has nobody
+    /// else to tell, and <see cref="ErrorReported"/> hears them all.
     /// </para>
     /// <para>
     /// S1F1 is here too. A machine is entitled to ask a host whether it is there.
@@ -168,8 +168,8 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <summary>What a host that keeps process programs answers besides: S7F1, S7F3 and S7F5.</summary>
     /// <remarks>
     /// Declared only by a host that keeps them, so that a machine asking another one is told S9F5, this
-    /// function is not here, and not that there is no such program. S9F5 is a report and no reply: the
-    /// machine's question ends when its T3 does.
+    /// function is not here, and not that there is no such program. S9F5 is a report and no reply, so the
+    /// machine's question ends with a <see cref="SecsRefusedException"/>.
     /// </remarks>
     public static IReadOnlyList<(byte Stream, byte Function)> ProcessProgramMessages { get; } =
     [
@@ -425,25 +425,37 @@ public sealed partial class GemHost : IAsyncDisposable
 
     /// <summary>Asks the equipment whether it is there - S1F1.</summary>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The equipment's identity, or <see langword="null"/> when it answered a zero-length list.</returns>
+    /// <returns>
+    /// The equipment's identity, or <see langword="null"/> when it is off-line: it answered with S1F0,
+    /// or with a zero-length list.
+    /// </returns>
     /// <exception cref="SecsException">
     /// S1F2 carried something, and it was not a model name and a revision. That is not a machine
     /// that is off-line.
     /// </exception>
     /// <remarks>
-    /// <see langword="null"/> is not a failure. E30 has off-line equipment answer S1F1 with a
-    /// zero-length list rather than its identity, which is how a host learns the machine is alive
-    /// but not available without asking a second question.
+    /// <see langword="null"/> is not a failure. E30 has off-line equipment answer S1F1 with S1F0, as it
+    /// answers nearly everything, and that is how a host learns the machine is alive but not available
+    /// without asking a second question. A zero-length list is read the same way, for a machine that
+    /// answers with one. Any other question to an off-line machine is a
+    /// <see cref="SecsRefusedException"/>.
     /// </remarks>
     public async ValueTask<GemEquipmentIdentity?> AreYouThereAsync(CancellationToken cancellationToken = default)
     {
-        using var reply = await RequestAsync(
-            new SecsMessage(1, 1, replyExpected: true) { Name = "AreYouThere" },
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var reply = await RequestAsync(
+                new SecsMessage(1, 1, replyExpected: true) { Name = "AreYouThere" },
+                cancellationToken).ConfigureAwait(false);
 
-        return IsNothing(reply)
-            ? null
-            : ReadIdentity(reply.Item) ?? throw Unlisted(reply, "a MDLN and a SOFTREV");
+            return IsNothing(reply)
+                ? null
+                : ReadIdentity(reply.Item) ?? throw Unlisted(reply, "a MDLN and a SOFTREV");
+        }
+        catch (SecsRefusedException refused) when (refused.Refusal is SecsRefusal.Aborted)
+        {
+            return null;
+        }
     }
 
     /// <summary>Establishes communications - S1F13.</summary>
