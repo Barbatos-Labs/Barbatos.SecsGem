@@ -11,10 +11,10 @@ namespace Barbatos.SecsGemStudio.Simulation;
 
 /// <summary>The nodes that need no link: what steers, what checks, and what variables hold.</summary>
 /// <remarks>A fork, a join, a loop, another scenario and a pass are about the ways themselves, and with those.</remarks>
-internal sealed class StandardKit : INodeKit, INodeSet
+internal sealed class StandardKit : INodeKit
 {
-    /// <inheritdoc/>
-    public IReadOnlyDictionary<string, INodeExecutor> Executors { get; } = new Dictionary<string, INodeExecutor>
+    // One for all runs: none of them keeps anything.
+    private static readonly Dictionary<string, INodeExecutor> Executors = new()
     {
         ["flow.start"] = new Step(_ => "next"),
         ["flow.join"] = new Step(_ => "next"),
@@ -30,10 +30,7 @@ internal sealed class StandardKit : INodeKit, INodeSet
     };
 
     /// <inheritdoc/>
-    public INodeSet Open(RunSetup setup) => this;
-
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public INodeSet Open(RunSetup setup) => new Set();
 
     private static bool Condition(IStepContext context)
         => ValueComparer.IsTrue(context.Need<ParameterValue>("condition"))
@@ -106,5 +103,13 @@ internal sealed class StandardKit : INodeKit, INodeSet
             await over.ConfigureAwait(false);
             return "next";
         }
+    }
+
+    /// <summary>What a run disposes. The kit itself is not, because a container that disposes at once has to be able to.</summary>
+    private sealed class Set : INodeSet
+    {
+        public IReadOnlyDictionary<string, INodeExecutor> Executors => StandardKit.Executors;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

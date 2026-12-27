@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the parts of the window share: what is selected, the thread they live on, and the words they say. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Presentation</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Barbatos.SecsGemStudio.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

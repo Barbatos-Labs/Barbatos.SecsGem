@@ -3,13 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
-using System.Reflection;
 using System.Xml.Linq;
 using Barbatos.SecsGemStudio.Domain;
-using Barbatos.SecsGemStudio.Editing;
-using Barbatos.SecsGemStudio.Persistence;
-using Barbatos.SecsGemStudio.SecsGem;
-using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.IntegrationTests;
 
@@ -40,6 +35,18 @@ public sealed class ArchitectureTests
             ["Application.Abstractions"],
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"]),
         ["Persistence"] = (["Application.Abstractions"], ["Microsoft.Extensions.DependencyInjection.Abstractions"]),
+
+        // What is on the screen, without the screen: it is tested where there is none.
+        ["Presentation.Abstractions"] = (["Domain"], []),
+        ["Presentation"] = (
+            ["Application.Abstractions", "Presentation.Abstractions"],
+            ["Barbatos.i18n.DependencyInjection", "Barbatos.i18n.Json", "CommunityToolkit.Mvvm"]),
+
+        // These two are the only ones that know WPF, and the first is the only one that knows the canvas.
+        ["Presentation.Graph"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius", "Nodify"]),
+        ["App"] = (
+            ["Application", "Persistence", "Presentation.Graph", "SecsGem", "Simulation"],
+            ["Barbatos.Wpf.Core"]),
     };
 
     private static readonly string Repository = FindRepository();
@@ -101,16 +108,22 @@ public sealed class ArchitectureTests
     [Fact]
     public void NoNamespaceHidesAClassOfWpf()
     {
-        Assembly[] assemblies =
-        [
-            typeof(SimulationProject).Assembly, typeof(IProjectSession).Assembly, typeof(EditingServiceCollectionExtensions).Assembly, typeof(PersistenceServiceCollectionExtensions).Assembly,
-            typeof(ISimulationEngine).Assembly, typeof(SimulationServiceCollectionExtensions).Assembly, typeof(SecsGemServiceCollectionExtensions).Assembly,
-        ];
+        // Read and not loaded: a project of WPF has nothing to load it here.
+        foreach (var project in Projects(Path.Combine(Studio, "src")))
+        {
+            var names = Sources(project).SelectMany(File.ReadLines).Where(line => line.StartsWith("namespace ", StringComparison.Ordinal)).Distinct().ToList();
 
-        Assert.Equal(Allowed.Count, assemblies.Distinct().Count());
-        Assert.All(
-            assemblies.SelectMany(assembly => assembly.GetTypes()).Select(type => type.Namespace).OfType<string>().Distinct(),
-            name => Assert.DoesNotContain("Application", name.Split('.')));
+            Assert.NotEmpty(names);
+            Assert.All(names, name => Assert.DoesNotContain("Application", name["namespace ".Length..].TrimEnd(';').Split('.')));
+        }
+    }
+
+    [Fact]
+    public void OnlyTheWindowIsMadeOfWpf()
+    {
+        var withWindows = Projects(Path.Combine(Studio, "src")).Where(project => File.ReadAllText(project).Contains("<UseWPF>true</UseWPF>", StringComparison.Ordinal));
+
+        Assert.Equal(["App", "Presentation.Graph"], withWindows.Select(ShortName).Order());
     }
 
     private static string FindRepository()
@@ -131,6 +144,10 @@ public sealed class ArchitectureTests
         var options = new EnumerationOptions { RecurseSubdirectories = true };
         return [.. Directory.EnumerateFiles(folder, "*.csproj", options).Order(StringComparer.Ordinal)];
     }
+
+    private static IEnumerable<string> Sources(string project)
+        => Directory.EnumerateFiles(Path.GetDirectoryName(project)!, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Split('\\', '/').Any(part => part is "bin" or "obj"));
 
     private static string ShortName(string project)
     {

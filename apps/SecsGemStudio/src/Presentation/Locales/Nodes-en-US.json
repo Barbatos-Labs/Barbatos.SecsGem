@@ -1,0 +1,304 @@
+{
+  "version": "2.0",
+  "category": {
+    "flow": "Flow",
+    "check": "Checks",
+    "data": "Data",
+    "link": "Link",
+    "host": "Host",
+    "equipment": "Machine",
+    "message": "Any message",
+    "unknown": "Unknown"
+  },
+  "node": {
+    "flow": {
+      "start": {
+        "name": "Start",
+        "summary": "Where the scenario begins."
+      },
+      "delay": {
+        "name": "Delay",
+        "summary": "Waits, on the simulated clock."
+      },
+      "branch": {
+        "name": "Branch",
+        "summary": "Goes one way if the condition is true and the other if it is not."
+      },
+      "switch": {
+        "name": "Switch",
+        "summary": "Goes the way of the case that has the value in it. A case is one value, or several with commas between them."
+      },
+      "loop": {
+        "name": "Loop",
+        "summary": "Goes through the body a number of times, and then on. The index is 1 the first time."
+      },
+      "fork": {
+        "name": "Fork",
+        "summary": "Goes several ways at the same time."
+      },
+      "join": {
+        "name": "Join",
+        "summary": "Goes on when everything that leads here has arrived."
+      },
+      "scenario": {
+        "name": "Run scenario",
+        "summary": "Runs another scenario of the project and goes on when it is over. A variable that both have is one variable."
+      },
+      "set-variable": {
+        "name": "Set variable",
+        "summary": "Keeps a value under a name of the scenario. The port goes before the field."
+      }
+    },
+    "check": {
+      "assert": {
+        "name": "Assert",
+        "summary": "Ends the scenario as failed if the two values do not compare as they should."
+      },
+      "expect-message": {
+        "name": "Expect message",
+        "summary": "Waits until this message is on the link, whether a node sends it or the standard does."
+      },
+      "log": {
+        "name": "Log",
+        "summary": "Writes a line into the trace."
+      },
+      "pass": {
+        "name": "Pass",
+        "summary": "Ends the scenario as passed."
+      },
+      "fail": {
+        "name": "Fail",
+        "summary": "Ends the scenario as failed."
+      }
+    },
+    "data": {
+      "endpoint": {
+        "name": "Machine",
+        "summary": "A machine, for the nodes that are about it. Change it here and all of them follow."
+      },
+      "variable": {
+        "name": "Variable",
+        "summary": "What a variable of the scenario holds."
+      },
+      "body": {
+        "name": "Message body",
+        "summary": "The item that is the body of a message."
+      },
+      "item-at": {
+        "name": "Item at",
+        "summary": "An item inside another, by its place: 1.0 is the first in the second."
+      }
+    },
+    "link": {
+      "connect": {
+        "name": "Connect",
+        "summary": "Connects the two ends and waits until the link is selected."
+      },
+      "linktest": {
+        "name": "Linktest",
+        "summary": "Asks the other end whether it is still there."
+      },
+      "deselect": {
+        "name": "Deselect",
+        "summary": "Ends the session and leaves the connection."
+      },
+      "disconnect": {
+        "name": "Disconnect",
+        "summary": "Ends the connection, with a Separate or without a word."
+      }
+    },
+    "host": {
+      "establish-communications": {
+        "name": "Establish communications",
+        "summary": "Asks the machine to begin communicating."
+      },
+      "are-you-there": {
+        "name": "Are you there",
+        "summary": "Asks the machine who it is."
+      },
+      "request-online": {
+        "name": "Request on-line",
+        "summary": "Asks the machine to go on-line."
+      },
+      "request-offline": {
+        "name": "Request off-line",
+        "summary": "Asks the machine to go off-line."
+      },
+      "send-command": {
+        "name": "Send remote command",
+        "summary": "Sends a remote command."
+      },
+      "define-reports": {
+        "name": "Define reports",
+        "summary": "Defines reports. With none it deletes all of them."
+      },
+      "link-events": {
+        "name": "Link event reports",
+        "summary": "Says which reports come with which event."
+      },
+      "enable-events": {
+        "name": "Enable events",
+        "summary": "Turns events on or off. With none it is all of them."
+      },
+      "enable-alarm": {
+        "name": "Enable alarm",
+        "summary": "Turns an alarm on or off. Without one it is all of them."
+      },
+      "read-status": {
+        "name": "Read status",
+        "summary": "Reads status variables. With none it is all of them."
+      },
+      "read-constants": {
+        "name": "Read constants",
+        "summary": "Reads equipment constants. With none it is all of them."
+      },
+      "start-trace": {
+        "name": "Start trace",
+        "summary": "Has the machine send variables at intervals."
+      },
+      "wait-for-event": {
+        "name": "Wait for event",
+        "summary": "Waits until the machine reports an event."
+      },
+      "on-event": {
+        "name": "On event",
+        "summary": "Begins a way of its own each time the machine reports the event."
+      },
+      "on-alarm": {
+        "name": "On alarm",
+        "summary": "Begins a way of its own each time the machine sets or clears the alarm. Without one it is any of them."
+      },
+      "on-trace-data": {
+        "name": "On trace data",
+        "summary": "Begins a way of its own each time trace data arrives."
+      }
+    },
+    "equipment": {
+      "on-command": {
+        "name": "On remote command",
+        "summary": "Begins a way of its own each time the host sends the command."
+      },
+      "trigger-event": {
+        "name": "Trigger event",
+        "summary": "Has the event happen."
+      },
+      "set-alarm": {
+        "name": "Set alarm",
+        "summary": "Sets an alarm."
+      },
+      "clear-alarm": {
+        "name": "Clear alarm",
+        "summary": "Clears an alarm."
+      }
+    },
+    "message": {
+      "send": {
+        "name": "Send message",
+        "summary": "Sends any message, written as SML here or kept as a template."
+      },
+      "on": {
+        "name": "On message",
+        "summary": "Begins a way of its own each time this message arrives at the other side. What it answers goes before the standard answer."
+      },
+      "reply": {
+        "name": "Reply",
+        "summary": "Answers a message that arrived."
+      }
+    }
+  },
+  "port": {
+    "in": "In",
+    "next": "Next",
+    "timeout": "Timeout",
+    "refused": "Refused",
+    "failed": "Failed",
+    "reply": "Reply",
+    "message": "Message",
+    "machine": "Machine",
+    "condition": "Condition",
+    "true": "True",
+    "false": "False",
+    "value": "Value",
+    "otherwise": "Otherwise",
+    "body": "Body",
+    "done": "Done",
+    "index": "Index",
+    "left": "Left",
+    "right": "Right",
+    "received": "Received",
+    "item": "Item",
+    "found": "Found",
+    "selected": "Selected",
+    "answered": "Answered",
+    "hcack": "HCACK",
+    "values": "Values",
+    "branch": "Branch {number}"
+  },
+  "parameter": {
+    "seconds": "Seconds",
+    "cases": "Cases",
+    "count": "Count",
+    "branches": "Branches",
+    "scenario": "Scenario",
+    "variable": "Variable",
+    "value": "Value",
+    "operator": "Operator",
+    "right": "Right",
+    "from": "From",
+    "message": "Message",
+    "text": "Text",
+    "reason": "Reason",
+    "path": "Place",
+    "separate": "Send Separate",
+    "command": "Command (RCMD)",
+    "parameters": "Parameters",
+    "reports": "Reports (RPTID)",
+    "events": "Events (CEID)",
+    "event": "Event (CEID)",
+    "enabled": "Enabled",
+    "alarm": "Alarm (ALID)",
+    "variables": "Variables (VID)",
+    "constants": "Constants (ECID)",
+    "trace": "Trace (TRID)",
+    "samples": "Samples",
+    "group": "Samples per message",
+    "hcack": "HCACK",
+    "values": "Values",
+    "template": "Kept message",
+    "sml": "SML",
+    "condition": "Condition",
+    "template-or-sml": "Kept message or SML"
+  },
+  "expected": {
+    "Text": "a text, or $ and the name of a variable",
+    "Value": "a text, a number, true or false, or $ and the name of a variable",
+    "Number": "a number",
+    "Count": "a whole number from {least} to {most}",
+    "Flag": "true or false",
+    "Seconds": "a number of seconds, more than zero and at most a million",
+    "Choice": "one of {choices}",
+    "Texts": "texts with commas between them",
+    "Sml": "a message in SML",
+    "StreamFunction": "a stream and a function, such as S6F11",
+    "Event": "a CEID",
+    "Events": "CEIDs",
+    "Alarm": "an ALID",
+    "Command": "the name of a remote command",
+    "Variables": "VIDs",
+    "Constants": "ECIDs",
+    "NamedValues": "names and values",
+    "Reports": "reports, and the variables that are in each",
+    "EventReports": "events, and the reports that come with each",
+    "Scenario": "a scenario of the project",
+    "MessageTemplate": "a message that the project keeps",
+    "ScenarioVariable": "a variable of the scenario"
+  },
+  "choice": {
+    "host": "Host",
+    "equipment": "Machine"
+  },
+  "value": {
+    "yes": "yes",
+    "no": "no"
+  }
+}

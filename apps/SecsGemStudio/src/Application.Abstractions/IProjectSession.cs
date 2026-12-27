@@ -120,6 +120,11 @@ public interface IProjectSession
     /// <exception cref="ArgumentException">The name is none.</exception>
     ProjectState New(string name);
 
+    /// <summary>Begins with something that is there already, such as a sample. It is another project, and saved nowhere yet.</summary>
+    /// <param name="sample">What to begin with. Its identifier is not taken over.</param>
+    /// <returns>The state of it.</returns>
+    ProjectState New(SimulationProject sample);
+
     /// <summary>Opens a project. What was open stays open if this fails.</summary>
     /// <exception cref="ProjectFormatException">What is there cannot be read as a project.</exception>
     Task<ProjectState> OpenAsync(string location, CancellationToken cancellationToken = default);

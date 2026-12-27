@@ -1,9 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/App/Barbatos.SecsGemStudio.App.csproj" />
     <Project Path="src/Application.Abstractions/Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
     <Project Path="src/Application/Barbatos.SecsGemStudio.Application.csproj" />
     <Project Path="src/Domain/Barbatos.SecsGemStudio.Domain.csproj" />
     <Project Path="src/Persistence/Barbatos.SecsGemStudio.Persistence.csproj" />
+    <Project Path="src/Presentation.Abstractions/Barbatos.SecsGemStudio.Presentation.Abstractions.csproj" />
+    <Project Path="src/Presentation.Graph/Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
+    <Project Path="src/Presentation/Barbatos.SecsGemStudio.Presentation.csproj" />
     <Project Path="src/SecsGem/Barbatos.SecsGemStudio.SecsGem.csproj" />
     <Project Path="src/Simulation.Abstractions/Barbatos.SecsGemStudio.Simulation.Abstractions.csproj" />
     <Project Path="src/Simulation/Barbatos.SecsGemStudio.Simulation.csproj" />
@@ -13,6 +17,7 @@
     <Project Path="tests/Domain.UnitTests/Barbatos.SecsGemStudio.Domain.UnitTests.csproj" />
     <Project Path="tests/IntegrationTests/Barbatos.SecsGemStudio.IntegrationTests.csproj" />
     <Project Path="tests/Persistence.UnitTests/Barbatos.SecsGemStudio.Persistence.UnitTests.csproj" />
+    <Project Path="tests/Presentation.UnitTests/Barbatos.SecsGemStudio.Presentation.UnitTests.csproj" />
     <Project Path="tests/SecsGem.UnitTests/Barbatos.SecsGemStudio.SecsGem.UnitTests.csproj" />
     <Project Path="tests/Simulation.UnitTests/Barbatos.SecsGemStudio.Simulation.UnitTests.csproj" />
   </Folder>

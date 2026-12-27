@@ -8,10 +8,17 @@ first.
 [`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
 and the plan in phases.
 
-**There is nothing to start yet.** Phase 2 is done: a project can be made, changed, taken back, saved and
-opened again, and its scenarios run on the real protocol, by code and by its tests. There is no window; that
-is phase 3. The code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any
-more.
+Phase 3 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read. The
+factory from above is phase 4, and an agent phase 5. The code under `spikes/` is what phase 0 tried before,
+and is thrown away when nothing needs it any more.
+
+On Windows, with the .NET 10 SDK:
+
+```
+dotnet run --project apps/SecsGemStudio/src/App -c Release
+```
+
+"Open the sample" and then F5 is the shortest way to see it work.
 
 ```
 dotnet build apps/SecsGemStudio/SecsGemStudio.slnx
@@ -33,6 +40,10 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 | [`Simulation.Abstractions`](src/Simulation.Abstractions) | A run, its trace, and what a kit of nodes has to be |
 | [`Simulation`](src/Simulation) | Goes through a graph on a clock of its own. Knows the nodes that lead the way, and no SECS |
 | [`SecsGem`](src/SecsGem) | The hosts and machines, the cable between them, and the nodes that make them talk |
+| [`Presentation.Abstractions`](src/Presentation.Abstractions) | What is selected, the texts, the thread of the window, its dialogs and settings |
+| [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
+| [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
+| [`App`](src/App) | The window, its tables, the dialogs of Windows, and what puts it all together |
 
 Which may refer to which is a table in
 [`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs). A new project needs a row there.
@@ -50,6 +61,10 @@ Which may refer to which is a table in
 - **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
   every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
 - **What an engine says is a code and its arguments.** The sentence is the window's, in its language.
+- **A text on the screen is a key** in `src/Presentation/Locales`, in both languages. A test finds a key that
+  is missing in one of them, or that the code and the XAML ask for and no file has.
+- **A view has no logic.** What it shows and does is a view model in `Presentation`. The code behind a view is
+  for what only WPF knows: a drag, a key, the place that is in sight.
 - **The files are a format of their own**, in `Files.cs`. `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`
   is schema 1 for good: when it can no longer be read, the change is wrong and not the fixture.
 
@@ -87,6 +102,30 @@ if (start.Run is { } run)
 
 What does not run says why, in `start.Refusals`: a project with an error in that scenario, a run that is still
 going on, or a link that leads out of Studio, which is phase 6.
+
+## The window
+
+| Where | What |
+| --- | --- |
+| Left | The project, the kinds of steps, and the 514 messages of the standards with an example of each in SML |
+| Middle | The scenario, or what the machine has: its variables, constants, events, reports, alarms and commands |
+| Right | What is selected, and all of its fields |
+| Below | The trace, a line for each message with its SML beside it, and what is wrong with the project |
+
+| Key | |
+| --- | --- |
+| F5, F6, F10, Shift+F5 | Run, pause or go on, one step, stop |
+| Space on the canvas, or a line let go there | Search for a step, by its name or its message |
+| F | Show the whole scenario |
+| Delete, Ctrl+A, C, V, Z, Y | As everywhere. Every change can be taken back, and the button says what it would be |
+| Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and none |
+
+A step that has something wrong says so on the canvas, and a line that does not go where it is held says why
+before it is let go. Warnings and errors of Studio itself are in `%LOCALAPPDATA%\SecsGemStudio\logs`. What went
+over a link is not: that is in the trace.
+
+`SecsGemStudio.exe --self-check <folder>` opens the sample, runs it, writes a picture of each page and ends with
+0 when the scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
 
 ## Phase 0
 

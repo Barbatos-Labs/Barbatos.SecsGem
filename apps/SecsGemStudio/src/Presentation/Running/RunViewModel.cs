@@ -1,0 +1,224 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Globalization;
+using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Texts;
+using Barbatos.SecsGemStudio.Running;
+using Barbatos.SecsGemStudio.Simulation;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Barbatos.SecsGemStudio.Presentation.Running;
+
+/// <summary>A speed that somebody can choose.</summary>
+public sealed record SpeedChoice(double Speed)
+{
+    /// <summary>Gets what it says.</summary>
+    public string Text => $"{Speed.ToString(CultureInfo.InvariantCulture)}×";
+
+    /// <inheritdoc/>
+    public override string ToString() => Text;
+}
+
+/// <summary>Run, pause, step and stop.</summary>
+public sealed partial class RunViewModel : ObservableObject, IDisposable
+{
+    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(100);
+
+    private readonly IRunControl _runs;
+    private readonly RunFeed _feed;
+    private readonly ScenarioGraphViewModel _graph;
+    private readonly Notice _notice;
+    private readonly IStudioTexts _texts;
+    private readonly IUiThread _ui;
+    private readonly ITimer _timer;
+    private ISimulationRun? _run;
+    private RunResult? _result;
+
+    /// <summary>Makes it.</summary>
+    public RunViewModel(IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider? time = null)
+    {
+        (_runs, _feed, _graph, _notice, _texts, _ui) = (runs, feed, graph, notice, texts, ui);
+        Speed = Speeds.First(choice => choice.Speed == 1);
+
+        _feed.Started += OnRunStarted;
+        _feed.Arrived += OnTraceArrived;
+        _graph.PropertyChanged += OnGraphChanged;
+        _texts.Changed += OnLanguageChanged;
+        _timer = (time ?? TimeProvider.System).CreateTimer(_ => _ui.InvokeAsync(ShowTime), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Gets the speeds to choose from.</summary>
+    public IReadOnlyList<SpeedChoice> Speeds { get; } = [.. new[] { 0.1, 0.25, 0.5, 1, 2, 5, 10, 20 }.Select(speed => new SpeedChoice(speed))];
+
+    /// <summary>Gets or sets the speed. A run that goes on goes on with it.</summary>
+    [ObservableProperty]
+    public partial SpeedChoice Speed { get; set; }
+
+    /// <summary>Gets a value indicating whether a run goes on, paused or not.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(PauseCommand), nameof(StopCommand))]
+    public partial bool IsRunning { get; private set; }
+
+    /// <summary>Gets a value indicating whether it is paused.</summary>
+    [ObservableProperty]
+    public partial bool IsPaused { get; private set; }
+
+    /// <summary>Gets how long it has run, on its own clock.</summary>
+    [ObservableProperty]
+    public partial string Elapsed { get; private set; } = "00:00.0";
+
+    /// <summary>Gets what came of the last run, or how this one is.</summary>
+    [ObservableProperty]
+    public partial string Status { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the last run passed: null while there is nothing to say.</summary>
+    [ObservableProperty]
+    public partial bool? HasPassed { get; private set; }
+
+    private bool CanStart => !IsRunning && _graph.HasScenario;
+
+    private bool CanStep => _graph.HasScenario;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _feed.Started -= OnRunStarted;
+        _feed.Arrived -= OnTraceArrived;
+        _graph.PropertyChanged -= OnGraphChanged;
+        _texts.Changed -= OnLanguageChanged;
+        _timer.Dispose();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private void Start() => Begin(isPaused: false);
+
+    /// <summary>Stops the clock, or lets it go on.</summary>
+    [RelayCommand(CanExecute = nameof(IsRunning))]
+    private void Pause()
+    {
+        if (_run is { State: RunState.Paused } paused)
+        {
+            paused.Resume();
+        }
+        else
+        {
+            _run?.Pause();
+        }
+
+        ShowState();
+    }
+
+    /// <summary>Lets one step run, and begins with the first if nothing runs.</summary>
+    [RelayCommand(CanExecute = nameof(CanStep))]
+    private void Step()
+    {
+        if (_runs.Current is not { State: not RunState.Ended } run)
+        {
+            run = Begin(isPaused: true);
+        }
+        else if (run.State == RunState.Running)
+        {
+            run.Pause();
+        }
+
+        run?.Step();
+        ShowState();
+    }
+
+    [RelayCommand(CanExecute = nameof(IsRunning))]
+    private void Stop() => _run?.Stop();
+
+    private ISimulationRun? Begin(bool isPaused)
+    {
+        if (_graph.Scenario is not { } scenario)
+        {
+            return null;
+        }
+
+        var start = _runs.Start(scenario.Id, Speed.Speed, isPaused);
+
+        if (start.IsStarted)
+        {
+            _notice.Clear();
+        }
+        else
+        {
+            _notice.Say("run.refused", ("reason", _texts.Of(start.Refusals[0])), ("count", $"{start.Refusals.Count}"));
+        }
+
+        return start.Run;
+    }
+
+    partial void OnSpeedChanged(SpeedChoice value)
+    {
+        if (_run is { State: not RunState.Ended } run)
+        {
+            run.Speed = value.Speed;
+        }
+    }
+
+    private void OnRunStarted(object? sender, EventArgs e)
+    {
+        _run?.StateChanged -= OnRunStateChanged;
+        (_run, _result) = (_feed.Run, null);
+        _run?.StateChanged += OnRunStateChanged;
+        _timer.Change(Tick, Tick);
+        HasPassed = null;
+        ShowState();
+    }
+
+    private void OnRunStateChanged(object? sender, EventArgs e) => _ui.InvokeAsync(ShowState);
+
+    private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
+    {
+        // The end is shown when its line is, so that nothing says "passed" over a trace that still grows. The run
+        // itself is asked for nothing: it says that it is over before it has its result.
+        if (e.Events[^1] is RunEnded end)
+        {
+            _result = end.Result;
+            _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            ShowState();
+        }
+    }
+
+    private void OnGraphChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ScenarioGraphViewModel.HasScenario))
+        {
+            StartCommand.NotifyCanExecuteChanged();
+            StepCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => ShowState();
+
+    private void ShowState()
+    {
+        ShowTime();
+        IsRunning = _run is not null && _result is null;
+        IsPaused = IsRunning && _run is { State: RunState.Paused };
+        HasPassed = _result?.Outcome switch
+        {
+            RunOutcome.Passed or RunOutcome.Completed => true,
+            RunOutcome.Failed => false,
+            _ => null,
+        };
+
+        Status = _run is null ? string.Empty
+            : _result is not null ? _texts[$"run.{_result.Outcome}"]
+            : _texts[IsPaused ? "run.paused" : "run.running"];
+    }
+
+    private void ShowTime()
+    {
+        if (_run is { } run)
+        {
+            Elapsed = run.Elapsed.ToString(run.Elapsed.TotalHours >= 1 ? @"h\:mm\:ss\.f" : @"mm\:ss\.f", CultureInfo.InvariantCulture);
+        }
+    }
+}

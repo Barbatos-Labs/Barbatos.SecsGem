@@ -1,0 +1,90 @@
+<UserControl x:Class="Barbatos.SecsGemStudio.App.Views.TopBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
+             xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
+             aq:Setup.ViewModel="{x:Type shell:ShellViewModel}">
+  <UserControl.Resources>
+    <Style TargetType="Button" BasedOn="{StaticResource Look.Button}">
+      <Setter Property="Margin" Value="0,0,4,0" />
+    </Style>
+    <Style x:Key="Gap" TargetType="Border">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="6,3,10,3" />
+      <Setter Property="Background" Value="{StaticResource Look.Line}" />
+    </Style>
+  </UserControl.Resources>
+
+  <Border Padding="10,7" Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <ComboBox Style="{StaticResource Look.Choice}" MinWidth="120" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}"
+                  ToolTip="{i18n:StringLocalizer Text='shell.language'}" />
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal">
+        <Button Command="{Binding NewCommand}" Content="{i18n:StringLocalizer Text='shell.new'}" />
+        <Button Command="{Binding OpenCommand}" Content="{i18n:StringLocalizer Text='shell.open'}" />
+        <Button Command="{Binding SaveCommand}" Content="{i18n:StringLocalizer Text='shell.save'}" ToolTip="Ctrl+S" />
+        <Button Command="{Binding SaveAsCommand}" Content="{i18n:StringLocalizer Text='shell.save-as'}" ToolTip="Ctrl+Shift+S" />
+        <Border Style="{StaticResource Gap}" />
+        <Button Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}">
+          <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Undo}" />
+        </Button>
+        <Button Command="{Binding RedoCommand}" ToolTip="{Binding RedoText}">
+          <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Redo}" />
+        </Button>
+        <Border Style="{StaticResource Gap}" />
+
+        <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type run:RunViewModel}">
+          <Button Command="{Binding StartCommand}" ToolTip="{i18n:StringLocalizer Text='shell.run-tip'}" Background="#1F5C45">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Run}" />
+              <TextBlock Margin="8,0,0,0" Text="{i18n:StringLocalizer Text='shell.run'}" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding PauseCommand}" ToolTip="{i18n:StringLocalizer Text='shell.pause-tip'}">
+            <Path>
+              <Path.Style>
+                <Style TargetType="Path" BasedOn="{StaticResource Shape}">
+                  <Setter Property="Data" Value="{StaticResource Shape.Pause}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                      <Setter Property="Data" Value="{StaticResource Shape.Run}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Path.Style>
+            </Path>
+          </Button>
+          <Button Command="{Binding StepCommand}" ToolTip="{i18n:StringLocalizer Text='shell.step-tip'}">
+            <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Step}" />
+          </Button>
+          <Button Command="{Binding StopCommand}" ToolTip="{i18n:StringLocalizer Text='shell.stop-tip'}">
+            <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Stop}" />
+          </Button>
+          <ComboBox Style="{StaticResource Look.Choice}" MinWidth="82" Margin="6,0,12,0" ItemsSource="{Binding Speeds}" SelectedItem="{Binding Speed}"
+                    ToolTip="{i18n:StringLocalizer Text='shell.speed-tip'}" />
+          <TextBlock VerticalAlignment="Center" MinWidth="70" FontFamily="Consolas" FontSize="15" Text="{Binding Elapsed}" />
+          <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Status}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasPassed}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Look.Good}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding HasPassed}" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource Look.Bad}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

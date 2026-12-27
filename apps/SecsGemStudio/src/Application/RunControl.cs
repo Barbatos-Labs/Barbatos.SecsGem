@@ -12,7 +12,7 @@ using Barbatos.SecsGemStudio.Simulation;
 namespace Barbatos.SecsGemStudio.Running;
 
 /// <summary>Runs the scenarios of the open project, one at a time.</summary>
-internal sealed class RunControl(IProjectSession session, ISimulationEngine engine) : IRunControl, IAsyncDisposable
+internal sealed class RunControl(IProjectSession session, ISimulationEngine engine) : IRunControl, IAsyncDisposable, IDisposable
 {
     private readonly Lock _gate = new();
     private volatile ISimulationRun? _current;
@@ -56,6 +56,13 @@ internal sealed class RunControl(IProjectSession session, ISimulationEngine engi
         Changed?.Invoke(this, EventArgs.Empty);
         return start;
     }
+
+    /// <summary>Tells the run to stop, and does not wait for it.</summary>
+    /// <remarks>
+    /// The container of a WPF application is disposed on the thread of the window, which has to be free for a run
+    /// to end on.
+    /// </remarks>
+    public void Dispose() => _current?.Stop();
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => _current?.DisposeAsync() ?? ValueTask.CompletedTask;

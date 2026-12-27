@@ -1,0 +1,199 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Persistence;
+using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Inspector;
+using Barbatos.SecsGemStudio.Presentation.Issues;
+using Barbatos.SecsGemStudio.Presentation.Machines;
+using Barbatos.SecsGemStudio.Presentation.Messages;
+using Barbatos.SecsGemStudio.Presentation.Projects;
+using Barbatos.SecsGemStudio.Presentation.Running;
+using Barbatos.SecsGemStudio.Presentation.Samples;
+using Barbatos.SecsGemStudio.Running;
+using Barbatos.SecsGemStudio.SecsGem;
+using Barbatos.SecsGemStudio.Simulation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Barbatos.SecsGemStudio.Presentation.UnitTests;
+
+/// <summary>All of Studio but its window. A test runs on the thread that the window would have.</summary>
+internal sealed class Desk : IAsyncDisposable
+{
+    private readonly ServiceProvider _services;
+
+    private Desk(IUiThread thread, string culture, ScriptedRuns? runs = null)
+    {
+        var services = new ServiceCollection()
+            .AddStudioPersistence()
+            .AddSimulation()
+            .AddStudioSecsGem()
+            .AddStudioRunning()
+            .AddStudioPresentation(culture)
+            .AddSingleton<TimeProvider>(Time)
+            .AddSingleton(thread)
+            .AddSingleton<IStudioDialogs>(Dialogs)
+            .AddSingleton<IStudioSettings>(Settings);
+
+        if (runs is not null)
+        {
+            services.AddSingleton<IRunControl>(runs);
+        }
+
+        _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    public FakeTimeProvider Time { get; } = new();
+
+    public TestDialogs Dialogs { get; } = new();
+
+    public TestSettings Settings { get; } = new();
+
+    public IStudioTexts Texts => Get<IStudioTexts>();
+
+    public IProjectSession Session => Get<IProjectSession>();
+
+    public ISelection Selection => Get<ISelection>();
+
+    public ProjectDesk Project => Get<ProjectDesk>();
+
+    public Notice Notice => Get<Notice>();
+
+    public ScenarioGraphViewModel Graph => Get<ScenarioGraphViewModel>();
+
+    public PaletteViewModel Palette => Get<PaletteViewModel>();
+
+    public InspectorViewModel Inspector => Get<InspectorViewModel>();
+
+    public IssuesViewModel Issues => Get<IssuesViewModel>();
+
+    public MachineViewModel Machine => Get<MachineViewModel>();
+
+    public MessagesViewModel Messages => Get<MessagesViewModel>();
+
+    public ProjectTreeViewModel Tree => Get<ProjectTreeViewModel>();
+
+    public TraceViewModel Trace => Get<TraceViewModel>();
+
+    public RunViewModel Run => Get<RunViewModel>();
+
+    public ShellViewModel Shell => Get<ShellViewModel>();
+
+    public Scenario Scenario => Graph.Scenario!;
+
+    /// <summary>Runs a test on Studio as it is after its start.</summary>
+    public static Task EmptyAsync(Func<Desk, Task> test, string culture = "en-US") => WindowThread.RunAsync(async thread =>
+    {
+        await using var desk = new Desk(thread, culture);
+
+        // All that looks at the project is there from the start, as in the window.
+        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Shell);
+        await test(desk);
+    });
+
+    /// <summary>Runs a test on the open sample.</summary>
+    public static Task SampleAsync(Func<Desk, Task> test, string culture = "en-US") => EmptyAsync(
+        desk =>
+        {
+            desk.Session.New(LotStartSample.Make(desk.Texts));
+            return test(desk);
+        },
+        culture);
+
+    /// <summary>Runs a test on the open sample, with runs in which happens what the test says.</summary>
+    public static Task ScriptedAsync(Func<Desk, ScriptedRuns, Task> test) => WindowThread.RunAsync(async thread =>
+    {
+        var runs = new ScriptedRuns();
+        await using var desk = new Desk(thread, "en-US", runs);
+        runs.Project = () => desk.Project.Project!;
+        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Shell);
+        desk.Session.New(LotStartSample.Make(desk.Texts));
+        await test(desk, runs);
+    });
+
+    /// <summary>Runs a test that waits for nothing on the open sample.</summary>
+    public static Task SampleAsync(Action<Desk> test, string culture = "en-US") => SampleAsync(
+        desk =>
+        {
+            test(desk);
+            return Task.CompletedTask;
+        },
+        culture);
+
+    public T Get<T>()
+        where T : notnull => _services.GetRequiredService<T>();
+
+    public NodeType Type(string key) => Get<NodeCatalog>().Find(key)!;
+
+    public NodeViewModel Node(string id) => Graph.Nodes.Single(node => node.Id.Value == id);
+
+    /// <summary>Lets the window and what runs behind it go on, until something is so.</summary>
+    /// <remarks>
+    /// A few turns through the thread pool, and not a millisecond. On a busy machine a millisecond is over before
+    /// the work of it is done, and with <see cref="FinishAsync"/> the timers of the protocol then run out.
+    /// </remarks>
+    public static async Task UntilAsync(Func<bool> isSo)
+    {
+        while (!isSo())
+        {
+            for (var turn = 0; turn < 10; turn++)
+            {
+                await Task.Run(static () => { }, TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
+    /// <summary>Lets time pass until the run is over and its last line is shown.</summary>
+    public Task FinishAsync() => UntilAsync(() =>
+    {
+        Time.Advance(TimeSpan.FromMilliseconds(10));
+        return !Run.IsRunning;
+    });
+
+    public ValueTask DisposeAsync() => _services.DisposeAsync();
+}
+
+internal sealed class TestDialogs : IStudioDialogs
+{
+    public string? Open { get; set; }
+
+    public string? Save { get; set; }
+
+    public SaveAnswer Answer { get; set; } = SaveAnswer.Cancel;
+
+    public bool Overwrite { get; set; }
+
+    public List<string> Asked { get; } = [];
+
+    public string? AskWhatToOpen() => Open;
+
+    public string? AskWhereToSave(string name) => Save;
+
+    public SaveAnswer AskToSave(string project)
+    {
+        Asked.Add(project);
+        return Answer;
+    }
+
+    public bool AskToOverwrite(string files)
+    {
+        Asked.Add(files);
+        return Overwrite;
+    }
+
+    public void Tell(string message) => Asked.Add(message);
+}
+
+internal sealed class TestSettings : IStudioSettings
+{
+    public string? Culture { get; set; }
+
+    public IReadOnlyList<string> Recent { get; set; } = [];
+}

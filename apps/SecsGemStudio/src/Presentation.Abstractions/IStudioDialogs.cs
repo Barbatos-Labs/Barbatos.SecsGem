@@ -1,0 +1,51 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+namespace Barbatos.SecsGemStudio.Presentation;
+
+/// <summary>What somebody says when there is something that is not saved.</summary>
+public enum SaveAnswer
+{
+    /// <summary>Save it first.</summary>
+    Save,
+
+    /// <summary>Go on, and it is lost.</summary>
+    Discard,
+
+    /// <summary>Do not go on.</summary>
+    Cancel,
+}
+
+/// <summary>Asks somebody, and waits for the answer.</summary>
+public interface IStudioDialogs
+{
+    /// <summary>Asks for the folder of a project that is there.</summary>
+    /// <returns>The folder, or null if there is no answer.</returns>
+    string? AskWhatToOpen();
+
+    /// <summary>Asks where a project goes.</summary>
+    /// <param name="name">A name to begin with.</param>
+    /// <returns>The folder, or null if there is no answer.</returns>
+    string? AskWhereToSave(string name);
+
+    /// <summary>Asks what becomes of changes that are not saved.</summary>
+    SaveAnswer AskToSave(string project);
+
+    /// <summary>Asks whether what others wrote in the meantime may go.</summary>
+    bool AskToOverwrite(string files);
+
+    /// <summary>Says that something did not work.</summary>
+    void Tell(string message);
+}
+
+/// <summary>What Studio remembers from one time to the next.</summary>
+public interface IStudioSettings
+{
+    /// <summary>Gets or sets the language, such as "vi-VN".</summary>
+    string? Culture { get; set; }
+
+    /// <summary>Gets or sets the projects that were open last, the latest first.</summary>
+    IReadOnlyList<string> Recent { get; set; }
+}

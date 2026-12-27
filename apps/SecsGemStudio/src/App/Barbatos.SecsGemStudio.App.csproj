@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The program: it puts the parts together and has the window. Nothing else may refer to it. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioWindowsTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.App</RootNamespace>
+    <AssemblyName>SecsGemStudio</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The SDK takes it out of the implicit ones where UseWPF is on. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Barbatos.Wpf.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Application\Barbatos.SecsGemStudio.Application.csproj" />
+    <ProjectReference Include="..\Persistence\Barbatos.SecsGemStudio.Persistence.csproj" />
+    <ProjectReference Include="..\Presentation.Graph\Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
+    <ProjectReference Include="..\SecsGem\Barbatos.SecsGemStudio.SecsGem.csproj" />
+    <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
+  </ItemGroup>
+
+</Project>

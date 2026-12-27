@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What is drawn on the canvas and beside it. What it does when somebody touches it is in Presentation. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioWindowsTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Presentation.Graph</RootNamespace>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Barbatos.i18n.Wpf" />
+    <PackageReference Include="Barbatos.Wpf.Aquarius" />
+    <PackageReference Include="Nodify" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Presentation\Barbatos.SecsGemStudio.Presentation.csproj" />
+  </ItemGroup>
+
+</Project>

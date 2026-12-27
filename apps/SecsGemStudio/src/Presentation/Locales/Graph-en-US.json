@@ -1,0 +1,39 @@
+{
+  "version": "2.0",
+  "graph": {
+    "two-inputs": "Both are inputs. A line goes from an output to an input.",
+    "two-outputs": "Both are outputs. A line goes from an output to an input.",
+    "new-group": "New frame",
+    "search": "What comes next?",
+    "show-all": "Show everything (F)",
+    "no-scenario": "There is no scenario yet.",
+    "hint": "Double-click a step on the left, or press Space here. Then draw from a port on the right of a step to one on the left of the next.",
+    "disabled": "passed over"
+  },
+  "palette": {
+    "search": "Search: connect, S2F41…",
+    "help": "Double-click to put it after the selected step, or drag it onto the canvas."
+  },
+  "inspector": {
+    "title": "Details",
+    "empty": "Select something to see it here.",
+    "many": "{count} steps are selected.",
+    "machine": "Machine",
+    "machine-joined": "The machine comes through the port.",
+    "comment": "Comment",
+    "disabled": "Pass this step over",
+    "name": "Name",
+    "remove": "Remove",
+    "add-row": "Add",
+    "all": "None ticked means all of them.",
+    "report": "RPTID",
+    "event": "CEID",
+    "variables": "Variables",
+    "variables-help": "A field takes a variable as $name.",
+    "archetype": "Kind of machine",
+    "model": "Model (MDLN)",
+    "revision": "Software (SOFTREV)",
+    "definition-help": "Its variables, events, alarms and commands are on the page “Machine”.",
+    "value": "Value"
+  }
+}

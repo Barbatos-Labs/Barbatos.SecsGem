@@ -1,0 +1,108 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Running;
+using Barbatos.SecsGemStudio.Simulation;
+
+namespace Barbatos.SecsGemStudio.Presentation.UnitTests;
+
+/// <summary>Runs in which happens what a test says, and nothing else.</summary>
+internal sealed class ScriptedRuns : IRunControl
+{
+    public event EventHandler? Changed;
+
+    public ScriptedRun? Last { get; private set; }
+
+    public ISimulationRun? Current => Last;
+
+    /// <summary>Gets the project that the next one is of.</summary>
+    public Func<SimulationProject> Project { get; set; } = null!;
+
+    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false)
+    {
+        Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused });
+        Changed?.Invoke(this, EventArgs.Empty);
+        return new RunStart(Last, []);
+    }
+}
+
+/// <summary>A run that never says that it is over, unless in its trace.</summary>
+internal sealed class ScriptedRun(RunRequest request) : ISimulationRun, ITraceLog
+{
+    private readonly List<TraceEvent> _events = [];
+    private TaskCompletionSource _more = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public event EventHandler? StateChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public RunRequest Request => request;
+
+    public RunState State => RunState.Running;
+
+    public double Speed { get; set; }
+
+    public TimeSpan Elapsed => TimeSpan.Zero;
+
+    public ITraceLog Trace => this;
+
+    public Task<RunResult> Completion { get; } = new TaskCompletionSource<RunResult>().Task;
+
+    public int Count => _events.Count;
+
+    /// <summary>Lets something happen.</summary>
+    public void Add(Func<TraceStamp, TraceEvent> make)
+    {
+        lock (_events)
+        {
+            _events.Add(make(new TraceStamp(_events.Count + 1, TimeSpan.FromMilliseconds(_events.Count), null)));
+            _more.TrySetResult();
+        }
+    }
+
+    public IReadOnlyList<TraceEvent> Read(long after = 0, int most = int.MaxValue)
+    {
+        lock (_events)
+        {
+            return [.. _events.Skip((int)after).Take(most)];
+        }
+    }
+
+    public Task WaitAsync(long after, CancellationToken cancellationToken = default)
+    {
+        lock (_events)
+        {
+            if (_events.Count > after)
+            {
+                return Task.CompletedTask;
+            }
+
+            _more = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _more.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    public void Pause()
+    {
+    }
+
+    public void Resume()
+    {
+    }
+
+    public void Step()
+    {
+    }
+
+    public void Stop()
+    {
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

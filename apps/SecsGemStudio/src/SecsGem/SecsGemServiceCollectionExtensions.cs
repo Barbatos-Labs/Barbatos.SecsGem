@@ -13,7 +13,7 @@ namespace Barbatos.SecsGemStudio.SecsGem;
 /// <summary>Registers what speaks SECS/GEM.</summary>
 public static class SecsGemServiceCollectionExtensions
 {
-    /// <summary>Adds the nodes about links, hosts, machines and messages, what reads a frame, and what reads SML.</summary>
+    /// <summary>Adds the nodes about links, hosts, machines and messages, what reads a frame, what reads SML, and the catalogue.</summary>
     /// <param name="services">The application's services.</param>
     /// <returns><paramref name="services"/>, for chaining.</returns>
     public static IServiceCollection AddStudioSecsGem(this IServiceCollection services)
@@ -21,6 +21,7 @@ public static class SecsGemServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<INodeKit, SecsGemKit>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IProjectCheck, MessageCheck>());
         services.TryAddSingleton<IFrameReader, FrameReader>();
+        services.TryAddSingleton<IMessageCatalogue, MessageCatalogue>();
         return services;
     }
 }

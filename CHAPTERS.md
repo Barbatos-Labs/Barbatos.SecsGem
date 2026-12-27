@@ -206,6 +206,7 @@ was reworded.
 - 181. Changes to a project that nobody would think of
 - 182. An SML message on one line keeps its body
 - 183. SecsGemStudio runs a scenario
+- 184. SecsGemStudio has a window
 
 ## 0. The repository and its build
 
@@ -6615,7 +6616,7 @@ its test fail.
 
 ## 183. SecsGemStudio runs a scenario
 
-feat - its hash is added by the next chapter
+feat - `ff5d2f9`
 
 Phase 2, still without a window. A scenario goes through its graph, and what its nodes do is done
 by the hosts and machines of these packages, over a cable that exists in memory.
@@ -6643,3 +6644,38 @@ Now and then a frame arrived early on a link with a delay: its time began after 
 it, and a test that saw it there moved the clock first. Its time now begins before anybody can see
 it. Fifty-six rules were broken one at a time. Eleven of them no test noticed at first, and nine
 have one now. The two that are left only save the clock a needless call.
+
+## 184. SecsGemStudio has a window
+
+feat - its hash is added by the next chapter
+
+Phase 3. A scenario is drawn on a canvas, run, and read as a trace, in English or in Vietnamese,
+and the language can be changed while it runs.
+
+Everything that is on the screen is in a project that knows no WPF: what the canvas shows, what a
+field takes, which line of the trace belongs to which step, and all texts. The design did not have
+it. It is there because a view model in a WPF project can be tested on Windows only, and these
+tests run anywhere. The two projects of WPF have the pictures, and what only WPF knows: a drag, a
+key, the place that is in sight.
+
+A field offers what the machine has: its commands and their parameters, its events, its variables.
+What does not fit is said at the field, and a line that does not go where it is held says why before
+it is let go. Every change can be taken back, a drag of twenty steps too, and the button says what
+it would be. The messages of the standards come with an example of each that can be sent as it is.
+
+Studio can look at itself. With `--self-check` it opens the sample, runs it, keeps a picture of each
+page and ends with 0 when the scenario passed and its log has no error. The workflow does that on
+Windows in both languages. It found what no test could: a frame around some steps was bound the
+wrong way round, and the exception ended in the log while half of the window stayed empty. On the
+way out it found that WPF disposes its container at once, which two services did not allow, so
+that every run of Studio would have ended with an error that nobody saw.
+
+A list of the project compares by what is in it, and `==` still asked whether it was the same list.
+A table took what somebody had just typed for a change from elsewhere, and made the row anew under
+the keyboard. The operator now says what `Equals` says.
+
+The end of a run was shown by asking the run whether it is over, and now and then it had not said so
+yet when its last line came. The window then said "Running" for good. It goes by the line now.
+
+56 tests of what is on the screen, 552 in all. 26 rules were broken one at a time. Three were not
+noticed, and each of them has a test now.

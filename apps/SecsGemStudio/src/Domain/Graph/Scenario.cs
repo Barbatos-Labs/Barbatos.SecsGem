@@ -31,6 +31,10 @@ public sealed record Scenario
     /// <summary>Looks for a node.</summary>
     public Node? FindNode(Id<Node> id) => Nodes.Find(node => node.Id == id);
 
+    /// <summary>Finds the machine that a node is about: the one that is joined to it goes before its own.</summary>
+    public Id<Endpoint>? MachineOf(Node node)
+        => Edges.Find(edge => edge.To == new PortRef(node.Id, NodeType.MachinePort)) is { } edge ? FindNode(edge.From.Node)?.Endpoint : node.Endpoint;
+
     /// <summary>Says why two ports cannot be joined.</summary>
     /// <returns>The reason, or nothing if they can be.</returns>
     /// <remarks>A window asks this while somebody is still drawing, so the answer is there before the button is up.</remarks>

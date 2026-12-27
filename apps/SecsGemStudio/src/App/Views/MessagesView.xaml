@@ -1,0 +1,51 @@
+<UserControl x:Class="Barbatos.SecsGemStudio.App.Views.MessagesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
+             xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:messages="clr-namespace:Barbatos.SecsGemStudio.Presentation.Messages;assembly=Barbatos.SecsGemStudio.Presentation"
+             aq:Setup.ViewModel="{x:Type messages:MessagesViewModel}">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="3*" />
+      <RowDefinition Height="Auto" MaxHeight="130" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="2*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <StackPanel>
+      <TextBlock Margin="2,0,0,2" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='messages.search'}" />
+      <TextBox Style="{StaticResource Look.Field}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+    </StackPanel>
+
+    <ListBox Grid.Row="1" Margin="0,6,0,0" Style="{StaticResource Look.List}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+      <ListBox.ItemTemplate>
+        <DataTemplate DataType="{x:Type messages:MessageRow}">
+          <DockPanel ToolTip="{Binding Name}">
+            <TextBlock DockPanel.Dock="Left" Width="58" FontFamily="Consolas" Foreground="#F2994A" Text="{Binding Key}" />
+            <TextBlock DockPanel.Dock="Right" Margin="6,0,0,0" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="{Binding Sender}" />
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <DockPanel Grid.Row="2" aq:Directives.Show="{aq:Expr 'Kept.Count > 0'}">
+      <DockPanel DockPanel.Dock="Top">
+        <Button DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveKeptCommand}" Content="{i18n:StringLocalizer Text='messages.remove'}" />
+        <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='messages.kept'}" />
+      </DockPanel>
+      <ListBox Style="{StaticResource Look.List}" ItemsSource="{Binding Kept}" SelectedItem="{Binding SelectedKept}" />
+    </DockPanel>
+
+    <TextBlock Grid.Row="3" Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='messages.sml'}" />
+    <TextBox Grid.Row="4" Style="{StaticResource Look.Field}" AcceptsReturn="True" FontFamily="Consolas" VerticalContentAlignment="Top"
+             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Text="{Binding Sml}" />
+    <WrapPanel Grid.Row="5" Margin="0,8,0,0">
+      <Button Margin="0,0,6,0" Style="{StaticResource Look.SmallButton}" Command="{Binding AddToScenarioCommand}" Content="{i18n:StringLocalizer Text='messages.add'}" />
+      <Button Style="{StaticResource Look.SmallButton}" Command="{Binding KeepCommand}" Content="{i18n:StringLocalizer Text='messages.keep'}" />
+    </WrapPanel>
+  </Grid>
+</UserControl>

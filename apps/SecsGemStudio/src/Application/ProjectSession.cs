@@ -55,6 +55,13 @@ internal sealed partial class ProjectSession(
     }
 
     /// <inheritdoc/>
+    public ProjectState New(SimulationProject sample)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        return Begin(new Document(sample with { Id = Guid.NewGuid() }));
+    }
+
+    /// <inheritdoc/>
     public async Task<ProjectState> OpenAsync(string location, CancellationToken cancellationToken = default)
     {
         StoredProject stored;

@@ -1,0 +1,57 @@
+<UserControl x:Class="Barbatos.SecsGemStudio.App.Views.WelcomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
+             xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+             aq:Setup.ViewModel="{x:Type shell:ShellViewModel}">
+  <UserControl.Resources>
+    <Style x:Key="Card" TargetType="Button" BasedOn="{StaticResource Look.Button}">
+      <Setter Property="Padding" Value="18,14" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style x:Key="CardTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Resources>
+
+  <StackPanel Width="560" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <TextBlock FontSize="30" FontWeight="SemiBold" Text="SecsGemStudio" />
+    <TextBlock Margin="0,4,0,24" FontSize="14" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.welcome'}" TextWrapping="Wrap" />
+
+    <Button Style="{StaticResource Card}" Command="{Binding OpenSampleCommand}" Background="#1F4A3A">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer Text='shell.welcome-sample'}" />
+        <TextBlock Margin="0,3,0,0" Foreground="#B9C7C0" Text="{i18n:StringLocalizer Text='shell.welcome-sample-help'}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Button>
+    <Button Style="{StaticResource Card}" Command="{Binding NewCommand}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer Text='shell.welcome-new'}" />
+        <TextBlock Margin="0,3,0,0" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.welcome-new-help'}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Button>
+    <Button Style="{StaticResource Card}" Command="{Binding OpenCommand}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer Text='shell.welcome-open'}" />
+        <TextBlock Margin="0,3,0,0" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.welcome-open-help'}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Button>
+
+    <StackPanel aq:Directives.Show="{aq:Expr 'Recent.Count > 0'}">
+      <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='shell.open-recent'}" />
+      <ItemsControl Focusable="False" ItemsSource="{Binding Recent}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Margin="0,0,0,4" HorizontalContentAlignment="Left" Style="{StaticResource Look.SmallButton}" CommandParameter="{Binding}"
+                    Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+              <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

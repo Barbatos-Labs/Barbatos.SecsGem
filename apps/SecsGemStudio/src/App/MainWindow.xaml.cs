@@ -1,0 +1,101 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Input;
+using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Running;
+
+namespace Barbatos.SecsGemStudio.App;
+
+/// <summary>The window.</summary>
+public partial class MainWindow : Window
+{
+    private readonly ShellViewModel _shell;
+    private readonly RunViewModel _run;
+    private readonly ScenarioGraphViewModel _graph;
+    private bool _mayClose;
+
+    /// <summary>Makes it.</summary>
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph)
+    {
+        (_shell, _run, _graph) = (shell, run, graph);
+        InitializeComponent();
+
+        // On a small screen all of it is to be seen. "Maximized" from the start would lose the size to go back to.
+        (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
+    }
+
+    /// <summary>Shows what the machine has.</summary>
+    internal void ShowMachine() => Middle.SelectedItem = MachineTab;
+
+    /// <summary>Shows the kinds of steps there are.</summary>
+    internal void ShowSteps() => Side.SelectedItem = StepsTab;
+
+    /// <summary>Shows the messages of the standards.</summary>
+    internal void ShowMessages() => Side.SelectedItem = MessagesTab;
+
+    /// <inheritdoc/>
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+
+        if (_mayClose || Services.SelfCheck.IsRunning)
+        {
+            return;
+        }
+
+        // To save takes a moment, and this has to be answered now: it stays open and is closed again afterwards.
+        e.Cancel = true;
+        Typing.End();
+
+        if (await _shell.CanLeaveAsync())
+        {
+            _mayClose = true;
+            _ = Dispatcher.InvokeAsync(Close);
+        }
+    }
+
+    /// <summary>The keys that are about the window, wherever the keyboard is. What is being typed is taken over first.</summary>
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var command = (Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key) switch
+        {
+            (ModifierKeys.None, Key.F5) => _run.StartCommand,
+            (ModifierKeys.Shift, Key.F5) => _run.StopCommand,
+            (ModifierKeys.None, Key.F6) => _run.PauseCommand,
+            (ModifierKeys.None, Key.F10) => _run.StepCommand,
+            (ModifierKeys.Control, Key.S) => _shell.SaveCommand,
+            (ModifierKeys.Control | ModifierKeys.Shift, Key.S) => _shell.SaveAsCommand,
+
+            // In a field these take back what is typed there.
+            (ModifierKeys.Control, Key.Z) when e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase => _shell.UndoCommand,
+            (ModifierKeys.Control, Key.Y) when e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase => _shell.RedoCommand,
+            _ => (ICommand?)null,
+        };
+
+        if (command is not null)
+        {
+            Typing.End();
+
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void OnStepChosen(object? sender, StepChosenEventArgs e)
+    {
+        Middle.SelectedIndex = 0;
+        _graph.AddNext(e.Item.Type);
+    }
+
+    private void OnNoticeRead(object sender, RoutedEventArgs e) => _shell.Notice.Clear();
+}

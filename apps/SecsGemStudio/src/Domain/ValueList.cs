@@ -32,6 +32,12 @@ public sealed class ValueList<T> : IReadOnlyList<T>, IEquatable<ValueList<T>>
     /// <inheritdoc/>
     public T this[int index] => _items[index];
 
+    /// <summary>Compares two lists by what is in them, as the records that hold them are compared.</summary>
+    public static bool operator ==(ValueList<T>? one, ValueList<T>? other) => one is null ? other is null : one.Equals(other);
+
+    /// <summary>Compares two lists by what is in them.</summary>
+    public static bool operator !=(ValueList<T>? one, ValueList<T>? other) => !(one == other);
+
     /// <summary>Puts one more at the end.</summary>
     public ValueList<T> Add(T item) => new(_items.Add(item));
 

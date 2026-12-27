@@ -1,0 +1,105 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Windows;
+using System.Windows.Threading;
+using Barbatos.i18n.Wpf;
+using Barbatos.SecsGemStudio.App.Services;
+using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Persistence;
+using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.SecsGem;
+using Barbatos.SecsGemStudio.Simulation;
+using Barbatos.Wpf.Aquarius.Composition;
+using Barbatos.Wpf.Hosting;
+using Barbatos.Wpf.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Barbatos.SecsGemStudio.App;
+
+/// <summary>Puts Studio together and opens its window.</summary>
+public partial class App : WpfApplication
+{
+    // Asked for once: the container is gone before the last message of the window is.
+    private ILogger _logger = NullLogger.Instance;
+    private IStudioDialogs? _dialogs;
+
+    /// <inheritdoc/>
+    protected override WpfApp CreateWpfApp()
+    {
+        var builder = WpfApp.CreateBuilder();
+        var settings = new StudioSettings(Preferences.Default);
+        var log = new FileLoggerProvider(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SecsGemStudio", "logs"));
+
+        builder.Logging.AddProvider(log);
+        builder.Services
+            .AddStudioPersistence()
+            .AddSimulation()
+            .AddStudioSecsGem()
+            .AddStudioRunning()
+            .AddStudioPresentation(SelfCheck.Culture(Environment.GetCommandLineArgs()) ?? settings.Culture)
+            .AddSingleton(log)
+            .AddSingleton<IStudioSettings>(settings)
+            .AddSingleton<IStudioDialogs, StudioDialogs>()
+            .AddSingleton<IUiThread>(new UiThread(Dispatcher))
+            .AddSingleton<MainWindow>()
+            .AddSingleton<SelfCheck>();
+        builder.Services.AddAquarius();
+
+        var app = builder.Build();
+        app.Services.UseAquarius();
+        app.Services.UseWpfLocalization().SetLocalizationCulture(app.Services.GetRequiredService<IStudioTexts>().Culture);
+        return app;
+    }
+
+    /// <inheritdoc/>
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        (_logger, _dialogs) = (Services.GetRequiredService<ILogger<App>>(), Services.GetRequiredService<IStudioDialogs>());
+        DispatcherUnhandledException += OnUnhandledException;
+
+        MainWindow = Services.GetRequiredService<MainWindow>();
+        MainWindow.Show();
+
+        if (SelfCheck.Folder(e.Args) is { } folder)
+        {
+            Shutdown(await Services.GetRequiredService<SelfCheck>().RunAsync((MainWindow)MainWindow, folder));
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnExit(ExitEventArgs e)
+    {
+        try
+        {
+            base.OnExit(e);
+        }
+        catch (Exception exception)
+        {
+            // Nobody is there any longer to be told, but whoever started it to see whether it works is.
+            LogWindowFailed(_logger, exception);
+            e.ApplicationExitCode = SelfCheck.SomethingWentWrong;
+        }
+    }
+
+    /// <summary>Tells what went wrong and goes on: the project that is open is worth more than a clean end.</summary>
+    private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        LogWindowFailed(_logger, e.Exception);
+
+        if (!SelfCheck.IsRunning)
+        {
+            _dialogs?.Tell(e.Exception.Message);
+        }
+
+        e.Handled = true;
+    }
+
+    [LoggerMessage(LogLevel.Error, "Something in the window went wrong")]
+    private static partial void LogWindowFailed(ILogger logger, Exception exception);
+}

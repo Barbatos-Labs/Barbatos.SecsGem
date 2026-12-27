@@ -1,0 +1,42 @@
+<UserControl x:Class="Barbatos.SecsGemStudio.App.Views.IssuesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
+             xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:issues="clr-namespace:Barbatos.SecsGemStudio.Presentation.Issues;assembly=Barbatos.SecsGemStudio.Presentation"
+             aq:Setup.ViewModel="{x:Type issues:IssuesViewModel}">
+  <Grid Margin="8,6">
+    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Look.Help}" aq:Directives.Show="{Binding IsClean}" Text="{i18n:StringLocalizer Text='issues.clean'}" />
+    <ItemsControl Focusable="False" ItemsSource="{Binding Rows}">
+      <ItemsControl.Template>
+        <ControlTemplate TargetType="ItemsControl">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ItemsPresenter />
+          </ScrollViewer>
+        </ControlTemplate>
+      </ItemsControl.Template>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="{x:Type issues:IssueRow}">
+          <Button HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="8,4" Style="{StaticResource Look.SmallButton}"
+                  Command="{Binding DataContext.GoToCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="260" />
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="Code" FontFamily="Consolas" Foreground="{StaticResource Look.Wait}" Text="{Binding Code}" />
+              <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
+              <TextBlock Grid.Column="2" Margin="12,0,0,0" Foreground="{StaticResource Look.Dim}" Text="{Binding Where}" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </Button>
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsError}" Value="True">
+              <Setter TargetName="Code" Property="Foreground" Value="{StaticResource Look.Bad}" />
+            </DataTrigger>
+          </DataTemplate.Triggers>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Grid>
+</UserControl>

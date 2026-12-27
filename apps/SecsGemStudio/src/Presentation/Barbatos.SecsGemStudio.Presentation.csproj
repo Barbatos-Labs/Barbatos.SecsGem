@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the window does, without the window: nothing here knows WPF, so all of it is tested on Linux too. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Presentation</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Locales\*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Barbatos.i18n.DependencyInjection" />
+    <PackageReference Include="Barbatos.i18n.Json" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Application.Abstractions\Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
+    <ProjectReference Include="..\Presentation.Abstractions\Barbatos.SecsGemStudio.Presentation.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

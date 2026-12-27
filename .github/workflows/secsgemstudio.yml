@@ -39,6 +39,30 @@ jobs:
       - name: An agent through the bridge
         run: dotnet run --project apps/SecsGemStudio/spikes/Mcp.Check -c Release --no-build
 
+      # Studio opens its sample, runs it and ends with 0 when the scenario passed and its log has no error.
+      # The pictures are for whoever wants to see what it looks like there.
+      - name: Studio itself
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path apps/SecsGemStudio/src/App/bin/Release/*/SecsGemStudio.exe).Path
+          foreach ($language in 'en-US', 'vi-VN') {
+            $out = (New-Item -ItemType Directory -Force "artifacts/studio/$language").FullName
+            $run = Start-Process $exe -ArgumentList '--self-check', $out, '--language', $language -PassThru
+            $ended = $run.WaitForExit(90000)
+            Get-ChildItem $out -Filter error.txt | Get-Content
+            if (-not $ended) { $run.Kill($true); throw "Studio did not finish in $language." }
+            if ($run.ExitCode -ne 0) { throw "Studio ended with $($run.ExitCode) in $language." }
+          }
+
+      - name: Upload the pictures
+        if: always() && matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: studio
+          path: artifacts/studio
+          if-no-files-found: warn
+
       # The runner has no graphics card, so its numbers say nothing about an office machine. What it
       # answers is whether the window does what it should.
       - name: The window

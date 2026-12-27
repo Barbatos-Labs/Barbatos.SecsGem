@@ -101,15 +101,19 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Mcp.Abstractions` | Hợp đồng tool, chính sách quyền, trạng thái agent | không | `net10.0` |
 | `Mcp` | MCP server, tool, resource, named pipe | `ModelContextProtocol.Core` 2.4.1 | `net10.0` |
 | `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
-| `Presentation.Abstractions` | Lựa chọn dùng chung, điều hướng, hợp đồng khung nhìn | không | `net10.0` |
+| `Presentation.Abstractions` | Lựa chọn dùng chung, chữ, luồng của cửa sổ, hợp đồng hộp thoại và cài đặt | không | `net10.0` |
+| `Presentation` | Mọi thứ trên màn hình mà không cần màn hình: view model, tệp ngôn ngữ, kịch bản mẫu | `CommunityToolkit.Mvvm`, `Barbatos.i18n.DependencyInjection`, `.Json` | `net10.0` |
 | `Presentation.TopDown` | `Viewport3D`, camera, cảnh, hoạt cảnh gói tin | `Barbatos.Wpf.Aquarius`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
-| `Presentation.Graph` | Trình biên tập graph, inspector của node | như trên, `Nodify` (Q2) | `net10.0-windows…` |
-| `App` | Shell, bảng trace, cài đặt, panel AI, tệp ngôn ngữ, `WpfProgram` | `Barbatos.Wpf.Core`, `.Aquarius`, `.AquariusValee`, `Barbatos.i18n.*` | `net10.0-windows…` |
+| `Presentation.Graph` | Canvas của graph, danh sách bước, inspector, và bộ màu chung | như trên, `Nodify` (Q2) | `net10.0-windows…` |
+| `App` | Cửa sổ, bảng trace, bảng bản tin, bảng của máy, hộp thoại, cài đặt, panel AI | `Barbatos.Wpf.Core` | `net10.0-windows…` |
 
 Đến hết Giai đoạn 2 đã có bảy project: bốn project của Giai đoạn 1 (`Domain`, `Application.Abstractions`,
 `Application`, `Persistence`), thêm `Simulation.Abstractions`, `Simulation` và `SecsGem`. Các kiểu của giai
 đoạn sau (`IMessageCatalog`, hồ sơ khách hàng) được thêm khi giai đoạn đó cần. Engine không biết SECS/GEM:
 `SecsGem` đưa node của mình vào qua `INodeKit`, và `Simulation` có bộ node điều khiển luồng của riêng nó.
+
+Giai đoạn 3 thêm bốn project nữa. `Presentation` không có trong bản thiết kế đầu: view model được tách khỏi WPF để
+test chạy được cả trên Linux. Hai project WPF chỉ còn XAML và phần mà chỉ WPF mới biết, như kéo thả và phím bấm.
 
 Hai project `Application` dùng namespace `Barbatos.SecsGemStudio.Editing`. Một namespace tên `Application` nằm
 cạnh các cửa sổ sẽ che mất lớp `Application` của WPF.
@@ -571,7 +575,8 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 **Giai đoạn 3. Ứng dụng và Graph Editor**
 - `App` trên `Barbatos.Wpf.Core`, i18n hai ngôn ngữ ngay từ màn hình đầu.
 - Graph, inspector, bảng bản tin, bảng trace; Run, Pause, Step.
-- *Đạt khi:* người chưa biết code vẽ, chạy và đọc được trace của "Lot Start".
+- *Đạt khi:* người chưa biết code vẽ, chạy và đọc được trace của "Lot Start". **Phần mềm đã xong**, xem mục
+  5.7; điều kiện này cần một người dùng thật thử.
 
 **Giai đoạn 4. Top-Down 3D**
 - Cảnh, camera, trạng thái, hoạt cảnh gói tin, chọn đồng bộ, phát lại trace đã lưu.
@@ -667,6 +672,32 @@ dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure -
 
 Trong lúc làm đã tìm ra một lỗi của thư viện: bộ đọc SML bỏ mất nội dung của bản tin viết trên một dòng. Đã sửa
 ở chương 182.
+
+### 5.7 Kết quả Giai đoạn 3
+
+| Việc | Kết quả |
+| --- | --- |
+| Cửa sổ | Mở mẫu "Lot Start", sửa, chạy, đọc trace. Đã thử bằng chuột và phím, và bằng `--self-check` ở cả hai ngôn ngữ |
+| Graph | Cổng có kiểu và màu, tìm bước bằng Space, nhóm, sao chép, lý do hiện ngay khi kéo dây sai |
+| Inspector | Trường nào có sẵn trong khai báo của máy thì là danh sách để chọn; gõ sai thì nói ngay tại trường đó |
+| Máy | Sáu bảng: biến, hằng số, event, report, alarm, lệnh. Dòng chưa hợp lệ có màu đỏ và chưa được ghi nhận |
+| Bản tin | 514 bản tin của chuẩn, mỗi bản tin có sẵn ví dụ SML để sửa rồi đưa vào kịch bản hoặc cất vào project |
+| Trace | Mỗi bản tin một dòng, SML ở bên cạnh; bấm một dòng thì bước đã gửi nó sáng trên canvas |
+| Ngôn ngữ | Tiếng Anh và tiếng Việt, đổi ngay khi đang chạy. Test bắt mọi khóa bị thiếu |
+
+**Khác với bản thiết kế**
+
+- Cảnh 3D chưa có, nên giữa màn hình là hai trang: kịch bản và máy. Giai đoạn 4 đặt cảnh vào phía trên kịch bản.
+- "Khách hàng" trên thanh công cụ và panel AI chờ Giai đoạn 6 và 5.
+- Giao diện dùng bộ Fluent tối có sẵn trong .NET. Chưa có bản sáng.
+
+**Những gì phải nhớ**
+
+- WPF hủy container theo kiểu đồng bộ. Service nào trong container chỉ có `IAsyncDisposable` thì app hỏng lúc tắt,
+  và lỗi đó không hiện ra ở đâu ngoài nhật ký.
+- Phần trang trí của Nodify mặc định không thu phóng theo canvas. Khung nhóm phải đặt lại `RenderTransform`.
+- `ToolBar` và `Menu` của WPF có vùng focus riêng, nên ô đang gõ không mất focus khi bấm nút trên đó và chữ đang gõ
+  không được ghi nhận. Cửa sổ dùng nút thường, và mỗi phím tắt chung đều kết thúc việc gõ trước.
 
 ---
 

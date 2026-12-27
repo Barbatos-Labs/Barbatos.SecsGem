@@ -1,0 +1,123 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Messages;
+using Barbatos.SecsGemStudio.Presentation.Projects;
+using Barbatos.SecsGemStudio.Presentation.Running;
+
+namespace Barbatos.SecsGemStudio.App.Services;
+
+/// <summary>Opens the sample, runs it and keeps pictures of the window, so that a computer without anybody at it can tell whether Studio works.</summary>
+/// <remarks><c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if the scenario passed and nothing went wrong.</remarks>
+internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, ISelection selection, FileLoggerProvider log)
+{
+    /// <summary>What Studio ends with when its log has an error.</summary>
+    public const int SomethingWentWrong = 3;
+
+    private const double Scale = 1.5;
+
+    /// <summary>Gets a value indicating whether nobody is there to read a message.</summary>
+    public static bool IsRunning { get; } = Folder(Environment.GetCommandLineArgs()) is not null;
+
+    public static string? Folder(string[] arguments) => After(arguments, "--self-check");
+
+    public static string? Culture(string[] arguments) => After(arguments, "--language");
+
+    public async Task<int> RunAsync(MainWindow window, string folder)
+    {
+        Directory.CreateDirectory(folder);
+
+        try
+        {
+            await SettleAsync();
+            Picture(window, folder, "1-welcome");
+
+            await shell.OpenSampleCommand.ExecuteAsync(null);
+            await SettleAsync();
+            selection.Select(new SelectedNodes(graph.Scenario!.Id, [new("send")]));
+            await SettleAsync();
+            Picture(window, folder, "2-scenario");
+
+            window.ShowSteps();
+            graph.Show(graph.Scenario!.Id, new("send"));
+            await SettleAsync();
+            Picture(window, folder, "3-step");
+            graph.ShowAllCommand.Execute(null);
+
+            run.Speed = run.Speeds[^1];
+            run.StartCommand.Execute(null);
+            await UntilAsync(() => !run.IsRunning, TimeSpan.FromSeconds(30));
+            trace.Selected = trace.Rows.FirstOrDefault(row => row.Name == "S2F41");
+            await SettleAsync();
+            Picture(window, folder, "4-run");
+
+            window.ShowMachine();
+            tree.SelectCommand.Execute(tree.Links[0]);
+            await SettleAsync();
+            Picture(window, folder, "5-machine");
+
+            window.ShowMessages();
+            messages.Selected = messages.Rows.First(row => row.Key == "S2F41");
+            await SettleAsync();
+            Picture(window, folder, "6-messages");
+
+            await File.WriteAllLinesAsync(Path.Combine(folder, "wire.txt"), trace.Rows.Select(row => $"{row.Time} {row.From} {row.To} {row.Name} {row.Text}"));
+
+            // A window that is only half there has said so in the log, and nowhere else.
+            if (!log.Errors.IsEmpty)
+            {
+                await File.WriteAllLinesAsync(Path.Combine(folder, "error.txt"), log.Errors);
+                return SomethingWentWrong;
+            }
+
+            return run.HasPassed == true ? 0 : 1;
+        }
+        catch (Exception exception)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "error.txt"), exception.ToString());
+            return 2;
+        }
+    }
+
+    private static string? After(string[] arguments, string name)
+        => Array.IndexOf(arguments, name) is >= 0 and var at && at + 1 < arguments.Length ? arguments[at + 1] : null;
+
+    /// <summary>Waits until the window has nothing left to do, twice: a layout can ask for another.</summary>
+    private static async Task SettleAsync()
+    {
+        for (var time = 0; time < 2; time++)
+        {
+            await Task.Delay(300);
+            await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    private static async Task UntilAsync(Func<bool> isSo, TimeSpan most)
+    {
+        for (var end = DateTime.UtcNow + most; !isSo() && DateTime.UtcNow < end;)
+        {
+            await Task.Delay(50);
+        }
+    }
+
+    private static void Picture(Window window, string folder, string name)
+    {
+        var content = (FrameworkElement)window.Content;
+        var picture = new RenderTargetBitmap((int)(content.ActualWidth * Scale), (int)(content.ActualHeight * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+        picture.Render(content);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+        using var file = File.Create(Path.Combine(folder, $"{name}.png"));
+        encoder.Save(file);
+    }
+}

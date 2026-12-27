@@ -94,6 +94,17 @@ public sealed class RunControlTests : IAsyncLifetime
         Assert.Equal([IssueKinds.NoProject], Control.Start(LotStart.Scenario).Refusals.Select(issue => issue.Kind));
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task AContainerThatIsDisposedAtOnceStopsTheRun()
+    {
+        // As WPF does it when the window is closed, with a run that would go on for a minute.
+        var run = Control.Start(LotStart.Scenario, isPaused: true).Run!;
+
+        _services.Dispose();
+
+        Assert.Equal(RunOutcome.Stopped, (await run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+    }
+
     [Fact]
     public async Task EveryKindOfNodeHasSomebodyWhoDoesItsWork()
     {

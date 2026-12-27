@@ -1,0 +1,209 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Collections.ObjectModel;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Presentation.Texts;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace Barbatos.SecsGemStudio.Presentation.Graph;
+
+/// <summary>What a step is doing in the run that is shown.</summary>
+public enum NodeActivity
+{
+    /// <summary>It has not run.</summary>
+    None,
+
+    /// <summary>It is running.</summary>
+    Running,
+
+    /// <summary>It is waiting for something.</summary>
+    Waiting,
+
+    /// <summary>It has run.</summary>
+    Done,
+
+    /// <summary>It is where the run failed.</summary>
+    Failed,
+}
+
+/// <summary>A field of a step, as it is written on the step.</summary>
+public sealed record NodeDetail(string Name, string Value);
+
+/// <summary>A step on the canvas.</summary>
+public sealed partial class NodeViewModel : ObservableObject
+{
+    private readonly NodeType? _type;
+    private readonly IStudioTexts _texts;
+    private SimulationProject _project;
+
+    internal NodeViewModel(Node model, Scenario scenario, SimulationProject project, NodeCatalog catalog, IStudioTexts texts)
+    {
+        (_texts, _project) = (texts, project);
+        _type = catalog.Find(model.Type);
+        Model = model;
+        Location = model.Position;
+        Update(model, scenario, project);
+    }
+
+    /// <summary>Gets the step.</summary>
+    public Node Model { get; private set; }
+
+    /// <summary>Gets its identifier.</summary>
+    public Id<Node> Id => Model.Id;
+
+    /// <summary>Gets what it does.</summary>
+    public string Title => _texts.TitleOf(Model);
+
+    /// <summary>Gets the group of kinds that it belongs to, for its colour.</summary>
+    public string Category => _type?.Category ?? "unknown";
+
+    /// <summary>Gets the message that it is about, such as "S2F41", or nothing.</summary>
+    public string Messages => _type?.Messages ?? string.Empty;
+
+    /// <summary>Gets its explanation.</summary>
+    public string Summary => _texts.Find(TextExtensions.NodeSummary(Model.Type)) ?? string.Empty;
+
+    /// <summary>Gets what goes in.</summary>
+    public ObservableCollection<PortViewModel> Inputs { get; } = [];
+
+    /// <summary>Gets what comes out.</summary>
+    public ObservableCollection<PortViewModel> Outputs { get; } = [];
+
+    /// <summary>Gets the name of the machine it is about, or null.</summary>
+    [ObservableProperty]
+    public partial string? Machine { get; private set; }
+
+    /// <summary>Gets what its fields hold.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<NodeDetail> Details { get; private set; } = [];
+
+    /// <summary>Gets or sets where it is. While somebody drags it, it is not where the project has it.</summary>
+    [ObservableProperty]
+    public partial CanvasPoint Location { get; set; }
+
+    /// <summary>Gets or sets how wide and high it is. The view says so.</summary>
+    [ObservableProperty]
+    public partial CanvasPoint Extent { get; set; } = new(220, 120);
+
+    /// <summary>Gets or sets a value indicating whether it is selected.</summary>
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    /// <summary>Gets or sets what it is doing.</summary>
+    [ObservableProperty]
+    public partial NodeActivity Activity { get; set; }
+
+    /// <summary>Gets what is wrong with it, a line for each, or null.</summary>
+    [ObservableProperty]
+    public partial string? Problems { get; private set; }
+
+    /// <summary>Gets a value indicating whether one of the problems keeps it from running.</summary>
+    [ObservableProperty]
+    public partial bool HasError { get; private set; }
+
+    /// <summary>Gets a value indicating whether it is passed over.</summary>
+    public bool IsDisabled => Model.IsDisabled;
+
+    /// <summary>Gets what somebody has written about it.</summary>
+    public string Comment => Model.Comment;
+
+    internal IEnumerable<PortViewModel> Ports => Inputs.Concat(Outputs);
+
+    /// <summary>Takes what the project has now.</summary>
+    internal void Update(Node model, Scenario scenario, SimulationProject project)
+    {
+        var before = Model;
+        (Model, _project) = (model, project);
+        Location = model.Position;
+
+        var ports = _type?.PortsOf(model) ?? PortsInUse(model, scenario);
+        Match(Inputs, ports.Where(port => port.Direction == PortDirection.Input));
+        Match(Outputs, ports.Where(port => port.Direction == PortDirection.Output));
+
+        var machine = scenario.MachineOf(model) is { } id ? project.FindEndpoint(id) : null;
+        Machine = machine?.Name;
+        Details = Describe(machine);
+
+        if (before != model)
+        {
+            OnPropertyChanged(nameof(IsDisabled));
+            OnPropertyChanged(nameof(Comment));
+        }
+    }
+
+    /// <summary>Takes what was found wrong with it.</summary>
+    internal void Mark(IReadOnlyCollection<Issue> issues)
+    {
+        Problems = issues.Count == 0 ? null : string.Join('\n', issues.Select(_texts.Of));
+        HasError = issues.Any(issue => issue.Severity == IssueSeverity.Error);
+    }
+
+    /// <summary>Says everything again, in another language.</summary>
+    internal void Retell(Scenario scenario)
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Summary));
+        Details = Describe(scenario.MachineOf(Model) is { } id ? _project.FindEndpoint(id) : null);
+
+        foreach (var port in Ports)
+        {
+            port.Retell();
+        }
+    }
+
+    /// <summary>A step from a newer Studio has the ports that its edges say, so that nothing of it is lost.</summary>
+    private static IEnumerable<PortDefinition> PortsInUse(Node node, Scenario scenario) => scenario.Edges
+        .SelectMany(edge => new[]
+        {
+            edge.From.Node == node.Id ? new PortDefinition(edge.From.Port, PortKind.Flow, PortDirection.Output) : null,
+            edge.To.Node == node.Id ? new PortDefinition(edge.To.Port, PortKind.Flow, PortDirection.Input) : null,
+        })
+        .OfType<PortDefinition>()
+        .Distinct();
+
+    /// <summary>Makes the ports what they should be and leaves alone what stays, because edges end there.</summary>
+    private void Match(ObservableCollection<PortViewModel> shown, IEnumerable<PortDefinition> wanted)
+    {
+        var place = 0;
+
+        foreach (var definition in wanted.ToList())
+        {
+            var at = shown.TakeWhile(port => port.Definition != definition).Count();
+
+            if (at == shown.Count)
+            {
+                shown.Insert(place, new PortViewModel(this, definition, _texts));
+            }
+            else if (at != place)
+            {
+                shown.Move(at, place);
+            }
+
+            place++;
+        }
+
+        while (shown.Count > place)
+        {
+            shown.RemoveAt(shown.Count - 1);
+        }
+    }
+
+    private List<NodeDetail> Describe(Endpoint? machine)
+    {
+        var values = new ValueTexts(_texts, _project, machine);
+
+        return
+        [
+            .. Model.Parameters.Select(field =>
+            {
+                var definition = _type?.Parameters.Find(parameter => parameter.Name == field.Name);
+                return new NodeDetail(_texts.Find(TextExtensions.ParameterName(field.Name)) ?? field.Name, values.Of(definition, field.Value));
+            }).Where(detail => detail.Value.Length > 0),
+        ];
+    }
+}

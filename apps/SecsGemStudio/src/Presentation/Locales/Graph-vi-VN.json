@@ -1,0 +1,39 @@
+{
+  "version": "2.0",
+  "graph": {
+    "two-inputs": "Cả hai đều là cổng vào. Dây phải đi từ cổng ra tới cổng vào.",
+    "two-outputs": "Cả hai đều là cổng ra. Dây phải đi từ cổng ra tới cổng vào.",
+    "new-group": "Khung mới",
+    "search": "Bước tiếp theo là gì?",
+    "show-all": "Hiện tất cả (F)",
+    "no-scenario": "Chưa có kịch bản nào.",
+    "hint": "Bấm đúp vào một bước ở cột trái, hoặc bấm phím Space tại đây. Sau đó kéo dây từ cổng bên phải của bước này sang cổng bên trái của bước sau.",
+    "disabled": "bỏ qua"
+  },
+  "palette": {
+    "search": "Tìm: kết nối, S2F41…",
+    "help": "Bấm đúp để đặt sau bước đang chọn, hoặc kéo thả vào vùng vẽ."
+  },
+  "inspector": {
+    "title": "Chi tiết",
+    "empty": "Chọn một đối tượng để xem chi tiết.",
+    "many": "Đang chọn {count} bước.",
+    "machine": "Máy",
+    "machine-joined": "Máy được lấy từ cổng nối vào.",
+    "comment": "Ghi chú",
+    "disabled": "Bỏ qua bước này",
+    "name": "Tên",
+    "remove": "Xóa",
+    "add-row": "Thêm",
+    "all": "Không chọn mục nào nghĩa là tất cả.",
+    "report": "RPTID",
+    "event": "CEID",
+    "variables": "Biến của kịch bản",
+    "variables-help": "Dùng biến trong ô nhập bằng cách gõ $tên.",
+    "archetype": "Loại máy",
+    "model": "Model (MDLN)",
+    "revision": "Phiên bản (SOFTREV)",
+    "definition-help": "Biến, event, alarm và lệnh của máy nằm ở trang “Máy”.",
+    "value": "Giá trị"
+  }
+}

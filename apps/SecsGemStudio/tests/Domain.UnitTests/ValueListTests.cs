@@ -19,6 +19,13 @@ public sealed class ValueListTests
         Assert.False(one.Equals(["b", "a"]));
         Assert.False(one.Equals(["a"]));
         Assert.False(one.Equals(null));
+
+        // The operator says the same as the method. For a class it would otherwise ask whether they are one object.
+        Assert.True(one == other);
+        Assert.False(one != other);
+        Assert.False(one == ["a"]);
+        Assert.False(one == null);
+        Assert.True((ValueList<string>?)null == null);
     }
 
     [Fact]

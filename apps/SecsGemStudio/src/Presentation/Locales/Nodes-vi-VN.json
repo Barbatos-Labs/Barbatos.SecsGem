@@ -1,0 +1,304 @@
+{
+  "version": "2.0",
+  "category": {
+    "flow": "Điều khiển luồng",
+    "check": "Kiểm chứng",
+    "data": "Dữ liệu",
+    "link": "Kết nối",
+    "host": "Phía HOST",
+    "equipment": "Phía máy",
+    "message": "Bản tin bất kỳ",
+    "unknown": "Không rõ"
+  },
+  "node": {
+    "flow": {
+      "start": {
+        "name": "Bắt đầu",
+        "summary": "Kịch bản bắt đầu từ đây."
+      },
+      "delay": {
+        "name": "Chờ một lúc",
+        "summary": "Dừng lại một khoảng thời gian, tính theo đồng hồ mô phỏng."
+      },
+      "branch": {
+        "name": "Rẽ nhánh",
+        "summary": "Đi một ngả nếu điều kiện đúng, ngả kia nếu sai."
+      },
+      "switch": {
+        "name": "Chọn theo giá trị",
+        "summary": "Đi theo trường hợp có chứa giá trị. Một trường hợp là một giá trị, hoặc nhiều giá trị cách nhau bằng dấu phẩy."
+      },
+      "loop": {
+        "name": "Lặp lại",
+        "summary": "Đi qua phần thân một số lần rồi đi tiếp. Lần đầu có số thứ tự là 1."
+      },
+      "fork": {
+        "name": "Chia nhánh song song",
+        "summary": "Đi nhiều ngả cùng lúc."
+      },
+      "join": {
+        "name": "Chờ các nhánh",
+        "summary": "Đi tiếp khi mọi nhánh dẫn tới đây đã tới."
+      },
+      "scenario": {
+        "name": "Chạy kịch bản khác",
+        "summary": "Chạy một kịch bản khác của project rồi đi tiếp khi nó xong. Biến trùng tên ở hai bên là một biến."
+      },
+      "set-variable": {
+        "name": "Đặt biến",
+        "summary": "Lưu một giá trị vào biến của kịch bản. Cổng được ưu tiên hơn ô nhập."
+      }
+    },
+    "check": {
+      "assert": {
+        "name": "Phải thỏa mãn",
+        "summary": "Kịch bản hỏng nếu hai giá trị không so sánh đúng như yêu cầu."
+      },
+      "expect-message": {
+        "name": "Chờ bản tin trên link",
+        "summary": "Chờ tới khi bản tin này xuất hiện trên link, dù do node gửi hay do chuẩn tự gửi."
+      },
+      "log": {
+        "name": "Ghi vào trace",
+        "summary": "Ghi một dòng vào trace."
+      },
+      "pass": {
+        "name": "Đạt",
+        "summary": "Kết thúc kịch bản với kết quả đạt."
+      },
+      "fail": {
+        "name": "Không đạt",
+        "summary": "Kết thúc kịch bản với kết quả không đạt."
+      }
+    },
+    "data": {
+      "endpoint": {
+        "name": "Máy",
+        "summary": "Một máy, dùng chung cho các node nói về nó. Đổi ở đây thì tất cả đổi theo."
+      },
+      "variable": {
+        "name": "Đọc biến",
+        "summary": "Giá trị đang có trong một biến của kịch bản."
+      },
+      "body": {
+        "name": "Nội dung bản tin",
+        "summary": "Item nằm trong phần thân của bản tin."
+      },
+      "item-at": {
+        "name": "Lấy item theo vị trí",
+        "summary": "Một item nằm trong item khác, theo vị trí: 1.0 là phần tử đầu của phần tử thứ hai."
+      }
+    },
+    "link": {
+      "connect": {
+        "name": "Kết nối",
+        "summary": "Nối hai đầu và chờ tới khi link được chọn (SELECTED)."
+      },
+      "linktest": {
+        "name": "Kiểm tra link",
+        "summary": "Hỏi đầu kia xem còn đó không."
+      },
+      "deselect": {
+        "name": "Bỏ chọn link",
+        "summary": "Kết thúc phiên nhưng giữ kết nối."
+      },
+      "disconnect": {
+        "name": "Ngắt kết nối",
+        "summary": "Đóng kết nối, có gửi Separate hoặc im lặng."
+      }
+    },
+    "host": {
+      "establish-communications": {
+        "name": "Thiết lập giao tiếp",
+        "summary": "HOST đề nghị máy bắt đầu giao tiếp."
+      },
+      "are-you-there": {
+        "name": "Hỏi máy là ai",
+        "summary": "HOST hỏi máy là ai; máy trả lời model và phiên bản."
+      },
+      "request-online": {
+        "name": "Yêu cầu on-line",
+        "summary": "HOST đề nghị máy chuyển sang on-line."
+      },
+      "request-offline": {
+        "name": "Yêu cầu off-line",
+        "summary": "HOST đề nghị máy chuyển sang off-line."
+      },
+      "send-command": {
+        "name": "Gửi lệnh từ xa",
+        "summary": "HOST gửi một lệnh từ xa (RCMD) cho máy."
+      },
+      "define-reports": {
+        "name": "Định nghĩa report",
+        "summary": "Định nghĩa các report. Để trống là xóa hết."
+      },
+      "link-events": {
+        "name": "Gắn report vào event",
+        "summary": "Cho biết event nào kèm theo report nào."
+      },
+      "enable-events": {
+        "name": "Bật/tắt event",
+        "summary": "Bật hoặc tắt các event. Để trống là tất cả."
+      },
+      "enable-alarm": {
+        "name": "Bật/tắt alarm",
+        "summary": "Bật hoặc tắt một alarm. Để trống là tất cả."
+      },
+      "read-status": {
+        "name": "Đọc trạng thái",
+        "summary": "Đọc các biến trạng thái (SVID). Để trống là tất cả."
+      },
+      "read-constants": {
+        "name": "Đọc hằng số máy",
+        "summary": "Đọc các hằng số thiết bị (ECID). Để trống là tất cả."
+      },
+      "start-trace": {
+        "name": "Bắt đầu lấy mẫu",
+        "summary": "Cho máy gửi các biến theo chu kỳ."
+      },
+      "wait-for-event": {
+        "name": "Chờ event",
+        "summary": "Chờ tới khi máy báo một event."
+      },
+      "on-event": {
+        "name": "Khi có event",
+        "summary": "Mỗi lần máy báo event này thì bắt đầu một nhánh riêng."
+      },
+      "on-alarm": {
+        "name": "Khi có alarm",
+        "summary": "Mỗi lần máy báo hoặc xóa alarm này thì bắt đầu một nhánh riêng. Để trống là alarm bất kỳ."
+      },
+      "on-trace-data": {
+        "name": "Khi có dữ liệu mẫu",
+        "summary": "Mỗi lần dữ liệu lấy mẫu tới thì bắt đầu một nhánh riêng."
+      }
+    },
+    "equipment": {
+      "on-command": {
+        "name": "Khi nhận lệnh từ xa",
+        "summary": "Mỗi lần HOST gửi lệnh này thì bắt đầu một nhánh riêng."
+      },
+      "trigger-event": {
+        "name": "Phát event",
+        "summary": "Máy báo một event."
+      },
+      "set-alarm": {
+        "name": "Báo alarm",
+        "summary": "Máy báo một alarm."
+      },
+      "clear-alarm": {
+        "name": "Xóa alarm",
+        "summary": "Máy báo alarm đã hết."
+      }
+    },
+    "message": {
+      "send": {
+        "name": "Gửi bản tin",
+        "summary": "Gửi một bản tin bất kỳ, viết bằng SML tại đây hoặc lấy từ mẫu đã lưu."
+      },
+      "on": {
+        "name": "Khi nhận bản tin",
+        "summary": "Mỗi lần bản tin này tới đầu kia thì bắt đầu một nhánh riêng. Câu trả lời ở đây được ưu tiên hơn câu trả lời theo chuẩn."
+      },
+      "reply": {
+        "name": "Trả lời",
+        "summary": "Trả lời một bản tin vừa nhận."
+      }
+    }
+  },
+  "port": {
+    "in": "Vào",
+    "next": "Tiếp",
+    "timeout": "Hết giờ",
+    "refused": "Bị từ chối",
+    "failed": "Thất bại",
+    "reply": "Trả lời",
+    "message": "Bản tin",
+    "machine": "Máy",
+    "condition": "Điều kiện",
+    "true": "Đúng",
+    "false": "Sai",
+    "value": "Giá trị",
+    "otherwise": "Còn lại",
+    "body": "Thân vòng lặp",
+    "done": "Xong",
+    "index": "Số thứ tự",
+    "left": "Vế trái",
+    "right": "Vế phải",
+    "received": "Đã nhận",
+    "item": "Item",
+    "found": "Item tìm được",
+    "selected": "Đã nối",
+    "answered": "Có trả lời",
+    "hcack": "HCACK",
+    "values": "Các giá trị",
+    "branch": "Nhánh {number}"
+  },
+  "parameter": {
+    "seconds": "Số giây",
+    "cases": "Các trường hợp",
+    "count": "Số lần",
+    "branches": "Số nhánh",
+    "scenario": "Kịch bản",
+    "variable": "Biến",
+    "value": "Giá trị",
+    "operator": "Phép so sánh",
+    "right": "Vế phải",
+    "from": "Bên gửi",
+    "message": "Bản tin",
+    "text": "Nội dung",
+    "reason": "Lý do",
+    "path": "Vị trí",
+    "separate": "Gửi Separate",
+    "command": "Lệnh (RCMD)",
+    "parameters": "Tham số",
+    "reports": "Report (RPTID)",
+    "events": "Event (CEID)",
+    "event": "Event (CEID)",
+    "enabled": "Bật",
+    "alarm": "Alarm (ALID)",
+    "variables": "Biến máy (VID)",
+    "constants": "Hằng số (ECID)",
+    "trace": "Mã lấy mẫu (TRID)",
+    "samples": "Số mẫu",
+    "group": "Số mẫu mỗi bản tin",
+    "hcack": "HCACK",
+    "values": "Giá trị kèm theo",
+    "template": "Bản tin đã lưu",
+    "sml": "SML",
+    "condition": "Điều kiện",
+    "template-or-sml": "Bản tin đã lưu hoặc SML"
+  },
+  "expected": {
+    "Text": "chữ, hoặc $ và tên biến",
+    "Value": "chữ, số, true hoặc false, hoặc $ và tên biến",
+    "Number": "một số",
+    "Count": "số nguyên từ {least} đến {most}",
+    "Flag": "true hoặc false",
+    "Seconds": "số giây, lớn hơn 0 và không quá một triệu",
+    "Choice": "một trong: {choices}",
+    "Texts": "các giá trị, cách nhau bằng dấu phẩy",
+    "Sml": "một bản tin viết bằng SML",
+    "StreamFunction": "stream và function, ví dụ S6F11",
+    "Event": "một CEID",
+    "Events": "các CEID",
+    "Alarm": "một ALID",
+    "Command": "tên một lệnh từ xa",
+    "Variables": "các VID",
+    "Constants": "các ECID",
+    "NamedValues": "các cặp tên và giá trị",
+    "Reports": "các report, và biến máy nằm trong mỗi report",
+    "EventReports": "các event, và report kèm theo mỗi event",
+    "Scenario": "một kịch bản của project",
+    "MessageTemplate": "một bản tin đã lưu trong project",
+    "ScenarioVariable": "một biến của kịch bản"
+  },
+  "choice": {
+    "host": "HOST",
+    "equipment": "Máy"
+  },
+  "value": {
+    "yes": "có",
+    "no": "không"
+  }
+}
