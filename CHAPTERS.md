@@ -183,6 +183,7 @@ was reworded.
 - 158. A wafer knows where it has been
 - 159. A host may register a wafer
 - 160. A host says which object it means
+- 161. Is it the wafer it was taken for?
 
 ## 0. The repository and its build
 
@@ -6026,7 +6027,7 @@ have to match the object, or it stays. This library does not look at them yet.
 
 ## 160. A host says which object it means
 
-feat! - its hash is added by the next chapter
+`b260e12` - feat!
 
 KIGEM-901 has the attributes of an S14F11 as a condition: the object has them, with those values,
 or it is not deleted. This library read them, handed them to the provider, and every provider it
@@ -6044,3 +6045,28 @@ told that it was done.
   them refused before it is asked. That is what breaks here.
 
 9 controls, each caught.
+
+## 161. Is it the wafer it was taken for?
+
+feat - its hash is added by the next chapter
+
+A slot map says that there is a wafer, and what is scribed on it says which. E90 has a third state
+of a substrate for that, SubstIDStatus, and this package did not track it.
+
+- SubstrateTracker.HasIdReader is for a machine that reads the identifiers off its wafers. It is
+  off by default, and then there is no such state and no event: a host reads an empty item, because
+  nought is "not confirmed".
+- ReportId says what was read. The wafer's own name confirms it. Another, or none, waits for the
+  host, whose answers are Proceed and Cancel.
+- There is no work on a wafer that waits or that the host said no to. That rule is this library's.
+- SetIdReaderAvailable and IdReaderChanged are for the two events E90 wants of a machine with a
+  reader.
+- What is known of an identifier comes back after a restart. Whether there is a reader is the
+  machine's to say and not the snapshot's, and what differs is in the report's Adjusted.
+
+This stands on less than the rest of the package. One manual has the states, their codes and the
+six transitions. The other has the names of the state and of the host's two services, and says that
+its machine does neither. Neither numbers the transitions, so 15 to 20 are this library's, and so
+is what sets 17 and 18 apart. Neither prints a message for the host's answers.
+
+30 controls, each caught.

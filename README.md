@@ -284,6 +284,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 158 | **A wafer knows where it has been.** E90's history: each place, with the times in and out, for the application, for a host that asks and across a restart. | Done |
 | 159 | **A host may register a wafer.** E90's two services beside its state model, S14F9 and S14F11, on a machine that says it takes a host's word for them. | Done |
 | 160 | **A host says which object it means.** The attributes of an S14F11 are what the object has to be, and one that is something else is not deleted. | Done |
+| 161 | **Is it the wafer it was taken for?** E90's state of an identifier: read and right, read and another, not read, and what the host says then. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

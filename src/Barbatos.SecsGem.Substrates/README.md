@@ -53,7 +53,8 @@ SubstrateLocationState    1  Unoccupied -> Occupied    2  Occupied -> Unoccupied
 ```
 
 The numbers are E90's, and a host's reports are often built on them. `SubstrateStateChanged` says which
-one it was in `Transition`.
+one it was in `Transition`. A machine that reads the identifiers off its wafers has
+[a third](#is-it-the-wafer-it-was-taken-for).
 
 Six of the processing states are endings, and the distinctions between them are why E90 exists: a
 host that only knows "done" cannot tell a wafer that was processed from one that was skipped, and
@@ -147,6 +148,7 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | `LotID` | `A` | A host may set it |
 | `SubstType` | `U1` | `SubstrateKind`: 0 wafer, 1 flat panel, 2 compact disc, 3 mask or reticle. A host may set it |
 | `SubstUsage` | `U1` | `SubstrateUsage`: 0 product, 1 test, 2 filler, 3 cleaning, and a fab's own past those. A host may set it |
+| `SubstIDStatus` | `U1` | `SubstrateIdState`: 0 not confirmed, 1 waiting for host, 2 confirmed, 3 confirmation failed. Empty on a machine that [reads none](#is-it-the-wafer-it-was-taken-for) |
 | `AcquiredID` | `A` | What was read off it |
 
 | `SubstLoc` | Format | |
@@ -196,6 +198,43 @@ into the next. A wafer that is lost has left the last place it was seen at.
 
 - `HistoryCapacity` is 256 places. A wafer sees fewer, and a filler that lives in the machine sees more
   than anybody wants to read: when it is full, the oldest but the first goes.
+
+## Is it the wafer it was taken for
+
+A slot map says that there is a wafer. What is scribed on it says which. A machine that reads it says so,
+and then every substrate has a third state:
+
+```
+SubstrateIdState                    with HasIdReader
+15  (none)         -> NotConfirmed        Add
+16  NotConfirmed   -> Confirmed           ReportId, and it is the one
+17  NotConfirmed   -> WaitingForHost      ReportId, and it is another
+18  NotConfirmed   -> WaitingForHost      ReportId(id, null): nothing could be read
+19  WaitingForHost -> Confirmed           Proceed
+20  WaitingForHost -> ConfirmationFailed  Cancel
+```
+
+```csharp
+var tracker = new SubstrateTracker { HasIdReader = true };
+
+tracker.ReportId("W01", reader.Read());        // null when it could not
+tracker.Proceed("W01");                        // the host says that it is W01 all the same
+tracker.Cancel("W01");                         // or that it is not
+```
+
+- **There is no work on a wafer that may be another.** `BeginProcessing` is refused while one waits, and
+  after a host said no. One that nobody has read yet is worked on, because a reader may be anywhere on
+  the way. This rule is the library's. What the machine does with a cancelled wafer - `Skip` it, and take
+  it back - is the machine's.
+- **`SetIdReaderAvailable`** says that the reader is out of order or back, and raises `IdReaderChanged`.
+  E90 wants a collection event for each from a machine that has a reader.
+- **What it stands on is thinner than the rest.** One manual has the four states, their codes and the six
+  transitions; the other names the state and the host's two services, and says that its machine has
+  neither. Neither prints a number for the transitions, so 15 to 20 are this library's, in the order the
+  first prints them. It has the way to `WaitingForHost` twice and does not say what sets the two apart.
+  Neither prints a message for the host's two answers: `Proceed` and `Cancel` are for the application to
+  call, from a remote command for example. The second does print one for a service E90 has beside them,
+  `UpdateSubstrateObject`, which is an S14F19.
 
 ## A host that registers a wafer
 
@@ -281,8 +320,8 @@ tracker.SubstrateStateChanged += (_, args) =>
     _ = equipment.TriggerEventAsync(FirstSubstrateEvent + (uint)args.Transition);
 ```
 
-A substrate begins with two events, 1 and 10, with `Previous` null, and ends with one, 7 or 9, with
-`Current` null. A location's event has a `Transition` too, 1 when it fills up and 2 when it empties.
+A substrate begins with two events, 1 and 10, with `Previous` null, and with 15 as well where there is an
+identifier to read. It ends with one, 7 or 9, with `Current` null. A location's event has a `Transition` too, 1 when it fills up and 2 when it empties.
 
 A collection event needs a `CEID`, a `CEID` belongs to the equipment that defines it, and nothing
 here can know which number a machine gave to "substrate processed". So the wiring is a few lines in
@@ -327,6 +366,8 @@ Every other processing state is a record of work already finished or not yet beg
 as itself. A wafer nobody got to still `NeedsProcessing`.
 
 The history comes back as well, because it is a record of what has happened. The restart is not in it.
+And so does what is known of the identifier: most readers are at a place the wafer has left, and a host
+that had not answered can still answer.
 
 ### Locations
 
@@ -340,8 +381,8 @@ Restoring raises nothing and is refused for a tracker that already has substrate
 ## What is not here yet
 
 - **What the manuals print and this package does not track**: where a substrate stands in a batch
-  (`BatchLocID`, `SubstPosInBatch`), whether its identifier was verified (`SubstIDStatus`, in one of
-  the two), its `MaterialStatus`, and switching a location's events off (`DisableEvents`).
+  (`BatchLocID`, `SubstPosInBatch`), its `MaterialStatus`, and switching a location's events off
+  (`DisableEvents`).
 - Writing the snapshot anywhere. `Capture` hands back a plain object and this package depends on no
   serializer; where it goes is the application's.
 

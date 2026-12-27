@@ -40,8 +40,14 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | `Lose` | `SubstrateResult Lose(string substrateId)` | From `NeedsProcessing` or `InProcess`. Empties the location it was at. Refused once its work is over. |
 | `Remove` | `SubstrateResult Remove(string substrateId)` | Only once `AtDestination` (transition 7) or `Lost` (9). |
 | `AcknowledgeRemoval` | `SubstrateResult AcknowledgeRemoval(string substrateId)` | Transition 9, from anywhere: somebody says that it is gone. |
-| `SubstrateStateChanged` | `event EventHandler<SubstrateStateChangedEventArgs>?` | After the move, inside the lock. Two when a substrate begins, and one after it is forgotten. |
+| `HasIdReader` | `bool { get; set; }` | Whether this machine reads the identifiers off its substrates. `false` unless set, and for the substrates that begin after it was. |
+| `ReportId` | `SubstrateResult ReportId(string substrateId, string? acquiredId)` | What was read, `null` for nothing. Only from `NotConfirmed`. Another identifier is accepted, and waits for the host. |
+| `Proceed`, `Cancel` | `SubstrateResult Proceed(string substrateId)` | The host's answer about one that is `WaitingForHost`: it is the one, or it is not. |
+| `SetIdReaderAvailable` | `SubstrateResult SetIdReaderAvailable(bool isAvailable)` | Refused without `HasIdReader`. |
+| `IsIdReaderAvailable` | `bool { get; }` | `true` until somebody says otherwise. |
+| `SubstrateStateChanged` | `event EventHandler<SubstrateStateChangedEventArgs>?` | After the move, inside the lock. Two when a substrate begins, three with `HasIdReader`, and one after it is forgotten. |
 | `LocationChanged` | `event EventHandler<SubstrateLocationChangedEventArgs>?` | |
+| `IdReaderChanged` | `event EventHandler<SubstrateIdReaderChangedEventArgs>?` | `IsAvailable`. Once for each change. |
 
 Every refusal carries a `Reason` naming the state that refused it. Handlers must not call back into
 the tracker - the events are raised under its lock.
@@ -55,8 +61,8 @@ the tracker.
 
 `SubstrateId`, `TransportState`, `ProcessingState`, `LocationId`, `SourceLocationId`,
 `DestinationLocationId`, `SlotId` (`byte`, for the application: a host has no attribute for it),
-`LotId`, `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, `History`
-(`IReadOnlyList<SubstrateVisit>`), and `IsFinished` - true for every ending E90 names, `Skipped` and
+`LotId`, `Usage` (`SubstrateUsage?`), `Kind` (`SubstrateKind?`), `AcquiredId`, `IdState`
+(`SubstrateIdState?`, `null` without a reader), `History` (`IReadOnlyList<SubstrateVisit>`), and `IsFinished` - true for every ending E90 names, `Skipped` and
 `Lost` included.
 
 ### `SubstrateVisit`
@@ -76,11 +82,12 @@ state follows the substrates and cannot be assigned.
 | --- | --- |
 | `SubstrateTransportState` | `AtSource`, `AtWork`, `AtDestination` |
 | `SubstrateProcessingState` | `NeedsProcessing`, `InProcess`, `Processed`, `Aborted`, `Stopped`, `Rejected`, `Lost`, `Skipped` |
+| `SubstrateIdState` | `NotConfirmed`, `WaitingForHost`, `Confirmed`, `ConfirmationFailed` |
 | `SubstrateLocationState` | `Unoccupied`, `Occupied` |
 | `SubstrateKind : byte` | `Wafer = 0`, `FlatPanel = 1`, `CompactDisc = 2`, `MaskOrReticle = 3` |
 | `SubstrateUsage : byte` | `Product = 0`, `Test = 1`, `Filler = 2`, `Cleaning = 3`. Any other number is a usage of the fab's own |
-| `SubstrateStateMachine` | `TransportState`, `ProcessingState` - which enum an event's states belong to |
-| `SubstrateTransition` | `CreatedAtSource = 1`, `SourceToWork = 2`, `WorkToSource = 3`, `WorkToWork = 4`, `WorkToDestination = 5`, `DestinationToWork = 6`, `RemovedFromDestination = 7`, `DestinationToSource = 8`, `Removed = 9`, `CreatedNeedsProcessing = 10`, `NeedsProcessingToInProcess = 11`, `InProcessToComplete = 12`, `InProcessToNeedsProcessing = 13`, `NeedsProcessingToComplete = 14` |
+| `SubstrateStateMachine` | `TransportState`, `ProcessingState`, `IdState` - which enum an event's states belong to |
+| `SubstrateTransition` | `CreatedAtSource = 1`, `SourceToWork = 2`, `WorkToSource = 3`, `WorkToWork = 4`, `WorkToDestination = 5`, `DestinationToWork = 6`, `RemovedFromDestination = 7`, `DestinationToSource = 8`, `Removed = 9`, `CreatedNeedsProcessing = 10`, `NeedsProcessingToInProcess = 11`, `InProcessToComplete = 12`, `InProcessToNeedsProcessing = 13`, `NeedsProcessingToComplete = 14`; and, numbered here and by neither manual, `CreatedNotConfirmed = 15`, `NotConfirmedToConfirmed = 16`, `NotConfirmedToWaitingWithAnother = 17`, `NotConfirmedToWaitingUnread = 18`, `WaitingToConfirmed = 19`, `WaitingToConfirmationFailed = 20` |
 
 ## `SubstrateResult`
 

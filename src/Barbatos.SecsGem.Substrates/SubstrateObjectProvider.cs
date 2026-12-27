@@ -49,6 +49,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "LotID",
         "SubstType",
         "SubstUsage",
+        "SubstIDStatus",
         "AcquiredID",
     ];
 
@@ -167,7 +168,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     /// </para>
     /// <para>
     /// It begins at its source with everything still to do, which is the only way E90 has one begin. So a
-    /// <c>SubstState</c> or a <c>SubstProcState</c> other than nought is refused, and so are a
+    /// <c>SubstState</c>, a <c>SubstProcState</c> or a <c>SubstIDStatus</c> other than nought is refused, and so are a
     /// <c>SubstSource</c> that is another place and a <c>SubstHistory</c> with places in it: a substrate
     /// that is not what the host said would be worse than none.
     /// </para>
@@ -232,6 +233,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         // Nought is a wafer and nought is product, so what nobody said is an empty item and not a zero.
         "SubstType" => substrate.Kind is { } kind ? SecsItem.U1((byte)kind) : SecsItem.U1(),
         "SubstUsage" => substrate.Usage is { } usage ? SecsItem.U1((byte)usage) : SecsItem.U1(),
+        "SubstIDStatus" => substrate.IdState is { } idState ? SecsItem.U1((byte)idState) : SecsItem.U1(),
         "AcquiredID" => SecsItem.A(substrate.AcquiredId),
         _ => null,
     };
@@ -289,7 +291,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             // An empty code is one nobody gave. Nought is the only state a substrate begins in.
             var isRead = attribute.Name switch
             {
-                "SubstState" or "SubstProcState" => value.Count == 0 || Code(value) is 0,
+                "SubstState" or "SubstProcState" or "SubstIDStatus" => value.Count == 0 || Code(value) is 0,
                 "SubstLocID" => isText && (location = text).Length > 0,
                 "SubstSource" => isText && (source = text) is not null,
                 "SubstDestination" => isText && (substrate.DestinationLocationId = text) is not null,

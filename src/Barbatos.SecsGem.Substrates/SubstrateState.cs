@@ -48,6 +48,9 @@ public sealed class SubstrateSnapshot
     /// <summary>The identifier read off the substrate itself.</summary>
     public string AcquiredId { get; init; } = string.Empty;
 
+    /// <summary>What was known of its identifier, or <see langword="null"/> on a machine that reads none.</summary>
+    public SubstrateIdState? IdState { get; init; }
+
     /// <summary>Where it had been, and when.</summary>
     public IReadOnlyList<SubstrateVisit> History { get; init; } = [];
 }

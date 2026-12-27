@@ -55,12 +55,17 @@ public sealed class SubstrateTracker
     /// <summary>Raised after one of a substrate's state machines moves, begins or ends.</summary>
     /// <remarks>
     /// Raised inside the tracker's lock. Queue the work; do not call back in. A substrate begins with two,
-    /// one for each state machine, and ends with one, after it is forgotten.
+    /// three on a machine with <see cref="HasIdReader"/>, one for each state machine. It ends with one, after
+    /// it is forgotten.
     /// </remarks>
     public event EventHandler<SubstrateStateChangedEventArgs>? SubstrateStateChanged;
 
     /// <summary>Raised after a location fills up or empties.</summary>
     public event EventHandler<SubstrateLocationChangedEventArgs>? LocationChanged;
+
+    /// <summary>Raised when the reader of identifiers can be used, or cannot any more.</summary>
+    /// <remarks>Raised inside the tracker's lock, like the others.</remarks>
+    public event EventHandler<SubstrateIdReaderChangedEventArgs>? IdReaderChanged;
 
     /// <summary>How many places a substrate's <see cref="Substrate.History"/> keeps.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Less than two.</exception>
@@ -107,6 +112,17 @@ public sealed class SubstrateTracker
     /// </para>
     /// </remarks>
     public bool AllowsHostRegistration { get; set; }
+
+    /// <summary>Whether this machine reads the identifiers off its substrates.</summary>
+    /// <remarks>
+    /// Default <see langword="false"/>, and then a substrate has no <see cref="Substrate.IdState"/>. E90 has
+    /// that state as something a machine may do beside what it has to. It is for the substrates that begin
+    /// after it was set.
+    /// </remarks>
+    public bool HasIdReader { get; set; }
+
+    /// <summary>Whether the reader can be used. <see langword="true"/> until somebody says otherwise.</summary>
+    public bool IsIdReaderAvailable { get; private set; } = true;
 
     /// <summary>Gets the substrates being tracked.</summary>
     public IReadOnlyCollection<Substrate> Substrates
@@ -212,6 +228,7 @@ public sealed class SubstrateTracker
                     Usage = substrate.Usage,
                     Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
+                    IdState = substrate.IdState,
                     History = substrate.History,
                 })],
             };
@@ -237,6 +254,12 @@ public sealed class SubstrateTracker
     /// The identity does too, which needs no defence: a lot identifier, a substrate type and an
     /// identifier read off the wafer are all things the machine was told. And so does the history, which is
     /// a record of what has happened: the time out of the place it is at is still to come.
+    /// </para>
+    /// <para>
+    /// What is known of the identifier comes back with it, because most readers are at a place that the
+    /// substrate has left, and a host that had not answered can still answer. Whether there is such a state
+    /// at all is <see cref="HasIdReader"/>'s to say and not the snapshot's: a machine that has had a reader
+    /// fitted since has confirmed none, and one that has lost its reader has nothing to say of them.
     /// </para>
     /// <para>
     /// <strong>A substrate that was in process comes back
@@ -294,6 +317,8 @@ public sealed class SubstrateTracker
                     ? SubstrateProcessingState.Stopped
                     : substrate.ProcessingState;
 
+                var idState = HasIdReader ? substrate.IdState ?? SubstrateIdState.NotConfirmed : (SubstrateIdState?)null;
+
                 _substrates[substrate.SubstrateId] = new Substrate(substrate.SubstrateId)
                 {
                     LocationId = substrate.LocationId,
@@ -306,6 +331,7 @@ public sealed class SubstrateTracker
                     Usage = substrate.Usage,
                     Kind = substrate.Kind,
                     AcquiredId = substrate.AcquiredId,
+                    IdState = idState,
                     History = [.. substrate.History],
                 };
 
@@ -321,12 +347,26 @@ public sealed class SubstrateTracker
                     location.SubstrateId = substrate.SubstrateId;
                 }
 
+                List<string> differences = [];
+
                 if (processing != substrate.ProcessingState)
                 {
-                    adjusted[substrate.SubstrateId] =
+                    differences.Add(
                         $"was {substrate.ProcessingState} when the machine stopped, so it comes back {processing}: "
                         + "work that was happening when the power went did not finish, and E90 ends work only "
-                        + "from in process, so nothing would ever have come back for it.";
+                        + "from in process, so nothing would ever have come back for it.");
+                }
+
+                if (idState != substrate.IdState)
+                {
+                    differences.Add(HasIdReader
+                        ? $"comes back {idState}: this machine reads identifiers, and the one that wrote this did not."
+                        : $"was {substrate.IdState}, and this machine reads no identifiers.");
+                }
+
+                if (differences.Count > 0)
+                {
+                    adjusted[substrate.SubstrateId] = string.Join(" It ", differences);
                 }
 
                 restored.Add(substrate.SubstrateId);
@@ -396,6 +436,8 @@ public sealed class SubstrateTracker
             substrate.LocationId = sourceLocationId;
             substrate.History = [new SubstrateVisit(sourceLocationId, _timeProvider.GetUtcNow())];
 
+            substrate.IdState = HasIdReader ? SubstrateIdState.NotConfirmed : null;
+
             _substrates[substrateId] = substrate;
 
             Raise(
@@ -410,6 +452,16 @@ public sealed class SubstrateTracker
                 SubstrateTransition.CreatedNeedsProcessing,
                 previous: null,
                 (int)substrate.ProcessingState);
+
+            if (substrate.IdState is { } idState)
+            {
+                Raise(
+                    substrate,
+                    SubstrateStateMachine.IdState,
+                    SubstrateTransition.CreatedNotConfirmed,
+                    previous: null,
+                    (int)idState);
+            }
 
             Fill(location, substrateId);
 
@@ -642,6 +694,13 @@ public sealed class SubstrateTracker
                     + $"{SubstrateProcessingState.NeedsProcessing} can start.");
             }
 
+            if (substrate.IdState is SubstrateIdState.WaitingForHost or SubstrateIdState.ConfirmationFailed)
+            {
+                return SubstrateResult.Refused(
+                    $"the identifier of substrate '{substrateId}' is {substrate.IdState}, and there is no work on one "
+                    + "that may be another.");
+            }
+
             if (substrate.TransportState is not SubstrateTransportState.AtWork)
             {
                 return SubstrateResult.Refused(
@@ -789,6 +848,94 @@ public sealed class SubstrateTracker
             substrate.LocationId = string.Empty;
 
             MoveProcessing(substrate, SubstrateProcessingState.Lost);
+
+            return SubstrateResult.Ok;
+        }
+    }
+
+    /// <summary>The machine has read the identifier off a substrate, or has failed to.</summary>
+    /// <param name="substrateId">Which substrate it was taken for.</param>
+    /// <param name="acquiredId">What was read, or <see langword="null"/> when nothing could be.</param>
+    /// <returns>Whether it was allowed. Another identifier than the substrate's is not a refusal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The one it was taken for is <see cref="SubstrateIdState.Confirmed"/>. Another, or none, is
+    /// <see cref="SubstrateIdState.WaitingForHost"/>: a host says with <see cref="Proceed"/> or
+    /// <see cref="Cancel"/> what becomes of it. E90 has no way back from there, so a machine that reads
+    /// twice does that before it says anything. Where one read is not compared letter for letter - a check
+    /// digit, a prefix - the machine takes that off first.
+    /// </remarks>
+    public SubstrateResult ReportId(string substrateId, string? acquiredId)
+    {
+        ArgumentNullException.ThrowIfNull(substrateId);
+
+        lock (_gate)
+        {
+            if (!TryFind(substrateId, SubstrateIdState.NotConfirmed, out var substrate, out var refusal))
+            {
+                return refusal;
+            }
+
+            substrate.AcquiredId = acquiredId ?? string.Empty;
+
+            if (string.Equals(acquiredId, substrateId, StringComparison.Ordinal))
+            {
+                MoveId(substrate, SubstrateIdState.Confirmed, SubstrateTransition.NotConfirmedToConfirmed);
+            }
+            else
+            {
+                MoveId(
+                    substrate,
+                    SubstrateIdState.WaitingForHost,
+                    acquiredId is null
+                        ? SubstrateTransition.NotConfirmedToWaitingUnread
+                        : SubstrateTransition.NotConfirmedToWaitingWithAnother);
+            }
+
+            return SubstrateResult.Ok;
+        }
+    }
+
+    /// <summary>A host says that a substrate is the one it was taken for - E90's <c>ProceedWithSubstrate</c>.</summary>
+    /// <param name="substrateId">Which substrate.</param>
+    /// <returns>Whether it was allowed. Only one that is <see cref="SubstrateIdState.WaitingForHost"/> can be.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Neither manual prints a message for it, so how a host says so is the application's: a remote command,
+    /// for example.
+    /// </remarks>
+    public SubstrateResult Proceed(string substrateId)
+        => Answer(substrateId, SubstrateIdState.Confirmed, SubstrateTransition.WaitingToConfirmed);
+
+    /// <summary>A host says that a substrate is not the one it was taken for - E90's <c>CancelSubstrate</c>.</summary>
+    /// <param name="substrateId">Which substrate.</param>
+    /// <returns>Whether it was allowed. Only one that is <see cref="SubstrateIdState.WaitingForHost"/> can be.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="substrateId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// There is no work on it any more, and nothing else happens to it: to skip it and to take it back is
+    /// the machine's, with <see cref="Skip"/> and <see cref="MoveTo"/>.
+    /// </remarks>
+    public SubstrateResult Cancel(string substrateId)
+        => Answer(substrateId, SubstrateIdState.ConfirmationFailed, SubstrateTransition.WaitingToConfirmationFailed);
+
+    /// <summary>The reader of identifiers can be used, or cannot any more.</summary>
+    /// <param name="isAvailable">Whether it can.</param>
+    /// <returns>Whether it was allowed. A machine without <see cref="HasIdReader"/> has none.</returns>
+    /// <remarks>E90 wants an event for each from a machine that has one. Saying the same again raises nothing.</remarks>
+    public SubstrateResult SetIdReaderAvailable(bool isAvailable)
+    {
+        lock (_gate)
+        {
+            if (!HasIdReader)
+            {
+                return SubstrateResult.Refused("this machine reads no substrate identifiers.");
+            }
+
+            if (IsIdReaderAvailable != isAvailable)
+            {
+                IsIdReaderAvailable = isAvailable;
+                IdReaderChanged?.Invoke(this, new SubstrateIdReaderChangedEventArgs { IsAvailable = isAvailable });
+            }
 
             return SubstrateResult.Ok;
         }
@@ -973,6 +1120,48 @@ public sealed class SubstrateTracker
         return true;
     }
 
+    /// <summary>Finds a substrate whose identifier is in one state.</summary>
+    private bool TryFind(
+        string substrateId,
+        SubstrateIdState state,
+        [NotNullWhen(true)] out Substrate? substrate,
+        out SubstrateResult refusal)
+    {
+        if (!TryFind(substrateId, out substrate, out refusal))
+        {
+            return false;
+        }
+
+        if (substrate.IdState != state)
+        {
+            refusal = SubstrateResult.Refused(substrate.IdState is { } now
+                ? $"the identifier of substrate '{substrateId}' is {now}, and this is for one that is {state}."
+                : $"nobody reads the identifier of substrate '{substrateId}'.");
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Takes a host's answer about a substrate that waits for one.</summary>
+    private SubstrateResult Answer(string substrateId, SubstrateIdState next, SubstrateTransition transition)
+    {
+        ArgumentNullException.ThrowIfNull(substrateId);
+
+        lock (_gate)
+        {
+            if (!TryFind(substrateId, SubstrateIdState.WaitingForHost, out var substrate, out var refusal))
+            {
+                return refusal;
+            }
+
+            MoveId(substrate, next, transition);
+
+            return SubstrateResult.Ok;
+        }
+    }
+
     private void Fill(SubstrateLocation location, string substrateId)
     {
         var previous = location.State;
@@ -1013,6 +1202,14 @@ public sealed class SubstrateTracker
         substrate.ProcessingState = next;
 
         Raise(substrate, SubstrateStateMachine.ProcessingState, TransitionOf(previous, next), (int)previous, (int)next);
+    }
+
+    private void MoveId(Substrate substrate, SubstrateIdState next, SubstrateTransition transition)
+    {
+        var previous = substrate.IdState;
+        substrate.IdState = next;
+
+        Raise(substrate, SubstrateStateMachine.IdState, transition, (int?)previous, (int)next);
     }
 
     /// <summary>Raises a substrate transition, after the substrate has already moved.</summary>

@@ -89,6 +89,9 @@ public sealed class Substrate
     /// </remarks>
     public string AcquiredId { get; internal set; } = string.Empty;
 
+    /// <summary>What is known of its identifier, or <see langword="null"/> on a machine that reads none.</summary>
+    public SubstrateIdState? IdState { get; internal set; }
+
     /// <summary>Gets a value indicating whether the machine is finished with this substrate.</summary>
     /// <remarks>
     /// True for every ending E90 names, <see cref="SubstrateProcessingState.Skipped"/> and
@@ -205,8 +208,15 @@ public sealed class SubstrateStateChangedEventArgs : EventArgs
 /// their names and without a number, with an event for each way that work can end.
 /// </para>
 /// <para>
-/// The first nine are <see cref="SubstrateStateMachine.TransportState"/>'s and the others
+/// The first nine are <see cref="SubstrateStateMachine.TransportState"/>'s and the next five
 /// <see cref="SubstrateStateMachine.ProcessingState"/>'s.
+/// </para>
+/// <para>
+/// <strong>The last six have no number in either manual.</strong> They are
+/// <see cref="SubstrateStateMachine.IdState"/>'s. The second manual prints them by name, and here they go
+/// on counting in the order it prints them. It has the way from not confirmed to waiting twice and does not
+/// say what sets the two apart; that one is for another identifier and the other for none is how this
+/// library reads it.
 /// </para>
 /// </remarks>
 public enum SubstrateTransition
@@ -252,6 +262,31 @@ public enum SubstrateTransition
 
     /// <summary>There will be no work on it: it was skipped, or it was lost.</summary>
     NeedsProcessingToComplete = 14,
+
+    /// <summary>A substrate begins, and nobody has read its identifier.</summary>
+    CreatedNotConfirmed = 15,
+
+    /// <summary>Its identifier was read, and it is the one.</summary>
+    NotConfirmedToConfirmed = 16,
+
+    /// <summary>Its identifier was read, and it is another.</summary>
+    NotConfirmedToWaitingWithAnother = 17,
+
+    /// <summary>Its identifier could not be read.</summary>
+    NotConfirmedToWaitingUnread = 18,
+
+    /// <summary>A host says that it is the one, whatever was read.</summary>
+    WaitingToConfirmed = 19,
+
+    /// <summary>A host says that it is not.</summary>
+    WaitingToConfirmationFailed = 20,
+}
+
+/// <summary>A machine's reader of substrate identifiers can be used, or cannot any more - E90.</summary>
+public sealed class SubstrateIdReaderChangedEventArgs : EventArgs
+{
+    /// <summary>Whether it can be used now.</summary>
+    public required bool IsAvailable { get; init; }
 }
 
 /// <summary>A substrate location filled up or emptied - E90.</summary>

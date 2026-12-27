@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 160. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 161. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -99,8 +99,10 @@ E90's are done, in chapters 154 to 157. Not done of E94: more than one control j
 job that is deleted by itself when its material has left. Not done of E87: the events that are only
 the machine's to know, such as a clamp or a door, which `Carriers` leaves to the application and says
 so. A substrate's history is chapter 158, and a host that registers one or says that one is gone is chapter
-159. **Not done of E90, and next**: the state of a substrate's identifier, `SubstIDStatus`, which has six
-events in Mitsubishi's appendix 12 and no number in KIGEM-901; and locations that hold a batch.
+159. The state of its identifier is chapter 161; the numbers 15 to 20 of its transitions, and what sets
+17 and 18 apart, are this library's and want checking against E90. **Not done of E90, and next**:
+`DisableEvents` of a location; `UpdateSubstrateObject`, which page 7-48 of KIGEM-901 prints as an S14F19
+and which registers a substrate or changes one; and locations that hold a batch.
 
 An on-line machine whose handler throws, or returns without answering a W=1 primary, answers nothing,
 and its host waits out T3. Function 0 would end that wait and was not chosen: KIGEM-901 section 3 has

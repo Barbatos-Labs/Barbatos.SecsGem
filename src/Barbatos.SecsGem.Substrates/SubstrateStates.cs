@@ -107,6 +107,23 @@ public enum SubstrateProcessingState
     Skipped = 7,
 }
 
+/// <summary>What is known of a substrate's identifier - E90's <c>SubstIDStatus</c>.</summary>
+/// <remarks>Only a machine that reads the identifiers off its substrates has one: see <see cref="SubstrateTracker.HasIdReader"/>.</remarks>
+public enum SubstrateIdState
+{
+    /// <summary>Nobody has read it yet.</summary>
+    NotConfirmed = 0,
+
+    /// <summary>It was not read, or it was another, and a host has to say what becomes of the substrate.</summary>
+    WaitingForHost = 1,
+
+    /// <summary>It is the substrate that it was taken for, by the reader's word or by the host's.</summary>
+    Confirmed = 2,
+
+    /// <summary>The host says that it is not.</summary>
+    ConfirmationFailed = 3,
+}
+
 /// <summary>Whether something is in a substrate location - E90.</summary>
 /// <remarks>
 /// A location holds one substrate, which is what separates it from a carrier: a carrier has slots
@@ -134,6 +151,9 @@ public enum SubstrateStateMachine
 
     /// <summary>The states are <see cref="SubstrateProcessingState"/>.</summary>
     ProcessingState = 1,
+
+    /// <summary>The states are <see cref="SubstrateIdState"/>.</summary>
+    IdState = 2,
 }
 
 /// <summary>What kind of substrate a substrate is - E90's <c>SubstType</c>.</summary>

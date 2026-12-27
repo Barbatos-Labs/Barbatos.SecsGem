@@ -911,6 +911,9 @@ internal static class Program
         substrateTracker.AddLocation(LoadLockLocation);
         substrateTracker.AllowsHostRegistration = true;
 
+        // It has a reader for what is scribed on a wafer. A lot from a carrier goes past it unread.
+        substrateTracker.HasIdReader = true;
+
         // E94's state machine. Empty, because a control job is a host's instruction: this one
         // arrives as an S14F9 further down.
         var controlJobs = new ControlJobManager();
@@ -3683,6 +3686,16 @@ internal static class Program
                 var monitor = substrates.FindSubstrate(Monitor);
 
                 Console.WriteLine($"   S14F9  -> {Monitor} registered={registered.Status.IsSuccessful}, at {monitor?.LocationId} and {monitor?.TransportState}; again={twice.Status.IsSuccessful}");
+
+                // The reader sees another name than the host gave, so the wafer waits for the host to say.
+                // How a host does is the application's: E90 has the service, and no message anybody prints.
+                ok &= substrates.ReportId(Monitor, "MONITOR-7").IsAccepted;
+
+                var misread = monitor?.IdState;
+
+                ok &= substrates.Proceed(Monitor).IsAccepted;
+                Console.WriteLine($"   [machine] read {monitor?.AcquiredId} off {Monitor}: {misread}, and the host said go on: {monitor?.IdState}");
+                ok &= misread is SubstrateIdState.WaitingForHost && monitor?.IdState is SubstrateIdState.Confirmed;
 
                 // Only if it is the lot the host thinks it is, and it is not.
                 var mistaken = await objects.DeleteAsync(

@@ -1987,8 +1987,15 @@ internal static class Program
 
         Assert((await objects.CreateAsync(monitor, CancellationToken.None).ConfigureAwait(false)).Errors.Count == 1, "a host registered a wafer nobody let it");
         tracker.AllowsHostRegistration = true;
+        tracker.HasIdReader = true;
         Assert((await objects.CreateAsync(monitor, CancellationToken.None).ConfigureAwait(false)).Errors.Count == 0, "a host could not register a wafer");
         Assert(tracker.FindSubstrate("W02") is { LocationId: "CHUCK" }, "the wafer a host registered is not where it said");
+        Assert(
+            tracker.ReportId("W02", "W03").IsAccepted
+                && tracker.FindSubstrate("W02")!.IdState is SubstrateIdState.WaitingForHost
+                && !tracker.BeginProcessing("W02").IsAccepted
+                && tracker.Cancel("W02").IsAccepted,
+            "a wafer that was another did not wait for its host");
         Assert(
             (await objects.DeleteAsync(new ObjectName(SubstrateObjectProvider.SubstrateType, "W02"), [], CancellationToken.None).ConfigureAwait(false)).Count == 0
                 && tracker.Substrates.Count == 0,
