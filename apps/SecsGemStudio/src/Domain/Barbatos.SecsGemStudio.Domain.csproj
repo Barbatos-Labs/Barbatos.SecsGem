@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What a project is, and what makes one right. It sees nothing else: no file, no protocol, no window. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Domain</RootNamespace>
+  </PropertyGroup>
+
+</Project>

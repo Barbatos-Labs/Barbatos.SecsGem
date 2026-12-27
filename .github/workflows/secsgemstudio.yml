@@ -13,7 +13,7 @@ on:
       - '.github/workflows/secsgemstudio.yml'
 
 jobs:
-  spikes:
+  build:
     strategy:
       fail-fast: false
       matrix:
@@ -29,6 +29,9 @@ jobs:
 
       - name: Build
         run: dotnet build apps/SecsGemStudio/SecsGemStudio.slnx -c Release
+
+      - name: Test
+        run: dotnet test apps/SecsGemStudio/SecsGemStudio.slnx -c Release --no-build -m:2
 
       - name: Two ends and a cable
         run: dotnet run --project apps/SecsGemStudio/spikes/Cable -c Release --no-build

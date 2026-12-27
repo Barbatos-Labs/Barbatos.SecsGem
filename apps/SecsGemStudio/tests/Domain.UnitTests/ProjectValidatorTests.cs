@@ -1,0 +1,183 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain.Equipment;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Tests;
+using static Barbatos.SecsGemStudio.Tests.LotStart;
+
+namespace Barbatos.SecsGemStudio.Domain.UnitTests;
+
+public sealed class ProjectValidatorTests
+{
+    private static readonly ProjectValidator Validator = new(StandardNodes.Catalog);
+
+    /// <summary>What is done to a project that has nothing wrong, and all that is found then.</summary>
+    private static readonly (string Name, SimulationProject Project, string[] Codes)[] Cases =
+    [
+        ("a machine with two links", LotStart.Project with { Links = LotStart.Project.Links.Add(LotStart.Project.Links[0] with { Id = new("second") }) }, ["SGS1001"]),
+        ("two device ids", With((Link link) => link with { Host = link.Host with { DeviceId = 2 } }), ["SGS1002"]),
+        ("both connect", With((Link link) => link with { Equipment = link.Equipment with { Mode = ConnectionMode.Active } }), ["SGS1003"]),
+        ("a link to nobody", With((Link link) => link with { Host = link.Host with { Endpoint = new("gone") } }), ["SGS1004"]),
+        ("the machine at both ends", With((Link link) => link with { Host = link.Host with { Endpoint = Etcher } }), ["SGS1004"]),
+        ("T3 of nothing", WithTimers(timers => timers with { T3 = TimeSpan.Zero }), ["SGS1005", "SGS1005", "SGS1005"]),
+        ("T5 of nothing", WithTimers(timers => timers with { T5 = TimeSpan.Zero }), ["SGS1005"]),
+        ("T6 as long as T3", WithTimers(timers => timers with { T6 = timers.T3 }), ["SGS1005"]),
+        ("T7 below nothing", WithTimers(timers => timers with { T7 = TimeSpan.FromSeconds(-1) }), ["SGS1005"]),
+        ("T8 as long as T3", WithTimers(timers => timers with { T8 = timers.T3 }), ["SGS1005"]),
+        ("a Linktest as often as T6", WithTimers(timers => timers with { LinkTest = timers.T6 }), ["SGS1005"]),
+        ("no Linktest", WithTimers(timers => timers with { LinkTest = TimeSpan.Zero }), []),
+        ("an address with a name", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "tool", Port = 5000 } }), ["SGS1006"]),
+        ("a port of nothing", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "::1", Port = 0 } }), ["SGS1006"]),
+        ("a good address", With((Link link) => link with { Delay = default, Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }), []),
+        ("a real machine on a cable in memory", WithDrive(Etcher), ["SGS1007"]),
+        ("two real systems", WithDrive(Etcher, Mes), ["SGS1008"]),
+        ("a device id with sixteen bits", With((Link link) => link with { Host = link.Host with { DeviceId = 0x8000 }, Equipment = link.Equipment with { DeviceId = 0x8000 } }), ["SGS1009"]),
+        ("a delay below nothing", With((Link link) => link with { Delay = TimeSpan.FromSeconds(-1) }), ["SGS1010"]),
+        ("a slow network", With((Link link) => link with { Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }), ["SGS1010"]),
+
+        ("an event the machine does not have", Set("started", "event", 999), ["SGS2001"]),
+        ("an event to enable that it does not have", Set("enable", "events", new ListValue([101, 999])), ["SGS2001"]),
+        ("an event to link that it does not have", Set("events", "events", new ListValue([new GroupValue([new("event", 999), new("reports", new ListValue([10]))])])), ["SGS2001"]),
+        ("a variable in a report that it does not have", Set("reports", "reports", new ListValue([new GroupValue([new("id", 10), new("variables", new ListValue([999]))])])), ["SGS2001"]),
+        ("a command it does not have", Set("commanded", "command", "STOP"), ["SGS2001"]),
+        ("a status variable it does not have", Add("host.read-status", new Field("variables", new ListValue([999]))), ["SGS2001"]),
+        ("a constant it does not have", Add("host.read-constants", new Field("constants", new ListValue([999]))), ["SGS2001"]),
+        ("an alarm it does not have", Add("equipment.set-alarm", new Field("alarm", 999)), ["SGS2001"]),
+        ("a wait with no way out", With((Scenario scenario) => scenario with { Edges = scenario.Edges.RemoveAll(edge => edge == Join("started.timeout", "late.in")), Nodes = scenario.Nodes.RemoveAll(node => node.Id == new Id<Node>("late")) }), ["SGS2003"]),
+        ("a question whose answer may not come", Add("host.start-trace", new("trace", 1), new("seconds", 1), new("samples", 5), new("variables", new ListValue([1001]))), []),
+        ("a type from the future", With((Scenario scenario) => scenario with { Nodes = scenario.Nodes.Add(Step("new", "flow.from-the-future")) }), ["SGS2004"]),
+        ("a version from the future", With((Scenario scenario) => scenario with { Nodes = scenario.Nodes.Map(node => node.Type == "check.pass" ? node with { TypeVersion = 2 } : node) }), ["SGS2004"]),
+        ("no machine", With((Scenario scenario) => scenario with { Edges = scenario.Edges.RemoveAll(edge => edge == Join("etcher.machine", "send.machine")) }), ["SGS2005"]),
+        ("a host where a machine should be", With((Scenario scenario) => scenario with { Edges = scenario.Edges.RemoveAll(edge => edge == Join("etcher.machine", "send.machine")), Nodes = scenario.Nodes.Map(node => node.Id == new Id<Node>("send") ? node with { Endpoint = Mes } : node) }), ["SGS2005"]),
+        ("a machine on the node itself", With((Scenario scenario) => scenario with { Edges = scenario.Edges.RemoveAll(edge => edge == Join("etcher.machine", "send.machine")), Nodes = scenario.Nodes.Map(node => node.Id == new Id<Node>("send") ? node with { Endpoint = Etcher } : node) }), []),
+        ("a field that is empty", With((Scenario scenario) => scenario with { Nodes = scenario.Nodes.Map(node => node.Id == new Id<Node>("warm-up") ? node with { Parameters = [] } : node) }), ["SGS2006"]),
+        ("a message with nothing in it", Add("message.send"), ["SGS2006"]),
+        ("a time of nothing", Set("warm-up", "seconds", 0), ["SGS2007"]),
+        ("a text for a number", Set("started", "event", "LotStarted"), ["SGS2007"]),
+        ("a code of two bytes", Set("commanded", "hcack", 256), ["SGS2007"]),
+        ("a field nobody knows", Set("send", "colour", "red"), ["SGS2007"]),
+        ("a way to a port that is not there", With((Scenario scenario) => scenario with { Edges = scenario.Edges.Add(Join("send.refused", "late.out")) }), ["SGS2008"]),
+        ("two ways out of one port", With((Scenario scenario) => scenario with { Edges = scenario.Edges.Add(Join("start.next", "late.in")) }), ["SGS2008", "SGS2008"]),
+        ("one edge twice", With((Scenario scenario) => scenario with { Edges = scenario.Edges.Add(Join("start.next", "connect.in")) }), ["SGS2008", "SGS2008"]),
+        ("a step nothing leads to", With((Scenario scenario) => scenario with { Nodes = scenario.Nodes.Add(Step("alone", "check.pass")) }), ["SGS2009"]),
+        ("the same, switched off", With((Scenario scenario) => scenario with { Nodes = scenario.Nodes.Add(Step("alone", "check.pass") with { IsDisabled = true }) }), []),
+        ("a scenario that runs itself", Add("flow.scenario", new Field("scenario", "lot-start")), ["SGS2010"]),
+        ("a value nobody keeps", With((Scenario scenario) => scenario with { Variables = [] }), ["SGS2011", "SGS2011"]),
+        ("a condition of nothing", Add("flow.branch"), ["SGS2012"]),
+        ("a scenario that is not there", Add("flow.scenario", new Field("scenario", "gone")), ["SGS2013"]),
+        ("a template that is not there", Add("message.send", new Field("template", "gone")), ["SGS2013"]),
+        ("a template that is there", Add("message.send", new Field("template", "s1f1")), []),
+
+        ("a variable twice", With((EquipmentDefinition machine) => machine with { Variables = machine.Variables.Add(machine.Variables[0]) }), ["SGS4001"]),
+        ("a command twice", With((EquipmentDefinition machine) => machine with { Commands = machine.Commands.Add(machine.Commands[0]) }), ["SGS4001"]),
+        ("an event with a variable it does not have", With((EquipmentDefinition machine) => machine with { Events = machine.Events.Map(@event => @event with { Variables = @event.Variables.Add(9) }) }), ["SGS4002", "SGS4002"]),
+        ("an alarm with an event it does not have", With((EquipmentDefinition machine) => machine with { Alarms = machine.Alarms.Map(alarm => alarm with { ClearEvent = 9 }) }), ["SGS4002"]),
+        ("a value of another format", With((EquipmentDefinition machine) => machine with { Variables = machine.Variables.Map(variable => variable.Id == 1002 ? variable with { Value = 256 } : variable) }), ["SGS4003"]),
+        ("a constant of another format", With((EquipmentDefinition machine) => machine with { Constants = machine.Constants.Map(constant => constant with { Value = "much" }) }), ["SGS4003"]),
+        ("the alarm that is all alarms", With((EquipmentDefinition machine) => machine with { Alarms = machine.Alarms.Add(new() { Id = 0, Text = "All" }) }), ["SGS4004"]),
+    ];
+
+    public static TheoryData<string> Names => [.. Cases.Select(@case => @case.Name)];
+
+    [Fact]
+    public void ThereIsNothingWrongWithTheSample()
+        => Assert.Empty(Validator.Validate(LotStart.Project));
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ItSaysWhatIsWrongAndNothingElse(string name)
+    {
+        var (_, project, codes) = Cases.Single(@case => @case.Name == name);
+        var found = Validator.Validate(project);
+
+        Assert.Equal(codes, found.Select(issue => issue.Code));
+
+        foreach (var issue in found)
+        {
+            Assert.DoesNotContain("{", issue.Message, StringComparison.Ordinal);
+            Assert.Equal(issue.Kind.ArgumentNames.Order(), issue.Arguments.Select(argument => argument.Name).Order());
+            Assert.NotEqual(IssueLocation.Project, issue.Where);
+        }
+    }
+
+    [Fact]
+    public void ThereIsACaseForEachThingThatCanBeWrong()
+    {
+        var kinds = IssueKinds.All.Select(kind => kind.Code).Where(code => !code.StartsWith("SGS0", StringComparison.Ordinal)).Order();
+        Assert.Equal(kinds, Cases.SelectMany(@case => @case.Codes).Distinct().Order());
+    }
+
+    [Fact]
+    public void ItSaysWhere()
+    {
+        var issue = Assert.Single(Validator.Validate(Set("started", "event", 999)));
+
+        Assert.Equal(new IssueLocation { Scenario = LotStart.Scenario, Node = new("started"), Member = "event" }, issue.Where);
+        Assert.Equal("Máy khắc 01 has no event 999.", issue.Message);
+    }
+
+    [Fact]
+    public void ARealMachineThatNobodyDescribedMayHaveAnything()
+    {
+        var project = WithDrive(Etcher) with { Links = [LotStart.Project.Links[0] with { Delay = default, Transport = new TcpTransport { Address = "10.0.0.7", Port = 5000 } }] };
+        project = project with { Endpoints = project.Endpoints.Map(endpoint => endpoint with { Definition = EquipmentDefinition.Empty }) };
+
+        Assert.Empty(Validator.Validate(project));
+    }
+
+    [Fact]
+    public void ScenariosThatRunEachOtherAreFoundFromEachOfThem()
+    {
+        var project = LotStart.Project with { Scenarios = [Runs("a", "b"), Runs("b", "c"), Runs("c", "b"), Runs("d", "a")] };
+        var found = Validator.Validate(project).Where(issue => issue.Code == "SGS2010").ToArray();
+
+        Assert.Equal(["b", "c"], found.Select(issue => issue.Where.Scenario!.Value.Value));
+        Assert.Equal("The scenario runs itself: b > c > b.", found[0].Message);
+
+        static Scenario Runs(string id, string other) => new()
+        {
+            Id = new(id),
+            Name = id,
+            Nodes = [Step("start", "flow.start"), Step("run", "flow.scenario", new Field("scenario", other))],
+            Edges = [Join("start.next", "run.in")],
+        };
+    }
+
+    [Fact]
+    public void AProjectWithNothingInItHasNothingWrong()
+        => Assert.Empty(Validator.Validate(new SimulationProject { Id = Guid.Empty, Name = "Empty" }));
+
+    private static SimulationProject WithTimers(Func<LinkTimers, LinkTimers> change)
+        => With((Link link) => link with { Timers = change(link.Timers) });
+
+    private static SimulationProject WithDrive(params Id<Endpoint>[] external) => LotStart.Project with
+    {
+        Endpoints = LotStart.Project.Endpoints.Map(endpoint => external.Contains(endpoint.Id) ? endpoint with { Drive = EndpointDrive.External } : endpoint),
+    };
+
+    /// <summary>Writes something into a field of a node.</summary>
+    private static SimulationProject Set(string node, string parameter, ParameterValue value) => With((Scenario scenario) => scenario with
+    {
+        Nodes = scenario.Nodes.Map(existing => existing.Id != new Id<Node>(node) ? existing : existing with
+        {
+            Parameters = existing.Parameters.RemoveAll(field => field.Name == parameter).Add(new Field(parameter, value)),
+        }),
+    });
+
+    /// <summary>Puts one more step where the host's command is refused, about the same machine.</summary>
+    private static SimulationProject Add(string type, params ValueList<Field> parameters) => With((Scenario scenario) =>
+    {
+        var node = Step("added", type, parameters);
+        var needsMachine = StandardNodes.Catalog.Find(type)!.NeedsEndpoint;
+
+        return scenario with
+        {
+            Nodes = scenario.Nodes.Add(needsMachine ? node with { Endpoint = Etcher } : node),
+            Edges = scenario.Edges.Add(Join("send.refused", "added.in")),
+        };
+    });
+}

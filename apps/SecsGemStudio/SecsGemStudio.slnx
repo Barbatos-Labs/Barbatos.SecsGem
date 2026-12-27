@@ -1,4 +1,16 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Application.Abstractions/Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
+    <Project Path="src/Application/Barbatos.SecsGemStudio.Application.csproj" />
+    <Project Path="src/Domain/Barbatos.SecsGemStudio.Domain.csproj" />
+    <Project Path="src/Persistence/Barbatos.SecsGemStudio.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Application.UnitTests/Barbatos.SecsGemStudio.Application.UnitTests.csproj" />
+    <Project Path="tests/Domain.UnitTests/Barbatos.SecsGemStudio.Domain.UnitTests.csproj" />
+    <Project Path="tests/IntegrationTests/Barbatos.SecsGemStudio.IntegrationTests.csproj" />
+    <Project Path="tests/Persistence.UnitTests/Barbatos.SecsGemStudio.Persistence.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/spikes/">
     <Project Path="spikes/Cable/Barbatos.SecsGemStudio.Spikes.Cable.csproj" />
     <Project Path="spikes/Mcp/Barbatos.SecsGemStudio.Spikes.Mcp.csproj" />

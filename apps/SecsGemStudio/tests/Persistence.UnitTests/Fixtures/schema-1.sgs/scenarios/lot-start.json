@@ -1,0 +1,239 @@
+{
+  "name": "Bắt đầu lô",
+  "variables": [
+    {
+      "name": "lot",
+      "value": "LOT-001"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "type": "flow.start",
+      "typeVersion": 1
+    },
+    {
+      "id": "etcher",
+      "type": "data.endpoint",
+      "typeVersion": 1,
+      "endpoint": "etch-01"
+    },
+    {
+      "id": "connect",
+      "type": "link.connect",
+      "typeVersion": 1
+    },
+    {
+      "id": "hello",
+      "type": "host.establish-communications",
+      "typeVersion": 1
+    },
+    {
+      "id": "reports",
+      "type": "host.define-reports",
+      "typeVersion": 1,
+      "parameters": {
+        "reports": [
+          {
+            "id": 10,
+            "variables": [
+              2001,
+              1001
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "events",
+      "type": "host.link-events",
+      "typeVersion": 1,
+      "parameters": {
+        "events": [
+          {
+            "event": 101,
+            "reports": [
+              10
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "enable",
+      "type": "host.enable-events",
+      "typeVersion": 1,
+      "parameters": {
+        "events": [
+          101
+        ],
+        "enabled": true
+      }
+    },
+    {
+      "id": "send",
+      "type": "host.send-command",
+      "typeVersion": 1,
+      "parameters": {
+        "command": "START",
+        "parameters": [
+          {
+            "name": "LOTID",
+            "value": {
+              "$variable": "lot"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "started",
+      "type": "host.wait-for-event",
+      "typeVersion": 1,
+      "parameters": {
+        "event": 101,
+        "seconds": 30
+      }
+    },
+    {
+      "id": "passed",
+      "type": "check.pass",
+      "typeVersion": 1
+    },
+    {
+      "id": "late",
+      "type": "check.fail",
+      "typeVersion": 1,
+      "parameters": {
+        "reason": "Không có sự kiện trong 30 giây"
+      }
+    },
+    {
+      "id": "commanded",
+      "type": "equipment.on-command",
+      "typeVersion": 1,
+      "parameters": {
+        "command": "START",
+        "hcack": 4
+      }
+    },
+    {
+      "id": "warm-up",
+      "type": "flow.delay",
+      "typeVersion": 1,
+      "parameters": {
+        "seconds": 1.5
+      },
+      "comment": "Máy thật mất chừng này"
+    },
+    {
+      "id": "report",
+      "type": "equipment.trigger-event",
+      "typeVersion": 1,
+      "parameters": {
+        "event": 101,
+        "values": [
+          {
+            "name": "LotId",
+            "value": {
+              "$variable": "lot"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start.next",
+      "to": "connect.in"
+    },
+    {
+      "from": "connect.selected",
+      "to": "hello.in"
+    },
+    {
+      "from": "hello.done",
+      "to": "reports.in"
+    },
+    {
+      "from": "reports.done",
+      "to": "events.in"
+    },
+    {
+      "from": "events.done",
+      "to": "enable.in"
+    },
+    {
+      "from": "enable.done",
+      "to": "send.in"
+    },
+    {
+      "from": "send.done",
+      "to": "started.in"
+    },
+    {
+      "from": "started.received",
+      "to": "passed.in"
+    },
+    {
+      "from": "started.timeout",
+      "to": "late.in"
+    },
+    {
+      "from": "commanded.next",
+      "to": "warm-up.in"
+    },
+    {
+      "from": "warm-up.next",
+      "to": "report.in"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "connect.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "hello.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "reports.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "events.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "enable.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "send.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "started.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "commanded.machine"
+    },
+    {
+      "from": "etcher.machine",
+      "to": "report.machine"
+    }
+  ],
+  "groups": [
+    {
+      "id": "setup",
+      "title": "Chuẩn bị",
+      "nodes": [
+        "reports",
+        "events",
+        "enable"
+      ]
+    }
+  ]
+}

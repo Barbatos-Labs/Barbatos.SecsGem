@@ -1,0 +1,81 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain.Graph;
+
+namespace Barbatos.SecsGemStudio.Domain;
+
+/// <summary>A factory, or a part of one: who is in it, what joins them, and what happens between them.</summary>
+/// <remarks>
+/// It never changes. A change makes another one that shares what stayed the same, which is what makes taking
+/// a step back exact, lets a run keep the project it began with, and lets any thread read it.
+/// </remarks>
+public sealed record SimulationProject
+{
+    /// <summary>Gets what tells it from every other project, whatever its folder is called.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>Gets what people call it.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Gets the hosts and the machines.</summary>
+    public ValueList<Endpoint> Endpoints { get; init; } = [];
+
+    /// <summary>Gets what joins them.</summary>
+    public ValueList<Link> Links { get; init; } = [];
+
+    /// <summary>Gets the scenarios, in the order of their identifiers.</summary>
+    /// <remarks>Each is a file of its own, and a folder has no other order.</remarks>
+    public ValueList<Scenario> Scenarios { get; init => field = InOrder(value, scenario => scenario.Id); } = [];
+
+    /// <summary>Gets the messages somebody wrote down, in the order of their identifiers.</summary>
+    public ValueList<MessageTemplate> Messages { get; init => field = InOrder(value, message => message.Id); } = [];
+
+    /// <summary>Asks whether a text can be shown as the name of something.</summary>
+    public static bool IsName(string? name)
+        => name is { Length: > 0 and <= 120 } && !name.Any(char.IsControl) && !char.IsWhiteSpace(name[0]) && !char.IsWhiteSpace(name[^1]);
+
+    /// <summary>Looks for a host or a machine.</summary>
+    public Endpoint? FindEndpoint(Id<Endpoint> id) => Endpoints.Find(endpoint => endpoint.Id == id);
+
+    /// <summary>Looks for a link.</summary>
+    public Link? FindLink(Id<Link> id) => Links.Find(link => link.Id == id);
+
+    /// <summary>Looks for a scenario.</summary>
+    public Scenario? FindScenario(Id<Scenario> id) => Scenarios.Find(scenario => scenario.Id == id);
+
+    /// <summary>Looks for a message.</summary>
+    public MessageTemplate? FindMessage(Id<MessageTemplate> id) => Messages.Find(message => message.Id == id);
+
+    /// <summary>Takes a host or a machine out, with its links. The nodes about it stay and are about none.</summary>
+    public SimulationProject RemoveEndpoint(Id<Endpoint> id) => this with
+    {
+        Endpoints = Endpoints.RemoveAll(endpoint => endpoint.Id == id),
+        Links = Links.RemoveAll(link => link.Joins(id)),
+        Scenarios = Scenarios.Map(scenario => scenario with
+        {
+            Nodes = scenario.Nodes.Map(node => node.Endpoint == id ? node with { Endpoint = null } : node),
+        }),
+    };
+
+    /// <summary>Puts a scenario in the place of the one with the same identifier.</summary>
+    public SimulationProject ReplaceScenario(Scenario scenario) => this with
+    {
+        Scenarios = Scenarios.Map(existing => existing.Id == scenario.Id ? scenario : existing),
+    };
+
+    private static ValueList<T> InOrder<T, TOwner>(ValueList<T> items, Func<T, Id<TOwner>> id)
+    {
+        for (var index = 1; index < items.Count; index++)
+        {
+            if (id(items[index - 1]).CompareTo(id(items[index])) > 0)
+            {
+                return items.OrderBy(id).ToValueList();
+            }
+        }
+
+        return items;
+    }
+}

@@ -1,0 +1,192 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Equipment;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Tests;
+using static Barbatos.SecsGemStudio.Tests.LotStart;
+
+namespace Barbatos.SecsGemStudio.Editing.UnitTests;
+
+/// <summary>What each change does, and what each refuses.</summary>
+public sealed class EditTests
+{
+    private static readonly Endpoint Second = new() { Id = new("etch-02"), Name = "Etcher 2", Role = EndpointRole.Equipment };
+    private static readonly Node Alone = Step("alone", "check.log");
+
+    /// <summary>A change, and why it is refused.</summary>
+    private static readonly (string Name, ProjectEdit Edit, string Code)[] Refusals =
+    [
+        ("a project with no name", new RenameProject(" "), "SGS0004"),
+        ("a name of two lines", new RenameProject("a\nb"), "SGS0004"),
+        ("a name of 121 letters", new RenameProject(new string('a', 121)), "SGS0004"),
+        ("an endpoint that is there", new AddEndpoint(Second with { Id = Etcher }), "SGS0002"),
+        ("an endpoint that nothing names", new AddEndpoint(Second with { Id = default }), "SGS0014"),
+        ("an endpoint with no name", new AddEndpoint(Second with { Name = string.Empty }), "SGS0004"),
+        ("a change to no endpoint", new ChangeEndpoint(Second), "SGS0003"),
+        ("a change that takes the name", new ChangeEndpoint(LotStart.Project.Endpoints[1] with { Name = string.Empty }), "SGS0004"),
+        ("no endpoint to remove", new RemoveEndpoint(Second.Id), "SGS0003"),
+        ("a link that is there", new AddLink(LotStart.Project.Links[0]), "SGS0002"),
+        ("a link that nothing names", new AddLink(LotStart.Project.Links[0] with { Id = default }), "SGS0014"),
+        ("a link to nobody", new AddLink(LinkTo(Second.Id)), "SGS0003"),
+        ("a change to no link", new ChangeLink(LinkTo(Etcher)), "SGS0003"),
+        ("a link changed to nobody", new ChangeLink(LinkTo(Second.Id) with { Id = Cable }), "SGS0003"),
+        ("no link to remove", new RemoveLink(new("gone")), "SGS0003"),
+        ("a scenario that is there", new AddScenario(LotStart.Scenario, "Again"), "SGS0002"),
+        ("a scenario that nothing names", new AddScenario(default, "Again"), "SGS0014"),
+        ("a scenario with no name", new AddScenario(new("new"), string.Empty), "SGS0004"),
+        ("no scenario to rename", new RenameScenario(new("gone"), "Gone"), "SGS0003"),
+        ("a scenario renamed to nothing", new RenameScenario(LotStart.Scenario, string.Empty), "SGS0004"),
+        ("no scenario to remove", new RemoveScenario(new("gone")), "SGS0003"),
+        ("a variable twice", new SetVariables(LotStart.Scenario, [new("a", 1), new("a", 2)]), "SGS0015"),
+        ("a variable with no name", new SetVariables(LotStart.Scenario, [new(string.Empty, 1)]), "SGS0004"),
+        ("a node in no scenario", new AddNode(new("gone"), Alone), "SGS0003"),
+        ("a node that is there", new AddNode(LotStart.Scenario, Alone with { Id = new("send") }), "SGS0002"),
+        ("a node that nothing names", new AddNode(LotStart.Scenario, Alone with { Id = default }), "SGS0014"),
+        ("a node of no type", new AddNode(LotStart.Scenario, Alone with { Type = "flow.from-the-future" }), "SGS0010"),
+        ("a node about nobody", new AddNode(LotStart.Scenario, Alone with { Endpoint = Second.Id }), "SGS0003"),
+        ("a change to no node", new ChangeNode(LotStart.Scenario, Alone), "SGS0003"),
+        ("a node that becomes another", new ChangeNode(LotStart.Scenario, Alone with { Id = new("send") }), "SGS0011"),
+        ("a node changed to be about nobody", new ChangeNode(LotStart.Scenario, Step("etcher", "data.endpoint") with { Endpoint = Second.Id }), "SGS0003"),
+        ("a move of no node", new MoveNodes(LotStart.Scenario, [new(new("send"), new(1, 1)), new(new("gone"), new(1, 1))]), "SGS0003"),
+        ("no node to remove", new RemoveNodes(LotStart.Scenario, [new("send"), new("gone")]), "SGS0003"),
+        ("an edge into a port that is taken", new Connect(LotStart.Scenario, Join("start.next", "late.in")), "SGS0006"),
+        ("no edge to remove", new Disconnect(LotStart.Scenario, Join("start.next", "late.in")), "SGS0003"),
+        ("a group that nothing names", new PutGroup(LotStart.Scenario, new() { Id = default, Title = "Group" }), "SGS0014"),
+        ("a group with no title", new PutGroup(LotStart.Scenario, new() { Id = new("group"), Title = string.Empty }), "SGS0004"),
+        ("a group with no node", new PutGroup(LotStart.Scenario, new() { Id = new("group"), Title = "Group", Nodes = [new("gone")] }), "SGS0003"),
+        ("no group to remove", new RemoveGroup(LotStart.Scenario, new("gone")), "SGS0003"),
+        ("a message that nothing names", new PutMessage(new() { Id = default, Sml = "S1F1 W ." }), "SGS0014"),
+        ("no message to remove", new RemoveMessage(new("gone")), "SGS0003"),
+    ];
+
+    public static TheoryData<string> Names => [.. Refusals.Select(refusal => refusal.Name)];
+
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(Names))]
+    public async Task ARefusedChangeSaysWhyAndLeavesEverything(string name)
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        var before = studio.State;
+        var (_, edit, code) = Refusals.Single(refusal => refusal.Name == name);
+
+        var result = studio.Apply(new RenameProject("Another"), edit);
+
+        Assert.Equal(EditOutcome.Refused, result.Outcome);
+        Assert.Equal(code, result.Refusal!.Code);
+        Assert.Equal(1, result.RefusedEdit);
+        Assert.Equal(IssueSeverity.Error, result.Refusal.Severity);
+        Assert.DoesNotContain("{", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Same(before, studio.State);
+        Assert.Same(before.Project, result.Project);
+        Assert.Empty(studio.Told);
+    }
+
+    [Fact]
+    public void EachKindOfChangeIsRefusedInOneOfTheseCases()
+    {
+        var kinds = typeof(ProjectEdit).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(ProjectEdit)));
+        Assert.Equal(kinds.Select(type => type.Name).Order(), Refusals.Select(refusal => refusal.Edit.GetType().Name).Distinct().Order());
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task EndpointsAndLinks()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        var link = LinkTo(Second.Id);
+
+        Applied(studio.Apply(new AddEndpoint(Second), new AddLink(link)));
+        Assert.Equal(Second, studio.State.Project.FindEndpoint(Second.Id));
+        Assert.Equal(link, studio.State.Project.FindLink(link.Id));
+
+        Applied(studio.Apply(new ChangeEndpoint(Second with { Placement = new(1, 2) }), new ChangeLink(link with { Delay = TimeSpan.FromSeconds(1) })));
+        Assert.Equal(new Placement(1, 2), studio.State.Project.FindEndpoint(Second.Id)!.Placement);
+        Assert.Equal(TimeSpan.FromSeconds(1), studio.State.Project.FindLink(link.Id)!.Delay);
+
+        Applied(studio.Apply(new RemoveLink(link.Id)));
+        Assert.Null(studio.State.Project.FindLink(link.Id));
+
+        Applied(studio.Apply(new RemoveEndpoint(Etcher)));
+        Assert.Empty(studio.State.Project.Links);
+        Assert.Null(studio.Scenario.FindNode(new("etcher"))!.Endpoint);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task AMachineThatBecomesAHostHasNothingOfAMachine()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+
+        Applied(studio.Apply(new ChangeEndpoint(studio.State.Project.FindEndpoint(Etcher)! with { Role = EndpointRole.Host })));
+
+        Assert.Equal(EquipmentDefinition.Empty, studio.State.Project.FindEndpoint(Etcher)!.Definition);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ScenariosAndMessages()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        Id<Scenario> id = new("alarm");
+
+        Applied(studio.Apply(new AddScenario(id, "Alarm"), new RenameScenario(id, "An alarm"), new SetVariables(id, [new("count", 1)])));
+        Assert.Equal(new Scenario { Id = id, Name = "An alarm", Variables = [new("count", 1)] }, studio.State.Project.FindScenario(id));
+        Applied(studio.Apply(new RemoveScenario(id)));
+        Assert.Equal(LotStart.Project, studio.State.Project);
+
+        Applied(studio.Apply(new PutMessage(new() { Id = new("s1f3"), Sml = "S1F3 W <L>." })));
+        Applied(studio.Apply(new PutMessage(new() { Id = new("s1f3"), Sml = "S1F3 W ." })));
+        Assert.Equal("S1F3 W .", studio.State.Project.FindMessage(new("s1f3"))!.Sml);
+        Applied(studio.Apply(new RemoveMessage(new("s1f3"))));
+        Assert.Equal(LotStart.Project, studio.State.Project);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task NodesAndEdges()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        var edge = Join("send.refused", "alone.in");
+
+        Applied(studio.Apply(new AddNode(LotStart.Scenario, Alone), new Connect(LotStart.Scenario, edge)));
+        Assert.Contains(edge, studio.Scenario.Edges);
+
+        Applied(studio.Apply(new ChangeNode(LotStart.Scenario, Alone with { Comment = "Here" }), new MoveNodes(LotStart.Scenario, [new(Alone.Id, new(1, 1)), new(Alone.Id, new(5, 6))])));
+        Assert.Equal(Alone with { Comment = "Here", Position = new(5, 6) }, studio.Scenario.FindNode(Alone.Id));
+
+        Applied(studio.Apply(new Disconnect(LotStart.Scenario, edge)));
+        Assert.DoesNotContain(edge, studio.Scenario.Edges);
+
+        Applied(studio.Apply(new RemoveNodes(LotStart.Scenario, [Alone.Id])));
+        Assert.Equal(LotStart.Project, studio.State.Project);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ANodeIsInOneGroup()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        Id<NodeGroup> id = new("second");
+
+        Applied(studio.Apply(new PutGroup(LotStart.Scenario, new() { Id = id, Title = "Second", Nodes = [new("enable"), new("send"), new("send")] })));
+
+        Assert.Equal([new("reports"), new("events")], studio.Scenario.Groups[0].Nodes);
+        Assert.Equal([new("enable"), new("send")], studio.Scenario.Groups[1].Nodes);
+
+        Applied(studio.Apply(new PutGroup(LotStart.Scenario, new() { Id = id, Title = "Two", Nodes = [new("send")] })));
+        Assert.Equal(["Chuẩn bị", "Two"], studio.Scenario.Groups.Select(group => group.Title));
+
+        Applied(studio.Apply(new RemoveGroup(LotStart.Scenario, id)));
+        Assert.Single(studio.Scenario.Groups);
+        Assert.NotNull(studio.Scenario.FindNode(new("send")));
+    }
+
+    private static Link LinkTo(Id<Endpoint> machine) => new()
+    {
+        Id = new("second"),
+        Host = new() { Endpoint = Mes, Mode = ConnectionMode.Active },
+        Equipment = new() { Endpoint = machine, Mode = ConnectionMode.Passive },
+    };
+
+    private static void Applied(EditResult result) => Assert.True(result.Outcome == EditOutcome.Applied, result.Refusal?.ToString());
+}

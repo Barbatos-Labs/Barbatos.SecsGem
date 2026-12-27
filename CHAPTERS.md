@@ -202,6 +202,7 @@ was reworded.
 - 177. Five questions before SecsGemStudio
 - 178. A header can be compared
 - 179. The design of SecsGemStudio
+- 180. A project of SecsGemStudio
 
 ## 0. The repository and its build
 
@@ -6522,7 +6523,7 @@ and the text of a header is S6F11 W [0x00000001].
 
 ## 179. The design of SecsGemStudio
 
-docs - its hash is added by the next chapter
+docs - `2dbdf05`
 
 The document that phase 0 was agreed on, with what phase 0 found, as
 apps/SecsGemStudio/DESIGN.md. It is in Vietnamese, because that is what it was written and agreed
@@ -6534,3 +6535,37 @@ risks, and the plan in phases with what each has to show. The owner's five answe
 Phase 1 is agreed.
 
 The rules for documentation have a fourth reader now: somebody who changes an application.
+
+## 180. A project of SecsGemStudio
+
+feat - its hash is added by the next chapter
+
+Phase 1 of the application: a project can be made, changed, taken back, saved and opened again.
+Nothing runs a scenario yet and nothing shows one.
+
+The project is a tree of records that never change. A change makes another tree that shares what
+stayed the same, so taking a step back is exact, a run can keep the project it began with, and any
+thread may read it.
+
+There is one way to change it, for the window and for an agent. A batch is made as a whole or not at
+all, and is one step to take back. A batch can say which revision it was made for, and is refused
+when the project moved on. The design kept the revision in the project; it belongs to the session
+now and is not saved. In the file it would have changed with every node that was moved, and two
+people would have met in it each time.
+
+What is refused is what would leave the project pointing at nothing. What only cannot run yet, a
+machine with two links or a wait with no way out, is for the validator, because somebody in the
+middle of the work passes through it. It knows 26 things that can be wrong, and a test fails when
+one of them has no case.
+
+45 kinds of node say their ports and their fields. How they run is the engine's, which is phase 2.
+The nodes that make a link fail come with the customers' profiles.
+
+A project is a folder of text files, one for each machine, scenario and message. A file is written
+only when what it says has changed; other line ends are no change, and what somebody laid out by
+hand stays as it is. What somebody else changed since it was read is not written over unasked. A
+name that nobody knows is refused, with the line, because the next save would lose it.
+
+310 tests, and a table of which project may refer to which, where a project without a row fails. 43 controls broke one rule each. One was not noticed: nothing had asked whether other
+line ends after opening count as somebody's change, and a test does now. Reading the design again
+found a warning too many: a trace has a field in seconds as a wait has, and was taken for one.

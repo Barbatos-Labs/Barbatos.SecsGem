@@ -91,13 +91,13 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 
 | Project | Nội dung | Phụ thuộc ngoài | TFM |
 | --- | --- | --- | --- |
-| `Domain` | Project, endpoint, link, graph, hồ sơ khách hàng, quy tắc bất biến | không | `net10.0` |
-| `Application.Abstractions` | `IProjectSession`, `IProjectCommandBus`, `IProjectStore`, `IMessageCatalog`, `ITraceReader` | không | `net10.0` |
-| `Application` | Lệnh sửa, undo/redo, kiểm tra hợp lệ, áp hồ sơ khách hàng, điều phối lần chạy | `DependencyInjection.Abstractions` | `net10.0` |
+| `Domain` | Project, endpoint, link, graph, danh mục node, bộ kiểm tra hợp lệ, hồ sơ khách hàng | không | `net10.0` |
+| `Application.Abstractions` | Các lệnh sửa, `IProjectSession`, `IProjectCommandBus`, `IProjectStore`, `IMessageCatalog`, `ITraceReader` | không | `net10.0` |
+| `Application` | Áp lệnh sửa, undo/redo, áp hồ sơ khách hàng, điều phối lần chạy | `DependencyInjection.Abstractions`, `Logging.Abstractions` | `net10.0` |
 | `Simulation.Abstractions` | `ISimulationEngine`, `IEndpointRuntime`, `INodeExecutor`, `ITraceSink`, `TraceEvent` | không | `net10.0` |
 | `Simulation` | Trình chạy graph, đồng hồ mô phỏng, bộ lập lịch | không | `net10.0` |
 | `SecsGem` | Bộ chuyển đổi sang `Barbatos.SecsGem`: endpoint, cáp ảo, trace, node executor SECS/GEM | `Barbatos.SecsGem`, `.Gem`, `.Catalog`, `.Serialization.Json` | `net10.0` |
-| `Persistence` | Đọc/ghi thư mục project, nâng cấp schema, xuất gói khách hàng | `System.Text.Json` | `net10.0` |
+| `Persistence` | Đọc/ghi thư mục project, nâng cấp schema, xuất gói khách hàng | `DependencyInjection.Abstractions` | `net10.0` |
 | `Mcp.Abstractions` | Hợp đồng tool, chính sách quyền, trạng thái agent | không | `net10.0` |
 | `Mcp` | MCP server, tool, resource, named pipe | `ModelContextProtocol.Core` 2.4.1 | `net10.0` |
 | `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
@@ -105,6 +105,13 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Presentation.TopDown` | `Viewport3D`, camera, cảnh, hoạt cảnh gói tin | `Barbatos.Wpf.Aquarius`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
 | `Presentation.Graph` | Trình biên tập graph, inspector của node | như trên, `Nodify` (Q2) | `net10.0-windows…` |
 | `App` | Shell, bảng trace, cài đặt, panel AI, tệp ngôn ngữ, `WpfProgram` | `Barbatos.Wpf.Core`, `.Aquarius`, `.AquariusValee`, `Barbatos.i18n.*` | `net10.0-windows…` |
+
+Đến hết Giai đoạn 1 đã có bốn project: `Domain`, `Application.Abstractions`, `Application` và `Persistence`.
+Các kiểu của giai đoạn sau (`IMessageCatalog`, `ITraceReader`, hồ sơ khách hàng) được thêm khi giai đoạn đó
+cần.
+
+Hai project `Application` dùng namespace `Barbatos.SecsGemStudio.Editing`. Một namespace tên `Application` nằm
+cạnh các cửa sổ sẽ che mất lớp `Application` của WPF.
 
 `Catalog` là "phụ thuộc của test, không phải của thư viện" theo quy tắc của repo này. Studio là ứng dụng nên
 dùng được, như `Samples.Host` đang dùng.
@@ -132,7 +139,7 @@ WpfApp.Services (container gốc)
 
 | Thực thể | Trường chính | Ghi chú |
 | --- | --- | --- |
-| `SimulationProject` | `SchemaVersion`, `Id`, `Name`, `Revision` | `Revision` tăng sau mỗi lệnh sửa; AI phải gửi kèm |
+| `SimulationProject` | `Id`, `Name`, danh sách endpoint, link, kịch bản, bản tin | Bất biến: mỗi lần sửa tạo ra một bản mới, phần không đổi dùng chung |
 | `Endpoint` | `Id`, `Role` (Host, Equipment), `Drive` (Simulated, External), `Archetype`, `Position`, `Rotation` | `External` là hệ thống thật bên ngoài |
 | `EquipmentDefinition` | Status/data variable, constant, collection event, alarm, remote command, report mặc định | Ánh xạ thẳng sang `GemEquipmentModelBuilder` |
 | `Link` | Host, Equipment, `DeviceId`, vai Active/Passive, transport (InMemory, Tcp), T3–T8, Linktest, `FaultProfile` | Ánh xạ sang `SecsGemOptions` |
@@ -141,6 +148,11 @@ WpfApp.Services (container gốc)
 | `Edge` | Cổng nguồn, cổng đích | Kiểu cổng kiểm tra lúc nối |
 | `CustomerProfile` | Danh sách ghi đè trên project gốc | Xem mục 3.7 |
 | `MessageTemplate` | Tên và nội dung SML | Lưu tệp `.sml` riêng, dễ đọc và so sánh |
+
+`Revision` thuộc về **phiên làm việc**, không thuộc về project và không được lưu ra tệp. Nó chỉ tăng, kể cả
+khi hoàn tác hay mở project khác, nên AI gửi kèm một số cũ thì luôn bị phát hiện. Nếu lưu vào `project.json`, mỗi
+lần kéo một node sẽ sửa tệp đó và hai người cùng làm sẽ luôn xung đột git. `SchemaVersion` thì ngược lại: chỉ
+có trong tệp.
 
 Lưu dưới dạng **thư mục** để so sánh bằng git được, và để AI sửa một kịch bản không đụng tệp khác:
 
@@ -154,6 +166,14 @@ Fab12-Demo.sgs/
   layout.json             vị trí 3D, vị trí node, camera
   traces/                 kết quả chạy, không đưa vào git
 ```
+
+Quy tắc lưu:
+
+- Chỉ ghi tệp có nội dung thật sự đổi. Khác kiểu xuống dòng không tính là đổi, và tệp mà ai đó trình bày lại
+  bằng tay thì giữ nguyên cách trình bày.
+- Tệp bị người khác sửa sau khi mở thì **không ghi đè**: báo tên tệp và chỉ ghi khi người dùng đồng ý.
+- Tên trường lạ trong JSON bị từ chối, kèm tên tệp và số dòng. Nếu bỏ qua thì lần lưu sau sẽ làm mất nó.
+- Tham chiếu tới thứ không còn (thường do merge) vẫn mở được, và bộ kiểm tra chỉ ra chỗ cần sửa.
 
 "Xuất cho khách hàng" tạo một tệp `.sgspkg` (zip) đã áp hồ sơ khách hàng, không chứa trace và không chứa hồ sơ
 của khách khác.
@@ -171,6 +191,12 @@ MCP tool ---+                    |                                              
 
 Nhờ vậy undo/redo, kiểm tra hợp lệ và đồng bộ ba khung nhìn chỉ viết một lần. Một loạt sửa của AI là **một**
 bước undo.
+
+- Một loạt sửa được áp hết hoặc không áp gì. `dryRun` cho biết kết quả mà không đổi project.
+- Chỉ **từ chối** những gì để lại một project trỏ vào chỗ trống, ví dụ nối link tới máy không có. Những gì
+  chưa chạy được, ví dụ một máy có hai link, là việc của bộ kiểm tra: người đang làm dở phải đi qua được.
+- Cổng đã có dây thì từ chối. Muốn thay dây, giao diện gửi "gỡ" và "nối" trong cùng một loạt.
+- Giữ 500 bước undo.
 
 ---
 
@@ -305,7 +331,8 @@ có thêm cổng luồng chạy, gần với Unity Visual Scripting hơn.
 Bảng bản tin ở cột trái lấy từ `Barbatos.SecsGem.Catalog` (514 bản tin, 388 data item), nên node Send Message
 biết sẵn cấu trúc và cảnh báo khi nội dung lệch bằng `FindMismatch`.
 
-**Kiểm tra hợp lệ khi đang vẽ.** Vài ví dụ:
+**Kiểm tra hợp lệ khi đang vẽ.** Vài ví dụ; danh sách đủ nằm trong `IssueKinds.cs`. `SGS2002` và `SGS3001` có
+từ Giai đoạn 2:
 
 | Mã | Mức | Điều kiện |
 | --- | --- | --- |
@@ -533,7 +560,7 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 - Tạo solution, quản lý phiên bản tập trung, CI Windows và Linux, test kiến trúc.
 - `Domain`, `Application` với đường lệnh, undo/redo, `Revision`, bộ kiểm tra hợp lệ.
 - `Persistence` với `SchemaVersion` 1.
-- *Đạt khi:* tạo, sửa, hoàn tác, lưu và mở lại một project hoàn toàn bằng test.
+- *Đạt khi:* tạo, sửa, hoàn tác, lưu và mở lại một project hoàn toàn bằng test. **Đã đạt**, xem mục 5.5.
 
 **Giai đoạn 2. Engine, chưa có giao diện**
 - Đồng hồ, trình chạy graph, cáp ảo, trace, bộ node V1 trừ nhóm gây lỗi.
@@ -600,6 +627,16 @@ dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure -
   hình. Phải tự giới hạn theo vùng làm việc.
 - Mở 200 node mất khoảng một giây, nên kịch bản lớn cần dấu hiệu đang tải.
 - `MessageHeader` của `Core` khi đó không so sánh hay băm được. Đã sửa ở chương 178.
+
+### 5.5 Kết quả Giai đoạn 1
+
+| Việc | Kết quả |
+| --- | --- |
+| Vòng đời project | **Đạt.** "Lot Start" được dựng bằng 42 lệnh sửa, hoàn tác hết, làm lại hết, lưu, mở lại ở một phiên khác và giống hệt |
+| Bộ node V1 | 45 loại node, trừ nhóm gây lỗi (Giai đoạn 6). Mới là khai báo cổng và trường; phần chạy là Giai đoạn 2 |
+| Bộ kiểm tra | 26 mã lỗi, mỗi mã có ít nhất một ca kiểm thử |
+| Tệp mẫu schema 1 | `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`, giữ nguyên mãi để bản sau còn đọc được |
+| Tốc độ, 200 node | Một lần kéo node dưới 0,2 ms; kiểm tra hợp lệ khoảng 20 ms, nên giao diện phải gọi nó ngoài luồng UI |
 
 ---
 

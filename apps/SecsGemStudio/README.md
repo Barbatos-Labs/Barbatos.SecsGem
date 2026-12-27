@@ -5,19 +5,59 @@ messages on their links, and a graph that says what happens when. It runs the re
 built on the projects under [`src/`](../../src) and not on their packages, so nothing has to be released
 first.
 
-[`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent and
-the plan in phases.
+[`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
+and the plan in phases.
 
-**There is no application yet.** What is here is phase 0: five questions that had to be answered before one
-is designed in detail. The code under `spikes/` is thrown away afterwards; what it found is below.
+**There is nothing to start yet.** Phase 1 is done: a project can be made, changed, taken back, saved and
+opened again, by code and by its tests. It neither runs nor shows a scenario; that is phases 2 and 3. The code
+under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.
 
 ```
 dotnet build apps/SecsGemStudio/SecsGemStudio.slnx
+dotnet test apps/SecsGemStudio/SecsGemStudio.slnx
 ```
 
-It compiles on Linux as well, and the window runs on Windows only. Nothing under `apps/` is packed: see
+It compiles on Linux as well, and a window runs on Windows only. Nothing under `apps/` is packed: see
 [`apps/Directory.Build.props`](../Directory.Build.props). The libraries' solution does not contain it, and
 [its workflow](../../.github/workflows/secsgemstudio.yml) is its own.
+
+## What there is
+
+| Project | What is in it |
+| --- | --- |
+| [`Domain`](src/Domain) | A project as records that never change: endpoints, links, what a machine has, scenarios. The kinds of node, and the validator |
+| [`Application.Abstractions`](src/Application.Abstractions) | The changes there are, `IProjectCommandBus`, `IProjectSession`, `IProjectStore` |
+| [`Application`](src/Application) | The one way a project is changed: all of a batch or nothing, and one step to take it back |
+| [`Persistence`](src/Persistence) | A project as a folder of text files |
+
+Which may refer to which is a table in
+[`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs). A new project needs a row there.
+
+- **Everything that changes a project is a `ProjectEdit`** and goes through `IProjectCommandBus.Apply`, from
+  the window as from an agent. A new kind of change is a record in `ProjectEdit.cs` and a line in
+  `ProjectEditor.cs`.
+- **What is refused and what is only reported are two things.** A change that would leave the project pointing
+  at nothing is refused. What cannot run yet is an issue of the validator, because somebody in the middle of
+  the work passes through it. Both have a code, in `IssueKinds.cs`, that stays for good.
+- **A kind of node is a row in `StandardNodes.cs`.** Its key and the names of its ports and fields are in the
+  files of whoever has used it.
+- **The files are a format of their own**, in `Files.cs`. `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`
+  is schema 1 for good: when it can no longer be read, the change is wrong and not the fixture.
+
+A project on the disk:
+
+```
+Fab12.sgs/
+  project.json             the schema, who is there and what joins them
+  equipment/etch-01.json   what a machine has
+  scenarios/lot-start.json
+  messages/s1f1.sml
+  layout.json              where things are, on the floor and on the canvas
+```
+
+A file is written only when what it says has changed, so a commit shows what somebody did. What somebody else
+changed in the folder since it was read is not written over: saving says which files, and goes on only when it
+is told to.
 
 ## Phase 0
 

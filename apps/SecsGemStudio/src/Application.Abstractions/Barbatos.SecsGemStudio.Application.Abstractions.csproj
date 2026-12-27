@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the windows, the MCP server and the files know of the application. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <!-- Not the name of the layer: beside a namespace called Application, WPF's Application class cannot be
+         named without its own in front, in any window of Studio. -->
+    <RootNamespace>Barbatos.SecsGemStudio.Editing</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Barbatos.SecsGemStudio.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

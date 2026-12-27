@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "6f0c1f4e-7f0f-4a53-9b0c-2f2b2f7c9d11",
+  "name": "Nhà máy 12 – mẫu",
+  "endpoints": [
+    {
+      "id": "mes",
+      "name": "MES",
+      "role": "host",
+      "drive": "simulated",
+      "archetype": "generic"
+    },
+    {
+      "id": "etch-01",
+      "name": "Máy khắc 01",
+      "role": "equipment",
+      "drive": "simulated",
+      "archetype": "etch"
+    }
+  ],
+  "links": [
+    {
+      "id": "mes-etch-01",
+      "host": {
+        "endpoint": "mes",
+        "deviceId": 1,
+        "mode": "active"
+      },
+      "equipment": {
+        "endpoint": "etch-01",
+        "deviceId": 1,
+        "mode": "passive"
+      },
+      "timers": {
+        "t3": 45,
+        "t5": 10,
+        "t6": 5,
+        "t7": 10,
+        "t8": 5,
+        "linkTest": 60
+      },
+      "delaySeconds": 0.0025
+    }
+  ]
+}
