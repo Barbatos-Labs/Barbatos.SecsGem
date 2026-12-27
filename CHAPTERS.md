@@ -199,6 +199,7 @@ was reworded.
 - 174. An item that has given its memory back says so
 - 175. What a first release needs
 - 176. Three decisions before the first release
+- 177. Five questions before SecsGemStudio
 
 ## 0. The repository and its build
 
@@ -6435,7 +6436,7 @@ its summary.
 
 ## 176. Three decisions before the first release
 
-chore - its hash is added by the next chapter
+chore - `ad063f4`
 
 The owner decided the three questions that chapter 175 left open.
 
@@ -6448,3 +6449,49 @@ The owner decided the three questions that chapter 175 left open.
   in the history.
 
 HANDOVER.md has the first two as decided, and what is left before the release is the owner's.
+
+## 177. Five questions before SecsGemStudio
+
+chore - its hash is added by the next chapter
+
+SecsGemStudio will be a Windows application that shows how a host and its machines talk: the
+factory from above, the messages on their links, and a graph that says what happens when. The owner
+decided that it lives here, under apps/, on the libraries' projects instead of their packages, so
+nothing has to be released first; that Nodify draws the graph; and that the MCP server is inside the
+application. Before it is designed in detail, five questions that could have changed the design. The
+code under apps/SecsGemStudio/spikes answers them and is thrown away afterwards.
+
+Nothing under apps/ is packed, and nothing under src/ may refer to it. It has a solution and a
+workflow of its own. The libraries' solution and workflow do not know of it.
+
+- A host and its machines run in one process, each HSMS session in a container of its own, over a
+  cable in memory. Five machines with eight branches each go through S1F13, defining and linking
+  reports, a remote command and its event. A cable that is cut with a request on it is noticed at
+  both ends and nowhere else, and after it is mended there is one new link. 20 machines with 16
+  branches pass too. One clock for all of them runs up to 200 times as fast. At 500 the links break,
+  because T6 is ten milliseconds then.
+- A trace at the cable knows which node sent a frame and which request a reply answers. A connection
+  flushes once for each frame, on the flow of whoever sends, so an AsyncLocal is enough.
+- Viewport3D with 50 machines and 128 messages takes 0.3 ms of the window's thread for a frame,
+  where 8 were allowed. The frame rate is not settled: the build machine, which has no graphics
+  card, draws 45 to 52 frames a second. It has to be measured on an office machine.
+- An agent reaches the server in the running application through a named pipe and a bridge that
+  knows nothing of the protocol. Claude Code called the tool through it.
+- Nodify carries 200 nodes with typed ports, 3 ms for a frame while 25 of them move. Opening them
+  takes about a second.
+
+The controls broke one rule each, and two were not noticed at first. Matching a reply without its
+direction, or without its cable, passed, because a connection here begins its system bytes at a
+random number and two of them hardly ever use the same one. A check with equal numbers catches both.
+A node kept in a shared field and a cut that does not cut were caught as they were.
+
+The pointer checks failed on the build machine, the only Windows this has run on, for three reasons.
+Nodify documents a Tuple for a completed connection and passes a ValueTuple, so the handler did
+nothing. The window was wider than that screen and stood partly beside it, where the pointer cannot
+go. And by default the first click moves the view to the first node, by 159 pixels there, which only
+showed once the window fitted.
+
+Found in Core and left as it is: MessageHeader is an inline array, and the runtime refuses to
+compare or to hash one. Equals and GetHashCode throw, and so does a record that has a header in it.
+Nothing in the packages does either. It wants equality of its own, which is an addition to the
+public API and the owner's to decide.

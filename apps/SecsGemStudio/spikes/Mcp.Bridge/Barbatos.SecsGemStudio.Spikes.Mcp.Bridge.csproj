@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- No reference to anything: it carries bytes and knows nothing of what they say. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Spikes.Mcp.Bridge</RootNamespace>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+</Project>

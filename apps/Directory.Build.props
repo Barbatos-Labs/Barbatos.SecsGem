@@ -1,0 +1,22 @@
+<Project>
+
+  <!-- An application is not a package. The root file decides IsShippingProject from the project's name
+       and takes a value that is already set, so this has to come before the import. What follows from it:
+       nothing under apps/ is packed, signed, documented as public API or validated against a release. -->
+  <PropertyGroup>
+    <IsShippingProject>false</IsShippingProject>
+  </PropertyGroup>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Where the three families meet. Barbatos.i18n 2.0 has net10.0 and net11.0, the libraries under src/
+         have net8.0 to net10.0, and Barbatos.Wpf.Core resolves only against the suffixed Windows form. -->
+    <StudioTargetFramework>net10.0</StudioTargetFramework>
+    <StudioWindowsTargetFramework>net10.0-windows10.0.17763.0</StudioWindowsTargetFramework>
+
+    <!-- So that the WPF projects compile on Linux as well. They run on Windows only. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+</Project>

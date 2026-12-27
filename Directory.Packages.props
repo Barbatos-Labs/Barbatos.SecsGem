@@ -46,6 +46,14 @@
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Applications - nothing under src/ may reference these">
+    <!-- 2.4.1 and not a later one: it is what Barbatos.Wpf.Core brings, and 2.5 wants
+         Microsoft.Extensions 11 on net10.0 as well. -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageVersion Include="Barbatos.Wpf.Core" Version="2.6.0" />
+    <PackageVersion Include="Nodify" Version="7.3.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Benchmarks">
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>

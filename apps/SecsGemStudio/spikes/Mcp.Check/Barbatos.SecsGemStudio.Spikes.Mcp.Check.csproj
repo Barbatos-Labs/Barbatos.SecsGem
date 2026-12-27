@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Spikes.Mcp.Check</RootNamespace>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mcp\Barbatos.SecsGemStudio.Spikes.Mcp.csproj" />
+    <ProjectReference Include="..\Mcp.Bridge\Barbatos.SecsGemStudio.Spikes.Mcp.Bridge.csproj" />
+  </ItemGroup>
+
+</Project>

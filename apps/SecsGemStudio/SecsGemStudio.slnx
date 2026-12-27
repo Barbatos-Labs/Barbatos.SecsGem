@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/spikes/">
+    <Project Path="spikes/Cable/Barbatos.SecsGemStudio.Spikes.Cable.csproj" />
+    <Project Path="spikes/Mcp/Barbatos.SecsGemStudio.Spikes.Mcp.csproj" />
+    <Project Path="spikes/Mcp.Bridge/Barbatos.SecsGemStudio.Spikes.Mcp.Bridge.csproj" />
+    <Project Path="spikes/Mcp.Check/Barbatos.SecsGemStudio.Spikes.Mcp.Check.csproj" />
+    <Project Path="spikes/Desktop/Barbatos.SecsGemStudio.Spikes.Desktop.csproj" />
+  </Folder>
+</Solution>

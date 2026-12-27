@@ -1,0 +1,61 @@
+name: secsgemstudio
+
+# The applications under apps/ have a solution of their own, so that the libraries' build, tests and
+# packages do not depend on them. WPF compiles on Linux and runs on Windows only.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    paths:
+      - 'apps/**'
+      - '.github/workflows/secsgemstudio.yml'
+
+jobs:
+  spikes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, ubuntu-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build apps/SecsGemStudio/SecsGemStudio.slnx -c Release
+
+      - name: Two ends and a cable
+        run: dotnet run --project apps/SecsGemStudio/spikes/Cable -c Release --no-build
+
+      - name: An agent through the bridge
+        run: dotnet run --project apps/SecsGemStudio/spikes/Mcp.Check -c Release --no-build
+
+      # The runner has no graphics card, so its numbers say nothing about an office machine. What it
+      # answers is whether the window does what it should.
+      - name: The window
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/phase0 | Out-Null
+          $out = (Resolve-Path artifacts/phase0).Path
+          $exe = (Resolve-Path apps/SecsGemStudio/spikes/Desktop/bin/Release/*/Barbatos.SecsGemStudio.Spikes.Desktop.exe).Path
+          $run = Start-Process $exe -ArgumentList '--measure', '--drive-mouse', '--out', $out -PassThru
+          $ended = $run.WaitForExit(180000)
+          Get-ChildItem $out -Filter *.md | Get-Content
+          Get-ChildItem $out -Filter *.txt | Get-Content
+          if (-not $ended) { $run.Kill($true); throw 'The window did not finish in three minutes.' }
+          if ($run.ExitCode -ne 0) { throw "The window ended with $($run.ExitCode)." }
+
+      - name: Upload the report
+        if: always() && matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: phase0
+          path: artifacts/phase0
+          if-no-files-found: warn

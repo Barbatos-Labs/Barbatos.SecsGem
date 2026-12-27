@@ -1,7 +1,7 @@
 # Barbatos.SecsGem - working agreement
 
 A family of NuGet packages implementing SECS-II (SEMI E5), HSMS-SS (E37) and GEM (E30) for
-.NET 8/9/10. Everything here is a **library**: the public API is the product, and a careless
+.NET 8/9/10. Everything here but `apps/` is a **library**: the public API is the product, and a careless
 signature is a breaking change in somebody's fab.
 
 ## Repository map
@@ -13,6 +13,8 @@ src/Shared/   compile-linked source, not a package: the serialization hub regist
               chunked bytes three packages keep large contents in, the ACKA, ERRCODE and ERRTEXT
               of a service's reply, and how two items compare in a filter
 samples/      equipment (passive), host (active), transcode CLI
+apps/         applications on the libraries' projects, never packed, with a solution and a workflow of
+              their own: SecsGemStudio (apps/SecsGemStudio/README.md)
 tests/        one xUnit project per package + IntegrationTests
 benchmarks/   BenchmarkDotNet
 build/        package icons, strong-name key (git-ignored), the package smoke test
@@ -50,10 +52,13 @@ The three layering rules that no change may break:
 - No standard's package depends on another's; `MaterialFlow` and `PerformanceFlow` join them.
 - `Catalog` is a test's dependency, never a library's.
 
+An application under `apps/` may use all of them, `Catalog` too, and nothing under `src/` may know of it.
+
 ## Non-negotiables
 
 - **.NET 8, 9, 10 only.** Never add `netstandard` or a `net6`/`net7` shim. TFMs come from
-  `$(BarbatosTargetFrameworks)` in `Directory.Build.props` - never hard-coded in a `.csproj`.
+  `$(BarbatosTargetFrameworks)` in `Directory.Build.props` - never hard-coded in a `.csproj`. An
+  application is on .NET 10 alone, by `apps/Directory.Build.props`.
   `net11.0` lands there once the SDK is installed.
 - **No obsolete I/O.** No `BinaryFormatter`, no blocking `NetworkStream`, no `byte[]`
   allocation that can land on the Large Object Heap. Socket async, `System.IO.Pipelines`,

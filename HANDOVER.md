@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 176. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 177. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -128,6 +128,15 @@ its appendix 4 has every S3F17 to F28, S14 and S16 service with the parameters i
 it is allowed from and the error codes it answers with. Read the section before writing a handler.
 Facts only; none of either's prose belongs here.
 
+## SecsGemStudio
+
+An application under `apps/`, begun with chapter 177. [Its README](apps/SecsGemStudio/README.md) has what
+phase 0 asked and found. The code there is a spike, and nothing after phase 0 is agreed. Open:
+
+- **The frame rate on an office machine.** The README says how to measure it. If 60 is not reached, the
+  messages become a 2D layer over the scene, before anything is built on it.
+- **The owner's go-ahead for phase 1**, which is the application's own design.
+
 ## Before the first release
 
 Everything here is ready to be rehearsed. What is left is the owner's, in this order; the skill
@@ -155,6 +164,9 @@ Decided by the owner, in chapter 176:
   says that a module is blocked after 5, 8 and 9 and after no other. No source I could read prints
   which each single number is, so `PerformanceTransition` is an assignment within that. It is the
   first thing to compare with a copy of SEMI E116, and one enum to change.
+- **`MessageHeader` cannot be compared.** It is an inline array, so `Equals` and `GetHashCode` throw, and
+  so does a record that has one in it. Nothing in the packages does either. Equality of its own would be
+  an addition to the public API.
 - **One failure nobody could reproduce.** During chapter 100's control sweep,
   `GemMessageTests.A_remote_command_runs_and_sees_its_parameters` failed once in 22 ms beside a
   control that changes nothing it calls. In chapter 173 its body ran 40,000 times, 24 at a time on a busy

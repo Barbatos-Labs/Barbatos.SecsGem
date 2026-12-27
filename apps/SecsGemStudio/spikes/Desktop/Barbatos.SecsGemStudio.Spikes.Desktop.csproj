@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(StudioWindowsTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Spikes.Desktop</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <!-- A window that is scaled by the system measures something else than one that is not. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The SDK takes it out of the implicit ones where UseWPF is on. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Barbatos.Wpf.Core" />
+    <PackageReference Include="Nodify" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mcp\Barbatos.SecsGemStudio.Spikes.Mcp.csproj" />
+    <ProjectReference Include="..\Mcp.Bridge\Barbatos.SecsGemStudio.Spikes.Mcp.Bridge.csproj" />
+  </ItemGroup>
+
+</Project>
