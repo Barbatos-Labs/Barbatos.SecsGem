@@ -27,6 +27,7 @@
     "tab-scenario": "Scenario",
     "tab-machine": "Machine",
     "tab-trace": "Trace",
+    "tab-agents": "AI agent",
     "tab-issues": "Issues",
     "welcome": "Draw a scenario, run it, and read what went over the wire.",
     "welcome-sample": "Open the sample “Lot Start”",
@@ -201,5 +202,18 @@
       "Alarm": "alarm",
       "Error": "error"
     }
+  },
+  "agents": {
+    "closed": "No agent can come in: another Studio has the door, or it is not open yet.",
+    "nobody": "Ready for an agent. Nobody is there.",
+    "there": "Connected: {names}",
+    "may": "Agents may",
+    "access": {
+      "Off": "do nothing",
+      "Read": "read only",
+      "Edit": "change the project and run it"
+    },
+    "command": "For Claude Code, once:",
+    "quiet": "What an agent asks for is listed here. Every change it makes is one step, and Ctrl+Z takes it back."
   }
 }

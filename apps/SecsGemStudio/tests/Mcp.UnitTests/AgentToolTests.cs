@@ -1,0 +1,206 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Text.Json;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Tests;
+
+namespace Barbatos.SecsGemStudio.Mcp.UnitTests;
+
+/// <summary>What the tools do, and what they do not.</summary>
+public sealed class AgentToolTests
+{
+    private const string Rename = """{ "label": "x", "edits": [ { "kind": "renameProject", "name": "Another" } ] }""";
+
+    [Fact(Timeout = 30_000)]
+    public async Task EveryToolSaysWhatItTakes()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        var tools = await agent.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
+            tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
+        Assert.All(tools, tool => Assert.Equal("object", tool.JsonSchema.GetProperty("type").GetString()));
+        Assert.Equal(
+            ["project_apply_edits", "run_start", "run_stop"],
+            tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name).Order(StringComparer.Ordinal));
+
+        // Every kind of edit is in it by its name, and a value says what it can be.
+        var edits = tools.Single(tool => tool.Name == "project_apply_edits").JsonSchema.ToString();
+        Assert.All(["putEndpoint", "putLink", "putNodes", "connect", "removeNodes", "$variable"], word => Assert.Contains(word, edits, StringComparison.Ordinal));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task OnlyAPersonSaysWhatTheyMayDo()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        studio.Host.Access = AgentAccess.Read;
+        await agent.AskAsync("project_get");
+        Assert.Contains("change nothing", ErrorOf(await agent.RefusedAsync("project_apply_edits", Rename)), StringComparison.Ordinal);
+        await agent.RefusedAsync("run_start", """{ "scenario": "lot-start" }""");
+        Assert.Null(studio.Runs.Current);
+
+        studio.Host.Access = AgentAccess.Off;
+        await agent.RefusedAsync("project_get");
+        Assert.Equal(LotStart.Project.Name, studio.Project.Name);
+
+        // The person sees all of it, what was refused as well.
+        Assert.Equal(["project_get", "run_start", "project_apply_edits", "project_get"], studio.Host.Calls.Select(call => call.Tool));
+        Assert.Equal([true, true, true, false], studio.Host.Calls.Select(call => call.IsRefused));
+        Assert.Equal(["Tester"], studio.Host.Agents);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task WhatSomebodyElseHasChangedIsNotOverwritten()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        var revision = (await agent.AskAsync("project_get")).GetProperty("revision").GetInt64();
+        studio.Bus.Apply(new EditRequest([new RenameProject("Mine")]));
+
+        var refused = await agent.RefusedAsync("project_apply_edits", Rename.Replace("\"label\"", $"\"baseRevision\": {revision}, \"label\"", StringComparison.Ordinal));
+
+        Assert.Equal(IssueKinds.Stale.Code, refused.GetProperty("refusal").GetProperty("code").GetString());
+        Assert.Equal("Mine", studio.Project.Name);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData("""{ "kind": "putLink", "link": { "id": "mes-etch-01", "host": { "endpoint": "mes", "mode": "active" }, "equipment": { "endpoint": "etch-01", "mode": "passive" }, "tcp": { "address": "192.0.2.1", "port": 5000 } } }""", "person")]
+    [InlineData("""{ "kind": "teleport" }""", "teleport")]
+    [InlineData("""{ "kind": "renameProject", "title": "Another" }""", "title")]
+    [InlineData("""{ "kind": "removeEndpoint", "id": "Not an id" }""", "edits[0]")]
+    [InlineData("""{ "kind": "putNodes", "scenario": "lot-start", "nodes": [ { "id": "a", "type": "flow.start", "parameters": 5 } ] }""", "edits[0]")]
+    public async Task WhatCannotBeIsSaidInWords(string edit, string expected)
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        var refused = await agent.RefusedAsync("project_apply_edits", $$"""{ "label": "x", "edits": [ {{edit}} ] }""");
+
+        Assert.Contains(expected, ErrorOf(refused), StringComparison.Ordinal);
+        Assert.Empty(studio.Session.Current!.Undo);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task WhatIsNewFindsAPlaceAndWhatIsThereKeepsIts()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        var before = studio.Project;
+        var scenario = before.FindScenario(LotStart.Scenario)!;
+
+        await agent.AskAsync("project_apply_edits", """
+            { "label": "x", "edits": [
+              { "kind": "putEndpoint", "id": "etch-02", "name": "ETCH-02", "role": "equipment" },
+              { "kind": "putEndpoint", "id": "etch-03", "name": "ETCH-03", "role": "equipment" },
+              { "kind": "putNodes", "scenario": "lot-start", "nodes": [
+                { "id": "new-1", "type": "flow.delay", "parameters": { "seconds": 1 } },
+                { "id": "new-2", "type": "flow.delay", "parameters": { "seconds": 1 } },
+                { "id": "new-3", "type": "flow.delay", "parameters": { "seconds": 1 } },
+                { "id": "new-4", "type": "check.log", "parameters": { "text": "x" } } ] },
+              { "kind": "connect", "scenario": "lot-start", "edges": [
+                { "from": "new-1.next", "to": "new-2.in" }, { "from": "new-2.next", "to": "new-3.in" } ] } ] }
+            """);
+
+        var after = studio.Project.FindScenario(LotStart.Scenario)!;
+        Assert.All(scenario.Nodes, node => Assert.Equal(node, after.FindNode(node.Id)));
+        Assert.Distinct(after.Nodes.Select(node => node.Position));
+
+        // As they follow each other from the left to the right, below what was there.
+        var line = Enumerable.Range(1, 3).Select(number => after.FindNode(new Id<Node>($"new-{number}"))!.Position).ToList();
+        Assert.True(line[0].X < line[1].X && line[1].X < line[2].X);
+        Assert.Single(line.Select(place => place.Y).Distinct());
+        Assert.All(line, place => Assert.True(place.Y > scenario.Nodes.Max(node => node.Position.Y)));
+
+        // Nobody stands in anybody.
+        var places = studio.Project.Endpoints.Select(endpoint => endpoint.Placement).ToList();
+        Assert.All(places, one => Assert.All(places.Where(other => other != one), other => Assert.True(Math.Abs(one.X - other.X) >= 2.5 || Math.Abs(one.Z - other.Z) >= 2.5)));
+        Assert.Distinct(places);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task TheTraceIsReadInParts()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        Assert.Contains("run_start", ErrorOf(await agent.RefusedAsync("trace_query")), StringComparison.Ordinal);
+
+        await agent.AskAsync("run_start", """{ "scenario": "lot-start" }""");
+        Assert.Equal("passed", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+
+        List<long> parts = [];
+        long? next = 0;
+
+        while (next is { } after)
+        {
+            var part = await agent.AskAsync("trace_query", $$"""{ "after": {{after}}, "most": 4, "kinds": [ "message" ] }""");
+            parts.AddRange(part.GetProperty("events").EnumerateArray().Select(happened => happened.GetProperty("seq").GetInt64()));
+            next = part.TryGetProperty("next", out var more) ? more.GetInt64() : null;
+        }
+
+        var all = await agent.AskAsync("trace_query", """{ "most": 300, "kinds": [ "message" ], "sml": true }""");
+        var events = all.GetProperty("events").EnumerateArray().ToList();
+        Assert.True(parts.Count > 4);
+        Assert.Equal(events.Select(happened => happened.GetProperty("seq").GetInt64()), parts);
+        Assert.Contains(events, happened => happened.GetProperty("message").GetString() == "S2F41" && happened.GetProperty("sml").GetString()!.Contains("START", StringComparison.Ordinal));
+        Assert.All(events, happened => Assert.Equal("message", happened.GetProperty("kind").GetString()));
+
+        var one = await agent.AskAsync("trace_query", """{ "message": "s2f41" }""");
+        Assert.All(one.GetProperty("events").EnumerateArray(), happened => Assert.Equal("S2F41", happened.GetProperty("message").GetString()));
+        Assert.NotEmpty(one.GetProperty("events").EnumerateArray());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ARunOfAPersonIsTheirs()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        await agent.RefusedAsync("run_stop");
+
+        var run = studio.Runs.Start(LotStart.Scenario, isPaused: true).Run!;
+        Assert.Contains("Only they", ErrorOf(await agent.RefusedAsync("run_stop")), StringComparison.Ordinal);
+        await agent.RefusedAsync("run_start", """{ "scenario": "lot-start" }""");
+        Assert.False(run.Completion.IsCompleted);
+
+        // And what an agent has started it can stop.
+        run.Stop();
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
+        await agent.AskAsync("run_start", """{ "scenario": "lot-start", "speed": 0.1 }""");
+        await agent.AskAsync("run_stop");
+        Assert.Equal("stopped", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task WhatThereIsCanBeLookedUp()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+
+        var found = await agent.AskAsync("message_search", """{ "text": "s2f41" }""");
+        Assert.Equal("S2F41", Assert.Single(found.GetProperty("messages").EnumerateArray()).GetProperty("key").GetString());
+        Assert.Contains("S2F41", found.GetProperty("messages")[0].GetProperty("example").GetString(), StringComparison.Ordinal);
+
+        var type = Assert.Single((await agent.AskAsync("node_catalog", """{ "types": [ "host.send-command" ] }""")).EnumerateArray());
+        Assert.Contains("refused", type.GetProperty("outputs").EnumerateArray().Select(port => port.GetProperty("name").GetString()));
+        await agent.RefusedAsync("node_catalog", """{ "types": [ "host.fly" ] }""");
+
+        Assert.Equal("START", (await agent.AskAsync("equipment_get", """{ "endpoint": "etch-01" }""")).GetProperty("definition").GetProperty("commands")[0].GetProperty("name").GetString());
+        Assert.Contains("etch-01", ErrorOf(await agent.RefusedAsync("equipment_get", """{ "endpoint": "mes" }""")), StringComparison.Ordinal);
+
+        // What a scenario is read as can be written again, and nothing changes by it.
+        var scenario = (await agent.AskAsync("scenario_get", """{ "scenario": "lot-start" }""")).GetProperty("scenario");
+        var again = await agent.AskAsync("project_apply_edits", $$"""{ "label": "x", "edits": [ { "kind": "putNodes", "scenario": "lot-start", "nodes": {{scenario.GetProperty("nodes")}} } ] }""");
+        Assert.Equal("unchanged", again.GetProperty("outcome").GetString());
+    }
+
+    private static string ErrorOf(JsonElement answer) => answer.GetProperty("error").GetString()!;
+}

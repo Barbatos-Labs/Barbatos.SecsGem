@@ -8,9 +8,10 @@ first.
 [`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
 and the plan in phases.
 
-Phase 4 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, and the
-factory from above with its messages on their way. An agent is phase 5. The code under `spikes/` is what phase
-0 tried before, and is thrown away when nothing needs it any more.
+Phase 5 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
+factory from above with its messages on their way, and a way in for an AI agent. Profiles of customers and links
+to real machines are phase 6. The code under `spikes/` is what phase 0 tried before, and is thrown away when
+nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -40,6 +41,9 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 | [`Simulation.Abstractions`](src/Simulation.Abstractions) | A run, its trace, and what a kit of nodes has to be |
 | [`Simulation`](src/Simulation) | Goes through a graph on a clock of its own. Knows the nodes that lead the way, and no SECS |
 | [`SecsGem`](src/SecsGem) | The hosts and machines, the cable between them, and the nodes that make them talk |
+| [`Mcp.Abstractions`](src/Mcp.Abstractions) | What the window has to know of the agents: who is there, what they may do, what they did |
+| [`Mcp`](src/Mcp) | An MCP server inside Studio, on a named pipe, and its tools |
+| [`Mcp.Bridge`](src/Mcp.Bridge) | A small program that an MCP client starts. It carries bytes between stdio and the pipe, and knows nothing |
 | [`Presentation.Abstractions`](src/Presentation.Abstractions) | What is selected, the texts, the thread of the window, its dialogs and settings |
 | [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
@@ -66,7 +70,10 @@ Which may refer to which is a table in
   is missing in one of them, or that the code and the XAML ask for and no file has.
 - **A view has no logic.** What it shows and does is a view model in `Presentation`. The code behind a view is
   for what only WPF knows: a drag, a key, the place that is in sight.
-- **The files are a format of their own**, in `Files.cs`. `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`
+- **An agent writes what the files have**, and the records of both are in `src/Shared/Shapes`. A tool takes a
+  record and says what it takes from the same one, so the two cannot drift apart. What is refused says why, in a
+  text for the agent.
+- **The files are a format of their own**, in `src/Shared/Shapes/Shapes.cs`. `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`
   is schema 1 for good: when it can no longer be read, the change is wrong and not the fixture.
 
 A project on the disk:
@@ -112,7 +119,7 @@ going on, or a link that leads out of Studio, which is phase 6.
 | Middle, above | The factory from above: the lamps say how each machine is, and the messages go along their links |
 | Middle, below | The scenario, or what the machine has: its variables, constants, events, reports, alarms and commands |
 | Right | What is selected, and all of its fields |
-| Below | The trace, a line for each message with its SML beside it, and what is wrong with the project |
+| Below | The trace, a line for each message with its SML beside it, what is wrong with the project, and the AI agent |
 
 | Key | |
 | --- | --- |
@@ -124,8 +131,7 @@ going on, or a link that leads out of Studio, which is phase 6.
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and none |
 
 On the floor the left button selects, and moves a machine; twice flies to it. With the middle button, or with
-the
-left one beside everything, the floor itself is moved, and the right one tilts it. A message can be selected
+the left one beside everything, the floor itself is moved, and the right one tilts it. A message can be selected
 too, and then its line in the trace and the step that sent it are.
 
 What the floor shows is a replay of the trace, and never the run itself: each message takes its 600 ms, however
@@ -140,8 +146,36 @@ over a link is not: that is in the trace.
 0 when the scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
 
 `SecsGemStudio.exe --measure <folder>` runs a factory with 50 machines and writes to `floor.md` how many
-pictures
-a second this computer draws of it. It takes half a minute, with the window in front.
+pictures a second this computer draws of it. It takes half a minute, with the window in front.
+
+## An agent
+
+Studio is an MCP server for as long as it is open. The page "AI agent" has the command that tells Claude Code of
+it, once:
+
+```
+claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
+```
+
+Another client is given the same program. Then "build a MES and an etcher, start a lot and wait until it is done"
+is something to ask for.
+
+| Tool | |
+| --- | --- |
+| `project_get`, `equipment_get`, `scenario_get` | What is open |
+| `node_catalog`, `message_search` | The kinds of steps, and the messages of the standards |
+| `project_validate` | What is wrong, with a code for each |
+| `project_apply_edits` | A batch of changes, all or none. `dryRun` only says what would come of it |
+| `run_start`, `run_wait`, `run_stop` | A run, one at a time. It cannot stop one that a person started |
+| `trace_query` | What went over the links, in parts, with the SML if it is asked for |
+
+- **A batch is one step**, with the name of the agent on it, and Ctrl+Z takes it back. The steps it touched are
+  lit for four seconds.
+- **It does not overwrite what somebody has just changed**: a batch for an older revision is refused.
+- **Only a person says what the agents may do**: nothing, read, or change and run. It is kept.
+- **It cannot make a link that leaves Studio.** An order that goes to a real machine by mistake is an accident.
+- Nothing listens on the network. The pipe can be opened by the same user of the same computer only, and by one
+  Studio: a second one has no agents until the first is closed.
 
 ## Phase 0
 

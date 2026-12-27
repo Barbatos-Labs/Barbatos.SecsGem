@@ -14,4 +14,9 @@
     <ProjectReference Include="..\Application.Abstractions\Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
   </ItemGroup>
 
+  <!-- An agent reads and writes the same words as the files. The two know nothing of each other. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\Shapes\*.cs" LinkBase="Shapes" />
+  </ItemGroup>
+
 </Project>

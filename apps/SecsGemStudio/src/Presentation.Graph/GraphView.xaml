@@ -171,6 +171,9 @@
             <DataTrigger Binding="{Binding HasError}" Value="True">
               <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding IsTouched}" Value="True">
+              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Text}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Activity}" Value="Running">
               <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
             </DataTrigger>

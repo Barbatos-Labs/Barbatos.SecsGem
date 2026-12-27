@@ -6,6 +6,7 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Mcp;
 using Barbatos.SecsGemStudio.Persistence;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
@@ -38,6 +39,7 @@ internal sealed class Desk : IAsyncDisposable
             .AddStudioSecsGem()
             .AddStudioRunning()
             .AddStudioPresentation(culture)
+            .AddSingleton<IAgentHost>(Agents)
             .AddSingleton<TimeProvider>(Time)
             .AddSingleton(thread)
             .AddSingleton<IStudioDialogs>(Dialogs)
@@ -56,6 +58,8 @@ internal sealed class Desk : IAsyncDisposable
     public TestDialogs Dialogs { get; } = new();
 
     public TestSettings Settings { get; } = new();
+
+    public TestAgents Agents { get; } = new();
 
     public IStudioTexts Texts => Get<IStudioTexts>();
 
@@ -194,9 +198,34 @@ internal sealed class TestDialogs : IStudioDialogs
     public void Tell(string message) => Asked.Add(message);
 }
 
+internal sealed class TestAgents : IAgentHost
+{
+    public event EventHandler? Changed;
+
+    public string PipeName => "test";
+
+    public bool IsListening { get; private set; }
+
+    public AgentAccess Access { get; set; } = AgentAccess.Edit;
+
+    public List<string> Names { get; } = [];
+
+    public List<AgentCall> Done { get; } = [];
+
+    public IReadOnlyList<string> Agents => [.. Names];
+
+    public IReadOnlyList<AgentCall> Calls => [.. Done];
+
+    public void Start() => IsListening = true;
+
+    public void Tell() => Changed?.Invoke(this, EventArgs.Empty);
+}
+
 internal sealed class TestSettings : IStudioSettings
 {
     public string? Culture { get; set; }
 
     public IReadOnlyList<string> Recent { get; set; } = [];
+
+    public string? AgentAccess { get; set; }
 }

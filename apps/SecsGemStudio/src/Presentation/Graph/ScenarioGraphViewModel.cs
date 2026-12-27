@@ -32,6 +32,8 @@ public sealed class ShowPlaceEventArgs(NodeViewModel? node) : EventArgs
 /// </remarks>
 public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposable
 {
+    private static readonly TimeSpan HowLongTouched = TimeSpan.FromSeconds(4);
+
     private const double Across = 280;
     private const double Aside = 40;
 
@@ -40,6 +42,10 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
     private readonly RunFeed _feed;
+    private readonly IUiThread _ui;
+    private readonly TimeProvider _time;
+    private HistoryEntry? _seen;
+    private ITimer? _touched;
     private readonly ActivityBoard _board = new();
     private readonly Dictionary<Id<Node>, NodeViewModel> _nodes = [];
     private Clip? _clip;
@@ -48,9 +54,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private bool _isSelecting;
 
     /// <summary>Makes it.</summary>
-    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, ISelection selection, IStudioTexts texts, RunFeed feed)
+    public ScenarioGraphViewModel(ProjectDesk desk, NodeCatalog catalog, ISelection selection, IStudioTexts texts, RunFeed feed, IUiThread ui, TimeProvider time)
     {
-        (_desk, _catalog, _selection, _texts, _feed) = (desk, catalog, selection, texts, feed);
+        (_desk, _catalog, _selection, _texts, _feed, _ui, _time) = (desk, catalog, selection, texts, feed, ui, time);
         Pending = new PendingEdgeViewModel(WhyNot);
         QuickSearch = new PaletteViewModel(catalog, texts);
 
@@ -227,6 +233,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _texts.Changed -= OnLanguageChanged;
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
+        _touched?.Dispose();
     }
 
     private static Edge? EdgeOf(PortViewModel one, PortViewModel other)
@@ -433,6 +440,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         if (scenario is not null && project is not null)
         {
             Fill(scenario, project);
+            ShowTouched(scenario.Id, isAnother);
         }
 
         IsNearlyEmpty = scenario is { Nodes.Count: <= 1 };
@@ -626,6 +634,47 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         }
 
         ShowActivity();
+    }
+
+    /// <summary>Lights up for a while what an agent has made or changed, because nobody saw a hand do it.</summary>
+    private void ShowTouched(Id<Scenario> scenario, bool isAnother)
+    {
+        var steps = _desk.State?.Undo ?? [];
+        var (seen, latest) = (_seen, steps.Count > 0 ? steps[0] : null);
+        _seen = latest;
+
+        // A step that is not there any more was taken back, and that was no agent.
+        if (isAnother || latest == seen || (seen is not null && !steps.Contains(seen)))
+        {
+            return;
+        }
+
+        var isTouched = false;
+
+        foreach (var step in steps.TakeWhile(step => step != seen).Where(step => step.Origin.IsAgent))
+        {
+            foreach (var node in step.After.FindScenario(scenario)?.Nodes ?? [])
+            {
+                if (step.Before.FindScenario(scenario)?.FindNode(node.Id) != node && _nodes.TryGetValue(node.Id, out var shown))
+                {
+                    isTouched = shown.IsTouched = true;
+                }
+            }
+        }
+
+        if (isTouched)
+        {
+            _touched?.Dispose();
+            _touched = _time.CreateTimer(_ => _ = _ui.InvokeAsync(PutOut), null, HowLongTouched, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void PutOut()
+    {
+        foreach (var node in Nodes)
+        {
+            node.IsTouched = false;
+        }
     }
 
     private void ShowActivity()

@@ -98,6 +98,10 @@ public sealed partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     public partial NodeActivity Activity { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether an agent has just made or changed it.</summary>
+    [ObservableProperty]
+    public partial bool IsTouched { get; set; }
+
     /// <summary>Gets what is wrong with it, a line for each, or null.</summary>
     [ObservableProperty]
     public partial string? Problems { get; private set; }

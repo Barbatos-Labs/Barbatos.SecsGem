@@ -138,6 +138,9 @@
             </TabItem.Header>
             <views:IssuesView />
           </TabItem>
+          <TabItem Header="{i18n:StringLocalizer Text='shell.tab-agents'}">
+            <views:AgentsView />
+          </TabItem>
         </TabControl>
       </Grid>
     </Grid>

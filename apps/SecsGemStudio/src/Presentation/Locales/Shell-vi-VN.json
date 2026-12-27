@@ -27,6 +27,7 @@
     "tab-scenario": "Kịch bản",
     "tab-machine": "Máy",
     "tab-trace": "Trace",
+    "tab-agents": "AI agent",
     "tab-issues": "Vấn đề",
     "welcome": "Vẽ kịch bản, chạy thử, rồi đọc những gì đã đi trên đường truyền.",
     "welcome-sample": "Mở mẫu “Lot Start”",
@@ -201,5 +202,18 @@
       "Alarm": "alarm",
       "Error": "lỗi"
     }
+  },
+  "agents": {
+    "closed": "Agent chưa vào được: một Studio khác đang giữ cổng, hoặc cổng chưa mở.",
+    "nobody": "Sẵn sàng. Chưa có agent nào kết nối.",
+    "there": "Đang kết nối: {names}",
+    "may": "Agent được phép",
+    "access": {
+      "Off": "không làm gì",
+      "Read": "chỉ đọc",
+      "Edit": "sửa project và chạy"
+    },
+    "command": "Với Claude Code, gõ một lần:",
+    "quiet": "Mọi việc agent làm hiện ở đây. Mỗi lần sửa của agent là một bước, Ctrl+Z để hoàn tác."
   }
 }

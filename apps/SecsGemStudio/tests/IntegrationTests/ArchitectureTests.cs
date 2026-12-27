@@ -36,17 +36,24 @@ public sealed class ArchitectureTests
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"]),
         ["Persistence"] = (["Application.Abstractions"], ["Microsoft.Extensions.DependencyInjection.Abstractions"]),
 
+        // An agent asks and works through these. The bridge only carries bytes, and knows nothing at all.
+        ["Mcp.Abstractions"] = ([], []),
+        ["Mcp"] = (
+            ["Application.Abstractions", "Mcp.Abstractions"],
+            ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "ModelContextProtocol.Core"]),
+        ["Mcp.Bridge"] = ([], []),
+
         // What is on the screen, without the screen: it is tested where there is none.
         ["Presentation.Abstractions"] = (["Domain"], []),
         ["Presentation"] = (
-            ["Application.Abstractions", "Presentation.Abstractions"],
+            ["Application.Abstractions", "Mcp.Abstractions", "Presentation.Abstractions"],
             ["Barbatos.i18n.DependencyInjection", "Barbatos.i18n.Json", "CommunityToolkit.Mvvm"]),
 
         // These three are the only ones that know WPF, and the first is the only one that knows the canvas.
         ["Presentation.Graph"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius", "Nodify"]),
         ["Presentation.TopDown"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius"]),
         ["App"] = (
-            ["Application", "Persistence", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
+            ["Application", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
             ["Barbatos.Wpf.Core"]),
     };
 
@@ -114,7 +121,8 @@ public sealed class ArchitectureTests
         {
             var names = Sources(project).SelectMany(File.ReadLines).Where(line => line.StartsWith("namespace ", StringComparison.Ordinal)).Distinct().ToList();
 
-            Assert.NotEmpty(names);
+            // The bridge is one file of statements. Any other project without a namespace was not read.
+            Assert.Equal(ShortName(project) == "Mcp.Bridge", names.Count == 0);
             Assert.All(names, name => Assert.DoesNotContain("Application", name["namespace ".Length..].TrimEnd(';').Split('.')));
         }
     }

@@ -48,4 +48,7 @@ public interface IStudioSettings
 
     /// <summary>Gets or sets the projects that were open last, the latest first.</summary>
     IReadOnlyList<string> Recent { get; set; }
+
+    /// <summary>Gets or sets what the agents may do, or null if nobody has said so.</summary>
+    string? AgentAccess { get; set; }
 }

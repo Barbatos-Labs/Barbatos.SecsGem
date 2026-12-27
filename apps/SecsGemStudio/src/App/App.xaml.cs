@@ -8,8 +8,10 @@ using System.Windows.Threading;
 using Barbatos.i18n.Wpf;
 using Barbatos.SecsGemStudio.App.Services;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Mcp;
 using Barbatos.SecsGemStudio.Persistence;
 using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Agents;
 using Barbatos.SecsGemStudio.SecsGem;
 using Barbatos.SecsGemStudio.Simulation;
 using Barbatos.Wpf.Aquarius.Composition;
@@ -41,6 +43,7 @@ public partial class App : WpfApplication
             .AddSimulation()
             .AddStudioSecsGem()
             .AddStudioRunning()
+            .AddStudioMcp()
             .AddStudioPresentation(SelfCheck.Culture(Environment.GetCommandLineArgs()) ?? settings.Culture)
             .AddSingleton(log)
             .AddSingleton<IStudioSettings>(settings)
@@ -66,6 +69,7 @@ public partial class App : WpfApplication
 
         MainWindow = Services.GetRequiredService<MainWindow>();
         MainWindow.Show();
+        Services.GetRequiredService<AgentsViewModel>().Start();
 
         if (SelfCheck.Folder(e.Args) is { } folder)
         {

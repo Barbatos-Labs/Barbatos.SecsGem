@@ -13,11 +13,18 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
 {
     private const string CultureKey = "studio.culture";
     private const string RecentKey = "studio.recent";
+    private const string AgentAccessKey = "studio.agent-access";
 
     public string? Culture
     {
         get => preferences.Get<string?>(CultureKey, null);
         set => preferences.Set(CultureKey, value);
+    }
+
+    public string? AgentAccess
+    {
+        get => preferences.Get<string?>(AgentAccessKey, null);
+        set => preferences.Set(AgentAccessKey, value);
     }
 
     // No path has a line break in it.

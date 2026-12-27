@@ -6,6 +6,7 @@
 using System.Globalization;
 using Barbatos.i18n.DependencyInjection;
 using Barbatos.i18n.Json;
+using Barbatos.SecsGemStudio.Presentation.Agents;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
@@ -30,7 +31,7 @@ public static class PresentationServiceCollectionExtensions
     public static IReadOnlyList<string> Cultures { get; } = ["en-US", "vi-VN"];
 
     /// <summary>Adds the view models and their texts.</summary>
-    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/> and an <see cref="IStudioSettings"/> of whoever has a window.</remarks>
+    /// <remarks>It needs an <see cref="IUiThread"/>, an <see cref="IStudioDialogs"/> and an <see cref="IStudioSettings"/> of whoever has a window, and the door for agents.</remarks>
     /// <param name="services">Where they go.</param>
     /// <param name="culture">The language to begin with, such as "vi-VN", or null for that of the computer.</param>
     public static IServiceCollection AddStudioPresentation(this IServiceCollection services, string? culture = null)
@@ -64,6 +65,8 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<RunViewModel>();
         services.TryAddSingleton<MessagesViewModel>();
         services.TryAddSingleton<ShellViewModel>();
+        services.TryAddSingleton<AgentsViewModel>();
+        services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 

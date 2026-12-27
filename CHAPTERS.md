@@ -208,6 +208,7 @@ was reworded.
 - 183. SecsGemStudio runs a scenario
 - 184. SecsGemStudio has a window
 - 185. SecsGemStudio shows the factory from above
+- 186. SecsGemStudio lets an agent in
 
 ## 0. The repository and its build
 
@@ -6683,7 +6684,7 @@ noticed, and each of them has a test now.
 
 ## 185. SecsGemStudio shows the factory from above
 
-feat - its hash is added by the next chapter
+feat - `b318492`
 
 Phase 4. Over the scenario is now the factory: the host and its machines from above, a lamp on each that
 says how it is, and every message going along its link.
@@ -6713,3 +6714,35 @@ Not as designed: the lamp of a machine that is connected and has not said hello 
 because a lamp that blinks has the window drawing for good. And a run cannot be kept in a file yet.
 
 22 rules were broken one at a time in a copy, and each was noticed.
+
+## 186. SecsGemStudio lets an agent in
+
+feat - its hash is added by the next chapter
+
+Phase 5. Studio is an MCP server for as long as it is open: on a named pipe that only the same user of the same
+computer can open, with a small bridge program that Claude Code starts. Eleven tools read the project, look up
+the kinds of steps and the messages, change the project, run a scenario and read its trace.
+
+An agent changes a project as the window does, through the same bus. A batch is all or nothing and one step to
+take back, with the name of the agent on it. It can be tried first, and one that was written for an older
+revision is refused, so that nobody's work is overwritten. The steps it touched are lit for four seconds. It is
+not asked where things stand, because it does not see the canvas: what is new finds a place, and what is there
+keeps its own.
+
+What it may do is a person's to say, on a page of the window: nothing, read, or change and run. The page also
+lists what each agent asked for, what was refused as well. A link that leaves Studio cannot be made by a tool
+at all, and a run that a person started is theirs to stop.
+
+The tools are written by hand and not made from methods. The SDK tells an agent only that something failed when
+an argument does not fit, and an agent that is not told why tries the same again. Here each tool takes a
+record, says what it takes from that same record, and answers with what was wrong. A name that means nothing is
+refused, where leaving it out would let the agent think that it was heard. The records are those of the project
+files, compiled into both, so that what is read can be written back and changes nothing.
+
+A test plays the agent. From an empty project it builds "Lot Start" with nothing but tools and JSON, is told
+about an edge that leads nowhere, puts it right, runs, reads in the trace where the lot number stands, corrects
+the path and passes. The Windows bridge was also driven by hand into an open window.
+
+Not done: no model has used the tools yet, and there is no chat inside the window.
+
+19 rules were broken one at a time in a copy, and each was noticed.

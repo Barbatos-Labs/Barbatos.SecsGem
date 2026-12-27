@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Barbatos.SecsGemStudio.Domain;
 
-namespace Barbatos.SecsGemStudio.Persistence;
+namespace Barbatos.SecsGemStudio.Shapes;
 
 /// <summary>Writes a value as the JSON it looks like.</summary>
 /// <remarks>

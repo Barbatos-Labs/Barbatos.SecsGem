@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application.Abstractions\Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
+    <ProjectReference Include="..\Mcp.Abstractions\Barbatos.SecsGemStudio.Mcp.Abstractions.csproj" />
     <ProjectReference Include="..\Presentation.Abstractions\Barbatos.SecsGemStudio.Presentation.Abstractions.csproj" />
   </ItemGroup>
 

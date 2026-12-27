@@ -98,8 +98,8 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Simulation` | Trình chạy graph, đồng hồ mô phỏng, bộ lập lịch | không | `net10.0` |
 | `SecsGem` | Bộ chuyển đổi sang `Barbatos.SecsGem`: endpoint, cáp ảo, trace, node executor SECS/GEM | `Barbatos.SecsGem`, `.Gem`, `.Catalog`, `.Serialization.Json` | `net10.0` |
 | `Persistence` | Đọc/ghi thư mục project, nâng cấp schema, xuất gói khách hàng | `DependencyInjection.Abstractions` | `net10.0` |
-| `Mcp.Abstractions` | Hợp đồng tool, chính sách quyền, trạng thái agent | không | `net10.0` |
-| `Mcp` | MCP server, tool, resource, named pipe | `ModelContextProtocol.Core` 2.4.1 | `net10.0` |
+| `Mcp.Abstractions` | Quyền của agent, trạng thái và nhật ký của agent | không | `net10.0` |
+| `Mcp` | MCP server, tool, named pipe | `ModelContextProtocol.Core` 2.4.1, `DependencyInjection.Abstractions`, `Logging.Abstractions` | `net10.0` |
 | `Mcp.Bridge` | Exe nhỏ nối stdio với named pipe; có chế độ không giao diện | không | `net10.0` |
 | `Presentation.Abstractions` | Lựa chọn dùng chung, chữ, luồng của cửa sổ, hợp đồng hộp thoại và cài đặt | không | `net10.0` |
 | `Presentation` | Mọi thứ trên màn hình mà không cần màn hình: view model, tệp ngôn ngữ, kịch bản mẫu | `CommunityToolkit.Mvvm`, `Barbatos.i18n.DependencyInjection`, `.Json` | `net10.0` |
@@ -497,7 +497,7 @@ Claude Code, Claude Desktop, Cursor
 
 | Tool | Việc | Quyền |
 | --- | --- | --- |
-| `project_get`, `scenario_get`, `customer_get` | Đọc project, kịch bản, hồ sơ | Tự do |
+| `project_get`, `equipment_get`, `scenario_get`, `customer_get` | Đọc project, máy, kịch bản, hồ sơ | Tự do |
 | `node_catalog` | Loại node, cổng, tham số | Tự do |
 | `message_search` | Tra catalogue SECS | Tự do |
 | `project_validate` | Kiểm tra, trả mã lỗi | Tự do |
@@ -588,7 +588,7 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 **Giai đoạn 5. MCP**
 - Server, tool, chính sách quyền, Bridge, panel AI bằng `ConfigureMcp`.
 - *Đạt khi:* agent tự dựng "Lot Start" từ mô tả tiếng Việt, chạy, tự sửa lỗi; người dùng hoàn tác được bằng
-  một lần Ctrl+Z.
+  một lần Ctrl+Z. **Phần mềm đã xong**, xem mục 5.9; chưa thử với một mô hình thật.
 
 **Giai đoạn 6. Khách hàng và thế giới thật**
 - Hồ sơ khách hàng, router bọc, node gây lỗi, link TCP có công tắc cho phép, xuất `.sgspkg`, Bridge chế độ
@@ -732,6 +732,39 @@ có card đồ họa** (nên chỉ có 32 gói tin cùng lúc), cảnh đạt kh
   giờ có gói tin nào, và đèn của chúng đứng yên. Phép đo 50 máy tìm ra lỗi này, không phải test.
 - Dải link nằm sát sàn, nên `NearPlaneDistance` phải theo khoảng cách của camera. Để mặc định thì link nhấp
   nháy với sàn.
+
+### 5.9 Kết quả Giai đoạn 5
+
+| Việc | Kết quả |
+| --- | --- |
+| Server | Chạy trong Studio, trên named pipe chỉ người dùng hiện tại mở được. Nhiều agent cùng lúc |
+| Tool | Mười một tool ở mục 4.4, trừ các tool `customer_*` của Giai đoạn 6 |
+| Quyền | Người dùng chọn: không làm gì, chỉ đọc, hoặc sửa và chạy. Lựa chọn được nhớ |
+| Loạt sửa | Vào hết hoặc không vào gì, `dryRun`, `baseRevision`. Báo lỗi kèm số thứ tự của lệnh sửa bị sai |
+| Bố cục | Agent không thấy canvas nên không phải cho tọa độ. Bước mới và máy mới tự có chỗ, cái cũ đứng yên |
+| Trang "AI agent" | Ai đang kết nối, được phép làm gì, đã gọi gì, và lệnh đăng ký với Claude Code |
+| Trên graph | Bước agent vừa sửa sáng bốn giây. Mỗi loạt là một bước hoàn tác, có tên agent |
+
+Test dựng "Lot Start" từ project trống chỉ bằng tool và JSON: chạy thử và gặp lỗi, sửa, chạy thật, đọc trace,
+tìm ra chỗ sai trong đường dẫn, sửa lại và chạy đạt. Ngoài test, Bridge bản Windows đã nối vào cửa sổ đang mở
+dưới Wine, sửa và chạy kịch bản mẫu.
+
+**Khác với bản thiết kế**
+
+- **Chưa có khung chat trong app** bằng `ConfigureMcp`. Agent dùng Studio từ Claude Code hoặc một client khác.
+- **Chưa thử với một mô hình thật.** Test đóng vai agent theo một kịch bản cố định, nên nó cho thấy tool đủ dùng,
+  chứ chưa cho thấy một mô hình tự tìm được đường.
+- Agent không dừng được lần chạy do người dùng bắt đầu.
+- Đặt link TCP bằng tool bị từ chối hẳn cho tới khi Giai đoạn 6 có công tắc.
+
+**Những gì phải nhớ**
+
+- Tool được viết tay chứ không sinh từ method. SDK chỉ báo "có lỗi" khi tham số sai, và agent không biết lý do
+  thì thử lại y như cũ.
+- Tên trường lạ trong JSON bị từ chối. Nếu bỏ qua, agent tưởng nó đã được ghi nhận.
+- Hai Studio trên cùng một pipe thì mỗi bên nhận một nửa số agent. Vì vậy Studio mở trước giữ pipe.
+- Bước mới có thể nằm ngoài phần canvas đang nhìn thấy. Canvas không tự nhảy tới đó, vì người dùng có thể đang
+  làm việc; phím F hiện toàn cảnh.
 
 ---
 

@@ -6,7 +6,7 @@
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
 
-namespace Barbatos.SecsGemStudio.Persistence;
+namespace Barbatos.SecsGemStudio.Shapes;
 
 // What is in the files of schema 1. These are not the records of the domain, so that a change there does not
 // change the files without anybody noticing. What has no default has to be in the file.
