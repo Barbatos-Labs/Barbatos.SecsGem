@@ -228,6 +228,22 @@ internal static class GemItems
         return false;
     }
 
+    /// <summary>Writes TIME in the sixteen-character form, which carries hundredths.</summary>
+    /// <param name="instant">The instant, in UTC.</param>
+    internal static SecsItem Time(DateTime instant)
+        => SecsItem.A(instant.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIME");
+
+    /// <summary>Reads TIME, which is a text in one of the formats E5 allows.</summary>
+    /// <param name="item">The item, or <see langword="null"/> for a message that was a header.</param>
+    /// <param name="value">The instant, in UTC.</param>
+    /// <returns><see langword="false"/> when it is not a time.</returns>
+    internal static bool TryReadTime(SecsItem? item, out DateTime value)
+    {
+        value = default;
+
+        return item is not null && item.Format.IsText() && TryParseTimestamp(item.GetString(), out value);
+    }
+
     /// <summary>Reads one of the timestamp formats E5 allows.</summary>
     /// <param name="text">TIME.</param>
     /// <param name="value">The instant, in UTC.</param>

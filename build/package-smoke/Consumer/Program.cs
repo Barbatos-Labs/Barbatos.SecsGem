@@ -2289,6 +2289,9 @@ internal static class Program
         Assert(gem.GoOffline() && !gem.IsOnline, "the machine did not go off-line");
         Assert(!link.PrimaryGate!.MayArrive(2, 49) && link.PrimaryGate.MayArrive(1, 17), "off-line let S2F49 in, or kept S1F17 out");
 
+        // Nor may it ask for the time, and it says so without a link to ask on.
+        Assert(!await gem.SynchronizeClockAsync(), "an off-line machine set its clock by a host");
+
         // Nobody is there to be asked, so the attempt ends at once, where the host has the next word.
         Assert(!await gem.GoOnlineAsync(), "the machine went on-line with nobody to agree to it");
         Assert(gem.ControlState == new GemOptions().FailedOnlineControlState, $"the attempt ended in {gem.ControlState}");

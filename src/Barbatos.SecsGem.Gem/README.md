@@ -1399,6 +1399,16 @@ changes nothing else on the machine. Nothing here touches the operating system c
 a decision a SECS message should be able to make. Set `AcceptHostClockSet` to `false` to answer
 TIACK 1 instead.
 
+The machine may ask as well, which is what it does after a restart, since the offset is not kept:
+
+```csharp
+var set = await equipment.SynchronizeClockAsync();   // S2F17, and S2F18's TIME becomes Now
+```
+
+`false` is nobody to ask, or an S2F18 without a time in it, and the clock is then as it was. Nothing
+asks by itself, and `AcceptHostClockSet` has no say in it. `GemHost` answers S2F17 with the time of
+the `TimeProvider` it was given.
+
 ## Configuration
 
 ```json

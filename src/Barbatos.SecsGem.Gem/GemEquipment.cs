@@ -627,11 +627,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <summary>Gets when the spool last filled up, or <see langword="null"/> when it has not.</summary>
     public DateTimeOffset? SpoolFullTime => _spoolFull;
 
-    /// <summary>Gets the time this equipment reports, including any offset a host has set.</summary>
+    /// <summary>Gets the time this equipment reports, including the offset its host's time gave it.</summary>
     /// <remarks>
-    /// Never the operating system clock. S2F31 moves this and nothing else, so a host that sets the
-    /// clock changes what S2F18 answers and what timestamps reports carry, and changes nothing
-    /// about the machine.
+    /// Never the operating system clock. S2F31 and <see cref="SynchronizeClockAsync"/> move this and
+    /// nothing else, so a host's time changes what S2F18 answers and what timestamps reports carry,
+    /// and changes nothing about the machine.
     /// </remarks>
     public DateTime Now => _timeProvider.GetUtcNow().UtcDateTime + _clockOffset;
 
@@ -1524,6 +1524,49 @@ public sealed partial class GemEquipment : IAsyncDisposable
         return (GemTerminalAcknowledgement)code;
     }
 
+    /// <summary>Asks the host what time it is, and takes that time as this equipment's - S2F17.</summary>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    /// <returns>
+    /// <see langword="true"/> when the clock was set. <see langword="false"/> when there was nobody to
+    /// ask, or when S2F18 carried no time this end can read; the clock is then as it was.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The other way round from S2F31, where the host decides when. A machine asks after a restart, or
+    /// once a day: the offset is not kept when the process ends. When is the application's to say, so
+    /// nothing here asks by itself.
+    /// </para>
+    /// <para>
+    /// It moves <see cref="Now"/> and not the operating system clock, and
+    /// <see cref="GemOptions.AcceptHostClockSet"/> has no say in it: that option is about a host that
+    /// was not asked. The time is taken as the host wrote it, without a guess at how long the answer
+    /// was on its way. <strong>Not spooled</strong>, since an old answer to this is a wrong one.
+    /// </para>
+    /// </remarks>
+    public async ValueTask<bool> SynchronizeClockAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (!MaySend)
+        {
+            return false;
+        }
+
+        using var request = new SecsMessage(2, 17, replyExpected: true) { Name = "DateAndTimeRequest" };
+        using var reply = await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
+
+        if (!GemItems.TryReadTime(reply.Item, out var time))
+        {
+            _logger.LogWarning("S2F18 carried no TIME this end can read; the clock was not set.");
+
+            return false;
+        }
+
+        MoveClockTo(time);
+
+        return true;
+    }
+
     /// <summary>Actuates the operator's on-line switch, which asks the host with S1F1.</summary>
     /// <param name="remote">Whether control goes to the host rather than to the machine.</param>
     /// <param name="cancellationToken">Gives the attempt up, which then ends as a refused one does.</param>
@@ -2335,20 +2378,19 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private SecsMessage OnTimeRequest() => new(2, 18, replyExpected: false)
     {
         Name = "DateAndTimeData",
-        Item = SecsItem.A(Now.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIME"),
+        Item = GemItems.Time(Now),
     };
+
+    // An offset, not a clock change. See the remarks on GemOptions.AcceptHostClockSet.
+    private void MoveClockTo(DateTime time) => _clockOffset = time - _timeProvider.GetUtcNow().UtcDateTime;
 
     private SecsMessage OnTimeSet(SecsMessage request)
     {
         var tiack = GemTimeAcknowledgement.Error;
 
-        if (_options.AcceptHostClockSet
-            && request.Item is { } item
-            && item.Format.IsText()
-            && TryParseTimestamp(item.GetString(), out var requested))
+        if (_options.AcceptHostClockSet && GemItems.TryReadTime(request.Item, out var requested))
         {
-            // An offset, not a clock change. See the remarks on GemOptions.AcceptHostClockSet.
-            _clockOffset = requested - _timeProvider.GetUtcNow().UtcDateTime;
+            MoveClockTo(requested);
             tiack = GemTimeAcknowledgement.Accepted;
         }
 
@@ -5263,13 +5305,10 @@ public sealed partial class GemEquipment : IAsyncDisposable
         return true;
     }
 
-    // Both of these moved to GemItems once there was a host in this assembly reading the same
-    // fields from the other direction. Kept as forwarders so every call site here reads the same
-    // as it did: the alternative was fifteen edits to prove nothing.
+    // This moved to GemItems once there was a host in this assembly reading the same field from the
+    // other direction. Kept as a forwarder so every call site here reads the same as it did: the
+    // alternative was fifteen edits to prove nothing.
     private static bool TryReadId(SecsItem item, out ulong value) => GemItems.TryReadId(item, out value);
-
-    private static bool TryParseTimestamp(string text, out DateTime value)
-        => GemItems.TryParseTimestamp(text, out value);
 
     /// <summary>What crosses the link in the control state this machine is in.</summary>
     /// <remarks>

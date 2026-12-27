@@ -169,6 +169,7 @@ was reworded.
 - 144. An off-line machine takes no part
 - 145. A machine asks before it goes on-line
 - 146. A host has no model name
+- 147. A machine asks its host for the time
 
 ## 0. The repository and its build
 
@@ -5630,7 +5631,7 @@ has it send a list of nothing.
 
 ## 146. A host has no model name
 
-fix! - its hash is added by the next chapter
+`66b9288` - fix!
 
 A host here answered S1F2 with a model name and a software revision of its own, and sent them in
 S1F13 and S1F14 as well. Both are a machine's. E5 has a host send a list of nothing in their place,
@@ -5646,3 +5647,20 @@ The catalogue could not have shown this. It has one body for each row, the machi
 list fits any row.
 
 5 controls, each caught.
+
+## 147. A machine asks its host for the time
+
+feat! - its hash is added by the next chapter
+
+S2F17 may travel either way: the host asks the machine what time it is, or the machine asks the host
+and sets its own clock by the S2F18. KIGEM-901 marks the message H<->E, and GPD Global's manual
+prints the second scenario in 4.12.3.1. This library had the first only. A machine here could not
+send it, and a host here answered one with S9F5.
+
+`GemEquipment.SynchronizeClockAsync` asks, and `GemHost` answers with the time of the `TimeProvider`
+it was given. When to ask is the application's: after a restart, for one, since the offset a host's
+time gives is not kept. An answer without a readable time leaves the clock as it was and returns
+false, as does having nobody to ask. `AcceptHostClockSet` is about a host that was not asked, so it
+has no say here.
+
+13 controls, each caught.

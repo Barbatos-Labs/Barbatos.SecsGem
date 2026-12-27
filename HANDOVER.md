@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 146. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 147. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -94,8 +94,6 @@ where GPD's 4.14.3.2 prints S1F0 for the second.
 **What `Gem` still lacks of E30**, found by reading section 4 of GPD's manual and section 3 of
 KIGEM-901 beside the code. The next chapter takes the first:
 
-- **A machine asks its host for the time** (GPD 4.12.3.1): S2F17 may travel either way, and the
-  S2F18 sets the machine's clock. `GemEquipment` cannot send it and `GemHost` does not answer it.
 - **The spool's events.** GEM equipment reports that spooling began, that it ended, and that a
   transmit failed. `GemEquipment` changes state without saying so, and its spool counts and times
   are properties that an application has to publish as variables by hand.

@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using Barbatos.SecsGem.Hsms;
 using Microsoft.Extensions.Time.Testing;
 
@@ -453,6 +454,26 @@ public class GemHostTests
         // To the second: E5's sixteen-character form carries hundredths, and the equipment keeps
         // the difference as an offset rather than touching the operating system clock.
         Assert.Equal(when.UtcDateTime, read.Value.UtcDateTime, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_machine_that_asks_takes_its_hosts_time()
+    {
+        await using var pair = GemPair.Start(Model, gem: static o => o.AcceptHostClockSet = false);
+        Assert.False(await GemPair.SentAsync(pair.Equipment.SynchronizeClockAsync(GemPair.Token)));
+        await pair.OpenAsync();
+
+        // A host that was not asked is refused here, and one that was is believed.
+        Assert.Equal(GemTimeAcknowledgement.Error, await pair.Host.SetClockAsync(DateTimeOffset.UnixEpoch, GemPair.Token));
+        Assert.True(await GemPair.SentAsync(pair.Equipment.SynchronizeClockAsync(GemPair.Token)));
+        Assert.Equal(pair.Clock.GetUtcNow().UtcDateTime, pair.Equipment.Now);
+
+        using var question = new SecsMessage(2, 17, replyExpected: true);
+        using var answer = await pair.AskHostAsync(question);
+        Assert.Equal((2, 18), (answer.S, answer.F));
+        Assert.Equal(
+            pair.Clock.GetUtcNow().ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture),
+            answer.Item!.GetString());
     }
 
     [Fact(Timeout = 15_000)]

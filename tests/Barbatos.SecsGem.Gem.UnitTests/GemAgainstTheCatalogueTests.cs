@@ -193,6 +193,7 @@ public class GemAgainstTheCatalogueTests
         await equipment.ReportProcessProgramVerificationAsync(new GemProcessProgramVerification("RECIPE-1", []), token);
         await equipment.InquireMultiBlockAsync(1_000, token);
         await equipment.SendTerminalRequestAsync("hi", 0, token);
+        await equipment.SynchronizeClockAsync(token);
 
         // Stream 7 from the machine: the same rows, sent by the other end.
         var before = pair.Witness.Seen.Count;

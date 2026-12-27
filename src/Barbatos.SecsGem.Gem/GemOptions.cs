@@ -114,7 +114,8 @@ public sealed class GemOptions
     /// This never touches the operating system clock. The GEM layer keeps an offset of its own and
     /// applies it to the time it <em>reports</em>, so a host that sets the clock changes S2F18 and
     /// the timestamps on reports, and changes nothing else on the machine. Refusing instead is a
-    /// matter of setting this to <see langword="false"/>, which answers TIACK 1.
+    /// matter of setting this to <see langword="false"/>, which answers TIACK 1. A machine that asks
+    /// for the time itself, with <see cref="GemEquipment.SynchronizeClockAsync"/>, takes it either way.
     /// </remarks>
     public bool AcceptHostClockSet { get; set; } = true;
 

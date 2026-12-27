@@ -38,7 +38,7 @@ namespace Barbatos.SecsGem.Gem;
 /// <see cref="GemEquipment.FormattedProcessProgramMessages"/> and
 /// <see cref="GemEquipment.SpoolMessages"/> among them - has a method here, and a test asserts that rather
 /// than trusting it. The equipment's own primaries are answered by
-/// <see cref="HandleAsync"/>: S1F1, S1F13, S2F25, S5F1, S5F9, S6F1, S6F3, S6F5, S6F9,
+/// <see cref="HandleAsync"/>: S1F1, S1F13, S2F17, S2F25, S5F1, S5F9, S6F1, S6F3, S6F5, S6F9,
 /// S6F11, S6F13, S10F1 and stream 9 - and, on a host that keeps process programs for its machines, what a
 /// machine asks about those on stream 7.
 /// </para>
@@ -78,7 +78,7 @@ public sealed partial class GemHost : IAsyncDisposable
     /// <summary>Initialises the host over a connection.</summary>
     /// <param name="options">The host options.</param>
     /// <param name="connection">The link. This object does not run it; it only uses it.</param>
-    /// <param name="timeProvider">The clock, for the timestamp S2F31 sets. <see langword="null"/> means <see cref="TimeProvider.System"/>.</param>
+    /// <param name="timeProvider">The clock, for the time S2F31 sets and S2F18 answers. <see langword="null"/> means <see cref="TimeProvider.System"/>.</param>
     /// <param name="logger">Diagnostics. <see langword="null"/> discards them.</param>
     /// <param name="processPrograms">
     /// The process programs this host keeps for its machines. <see langword="null"/> means it keeps
@@ -133,6 +133,9 @@ public sealed partial class GemHost : IAsyncDisposable
     [
         (1, 1),    // Are You There
         (1, 13),   // Establish Communications Request
+
+        // Either end may ask the other for the time.
+        (2, 17),   // Date and Time Request
 
         // The loopback goes either way: a machine testing the link asks the host, and a host
         // that refused it would be the thing under suspicion refusing to be measured.
@@ -384,6 +387,7 @@ public sealed partial class GemHost : IAsyncDisposable
         {
             (1, 1) => OnAreYouThere(),
             (1, 13) => OnEstablishCommunications(),
+            (2, 17) => OnTimeRequest(),
             (2, 25) => OnLoopback(transaction.Message),
             (5, 1) => OnAlarmReport(transaction.Message),
             (5, 9) => OnExceptionNotice(transaction.Message, GemExceptionStage.Posted),
@@ -1090,12 +1094,7 @@ public sealed partial class GemHost : IAsyncDisposable
             new SecsMessage(2, 17, replyExpected: true) { Name = "DateAndTimeRequest" },
             cancellationToken).ConfigureAwait(false);
 
-        if (reply.Item is not { } item || !item.Format.IsText())
-        {
-            return null;
-        }
-
-        return GemItems.TryParseTimestamp(item.GetString(), out var value)
+        return GemItems.TryReadTime(reply.Item, out var value)
             ? new DateTimeOffset(value, TimeSpan.Zero)
             : null;
     }
@@ -1118,7 +1117,7 @@ public sealed partial class GemHost : IAsyncDisposable
             new SecsMessage(2, 31, replyExpected: true)
             {
                 Name = "DateAndTimeSetRequest",
-                Item = SecsItem.A(instant.ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture)).Named("TIME"),
+                Item = GemItems.Time(instant),
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -2975,6 +2974,12 @@ public sealed partial class GemHost : IAsyncDisposable
 
         return alarms;
     }
+
+    private SecsMessage OnTimeRequest() => new(2, 18, replyExpected: false)
+    {
+        Name = "DateAndTimeData",
+        Item = GemItems.Time(_timeProvider.GetUtcNow().UtcDateTime),
+    };
 
     private SecsMessage OnAreYouThere()
     {

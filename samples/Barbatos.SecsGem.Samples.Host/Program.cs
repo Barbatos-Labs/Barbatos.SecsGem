@@ -2211,6 +2211,12 @@ internal static class Program
             Console.WriteLine($"   S10F1 -> ACKC10={typed}");
             ok &= typed == GemTerminalAcknowledgement.Accepted;
 
+            // A machine may ask for the time as well as be told it.
+            var synchronized = await equipment.SynchronizeClockAsync(cancellationToken);
+
+            Console.WriteLine($"   S2F17 -> the machine's clock {(synchronized ? "is the host's" : "was not set")}");
+            ok &= synchronized;
+
             while (Reports.TryDequeue(out var report))
             {
                 Console.WriteLine($"   {report}");

@@ -270,7 +270,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 144 | **An off-line machine takes no part.** It aborts every question but S1F13 and S1F17, on every stream of the link, reports nothing and spools nothing. Losing the link no longer moves the control state, and the equipment reports its own changes of it with three events. | Done |
 | 145 | **A machine asks before it goes on-line.** The operator's switch sends S1F1 and waits. S1F2 puts the machine on-line; a refusal, T3 or a lost link leaves it in the off-line state it is configured for. A machine may start in any of the five control states. | Done |
 | 146 | **A host has no model name.** It sends a list of nothing in S1F2, S1F13 and S1F14, where a machine gives its own. `GemHostOptions.ModelName` and `SoftwareRevision` are gone. | Done |
-| next | **A machine asks its host for the time.** S2F17 may travel either way. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 147 | **A machine asks its host for the time.** S2F17 travels either way: `SynchronizeClockAsync` sends it from the machine, and `GemHost` answers it. | Done |
+| next | **The spool says what it does.** GEM equipment reports that spooling began and ended, and that a transmit failed. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 
