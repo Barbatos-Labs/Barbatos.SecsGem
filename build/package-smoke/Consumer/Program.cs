@@ -360,6 +360,7 @@ internal static class Program
             .AddGemProcessMatrix()
             .AddGemTerminal()
             .AddGemTraces()
+            .AddGemDataReports()
             .AddGemLimits()
 
             // E5's own stream 2 capability, which the stream 2 chapter added. Registered here as
@@ -421,15 +422,14 @@ internal static class Program
             GemHost.HandledMessages.Contains(((byte)6, (byte)9)),
             "the host does not declare S6F9, the event report with a form code");
 
-        // What this library used to call S6F25, S6F27 and S6F29 were other messages, so neither end
-        // answers them.
-        foreach (var function in new byte[] { 25, 27, 29 })
-        {
-            Assert(
-                !GemEquipment.HandledMessages.Contains(((byte)6, function))
-                    && !GemHost.HandledMessages.Contains(((byte)6, function)),
-                $"S6F{function} is declared, and this library does not serve it");
-        }
+        // S6F25 is in the recipes' package, S6F27 is a trace's report for the host, and S6F29 asks a
+        // machine for one where AddGemDataReports was called.
+        Assert(
+            !GemEquipment.HandledMessages.Concat(GemHost.HandledMessages).Contains(((byte)6, (byte)25)),
+            "S6F25 is declared, and this package does not serve it");
+        Assert(
+            GemHost.HandledMessages.Contains(((byte)6, (byte)27)) && !GemEquipment.HandledMessages.Contains(((byte)6, (byte)29)),
+            "S6F27 and S6F29 are not where they belong");
 
         using (var filed = new SecsMessage(6, 8, replyExpected: false)
         {
@@ -473,8 +473,13 @@ internal static class Program
             $"the equipment declares {GemEquipment.TraceMessages.Count} trace message(s), not three");
 
         Assert(
-            GemEquipment.SpoolableMessages.Count == 9,
-            $"the equipment says {GemEquipment.SpoolableMessages.Count} message(s) can be spooled, not nine");
+            GemEquipment.SpoolableMessages.Count == 10,
+            $"the equipment says {GemEquipment.SpoolableMessages.Count} message(s) can be spooled, not ten");
+
+        Assert(
+            GemEquipment.DataReportMessages.Count == 8
+                && GemEquipment.DataReportMessages.All(one => router.TryGetHandler(one.Stream, one.Function, out _)),
+            "the packed equipment does not serve the eight messages about data reports");
 
         // S5F13 is the host's to send, so it is answered and never held.
         Assert(

@@ -624,6 +624,31 @@ public static class GemServiceCollectionExtensions
         return builder;
     }
 
+    /// <summary>Adds the data reports and traces of stream 17, S6F29, and the S6F27 groups.</summary>
+    /// <param name="builder">The builder.</param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <remarks>
+    /// <para>
+    /// The reports are the ones S2F33 defines and the links the ones S2F35 makes, so a host may use
+    /// either. What this adds is a request for one at a time that says why it was refused, and a trace of
+    /// whole reports that events start and end. It declares <see cref="GemEquipment.DataReportMessages"/>
+    /// and needs nothing registered with it.
+    /// </para>
+    /// <para>
+    /// Bounded by <see cref="GemOptions.MaxTraces"/>, <see cref="GemOptions.MaxTraceVariables"/>,
+    /// <see cref="GemOptions.MaxTraceGroupSize"/> and <see cref="GemOptions.MinTracePeriod"/>.
+    /// </para>
+    /// </remarks>
+    public static ISecsGemBuilder AddGemDataReports(this ISecsGemBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.DeclareOnce(GemEquipment.DataReportMessages, static provider =>
+            (transaction, token) => provider.GetRequiredService<GemEquipment>().HandleAsync(transaction, token));
+
+        return builder;
+    }
+
     /// <summary>Adds limits monitoring: S2F45 and S2F47.</summary>
     /// <param name="builder">The builder.</param>
     /// <returns>The builder, for chaining.</returns>

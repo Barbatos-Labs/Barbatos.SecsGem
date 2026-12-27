@@ -167,6 +167,7 @@ public class GemAgainstTheCatalogueTests
         await host.ReadTraceIdsAsync(token);
         await host.ReadTracesAsync([], token);
         await host.ReadTracesAsync([1, 9], token);
+        await DataReportsAsync(host, token);
 
         for (var i = 0; i < 6; i++)
         {
@@ -211,6 +212,7 @@ public class GemAgainstTheCatalogueTests
         Assert.Empty(GemEquipment.HandledMessages
             .Concat(GemEquipment.SpoolMessages)
             .Concat(GemEquipment.TraceMessages)
+            .Concat(GemEquipment.DataReportMessages)
             .Concat(GemEquipment.LimitMessages)
             .Concat(GemEquipment.ProcessProgramMessages)
             .Concat(GemEquipment.SharedProcessProgramMessages)
@@ -227,6 +229,38 @@ public class GemAgainstTheCatalogueTests
             .Select(static one => (one.Stream, (byte)(one.Function + 1)))
             .Except(seen));
     }
+
+    /// <summary>Every request of stream 17, done and refused, and a trace that sends while the clock moves on.</summary>
+    private static async Task DataReportsAsync(GemHost host, CancellationToken token)
+    {
+        await host.CreateReportAsync(5_100, [2], cancellationToken: token);
+        await host.CreateReportAsync(5_101, [2], "Chamber", token);
+        await host.LinkReportsAsync(1_000, [5_100], cancellationToken: token);
+        await host.LinkReportsAsync(1_000, [5_100], "Chamber", token);
+        await host.UnlinkReportAsync(1_000, 5_100, cancellationToken: token);
+        await host.UnlinkReportAsync(1_000, 5_100, "Chamber", token);
+        await host.CreateTraceAsync(new GemReportTrace { Id = 7, ReportIds = [5_100], Period = TimeSpan.FromSeconds(1), TotalSamples = 2 }, token);
+        await host.CreateTraceAsync(
+            new GemReportTrace
+            {
+                Id = 8, ReportIds = [5_100], Period = TimeSpan.FromSeconds(1), StartEventId = 1_000, StopEventId = 1_001,
+                StartEventSource = "Chamber", StopEventSource = "Chamber",
+            },
+            token);
+        await host.ResetTracesAsync([7, 9], token);
+
+        using (await host.RequestTraceReportAsync(7, token))
+        {
+        }
+
+        using (await host.RequestTraceReportAsync(9, token))
+        {
+        }
+
+        await host.DeleteTracesAsync([9], token);
+        await host.DeleteReportsAsync([5_109], token);
+    }
+
     private static GemDiscreteData Data() => new(
         1_000,
         [

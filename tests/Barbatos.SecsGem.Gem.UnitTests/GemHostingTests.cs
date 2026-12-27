@@ -183,6 +183,7 @@ public class GemHostingTests
                     model => model.AddStatusVariable(1, "A", () => SecsItem.U4(1u)),
                     runAsHostedService: false)
                 .AddGemTraces()
+                .AddGemDataReports()
                 .AddGemLimits();
         }
 
@@ -194,6 +195,7 @@ public class GemHostingTests
         {
             GemEquipment.HandledMessages,
             GemEquipment.TraceMessages,
+            GemEquipment.DataReportMessages,
             GemEquipment.LimitMessages,
         })
         {

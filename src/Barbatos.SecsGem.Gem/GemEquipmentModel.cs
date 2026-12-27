@@ -247,6 +247,116 @@ public sealed class GemEquipmentModel
         }
     }
 
+    /// <summary>Deletes one report, and every link to it - an entry of S17F3.</summary>
+    /// <param name="reportId">The RPTID.</param>
+    /// <returns><see langword="false"/> when there is no such report.</returns>
+    public bool DeleteReport(uint reportId)
+    {
+        lock (_gate)
+        {
+            // The same as S2F33 naming no variables for it, which does not say whether it was there.
+            return Current.Reports.ContainsKey(reportId)
+                && DefineReports([(reportId, [])]) is GemDefineReportAcknowledgement.Accepted;
+        }
+    }
+
+    /// <summary>Links reports to an event beside those that are linked to it already - S17F9.</summary>
+    /// <param name="eventId">The CEID.</param>
+    /// <param name="reportIds">The RPTIDs, in the order the event is to send them after the ones it has.</param>
+    /// <returns>
+    /// <see cref="GemReportErrors.None"/>, <see cref="GemReportErrors.UnknownEvent"/>,
+    /// <see cref="GemReportErrors.UnknownReport"/>, or <see cref="GemReportErrors.DuplicateReport"/> for
+    /// one that is linked already or is named twice. Nothing is linked unless all of them are.
+    /// </returns>
+    /// <remarks>
+    /// <see cref="LinkEventReports"/> refuses an event that has reports, because S2F35 says what all of
+    /// them are. S17F11 takes one away by itself, so S17F9 adds.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="reportIds"/> is <see langword="null"/>.</exception>
+    public uint LinkReports(uint eventId, IReadOnlyList<uint> reportIds)
+    {
+        ArgumentNullException.ThrowIfNull(reportIds);
+
+        lock (_gate)
+        {
+            var state = Current;
+
+            if (!Events.ContainsKey(eventId))
+            {
+                return GemReportErrors.UnknownEvent;
+            }
+
+            List<uint> linked = [.. ReportsForEvent(eventId)];
+
+            foreach (var reportId in reportIds)
+            {
+                if (!state.Reports.ContainsKey(reportId))
+                {
+                    return GemReportErrors.UnknownReport;
+                }
+
+                if (linked.Contains(reportId))
+                {
+                    return GemReportErrors.DuplicateReport;
+                }
+
+                linked.Add(reportId);
+            }
+
+            PublishLinks(state, eventId, linked);
+            return GemReportErrors.None;
+        }
+    }
+
+    /// <summary>Takes one report away from an event - S17F11.</summary>
+    /// <param name="eventId">The CEID.</param>
+    /// <param name="reportId">The RPTID.</param>
+    /// <returns>
+    /// <see cref="GemReportErrors.None"/>, <see cref="GemReportErrors.UnknownEvent"/>,
+    /// <see cref="GemReportErrors.UnknownReport"/> or <see cref="GemReportErrors.ReportNotLinked"/>.
+    /// </returns>
+    public uint UnlinkReport(uint eventId, uint reportId)
+    {
+        lock (_gate)
+        {
+            var state = Current;
+
+            if (!Events.ContainsKey(eventId))
+            {
+                return GemReportErrors.UnknownEvent;
+            }
+
+            if (!state.Reports.ContainsKey(reportId))
+            {
+                return GemReportErrors.UnknownReport;
+            }
+
+            List<uint> linked = [.. ReportsForEvent(eventId)];
+
+            if (!linked.Remove(reportId))
+            {
+                return GemReportErrors.ReportNotLinked;
+            }
+
+            PublishLinks(state, eventId, linked);
+            return GemReportErrors.None;
+        }
+    }
+
+    private void PublishLinks(LinkState state, uint eventId, List<uint> reportIds)
+    {
+        var links = state.EventLinks.ToDictionary(static pair => pair.Key, static pair => pair.Value);
+
+        links.Remove(eventId);
+
+        if (reportIds.Count > 0)
+        {
+            links[eventId] = [.. reportIds];
+        }
+
+        Publish(state with { EventLinks = links.ToFrozenDictionary() });
+    }
+
     /// <summary>Applies an S2F37 enable or disable.</summary>
     /// <param name="eventIds">The events to change. An empty list means every event.</param>
     /// <param name="enabled">Whether they should report.</param>

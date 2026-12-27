@@ -341,13 +341,7 @@ public class GemTraceTests
     /// neither. A host that simply asks again on a live conversation has said nothing about its
     /// configuration, and <c>OnCommunicating</c> returns early for exactly that reason.
     /// </para>
-    /// <para>
-    /// So this is the half of that behaviour the harness can reach: an in-memory pair cannot
-    /// re-select after a deselect, because the select is driven by the connection's own state
-    /// machine and nothing public asks it to. The cancellation itself sits in the same
-    /// <c>if</c> block as <c>Model.Reset()</c> and runs when it runs - which this test pins from
-    /// the other side by proving neither happens when it should not.
-    /// </para>
+    /// <para>The other half is <see cref="A_host_that_comes_back_finds_no_trace"/>.</para>
     /// </remarks>
     [Fact(Timeout = 15_000)]
     public async Task A_second_request_to_establish_leaves_a_running_trace_alone()
@@ -412,6 +406,83 @@ public class GemTraceTests
         Assert.Equal(
             (byte)GemTraceAcknowledgement.NoMoreTracesAllowed,
             again.Item!.FirstValueOrDefault<byte>());
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public async Task A_host_that_comes_back_finds_no_trace(bool isReset, int left)
+    {
+        await using var link = GemLink.Start(Model, options => options.ResetLinkStateOnDisconnect = isReset, traces: true);
+        await link.OpenAsync();
+
+        using (await link.RequestAsync(new SecsMessage(2, 23, replyExpected: true)
+        {
+            Item = SecsItem.L(SecsItem.U4(1u), SecsItem.A("000001"), SecsItem.U4(100u), SecsItem.U4(100u), SecsItem.L(SecsItem.U4(2u))),
+        }))
+        {
+        }
+
+        await link.DeselectAsync();
+        await link.OpenAsync();
+
+        using var traces = await link.RequestAsync(new SecsMessage(2, 61, replyExpected: true));
+        Assert.Equal(left, traces.Item!.Count);
+        Assert.False(TestContext.Current.CancellationToken.IsCancellationRequested);
+    }
+
+    /// <summary>An identifier is one number: the first of several would stand for the rest.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task Several_numbers_are_no_identifier()
+    {
+        await using var link = GemLink.Start(Model, traces: true);
+        await link.OpenAsync();
+
+        using var values = await link.RequestAsync(new SecsMessage(1, 3, replyExpected: true) { Item = SecsItem.L(SecsItem.U4(2u, 3u), SecsItem.U4(2u)) });
+        Assert.Equal([true, false], values.Item!.Items.ToArray().Select(static value => value.Count == 0));
+
+        using var enabled = await link.RequestAsync(new SecsMessage(2, 37, replyExpected: true) { Item = SecsItem.L(SecsItem.Boolean(false), SecsItem.L(SecsItem.U4(1_000u, 1_001u))) });
+        Assert.NotEqual(0, enabled.Item!.FirstValue<byte>());
+
+        Assert.False(TestContext.Current.CancellationToken.IsCancellationRequested);
+    }
+
+    public static TheoryData<int, SecsItem, int> Switches => new()
+    {
+        { 37, SecsItem.Boolean(false), 0 },
+        { 37, SecsItem.U1(0), 0 },
+        { 37, SecsItem.Boolean(), 1 },
+        { 37, SecsItem.Boolean(false, false), 1 },
+        { 37, SecsItem.A("F"), 1 },
+        { 37, SecsItem.L(), 1 },
+        { 3, SecsItem.Boolean(false), 0 },
+        { 3, SecsItem.B(1), 0 },
+        { 3, SecsItem.B(), 1 },
+        { 3, SecsItem.B(0, 0x80), 1 },
+        { 3, SecsItem.A(""), 1 },
+    };
+
+    /// <summary>
+    /// With an empty list this is about every event or every alarm, so a switch nobody could read must
+    /// not be the one that is off.
+    /// </summary>
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(Switches))]
+    public async Task A_switch_nobody_could_read_switches_nothing_off(int function, SecsItem on, int code)
+    {
+        await using var link = GemLink.Start();
+        await link.OpenAsync();
+        var model = link.Equipment.Model;
+
+        using var primary = new SecsMessage((byte)(function == 37 ? 2 : 5), (byte)function, replyExpected: true)
+        {
+            Item = SecsItem.L(on, function == 37 ? SecsItem.L() : SecsItem.U4()),
+        };
+        using var reply = await link.RequestAsync(primary);
+
+        Assert.Equal(code, reply.Item!.FirstValue<byte>());
+        Assert.Equal(code != 0, function == 37 ? model.IsEventEnabled(1_000) : model.IsAlarmEnabled(9_000));
+        Assert.False(TestContext.Current.CancellationToken.IsCancellationRequested);
     }
 
     // ----------------------------------------------------------------- the request on its own

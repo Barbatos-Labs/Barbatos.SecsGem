@@ -49,6 +49,12 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemTraceRequest`](#gemtracerequest)
   - [`GemTraceAcknowledgement`](#gemtraceacknowledgement)
   - [`AddGemTraces`](#addgemtraces)
+- [Data reports and traces of them](#data-reports-and-traces-of-them)
+  - [`GemReportTrace`](#gemreporttrace)
+  - [`GemReportResult` and `GemReportListResult`](#gemreportresult-and-gemreportlistresult)
+  - [`GemReceivedTraceReport`](#gemreceivedtracereport)
+  - [`GemReportErrors`](#gemreporterrors)
+  - [`AddGemDataReports`](#addgemdatareports)
 - [Terminal services](#terminal-services)
   - [`IGemTerminal`](#igemterminal)
   - [`GemTerminalMessage`](#gemterminalmessage)
@@ -129,7 +135,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `ProcessCapabilitiesMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F21, registered only with a `GemProcessCapabilities`. |
 | `ProcessMatrixMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S7F7, S7F9, S7F11, S7F13, S7F15 and S7F35, registered only when there is an `IGemProcessMatrix`. |
 | `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23, S2F43 and S2F59, registered only when a spool is configured. Equipment that does not spool answers S9F5 rather than RSDA 1 - "I do not do that" and "no, not now" are different answers to a host deciding whether to wait. |
-| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The nine messages that *get* spooled, where `SpoolMessages` is the three a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
+| `SpoolableMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | The ten messages that *get* spooled, where `SpoolMessages` is the three a host sends about spooling. The list exists because S2F43 lets a host name a whole stream, and that has to mean something concrete. Everything on it is news rather than a question, which is the rule for membership: a grant nobody is there to give is not permission and is never held. |
 | `ServiceProgramMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S2F1 to S2F11, registered only when a service program store is configured. **S9F5 and not S9F3**, which is how this differs from stream 7: stream 2 is understood by every piece of GEM equipment, so the refusal names the function rather than the stream. |
 | `TerminalMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S10F3, S10F5 and S10F9, registered only when a terminal is configured. Not S10F1, which the equipment sends; not S10F7, which the catalogue flags as representative and which ACKC10 2 already says. |
 | `CheckLimitsAsync` | `ValueTask<bool> CheckLimitsAsync(uint variableId, CancellationToken cancellationToken = default)` | E30 limits monitoring: checks a variable against the limits a host set, and reports a crossing. Called by the application when a value changes - see [Limits monitoring](#limits-monitoring). |
@@ -342,6 +348,9 @@ What the equipment publishes, plus the link state the host configures at run tim
 | `Reset` | `void Reset()` | Back to what the model was built with. Called when communication is re-established. |
 | `DefineReports` | `GemDefineReportAcknowledgement DefineReports(IReadOnlyList<(uint ReportId, IReadOnlyList<uint> VariableIds)> definitions)` | S2F33. Empty list deletes every report **and** every link; an entry with no variables deletes that one - so the wire refuses an S2F33 whose `VID` list holds an element it cannot read (DRACK 2) or a number no `U4` holds (DRACK 4) before it gets here, rather than handing this an empty list. |
 | `LinkEventReports` | `GemLinkReportAcknowledgement LinkEventReports(IReadOnlyList<(uint EventId, IReadOnlyList<uint> ReportIds)> links)` | S2F35. Empty list deletes every link; an entry with no reports deletes that event's. The same guard on the wire: LRACK 2 or 5. |
+| `DeleteReport` | `bool DeleteReport(uint reportId)` | S17F3, one at a time. Deletes its links too. False when it is not defined. |
+| `LinkReports` | `uint LinkReports(uint eventId, IReadOnlyList<uint> reportIds)` | S17F9. Adds to the reports the event has, all or none, and answers with one of `GemReportErrors`. |
+| `UnlinkReport` | `uint UnlinkReport(uint eventId, uint reportId)` | S17F11. |
 | `SetEventsEnabled` | `GemEnableEventAcknowledgement SetEventsEnabled(IReadOnlyList<uint> eventIds, bool enabled)` | S2F37. Empty list means every event - and only the host's own empty list reaches it that way: an unreadable `CEID` is ERACK 1 on the wire. |
 | `SetAlarmEnabled` | `GemAlarmAcknowledgement SetAlarmEnabled(ulong alarmId, bool enabled)` | S5F3. Zero means every alarm. |
 
@@ -1080,9 +1089,9 @@ asks again.
 | `Accepted` | 0 | The trace is running. |
 | `TooManyVariables` | 1 | More than `GemOptions.MaxTraceVariables`. |
 | `NoMoreTracesAllowed` | 2 | As many running as `GemOptions.MaxTraces`. |
-| `InvalidPeriod` | 3 | DSPER was not a period this equipment can sample on. |
+| `InvalidPeriod` | 3 | DSPER was not a period, or was shorter than `GemOptions.MinTracePeriod`. |
 | `UnknownVariable` | 4 | Not a variable it has - or a *data* variable, which only has a value inside the event it belongs to. |
-| `InvalidGroupSize` | 5 | REPGSZ does not fit the samples asked for. |
+| `InvalidGroupSize` | 5 | REPGSZ does not fit the samples asked for, or is more than `GemOptions.MaxTraceGroupSize`. |
 | `Other` | 6 | A code from the reserved range. |
 
 A body that is not the five items E5 defines has no field to blame, and TIAACK has no code for
@@ -1108,6 +1117,81 @@ public static ISecsGemBuilder AddGemTraces(this ISecsGemBuilder builder)
 
 Declares `GemEquipment.TraceMessages` and nothing else. Equipment that leaves it out answers S9F5
 for S2F23, which is better than accepting a trace it will not run.
+
+---
+
+## Data reports and traces of them
+
+Stream 17, with S6F27 to F30. Opt-in through `AddGemDataReports`, and needs nothing registered with
+it. The reports and event links are the model's own, the same ones S2F33 and S2F35 define; the
+traces are not the ones of S2F23. The package's README has the rules, and which of them are this
+library's own.
+
+### `GemReportTrace`
+
+`public sealed class GemReportTrace`
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| `Id` | `required uint { get; init; }` | TRID. |
+| `ReportIds` | `required IReadOnlyList<uint> { get; init; }` | The reports a sample has, in this order. |
+| `Period` | `required TimeSpan { get; init; }` | TRSPER, in seconds on the wire. |
+| `TotalSamples` | `uint? { get; init; }` | TOTSMP. Null, the default, is any number, and a zero-length item on the wire. Nought is refused. |
+| `GroupSize` | `uint { get; init; }` | REPGSZ: samples to a message. 1. |
+| `StartEventId` | `uint? { get; init; }` | The event it starts at. Null starts it at once. |
+| `StopEventId` | `uint? { get; init; }` | The event it ends at. |
+| `StartEventSource`, `StopEventSource` | `string { get; init; }` | EVNTSRC. Empty is the machine itself, the only one this library's equipment has. |
+| `DeletesItself` | `bool { get; init; }` | TRAUTOD: deleted when it is over. |
+| `SendsOnlyChanges` | `bool { get; init; }` | RPTOC: leaves out a report whose values are what was last sent. |
+| `IsEnabled` | `bool { get; init; }` | CEED. True. |
+
+### `GemReportResult` and `GemReportListResult`
+
+`GemReportResult` answers S17F1, F5, F9 and F11: `IsSuccessful`, and `ErrorCode`, a `uint`.
+
+`GemReportListResult` answers S17F3, F7 and F13: `IsAccepted` (ACKA) and `Faults`, an
+`IReadOnlyList<GemReportFault>`. A `GemReportFault` has `Id`, a `uint?`; `ErrorCode`, a `uint?`; and
+`ErrorText`. Either number is null when the reply had nothing readable there; the fault keeps its
+place.
+
+### `GemReceivedTraceReport`
+
+What `GemHost.ReadTraceReport` reads out of an S6F30: `Reports`, an
+`IReadOnlyList<GemReceivedReport>`, and `ErrorCode`, which is `GemReportErrors.None` for the
+zero-length item. The values are views into the reply, which the caller owns.
+
+### `GemReportErrors`
+
+`public static class GemReportErrors` - the `ERRCODE`s this package answers with, as `uint` constants.
+`ERRCODE` has numbers of a machine's own from 64 up, so it is not an enum.
+
+| Member | Value | Answers |
+| --- | --- | --- |
+| `None` | 0 | |
+| `UnknownSource` | 1 | A `DATASRC` or `EVNTSRC` with a name. |
+| `UnknownVariable` | 4 | |
+| `SyntaxError` | 8 | A field that could not be read. |
+| `InsufficientParameters` | 13 | A report with no variable, or no report where one is needed. |
+| `Busy` | 15 | As many traces as `GemOptions.MaxTraces`. |
+| `UnknownEvent` | 29 | |
+| `DuplicateReport` | 30 | It exists, is linked already, or is named twice. |
+| `UnknownReport` | 31 | |
+| `ReportNotLinked` | 32 | |
+| `UnknownTrace` | 33 | |
+| `DuplicateTrace` | 34 | |
+| `TooManyReports` | 35 | More variables than `GemOptions.MaxTraceVariables`. |
+| `PeriodOutOfRange` | 36 | Shorter than `GemOptions.MinTracePeriod`, or longer than a timer runs, 49 days. |
+| `GroupTooLarge` | 37 | Larger than `GemOptions.MaxTraceGroupSize` or than `TotalSamples`. |
+| `InvalidParameter` | 47 | A `TOTSMP` or `REPGSZ` of nought. |
+
+### `AddGemDataReports`
+
+```csharp
+public static ISecsGemBuilder AddGemDataReports(this ISecsGemBuilder builder)
+```
+
+Declares `GemEquipment.DataReportMessages`: S6F29 and S17F1, F3, F5, F7, F9, F11 and F13. S6F27 is
+the equipment's to send, and is spooled like an event report.
 
 ---
 
@@ -1643,6 +1727,7 @@ established.
 | `ProcessProgramVerified` | `event EventHandler<GemProcessProgramVerificationEventArgs>?` | S7F27, what a check of a program found. **Not raised** for a body this end cannot read whole, which is confirmed - S7F28 is a header and cannot refuse - and logged: a result with an entry missing could pass for a good program. |
 | `ProcessProgramVerificationInquired` | `event EventHandler<GemProcessProgramVerificationInquiryEventArgs>?` | S7F29. **Grants by default**, like S6F5. **Not raised** for a `LENGTH` this end cannot read, answered `WillNotAccept`, or one no `U4` holds, answered `NoSpace`. |
 | `TraceDataReceived` | `event EventHandler<GemTraceDataEventArgs>?` | S6F1. The samples are a view into the arriving message and die with the handler. **Not raised** when `TRID` or `SMPLN` is not a number a `U4` holds, the samples are not a list, or that list is not whole samples of the variables this host's `StartTraceAsync` named - `ACKC6` 1 and a log line - but raised with `SampledAt` null for a time that will not parse. |
+| `TraceReportReceived` | `event EventHandler<GemTraceReportEventArgs>?` | S6F27. The values are views into the arriving message and die with the handler. **Not raised** when a field cannot be read: that is logged, and answered with S6F28 like every other, since S6F28 has no code. |
 | `DiscreteDataReceived` | `event EventHandler<GemDiscreteDataEventArgs>?` | S6F3 and S6F9. A machine may report every event with S6F3, so a host that has to work with any machine listens to this and to `EventReportReceived`. A handler that sets nothing accepts. **Not raised** for a body this end cannot read whole: answered `ACKC6` 1 and logged. |
 | `TerminalRequestReceived` | `event EventHandler<GemTerminalRequestEventArgs>?` | S10F1 - something an operator typed. There is a person waiting, so a handler that cannot deal with it now should say so in the acknowledgement rather than accept and drop it. A list of blocks where S10F1 carries one is raised with every line, joined by a newline. **Not raised** for a body that is not a `TID` fitting a byte and a text - answered `ACKC10` 1, will not display, and logged. |
 | `ErrorReported` | `event EventHandler<GemHostErrorEventArgs>?` | Stream 9. No reply exists to send. |
@@ -1730,6 +1815,14 @@ table claiming it.
 | `ReadVariableLimitsAsync(variableIds)` | S2F47 | `IReadOnlyList<GemVariableLimitAttributes>`. Empty list asks about every variable that can have limits, whether or not it has any. Read whole or not at all: a limit left out is one the host thinks is not being watched |
 | `StartTraceAsync(trace)` | S2F23 | `GemTraceAcknowledgement`. Throws `ArgumentOutOfRangeException` for a period the `hhmmsscc` field cannot carry, rather than spending a round trip on arithmetic the host could have done |
 | `StopTraceAsync(traceId)` | S2F23 asking for no samples | `GemTraceAcknowledgement`. Accepted for a trace that was not running |
+| `CreateReportAsync(reportId, variableIds, dataSource)` | S17F1 | `GemReportResult`. Throws `SecsException` for a reply about another report, as every method of stream 17 does |
+| `DeleteReportsAsync(reportIds)` | S17F3 | `GemReportListResult`. An empty list deletes every report |
+| `CreateTraceAsync(trace)` | S17F5 | `GemReportResult` |
+| `DeleteTracesAsync(traceIds)` | S17F7 | `GemReportListResult`. An empty list deletes every trace of stream 17 |
+| `LinkReportsAsync(eventId, reportIds, eventSource)` | S17F9 | `GemReportResult` |
+| `UnlinkReportAsync(eventId, reportId, eventSource)` | S17F11 | `GemReportResult` |
+| `ResetTracesAsync(traceIds)` | S17F13 | `GemReportListResult`. An empty list resets every trace of stream 17 |
+| `RequestTraceReportAsync(traceId)` | S6F29 | The `SecsMessage`, which **the caller disposes**; `GemHost.ReadTraceReport` reads it |
 | `DisplayTerminalMessageAsync(text, terminalId)` | S10F3 | `GemTerminalAcknowledgement` |
 | `DisplayTerminalMessageAsync(lines, terminalId)` | S10F5 | `GemTerminalAcknowledgement`. A one-entry list still sends the multi-block form |
 | `BroadcastAsync(text)` | S10F9 | `GemTerminalAcknowledgement`. No TID: a broadcast is for every terminal |
@@ -1849,6 +1942,7 @@ What S6F3, S6F8 and S6F9 carry. All three types are sealed, and a machine builds
 | `GemHostExceptionEventArgs` | `Exception` - a `GemExceptionPost` of `PostedAt` (null when TIMESTAMP would not parse), `Id`, `Type`, `Message` and `Recoveries` -, `Stage` (`GemExceptionStage`: `Posted` 9, `Cleared` 11, `RecoveryComplete` 15) and `Recovery`, a `GemExceptionRecoveryResult?` that is null unless the stage is the last. A completed recovery carries no type and no message | - the confirmations are headers |
 | `GemMultiBlockNotAllowedEventArgs` | `TerminalId` | - the row has no reply |
 | `GemTraceDataEventArgs` | `TraceId`, `SampleNumber` and `SampledAt` (both describing the **last** sample in the group), `Values` - every value of the group in one list, as S6F1 carries it - and `Samples`, the same values divided by the number of variables, an `IReadOnlyList<IReadOnlyList<SecsItem>>?` that is **null** for a trace this host did not start. Both are live views, valid only inside the handler | `Acknowledgement` (ACKC6) |
+| `GemTraceReportEventArgs` | `DataId`, `TraceId`, and `Samples`, an `IReadOnlyList<IReadOnlyList<GemReceivedReport>>`: for each sample the reports in it, none when nothing had changed. Live views, valid only inside the handler | nothing: S6F28 is the `TRID` |
 | `GemTerminalRequestEventArgs` | `TerminalId`, `Text` (not trimmed - TEXT is variable-length, so its spaces are somebody's) | `Acknowledgement` (ACKC10) |
 | `GemHostErrorEventArgs` | `Function`, `OffendingHeader` (ten bytes, copied; empty for S9F13), `Description` (S9F13's MEXP and EDID, else empty) | - |
 | `GemHostCommunicationStateChangedEventArgs` | `IsCommunicating`, `Reason` | - |
@@ -1910,8 +2004,10 @@ truthiness rather than for zero has it exactly backwards.
 | `SpoolingEnabled` | `bool { get; set; }` | `true` | The configuration override, not the switch - registering an `IGemSpool` is what turns spooling on. |
 | `SpoolCapacity` | `int { get; set; }` | `1000` | Sizes either spool that ships here. Must be at least 1 when spooling is enabled. |
 | `SpoolOverflow` | `GemSpoolOverflowPolicy { get; set; }` | `DiscardNewest` | |
-| `MaxTraces` | `int { get; set; }` | `4` | How many traces may run at once; what TIAACK 2 reports. Must be at least 1. |
+| `MaxTraces` | `int { get; set; }` | `4` | How many traces may run at once, of S2F23 and of S17F5 each; what TIAACK 2 and `GemReportErrors.Busy` report. Must be at least 1. |
 | `MaxTraceVariables` | `int { get; set; }` | `64` | How many variables one trace may sample; what TIAACK 1 reports. Must be at least 1. |
+| `MaxTraceGroupSize` | `int { get; set; }` | `10000` | How many samples may travel in one message; what TIAACK 5 and `GemReportErrors.GroupTooLarge` report. Must be at least 1. |
+| `MinTracePeriod` | `TimeSpan { get; set; }` | `00:00:00.01` | The shortest period a trace may have; what TIAACK 3 and `GemReportErrors.PeriodOutOfRange` report. Must be at least a millisecond. |
 | `SpoolDirectory` | `string? { get; set; }` | `null` | Where `AddGemFileSpooling` keeps its records when the call gives no directory of its own, so the path can come from configuration. Set but blank fails validation: that is a typo, where unset is a deployment with no durable spool. Ignored by the in-memory spool. |
 | `MaxSpoolTransmit` | `int { get; set; }` | `0`, meaning all of them | E30's MaxSpoolTransmit: how many messages one S6F23 transmit sends. |
 

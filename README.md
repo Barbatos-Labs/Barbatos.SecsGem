@@ -167,7 +167,7 @@ numbers, and which do not:
 | Packages | Against the catalogue |
 | --- | --- |
 | `Core`, `Hsms`, `Serialization.*`, `Mapper` | Not affected: they carry any message. |
-| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6), formatted process programs with their check (S7F17 to F34), and which program is for which material (S7F7 to F16, S7F35). Large programs as data sets (S7F37 to F44) are in `DataSets`. |
+| `Gem` | The messages GEM requires are right. Exceptions (stream 5) are corrected. Reading back what a host configured (S2F51 to F64) is served. So are the event reports (stream 6), data reports one at a time and traces of them (stream 17), formatted process programs with their check (S7F17 to F34), and which program is for which material (S7F7 to F16, S7F35). Large programs as data sets (S7F37 to F44) are in `DataSets`. |
 | `WaferMap` | Every message of stream 12 fits its row, and every code table is the item's own. |
 | `Material` | Every message of stream 3 to F16 and of stream 4 fits its row, and every code table is the item's own. One entry of S4F27 has no name in any source. |
 | `Substrates`, `MaterialFlow` | E90 has no messages. Its attributes, their formats and their codes are what two manuals print. |
@@ -181,8 +181,8 @@ numbers, and which do not:
 | `DataSets` | All sixteen messages of stream 13, and S7F37 to F44, fit their rows. What a checkpoint counts and what a formatted process program looks like as a data set are in no source. |
 | `Recipes` | S15F1 to F36, S15F49 to F54 and S6F25 fit their rows. S15F18 is in one source. S15F37 to F48, a namespace kept in several places, are not served, and nothing public says how a recipe identifier is formed. |
 
-No package has stream 17 with S6F27 to F30, stream 19 or stream 20. Their messages are in the
-catalogue, and any message can be sent and answered through `HsmsConnection`.
+No package has stream 19 or stream 20. Their messages are in the catalogue, and any message can be
+sent and answered through `HsmsConnection`.
 
 ## Roadmap
 
@@ -258,7 +258,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 136 | **Stream 21 moves files.** `ItemTransfer` sends and fetches items of any size, whole or in parts, lists them and says what an end can do with each type, on the rows' own messages; the attributes, grants and block numbers it had are gone. An empty list deletes everything on the wire, so that is a method of its own. | Done |
 | 137 | **Whoever wants a data set reads it.** `DataSets` opens one by name, reads it in blocks or records and closes it, at either end, and sends by offering; large process programs go the same way, and tables are the other half of the stream. The numbers, grants, directory and whole sends it had are gone. | Done |
 | 138 | **A machine takes a recipe, checks it, and uses it.** `Recipes` is on stream 15's own messages: download, verify, select, upload and delete at the machine, namespaces at whoever has them, large recipes through stream 13, and S6F25 when something happened to one. The locks, versions and directories it had, on streams 19 and 20 as well, are gone. | Done |
-| next | **What no package serves**: traces (stream 17, with S6F27 to F30), and the recipe systems of streams 19 and 20. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 139 | **A trace of whole reports, from one event to another.** `Gem` serves stream 17 and S6F27 to F30: a host makes, links and deletes data reports one at a time with a reason for each refusal, and has them sampled on an interval, in groups, all of them or only what changed. | Done |
+| next | **What no package serves**: the recipe systems of streams 19 and 20. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

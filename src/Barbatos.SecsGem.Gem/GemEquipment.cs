@@ -47,7 +47,7 @@ namespace Barbatos.SecsGem.Gem;
 /// happen in the handler, under a gate that keeps the field and the event consistent.
 /// </para>
 /// </remarks>
-public sealed class GemEquipment : IAsyncDisposable
+public sealed partial class GemEquipment : IAsyncDisposable
 {
     // The ERRCODEs this end answers with on its own account; a handler's are its own business.
     private const uint InsufficientParameters = 13;
@@ -400,6 +400,7 @@ public sealed class GemEquipment : IAsyncDisposable
         (6, 9),    // Formatted Variable Send
         (6, 11),   // Event Report Send
         (6, 13),   // Annotated Event Report Send
+        (6, 27),   // Trace Report Send
     ];
 
     /// <summary>Gets the messages held for a host that is away: every spoolable one, until something chooses.</summary>
@@ -653,6 +654,7 @@ public sealed class GemEquipment : IAsyncDisposable
 
                     case LinkEvent.TraceDue:
                         await SampleTracesAsync(cancellationToken).ConfigureAwait(false);
+                        await SampleReportTracesAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
                     case LinkEvent.VerificationDue:
@@ -702,6 +704,8 @@ public sealed class GemEquipment : IAsyncDisposable
     private async ValueTask<bool> ReportEventAsync(uint eventId, GemEventReportForm form, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        ApplyEventToTraces(eventId);
 
         if (!Model.IsEventEnabled(eventId))
         {
@@ -882,6 +886,11 @@ public sealed class GemEquipment : IAsyncDisposable
             Name = formCode is null ? "DiscreteVariableDataSend" : "FormattedVariableSend",
             Item = data.ToItem((uint)Interlocked.Increment(ref _dataId), formCode),
         };
+
+        if (data.EventId <= uint.MaxValue)
+        {
+            ApplyEventToTraces((uint)data.EventId);
+        }
 
         if (data.EventId > uint.MaxValue || !Model.IsEventEnabled((uint)data.EventId) || (!IsCommunicating && !IsSpooling))
         {
@@ -1527,6 +1536,14 @@ public sealed class GemEquipment : IAsyncDisposable
             (2, 17) => OnTimeRequest(),
             (2, 29) => OnConstantNamelist(transaction.Message),
             (2, 23) => OnTraceInitialize(transaction.Message),
+            (6, 29) => OnTraceReportRequest(transaction.Message),
+            (17, 1) => OnReportCreate(transaction.Message),
+            (17, 3) => OnReportDelete(transaction.Message),
+            (17, 5) => OnReportTraceCreate(transaction.Message),
+            (17, 7) => OnReportTraceDelete(transaction.Message),
+            (17, 9) => OnReportLink(transaction.Message),
+            (17, 11) => OnReportUnlink(transaction.Message),
+            (17, 13) => OnReportTraceReset(transaction.Message),
             (2, 45) => OnDefineLimits(transaction.Message),
             (2, 47) => OnLimitRequest(transaction.Message),
             (2, 31) => OnTimeSet(transaction.Message),
@@ -1619,6 +1636,7 @@ public sealed class GemEquipment : IAsyncDisposable
         // Traces hold a timer each and a part-filled group of pooled items, so they are released
         // rather than left to a finalizer that items do not have.
         CancelAllTraces("the equipment was disposed");
+        DeleteEveryReportTrace();
 
         _events.Writer.TryComplete();
 
@@ -1717,6 +1735,7 @@ public sealed class GemEquipment : IAsyncDisposable
             // trace the host has forgotten about would keep sampling and keep reporting, and the
             // host would have no TRID to cancel it with.
             CancelAllTraces("the host re-established communications");
+            DeleteEveryReportTrace();
 
             // Model.Reset has already dropped the limits, and a side is only good for the limit it
             // was measured against. This is so that they do not pile up.
@@ -2140,12 +2159,10 @@ public sealed class GemEquipment : IAsyncDisposable
 
         if (request.Item is { IsList: true, Count: 2 } body)
         {
-            var enabled = body[0].FirstValueOrDefault<bool>();
-
-            // ERACK's one refusal for an element that is not a CEID as well as for one no U4
-            // holds. Dropping it instead is what made a list of one unreadable CEID switch every
+            // ERACK's one refusal for a CEED nobody could read, for an element that is not a CEID and
+            // for one no U4 holds. Dropping it instead is what made a list of one unreadable CEID switch every
             // event on the machine, since the empty list is E30's "all of them".
-            erack = TryNarrowIds(ReadIdList(body[1]), out var ids, out _)
+            erack = GemItems.TryReadSwitch(body[0], 0xFF, out var enabled) && TryNarrowIds(ReadIdList(body[1]), out var ids, out _)
                 ? Model.SetEventsEnabled(ids, enabled)
                 : GemEnableEventAcknowledgement.UnknownEvent;
         }
@@ -2225,21 +2242,16 @@ public sealed class GemEquipment : IAsyncDisposable
 
         if (request.Item is { IsList: true, Count: 2 } body)
         {
-            // Both encodings, on purpose. E5 types ALED as B[1] with bit 8 meaning enable, while
-            // this layer's own tests have always sent a BOOLEAN - and reading a binary item as
-            // <bool> happens to work, because the typed accessor reinterprets the byte and 0x80 is
-            // not zero. Happening to work is not the same as being read, and a host that sent the
-            // conformant encoding deserves better than an accident.
-            var enabled = body[0].Format == SecsFormat.Boolean
-                ? body[0].FirstValueOrDefault<bool>()
-                : (body[0].FirstValueOrDefault<byte>() & 0x80) != 0;
+            // Both encodings, on purpose: E5 types ALED as B[1] with bit 8 meaning enable, and some
+            // hosts send a BOOLEAN. Anything else says neither on nor off, and is refused.
+            var isRead = GemItems.TryReadSwitch(body[0], 0x80, out var enabled);
 
             // A zero-length ALID means "every alarm", and so does an explicit zero.
             var alarmId = body[1].Count == 0
                 ? 0UL
                 : TryReadId(body[1], out var id) ? id : ulong.MaxValue;
 
-            if (alarmId != ulong.MaxValue)
+            if (isRead && alarmId != ulong.MaxValue)
             {
                 ackc5 = Model.SetAlarmEnabled(alarmId, enabled);
             }
@@ -3425,12 +3437,12 @@ public sealed class GemEquipment : IAsyncDisposable
             }
         }
 
-        if (trace.Period <= TimeSpan.Zero)
+        if (trace.Period <= TimeSpan.Zero || trace.Period < _options.MinTracePeriod)
         {
             return GemTraceAcknowledgement.InvalidPeriod;
         }
 
-        if (trace.GroupSize < 1 || trace.GroupSize > trace.TotalSamples)
+        if (trace.GroupSize < 1 || trace.GroupSize > trace.TotalSamples || trace.GroupSize > _options.MaxTraceGroupSize)
         {
             return GemTraceAcknowledgement.InvalidGroupSize;
         }
@@ -4777,8 +4789,16 @@ public sealed class GemEquipment : IAsyncDisposable
             _active.TryRemove(alarmId, out _);
         }
 
+        var linked = set ? alarm.SetEventId : alarm.ClearEventId;
+
         if (!IsCommunicating && !IsSpooling)
         {
+            // Nobody to tell, and it has happened all the same.
+            if (linked != 0)
+            {
+                ApplyEventToTraces(linked);
+            }
+
             return false;
         }
 
@@ -4814,8 +4834,6 @@ public sealed class GemEquipment : IAsyncDisposable
         // The linked collection event is reported whether or not the alarm itself is enabled: they
         // are two separate subscriptions, and a host that disabled S5F1 may still be watching the
         // event.
-        var linked = set ? alarm.SetEventId : alarm.ClearEventId;
-
         if (linked != 0)
         {
             await TriggerEventAsync(linked, cancellationToken).ConfigureAwait(false);
@@ -4865,11 +4883,13 @@ public sealed class GemEquipment : IAsyncDisposable
             SecsItem.L(reports));
     }
 
-    private List<SecsItem> ReportValues(uint reportId)
-    {
-        var values = new List<SecsItem>();
+    private List<SecsItem> ReportValues(uint reportId) => ReadVariables(Model.VariablesForReport(reportId));
 
-        foreach (var variableId in Model.VariablesForReport(reportId))
+    private List<SecsItem> ReadVariables(IReadOnlyList<uint> variableIds)
+    {
+        var values = new List<SecsItem>(variableIds.Count);
+
+        foreach (var variableId in variableIds)
         {
             values.Add(Model.Variables.TryGetValue(variableId, out var variable)
                 ? variable.Read().Named(variable.Name)
@@ -4894,6 +4914,13 @@ public sealed class GemEquipment : IAsyncDisposable
             if (message.ReplyExpected)
             {
                 using var acknowledgement = await _connection.SendAsync(message, cancellationToken).ConfigureAwait(false);
+
+                // S6F28 has no code. It names the trace, and there is nothing in it to refuse with.
+                if (message is { S: 6, F: 27 })
+                {
+                    return;
+                }
+
                 var code = FirstByte(acknowledgement.Item);
 
                 // An exception notice is confirmed with a header and nothing else, so there is no

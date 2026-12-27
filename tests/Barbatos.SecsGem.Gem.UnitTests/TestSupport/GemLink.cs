@@ -131,7 +131,7 @@ internal sealed class GemLink : IAsyncDisposable
         var builder = new GemEquipmentModelBuilder();
         (model ?? DefaultModel).Invoke(builder);
 
-        var clock = new FakeTimeProvider();
+        var clock = new CountingClock();
         var transport = new InMemorySecsTransport(isActive: false);
 
         // The cycle the factory overload of OnPrimary exists for, written out by hand because a
@@ -193,6 +193,7 @@ internal sealed class GemLink : IAsyncDisposable
         if (traces)
         {
             declared.AddRange(GemEquipment.TraceMessages);
+            declared.AddRange(GemEquipment.DataReportMessages);
         }
 
         if (limits)
@@ -356,6 +357,18 @@ internal sealed class GemLink : IAsyncDisposable
         }
 
         return frame.DetachData()!;
+    }
+
+    /// <summary>Takes the link out of Selected and leaves the transport up, so that it can be selected again.</summary>
+    /// <returns>A task that completes once the equipment has noticed.</returns>
+    public async Task DeselectAsync()
+    {
+        await SendFrameAsync(HsmsMessage.Control(MessageType.DeselectRequest, 0x5002)).ConfigureAwait(false);
+
+        using var response = await ReadFrameAsync().ConfigureAwait(false);
+        Assert.Equal(MessageType.DeselectResponse, response.Header.MessageType);
+
+        await WaitUntilAsync(() => !Connection.IsSelected && !Equipment.IsCommunicating, "the equipment to be left").ConfigureAwait(false);
     }
 
     /// <summary>Drops the link the way a pulled cable does: the peer's output simply ends.</summary>

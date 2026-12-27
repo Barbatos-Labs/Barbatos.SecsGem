@@ -347,6 +347,10 @@ internal static class Program
             // variables declared above - so this line is the whole capability.
             .AddGemTraces()
 
+            // Reports one request at a time, and traces of whole reports between two events:
+            // stream 17, on the same reports that S2F33 defines.
+            .AddGemDataReports()
+
             // Limits monitoring: a host sets the band it cares about for the pressure, and the
             // runner below asks the equipment to check it after every drift. Without the check,
             // nothing in this layer would ever notice - a status variable is a delegate it reads

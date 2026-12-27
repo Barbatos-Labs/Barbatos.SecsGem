@@ -146,7 +146,7 @@ internal sealed class GemPair : IAsyncDisposable
         var builder = new GemEquipmentModelBuilder();
         (model ?? GemLink.DefaultModel).Invoke(builder);
 
-        var clock = new FakeTimeProvider();
+        var clock = new CountingClock();
         var (active, passive) = InMemorySecsTransport.CreatePair();
 
         // The cycle both registrations solve with a deferred factory, written out twice by hand
@@ -207,6 +207,7 @@ internal sealed class GemPair : IAsyncDisposable
         if (traces)
         {
             declared.AddRange(GemEquipment.TraceMessages);
+            declared.AddRange(GemEquipment.DataReportMessages);
         }
 
         if (limits)

@@ -118,8 +118,9 @@ public sealed class GemOptions
     /// <summary>Gets or sets what the default spool does when it is full.</summary>
     public GemSpoolOverflowPolicy SpoolOverflow { get; set; } = GemSpoolOverflowPolicy.DiscardNewest;
 
-    /// <summary>Gets or sets how many traces may run at once.</summary>
+    /// <summary>Gets or sets how many traces may run at once, of each kind.</summary>
     /// <remarks>
+    /// S2F23's traces and S17F5's are counted apart. <c>ERRCODE</c> 15 reports it for the second.
     /// E30 leaves the number to the equipment, and a cap is what TIAACK 2 exists to report. Four is
     /// a working default: a trace is a timer and a group of samples held in memory, so the cost of
     /// one is small and the cost of a host starting a hundred is not.
@@ -129,6 +130,20 @@ public sealed class GemOptions
     /// <summary>Gets or sets how many variables one trace may sample.</summary>
     /// <remarks>What TIAACK 1 reports. A trace of every variable a machine has is a request worth refusing.</remarks>
     public int MaxTraceVariables { get; set; } = 64;
+
+    /// <summary>Gets or sets the shortest time a trace may leave between two samples.</summary>
+    /// <remarks>
+    /// What TIAACK 3 and <c>ERRCODE</c> 36 report. S2F23 has a period in hundredths of a second, which
+    /// is where the default comes from; S17F5 has one in seconds with as many places as it likes.
+    /// </remarks>
+    public TimeSpan MinTracePeriod { get; set; } = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>Gets or sets how many samples of a trace may be held to travel in one message.</summary>
+    /// <remarks>
+    /// What TIAACK 5 and <c>ERRCODE</c> 37 report. They stay in memory until the group is full, and a
+    /// trace that S17F5 creates need not end, so its own length is no bound.
+    /// </remarks>
+    public int MaxTraceGroupSize { get; set; } = 10_000;
 
     /// <summary>Gets or sets where a durable spool keeps its records.</summary>
     /// <remarks>
@@ -217,6 +232,16 @@ public sealed class GemOptionsValidator : IValidateOptions<GemOptions>
         if (options.MaxTraceVariables < 1)
         {
             failures.Add($"{nameof(GemOptions.MaxTraceVariables)} must be at least 1.");
+        }
+
+        if (options.MaxTraceGroupSize < 1)
+        {
+            failures.Add($"{nameof(GemOptions.MaxTraceGroupSize)} must be at least 1.");
+        }
+
+        if (options.MinTracePeriod < TimeSpan.FromMilliseconds(1))
+        {
+            failures.Add($"{nameof(GemOptions.MinTracePeriod)} must be at least a millisecond, which is the finest a timer has.");
         }
 
         // Set but blank, rather than not set. The second is how most equipment is configured; the

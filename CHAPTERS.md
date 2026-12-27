@@ -161,6 +161,7 @@ was reworded.
 - 136. Stream 21 moves files
 - 137. Whoever wants a data set reads it
 - 138. A machine takes a recipe, checks it, and uses it
+- 139. A trace of whole reports, from one event to another
 
 ## 0. The repository and its build
 
@@ -5332,7 +5333,7 @@ field filled. 133 controls, each caught.
 
 ## 138. A machine takes a recipe, checks it, and uses it
 
-feat! - its hash is added by the next chapter
+`bcb108b` - feat!
 
 Stream 15 is recipe management: a host downloads a recipe to a machine, has it verified, selects it
 and gets it back, and either end can work with the recipe namespaces the other has. This package had
@@ -5367,3 +5368,32 @@ in another way now, and CLAUDE.md has the rule.
 
 Recipes has 166 tests on three runtimes. Every message fits its row in the catalogue with every
 field filled. 106 controls, each caught.
+
+## 139. A trace of whole reports, from one event to another
+
+feat - its hash is added by the next chapter
+
+Stream 17 makes data reports, links them to events and deletes them, one request at a time, and has
+whole reports sampled on an interval. Nothing here served it, nor S6F27 to F30, which carry what a
+trace sampled.
+
+- `AddGemDataReports` serves it at the machine, on the same reports and links that S2F33 and S2F35
+  define. Each request has an answer that says why not, from the numbers of `ERRCODE`.
+- A trace has a period in seconds, a number of samples or none, a group size, an event that starts
+  it and one that ends it. It can delete itself, send only what changed, and be reset. `GemHost`
+  raises `TraceReportReceived` for S6F27 and asks with `RequestTraceReportAsync`.
+- An unfinished group is sent when a trace ends and dropped when it is reset or deleted. A deleted
+  report leaves its traces, and one defined again under the same number is another report.
+- `MinTracePeriod` and `MaxTraceGroupSize` bound the traces of S2F23 as well. S6F27 is spooled.
+
+What these messages do is in SEMI E53, which no public source prints. The README lists what the
+descriptions of the items say and what is this library's own reading.
+
+Three things beside it were wrong. A `CEED` or `ALED` that could not be read was taken as off, and
+with an empty list that switched off every event or alarm; it is refused now. An item with several
+numbers was read as its first, for an identifier and for a code. And that a trace does not outlive a
+reconnect had no test, because it was thought that the test pair could not be selected again; it
+can.
+
+Gem has 888 tests on three runtimes. Every message fits its row in the catalogue with every field
+filled. 129 controls, each caught.

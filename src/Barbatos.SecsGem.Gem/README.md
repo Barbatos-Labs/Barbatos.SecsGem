@@ -145,6 +145,10 @@ identifier it does not have, never as identifier zero, which a machine may well 
 those used to do the most a host can ask for; none of them was tested, because no test had ever sent
 one.
 
+**A `CEED` or an `ALED` that is not one BOOLEAN or one byte is refused**, ERACK 1 and ACKC5 1. It
+used to be read as *off*, and beside an empty list that switched off every event on the machine. An
+identifier or a code is one value too: of several in one item the first is no longer taken for all.
+
 **And a command runs with the parameters the host sent, or not at all.** S2F41's list is pairs of
 `CPNAME` and `CPVAL`, and a pair this end cannot read - a name with no value, a name that is not
 text, a list where a pair belongs - used to be skipped, so START ran with three of the host's four
@@ -449,9 +453,9 @@ something a host can fix:
 | --- | --- |
 | 1 | More variables than `MaxTraceVariables` |
 | 2 | As many traces already running as `MaxTraces` |
-| 3 | DSPER was not a period this equipment can sample on |
+| 3 | DSPER was not a period, or was shorter than `MinTracePeriod` |
 | 4 | A variable it does not have - or a *data* variable, which only has a value inside the event it belongs to |
-| 5 | REPGSZ does not fit the samples asked for |
+| 5 | REPGSZ does not fit the samples asked for, or is more than `MaxTraceGroupSize` |
 
 One caveat worth knowing: E5's own table for TIAACK is these six codes, while
 [`Barbatos.SecsGem.Catalog`](../Barbatos.SecsGem.Catalog/README.md) flags S2F24 as a representative
@@ -467,6 +471,99 @@ floods, while one that meant "for ever" and was understood as "stop" gets no dat
 A re-initialised TRID needs no new slot, which is how a host changes a running trace's period. And
 a trace does not survive a re-established link: it is host configuration, like a report definition,
 and a host that has forgotten about one has no TRID left to cancel it with.
+
+## Reports one at a time, and traces of whole reports
+
+Stream 17 does two things again, in smaller steps, and one that stream 2 cannot. A host makes a
+report, deletes some, and adds or takes away one link, each with an answer of its own; and it makes
+a trace of whole reports, which an event can start and another can stop:
+
+```csharp
+services.AddSecsGem(builder.Configuration)
+    .UseTcp()
+    .AddGemEquipment(model => { /* ... */ })
+    .AddGemDataReports()        // S17F1 to F13, S6F29, and the S6F27 groups
+    .RunAsHostedService();
+```
+
+```csharp
+await host.CreateReportAsync(6_100, [2, 3]);          // S17F1: nothing else changes
+await host.LinkReportsAsync(1_001, [6_100]);          // S17F9: beside the ones the event has
+
+host.TraceReportReceived += (_, e) =>
+{
+    // Each sample is a list of reports, each with its values, valid only inside the handler.
+    foreach (var report in e.Samples.SelectMany(static sample => sample))
+    {
+        Store(report.Id, report.Values);
+    }
+};
+
+// S17F5: from the start of a lot to its end, every half second, ten samples to a message.
+var made = await host.CreateTraceAsync(new GemReportTrace
+{
+    Id = 1,
+    ReportIds = [6_100],
+    Period = TimeSpan.FromMilliseconds(500),
+    GroupSize = 10,
+    StartEventId = 1_000,
+    StopEventId = 1_001,
+});
+
+if (!made.IsSuccessful)
+{
+    Console.WriteLine(made.ErrorCode);                // one of GemReportErrors
+}
+```
+
+| Method | Row | What it does |
+| --- | --- | --- |
+| `CreateReportAsync` | S17F1 | makes one report |
+| `DeleteReportsAsync` | S17F3 | deletes the ones named, with their links and from their traces |
+| `CreateTraceAsync` | S17F5 | makes one trace |
+| `DeleteTracesAsync` | S17F7 | deletes the ones named |
+| `LinkReportsAsync` | S17F9 | adds reports to an event |
+| `UnlinkReportAsync` | S17F11 | takes one away |
+| `ResetTracesAsync` | S17F13 | puts traces back to their beginning |
+| `RequestTraceReportAsync` | S6F29 | asks for a trace's reports with the values of now |
+
+**An empty list is every one** for the three methods that take a list to delete or reset.
+
+What the messages look like is in two sources. What they do is SEMI E53's, which SEMI has withdrawn
+and nobody has published, so the following is what the item descriptions say and, where they say
+nothing, what this library does:
+
+- **The reports and links are the ones S2F33 and S2F35 define.** Either stream sees what the other
+  did, and a report made here comes in S6F11.
+- **The machine itself is the only source.** `DATASRC` and `EVNTSRC` may name a part of a machine; a
+  name is refused with `UnknownSource`, and the zero-length item means the machine.
+- **A report or trace that exists is not replaced.** `DuplicateReport` and `DuplicateTrace` say so;
+  delete it first. S17F9 links all the reports it names or none.
+- **S17F3, F7 and F13 take each identifier by itself.** What can be done is done, the reply lists
+  the rest with a code and a text, and `ACKA` is false when there are any.
+- **The first sample comes one period after the start**, and the start is the message or, with a
+  `StartEventId`, the event. An event that is not enabled for reporting starts and stops a trace all
+  the same.
+- **A trace ends** after `TotalSamples` or at its `StopEventId`. What is in an unfinished group is
+  sent. It stays defined, and runs again after a reset; with `DeletesItself` it is deleted.
+  A reset or a deletion drops the samples of an unfinished group.
+- **`SendsOnlyChanges` leaves a report out of a sample when its values are what was last sent.** The
+  sample keeps its place, with no report in it if nothing changed, and a group with nothing in it is
+  not sent.
+- **`IsEnabled` false makes a trace that takes no samples.** S6F29 can still ask for it. No message
+  enables it later: delete it and create it again.
+- **A deleted report leaves its traces**, and a trace with no report left is deleted.
+- **These are not the traces of S2F23.** Either kind has its own identifiers and its own `MaxTraces`,
+  and S2F61 and F63 read back only the others. Identifiers are numbers here, as everywhere in this
+  package. `MaxTraceVariables`, `MaxTraceGroupSize` and `MinTracePeriod` hold for both kinds.
+
+The period is in seconds, so unlike S2F23's it can be a fraction of any size; `MinTracePeriod`, 10 ms
+unless you say otherwise, is what keeps a host from asking for a million samples a second. Samples
+are taken on the equipment's own loop, a group nobody is there for is spooled, and no trace of
+either kind survives a re-established link, unless `ResetLinkStateOnDisconnect` is off.
+
+S6F28 is the host's answer to a group, and it is the trace's identifier rather than a code: a host
+cannot refuse one. A group `GemHost` cannot read is logged and raised to nobody.
 
 ## A limit, and a message when the value crosses it
 
@@ -1551,8 +1648,8 @@ not a wall in front of it.
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
 | S7F37 to F44 | They move large process programs as the data sets of stream 13, and are in `Barbatos.SecsGem.DataSets`, which goes on the same link |
 | S7F7, F9, F35 and the like from the machine | The catalogue lets either end ask. Here the host does |
-| S6F25 to F30 | S6F25 reports a change to a recipe and is in [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md). S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
-| A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
+| S6F25 | It reports a change to a recipe, and is in [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) |
+| A trace that outlives a reconnect | Deliberate. Every trace is cancelled where the host's report definitions are reset, on a re-establish. `ResetLinkStateOnDisconnect` set to false keeps both |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services: each has a package of its own. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
 
 ## Documentation

@@ -99,12 +99,15 @@ internal static class GemItems
     /// <summary>Reads an identifier in whatever numeric format the other side chose.</summary>
     /// <param name="item">The item.</param>
     /// <param name="value">The identifier.</param>
-    /// <returns><see langword="false"/> when the item is empty, negative, or not a number at all.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the item is empty, negative, or not a number at all, and when it is
+    /// several: the first of them would stand for the rest, and nobody would hear that they were lost.
+    /// </returns>
     internal static bool TryReadId(SecsItem item, out ulong value)
     {
         value = 0;
 
-        if (item.Count == 0)
+        if (item.Count == 0 || (item.Count > 1 && !item.Format.IsText()))
         {
             return false;
         }
@@ -173,10 +176,27 @@ internal static class GemItems
         return true;
     }
 
+    /// <summary>Reads a switch a host sends, such as <c>CEED</c> or <c>ALED</c>.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="mask">Which bits of a byte say yes. It says nothing about a BOOLEAN.</param>
+    /// <param name="value">What it says.</param>
+    /// <returns><see langword="false"/> when it is not one BOOLEAN or one byte. Read as <em>off</em> it would switch something off.</returns>
+    internal static bool TryReadSwitch(SecsItem item, byte mask, out bool value)
+    {
+        value = item switch
+        {
+            { Format: SecsFormat.Boolean, Count: 1 } => item.FirstValue<bool>(),
+            { Format: SecsFormat.Binary or SecsFormat.U1, Count: 1 } => (item.FirstValue<byte>() & mask) != 0,
+            _ => false,
+        };
+
+        return item is { Format: SecsFormat.Boolean or SecsFormat.Binary or SecsFormat.U1, Count: 1 };
+    }
+
     /// <summary>Reads an acknowledgement code.</summary>
     /// <param name="item">The item, which may be <see langword="null"/>.</param>
     /// <param name="code">The code.</param>
-    /// <returns><see langword="false"/> when there is no code to read.</returns>
+    /// <returns><see langword="false"/> when there is no code to read, or more than one.</returns>
     /// <remarks>
     /// Separate from <see cref="TryReadId"/> because an acknowledgement code is a <c>B[1]</c> and a
     /// binary item is not a number as far as that method is concerned - deliberately, since
@@ -196,7 +216,7 @@ internal static class GemItems
         if (item.Format == SecsFormat.Binary)
         {
             code = item.FirstValueOrDefault<byte>();
-            return true;
+            return item.Count == 1;
         }
 
         if (TryReadId(item, out var value) && value <= byte.MaxValue)

@@ -27,8 +27,9 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    from its row.
 
    S6F25 (a recipe changed) is in `Recipes`, and S7F37 to F44 (large programs as data sets) in
-   `DataSets`. S6F27 to F30 (reports of traces that stream 17 defines) wait for whatever is decided
-   about stream 17. The catalogue lets either end
+   `DataSets`. Stream 17, with S6F27 to F30, is served since chapter 139: data reports one at a
+   time and traces of them. What it does is SEMI E53's, which no public source prints, so the README
+   lists what is this library's own reading. The catalogue lets either end
    send S7F1, F3, F5, F7, F9, F23, F25, F33 and F35; here only the host does. A machine that asks
    its host which program a lot needs would be a useful addition.
 2. **`WaferMap`** is done, in chapter 125, and `WaferMapAgainstTheCatalogueTests` holds it there.
@@ -68,8 +69,7 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 11. **`Recipes`** (stream 15, with S6F25) is done, in chapter 138. What its services mean is in SEMI
    E42, and no public source prints it, so the package has a store for a machine and only an
    interface for an end with recipe namespaces. S15F37 to F48 are not served.
-12. **Decide about streams 17, 19 and 20**, which nothing serves. Stream 17, with S6F27 to F30, is
-   data reports and traces, and a GEM machine could use it. Streams 19 and 20 are recipe systems of
+12. **Decide about streams 19 and 20**, which nothing serves. They are recipe systems of
    newer standards; look for a second source of what they mean before starting.
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what

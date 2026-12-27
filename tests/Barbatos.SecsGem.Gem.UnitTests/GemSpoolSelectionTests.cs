@@ -228,12 +228,12 @@ public class GemSpoolSelectionTests
         }
 
         // Written out, because what is not in the list is not held and the two would agree about
-        // anything. The other two are S6F1, which takes a trace to send, and S6F13, which takes the
-        // place of S6F11.
+        // anything. The other three are S6F1 and S6F27, which take a trace to send, and S6F13,
+        // which takes the place of S6F11.
         (byte, byte)[] sent = [(5, 1), (5, 9), (5, 11), (5, 15), (6, 3), (6, 9), (6, 11)];
 
         Assert.Equal(sent, held.Distinct().Order());
-        Assert.Equal(sent.Append(((byte)6, (byte)1)).Append(((byte)6, (byte)13)).Order(), GemEquipment.SpoolableMessages.Order());
+        Assert.Equal(sent.Append(((byte)6, (byte)1)).Append(((byte)6, (byte)13)).Append(((byte)6, (byte)27)).Order(), GemEquipment.SpoolableMessages.Order());
     }
 
     [Fact(Timeout = 15_000)]

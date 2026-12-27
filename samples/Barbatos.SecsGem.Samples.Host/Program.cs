@@ -404,8 +404,10 @@ internal static class Program
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
         }
 
-        // And traces and limits, the two capabilities that need nothing registered with them.
-        foreach (var (stream, function) in GemEquipment.TraceMessages.Concat(GemEquipment.LimitMessages))
+        // And traces, data reports and limits, which need nothing registered with them.
+        foreach (var (stream, function) in GemEquipment.TraceMessages
+            .Concat(GemEquipment.DataReportMessages)
+            .Concat(GemEquipment.LimitMessages))
         {
             equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingEquipment!.HandleAsync(transaction, token));
         }
@@ -1930,6 +1932,65 @@ internal static class Program
             finally
             {
                 host.TraceDataReceived -= OnTrace;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("-- and then for a whole report on an interval, until an event ends it --");
+            Console.WriteLine();
+
+            // Stream 17: one report beside whatever is defined, and a trace of it that begins now and
+            // is over when the process ends. The event need not be enabled, and nothing reports it.
+            const uint TracedReport = 6_100;
+            var reported = 0;
+
+            void OnTraceReport(object? sender, GemTraceReportEventArgs e)
+            {
+                Interlocked.Add(ref reported, e.Samples.Count);
+                Console.WriteLine($"   S6F27 -> {e}, report {e.Samples[^1][0].Id} has {e.Samples[^1][0].Values.Count} value(s)");
+            }
+
+            host.TraceReportReceived += OnTraceReport;
+
+            try
+            {
+                var defined = await host.CreateReportAsync(TracedReport, [PressureVariable, LotIdVariable], cancellationToken: cancellationToken);
+                var traced = await host.CreateTraceAsync(
+                    new GemReportTrace
+                    {
+                        Id = 1,
+                        ReportIds = [TracedReport],
+                        Period = TimeSpan.FromMilliseconds(250),
+                        GroupSize = 2,
+                        StopEventId = ProcessEndEvent,
+                        DeletesItself = true,
+                    },
+                    cancellationToken);
+
+                Console.WriteLine($"   S17F1 -> {defined}; S17F5 -> {traced}");
+                ok &= defined.IsSuccessful && traced.IsSuccessful;
+
+                await WaitUntilAsync(() => Volatile.Read(ref reported) >= 2, "a group of the trace to arrive");
+
+                using (var asked = await host.RequestTraceReportAsync(1, cancellationToken))
+                {
+                    var now = GemHost.ReadTraceReport(asked);
+
+                    Console.WriteLine($"   S6F29 -> {now}");
+                    ok &= now.Reports is [{ Id: TracedReport }] && now.ErrorCode == GemReportErrors.None;
+                }
+
+                await equipment.TriggerEventAsync(ProcessEndEvent, cancellationToken);
+
+                // It has deleted itself, so there is nothing left of that name to delete.
+                var deleted = await host.DeleteTracesAsync([1], cancellationToken);
+                var undefined = await host.DeleteReportsAsync([TracedReport], cancellationToken);
+
+                Console.WriteLine($"   S17F7 -> {deleted}; S17F3 -> {undefined}");
+                ok &= deleted.Faults is [{ ErrorCode: GemReportErrors.UnknownTrace }] && undefined.IsAccepted;
+            }
+            finally
+            {
+                host.TraceReportReceived -= OnTraceReport;
             }
         }
 

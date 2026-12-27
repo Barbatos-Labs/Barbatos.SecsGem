@@ -54,7 +54,7 @@ namespace Barbatos.SecsGem.Gem;
 /// retrying until communications are established; a host decides when it wants to talk.
 /// </para>
 /// </remarks>
-public sealed class GemHost : IAsyncDisposable
+public sealed partial class GemHost : IAsyncDisposable
 {
     private readonly GemHostOptions _options;
     private readonly HsmsConnection _connection;
@@ -125,6 +125,7 @@ public sealed class GemHost : IAsyncDisposable
         (6, 9),    // Formatted Variable Send
         (6, 11),   // Event Report Send
         (6, 13),   // Annotated Event Report Send
+        (6, 27),   // Trace Report Send
 
         // Declared whatever the machine keeps: it is the machine that decides to check a program.
         (7, 27),   // Process Program Verification Send
@@ -323,6 +324,7 @@ public sealed class GemHost : IAsyncDisposable
             (6, 9) => OnFormattedData(transaction.Message),
             (6, 11) => OnEventReport(transaction.Message, 12),
             (6, 13) => OnEventReport(transaction.Message, 14),
+            (6, 27) => OnTraceReport(transaction.Message),
             (7, 27) => OnProgramVerification(transaction.Message),
             (7, 29) => OnProgramVerificationInquire(transaction.Message),
             (10, 1) => OnTerminalRequest(transaction.Message),
