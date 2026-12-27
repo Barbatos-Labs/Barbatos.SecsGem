@@ -104,7 +104,14 @@ The rules this package keeps:
   deletion wearing a reorder's clothes. **Head of queue** moves one queued job to the front.
 
 `Queue` and `AvailableQueueSpace` are what E94 calls `QueuedCJobs` and `QueueAvailableSpace`, and a
-machine that has GEM usually has a status variable for each.
+machine that has GEM usually has a status variable for each. `ControlJobVariables` makes the values:
+
+```csharp
+var variables = new ControlJobVariables(manager);
+
+model.AddStatusVariable(5402, "QueuedCJobs", variables.QueuedCJobs)
+     .AddStatusVariable(5403, "QueueAvailableSpace", variables.QueueAvailableSpace);
+```
 
 `MaterialReady` is the machine's own transition, not a host command, and the one place
 `StartMethod` decides anything: an automatic job starts there, a host-initiated one waits. What

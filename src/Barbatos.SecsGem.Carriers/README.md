@@ -307,6 +307,43 @@ it goes into service, 10 and 5 when a transfer failed. `Transitions` has them in
 `Reason` goes with carrier 7 and 14, where something waits for the host, and with 9 and 16, where the
 host refused it. One of the two manuals reports it with all four, and the other with 14.
 
+## The variables a host reads
+
+E87 names status variables for where the carriers are and what the ports do, and a host asks for them
+with S1F3 or has them in its reports. `CarrierVariables` makes each of them, for a machine that has
+`Barbatos.SecsGem.Gem`. The `VID`s are the machine's:
+
+```csharp
+services.AddSecsGem().AddGemEquipment((model, provider) =>
+{
+    var variables = new CarrierVariables(provider.GetRequiredService<CarrierManager>());
+
+    model.AddStatusVariable(5109, "CarrierLocationMatrix", variables.CarrierLocationMatrix)
+         .AddStatusVariable(5143, "PortTransferStateList", variables.PortTransferStateList);
+});
+```
+
+| Method | Value |
+| --- | --- |
+| `CarrierLocationMatrix` | for each port, and then each place in the buffer, `{LocationID, CarrierID}`. Zero-length for a place with nothing in it that has a name |
+| `PortList` | `PTN` of each port |
+| `PortAccessModeList` | the access mode of each |
+| `PortAssociationStateList` | the association state of each |
+| `LoadPortReservationStateList` | the reservation state of each. One vendor calls it `PortReservationStateList` |
+| `PortTransferStateList` | the transfer state of each |
+| `PortStateInfoList` | for each port, two of them: `{PortAssociationState, PortTransferState}` |
+| `CarrierOutQueue` | `{CarrierID, PortID}` of each carrier that the host wants out of the buffer |
+
+`PortList`, `PortAccessModeList` and `CarrierOutQueue` are printed by one vendor, and the other five by
+two.
+
+**The two vendors differ about the order inside `PortStateInfo`.** Two manuals of one have the
+association state first, which is the default. The other's has the transfer state first, and
+`TransferStateFirst` makes it that. Nothing in the value says which it is, so a host has to be told.
+
+What belongs to one event, such as its `CarrierID` or a port's `PortStateInfo`, goes with the event: see
+[above](#telling-a-host-what-happened).
+
 ## Outliving the process
 
 `Capture` writes down everything, as a plain object the application stores where it likes, and
@@ -339,6 +376,8 @@ depends on it.
   application sends them itself.
 - **When a carrier will be ready to unload**, which one manual numbers 22 to 28 and does not support.
 
+- **The variables of a buffer's partitions**, `BufferCapacityList` and those in it. One manual prints
+  them, and here a buffer has places and no partitions.
 - **S3F21 to F24, port groups.** Their bodies are printed twice, and no public source says what the
   group actions are or do.
 - **S3F33 to F36, pods and reticles**, which belong to another standard.

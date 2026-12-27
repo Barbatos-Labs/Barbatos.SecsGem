@@ -175,6 +175,16 @@ A machine that also does E87 and E90 composes: each provider answers for its own
 Numbers are read from any integer format. A list has to be a list, a name has to be text that is not
 blank, and `StartMethod` one flag.
 
+## `ControlJobVariables`
+
+`sealed class`. Each method makes a new item and is a reader for a status variable.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| constructor | `ControlJobVariables(ControlJobManager manager)` | |
+| `QueuedCJobs` | `SecsItem QueuedCJobs()` | `L,n` of `A`, the next job first. |
+| `QueueAvailableSpace` | `SecsItem QueueAvailableSpace()` | `U2`. 65535 for a machine that has stated no limit. |
+
 ## Events
 
 `ControlJobStateChangedEventArgs`: `Job`, `Previous` (`ControlJobState?`, `null` for a new job),

@@ -1773,11 +1773,22 @@ internal static class Program
             {
                 manager.AddPort(1);
                 manager.AddStorageLocation("BUFFER-1");
-            });
+            })
+            .AddGemEquipment(
+                (model, from) => model.AddStatusVariable(
+                    5_109u,
+                    "CarrierLocationMatrix",
+                    new CarrierVariables(from.GetRequiredService<CarrierManager>()).CarrierLocationMatrix),
+                runAsHostedService: false);
 
         await using var provider = services.BuildServiceProvider();
 
         var router = provider.GetRequiredService<ISecsMessageRouter>();
+
+        Assert(
+            provider.GetRequiredService<GemEquipmentModel>().Variables[5_109u].Read() is { Count: 2 } matrix
+                && matrix[1][0].GetString() == "BUFFER-1",
+            "the machine's model did not read where its carriers are");
 
         // Declared out of the packed assembly, which is the only place a declaration list that did not
         // travel shows up as a message nobody answers.
@@ -2103,6 +2114,7 @@ internal static class Program
             "S16F27 has no handler");
         Assert(manager.Command("CJ-1", ControlJobCommand.HeadOfQueue).IsAccepted, "a queued job would not go to the head");
         Assert(moved is ["CJ-1"], "nobody was told that the queue was reordered");
+        Assert(new ControlJobVariables(manager).QueuedCJobs() is { Count: > 0 } queued && queued[0].GetString() == "CJ-1", "QueuedCJobs did not begin with the next job");
 
         var said = string.Empty;
 

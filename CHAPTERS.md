@@ -195,6 +195,7 @@ was reworded.
 - 170. A control job says how far its process jobs are
 - 171. A control job can be changed until it runs
 - 172. An event says what it is about
+- 173. The variables E87 and E94 name
 
 ## 0. The repository and its build
 
@@ -6324,7 +6325,7 @@ complete. And MtrlOutSpec may be set while it is executing, where a destination 
 
 ## 172. An event says what it is about
 
-feat - its hash is added by the next chapter
+feat - `52c05ff`
 
 A data variable was read from the machine when its report was made. "Which carrier" is not a thing
 a machine can be asked then. The packages beside this one raise their events inside a lock and tell
@@ -6339,3 +6340,24 @@ that waited, or happened beside another, went out with whatever the machine was 
   it is an empty list.
 
 14 controls, each caught.
+
+## 173. The variables E87 and E94 name
+
+feat - its hash is added by the next chapter
+
+A host asks a machine where its carriers are and what its ports do with status variables that E87
+names, and which jobs wait with two that E94 names. This library had what they are made of and left
+the nesting to each application.
+
+- CarrierVariables makes CarrierLocationMatrix, the lists of the ports' states, PortStateInfoList
+  and CarrierOutQueue, each read at one moment. ControlJobVariables makes QueuedCJobs and
+  QueueAvailableSpace. Each method is a reader for AddStatusVariable, and the VIDs are the
+  machine's.
+- A carrier is in the matrix where it is: not while it is announced or bound and has not come, and
+  not while nobody can name it.
+- Two vendors print PortStateInfo in opposite orders. The association state is first here, as in
+  two manuals of one of them, and TransferStateFirst turns it round.
+- PortList, PortAccessModeList and CarrierOutQueue are printed by one vendor only. The variables of
+  a buffer's partitions are not here, because a buffer has no partitions in this library.
+
+22 controls, each caught.

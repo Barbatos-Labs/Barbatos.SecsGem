@@ -3381,6 +3381,21 @@ internal static class Program
             ok &= carrierOut.Acknowledgement == CarrierAcknowledgement.WillBePerformed
                 && machine.CarrierOutQueue.Count == 1;
 
+            // Where each carrier is, as the status variable that E87 names for it. With GEM it is one line of
+            // the model: AddStatusVariable(vid, "CarrierLocationMatrix", variables.CarrierLocationMatrix).
+            using (var matrix = new CarrierVariables(machine).CarrierLocationMatrix())
+            {
+                List<string> places = [];
+
+                foreach (var place in matrix.Items)
+                {
+                    places.Add($"{place[0].GetString()} has {(place[1].Count == 0 ? "nothing" : place[1].GetString())}");
+                }
+
+                Console.WriteLine($"   [machine] CarrierLocationMatrix: {string.Join(", ", places)}");
+                ok &= places.Contains($"{BufferLocation} has {StoredCarrier}") && places.Any(static one => one.EndsWith(CarrierName, StringComparison.Ordinal));
+            }
+
             var cancelled = await flow.Host.CancelAllCarrierOutAsync(cancellationToken);
 
             Console.WriteLine($"   S3F19  -> all of them taken back: CAACK={cancelled.Acknowledgement}, {machine.CarrierOutQueue.Count} waiting");

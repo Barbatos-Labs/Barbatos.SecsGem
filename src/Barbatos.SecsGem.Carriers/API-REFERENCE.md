@@ -213,6 +213,24 @@ and `ContentMap` a list of `{lot, substrate}`. `Reason` is a `U1` with no value 
 waited, because nought is a reason. A set is answered `ReadOnlyAttribute`, and a create or a
 delete `UnsupportedOption`.
 
+## `CarrierVariables`
+
+`sealed class`. Each method makes a new item, read at one moment, and is a reader for a status variable.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| constructor | `CarrierVariables(CarrierManager manager)` | |
+| `TransferStateFirst` | `bool { get; init; }` | The order inside `PortStateInfo`. `false`: the association state first. |
+| `CarrierLocationMatrix` | `SecsItem CarrierLocationMatrix()` | `L,n` of `L,2` `{A, A}`: the ports by number, then the buffer by name. |
+| `PortList` | `SecsItem PortList()` | `L,n` of `U1`, by number, as each of the lists below. |
+| `PortAccessModeList` | `SecsItem PortAccessModeList()` | |
+| `PortAssociationStateList` | `SecsItem PortAssociationStateList()` | |
+| `LoadPortReservationStateList` | `SecsItem LoadPortReservationStateList()` | |
+| `PortTransferStateList` | `SecsItem PortTransferStateList()` | |
+| `PortStateInfoList` | `SecsItem PortStateInfoList()` | `L,n` of `L,2` of `U1`. |
+| `PortStateInfo` | `SecsItem PortStateInfo(LoadPort port)` | One port's, for the report of its event. |
+| `CarrierOutQueue` | `SecsItem CarrierOutQueue()` | `L,n` of `L,2` `{A, U1}`. The `U1` has no value where the host left the port open. |
+
 ## Events
 
 All on `CarrierManager`, after the move and inside its lock.

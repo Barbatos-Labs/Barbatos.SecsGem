@@ -192,6 +192,16 @@ public sealed class CarrierManager
         }
     }
 
+    /// <summary>Reads what a variable is made of at one moment, the ports and the places in order.</summary>
+    internal T Read<T>(
+        Func<IEnumerable<LoadPort>, IEnumerable<CarrierStorageLocation>, IEnumerable<Carrier>, IEnumerable<CarrierOutRequest>, T> read)
+    {
+        lock (_gate)
+        {
+            return read(_ports.Values, _storage.Values, _carriers.Values, _outQueue);
+        }
+    }
+
     // ------------------------------------------------------------ what the machine has
 
     /// <summary>Declares a load port. Out of service until something says otherwise.</summary>
