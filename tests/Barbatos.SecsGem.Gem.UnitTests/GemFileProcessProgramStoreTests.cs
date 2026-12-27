@@ -14,8 +14,8 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The mechanism under both is <c>DurableRecordDirectory</c>, shared as source with the four
-/// transfer packages and tested hardest in <c>RecipeFileStoreTests</c> - the sweep, the truncation,
+/// The mechanism under both is <c>DurableRecordDirectory</c>, shared as source with three
+/// other packages and tested hardest in <c>RecipeStoreTests</c> - the sweep, the truncation,
 /// the duplicate records, the identifiers a file system would mangle. What is tested here is what
 /// belongs to <em>stream 7</em>: a grant that is computed rather than remembered, a formatted
 /// program written down as the body S7F23 carries, and the record extensions that stop one store

@@ -32,7 +32,7 @@ namespace Barbatos.SecsGem.Internal;
 /// is compiled into each of them, <see langword="internal"/>, the same arrangement and for a
 /// related reason as <c>SecsSerializationRegistration</c>: the alternative to sharing is a
 /// copy each of the one thing that must not differ. That is not hypothetical - the first draft of
-/// <c>RecipeFileStore.TryDelete</c> caught <see cref="IOException"/> where <c>GemFileSpool</c>'s
+/// one store's delete caught <see cref="IOException"/> where <c>GemFileSpool</c>'s
 /// catches <see cref="UnauthorizedAccessException"/> as well, and a read-only file would have
 /// thrown out of a transaction in one store and not the other.
 /// </para>

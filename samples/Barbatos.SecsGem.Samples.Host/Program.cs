@@ -154,19 +154,16 @@ internal static class Program
             Content = DataSetContent.From(new byte[200_000]),
         });
 
+        // And a recipe of stream 15, which goes the same way under its specifier.
+        store.Put(new DataSet { Name = "PROD>ETCH-LONG>", Content = DataSetContent.From(new byte[200_000]) });
+
         return store;
     }
 
-    /// <summary>
-    /// The host end of stream 15, and the machine's store when it is in this process.
-    /// </summary>
-    /// <param name="Host">This end. Stream 15 runs one way, so it is the only end that acts.</param>
-    /// <param name="Store">
-    /// The machine's recipes. Null over a socket, where they are in the other process - and what
-    /// that costs is worth seeing: without the store the demo can only believe what the machine
-    /// says, which for a recipe download is all a real host ever has.
-    /// </param>
-    private sealed record RecipeDemo(RecipeHost Host, RecipeInMemoryStore? Store);
+    /// <summary>The two ends of stream 15.</summary>
+    /// <param name="Host">This process's end, which asks.</param>
+    /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
+    private sealed record RecipeDemo(RecipePeer Host, RecipePeer? Machine);
 
     /// <summary>A reader of carrier tags, for a machine that has one: this one makes up what they say.</summary>
     private sealed class SampleTags : ICarrierTagAccess
@@ -600,13 +597,19 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostItems!.HandleAsync(transaction, token));
         }
 
-        // And stream 15, back to one side only: every primary at the machine and none here. Nothing to forget on the host side, because there is nothing
-        // there to declare.
-        RecipeEquipment? pendingRecipes = null;
+        // And stream 15. The machine takes recipes and keeps no recipe namespace, and the host only asks. Three
+        // messages go either way.
+        RecipePeer? pendingMachineRecipes = null;
+        RecipePeer? pendingHostRecipes = null;
 
-        foreach (var (stream, function) in RecipeEquipment.HandledMessages)
+        foreach (var (stream, function) in RecipePeer.HandledMessages.Concat(RecipePeer.ExecutorMessages))
         {
-            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingRecipes!.HandleAsync(transaction, token));
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingMachineRecipes!.HandleAsync(transaction, token));
+        }
+
+        foreach (var (stream, function) in RecipePeer.HandledMessages)
+        {
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostRecipes!.HandleAsync(transaction, token));
         }
 
         // And two of stream 16: a job reached a milestone, and something happened to one.
@@ -764,39 +767,16 @@ internal static class Program
         var machineItemEnd = new ItemTransferPeer(ItemTransferRole.Equipment, equipmentLink, machineItems);
         var hostItemEnd = new ItemTransferPeer(ItemTransferRole.Host, hostLink, HostItems());
 
-        // Two recipes in two namespaces, for the host to find and fetch. Stream 15 has no message
-        // announcing a recipe either, so they come from configuration - and the bytes are the
-        // recipe, because PPBODY is stream 7's own defined B rather than a slot read off one.
-        var recipeStore = new RecipeInMemoryStore();
+        // The machine's recipes, for stream 15. What makes one valid is the machine's to say, and this one wants
+        // steps in it.
+        using var recipeStore = new RecipeStore { Verifier = LargeRecipes.ChecksSteps };
+        var largeRecipes = new LargeRecipes(recipeStore, machineDataSets, () => machineDataSetEnd, () => pendingMachineRecipes!);
+        var machineRecipeEnd = new RecipePeer(equipmentLink, executor: recipeStore, large: largeRecipes);
+        var hostRecipeEnd = new RecipePeer(hostLink);
 
-        recipeStore.Add("PROD", "ETCH-7", Encoding.ASCII.GetBytes("STEP 1: pump down\nSTEP 2: etch 40s\n"));
-        recipeStore.AddNamespace("DEV");
-
-        // What a namespace IS, which S15F51 reports and no row in the reference sets - so this is
-        // the store's own door and the only one there is.
-        recipeStore.SetNamespaceAttribute(
-            "PROD",
-            "DESCRIPTION",
-            SecsItem.A("the recipes this tool runs in production"));
-
-        // And the version, which is the other half of a capability the standard gives only half
-        // of: S15F4 and S15F36 both report RCPVER and no row anywhere sets one.
-        recipeStore.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2"));
-
-        // And what makes a recipe valid on this machine, which E5 never says - so S15F43 asks the
-        // application. This one wants every recipe to carry its process LIMITS, and names the
-        // attribute when one does not; a machine with no validator answers "not confirmed".
-        recipeStore.Validator = context => context.Attributes.Any(attribute => attribute.Name == "LIMITS")
-            ? new RecipeValidation { IsValid = true }
-            : new RecipeValidation { IsValid = false, AttributeNames = ["LIMITS"] };
-
-        // And how much recipe body each namespace may hold, which S15F39 reports. Off unless it is
-        // set, because a limit nobody configured would refuse a download that used to work.
-        recipeStore.NamespaceCapacity = 64 * 1024;
-
-        // Neither end of stream 15 is disposable, and the equipment end takes no connection at all.
-        var recipeEquipment = new RecipeEquipment(recipeStore);
-        var recipeHost = new RecipeHost(hostLink);
+        await recipeStore.DownloadAsync(
+            new Recipe { Specification = "PROD>ETCH-7>", Body = RecipeBody.FromText("STEP 1: pump down\nSTEP 2: etch 40s\n") },
+            mayOverwrite: false);
 
         // The machine as objects: a chamber with two attributes and a load port with one. The
         // types and the attribute names are this machine's own - E5 does not define object types,
@@ -1008,7 +988,8 @@ internal static class Program
         pendingHostPrograms = hostPrograms;
         pendingMachineItems = machineItemEnd;
         pendingHostItems = hostItemEnd;
-        pendingRecipes = recipeEquipment;
+        pendingMachineRecipes = machineRecipeEnd;
+        pendingHostRecipes = hostRecipeEnd;
         pendingReceivingEnd = receivingEnd;
         pendingObjects = equipmentObjects;
         pendingEnhanced = new EnhancedServicesEquipment(chamberData);
@@ -1057,7 +1038,7 @@ internal static class Program
                 subsystemHost,
                 new ProgramDemo(hostPrograms, machinePrograms),
                 new ItemDemo(hostItemEnd, machineItemEnd),
-                new RecipeDemo(recipeHost, recipeStore),
+                new RecipeDemo(hostRecipeEnd, machineRecipeEnd),
                 hostObjects,
                 enhancedHost,
                 new MaterialDemo(
@@ -1195,9 +1176,8 @@ internal static class Program
             // machine may ask what the host has, or send it a log.
             .AddItemTransferHost(HostItems())
 
-            // And stream 15, which declares nothing here: all twenty-seven of its primaries are
-            // this end's, so the host half is a type and no routes.
-            .AddRecipeHost()
+            // And stream 15. This end has no recipe namespace of its own, so it asks and is told.
+            .AddRecipes()
 
             // And the four primaries a machine sends about its material. The four in the other
             // direction are this end sending, which needs nothing declared.
@@ -1250,9 +1230,8 @@ internal static class Program
                 // Over a socket the machine's end is in the other process, and nobody makes it ask.
                 items: new ItemDemo(provider.GetRequiredService<ItemTransferPeer>(), null),
 
-                // Over a socket the recipes live in the other process, so the store is null and
-                // the demo reads what the machine reports rather than what it holds.
-                recipes: new RecipeDemo(provider.GetRequiredService<RecipeHost>(), null),
+                // The machine's end is in the other process.
+                recipes: new RecipeDemo(provider.GetRequiredService<RecipePeer>(), null),
                 objects: provider.GetRequiredService<ObjectServices>(),
 
                 // Over a socket the equipment is the other sample, which does not serve E39's
@@ -2600,431 +2579,99 @@ internal static class Program
             Console.WriteLine("-- and moves recipes, which is stream 15 --");
             Console.WriteLine();
 
-            // What namespaces the machine has. Stream 15 has no message announcing a recipe, so a
-            // host asks - and now it can ask twice. This comment used to end "that is the one gap
-            // in this stream nobody has closed", because S15F3, the directory of ONE namespace,
-            // was refused for its SHAPE: a list of entries has as many readings as there are
-            // nestings. The nesting came off S7F36, the formatted process program directory served
-            // in Barbatos.SecsGem.Gem - a list of entries, each entry its row's items in order and
-            // then a nested list of the group that repeats.
-            var spaces = await recipes.Host.ListNamespacesAsync(cancellationToken);
+            var inquired = await recipes.Host.InquireAsync("PROD>ETCH-9>", 200, cancellationToken);
 
-            Console.WriteLine($"   S15F1  -> {spaces.Count} namespace(s): {string.Join(", ", spaces)}");
-            ok &= spaces.Contains("PROD") && spaces.Contains("DEV");
+            Console.WriteLine($"   S15F1  -> RMGRNT={inquired}");
+            ok &= inquired == RecipeGrant.Granted;
 
-            foreach (var space in spaces)
+            // A recipe is a name, attributes and a body. The last part of its name is its identifier.
+            var made = new Recipe
             {
-                var directory = await recipes.Host.RequestDirectoryAsync(space, cancellationToken);
+                Specification = "PROD>ETCH-9>",
+                Attributes = [new RecipeAttribute("Author", "night shift")],
+                Body = RecipeBody.FromText("STEP 1: pump down\nSTEP 2: etch 55s\n"),
+            };
 
-                Console.WriteLine(
-                    $"   S15F3  -> {space} holds {directory.Count} recipe(s): "
-                    + string.Join(", ", directory.Select(entry => entry.ToString())));
+            var downloaded = await recipes.Host.DownloadAsync(made, mayOverwrite: true, cancellationToken);
+
+            Console.WriteLine($"   S15F27 -> {downloaded.Reply}, and the machine calls it {downloaded.RecipeId}");
+            ok &= downloaded is { RecipeId: "ETCH-9", Reply.IsSuccessful: true };
+
+            var again = await recipes.Host.DownloadAsync(made, mayOverwrite: false, cancellationToken);
+
+            Console.WriteLine($"   S15F27 -> {again.Reply} when it may not overwrite");
+            ok &= !again.Reply.IsSuccessful;
+
+            // What makes a recipe valid is the machine's to say.
+            var verified = await recipes.Host.VerifyAsync(new RecipeVerifyRequest { RecipeIds = ["ETCH-9"] }, cancellationToken);
+
+            Console.WriteLine($"   S15F29 -> {verified.RecipeId}: {verified.Reply}");
+            ok &= verified.Reply.IsSuccessful;
+
+            // Selecting gives values to the recipe's variables. A recipe in use is not replaced.
+            using (var seconds = SecsItem.U2(50))
+            {
+                var selected = await recipes.Host.SelectAsync(
+                    "",
+                    [new RecipeSelection { RecipeId = "ETCH-9", Parameters = [new RecipeParameter("EtchTime", seconds)] }],
+                    cancellationToken);
+                var inUse = await recipes.Host.DownloadAsync(made, mayOverwrite: true, cancellationToken);
+
+                Console.WriteLine($"   S15F33 -> {selected}, and then S15F27 -> {inUse.Reply}");
+                ok &= selected.IsSuccessful && !inUse.Reply.IsSuccessful;
             }
 
-            // An empty answer covers three things, because S15F4 carries no acknowledgement item: a
-            // namespace with no recipes, one the machine has not got, and a store that serves no
-            // directory at all. The equipment logs which of the three it answered.
-            ok &= (await recipes.Host.RequestDirectoryAsync("NOT-A-NAMESPACE", cancellationToken)).Count == 0;
+            var uploaded = await recipes.Host.UploadAsync("PROD>ETCH-9>", cancellationToken);
 
-            // Fetching is one transaction, and the machine can say no - S15F10 carries RMACK and
-            // PPBODY together.
-            var (uploaded, fetchedRecipe) = await recipes.Host.UploadAsync("PROD", "ETCH-7", cancellationToken);
+            Console.WriteLine($"   S15F31 -> {uploaded.Recipe}, with {uploaded.Recipe?.Attributes.Count} attribute(s)");
+            ok &= uploaded.Recipe is { Attributes.Count: 1 } fetchedRecipe && fetchedRecipe.Body.GetText() == made.Body.GetText();
 
-            Console.WriteLine($"   S15F9  -> RMACK={uploaded}, {fetchedRecipe?.ToString() ?? "no recipe"}");
-            ok &= uploaded == RecipeAcknowledgement.Accepted && fetchedRecipe?.Body.Length > 0;
+            await recipes.Host.RemoveAsync("", RecipeRemoval.Deselect, ["ETCH-9"], cancellationToken);
+            var removed = await recipes.Host.RemoveAsync("", RecipeRemoval.Delete, ["ETCH-9", "ETCH-404"], cancellationToken);
 
-            var (missing, nothing) = await recipes.Host.UploadAsync("PROD", "NOPE", cancellationToken);
+            Console.WriteLine($"   S15F35 -> {removed}");
+            ok &= removed is { Acknowledgement: RecipeAcknowledgement.PerformedWithErrors, Errors.Count: 1 };
 
-            Console.WriteLine($"   S15F9  -> RMACK={missing}, {nothing?.ToString() ?? "no recipe"} for one that is not there");
-            ok &= missing == RecipeAcknowledgement.Rejected && nothing is null;
+            // One too large for a message goes by name. The machine reads it with stream 13 and says when it has it.
+            RecipeVerifiedEventArgs? finished = null;
 
-            // And one going the other way, in two transactions. The request names what is coming: a
-            // recipe has a namespace and an identifier.
-            var fresh = Encoding.ASCII.GetBytes("STEP 1: pump down\nSTEP 2: etch 60s\n");
+            recipes.Host.Verified += (_, args) => finished = args;
 
-            var (recipeGrant, recipeAck) = await recipes.Host.DownloadAsync(
-                "DEV",
-                "ETCH-8",
-                fresh,
-                cancellationToken);
+            var offered = await recipes.Host.OfferLargeAsync("PROD>ETCH-LONG>", mayOverwrite: true, cancellationToken);
 
-            Console.WriteLine($"   S15F5  -> RMACK={recipeGrant}, then S15F7 -> RMACK={recipeAck}");
-            ok &= recipeGrant == RecipeAcknowledgement.Accepted
-                && recipeAck == RecipeAcknowledgement.Accepted;
+            await WaitUntilAsync(() => finished is not null, "the machine to have the large recipe");
 
-            // A recipe for a namespace nobody created, which this stream can refuse and the other
-            // three transfer streams here cannot even express: they have no namespace to miss.
-            var (noSpace, _) = await recipes.Host.DownloadAsync("NOPE", "ETCH-9", fresh, cancellationToken);
+            Console.WriteLine($"   S15F49 -> {offered}, and S15F53 <- {finished!.RecipeId}: {finished.Reply}");
+            ok &= offered == LargeRecipeAcknowledgement.WillBePerformed && finished.Reply.IsSuccessful;
 
-            Console.WriteLine($"   S15F5  -> RMACK={noSpace} for a namespace that is not there");
-            ok &= noSpace == RecipeAcknowledgement.Rejected;
+            // And back: the machine puts it where stream 13 reads.
+            var asked = await recipes.Host.RequestLargeAsync("PROD>ETCH-LONG>", cancellationToken);
 
-            // And the four that were refused for six chapters. RCPIDNEW, RCPSPECDST and RCPIDDST
-            // are undefined, and each extends a defined name sitting in the same body - so the
-            // format is read off the row rather than chosen. A rename carries one RCPSPEC and a
-            // copy carries two, which is the row saying a rename stays put and a copy may cross.
-            var renamed = await recipes.Host.RenameAsync("PROD", "ETCH-7", "ETCH-9", cancellationToken);
+            Console.WriteLine($"   S15F51 -> {asked}");
+            ok &= asked == LargeRecipeAcknowledgement.Accepted;
 
-            Console.WriteLine($"   S15F19 -> RMACK={renamed} renaming inside PROD");
-            ok &= renamed == RecipeAcknowledgement.Accepted;
-
-            var copied = await recipes.Host.CopyAsync("PROD", "ETCH-9", "DEV", "ETCH-9", cancellationToken);
-
-            Console.WriteLine($"   S15F21 -> RMACK={copied} copying PROD/ETCH-9 into DEV, which no rename can do");
-            ok &= copied == RecipeAcknowledgement.Accepted;
-
-            // The lock, whose RCPLOCKID is a spelling of nothing at all - no anagram, no stem, no
-            // base in the body - so it travels as the item that arrived. That loses nothing here
-            // because the machine mints it and the machine reads it back.
-            var (locked, token) = await recipes.Host.LockAsync("DEV", "ETCH-9", cancellationToken);
-
-            Console.WriteLine($"   S15F23 -> RMACK={locked}, token {token?.ToString() ?? "none"}");
-            ok &= locked == RecipeAcknowledgement.Accepted && token is not null;
-
-            if (token is not null)
+            if (dataSets is not null)
             {
-                // What a lock is worth is the machine's business: E5 defines the transaction and
-                // says nothing about what it stops. This machine's store refuses a delete, which
-                // is its own rule - and S15F14 has one refusal code, so nothing on the wire says
-                // why.
-                Console.WriteLine(
-                    $"   S15F13 -> RMACK={await recipes.Host.DeleteAsync("DEV", "ETCH-9", cancellationToken)}"
-                    + " for a recipe somebody holds the lock on");
+                var large = await dataSets.Host.ReceiveAsync("PROD>ETCH-LONG>", cancellationToken: cancellationToken);
 
-                // Guarded, and not with a null-forgiving operator, because a refused lock really
-                // does hand back no token - a second run of this sample against one long-lived
-                // equipment finds the recipes somewhere else and gets refused, and UnlockAsync
-                // throws on a null token rather than inventing one.
-                var released = await recipes.Host.UnlockAsync("DEV", "ETCH-9", token, cancellationToken);
-
-                Console.WriteLine($"   S15F25 -> RMACK={released} handing the same token back");
-                ok &= released == RecipeAcknowledgement.Accepted;
-
-                Console.WriteLine(
-                    $"   S15F13 -> RMACK={await recipes.Host.DeleteAsync("DEV", "ETCH-9", cancellationToken)} once it is released");
+                Console.WriteLine($"   S13F5  -> {large.DataSet?.Content.Length} bytes of it");
+                ok &= large.DataSet?.Content.Length == 200_000;
             }
 
-            // And stream 20's lock, which is the same lock with an owner beside it - and S20F25,
-            // the one row in the reference that asks whether a recipe is locked and by whom. Its
-            // RCPLOCK is a flag, and every flag the reference defines is a BOOLEAN; the owner is
-            // this host's own label, read back only by a host. The token from S20F21 is thrown away
-            // on purpose: S20F26 hands it back, which is how a host that lost one releases the lock
-            // without an operator.
-            var (ownedLock, _) = await recipes.Host.LockAsync(
-                "PROD",
-                "ETCH-9",
-                SecsItem.A("sample-host"),
-                cancellationToken);
+            await recipes.Host.RemoveAsync("", RecipeRemoval.Delete, ["ETCH-LONG"], cancellationToken);
 
-            var lockStatus = await recipes.Host.RequestLockStatusAsync("PROD", "ETCH-9", cancellationToken);
-            var lockedEntry = (await recipes.Host.RequestDirectoryWithLocksAsync("PROD", cancellationToken))
-                .FirstOrDefault(entry => entry.Id == "ETCH-9");
-
-            Console.WriteLine(
-                $"   S20F21 -> RMACK={ownedLock}, then S20F25 says {lockStatus?.ToString() ?? "nothing"}"
-                + $" and S20F3 lists PROD/ETCH-9 as {(lockedEntry?.IsLocked is true ? "locked" : "not locked")}");
-
-            ok &= ownedLock == RecipeAcknowledgement.Accepted
-                && lockStatus is { IsLocked: true, Token: not null }
-                && lockStatus.Owner?.GetString() == "sample-host"
-                && lockedEntry?.IsLocked == true;
-
-            if (lockStatus?.Token is { } recovered)
+            // And the machine tells of a change that nobody asked for, which only the loopback can make it do.
+            if (recipes.Machine is { } machineEnd)
             {
-                var releasedWithDisclosed = await recipes.Host.UnlockAsync("PROD", "ETCH-9", recovered, cancellationToken);
+                RecipeNotifiedEventArgs? told = null;
 
-                Console.WriteLine($"   S15F25 -> RMACK={releasedWithDisclosed} with the token S20F26 disclosed");
-                ok &= releasedWithDisclosed == RecipeAcknowledgement.Accepted;
-            }
+                recipes.Host.Notified += (_, args) => told = args;
+                await machineEnd.NotifyAsync(
+                    new RecipeNotification { Specification = "PROD>ETCH-7>", Change = RecipeChange.Updated },
+                    cancellationToken);
 
-            // The owner came back as a copy decoded out of the reply, so it is this end's to dispose.
-            lockStatus?.Owner?.Dispose();
-
-            Console.WriteLine(
-                $"   S15F19 -> RMACK={await recipes.Host.RenameAsync("PROD", "ETCH-9", "ETCH-7", cancellationToken)}"
-                + " putting PROD back as it was");
-
-            Console.WriteLine($"   S15F31 -> RMACK={await recipes.Host.SelectAsync("DEV", "ETCH-8", cancellationToken)}");
-
-            // And the read-back of that select, which is the one this stream has: a host that
-            // restarts has no record of what the machine is set up to run, and sending S15F31
-            // again would change the selection rather than report it. Nothing selected is a
-            // zero-length body, because S15F36 carries no RMACK to say no with.
-            var selected = await recipes.Host.RequestCurrentRecipeAsync("DEV", cancellationToken);
-
-            Console.WriteLine($"   S15F35 -> {selected?.RecipeId ?? "nothing selected"} in DEV");
-            ok &= selected?.RecipeId == "ETCH-8";
-
-            Console.WriteLine(
-                $"   S15F35 -> {(await recipes.Host.RequestCurrentRecipeAsync("PROD", cancellationToken))?.RecipeId ?? "nothing selected"} in PROD");
-
-            ok &= await recipes.Host.RequestCurrentRecipeAsync("PROD", cancellationToken) is null;
-
-            // S15F29 and S15F27, the attribute pair - and the point of the demonstration is the
-            // second value. RCPATTRVAL has two candidate readings that disagree, an A[n] from the
-            // RCP family and an L[n] from E39, and nothing here chooses: a SECS-II item carries its
-            // own format, so a list goes out as a list and text as text.
-            await recipes.Host.SetAttributeAsync("DEV", "ETCH-8", "OWNER", SecsItem.A("night shift"), cancellationToken);
-
-            await recipes.Host.SetAttributeAsync(
-                "DEV",
-                "ETCH-8",
-                "LIMITS",
-                SecsItem.L(SecsItem.U4(10u), SecsItem.U4(90u)),
-                cancellationToken);
-
-            var owner = await recipes.Host.RequestAttributeAsync("DEV", "ETCH-8", "OWNER", cancellationToken);
-            var limits = await recipes.Host.RequestAttributeAsync("DEV", "ETCH-8", "LIMITS", cancellationToken);
-            var unset = await recipes.Host.RequestAttributeAsync("DEV", "ETCH-8", "NOBODY-SET-THIS", cancellationToken);
-
-            Console.WriteLine(
-                $"   S15F27 -> OWNER is {owner?.Format.ToString() ?? "nothing"} \"{owner?.GetString()}\", "
-                + $"LIMITS is a {limits?.Format.ToString() ?? "nothing"} of {limits?.Count ?? 0}, "
-                + $"and an attribute nobody set reads back as {unset?.ToString() ?? "nothing"}");
-
-            ok &= owner?.GetString() == "night shift";
-            ok &= limits is { IsList: true, Count: 2 };
-            ok &= unset is null;
-
-            // And the same two values again inside the directory, which is where the shape argument
-            // pays off: each entry ends in a nested list of the attribute pairs, written by the
-            // same code that writes S15F28, so the two rows cannot disagree about the order.
-            var entries = await recipes.Host.RequestDirectoryAsync("DEV", cancellationToken);
-            var attributes = entries.Count == 1 ? entries[0].Attributes : [];
-
-            Console.WriteLine(
-                $"   S15F3  -> DEV/{entries.ElementAtOrDefault(0)?.Id ?? "?"} carries "
-                + string.Join(", ", attributes.Select(attribute => attribute.ToString())));
-
-            ok &= attributes.Count == 2 && attributes[0].Name == "LIMITS" && attributes[1].Name == "OWNER";
-            ok &= attributes.Count == 2 && attributes[1].Value.GetString() == "night shift";
-
-            // S15F49, the owner - and the demonstration is that the SAME row takes either reading.
-            // RCPOWNER is undefined and its only rival, RCPOWCODE, is a defined BOOLEAN, so the
-            // reference can be read as wanting a name or a flag; nothing here picks one, and
-            // nothing in the reference reads an owner back at all, which is why the row could be
-            // served and why there is no S15F-anything to confirm it with.
-            using (var byName = SecsItem.A("mes-7"))
-            {
-                Console.WriteLine(
-                    $"   S15F49 -> RMACK={await recipes.Host.SetOwnerAsync("PROD", "ETCH-7", byName, cancellationToken)}"
-                    + " for an owner sent as a name");
-            }
-
-            using (var byFlag = SecsItem.Boolean(true))
-            {
-                ok &= await recipes.Host.SetOwnerAsync("DEV", "ETCH-8", byFlag, cancellationToken)
-                    == RecipeAcknowledgement.Accepted;
-            }
-
-            if (recipes.Store is { } owners)
-            {
-                var held = owners.Owner("PROD", "ETCH-7");
-                var flag = owners.Owner("DEV", "ETCH-8");
-
-                Console.WriteLine(
-                    $"   and the machine kept them as sent: PROD/ETCH-7 as {held?.Format.ToString() ?? "nothing"}"
-                    + $" \"{held?.GetString()}\", DEV/ETCH-8 as {flag?.Format.ToString() ?? "nothing"}");
-
-                ok &= held?.GetString() == "mes-7" && flag?.Format == SecsFormat.Boolean;
-            }
-
-            // S15F51, a NAMESPACE attribute. No row in the reference sets one, so the machine's
-            // half is the store's own door - which is stream 21's position for an item attribute,
-            // where S21F3 asks and no row writes either.
-            using (var description = await recipes.Host.RequestNamespaceAttributeAsync(
-                "PROD",
-                "DESCRIPTION",
-                cancellationToken))
-            using (var unsetSpace = await recipes.Host.RequestNamespaceAttributeAsync(
-                "PROD",
-                "NOBODY-SET-THIS",
-                cancellationToken))
-            {
-                Console.WriteLine(
-                    $"   S15F51 -> PROD/DESCRIPTION is \"{description?.GetString() ?? "nothing"}\", "
-                    + $"and one nobody set reads back as {unsetSpace?.ToString() ?? "nothing"}");
-
-                ok &= description?.GetString() == "the recipes this tool runs in production";
-                ok &= unsetSpace is null;
-            }
-
-            // The version, read off BOTH rows that report it. The machine set this one through the
-            // store's own door: until that existed, every RCPVER this library sent was a
-            // zero-length item, because no row of stream 15 sets one.
-            var versioned = (await recipes.Host.RequestDirectoryAsync("PROD", cancellationToken))
-                .FirstOrDefault(entry => entry.Id == "ETCH-7");
-
-            await recipes.Host.SelectAsync("PROD", "ETCH-7", cancellationToken);
-
-            var current = await recipes.Host.RequestCurrentRecipeAsync("PROD", cancellationToken);
-
-            Console.WriteLine(
-                $"   S15F3  -> PROD/ETCH-7 is version {versioned?.Version?.ToString() ?? "nothing"}, "
-                + $"and S15F35 says the selected one is {current?.Version?.ToString() ?? "nothing"}");
-
-            ok &= versioned?.Version?.ToString() == "1.4.2";
-            ok &= current?.Version?.ToString() == "1.4.2";
-
-            // And a host setting one: S20F9 and S20F11, stream 20's download with a version beside
-            // the body - one of only two rows in the reference that put a version beside a body,
-            // and served because stream 15's download, which it was refused against, carries none.
-            // The grant names the version and the send has to carry the same one, so the 9.9.9
-            // below is refused and the grant stands for the 2.0.0 after it.
-            var update = Encoding.ASCII.GetBytes("STEP 1: pump down\nSTEP 2: etch 65s\n");
-            var nextVersion = RecipeVersion.FromText("2.0.0");
-
-            var versionGrant = await recipes.Host.RequestDownloadAsync(
-                new RecipeDownloadRequest { Namespace = "DEV", Id = "ETCH-8", Length = (uint)update.Length },
-                nextVersion,
-                cancellationToken);
-
-            var wrongVersion = await recipes.Host.SendAsync(
-                "DEV",
-                "ETCH-8",
-                RecipeVersion.FromText("9.9.9"),
-                update,
-                cancellationToken);
-
-            var rightVersion = await recipes.Host.SendAsync("DEV", "ETCH-8", nextVersion, update, cancellationToken);
-            var nowListed = (await recipes.Host.RequestDirectoryAsync("DEV", cancellationToken))
-                .FirstOrDefault(entry => entry.Id == "ETCH-8");
-
-            Console.WriteLine(
-                $"   S20F9  -> RMACK={versionGrant} for DEV/ETCH-8 as 2.0.0, then S20F11 -> RMACK={wrongVersion} as 9.9.9"
-                + $" and RMACK={rightVersion} as 2.0.0, so S15F3 lists it as {nowListed?.Version?.ToString() ?? "nothing"}");
-
-            ok &= versionGrant == RecipeAcknowledgement.Accepted
-                && wrongVersion == RecipeAcknowledgement.Rejected
-                && rightVersion == RecipeAcknowledgement.Accepted;
-            ok &= nowListed?.Version?.ToString() == "2.0.0";
-
-            // And the upload by version, S20F13: the recipe comes back only if it is the version
-            // named. S20F14 does not echo the version, so Accepted is what says it matched - the
-            // store binds the question the way it bound the grant above.
-            var (asVersioned, fetched) = await recipes.Host.UploadAsync("DEV", "ETCH-8", nextVersion, cancellationToken);
-            var (asOther, _) = await recipes.Host.UploadAsync(
-                "DEV",
-                "ETCH-8",
-                RecipeVersion.FromText("9.9.9"),
-                cancellationToken);
-
-            Console.WriteLine(
-                $"   S20F13 -> RMACK={asVersioned} for DEV/ETCH-8 as 2.0.0 ({fetched?.Body.Length ?? 0} bytes),"
-                + $" and RMACK={asOther} as 9.9.9");
-
-            ok &= asVersioned == RecipeAcknowledgement.Accepted
-                && fetched is not null
-                && fetched.Body.Span.SequenceEqual(update)
-                && asOther == RecipeAcknowledgement.Rejected;
-
-            // And the rename that moves, S20F15: name and namespace in one transaction, where
-            // stream 15 needs a copy and a delete. The version travels with the recipe - the
-            // upload by version finds it in PROD - and a move to a namespace the machine does not
-            // have is refused, because S15F15 creates one and a move never does. Rejected means
-            // nothing changed, which is the one guarantee RMACK's single refusal code can carry.
-            var movedOut = await recipes.Host.MoveAsync("DEV", "ETCH-8", "PROD", "ETCH-8-MOVED", cancellationToken);
-            var (atNewName, _) = await recipes.Host.UploadAsync("PROD", "ETCH-8-MOVED", nextVersion, cancellationToken);
-            var intoNowhere = await recipes.Host.MoveAsync("PROD", "ETCH-8-MOVED", "NOPE", "ETCH-8", cancellationToken);
-            var movedBack = await recipes.Host.MoveAsync("PROD", "ETCH-8-MOVED", "DEV", "ETCH-8", cancellationToken);
-
-            Console.WriteLine(
-                $"   S20F15 -> RMACK={movedOut} moving DEV/ETCH-8 to PROD/ETCH-8-MOVED (S20F13 there: {atNewName}),"
-                + $" RMACK={intoNowhere} into a namespace nobody created, and RMACK={movedBack} moving it back");
-
-            ok &= movedOut == RecipeAcknowledgement.Accepted
-                && atNewName == RecipeAcknowledgement.Accepted
-                && intoNowhere == RecipeAcknowledgement.Rejected
-                && movedBack == RecipeAcknowledgement.Accepted;
-
-            // And stream 19's one row here, S19F3: S15F3's directory with a time per recipe, when
-            // its body was stored - the one thing about a recipe no served row reported. The two
-            // moves above stored no body, so ETCH-8 still reads as the moment S20F11 sent it.
-            var timed = await recipes.Host.RequestDirectoryWithTimesAsync("DEV", cancellationToken);
-            var timedEntry = timed.FirstOrDefault(entry => entry.Id == "ETCH-8");
-
-            Console.WriteLine($"   S19F3 -> {timed.Count} recipe(s) in DEV, ETCH-8 being {timedEntry}");
-
-            ok &= timedEntry is { StoredAt: not null } && timedEntry.Version?.ToString() == "2.0.0";
-
-            // How much room a namespace has left - S15F39, in bytes of recipe body, because what a
-            // host does with the figure is compare it with the LENGTH it is about to declare. So a
-            // download one byte larger than the space reported is refused at the grant, and one
-            // that fits is never refused for want of room: each grant reserves its length.
-            var prodSpace = await recipes.Host.RequestSpaceAsync("PROD", cancellationToken);
-            var noSuchSpace = await recipes.Host.RequestSpaceAsync("NOPE", cancellationToken);
-            var tooBig = prodSpace is { } room
-                ? await recipes.Host.RequestDownloadAsync(
-                    new RecipeDownloadRequest { Namespace = "PROD", Id = "TOO-BIG", Length = room.Available + 1 },
-                    cancellationToken)
-                : (RecipeAcknowledgement?)null;
-
-            Console.WriteLine(
-                $"   S15F39 -> PROD has {prodSpace?.ToString() ?? "no account of space"},"
-                + $" a namespace nobody created has {noSuchSpace?.ToString() ?? "none"},"
-                + $" and a download one byte larger is RMACK={tooBig}");
-
-            ok &= prodSpace is { } reported
-                && reported.Available <= reported.Total
-                && noSuchSpace is null
-                && tooBig == RecipeAcknowledgement.Rejected;
-
-            // The two flags, which went in on the reference's own vocabulary: every one of the
-            // fifteen items it defines as a BOOLEAN is a yes-or-no flag, so RCPEXIST and AUTOSEL
-            // need no twin row to read a slot off.
-            var there = await recipes.Host.RequestExistenceAsync("PROD", "ETCH-7", cancellationToken);
-            var absent = await recipes.Host.RequestExistenceAsync("PROD", "NO-SUCH-RECIPE", cancellationToken);
-
-            Console.WriteLine($"   S15F37 -> PROD/ETCH-7 is here: {there}, and PROD/NO-SUCH-RECIPE: {absent}");
-
-            ok &= there && !absent;
-
-            // And the flag whose meaning is the machine's own: E5 defines the transaction and
-            // never says when an auto-selected recipe would be selected, so the store records it
-            // and selects nothing because of it.
-            Console.WriteLine(
-                "   S15F41 -> RMACK="
-                + await recipes.Host.SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, cancellationToken));
-
-            if (recipes.Store is { } flags)
-            {
-                ok &= flags.IsAutomatic("PROD", "ETCH-7");
-            }
-
-            // The validate: the machine's own rules, and the one reply in this stream that says
-            // why. The rules differ by machine, which is the point - in one process the store
-            // wants LIMITS, which DEV/ETCH-8 had set at S15F29 above and PROD/ETCH-7 never did;
-            // the equipment sample refuses only an empty body. What no machine can say is that a
-            // recipe it does not have is valid.
-            var withLimits = await recipes.Host.ValidateAsync("DEV", "ETCH-8", cancellationToken);
-            var withoutLimits = await recipes.Host.ValidateAsync("PROD", "ETCH-7", cancellationToken);
-            var nowhere = await recipes.Host.ValidateAsync("PROD", "NO-SUCH-RECIPE", cancellationToken);
-
-            Console.WriteLine(
-                $"   S15F43 -> DEV/ETCH-8 is {withLimits}, PROD/ETCH-7 is {withoutLimits},"
-                + $" and a recipe the machine does not have is {nowhere}");
-
-            ok &= nowhere is { IsValid: false, AttributeNames.Count: 0 };
-
-            if (recipes.Store is not null)
-            {
-                ok &= withLimits.IsValid && withoutLimits is { IsValid: false, AttributeNames: ["LIMITS"] };
-            }
-
-            // The guard that matters most: S15F17 names no recipe, so deleting a namespace that
-            // still holds one would take a whole directory with a single message. The in-memory
-            // store refuses, which is its own choice - RMACK has no code to explain it.
-            Console.WriteLine(
-                $"   S15F17 -> RMACK={await recipes.Host.DeleteNamespaceAsync("DEV", cancellationToken)}"
-                + " for a namespace that still holds a recipe");
-
-            Console.WriteLine($"   S15F13 -> RMACK={await recipes.Host.DeleteAsync("DEV", "ETCH-8", cancellationToken)}");
-            Console.WriteLine($"   S15F17 -> RMACK={await recipes.Host.DeleteNamespaceAsync("DEV", cancellationToken)} once it is empty");
-
-            if (recipes.Store is { } machineRecipes)
-            {
-                Console.WriteLine($"   and the machine now has {machineRecipes.Count} recipe(s) in {(await machineRecipes.ListNamespacesAsync(cancellationToken)).Count} namespace(s)");
-                ok &= machineRecipes.Count == 1 && !machineRecipes.HasNamespace("DEV");
+                Console.WriteLine($"   S6F25  <- {told?.Notification.Specification}: {told?.Notification.Change}");
+                ok &= told is { Notification.Change: RecipeChange.Updated };
             }
         }
 
@@ -4058,16 +3705,8 @@ internal static class Program
         // every earlier note predicted: stream 7 until the equipment answered stream 7, stream 3
         // until the material package answered that, stream 18 until Barbatos.SecsGem.Subsystems
         // shipped, stream 21 until Barbatos.SecsGem.ItemTransfer did, and stream 20 until
-        // Barbatos.SecsGem.Recipes served its versioned download - at which point S20F1 came back
-        // as an S9F5, unknown function in a known stream, rather than the S9F3 this is for.
-        //
-        // The note before this one said the probe could not move for free again, because every
-        // stream left had been refused for cause - and it was right: stream 20 moved because a
-        // chapter overturned an argument, that its download send lost a tie-break to a stream 15
-        // row no better documented than itself and doing less. The streams nothing in this
-        // repository implements are now 17 and 19, measured rather than remembered: stream 17's
-        // control-job rows describe a transaction E94 does not have, and every row of stream 19
-        // is either a row served under another number or refused for a field of its own. Posted
+        // the recipe package answered a row of that. Chapter 138 gave stream 20 back, but there is no
+        // reason to move: nothing in this repository answers stream 19, which is E170's. Posted
         // with W=0, because an S9 is what comes back instead of a secondary.
         using (var absent = new SecsMessage(19, 1, replyExpected: false) { Item = SecsItem.U4(1u) })
         {

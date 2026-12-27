@@ -161,9 +161,6 @@ Every measure this repository made of that data asked how the site agreed with i
 One source agreeing with itself is not evidence, which is why the sources are now four and the
 count is part of the API.
 
-**Some packages here still send messages built from the old data.** Their READMEs say so at the top
-and name the rows; each is being rewritten against this catalogue.
-
 ## Documentation
 
 - Concepts and worked examples: this file.

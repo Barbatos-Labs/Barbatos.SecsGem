@@ -1105,8 +1105,7 @@ Stream 7 is the most used transfer in this stack, and a recipe a host spent a sh
 not something to send again because a controller was upgraded. The two program stores keep each
 program in a file - written through, committed with a rename, the identifier *inside* the record so
 a `PPID` never becomes part of a path - and adopt whatever is in the directory when they are
-constructed. The mechanism is shared source with the transfer packages; the README of
-[`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) sets it out at length.
+constructed. The mechanism is shared source with the transfer packages.
 
 **Three things are this stream's own.**
 
@@ -1552,7 +1551,7 @@ not a wall in front of it.
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
 | S7F37 to F44 | They move large process programs as the data sets of stream 13, and are in `Barbatos.SecsGem.DataSets`, which goes on the same link |
 | S7F7, F9, F35 and the like from the machine | The catalogue lets either end ask. Here the host does |
-| S6F25 to F30 | S6F25 reports a change to a recipe and belongs to recipe management, `Barbatos.SecsGem.Recipes`' subject. S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
+| S6F25 to F30 | S6F25 reports a change to a recipe and is in [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md). S6F27 and S6F29 are the reports of traces defined with stream 17, which nothing here serves |
 | A trace that outlives a reconnect | Deliberate, and the only part of tracing with no test of its own. Every trace is cancelled where the host's report definitions are reset, on a re-establish - and an in-memory transport pair cannot re-select after a deselect, because the select is driven by the connection's own state machine and nothing public asks it to. The test covers the other side: that a second S1F13 on a live conversation resets nothing |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services: each has a package of its own. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
 

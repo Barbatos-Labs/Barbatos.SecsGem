@@ -96,8 +96,8 @@ internal static class Program
         await Run("subsystems: stream 18 is asked by one end and answered by the other", SubsystemsResolveAsync).ConfigureAwait(false);
         await Run("controlprograms: stream 8 resolves from one registration, and either end fetches a program", ControlProgramsResolveAsync).ConfigureAwait(false);
         await Run("itemtransfer: stream 21 moves a file whole and in parts, and one end may delete", ItemTransferResolvesAsync).ConfigureAwait(false);
-        await Run("recipes: stream 15 resolves at both ends, and a recipe is bytes with a namespace", RecipesResolveAsync).ConfigureAwait(false);
-        await Run("transfer stores: four packages keep what a host sent, and find it again", DurableTransferStoresAsync).ConfigureAwait(false);
+        await Run("recipes: stream 15 is one type at both ends, and a recipe is there after a restart", RecipesResolveAsync).ConfigureAwait(false);
+        await Run("transfer stores: two packages keep what a host sent, and find it again", DurableTransferStoresAsync).ConfigureAwait(false);
         await Run("gem: four stores survive a restart, and a run's results do not", DurableProcessProgramStoresAsync).ConfigureAwait(false);
         await Run("material: stream 3 resolves at both ends, which declare different messages", MaterialResolvesAsync).ConfigureAwait(false);
         await Run("objects: stream 14 declares its primaries only when this end has objects", ObjectServicesResolveAsync).ConfigureAwait(false);
@@ -891,63 +891,21 @@ internal static class Program
     }
 
     /// <summary>
-    /// The recipe package, whose host half declares nothing and whose body is plain bytes.
+    /// The recipe package, which has one kind of end too.
     /// </summary>
     /// <remarks>
-    /// Four claims only a restore from the real <c>.nupkg</c> can check. The dependency, since
-    /// stream 15 is E5 and no part of E30. The <strong>empty host half</strong>, which is the
-    /// third such registration here and the kind of claim a <c>ProjectReference</c> build cannot
-    /// distinguish from a route that silently failed to register. That <strong>nothing in the
-    /// package answers stream 19</strong> - the other standard also called Recipe Management,
-    /// whose F11 deletes where this stream's verifies. And the <strong>lock</strong>, because
-    /// <c>RCPLOCKID</c> travels as an encoded item and a packaging mistake that dropped
-    /// <c>RecipeLockToken</c> would leave the four newest pairs unusable while every
-    /// <c>ProjectReference</c> build stayed green.
+    /// Restored from the <c>.nupkg</c>, because the bytes of a recipe are kept by source that is linked into
+    /// this package and two others, and because its errors are of the objects package that it brings along.
     /// </remarks>
     private static async Task RecipesResolveAsync()
     {
-        var equipmentServices = new ServiceCollection();
-
-        equipmentServices
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddRecipeEquipment();
-
-        await using var equipmentProvider = equipmentServices.BuildServiceProvider();
-
-        _ = equipmentProvider.GetRequiredService<RecipeEquipment>();
-
-        var equipmentRouter = equipmentProvider.GetRequiredService<ISecsMessageRouter>();
-
-        Assert(
-            RecipeEquipment.HandledMessages.Count == 31,
-            $"the equipment declares {RecipeEquipment.HandledMessages.Count} message(s), not thirty-one");
-
-        foreach (var (stream, function) in RecipeEquipment.HandledMessages)
-        {
-            Assert(
-                equipmentRouter.TryGetHandler(stream, function, out _),
-                $"the router has no handler for S{stream}F{function}, so AddRecipeEquipment did not declare it");
-        }
-
-        // S15F3 is the one whose reply has a NESTING - a list of entries, each ending in a nested
-        // list of the attribute pairs, read off S7F36. A packaging mistake would show as a route
-        // that is simply absent, and a type gone missing from the package as a compile error on the
-        // entry below.
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)3)),
-            "the packed equipment does not declare S15F3, the recipe directory");
-
-        Assert(
-            new RecipeDirectoryEntry { Id = "ETCH-7", Length = 18 }.Attributes.Count == 0,
-            "the packed RecipeDirectoryEntry does not default its attributes to none");
-
         // A number only reported to its caller is nullable: null is one nobody gave or nobody could
         // read, where nought is an empty recipe, a finished lot and no error. A package built from
         // an older source is a compile error on any of these.
-        uint?[] notGiven =
+        ulong?[] notGiven =
         [
-            new RecipeDirectoryEntry { Id = "ETCH-7" }.Length,
+            new RecipeDescriptor { Name = "Body" }.Length,
+            new RecipeSpace { Reply = RecipeReply.Successful }.Bytes,
             new MaterialAtLocation { MaterialId = "LOT-1", Location = 1, Quantity = null }.Quantity,
             GemExceptionRecoveryResult.Refuse(null, "parked").ErrorCode,
             new ServiceError(null, "door open").Code,
@@ -955,436 +913,90 @@ internal static class Program
 
         Assert(notGiven.All(static number => number is null), "a packed type made a number up where none was given");
 
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)35)),
-            "the packed equipment does not declare S15F35, the current recipe");
+        var (active, passive) = InMemorySecsTransport.CreatePair();
+        var directory = Path.Combine(Path.GetTempPath(), "barbatos-smoke-recipes-" + Guid.NewGuid().ToString("N"));
 
-        // Stream 20's five - the versioned download and the three lock rows - the only stream 20
-        // routes in the repository, and the only ones in this package outside stream 15.
-        // Dispatched on the stream before the function, because S20F11 sends where S15F11 verifies.
-        foreach (byte function in (byte[])[3, 9, 11, 21, 25])
+        try
         {
+            await using var host = Build(active, static builder => builder.AddRecipes());
+            await using var machine = Build(passive, builder => builder.AddRecipeExecutor(_ => new RecipeStore(directory)));
+
+            var hostLink = host.GetRequiredService<HsmsConnection>();
+            var machineLink = machine.GetRequiredService<HsmsConnection>();
+            var router = machine.GetRequiredService<ISecsMessageRouter>();
+
             Assert(
-                equipmentRouter.TryGetHandler(20, function, out _),
-                $"the router has no handler for S20F{function}, which this package serves");
-        }
+                RecipePeer.HandledMessages.Concat(RecipePeer.ExecutorMessages).All(one => router.TryGetHandler(one.Stream, one.Function, out _)),
+                "the router lacks a handler that AddRecipeExecutor should have declared");
+            Assert(!router.TryGetHandler(15, 5, out _), "a machine without recipe namespaces declared one of theirs");
 
-        // And the type the version is carried in, which is public API: a recipe version is the
-        // encoded item that arrived, because RCPVER is defined nowhere.
-        Assert(
-            RecipeVersion.FromText("1.4.2").ToString() == "1.4.2",
-            "the packed RecipeVersion does not print the text it was given");
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var running = Task.WhenAll(hostLink.RunAsync(stop.Token), machineLink.RunAsync(stop.Token));
 
-        // The rename, the copy, the lock and the unlock, refused for six chapters and now served:
-        // each carries one undefined name, and in three of the four that name extends a defined one
-        // sitting in the same body two positions earlier. S15F49 and S15F51 are the newest two -
-        // the owner and a namespace attribute - and both went in because nothing in the reference
-        // has to READ the field, which is what producer and reader actually asks.
-        foreach (byte function in (byte[])[19, 21, 23, 25, 37, 41, 49, 51])
-        {
+            while (!hostLink.IsSelected || !machineLink.IsSelected)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(5), stop.Token).ConfigureAwait(false);
+            }
+
+            var peer = host.GetRequiredService<RecipePeer>();
+            var taken = await peer.DownloadAsync(
+                new Recipe
+                {
+                    Specification = "PROD>../ETCH-7>",
+                    Attributes = [new RecipeAttribute("Author", "smoke")],
+                    Body = RecipeBody.From(new byte[200_000]),
+                },
+                mayOverwrite: false,
+                stop.Token).ConfigureAwait(false);
+
+            Assert(taken is { RecipeId: "../ETCH-7", Reply.IsSuccessful: true }, $"the recipe was answered with {taken.Reply}");
+
+            var selected = await peer.SelectAsync("", [new RecipeSelection { RecipeId = "../ETCH-7" }], stop.Token).ConfigureAwait(false);
+
+            Assert(selected.IsSuccessful, $"the recipe could not be selected: {selected}");
+
+            var missing = await peer.UploadAsync("PROD>ETCH-8>", stop.Token).ConfigureAwait(false);
+
             Assert(
-                equipmentRouter.TryGetHandler(15, function, out _),
-                $"the router has no handler for S15F{function}, which this package serves");
-        }
+                missing is { Recipe: null, Reply.Errors: [{ Code: ServiceErrorCodes.UnknownObjectInstance }] },
+                $"a recipe that is not there was answered with {missing.Reply}");
 
-        // And the two doors the standard does not give, both public API on the packed store: no row
-        // sets a namespace attribute and no row reads an owner back, so a packaging mistake that
-        // dropped either would leave half of each capability unreachable with every
-        // ProjectReference build green.
-        var packedStore = new RecipeInMemoryStore();
+            await stop.CancelAsync().ConfigureAwait(false);
+            await running.ConfigureAwait(false);
 
-        packedStore.Add("PROD", "ETCH-7", new byte[] { 0x53, 0x54, 0x45, 0x50 });
-        packedStore.SetNamespaceAttribute("PROD", "DESCRIPTION", SecsItem.A("production"));
+            using var reopened = new RecipeStore(directory);
+            var found = await reopened.FindAsync("../ETCH-7").ConfigureAwait(false);
 
-        Assert(
-            await packedStore
-                .SetOwnerAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-            "the packed store refused an owner for a recipe it holds");
-
-        Assert(
-            packedStore.Owner("PROD", "ETCH-7")?.GetString() == "mes-7",
-            "the packed store did not keep the owner it was given");
-
-        Assert(
-            (await packedStore
-                .GetNamespaceAttributeAsync("PROD", "DESCRIPTION", CancellationToken.None)
-                .ConfigureAwait(false))?.GetString() == "production",
-            "the packed store did not keep the namespace attribute it was given");
-
-        // And the third door of that kind: S15F4 and S15F36 both report RCPVER and no row in the
-        // reference sets one, so a packaging mistake that dropped this would leave every version
-        // this library sends a zero-length item with every ProjectReference build green.
-        Assert(
-            packedStore.SetVersion("PROD", "ETCH-7", RecipeVersion.FromText("1.4.2")),
-            "the packed store refused a version for a recipe it holds");
-
-        Assert(
-            packedStore.Version("PROD", "ETCH-7")?.ToString() == "1.4.2",
-            "the packed store did not keep the version it was given");
-
-        var packedDirectory = await packedStore
-            .ListRecipesAsync("PROD", CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            packedDirectory?.Count == 1 && packedDirectory[0].Version?.ToString() == "1.4.2",
-            "the packed directory does not report the version the store holds");
-
-        // And the host's door, S20F9 then S20F11, through the members IRecipeStore gained for them
-        // - default members, so a packaging mistake that lost the overrides would answer Rejected
-        // here with every ProjectReference build green.
-        IRecipeStore asInterface = packedStore;
-        var nextBody = new byte[] { 0x53, 0x54, 0x45, 0x50, 0x32 };
-        var nextVersion = RecipeVersion.FromText("2.0.0");
-
-        Assert(
-            await asInterface
-                .RequestDownloadAsync(
-                    new RecipeDownloadRequest { Namespace = "PROD", Id = "ETCH-7", Length = (uint)nextBody.Length },
-                    nextVersion,
-                    CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-            "the packed store refused a versioned grant");
-
-        Assert(
-            await asInterface
-                .SaveAsync("PROD", "ETCH-7", nextVersion, nextBody, CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-            "the packed store refused the versioned send its grant named");
-
-        Assert(
-            packedStore.Version("PROD", "ETCH-7")?.ToString() == "2.0.0",
-            "the packed store did not keep the version a versioned send carried");
-
-        // And S20F13, the upload by version: the body only for the version held, through a
-        // default member, so a lost override would refuse it here with every ProjectReference build
-        // green. And the comparison an application store would use, public on RecipeVersion.
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)20, (byte)13)),
-            "the packed equipment does not declare S20F13, the versioned upload");
-
-        var (versionedUpload, uploadedBody) = await asInterface
-            .LoadAsync("PROD", "ETCH-7", RecipeVersion.FromText("2.0.0"), CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            versionedUpload == RecipeAcknowledgement.Accepted && uploadedBody.Span.SequenceEqual(nextBody),
-            "the packed store did not hand back the version it holds");
-
-        Assert(
-            (await asInterface
-                .LoadAsync("PROD", "ETCH-7", RecipeVersion.FromText("9.9.9"), CancellationToken.None)
-                .ConfigureAwait(false)).Acknowledgement == RecipeAcknowledgement.Rejected,
-            "the packed store handed back a version it does not hold");
-
-        Assert(
-            RecipeVersion.AreSame(null, RecipeVersion.FromText(string.Empty))
-                && !RecipeVersion.AreSame(nextVersion, null),
-            "the packed RecipeVersion.AreSame does not count no version as one answer");
-
-        // And S20F15, the rename that moves: through a default member, so a lost override would
-        // refuse it here with every ProjectReference build green. The version travels with the
-        // recipe, a namespace nobody created is refused, and the move back leaves the store as it
-        // was for the checks below.
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)20, (byte)15)),
-            "the packed equipment does not declare S20F15, the rename that moves");
-
-        await packedStore.CreateNamespaceAsync("ARCHIVE", CancellationToken.None).ConfigureAwait(false);
-
-        Assert(
-            await asInterface
-                .MoveAsync("PROD", "ETCH-7", "ARCHIVE", "ETCH-7-OLD", CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted
-                && packedStore.Version("ARCHIVE", "ETCH-7-OLD")?.ToString() == "2.0.0"
-                && packedStore.Find("PROD", "ETCH-7") is null,
-            "the packed store did not move the recipe, with its version, in one transaction");
-
-        Assert(
-            await asInterface
-                .MoveAsync("ARCHIVE", "ETCH-7-OLD", "NOT-A-NAMESPACE", "ETCH-7", CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Rejected,
-            "the packed store moved a recipe into a namespace nobody created");
-
-        Assert(
-            await asInterface
-                .MoveAsync("ARCHIVE", "ETCH-7-OLD", "PROD", "ETCH-7", CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-            "the packed store did not move the recipe back");
-
-        // And S19F3, the one stream 19 row: the directory with a time per recipe, read off the
-        // listing's StoredAt. The store's clock is a new constructor, so a packed store without it
-        // fails to compile here, and one that did not stamp a recipe it was given fails below.
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)19, (byte)3)),
-            "the packed equipment does not declare S19F3, the directory with a time per recipe");
-
-        var stamped = new RecipeInMemoryStore(TimeProvider.System);
-        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
-
-        stamped.Add("PROD", "ETCH-7", new byte[] { 0x53, 0x54, 0x45, 0x50 });
-
-        var stampedEntries = await stamped.ListRecipesAsync("PROD", CancellationToken.None).ConfigureAwait(false);
-
-        Assert(
-            stampedEntries is [{ StoredAt: { } storedAt }]
-                && storedAt >= before
-                && storedAt <= DateTimeOffset.UtcNow.AddSeconds(1),
-            "the packed store did not say when it stored a recipe");
-        Assert(
-            new RecipeTimedDirectoryEntry { Id = "ETCH-7" }.ToString() == "ETCH-7 (no version, stored at an unknown time)",
-            "the packed RecipeTimedDirectoryEntry does not describe a recipe stored at an unknown time");
-
-        // And the two flags, which went in on the reference's own vocabulary rather than on a
-        // slot: a packaging mistake that dropped either would leave two served rows unanswerable
-        // with every ProjectReference build green.
-        Assert(
-            await packedStore.ExistsAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false),
-            "the packed store says it does not hold a recipe it holds");
-
-        Assert(
-            !await packedStore.ExistsAsync("PROD", "NOT-THERE", CancellationToken.None).ConfigureAwait(false),
-            "the packed store says it holds a recipe it does not");
-
-        Assert(
-            await packedStore
-                .SetAutoSelectAsync("PROD", "ETCH-7", automatic: true, CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-            "the packed store refused an auto-select flag for a recipe it holds");
-
-        Assert(
-            packedStore.IsAutomatic("PROD", "ETCH-7"),
-            "the packed store did not keep the auto-select flag it was given");
-
-        // And the validate, whose rules are the application's: without a validator the answer is
-        // "not confirmed", and with one it is whatever the validator says. A default member again,
-        // so a packaging mistake that lost the override would answer null for every recipe.
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)43)),
-            "the packed equipment does not declare S15F43, the recipe validate");
-
-        Assert(
-            await asInterface.ValidateAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false) is null,
-            "the packed store gave a verdict with no validator to give one");
-
-        packedStore.Validator = context => new RecipeValidation
-        {
-            IsValid = false,
-            AttributeNames = [$"{context.Recipe.Body.Length}-BYTES"],
-        };
-
-        var validation = await asInterface
-            .ValidateAsync("PROD", "ETCH-7", CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            validation is { IsValid: false, AttributeNames: [var reason] } && reason.EndsWith("-BYTES", StringComparison.Ordinal),
-            "the packed store did not hand its validator's verdict back");
-
-        // And the namespace space, S15F39 - a default member too, so a packaging mistake that lost
-        // the override would answer null, and an empty S15F40, for every namespace. Off until a
-        // capacity is set; then the capacity less what the namespace holds, in bytes.
-        Assert(
-            RecipeEquipment.HandledMessages.Contains(((byte)15, (byte)39)),
-            "the packed equipment does not declare S15F39, the namespace space");
-
-        Assert(
-            await asInterface.GetSpaceAsync("PROD", CancellationToken.None).ConfigureAwait(false) is null,
-            "the packed store reported a space with no capacity configured");
-
-        packedStore.NamespaceCapacity = 1000;
-
-        var heldBytes = (uint)packedStore.Find("PROD", "ETCH-7")!.Body.Length;
-        var space = await asInterface.GetSpaceAsync("PROD", CancellationToken.None).ConfigureAwait(false);
-
-        Assert(
-            space is { Total: 1000 } && space.Available == 1000 - heldBytes
-                && space.ToString() == $"{1000 - heldBytes} of 1000 bytes free",
-            $"the packed store reported {space} for a namespace holding {heldBytes} bytes of a thousand");
-
-        Assert(
-            await asInterface
-                .RequestDownloadAsync(
-                    new RecipeDownloadRequest { Namespace = "PROD", Id = "TOO-BIG", Length = 1001 - heldBytes },
-                    CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Rejected,
-            "the packed store granted a download one byte larger than the space it reported");
-
-        packedStore.NamespaceCapacity = null;
-
-        // And the lock rows of stream 20, through the members IRecipeStore gained for them - again
-        // default members, so a packaging mistake that lost the overrides would answer Rejected and
-        // an empty body here with every ProjectReference build green. S20F26 hands the token back,
-        // which is the recovery path the lock never had in stream 15.
-        var (ownedLock, ownedToken) = await asInterface
-            .LockAsync("PROD", "ETCH-7", SecsItem.A("mes-7"), CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            ownedLock == RecipeAcknowledgement.Accepted && ownedToken is not null,
-            "the packed store refused a lock in an owner's name");
-
-        var lockStatus = await asInterface
-            .GetLockStatusAsync("PROD", "ETCH-7", CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            lockStatus is { IsLocked: true } && lockStatus.Owner?.GetString() == "mes-7"
-                && lockStatus.Token is { } disclosed && disclosed.Matches(ownedToken),
-            "the packed store did not report the lock, its owner and its token");
-
-        var lockedDirectory = await packedStore
-            .ListRecipesAsync("PROD", CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            lockedDirectory?.Count == 1 && lockedDirectory[0].IsLocked == true,
-            "the packed directory does not say the recipe is locked");
-
-        Assert(
-            await asInterface
-                .UnlockAsync("PROD", "ETCH-7", lockStatus!.Token!, CancellationToken.None)
-                .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-            "the packed store did not release a lock with the token S20F26 disclosed");
-
-        // And the recipe verify, which is the one refusal in this stream with nothing left to
-        // re-read: a recipe checksum is CHECKSUM here, CKSUM in stream 19 and CHKSUM in stream 21,
-        // the reference defines none of the three, and the machine would have to RECOMPUTE one to
-        // answer at all - where stream 7's three verify rows send the whole body and are served.
-        // The directory used to be checked beside it, then the owner, and all of those are in.
-        Assert(
-            !equipmentRouter.TryGetHandler(15, 11, out _),
-            "the equipment declared the verify, whose checksum the reference never defines");
-
-        // And the other Recipe Management stream, which this package answers in one row and no
-        // more: S19F3, whose reply carries a time per recipe no served row reports. The other nine
-        // are refused, six of them because a served row does their job.
-        for (byte function = 1; function <= 20; function++)
-        {
             Assert(
-                equipmentRouter.TryGetHandler(19, function, out _) == (function == 3),
-                function == 3
-                    ? "the equipment did not declare S19F3, the timed directory"
-                    : $"the equipment declared S19F{function}, a stream 19 row this package refuses");
+                found is { Attributes.Count: 1, Body: { Length: 200_000, IsText: false } } && reopened.Selected.Count == 1,
+                "a second store over the same directory does not have what the first was given");
         }
-
-        var hostServices = new ServiceCollection();
-
-        hostServices
-            .AddSecsGem()
-            .UseInMemoryTransport()
-            .AddRecipeHost();
-
-        await using var hostProvider = hostServices.BuildServiceProvider();
-
-        _ = hostProvider.GetRequiredService<RecipeHost>();
-
-        var hostRouter = hostProvider.GetRequiredService<ISecsMessageRouter>();
-
-        Assert(RecipeHost.HandledMessages.Count == 0, "the host declares a message, and stream 15 gives it none");
-
-        for (byte function = 1; function <= 54; function++)
+        finally
         {
-            Assert(
-                !hostRouter.TryGetHandler(15, function, out _),
-                $"the router has a handler for S15F{function} at a host, so AddRecipeHost declared one");
+            try
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A smoke test that cannot tidy up after itself should not fail for it.
+            }
         }
 
-        // RMACK is defined, which is what lets this enum have a third member honestly - unlike
-        // ItemAcknowledgement, whose item has no table at all.
-        Assert(Enum.GetNames<RecipeAcknowledgement>().Length == 3, "RMACK's table changed shape");
-        Assert((byte)RecipeAcknowledgement.Other == 2, "the reserved range no longer starts at 2");
-
-        // The lock token, which is an encoded item because RCPLOCKID is a spelling of nothing. A
-        // round trip through the packaged assembly is worth a line because the whole design rests
-        // on it: whatever a machine minted comes back unchanged.
-        var token = RecipeLockToken.FromText("LOCK-1");
-
-        using (var decoded = token.Decode())
+        static ServiceProvider Build(ISecsTransport transport, Action<ISecsGemBuilder> add)
         {
-            Assert(decoded is not null, "a lock token decoded to nothing");
-            Assert(decoded!.GetString() == "LOCK-1", $"a lock token came back as {decoded.GetString()}");
+            var services = new ServiceCollection();
+
+            add(services.AddSecsGem().UseInMemoryTransport());
+            services.AddSingleton(transport);
+
+            return services.BuildServiceProvider();
         }
-
-        Assert(token.Matches(RecipeLockToken.FromText("LOCK-1")), "two tokens with the same bytes did not match");
-        Assert(!token.Matches(RecipeLockToken.FromText("LOCK-2")), "two tokens with different bytes matched");
-
-        var store = equipmentProvider.GetRequiredService<IRecipeStore>();
-
-        Assert(store is RecipeInMemoryStore, $"the default store is {store.GetType().Name}, not the in-memory one");
-
-        Assert(
-            await store.CreateNamespaceAsync("PROD", CancellationToken.None).ConfigureAwait(false)
-                == RecipeAcknowledgement.Accepted,
-            "the store refused to create a namespace");
-
-        byte[] recipe = [0x53, 0x54, 0x45, 0x50];
-
-        var granted = await store
-            .RequestDownloadAsync(
-                new RecipeDownloadRequest { Namespace = "PROD", Id = "ETCH-7", Length = (uint)recipe.Length },
-                CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(granted == RecipeAcknowledgement.Accepted, $"the store refused a download request: {granted}");
-
-        var acknowledgement = await store
-            .SaveAsync("PROD", "ETCH-7", recipe, CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(
-            acknowledgement == RecipeAcknowledgement.Accepted,
-            $"the store refused a recipe it had just granted room for: {acknowledgement}");
-
-        // The distinction worth a packaging test: these bytes are the recipe, because stream 15
-        // carries it in stream 7's own PPBODY.
-        // And what a lock is worth, which is entirely this store's invention: E5 defines the
-        // transaction and never says what it prevents.
-        var (locked, held) = await store.LockAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false);
-
-        Assert(locked == RecipeAcknowledgement.Accepted, $"the store refused to lock a recipe it holds: {locked}");
-        Assert(held is not null, "the store accepted a lock and minted no token");
-
-        Assert(
-            await store.DeleteAsync("PROD", "ETCH-7", CancellationToken.None).ConfigureAwait(false)
-                == RecipeAcknowledgement.Rejected,
-            "the store deleted a locked recipe");
-
-        Assert(
-            await store.UnlockAsync("PROD", "ETCH-7", held!, CancellationToken.None).ConfigureAwait(false)
-                == RecipeAcknowledgement.Accepted,
-            "the store refused the token it had just issued");
-
-        var (upload, body) = await store
-            .LoadAsync("PROD", "ETCH-7", CancellationToken.None)
-            .ConfigureAwait(false);
-
-        Assert(upload == RecipeAcknowledgement.Accepted, "the store lost the recipe it had just accepted");
-        Assert(
-            body.Span.SequenceEqual(recipe),
-            "the recipe came back as something other than the bytes that went in");
-
-        // And the guard that matters most: a namespace holding recipes is not deleted, because
-        // S15F17 names no recipe at all.
-        Assert(
-            await store.DeleteNamespaceAsync("PROD", CancellationToken.None).ConfigureAwait(false)
-                == RecipeAcknowledgement.Rejected,
-            "the store deleted a namespace that still held a recipe");
-
-        await DurableRecipesResolveAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// The store that outlives the process, which is the second way into the same registration.
-    /// </summary>
-    /// <remarks>
-    /// Two claims, and the first is a packaging one in the strict sense: <c>AddRecipeFileEquipment</c>
-    /// is an extension method on a builder from another package, so a consumer restoring the real
-    /// <c>.nupkg</c> is the only thing that proves it is reachable at all. The second is the whole
-    /// point of the type - a <em>second</em> store over the same directory answers for a recipe the
-    /// first one took - and it needs two instances, which no in-memory store can be asked for.
-    /// </remarks>
     /// <summary>
     /// Stream 7's stores and its matrix, on a disk.
     /// </summary>
@@ -1570,8 +1182,8 @@ internal static class Program
     /// strict sense - these are extension methods on a builder from another package.
     /// </para>
     /// <para>
-    /// The mechanism under all three is one compile-linked source file, so this also proves it
-    /// reached all three assemblies: a <c>Compile Include</c> that resolved in the repository and not
+    /// The mechanism under both is one compile-linked source file, so this also proves it
+    /// reached both assemblies: a <c>Compile Include</c> that resolved in the repository and not
     /// in the package would build here and fail at the first record.
     /// </para>
     /// </remarks>
@@ -1654,89 +1266,6 @@ internal static class Program
                 if (Directory.Exists(root))
                 {
                     Directory.Delete(root, recursive: true);
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // A smoke test that cannot tidy up after itself should not fail for it.
-            }
-        }
-    }
-
-    private static async Task DurableRecipesResolveAsync()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "barbatos-smoke-recipes-" + Guid.NewGuid().ToString("N"));
-
-        try
-        {
-            var services = new ServiceCollection();
-
-            services
-                .AddSecsGem()
-                .UseInMemoryTransport()
-                .AddRecipeFileEquipment(directory);
-
-            await using var provider = services.BuildServiceProvider();
-
-            _ = provider.GetRequiredService<RecipeEquipment>();
-
-            var store = provider.GetRequiredService<IRecipeStore>();
-
-            Assert(store is RecipeFileStore, $"the file store registration produced {store.GetType().Name}");
-
-            var router = provider.GetRequiredService<ISecsMessageRouter>();
-
-            foreach (var (stream, function) in RecipeEquipment.HandledMessages)
-            {
-                Assert(
-                    router.TryGetHandler(stream, function, out _),
-                    $"the router has no handler for S{stream}F{function}, so AddRecipeFileEquipment did not declare it");
-            }
-
-            byte[] recipe = [0x53, 0x54, 0x45, 0x50, 0x20, 0x31];
-
-            Assert(
-                await store.CreateNamespaceAsync("PROD", CancellationToken.None).ConfigureAwait(false)
-                    == RecipeAcknowledgement.Accepted,
-                "the file store refused to create a namespace");
-
-            Assert(
-                await store
-                    .RequestDownloadAsync(
-                        new RecipeDownloadRequest { Namespace = "PROD", Id = "ETCH-7", Length = (uint)recipe.Length },
-                        CancellationToken.None)
-                    .ConfigureAwait(false) == RecipeAcknowledgement.Accepted,
-                "the file store refused a download request");
-
-            Assert(
-                await store.SaveAsync("PROD", "ETCH-7", recipe, CancellationToken.None).ConfigureAwait(false)
-                    == RecipeAcknowledgement.Accepted,
-                "the file store refused a recipe it had just granted room for");
-
-            // The restart, as far as a single process can have one: nothing is shared with the
-            // store above but the directory.
-            var reopened = new RecipeFileStore(directory);
-
-            Assert(reopened.Count == 1, $"a store over the same directory found {reopened.Count} recipe(s), not one");
-            Assert(reopened.HasNamespace("PROD"), "a store over the same directory lost the namespace");
-            Assert(reopened.GrantedCount == 0, "a store over the same directory restored a download grant");
-
-            var (upload, body) = await reopened
-                .LoadAsync("PROD", "ETCH-7", CancellationToken.None)
-                .ConfigureAwait(false);
-
-            Assert(upload == RecipeAcknowledgement.Accepted, "a store over the same directory would not hand the recipe back");
-            Assert(
-                body.Span.SequenceEqual(recipe),
-                "the recipe came back from the disk as something other than the bytes that went in");
-        }
-        finally
-        {
-            try
-            {
-                if (Directory.Exists(directory))
-                {
-                    Directory.Delete(directory, recursive: true);
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

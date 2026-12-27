@@ -404,18 +404,15 @@ internal static class Program
                 [ItemType.Writable(ItemType.UnformattedProcessProgram), ItemType.ReadOnly(ItemType.GemDocumentation)],
                 provider.GetService<ILogger<ItemFileStore>>()))
 
-            // And stream 15, which goes one way: its primaries arrive here and this end sends none.
-            // A recipe is bytes with a namespace, because PPBODY is stream 7's
-            // own defined B - the firmest payload footing in this stack.
-            //
-            // To a directory, like the spool above and for a sharper reason: a recipe is the one
-            // thing in this stack a host would least like to send twice, and AddRecipeEquipment()
-            // would hold them in memory and lose the lot on a restart. Worth trying the same
-            // experiment the spool gets - start this, let the host sample send its recipe, stop it,
-            // look in recipes/ beside the binary, and start it again. The log says how many it
-            // adopted, the seeding below finds the recipe already there and does nothing, and a
-            // host that asks gets the bytes it sent to the process before this one.
-            .AddRecipeFileEquipment(Path.Combine(AppContext.BaseDirectory, "recipes"))
+            // And stream 15, recipes as E42 has them: attributes and a body. A host downloads one, has it
+            // verified, selects it, and gets it back. To a directory, so that what a host sent and what it
+            // selected are there after a restart. A recipe too large for one message goes by stream 13.
+            .AddRecipeExecutor(static provider => new RecipeStore(
+                Path.Combine(AppContext.BaseDirectory, "recipes"),
+                provider.GetService<ILogger<RecipeStore>>())
+            {
+                Verifier = LargeRecipes.ChecksSteps,
+            })
 
             // And material status, the other stream a machine answers that GEM does not cover:
             // what it is holding, how long it still needs, and what the material at a port is called.
@@ -427,6 +424,12 @@ internal static class Program
             // with the chamber itself.
             .AddObjectProvider()
             .RunAsHostedService();
+
+        builder.Services.AddSingleton<ILargeRecipeService>(static provider => new LargeRecipes(
+            provider.GetRequiredService<IRecipeExecutor>(),
+            provider.GetRequiredService<IDataSetStore>(),
+            provider.GetRequiredService<DataSetPeer>,
+            provider.GetRequiredService<RecipePeer>));
 
         builder.Services.AddHostedService<ChamberRunner>();
 
@@ -506,7 +509,7 @@ internal sealed class ChamberRunner(
     IMaterialSource inventory,
     IDataSetStore dataSets,
     IItemStore items,
-    IRecipeStore recipes,
+    IRecipeExecutor recipes,
     IGemServiceProgramStore servicePrograms,
     IObjectProvider objects,
     Chamber chamber,
@@ -519,73 +522,11 @@ internal sealed class ChamberRunner(
     {
         var alarmRaised = false;
 
-        // One recipe in two namespaces for stream 15. Stream 15 has no message announcing one
-        // either, so a host finds the namespaces with S15F1 and then asks S15F3 for the recipes in
-        // each - which this store answers out of its index, with each recipe's byte count and its
-        // attributes. That row used to be the gap a user of this stream felt first: its reply
-        // carries three names the dictionary does not define, and it was refused for its SHAPE
-        // until S7F36 turned out to settle the nesting.
-        //
-        // Through the transactions rather than through a back door, because the store behind this
-        // one is a RecipeFileStore and a durable store has no Add: a recipe gets in by being
-        // granted and sent, which is what a host does. Each step asks first, so a second start
-        // over a directory that already has these leaves them exactly as the last host left them -
-        // and a seed that overwrote a recipe somebody downloaded would make the durability above
-        // worthless.
-        if ((await recipes.LoadAsync("PROD", "ETCH-7", stoppingToken)).Acknowledgement
-            != RecipeAcknowledgement.Accepted)
-        {
-            var seed = Encoding.ASCII.GetBytes("STEP 1: pump down\nSTEP 2: etch 40s\n");
-
-            await recipes.CreateNamespaceAsync("PROD", stoppingToken);
-            await recipes.RequestDownloadAsync(
-                new RecipeDownloadRequest { Namespace = "PROD", Id = "ETCH-7", Length = (uint)seed.Length },
-                stoppingToken);
-
-            await recipes.SaveAsync("PROD", "ETCH-7", seed, stoppingToken);
-        }
-
-        // What a NAMESPACE is, which S15F51 reports and no row in the reference sets. So this is
-        // the store's own door and the only one there is. Set on every start rather than written
-        // down, because it is this machine's configuration and not anything a host said: the same
-        // reason the service program store does not persist its Run delegate. Unconditional for
-        // that reason too - there is nothing on a disk for it to overwrite.
-        if (recipes is RecipeFileStore configured)
-        {
-            configured.SetNamespaceAttribute(
-                "PROD",
-                "DESCRIPTION",
-                SecsItem.A("the recipes this tool runs in production"));
-
-            // And the version S15F4 and S15F36 both report, which no row of stream 15 sets - a
-            // host sets one with S20F11, and this is the machine's own door for a recipe it was
-            // seeded with. Written down, unlike the attribute above: a version follows a body a
-            // host sent, so a restart cannot put it back out of configuration. Set only if the
-            // recipe has none, for the reason the seed asks first.
-            if (configured.Version("PROD", "ETCH-7") is null)
-            {
-                await configured.SetVersionAsync(
-                    "PROD",
-                    "ETCH-7",
-                    RecipeVersion.FromText("1.4.2"),
-                    stoppingToken);
-            }
-
-            // What makes a recipe valid, which S15F43 asks and E5 never defines. Set on every start
-            // and never written down, like the service program Run delegate below: it is what the
-            // machine does, not anything a host said. An empty body is the one thing this tool
-            // refuses to run, and it is not an attribute, so the verdict names none.
-            configured.Validator = context => new RecipeValidation { IsValid = !context.Recipe.IsEmpty };
-
-            // How much recipe body each namespace may hold, which S15F39 reports in bytes. Set on
-            // every start and never written down: it is this machine's configuration, like the
-            // validator, and what it is measured against - the recipes - is on the disk already.
-            configured.NamespaceCapacity = 16 * 1024 * 1024;
-
-            // The auto-select flag is NOT set here, on purpose: a host sets it at S15F41 and the
-            // store writes it down, so seeding one would overwrite what the last host asked for -
-            // the reason the recipe seed above asks first.
-        }
+        // One recipe for stream 15. Only if there is none, so that one a host has replaced stays replaced.
+        await recipes.DownloadAsync(
+            new Recipe { Specification = "PROD>ETCH-7>", Body = RecipeBody.FromText("STEP 1: pump down\nSTEP 2: etch 40s\n") },
+            mayOverwrite: false,
+            stoppingToken);
 
         // What running a service program means on this machine, set here because it is the one
         // thing about the store that a directory cannot hold: a run is what the machine DOES, and
@@ -599,10 +540,6 @@ internal sealed class ChamberRunner(
                 return GemServiceProgramRun.Completed(results);
             };
         }
-
-        // And the empty one, which the host sample deletes and this puts back - a namespace with
-        // no recipes in it is the one piece of this seeding a restart cannot infer from a record.
-        await recipes.CreateNamespaceAsync("DEV", stoppingToken);
 
         // Two items for stream 21. The store takes a manual from this application and from nobody else. The
         // program is put there only if there is none, so that one a host has replaced stays replaced.

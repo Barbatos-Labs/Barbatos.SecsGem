@@ -160,6 +160,7 @@ was reworded.
 - 135. Stream 18 is a carrier ID reader
 - 136. Stream 21 moves files
 - 137. Whoever wants a data set reads it
+- 138. A machine takes a recipe, checks it, and uses it
 
 ## 0. The repository and its build
 
@@ -5292,7 +5293,7 @@ DurableRecordDirectory can read a record's fields without its payload for that.
 
 ## 137. Whoever wants a data set reads it
 
-feat! - its hash is added by the next chapter
+`9e09663` - feat!
 
 A data set of stream 13 has a name. The end that wants it opens it under a handle, reads it a block
 at a time and closes it, and the end that has it only says so. This package had numbered data sets
@@ -5328,3 +5329,41 @@ each.
 
 DataSets has 117 tests on three runtimes. Every message fits its row in the catalogue with every
 field filled. 133 controls, each caught.
+
+## 138. A machine takes a recipe, checks it, and uses it
+
+feat! - its hash is added by the next chapter
+
+Stream 15 is recipe management: a host downloads a recipe to a machine, has it verified, selects it
+and gets it back, and either end can work with the recipe namespaces the other has. This package had
+other messages under those numbers, with locks, grants, versions and directories, and more of them
+on streams 19 and 20. No other library's machine would have understood one.
+
+- `RecipePeer` is either end, and what it is given decides what it answers. A machine has an
+  `IRecipeExecutor`, for S15F27 to F36. An end with namespaces has an `IRecipeNamespaceService`, for
+  S15F3 to F26. An end with neither only asks.
+- `RecipeStore` is an executor, in memory or with a file for each recipe. What is selected is there
+  after a restart. A selected recipe is neither replaced nor deleted, a selection is all of it or
+  nothing, and an empty list names no recipe rather than every one.
+- A recipe too large for one message goes by name in S15F49 and F51, and its bytes by stream 13. The
+  samples have a machine that fetches one, stores it and says so with S15F53.
+- S6F25 says that something happened to a recipe. `Gem` had left it for this.
+- A body is bytes or text and stays what it was. A request with a field that cannot be read, or a
+  command with no name, is refused with the name of the item and reaches nobody. A reply about
+  another recipe, request or command throws.
+- The package depends on `Objects` now, for the errors of a reply and the parts of a specifier.
+
+Breaking: `RecipeHost`, `RecipeEquipment`, `IRecipeStore` and both of its stores, `RecipeLockToken`,
+`RecipeVersion` and all that went with them are gone. `AddRecipeHost` is `AddRecipes`, and
+`AddRecipeEquipment` and `AddRecipeFileEquipment` are `AddRecipeExecutor`. Files of the old store
+are left where they are, and are not read.
+
+What the services mean is in SEMI E42, and no public source prints it. So there is no implementation
+of a namespace here, S15F37 to F48 are not served, and the README says what else that leaves open.
+
+A test that failed was not reported: the runner loses a message with control characters in it,
+leaves the test out of its count and says that all passed. The two tests that could do so compare
+in another way now, and CLAUDE.md has the rule.
+
+Recipes has 166 tests on three runtimes. Every message fits its row in the catalogue with every
+field filled. 106 controls, each caught.

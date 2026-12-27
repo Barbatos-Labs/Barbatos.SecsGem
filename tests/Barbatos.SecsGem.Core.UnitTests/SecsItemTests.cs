@@ -70,7 +70,7 @@ public sealed class SecsItemTests
         using var read = SecsItem.Decode(text.ToByteArray());
 
         Assert.Equal(every, text.ToByteArray()[^length..]);
-        Assert.Equal(text, read);
+        Assert.True(text.Equals(read), "The item is not what was written.");
         Assert.Equal(every, System.Text.Encoding.Latin1.GetBytes(read.GetString()));
     }
 

@@ -10,7 +10,7 @@ signature is a breaking change in somebody's fab.
 src/          twenty-seven shipping packages, one folder each (+ README.md, API-REFERENCE.md)
 src/Shared/   compile-linked source, not a package: the serialization hub registration, the
               durable record directory seven stores in four packages keep their files with, the
-              chunked bytes two packages keep large contents in, and the ACKA, ERRCODE and
+              chunked bytes three packages keep large contents in, and the ACKA, ERRCODE and
               ERRTEXT of a service's reply
 samples/      equipment (passive), host (active), transcode CLI
 tests/        one xUnit project per package + IntegrationTests
@@ -23,11 +23,12 @@ assets/       SML/JSON conformance fixtures
 
 ```
 Core  <-  Hsms  <-  Gem                                     E30
-            ^----  Subsystems, Recipes, ControlPrograms,
-                   ItemTransfer                             E5 streams 18, 15, 8, 21
+            ^----  Subsystems, ControlPrograms,
+                   ItemTransfer                             E5 streams 18, 8, 21
             ^----  WaferMap, Objects                        E5 stream 12, and E39
                                  ^-- Material               E5 streams 3 and 4; ServiceError only
                                  ^-- DataSets               E5 stream 13; what a table carries only
+                                 ^-- Recipes                E5 stream 15; ServiceError and specifiers only
                                  ^-- Carriers, Substrates, ControlJobs, ProcessJobs
                                      (E87, E90, E94, E40)  ^-- MaterialFlow   (joins them)
                                  ^-- PerformanceTracking   (E116)
@@ -164,6 +165,9 @@ got one, and skips rather than passes where it cannot.
   a reply that never comes hangs instead of failing. A runner has to notice a run with no summary
   line.
 - **Wait for what the assertion reads**, not for the harness's record of the message that caused it.
+- **An assertion that prints control characters can fail in silence**: the runner loses the message,
+  leaves the test out of its count and says "Passed!". Compare bytes, or `Assert.True` with a plain
+  text.
 - **Match a log line on the store's own words**, not on a short identifier the temporary directory's
   name could contain.
 - **Negative controls are part of the change.** Break each new rule singly in a copy, check that the

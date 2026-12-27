@@ -8,14 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Barbatos.SecsGem.Recipes.UnitTests;
 
-/// <summary>
-/// A logger that keeps what it was told, so a test can assert on a diagnostic.
-/// </summary>
-/// <remarks>
-/// Worth having wherever a branch's whole effect is the log line, and stream 15 has several: a
-/// body the answering end could not read, which <c>RMACK</c> reports as a plain rejection with no
-/// reason, and an <c>RMACK</c> in the reserved range, where the code itself has nowhere else to go.
-/// </remarks>
+/// <summary>A logger that keeps what it was told, for a rule whose whole effect is a line in the log.</summary>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
     private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();

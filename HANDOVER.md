@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 133. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 138. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -26,9 +26,9 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    ends send, reads it off the wire through `tests/Shared/CatalogueWitness.cs`, and nothing differs
    from its row.
 
-   Rows that wait for something else: S6F25 (a recipe changed) goes with the rewrite of `Recipes`,
-   and S6F27 to F30 (reports of traces that stream 17 defines) with whatever is decided about stream
-   17. S7F37 to F44 (large programs as data sets) are in `DataSets`. The catalogue lets either end
+   S6F25 (a recipe changed) is in `Recipes`, and S7F37 to F44 (large programs as data sets) in
+   `DataSets`. S6F27 to F30 (reports of traces that stream 17 defines) wait for whatever is decided
+   about stream 17. The catalogue lets either end
    send S7F1, F3, F5, F7, F9, F23, F25, F33 and F35; here only the host does. A machine that asks
    its host which program a lot needs would be a useful addition.
 2. **`WaferMap`** is done, in chapter 125, and `WaferMapAgainstTheCatalogueTests` holds it there.
@@ -65,19 +65,18 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 10. **`DataSets`** (stream 13, with S7F37 to F44) is done, in chapter 137. `src/Shared` has the
    chunked bytes that it and `ItemTransfer` keep their contents in. What its codes and lengths mean
    comes from secsgem.net and from Hume's message reference; its README lists what neither says.
-11. **`Recipes` is next** (stream 15, with S6F25 and F26): replace the messages. The durable record
-   directory and most of the store can stay. Decide then what to do about streams 17, 19 and 20,
-   which nothing serves properly.
+11. **`Recipes`** (stream 15, with S6F25) is done, in chapter 138. What its services mean is in SEMI
+   E42, and no public source prints it, so the package has a store for a machine and only an
+   interface for an end with recipe namespaces. S15F37 to F48 are not served.
+12. **Decide about streams 17, 19 and 20**, which nothing serves. Stream 17, with S6F27 to F30, is
+   data reports and traces, and a GEM machine could use it. Streams 19 and 20 are recipe systems of
+   newer standards; look for a second source of what they mean before starting.
 
-For each package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
+For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared
 file, wrap both transports, drive everything, and compare `Mismatches` with the list of what is
-left. `NeverFilled` and `EmptyInAnotherFormat` have to be empty too: an empty item fits every row, and
-S1F10 was text for a hundred chapters behind one. Take the warning off its README last.
-
-Prose in a package that has not been rewritten still argues from the old catalogue, and some of it
-names tests that are gone (`SecsCatalogStream*Tests`, `SecsCatalogRefusalPartitionTests`). It goes
-with the rewrite; do not repair it separately.
+left. `NeverFilled` and `EmptyInAnotherFormat` have to be empty too: an empty item fits every row,
+and S1F10 was text for a hundred chapters behind one.
 
 **An equipment maker's GEM manual is a second opinion for what a message means**, which the
 catalogue does not say: GPD Global's "FLOware GEM Interface",

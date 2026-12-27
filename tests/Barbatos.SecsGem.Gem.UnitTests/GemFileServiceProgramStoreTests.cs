@@ -13,7 +13,7 @@ namespace Barbatos.SecsGem.Gem.UnitTests;
 /// <remarks>
 /// <para>
 /// The mechanism is <c>DurableRecordDirectory</c>, shared as source with four packages and tested
-/// hardest in <c>RecipeFileStoreTests</c>. What is tested here is what belongs to <em>stream 2's
+/// hardest in <c>RecipeStoreTests</c>. What is tested here is what belongs to <em>stream 2's
 /// service programs</em>: the program comes back, and the <strong>results of a run do not</strong> -
 /// because a result is what the machine produced, and a restarted machine has produced nothing.
 /// </para>
