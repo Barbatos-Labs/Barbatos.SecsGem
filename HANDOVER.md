@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 175. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 176. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -140,14 +140,11 @@ Everything here is ready to be rehearsed. What is left is the owner's, in this o
 3. Run that workflow by hand. It does everything except pushing, and leaves the packages to look at.
 4. Put the date in `CHANGELOG.md`, and publish a GitHub Release with the tag `v0.1.0`.
 
-Decisions that are the owner's:
+Decided by the owner, in chapter 176:
 
-- **.NET 8 and 9 have been out of support since 2026-11-10**, and .NET 11 is out. The packages target
-  8, 9 and 10. Fabs keep a runtime for long, which speaks for 8. Dropping a framework after the first
-  release breaks somebody, and adding one does not.
-- `init-barbatos-secsgem.ps1` made the first twenty-two projects and knows nothing of the rest. With
-  `-Force` it writes over files that were changed since. Nothing uses it.
-- `build/nuget.png`, the icon, was drawn for this and has not been approved by anybody.
+- **The first version targets .NET 8, 9 and 10.** 8 and 9 have been out of support since 2026-11-10,
+  and a fab keeps a runtime for long. .NET 11 is added later, which breaks nobody.
+- `build/nuget.png` is the icon.
 
 ## Open questions
 

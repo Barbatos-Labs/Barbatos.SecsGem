@@ -198,6 +198,7 @@ was reworded.
 - 173. The variables E87 and E94 name
 - 174. An item that has given its memory back says so
 - 175. What a first release needs
+- 176. Three decisions before the first release
 
 ## 0. The repository and its build
 
@@ -6385,7 +6386,7 @@ with nothing to say so.
 
 ## 175. What a first release needs
 
-build - its hash is added by the next chapter
+build - `0b32bb8`
 
 The packages could be built and could not be released. No workflow published them, the packages had
 no icon, 83 links in their pages went nowhere on nuget.org, and the README was a list of chapters.
@@ -6431,3 +6432,19 @@ and the policy, which are the owner's.
 8 controls, each caught: a relative link, a missing icon, missing symbols and an unsigned assembly
 in a package; a renamed member in the README and in two skills; and a test host that ends before
 its summary.
+
+## 176. Three decisions before the first release
+
+chore - its hash is added by the next chapter
+
+The owner decided the three questions that chapter 175 left open.
+
+- The first version targets .NET 8, 9 and 10. 8 and 9 have been out of support since 2026-11-10,
+  and a fab keeps a runtime for long. Adding .NET 11 later breaks nobody, where dropping a
+  framework would.
+- The icon in build/ stays.
+- init-barbatos-secsgem.ps1 is gone. It made the first twenty-two projects and knew nothing of the
+  rest, and with -Force it wrote over files that were changed since. Nothing referred to it. It is
+  in the history.
+
+HANDOVER.md has the first two as decided, and what is left before the release is the owner's.

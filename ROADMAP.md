@@ -108,4 +108,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 173 | **The variables E87 and E94 name.** Where each carrier is, what each port does and which jobs wait: `CarrierVariables` and `ControlJobVariables` make the values, for a status variable of the machine's. | Done |
 | 174 | **An item that has given its memory back says so.** Reading one gave what was in the buffer by then, which is another message's. It throws, and the buffer goes back once however many threads let go of it. | Done |
 | 175 | **What a first release needs.** A publishing workflow that tests, packs, signs and checks before it pushes, and a rehearsal of it; a README to land on, a changelog and a guide for contributors; and `.claude`, with the rules by area, the procedures, and six skills for whoever uses the packages. | Done |
+| 176 | **Three decisions before the first release.** .NET 8, 9 and 10 for the first version, the icon, and no more bootstrap script. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
