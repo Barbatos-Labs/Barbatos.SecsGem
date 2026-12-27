@@ -17,6 +17,7 @@ public sealed class GemDataReportTests
     private const uint Start = 1_000;
     private const uint Stop = 1_001;
     private const uint Other = 1_002;
+    private const uint SpoolEnded = 1_004;
 
     private double _pressure = 1;
     private int _flow = 1;
@@ -30,6 +31,7 @@ public sealed class GemDataReportTests
         .AddEvent(Start, "Start")
         .AddEvent(Stop, "Stop", enabledByDefault: false)
         .AddEvent(Other, "Other")
+        .AddSpoolEvents(1_003, SpoolEnded, 1_005, enabledByDefault: false)
         .AddAlarm(new GemAlarm { Id = 9_000, Text = "Hot", SetEventId = Start, ClearEventId = Stop });
 
     private SecsItem ReadPressure()
@@ -352,6 +354,28 @@ public sealed class GemDataReportTests
         pair.Clock.Advance(TimeSpan.FromSeconds(2));
         await GroupsAsync(groups, 2);
         Assert.Equal(["2: 5(1)", "1: 6(1,LOT-1)"], groups);
+    }
+
+    /// <summary>The values are read with nothing held, and the report may be deleted meanwhile.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task A_report_deleted_while_it_is_read_is_in_no_sample()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (pair, groups) = await OpenAsync();
+        await using var closing = pair;
+        using var held = new ManualResetEventSlim();
+
+        await CreateAsync(pair, Trace(1, null, 2, 5, 6));
+        _held = held;
+        await SampleAsync(pair);
+        await pair.Host.DefineReportsAsync([(6, [])], token);
+        await pair.Host.DefineReportsAsync([(6, [2])], token);
+        _held = null;
+        held.Set();
+        await SettleAsync(pair);
+        await SampleAsync(pair);
+        await GroupsAsync(groups, 1);
+        Assert.Equal("1: 5(1) / 5(1)", groups[0]);
     }
 
     [Fact(Timeout = 15_000)]
@@ -779,6 +803,29 @@ public sealed class GemDataReportTests
 
         link.Clock.Advance(TimeSpan.FromSeconds(1));
         await GemLink.WaitUntilAsync(() => link.Equipment.SpoolCountActual == 1, "the group to be held");
+    }
+
+    /// <summary>What happens off-line is not reported, and it has happened all the same.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task A_trace_begins_with_the_end_of_a_spool_that_nobody_is_told_of()
+    {
+        await using var link = await TracedAsync(
+            static options => options.ResetLinkStateOnDisconnect = false,
+            spool: new GemInMemorySpool(),
+            startEvent: SpoolEnded);
+        Assert.True(link.Equipment.GoOffline());
+        await link.DeselectAsync();
+        await GemLink.WaitUntilAsync(() => link.Equipment.SpoolState == GemSpoolState.Active, "the spool to begin");
+        await link.OpenAsync();
+
+        // Its values are read off-line too. The sample is sent once there is somebody to have it.
+        await GemLink.WaitUntilAsync(
+            () =>
+            {
+                link.Clock.Advance(TimeSpan.FromSeconds(1));
+                return Volatile.Read(ref _reads) > 0;
+            },
+            "the trace to have begun");
     }
 
     [Fact(Timeout = 15_000)]

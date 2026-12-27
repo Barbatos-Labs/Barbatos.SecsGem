@@ -289,6 +289,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 163 | **A place that holds several.** E90's batch location, for the boat of a furnace: its state, who is at which position, and the two names of a wafer's place in it. | Done |
 | 164 | **The next lot while this one runs.** E94 selects the next control job before the last is over, and a machine may run several: `ConcurrentJobs`. | Done |
 | 165 | **A lot that is over goes with its material.** E94's thirteenth transition: a control job is deleted by itself when the last of its carriers has left the machine. | Done |
+| 166 | **What the build machines had been saying.** CI had failed since chapter 117: a line ending on Windows, and six tests that failed now and then. Four of those had found three defects of the library. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

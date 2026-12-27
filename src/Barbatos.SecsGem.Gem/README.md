@@ -696,7 +696,8 @@ nothing, what this library does:
   not sent.
 - **`IsEnabled` false makes a trace that takes no samples.** S6F29 can still ask for it. No message
   enables it later: delete it and create it again.
-- **A deleted report leaves its traces**, and a trace with no report left is deleted.
+- **A deleted report leaves its traces**, a sample that is being read among them, and a trace with no
+  report left is deleted.
 - **These are not the traces of S2F23.** Either kind has its own identifiers and its own `MaxTraces`,
   and S2F61 and F63 read back only the others. Identifiers are numbers here, as everywhere in this
   package. `MaxTraceVariables`, `MaxTraceGroupSize` and `MinTracePeriod` hold for both kinds.
@@ -825,7 +826,8 @@ With those three declared the equipment reports them itself:
 
 - **Activated** is the first message in the spool, in front of all the host missed. With it enabled,
   every loss of the host leaves something to fetch.
-- **Deactivated** follows the last held message, or the S6F24 of a purge.
+- **Deactivated** follows the last held message, or the S6F24 of a purge. One that ended while the machine
+  was off-line is not reported, and not after it has gone on-line either.
 - **TransmitFailure** says that a held message the host had asked for could not be sent. It is kept,
   and the event goes behind it. Reaching `MaxSpoolTransmit` is not one.
 

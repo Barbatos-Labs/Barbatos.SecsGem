@@ -619,6 +619,11 @@ public sealed class HsmsConnection : IAsyncDisposable
 
             case MessageType.SelectResponse:
                 frame.Dispose();
+
+                // Before the state is published, because a handler of that takes as long as it likes and T6
+                // is over: what it waited for is here.
+                _pending.TryCompleteControl(header.SystemBytes, header);
+
                 if (header.SelectStatus == SelectStatus.Success)
                 {
                     t7.Stop();
@@ -630,7 +635,6 @@ public sealed class HsmsConnection : IAsyncDisposable
                     _logger.LogWarning("The peer refused Select with {Status}.", header.SelectStatus);
                 }
 
-                _pending.TryCompleteControl(header.SystemBytes, header);
                 return false;
 
             case MessageType.DeselectRequest:

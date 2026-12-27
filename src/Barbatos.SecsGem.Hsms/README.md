@@ -215,7 +215,7 @@ Each report can be turned off: `SendS9F1OnUnknownDeviceId`, `SendS9F3F5OnUnhandl
 | --- | --- | --- |
 | T3 | A sent primary waiting for its secondary | The send throws `SecsTimeoutException`, and S9F9 goes to the peer. A peer that says no ends the wait sooner. |
 | T5 | Between two connection attempts | Not an expiry: a floor on how often an active entity knocks. |
-| T6 | A control request waiting for its response | Select fails and the link drops; an explicit `LinkTestAsync` throws. |
+| T6 | A control request waiting for its response | Select fails and the link drops; an explicit `LinkTestAsync` throws. A response that has arrived counts, however long a `StateChanged` handler takes over it. |
 | T7 | Connected but not selected | The link is dropped rather than left half-open. |
 | T8 | The gap between bytes of **one** message | The link is dropped. See below - this one is widely got wrong. |
 

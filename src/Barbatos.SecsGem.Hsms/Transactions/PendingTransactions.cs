@@ -99,7 +99,7 @@ internal sealed class PendingTransactions
     {
         try
         {
-            return await pending.WaitAsync(t3, _timeProvider, cancellationToken).ConfigureAwait(false);
+            return await WaitAsync(pending, t3, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -126,7 +126,7 @@ internal sealed class PendingTransactions
     {
         try
         {
-            return await pending.WaitAsync(t6, _timeProvider, cancellationToken).ConfigureAwait(false);
+            return await WaitAsync(pending, t6, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -135,6 +135,23 @@ internal sealed class PendingTransactions
         finally
         {
             _control.TryRemove(systemBytes, out _);
+        }
+    }
+
+    /// <summary>Waits for an answer, and takes one that has arrived over a timer that has run out.</summary>
+    /// <remarks>
+    /// An answer is handed over on the thread pool, and on a machine that is busy the timer can be handed
+    /// over first. What is asked here is whether the far end answered in time, and it had.
+    /// </remarks>
+    private async Task<T> WaitAsync<T>(Task<T> pending, TimeSpan timer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await pending.WaitAsync(timer, _timeProvider, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException) when (pending.IsCompletedSuccessfully)
+        {
+            return await pending.ConfigureAwait(false);
         }
     }
 

@@ -48,8 +48,11 @@ public class SecsBodyStructureTests
 
         var checkedRows = 0;
 
-        foreach (var fields in reader.ReadToEnd().Split('\n').Select(line => line.Split('|')))
+        // By lines, whichever way a checkout has ended them.
+        while (reader.ReadLine() is { } line)
         {
+            var fields = line.Split('|');
+
             if (fields.Length == 8
                 && byte.TryParse(fields[0], out var s)
                 && byte.TryParse(fields[1], out var f)

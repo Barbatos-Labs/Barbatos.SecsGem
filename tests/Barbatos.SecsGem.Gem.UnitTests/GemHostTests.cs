@@ -460,7 +460,6 @@ public class GemHostTests
     public async Task A_machine_that_asks_takes_its_hosts_time()
     {
         await using var pair = GemPair.Start(Model, gem: static o => o.AcceptHostClockSet = false);
-        Assert.False(await GemPair.SentAsync(pair.Equipment.SynchronizeClockAsync(GemPair.Token)));
         await pair.OpenAsync();
 
         // A host that was not asked is refused here, and one that was is believed.
@@ -474,6 +473,13 @@ public class GemHostTests
         Assert.Equal(
             pair.Clock.GetUtcNow().ToString("yyyyMMddHHmmssff", CultureInfo.InvariantCulture),
             answer.Item!.GetString());
+
+        // One that is off-line asks nobody, and neither does one that no host has.
+        Assert.True(pair.Equipment.GoOffline());
+        Assert.False(await GemPair.SentAsync(pair.Equipment.SynchronizeClockAsync(GemPair.Token)));
+
+        await using var alone = GemPair.Start(Model, gem: static o => o.CommunicationEnabled = false);
+        Assert.False(await GemPair.SentAsync(alone.Equipment.SynchronizeClockAsync(GemPair.Token)));
     }
 
     [Fact(Timeout = 15_000)]

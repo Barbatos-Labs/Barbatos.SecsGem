@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 165. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 166. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -149,6 +149,10 @@ Facts only; none of either's prose belongs here.
    test after anything that changes what gets packed.
 5. **Add the chapter to `CHAPTERS.md`**, put the previous chapter's hash on its entry, and check the
    README's roadmap has a row for it.
+6. **Look at what CI says of the push**, both legs: `gh api
+   "repos/{owner}/{repo}/actions/runs?branch=main&per_page=3"`. It was red from chapter 117 to 165 and
+   nobody looked, because everything passed here. A test that fails there now and then is read like one
+   that always does: of the six that did, four had found a defect.
 
 Running the smoke test needs `pwsh`. Where it is not installed, `dotnet tool install --global
 PowerShell --version 7.4.6` worked on Linux; the latest version of that tool failed to install

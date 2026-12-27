@@ -576,6 +576,8 @@ public sealed partial class GemEquipment
         {
             if (sample is not null)
             {
+                // A report may have been deleted while its values were being read.
+                DropFrom(sample, one => !Reports.Contains(one.Report));
                 _taken++;
                 _group.Add(Request.SendsOnlyChanges ? sample.FindAll(HasChanged) : sample);
             }
@@ -609,9 +611,14 @@ public sealed partial class GemEquipment
 
             foreach (var sample in _group)
             {
-                sample.FindAll(one => ReferenceEquals(one.Report, report)).ForEach(static one => one.Values.Dispose());
-                sample.RemoveAll(one => ReferenceEquals(one.Report, report));
+                DropFrom(sample, one => ReferenceEquals(one.Report, report));
             }
+        }
+
+        private static void DropFrom(List<ReportSample> sample, Predicate<ReportSample> isOut)
+        {
+            sample.FindAll(isOut).ForEach(static one => one.Values.Dispose());
+            sample.RemoveAll(isOut);
         }
 
         internal void Clear()

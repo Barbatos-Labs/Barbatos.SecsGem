@@ -237,6 +237,43 @@ public sealed class GemSpoolOrderTests
         Assert.True(await sending);
     }
 
+    [Theory(Timeout = 15_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_ended_off_line_is_not_reported_by_a_machine_that_is_on_line_since(bool isOffline)
+    {
+        _ = TestContext.Current.CancellationToken;
+        using var going = new ManualResetEventSlim(isOffline is false);
+        var log = new WaitingLogger("Active -> Inactive", going);
+        await using var link = GemLink.Start(ModelWithEvents, spool: new GemInMemorySpool(), logger: log);
+        await link.OpenAsync();
+        link.Equipment.SelectSpooledMessages([(5, 1)]);
+
+        if (isOffline)
+        {
+            Assert.True(link.Equipment.GoOffline());
+        }
+
+        await link.DeselectAsync();
+        await WaitForAsync(link, GemSpoolState.Active);
+        await link.OpenAsync();
+
+        if (isOffline)
+        {
+            // The spool is ending, and the machine's loop has not come to the event yet.
+            Assert.True(log.Reached.Wait(TimeSpan.FromSeconds(10), GemLink.Token));
+            Assert.True(await link.GoOnlineAsync());
+            going.Set();
+        }
+        else
+        {
+            await AssertEventsAsync(link, Deactivated);
+        }
+
+        await WaitForAsync(link, GemSpoolState.Inactive);
+        await AssertQuietAsync(link);
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task The_event_is_held_only_when_events_are()
     {
@@ -561,6 +598,27 @@ public sealed class GemSpoolOrderTests
         {
             using var report = await link.ReceiveAsync();
             Assert.Equal((6, 11, eventId), (report.S, report.F, EventOf(report)));
+        }
+    }
+
+    /// <summary>Keeps whoever logs a line waiting in it.</summary>
+    private sealed class WaitingLogger(string line, ManualResetEventSlim going) : ILogger<GemEquipment>
+    {
+        public ManualResetEventSlim Reached { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+            => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).Contains(line, StringComparison.Ordinal))
+            {
+                Reached.Set();
+                going.Wait(TimeSpan.FromSeconds(10));
+            }
         }
     }
 

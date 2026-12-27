@@ -113,6 +113,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     private bool _spoolOutOfRoom;
 
     private GemSpoolState _spoolState;
+    private volatile bool _spoolEndedOnline;
     private int _spoolActual;
     private int _spoolTotal;
     private int _spoolDiscarded;
@@ -760,7 +761,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
                         break;
 
                     case LinkEvent.SpoolEmptied:
-                        await ReportSpoolEventAsync(static events => events.Deactivated, cancellationToken).ConfigureAwait(false);
+                        await ReportSpoolEndAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
                     case LinkEvent.TraceDue:
@@ -5121,6 +5122,23 @@ public sealed partial class GemEquipment : IAsyncDisposable
             SpoolCountActual);
     }
 
+    /// <summary>Reports that spooling has ended, unless the machine was off-line when it did.</summary>
+    /// <remarks>
+    /// The loop comes to this later than it happened, and an operator may have gone on-line in between. What
+    /// happens off-line is not reported, then or afterwards.
+    /// </remarks>
+    private async ValueTask ReportSpoolEndAsync(CancellationToken cancellationToken)
+    {
+        if (_spoolEndedOnline)
+        {
+            await ReportSpoolEventAsync(static events => events.Deactivated, cancellationToken).ConfigureAwait(false);
+        }
+        else if (Model.SpoolEvents is { Deactivated: var eventId })
+        {
+            ApplyEventToTraces(eventId);
+        }
+    }
+
     /// <summary>Reports one of the spool's events, on this object's own loop.</summary>
     private async ValueTask ReportSpoolEventAsync(Func<GemSpoolEvents, uint> choose, CancellationToken cancellationToken)
     {
@@ -5363,6 +5381,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
 
         _spoolStart = null;
+        _spoolEndedOnline = IsOnline;
         SetSpoolState(GemSpoolState.Inactive, reason);
         Volatile.Write(ref _spoolActual, 0);
 

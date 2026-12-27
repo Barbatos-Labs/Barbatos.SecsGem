@@ -40,6 +40,37 @@ public sealed class HsmsTimerTests
         Assert.Same(primary, error.SecsMessage);
     }
 
+    [Fact(Timeout = 15_000)]
+    public async Task T6_is_over_when_the_answer_is_here()
+    {
+        _ = TestContext.Current.CancellationToken;
+
+        // Many, because which of the two the thread pool hands over first is its own affair.
+        for (var i = 0; i < 50; i++)
+        {
+            await using var link = TestLink.Start(active: true, configure: NoLinkTest);
+
+            link.Connection.StateChanged += (_, change) =>
+            {
+                // Whoever listens takes longer than T6 over it.
+                if (change.Current is HsmsConnectionState.Selected)
+                {
+                    link.Clock.Advance(link.Options.T6);
+                }
+            };
+
+            await link.SelectAsync();
+
+            // Answered, so the link is as it was.
+            await link.SendAsync(HsmsMessage.Control(MessageType.LinkTestRequest, 0x6001));
+            using var answer = await link.ReadAsync();
+            Assert.Equal(MessageType.LinkTestResponse, answer.Header.MessageType);
+            await Task.Delay(1, Frames.Token);
+            Assert.True(link.Connection.IsSelected);
+            Assert.Equal(2, link.Transitions.Count);
+        }
+    }
+
     [Fact]
     public async Task T3_is_reported_to_the_peer_as_S9F9()
     {

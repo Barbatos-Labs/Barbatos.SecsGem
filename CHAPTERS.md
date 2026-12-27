@@ -188,6 +188,7 @@ was reworded.
 - 163. A place that holds several
 - 164. The next lot while this one runs
 - 165. A lot that is over goes with its material
+- 166. What the build machines had been saying
 
 ## 0. The repository and its build
 
@@ -6147,7 +6148,7 @@ while a job ran has to look at CurrentJobs.
 
 ## 165. A lot that is over goes with its material
 
-feat - its hash is added by the next chapter
+`0c470c1` - feat
 
 E94 has a machine delete a control job by itself once it is over and its material has left. Both
 manuals print that as the thirteenth transition. Here somebody had to call Delete, and a machine
@@ -6164,3 +6165,29 @@ whose host did not kept every lot it had ever run.
 A job that names no carrier is still the application's to delete.
 
 18 controls, each caught.
+
+## 166. What the build machines had been saying
+
+fix - its hash is added by the next chapter
+
+CI had failed on every push to main since chapter 117, and nobody had looked, because everything
+passed here. One test failed on Windows each time. Six more failed now and then, and four of those
+had found a defect.
+
+- A checkout on Windows ends the lines of the catalogue's data file in CRLF. The library reads
+  lines and did not mind; the test that compares the file with what is read from it did. The file
+  now has the same bytes everywhere, and so has the assembly that it is embedded in.
+- T6 could end a wait whose answer had arrived. The connection published Selected before it handed
+  the answer over, so a StateChanged handler that took longer than T6 dropped a link that was
+  working. The answer goes first now, and one that is here counts for T3 and T6 even where the
+  timer is handed over before it.
+- A report that was deleted while a trace read its values was still in that sample.
+- A spool that ended while the machine was off-line was reported if the machine had gone on-line
+  before its loop came to the event. It is not reported now, and still begins and ends the traces
+  that wait for it.
+- One test asked a machine something before it had a host, and lost when the host was quick. The
+  sixth had been mended by chapter 144.
+
+HANDOVER says to look at CI after each push.
+
+11 controls, each caught.

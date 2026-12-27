@@ -11,6 +11,9 @@
 *.json     text
 *.yml      text eol=lf
 
+# Embedded in an assembly, which is then the same one whichever system built it.
+src/**/Data/*.txt text eol=lf
+
 *.png      binary
 *.snk      binary
 
