@@ -1,0 +1,84 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Collections.Concurrent;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.SecsGem.Links;
+using Barbatos.SecsGemStudio.Simulation;
+using Microsoft.Extensions.Logging;
+
+namespace Barbatos.SecsGemStudio.SecsGem.Nodes;
+
+/// <summary>What the nodes of one run share: the links, each of which is there from its first use on.</summary>
+internal sealed partial class SecsGemNodes : INodeSet
+{
+    private readonly RunSetup _setup;
+    private readonly ILoggerFactory? _loggers;
+    private readonly ConcurrentDictionary<Id<Link>, Lazy<LinkSession>> _sessions = [];
+
+    public SecsGemNodes(RunSetup setup, ILoggerFactory? loggers)
+    {
+        _setup = setup;
+        _loggers = loggers;
+        Executors = new Dictionary<string, INodeExecutor>([.. Links(), .. Hosts(), .. Machines(), .. Messages()]);
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<string, INodeExecutor> Executors { get; }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var session in _sessions.Values.Where(session => session.IsValueCreated))
+        {
+            await session.Value.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Finds the link to the machine that a node is about.</summary>
+    private LinkSession SessionOf(INodeContext context)
+    {
+        var machine = context.Machine;
+
+        var link = _setup.Project.Links.Find(link => link.Equipment.Endpoint == machine.Id)
+            ?? throw context.Fail(IssueKinds.LinkDown, null, ("endpoint", machine.Name), ("error", "there is no link to it."));
+
+        return _sessions.GetOrAdd(link.Id, _ => new Lazy<LinkSession>(() => new LinkSession(_setup, link, machine, _loggers))).Value;
+    }
+
+    /// <summary>Finds the link, which has to be one that can carry a message now.</summary>
+    private LinkSession Selected(INodeContext context, EndpointRole from)
+    {
+        var session = SessionOf(context);
+
+        return session.Side(from).Connection.IsSelected
+            ? session
+            : throw context.Fail(IssueKinds.LinkDown, null, ("endpoint", session.MachineEndpoint.Name), ("error", "it has not been connected, or no longer is."));
+    }
+
+    private static EndpointRole From(INodeContext context) => context.Text("from") == "equipment" ? EndpointRole.Equipment : EndpointRole.Host;
+
+    private static KeyValuePair<string, INodeExecutor> Step(string key, Func<IStepContext, CancellationToken, ValueTask<string?>> run) => new(key, new StepNode(run));
+
+    private static KeyValuePair<string, INodeExecutor> Value(string key, Func<string, INodeContext, object?> read) => new(key, new ValueNode(read));
+
+    private static KeyValuePair<string, INodeExecutor> Trigger(string key, Func<ITriggerContext, IDisposable> listen) => new(key, new TriggerNode(listen));
+
+    private sealed class StepNode(Func<IStepContext, CancellationToken, ValueTask<string?>> run) : IStep
+    {
+        public ValueTask<string?> RunAsync(IStepContext context, CancellationToken cancellationToken) => run(context, cancellationToken);
+    }
+
+    private sealed class ValueNode(Func<string, INodeContext, object?> read) : IValue
+    {
+        public object? Read(string port, INodeContext context) => read(port, context);
+    }
+
+    private sealed class TriggerNode(Func<ITriggerContext, IDisposable> listen) : ITrigger
+    {
+        public IDisposable Listen(ITriggerContext context) => listen(context);
+    }
+}

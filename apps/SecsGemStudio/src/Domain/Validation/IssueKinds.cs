@@ -9,7 +9,7 @@ namespace Barbatos.SecsGemStudio.Domain.Validation;
 /// <remarks>
 /// A code is kept for good, because translations, documents and agents go by it. SGS0 is for a change that
 /// was refused, SGS1 for hosts, machines and links, SGS2 for scenarios, SGS4 for what a machine has.
-/// SGS2002, a message that differs from the catalogue, and SGS3, a run, come with the engine.
+/// SGS3 is for a run: why it did not begin, or why it failed.
 /// </remarks>
 public static class IssueKinds
 {
@@ -91,6 +91,9 @@ public static class IssueKinds
     /// <summary>A number or a name that the machine does not have.</summary>
     public static IssueKind NotDefined { get; } = new("SGS2001", IssueSeverity.Error, "{endpoint} has no {what} {id}.");
 
+    /// <summary>A message that is not built as the catalogue has it.</summary>
+    public static IssueKind DiffersFromCatalogue { get; } = new("SGS2002", IssueSeverity.Warning, "{message} is not as the catalogue has it: {difference}");
+
     /// <summary>A wait that somebody forgot can be in vain.</summary>
     public static IssueKind NoTimeout { get; } = new("SGS2003", IssueSeverity.Warning, "Nothing happens when the time is up: the port 'timeout' leads nowhere.");
 
@@ -124,6 +127,48 @@ public static class IssueKinds
     /// <summary>A scenario or a template that is not in the project.</summary>
     public static IssueKind NotInProject { get; } = new("SGS2013", IssueSeverity.Error, "The project has no {what} '{id}'.");
 
+    /// <summary>A text that is no message.</summary>
+    public static IssueKind BadSml { get; } = new("SGS2014", IssueSeverity.Error, "This is no message in SML: {error}");
+
+    /// <summary>A clock that a real system does not go by.</summary>
+    public static IssueKind SpeedWithTcp { get; } = new("SGS3001", IssueSeverity.Error, "A speed of {speed} does not go with a TCP link: the clock at the other end is a real one.");
+
+    /// <summary>A link to a real system that nobody allowed.</summary>
+    public static IssueKind OutsideNotAllowed { get; } = new("SGS3002", IssueSeverity.Error, "The link leads out of Studio, and nobody allowed that.");
+
+    /// <summary>A scenario that says of itself that it failed.</summary>
+    public static IssueKind Failed { get; } = new("SGS3003", IssueSeverity.Error, "{reason}");
+
+    /// <summary>Two values that should compare otherwise.</summary>
+    public static IssueKind NotAsExpected { get; } = new("SGS3004", IssueSeverity.Error, "It should be {left} {operator} {right}, and it is not.");
+
+    /// <summary>A way that nobody thought of.</summary>
+    public static IssueKind LeadsNowhere { get; } = new("SGS3005", IssueSeverity.Error, "It went on at '{port}', and nothing is joined there.");
+
+    /// <summary>A value that is not there yet.</summary>
+    public static IssueKind NoValue { get; } = new("SGS3006", IssueSeverity.Error, "'{port}' has no value. The step it comes from has not run, or had none.");
+
+    /// <summary>A value that turned out to be of the wrong kind.</summary>
+    public static IssueKind BadValue { get; } = new("SGS3007", IssueSeverity.Error, "'{parameter}' became {value} in this run, and it takes {expected}.");
+
+    /// <summary>A message with nothing to go over.</summary>
+    public static IssueKind LinkDown { get; } = new("SGS3008", IssueSeverity.Error, "The link to {endpoint} is not up: {error}");
+
+    /// <summary>Something that Studio did not see coming.</summary>
+    public static IssueKind Unexpected { get; } = new("SGS3009", IssueSeverity.Error, "{error}");
+
+    /// <summary>A scenario while another is running.</summary>
+    public static IssueKind StillRunning { get; } = new("SGS3010", IssueSeverity.Error, "A scenario is running. Stop it first.");
+
+    /// <summary>A scenario that would go on for ever in no time.</summary>
+    public static IssueKind NeverWaits { get; } = new("SGS3011", IssueSeverity.Error, "It took {count} steps and never waited for anything, so it would go on for ever.");
+
+    /// <summary>An answer that comes too late, or to something that was no question.</summary>
+    public static IssueKind CannotAnswer { get; } = new("SGS3012", IssueSeverity.Error, "{message} cannot be answered: {reason}.");
+
+    /// <summary>An event or an alarm of which the host hears nothing.</summary>
+    public static IssueKind NotReported { get; } = new("SGS3013", IssueSeverity.Warning, "The {what} {id} is not reported to the host: {reason}.");
+
     /// <summary>Two of the same number or name.</summary>
     public static IssueKind DefinedTwice { get; } = new("SGS4001", IssueSeverity.Error, "The machine has {what} {id} more than once.");
 
@@ -143,7 +188,9 @@ public static class IssueKinds
         NothingLeft, NoProject, NoIdentifier, SameVariable,
         ManyLinks, DeviceIdsDiffer, SameMode, BadEnd, BadTimer, BadAddress, ExternalInMemory, BothExternal, BadDeviceId, BadDelay,
         NotDefined, NoTimeout, UnknownType, NoEndpoint, MissingParameter, BadParameter, BadEdge, Unreachable, RunsItself, NoSuchVariable,
-        MissingInput, NotInProject,
+        MissingInput, NotInProject, DiffersFromCatalogue, BadSml,
+        SpeedWithTcp, OutsideNotAllowed, Failed, NotAsExpected, LeadsNowhere, NoValue, BadValue, LinkDown, Unexpected, StillRunning,
+        NeverWaits, CannotAnswer, NotReported,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
     ];
 }

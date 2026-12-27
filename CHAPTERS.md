@@ -205,6 +205,7 @@ was reworded.
 - 180. A project of SecsGemStudio
 - 181. Changes to a project that nobody would think of
 - 182. An SML message on one line keeps its body
+- 183. SecsGemStudio runs a scenario
 
 ## 0. The repository and its build
 
@@ -6593,7 +6594,7 @@ second, the messages are drawn by a flat layer over the scene, and the scene sta
 
 ## 182. An SML message on one line keeps its body
 
-fix - its hash is added by the next chapter
+fix - `ac030bd`
 
 The reader took the first line of a message for its header, whole. Of `S6F11 W <L <U4 101>> .` it
 read the stream, the function and the W, and dropped the body without a word. With a quoted text in
@@ -6611,3 +6612,34 @@ any more.
 Found by the test of a node in SecsGemStudio, where somebody types an answer on one line. All 446
 tests of the formats pass on the three frameworks, and each part of the rule was broken once to see
 its test fail.
+
+## 183. SecsGemStudio runs a scenario
+
+feat - its hash is added by the next chapter
+
+Phase 2, still without a window. A scenario goes through its graph, and what its nodes do is done
+by the hosts and machines of these packages, over a cable that exists in memory.
+
+The engine knows no SECS. It follows the ways through the graph, each with what its own nodes put
+out, and has a clock that stands still, goes one node at a time, or runs up to twenty times as
+fast. Every timer of the protocol goes by that clock. The nodes that make a host or a machine talk
+come from a kit, and the protocol is one of them. It cannot see the window or the project's files,
+and a test holds that it stays so.
+
+A wait looks back to the last thing its own way asked. A machine may send its event before the host
+has read the answer to its command, and a wait that only looks forward would miss it now and then.
+An event is taken once on each way. A port that means trouble and leads nowhere fails the run and
+says so, because somebody forgot to draw it. A port that means nothing special just ends its way.
+
+The trace is taken at the cable. Every frame has its link, its direction, the node that sent it and
+the frame it answers. A run says how it ended with a code and its arguments, and the sentence is
+for the window to make, in its language.
+
+The sample "Lot Start" runs in all four of its ways: the machine starts the lot, refuses it, says
+nothing until the time is up, or raises an alarm. All forty-five kinds of node run. A link that
+leads out of Studio is refused until phase 6.
+
+Now and then a frame arrived early on a link with a delay: its time began after the trace had shown
+it, and a test that saw it there moved the clock first. Its time now begins before anybody can see
+it. Fifty-six rules were broken one at a time. Eleven of them no test noticed at first, and nine
+have one now. The two that are left only save the clock a needless call.

@@ -16,8 +16,11 @@ namespace Barbatos.SecsGemStudio.Domain.Validation;
 /// say at once. Nothing it finds keeps a project from being opened, changed or saved.
 /// </remarks>
 /// <param name="catalog">The kinds of node there are.</param>
-public sealed class ProjectValidator(NodeCatalog catalog)
+/// <param name="checks">Those of other layers, for what the domain cannot see.</param>
+public sealed class ProjectValidator(NodeCatalog catalog, IEnumerable<IProjectCheck>? checks = null)
 {
+    private readonly IProjectCheck[] _checks = [.. checks ?? []];
+
     /// <summary>Looks at a project.</summary>
     public ValueList<Issue> Validate(SimulationProject project)
     {
@@ -31,6 +34,7 @@ public sealed class ProjectValidator(NodeCatalog catalog)
             new ScenarioCheck(project, scenario, catalog, found).Run();
         }
 
+        found.AddRange(_checks.SelectMany(check => check.Check(project)));
         return found.ToValueList();
     }
 

@@ -106,9 +106,10 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Presentation.Graph` | Trình biên tập graph, inspector của node | như trên, `Nodify` (Q2) | `net10.0-windows…` |
 | `App` | Shell, bảng trace, cài đặt, panel AI, tệp ngôn ngữ, `WpfProgram` | `Barbatos.Wpf.Core`, `.Aquarius`, `.AquariusValee`, `Barbatos.i18n.*` | `net10.0-windows…` |
 
-Đến hết Giai đoạn 1 đã có bốn project: `Domain`, `Application.Abstractions`, `Application` và `Persistence`.
-Các kiểu của giai đoạn sau (`IMessageCatalog`, `ITraceReader`, hồ sơ khách hàng) được thêm khi giai đoạn đó
-cần.
+Đến hết Giai đoạn 2 đã có bảy project: bốn project của Giai đoạn 1 (`Domain`, `Application.Abstractions`,
+`Application`, `Persistence`), thêm `Simulation.Abstractions`, `Simulation` và `SecsGem`. Các kiểu của giai
+đoạn sau (`IMessageCatalog`, hồ sơ khách hàng) được thêm khi giai đoạn đó cần. Engine không biết SECS/GEM:
+`SecsGem` đưa node của mình vào qua `INodeKit`, và `Simulation` có bộ node điều khiển luồng của riêng nó.
 
 Hai project `Application` dùng namespace `Barbatos.SecsGemStudio.Editing`. Một namespace tên `Application` nằm
 cạnh các cửa sổ sẽ che mất lớp `Application` của WPF.
@@ -332,7 +333,7 @@ Bảng bản tin ở cột trái lấy từ `Barbatos.SecsGem.Catalog` (514 bả
 biết sẵn cấu trúc và cảnh báo khi nội dung lệch bằng `FindMismatch`.
 
 **Kiểm tra hợp lệ khi đang vẽ.** Vài ví dụ; danh sách đủ nằm trong `IssueKinds.cs`. `SGS2002` và `SGS3001` có
-từ Giai đoạn 2:
+từ Giai đoạn 2, cùng nhóm `SGS3…` nói vì sao một lần chạy không bắt đầu được hoặc bị hỏng:
 
 | Mã | Mức | Điều kiện |
 | --- | --- | --- |
@@ -565,6 +566,7 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 **Giai đoạn 2. Engine, chưa có giao diện**
 - Đồng hồ, trình chạy graph, cáp ảo, trace, bộ node V1 trừ nhóm gây lỗi.
 - *Đạt khi:* kịch bản "Lot Start" chạy trong test, gồm nhánh thành công, HCACK từ chối, hết giờ và alarm.
+  **Đã đạt**, xem mục 5.6.
 
 **Giai đoạn 3. Ứng dụng và Graph Editor**
 - `App` trên `Barbatos.Wpf.Core`, i18n hai ngôn ngữ ngay từ màn hình đầu.
@@ -638,6 +640,33 @@ dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure -
 | Sửa ngẫu nhiên | 16 ca, mỗi ca 300 lượt sửa: cái gì được chấp nhận thì lưu, mở lại giống hệt và hoàn tác được. Đã tìm ra một lỗi thật |
 | Tệp mẫu schema 1 | `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`, giữ nguyên mãi để bản sau còn đọc được |
 | Tốc độ, 200 node | Một lần kéo node dưới 0,2 ms; kiểm tra hợp lệ khoảng 20 ms, nên giao diện phải gọi nó ngoài luồng UI |
+
+### 5.6 Kết quả Giai đoạn 2
+
+| Việc | Kết quả |
+| --- | --- |
+| "Lot Start" | **Đạt.** Bốn nhánh chạy trên giao thức thật: máy bắt đầu lô, máy từ chối (HCACK), không có event thì hết giờ, và alarm |
+| Bộ node V1 | Cả 45 loại node đều chạy được, trừ nhóm gây lỗi (Giai đoạn 6) |
+| Đồng hồ | Dừng, đi từng bước, 0,1x đến 20x. T3–T8, Linktest, Delay và Wait For cùng theo nó |
+| Trace | Mỗi frame ghi link, chiều, node đã gửi và frame mà nó trả lời. Mỗi node ghi lúc bắt đầu và cổng đi ra |
+| Link TCP, máy ngoài | Chưa có. Lần chạy bị từ chối với `SGS3002`, đến Giai đoạn 6 |
+
+**Các quy tắc của trình chạy**
+
+- Một cổng ra báo trắc trở (`timeout`, `refused`) mà không nối đi đâu thì lần chạy hỏng với `SGS3005`. Cổng
+  bình thường không nối thì nhánh đó kết thúc. Nhờ vậy người vẽ thiếu nhánh lỗi vẫn biết là có lỗi.
+- **Wait For nhìn lại từ bước hỏi gần nhất trên nhánh của nó.** Máy có thể gửi event trước cả khi HOST nhận xong
+  câu trả lời S2F42; chỉ nhìn về sau thì sẽ lỡ. Một frame đã được một Wait For nhận thì Wait For sau trên cùng
+  nhánh không nhận lại.
+- Join chờ mọi nhánh còn có thể tới nó, không đếm số dây. Hai Join dẫn vòng vào nhau thì cái có người đứng
+  trước được đi.
+- HCACK 0 và 4 đều đi ra cổng `done`: 4 nghĩa là máy đã nhận và sẽ báo xong bằng event.
+- Đi quá 10.000 bước mà không chờ gì thì dừng với `SGS3011`.
+- "On Message" được hỏi trước bảng định tuyến chuẩn. Nó không nối Reply thì GEM chuẩn vẫn trả lời.
+- Engine chỉ phát ra mã và tham số. Câu chữ là việc của giao diện.
+
+Trong lúc làm đã tìm ra một lỗi của thư viện: bộ đọc SML bỏ mất nội dung của bản tin viết trên một dòng. Đã sửa
+ở chương 182.
 
 ---
 

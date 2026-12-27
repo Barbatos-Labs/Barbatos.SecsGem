@@ -54,6 +54,15 @@ internal static class LotStart
         }
     }
 
+    /// <summary>Makes a scenario of nodes and of edges such as "start.next > connect.in".</summary>
+    public static Scenario Draw(string id, ValueList<Node> nodes, params string[] edges) => new()
+    {
+        Id = new Id<Scenario>(id),
+        Name = id,
+        Nodes = nodes,
+        Edges = [.. edges.Select(edge => edge.Split(" > ")).Select(ends => Join(ends[0], ends[1]))],
+    };
+
     public static Node Step(string id, string type, params ValueList<Field> parameters)
         => new() { Id = new Id<Node>(id), Type = type, Parameters = parameters };
 

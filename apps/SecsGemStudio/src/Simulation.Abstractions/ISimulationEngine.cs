@@ -1,0 +1,123 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+
+namespace Barbatos.SecsGemStudio.Simulation;
+
+/// <summary>What to run, and how.</summary>
+/// <param name="Project">The project as it is now. Changing it afterwards has no effect on the run.</param>
+/// <param name="Scenario">The scenario.</param>
+public sealed record RunRequest(SimulationProject Project, Id<Scenario> Scenario)
+{
+    /// <summary>The fastest that a clock goes.</summary>
+    /// <remarks>
+    /// The timers of HSMS go by the simulated clock and the work of the machine Studio is on does not. At
+    /// twenty times T6 is a quarter of a second, which is still a hundred times what an answer takes.
+    /// </remarks>
+    public const double FastestSpeed = 20;
+
+    /// <summary>The slowest that a clock goes.</summary>
+    public const double SlowestSpeed = 0.1;
+
+    /// <summary>Gets how many simulated seconds one real second is.</summary>
+    public double Speed { get; init; } = 1;
+
+    /// <summary>Gets a value indicating whether it stops before its first node, to go on step by step.</summary>
+    public bool IsPaused { get; init; }
+
+    /// <summary>Asks whether a clock can go at a speed.</summary>
+    public static bool IsSpeed(double speed) => speed is >= SlowestSpeed and <= FastestSpeed;
+}
+
+/// <summary>How a run ended.</summary>
+public enum RunOutcome
+{
+    /// <summary>It came to its end, and nothing in it says what that means.</summary>
+    Completed,
+
+    /// <summary>It says that it passed.</summary>
+    Passed,
+
+    /// <summary>Something was not as it should be.</summary>
+    Failed,
+
+    /// <summary>Somebody stopped it.</summary>
+    Stopped,
+}
+
+/// <summary>How a run ended, and why.</summary>
+/// <param name="Outcome">How.</param>
+/// <param name="Reason">What was wrong and where, for one that failed.</param>
+public sealed record RunResult(RunOutcome Outcome, Issue? Reason = null)
+{
+    /// <inheritdoc/>
+    public override string ToString() => Reason is null ? Outcome.ToString() : $"{Outcome}: {Reason}";
+}
+
+/// <summary>What a run is doing.</summary>
+public enum RunState
+{
+    /// <summary>It goes on.</summary>
+    Running,
+
+    /// <summary>It stands still, and its clock does too.</summary>
+    Paused,
+
+    /// <summary>It is over.</summary>
+    Ended,
+}
+
+/// <summary>A scenario that is running, or was.</summary>
+public interface ISimulationRun : IAsyncDisposable
+{
+    /// <summary>Comes when <see cref="State"/> is another. On whatever thread that happened.</summary>
+    event EventHandler? StateChanged;
+
+    /// <summary>Gets what it was asked to run.</summary>
+    RunRequest Request { get; }
+
+    /// <summary>Gets what it is doing.</summary>
+    RunState State { get; }
+
+    /// <summary>Gets or sets how many simulated seconds one real second is.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The clock cannot go at that speed.</exception>
+    double Speed { get; set; }
+
+    /// <summary>Gets how much simulated time has gone by.</summary>
+    TimeSpan Elapsed { get; }
+
+    /// <summary>Gets what happened so far.</summary>
+    ITraceLog Trace { get; }
+
+    /// <summary>Gets what completes when it is over and has put everything away. It never fails.</summary>
+    Task<RunResult> Completion { get; }
+
+    /// <summary>Has it stand still before the next node, and its clock at once.</summary>
+    void Pause();
+
+    /// <summary>Has it go on.</summary>
+    void Resume();
+
+    /// <summary>Has it run one node, and the clock until the next one is about to begin.</summary>
+    void Step();
+
+    /// <summary>Ends it.</summary>
+    void Stop();
+}
+
+/// <summary>Runs scenarios.</summary>
+public interface ISimulationEngine
+{
+    /// <summary>Says why a request cannot be run, if it cannot.</summary>
+    /// <remarks>It does not look at the project itself. That is the validator's.</remarks>
+    ValueList<Issue> WhyNot(RunRequest request);
+
+    /// <summary>Begins to run a scenario.</summary>
+    /// <exception cref="ArgumentException">It cannot be run, for the reason that <see cref="WhyNot"/> gives.</exception>
+    ISimulationRun Start(RunRequest request);
+}

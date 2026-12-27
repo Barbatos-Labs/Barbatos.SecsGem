@@ -107,8 +107,18 @@ public sealed class ProjectValidatorTests
     [Fact]
     public void ThereIsACaseForEachThingThatCanBeWrong()
     {
-        var kinds = IssueKinds.All.Select(kind => kind.Code).Where(code => !code.StartsWith("SGS0", StringComparison.Ordinal)).Order();
+        // Not for what keeps an edit from being made or a run from going on, and not for what it takes a
+        // message to see: those are where that is.
+        var kinds = IssueKinds.All.Except([IssueKinds.DiffersFromCatalogue, IssueKinds.BadSml]).Select(kind => kind.Code).Where(code => code[3] is not ('0' or '3')).Order();
         Assert.Equal(kinds, Cases.SelectMany(@case => @case.Codes).Distinct().Order());
+    }
+
+    [Fact]
+    public void WhatOthersFindIsAddedToIt()
+    {
+        var issue = IssueKinds.BadSml.At(IssueLocation.Project, ("error", "?"));
+
+        Assert.Equal([issue], new ProjectValidator(StandardNodes.Catalog, [new Finding(issue)]).Validate(LotStart.Project));
     }
 
     [Fact]
@@ -180,4 +190,9 @@ public sealed class ProjectValidatorTests
             Edges = scenario.Edges.Add(Join("send.refused", "added.in")),
         };
     });
+
+    private sealed class Finding(Issue issue) : IProjectCheck
+    {
+        public IEnumerable<Issue> Check(SimulationProject project) => [issue];
+    }
 }

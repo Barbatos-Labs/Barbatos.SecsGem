@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Domain\Barbatos.SecsGemStudio.Domain.csproj" />
+    <ProjectReference Include="..\Simulation.Abstractions\Barbatos.SecsGemStudio.Simulation.Abstractions.csproj" />
   </ItemGroup>
 
 </Project>

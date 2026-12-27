@@ -1,0 +1,205 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Collections.Concurrent;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Microsoft.Extensions.Logging;
+
+namespace Barbatos.SecsGemStudio.Simulation;
+
+/// <summary>A run, with its clock and its trace.</summary>
+internal sealed partial class SimulationRun : ISimulationRun
+{
+    private readonly NodeCatalog _catalog;
+    private readonly ILogger _logger;
+    private readonly CancellationTokenSource _ending = new();
+    private readonly ConcurrentDictionary<Id<Scenario>, ScenarioMap?> _maps = [];
+    private readonly Lock _gate = new();
+    private RunResult? _result;
+    private bool _isOver;
+
+    public SimulationRun(RunRequest request, NodeCatalog catalog, IReadOnlyList<INodeKit> kits, TimeProvider time, ILogger logger)
+    {
+        _catalog = catalog;
+        _logger = logger;
+        Request = request;
+        Clock = new SimulationClock(time, request.Speed, request.IsPaused);
+        Trace = new TraceLog(Clock);
+        Gate = new RunGate(Clock, request.IsPaused);
+        Completion = Task.Run(() => RunAsync(kits));
+    }
+
+    /// <inheritdoc/>
+    public event EventHandler? StateChanged;
+
+    /// <inheritdoc/>
+    public RunRequest Request { get; }
+
+    /// <inheritdoc/>
+    public RunState State
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _isOver ? RunState.Ended : Gate.IsPaused ? RunState.Paused : RunState.Running;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public double Speed
+    {
+        get => Clock.Speed;
+        set => Clock.Speed = value;
+    }
+
+    /// <inheritdoc/>
+    public TimeSpan Elapsed => Clock.Elapsed;
+
+    /// <inheritdoc/>
+    public Task<RunResult> Completion { get; }
+
+    public SimulationClock Clock { get; }
+
+    public TraceLog Trace { get; }
+
+    public RunGate Gate { get; }
+
+    /// <summary>Gets what does the work of each type of node.</summary>
+    public IReadOnlyDictionary<string, INodeExecutor> Executors { get; private set; } = new Dictionary<string, INodeExecutor>();
+
+    /// <inheritdoc/>
+    ITraceLog ISimulationRun.Trace => Trace;
+
+    /// <inheritdoc/>
+    public void Pause() => Change(Gate.Pause);
+
+    /// <inheritdoc/>
+    public void Resume() => Change(Gate.Resume);
+
+    /// <inheritdoc/>
+    public void Step() => Change(Gate.Step);
+
+    /// <inheritdoc/>
+    public void Stop() => End(new RunResult(RunOutcome.Stopped));
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        Stop();
+        await Completion.ConfigureAwait(false);
+    }
+
+    public ScenarioMap? FindMap(Id<Scenario> id)
+        => _maps.GetOrAdd(id, id => Request.Project.FindScenario(id) is { } scenario ? new ScenarioMap(scenario, _catalog) : null);
+
+    /// <summary>Ends it. The first one to say how is the one who is believed.</summary>
+    public void End(RunResult result)
+    {
+        lock (_gate)
+        {
+            if (_result is not null)
+            {
+                return;
+            }
+
+            _result = result;
+        }
+
+        // Not here and now: it may be a window that asks, and what ends is not its work.
+        _ = _ending.CancelAsync();
+    }
+
+    /// <summary>Ends it because something went wrong.</summary>
+    public void Fail(Exception exception, IssueLocation where)
+    {
+        if (exception is NodeFailedException failed)
+        {
+            End(new RunResult(RunOutcome.Failed, failed.Issue));
+            return;
+        }
+
+        LogUnexpected(_logger, exception, where.Scenario?.Value, where.Node?.Value);
+        End(new RunResult(RunOutcome.Failed, IssueKinds.Unexpected.At(where, ("error", exception.Message))));
+    }
+
+    [LoggerMessage(LogLevel.Error, "Scenario {Scenario} broke at node {Node}.")]
+    private static partial void LogUnexpected(ILogger logger, Exception exception, string? scenario, string? node);
+
+    private async Task<RunResult> RunAsync(IReadOnlyList<INodeKit> kits)
+    {
+        var where = new IssueLocation { Scenario = Request.Scenario };
+        var sets = new List<INodeSet>();
+
+        try
+        {
+            var setup = new RunSetup(Request.Project, Clock, Trace);
+
+            foreach (var kit in kits)
+            {
+                sets.Add(kit.Open(setup));
+            }
+
+            Executors = sets.SelectMany(set => set.Executors).ToDictionary();
+            await ScenarioRun.RunAsync(this, FindMap(Request.Scenario)!, new Dictionary<string, Cell>(), 0, new Way(), _ending.Token).ConfigureAwait(false);
+            End(new RunResult(RunOutcome.Completed));
+        }
+        catch (OperationCanceledException) when (_ending.IsCancellationRequested)
+        {
+            // Whoever ended it has said how.
+        }
+        catch (Exception exception)
+        {
+            Fail(exception, where);
+        }
+
+        // What is put away may wait for a moment, and a clock that stands still has none.
+        Clock.IsPaused = false;
+
+        foreach (var set in Enumerable.Reverse(sets))
+        {
+            try
+            {
+                await set.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                LogUnexpected(_logger, exception, Request.Scenario.Value, null);
+            }
+        }
+
+        RunResult result;
+        Clock.IsPaused = true;
+
+        lock (_gate)
+        {
+            _isOver = true;
+            result = _result!;
+        }
+
+        Trace.Close(stamp => new RunEnded(stamp, result));
+        Clock.Dispose();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        return result;
+    }
+
+    private void Change(Action change)
+    {
+        lock (_gate)
+        {
+            if (_result is not null)
+            {
+                return;
+            }
+
+            change();
+        }
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+}

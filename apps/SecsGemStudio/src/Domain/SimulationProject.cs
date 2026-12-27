@@ -49,6 +49,34 @@ public sealed record SimulationProject
     /// <summary>Looks for a message.</summary>
     public MessageTemplate? FindMessage(Id<MessageTemplate> id) => Messages.Find(message => message.Id == id);
 
+    /// <summary>Gets a scenario and those that it runs, however deep, each of them once.</summary>
+    /// <param name="first">The scenario.</param>
+    public IEnumerable<Scenario> ScenariosFrom(Id<Scenario> first)
+    {
+        var seen = new HashSet<Id<Scenario>>();
+        var left = new Stack<Id<Scenario>>([first]);
+
+        while (left.TryPop(out var id))
+        {
+            if (!seen.Add(id) || FindScenario(id) is not { } scenario)
+            {
+                continue;
+            }
+
+            yield return scenario;
+
+            foreach (var node in scenario.Nodes)
+            {
+                if (node is { IsDisabled: false, Type: "flow.scenario" }
+                    && node["scenario"] is TextValue name
+                    && Id<Scenario>.TryParse(name.Text, out var inner))
+                {
+                    left.Push(inner);
+                }
+            }
+        }
+    }
+
     /// <summary>Takes a host or a machine out, with its links. The nodes about it stay and are about none.</summary>
     public SimulationProject RemoveEndpoint(Id<Endpoint> id) => this with
     {

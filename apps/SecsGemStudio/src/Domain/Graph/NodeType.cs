@@ -47,6 +47,10 @@ public sealed record PortDefinition(string Name, PortKind Kind, PortDirection Di
     /// next, for which there is a node of its own, and two values for one field.
     /// </remarks>
     public bool TakesMany => (Kind == PortKind.Flow) == (Direction == PortDirection.Input);
+
+    /// <summary>Gets a value indicating whether going this way means that something did not work.</summary>
+    /// <remarks>Somebody who joins nothing to it did not think of it, so a run that goes this way fails there.</remarks>
+    public bool IsTrouble { get; init; }
 }
 
 /// <summary>What a field of a node holds.</summary>
@@ -195,12 +199,20 @@ public sealed class NodeType
     /// <summary>Gets the fields of which one has to be filled, if there are such.</summary>
     public ValueList<string> NeedsOneOf { get; init; } = [];
 
+    /// <summary>Gets the port that leads past a node of this type, where it is not the first that is no trouble.</summary>
+    public string? Past { get; init; }
+
     /// <summary>Gets the part of the key that it shares with its neighbours.</summary>
     public string Category => Key.Split('.')[0];
 
     /// <summary>Gets the ports of one node of this type.</summary>
     public ValueList<PortDefinition> PortsOf(Node node)
         => PortsFromFields is null ? Ports : Ports.AddRange(PortsFromFields(node).DistinctBy(port => (port.Name, port.Direction)));
+
+    /// <summary>Gets the port through which a scenario goes on when the node is as if it were not there.</summary>
+    /// <returns>The port, or nothing if every way ends here.</returns>
+    public PortDefinition? WayPast(Node node)
+        => PortsOf(node).Find(port => port is { Kind: PortKind.Flow, Direction: PortDirection.Output } && (Past is null ? !port.IsTrouble : port.Name == Past));
 
     /// <inheritdoc/>
     public override string ToString() => Key;

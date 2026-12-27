@@ -8,6 +8,8 @@ using System.Xml.Linq;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Persistence;
+using Barbatos.SecsGemStudio.SecsGem;
+using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.IntegrationTests;
 
@@ -24,7 +26,16 @@ public sealed class ArchitectureTests
     private static readonly Dictionary<string, (string[] Projects, string[] Packages)> Allowed = new()
     {
         ["Domain"] = ([], []),
-        ["Application.Abstractions"] = (["Domain"], []),
+        ["Simulation.Abstractions"] = (["Domain"], []),
+        ["Simulation"] = (
+            ["Simulation.Abstractions"],
+            ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"]),
+
+        // The only one that knows the libraries. It is also the only one that may know what is on a wire.
+        ["SecsGem"] = (
+            ["Simulation.Abstractions", "Barbatos.SecsGem", "Barbatos.SecsGem.Catalog", "Barbatos.SecsGem.Gem"],
+            ["Microsoft.Extensions.DependencyInjection"]),
+        ["Application.Abstractions"] = (["Domain", "Simulation.Abstractions"], []),
         ["Application"] = (
             ["Application.Abstractions"],
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"]),
@@ -90,7 +101,11 @@ public sealed class ArchitectureTests
     [Fact]
     public void NoNamespaceHidesAClassOfWpf()
     {
-        Assembly[] assemblies = [typeof(SimulationProject).Assembly, typeof(IProjectSession).Assembly, typeof(EditingServiceCollectionExtensions).Assembly, typeof(PersistenceServiceCollectionExtensions).Assembly];
+        Assembly[] assemblies =
+        [
+            typeof(SimulationProject).Assembly, typeof(IProjectSession).Assembly, typeof(EditingServiceCollectionExtensions).Assembly, typeof(PersistenceServiceCollectionExtensions).Assembly,
+            typeof(ISimulationEngine).Assembly, typeof(SimulationServiceCollectionExtensions).Assembly, typeof(SecsGemServiceCollectionExtensions).Assembly,
+        ];
 
         Assert.Equal(Allowed.Count, assemblies.Distinct().Count());
         Assert.All(

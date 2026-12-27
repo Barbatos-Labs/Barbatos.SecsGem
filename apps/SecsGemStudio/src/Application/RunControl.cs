@@ -1,0 +1,74 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Simulation;
+
+namespace Barbatos.SecsGemStudio.Running;
+
+/// <summary>Runs the scenarios of the open project, one at a time.</summary>
+internal sealed class RunControl(IProjectSession session, ISimulationEngine engine) : IRunControl, IAsyncDisposable
+{
+    private readonly Lock _gate = new();
+    private volatile ISimulationRun? _current;
+
+    /// <inheritdoc/>
+    public event EventHandler? Changed;
+
+    /// <inheritdoc/>
+    public ISimulationRun? Current => _current;
+
+    /// <inheritdoc/>
+    public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false)
+    {
+        if (session.Current is not { } state)
+        {
+            return Refuse(IssueKinds.NoProject.At(IssueLocation.Project));
+        }
+
+        // Before the lock, because it can take a while the first time somebody asks.
+        var errors = ErrorsFor(state, scenario);
+        RunStart start;
+
+        lock (_gate)
+        {
+            if (_current is { State: not RunState.Ended })
+            {
+                return Refuse(IssueKinds.StillRunning.At(IssueLocation.Project));
+            }
+
+            var request = new RunRequest(state.Project, scenario) { Speed = speed, IsPaused = isPaused };
+            var refusals = errors.Concat(engine.WhyNot(request)).ToValueList();
+
+            if (refusals.Count > 0)
+            {
+                return new RunStart(null, refusals);
+            }
+
+            start = new RunStart(_current = engine.Start(request), []);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return start;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask DisposeAsync() => _current?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    private static RunStart Refuse(Issue why) => new(null, [why]);
+
+    /// <summary>
+    /// Finds the errors that this run would meet. What is wrong with a scenario that it does not go through is
+    /// for whoever is working on that one.
+    /// </summary>
+    private static IEnumerable<Issue> ErrorsFor(ProjectState state, Id<Scenario> scenario)
+    {
+        var ran = state.Project.ScenariosFrom(scenario).Select(found => found.Id).ToHashSet();
+        return state.Issues.Where(issue => issue.Severity == IssueSeverity.Error && (issue.Where.Scenario is not { } where || ran.Contains(where)));
+    }
+}

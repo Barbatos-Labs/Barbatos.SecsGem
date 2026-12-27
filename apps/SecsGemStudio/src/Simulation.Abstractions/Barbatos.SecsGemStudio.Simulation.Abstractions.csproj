@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What a run is, what it leaves behind, and what does the work of a node. No protocol: that is SecsGem's. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Simulation</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Barbatos.SecsGemStudio.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

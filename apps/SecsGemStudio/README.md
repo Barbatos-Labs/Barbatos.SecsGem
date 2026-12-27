@@ -8,9 +8,10 @@ first.
 [`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
 and the plan in phases.
 
-**There is nothing to start yet.** Phase 1 is done: a project can be made, changed, taken back, saved and
-opened again, by code and by its tests. It neither runs nor shows a scenario; that is phases 2 and 3. The code
-under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.
+**There is nothing to start yet.** Phase 2 is done: a project can be made, changed, taken back, saved and
+opened again, and its scenarios run on the real protocol, by code and by its tests. There is no window; that
+is phase 3. The code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any
+more.
 
 ```
 dotnet build apps/SecsGemStudio/SecsGemStudio.slnx
@@ -26,9 +27,12 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 | Project | What is in it |
 | --- | --- |
 | [`Domain`](src/Domain) | A project as records that never change: endpoints, links, what a machine has, scenarios. The kinds of node, and the validator |
-| [`Application.Abstractions`](src/Application.Abstractions) | The changes there are, `IProjectCommandBus`, `IProjectSession`, `IProjectStore` |
-| [`Application`](src/Application) | The one way a project is changed: all of a batch or nothing, and one step to take it back |
+| [`Application.Abstractions`](src/Application.Abstractions) | The changes there are, `IProjectCommandBus`, `IProjectSession`, `IProjectStore`, `IRunControl` |
+| [`Application`](src/Application) | The one way a project is changed: all of a batch or nothing, and one step to take it back. Starts what is open |
 | [`Persistence`](src/Persistence) | A project as a folder of text files |
+| [`Simulation.Abstractions`](src/Simulation.Abstractions) | A run, its trace, and what a kit of nodes has to be |
+| [`Simulation`](src/Simulation) | Goes through a graph on a clock of its own. Knows the nodes that lead the way, and no SECS |
+| [`SecsGem`](src/SecsGem) | The hosts and machines, the cable between them, and the nodes that make them talk |
 
 Which may refer to which is a table in
 [`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs). A new project needs a row there.
@@ -41,6 +45,11 @@ Which may refer to which is a table in
   the work passes through it. Both have a code, in `IssueKinds.cs`, that stays for good.
 - **A kind of node is a row in `StandardNodes.cs`.** Its key and the names of its ports and fields are in the
   files of whoever has used it.
+- **What a node does is in a kit**, an `INodeKit`: the nodes of the flow in `Simulation`, those of the
+  protocol in `SecsGem`. A test holds that somebody does the work of every row of `StandardNodes.cs`.
+- **A run has a copy of the project and a clock of its own.** What is changed meanwhile is not in it, and
+  every timer of the protocol goes by that clock: paused, step by step, or up to 20 times as fast.
+- **What an engine says is a code and its arguments.** The sentence is the window's, in its language.
 - **The files are a format of their own**, in `Files.cs`. `tests/Persistence.UnitTests/Fixtures/schema-1.sgs`
   is schema 1 for good: when it can no longer be read, the change is wrong and not the fixture.
 
@@ -58,6 +67,26 @@ Fab12.sgs/
 A file is written only when what it says has changed, so a commit shows what somebody did. What somebody else
 changed in the folder since it was read is not written over: saving says which files, and goes on only when it
 is told to.
+
+## Running a scenario
+
+```csharp
+var services = new ServiceCollection().AddLogging().AddStudioRunning().AddSimulation().AddStudioSecsGem();
+await using var provider = services.BuildServiceProvider();
+
+// ... open or make a project through IProjectSession and IProjectCommandBus ...
+
+var start = provider.GetRequiredService<IRunControl>().Start(new Id<Scenario>("lot-start"), speed: 20);
+
+if (start.Run is { } run)
+{
+    var result = await run.Completion;          // Passed, Failed with an issue, Completed, Stopped
+    var trace = run.Trace.Read();               // every node, frame, state and line, numbered and timed
+}
+```
+
+What does not run says why, in `start.Refusals`: a project with an error in that scenario, a run that is still
+going on, or a link that leads out of Studio, which is phase 6.
 
 ## Phase 0
 

@@ -5,12 +5,14 @@
 
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Running;
+using Barbatos.SecsGemStudio.Simulation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Barbatos.SecsGemStudio.Editing;
 
-/// <summary>Registers the open project.</summary>
+/// <summary>Registers the open project, and what runs it.</summary>
 public static class EditingServiceCollectionExtensions
 {
     /// <summary>Adds the open project and the one way to change it. It needs an <see cref="IProjectStore"/>.</summary>
@@ -22,5 +24,12 @@ public static class EditingServiceCollectionExtensions
         services.TryAddSingleton<IProjectSession>(provider => provider.GetRequiredService<ProjectSession>());
         services.TryAddSingleton<IProjectCommandBus>(provider => provider.GetRequiredService<ProjectSession>());
         return services;
+    }
+
+    /// <summary>Adds what runs the scenarios of the open project. It needs an <see cref="ISimulationEngine"/>.</summary>
+    public static IServiceCollection AddStudioRunning(this IServiceCollection services)
+    {
+        services.TryAddSingleton<IRunControl, RunControl>();
+        return services.AddStudioEditing();
     }
 }

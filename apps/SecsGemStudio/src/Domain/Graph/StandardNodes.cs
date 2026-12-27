@@ -20,7 +20,9 @@ public static class StandardNodes
 
     private static readonly PortDefinition In = new("in", Flow, Input);
     private static readonly PortDefinition Next = new("next", Flow, Output);
-    private static readonly PortDefinition Timeout = new("timeout", Flow, Output);
+    private static readonly PortDefinition Timeout = new("timeout", Flow, Output) { IsTrouble = true };
+    private static readonly PortDefinition Refused = new("refused", Flow, Output) { IsTrouble = true };
+    private static readonly PortDefinition Failed = new("failed", Flow, Output) { IsTrouble = true };
     private static readonly PortDefinition Reply = new("reply", Message, Output);
     private static readonly PortDefinition Arrived = new("message", Message, Output);
     private static readonly PortDefinition Machine = new(NodeType.MachinePort, PortKind.Endpoint, Input);
@@ -64,9 +66,10 @@ public static class StandardNodes
         new()
         {
             Key = "flow.loop",
-            Summary = "Goes through the body a number of times, and then on.",
+            Summary = "Goes through the body a number of times, and then on. The index is 1 the first time.",
             Ports = [In, new("body", Flow, Output), new("done", Flow, Output), new("index", Value, Output)],
             Parameters = [new("count", ParameterKind.Count, IsRequired: true)],
+            Past = "done",
         },
         new()
         {
@@ -85,7 +88,7 @@ public static class StandardNodes
         new()
         {
             Key = "flow.scenario",
-            Summary = "Runs another scenario of the project and goes on when it is over.",
+            Summary = "Runs another scenario of the project and goes on when it is over. A variable that both have is one variable.",
             Ports = [In, Next],
             Parameters = [new("scenario", ParameterKind.Scenario, IsRequired: true)],
         },
@@ -114,7 +117,7 @@ public static class StandardNodes
         new()
         {
             Key = "check.expect-message",
-            Summary = "Waits until this message is on the link, whoever sends it.",
+            Summary = "Waits until this message is on the link, whether a node sends it or the standard does.",
             NeedsEndpoint = true,
             IsWait = true,
             Side = NodeSide.Either,
@@ -182,7 +185,7 @@ public static class StandardNodes
             Summary = "Connects the two ends and waits until the link is selected.",
             Messages = "Select",
             NeedsEndpoint = true,
-            Ports = [In, Machine, new("selected", Flow, Output), new("failed", Flow, Output)],
+            Ports = [In, Machine, new("selected", Flow, Output), Failed],
         },
         new()
         {
@@ -201,7 +204,7 @@ public static class StandardNodes
             Messages = "Deselect",
             NeedsEndpoint = true,
             Side = NodeSide.Either,
-            Ports = [In, Machine, Next, new("failed", Flow, Output)],
+            Ports = [In, Machine, Next, Failed],
             Parameters = [From],
         },
         new()
@@ -289,7 +292,7 @@ public static class StandardNodes
         new()
         {
             Key = "message.on",
-            Summary = "Begins a way of its own each time this message arrives. What it answers goes before the standard answer.",
+            Summary = "Begins a way of its own each time this message arrives at the other side. What it answers goes before the standard answer.",
             NeedsEndpoint = true,
             Side = NodeSide.Either,
             Ports = [Machine, Next, Arrived],
@@ -313,7 +316,7 @@ public static class StandardNodes
         Messages = messages,
         NeedsEndpoint = true,
         Side = NodeSide.Host,
-        Ports = [In, Machine, new("done", Flow, Output), new("refused", Flow, Output), Timeout, Reply, .. results],
+        Ports = [In, Machine, new("done", Flow, Output), Refused, Timeout, Reply, .. results],
         Parameters = parameters,
     };
 
