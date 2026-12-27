@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 147. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 151. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -94,11 +94,15 @@ where GPD's 4.14.3.2 prints S1F0 for the second.
 **What `Gem` still lacks of E30**, found by reading section 4 of GPD's manual and section 3 of
 KIGEM-901 beside the code. The next chapter takes the first:
 
-- **The constants E30 names.** A host sets `MaxSpoolTransmit`, `OverWriteSpool`, whether spooling is
-  on at all, and `EstablishCommunicationsTimeout` with S2F15. Here they are options, read once when
-  the process starts.
 - **What an operator does at the machine** is an event as well: reading a terminal message, changing
   an equipment constant, changing or deleting a process program. Nothing here offers those.
+- **The form of the time.** Both manuals have a constant `TimeFormat`, 0 for twelve characters and 1
+  for sixteen, and GPD's a third for the extended form. Here a clock is written with sixteen.
+
+An on-line machine whose handler throws, or returns without answering a W=1 primary, answers nothing,
+and its host waits out T3. Function 0 would end that wait and was not chosen: KIGEM-901 section 3 has
+an on-line machine never refuse a primary with SxF0, and a host may take it for a machine that has
+gone off-line.
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

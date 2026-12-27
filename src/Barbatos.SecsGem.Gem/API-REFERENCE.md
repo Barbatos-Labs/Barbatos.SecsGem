@@ -16,6 +16,7 @@ Namespace `Barbatos.SecsGem.Gem`, except where noted. Concepts and worked exampl
   - [`GemEquipmentModel`](#gemequipmentmodel)
   - [`GemEquipmentModelBuilder`](#gemequipmentmodelbuilder)
   - [`GemStandardVariable`](#gemstandardvariable)
+  - [`GemStandardConstant`](#gemstandardconstant)
   - [`GemVariable`](#gemvariable)
   - [`GemVariableKind`](#gemvariablekind)
   - [`GemEquipmentConstant`](#gemequipmentconstant)
@@ -184,6 +185,7 @@ sits on one `HsmsConnection`; it does not run the connection, it uses it.
 | `GoOnlineAsync` | `ValueTask<bool> GoOnlineAsync(bool remote = true, CancellationToken cancellationToken = default)` | The operator's switch. From `EquipmentOffline` it goes to `AttemptOnline` and sends S1F1: S1F2 is on-line, anything else is `FailedOnlineControlState` and `false`. From `HostOffline` it asks nothing and returns `false`. On-line it moves between local and remote, with or without a host. Cancelling ends an attempt as a refusal does, and throws. |
 | `GoOffline` | `bool GoOffline()` | The operator's switch. From `HostOffline` it takes away the host's way back. `false` when already there, and while an S1F1 waits for its answer. |
 | `CommunicationStateChanged` | `event EventHandler<GemCommunicationStateChangedEventArgs>?` | Raised on the thread that made the transition. Keep handlers short. |
+| `ConstantsChanged` | `event EventHandler<GemConstantsChangedEventArgs>?` | A host has set equipment constants. Once for each S2F15 that was accepted and named any, before the S2F16, with `ConstantIds`: each ECID once, in the host's order. For saving them. A handler that throws is logged, and the host is told that they are set. |
 | `ControlStateChanged` | `event EventHandler<GemControlStateChangedEventArgs>?` | As above. For a host's S1F15 or S1F17, after the answer; always before the report of `AddControlStateEvents` is built. |
 | `DisposeAsync` | `ValueTask DisposeAsync()` | Stops the retry timer. **Does not** dispose the connection, which it does not own. |
 
@@ -401,6 +403,7 @@ because a host told DRACK 4 is entitled to assume its definition was rejected in
 | `AddStandardVariable` | `GemEquipmentModelBuilder AddStandardVariable(uint id, GemStandardVariable variable, string? name = null)` | A status variable the equipment reads from itself. Without a name it has the one GEM gives it. It cannot be read before a `GemEquipment` has the model. |
 | `AddVariable` | `GemEquipmentModelBuilder AddVariable(GemVariable variable)` | |
 | `AddConstant` | `GemEquipmentModelBuilder AddConstant(GemEquipmentConstant constant)` | |
+| `AddStandardConstant` | `GemEquipmentModelBuilder AddStandardConstant(uint id, GemStandardConstant constant, string? name = null, Func<SecsItem>? defaultValue = null)` | A constant the equipment reads and sets itself. Without a name it has the one GEM gives it, and without a default S2F30 has empty text for it. `GemEquipment` throws `ArgumentException` for one of the three about the spool when it has no spool. |
 | `AddEvent` | `GemEquipmentModelBuilder AddEvent(uint id, string name, bool enabledByDefault = true)` | |
 | `AddControlStateEvents` | `GemEquipmentModelBuilder AddControlStateEvents(uint offline, uint local, uint remote, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. The off-line one follows the S1F16 and is never spooled. Throws `InvalidOperationException` the second time. |
 | `AddSpoolEvents` | `GemEquipmentModelBuilder AddSpoolEvents(uint activated, uint deactivated, uint transmitFailure, bool enabledByDefault = true)` | Adds three events and has the equipment trigger them. Throws `ArgumentException` for an identifier already used, and `InvalidOperationException` the second time. |
@@ -434,6 +437,21 @@ discover in a fab.
 | `SpoolFullTime` | `SpoolFullTime` | The same. |
 | `ModelName` | `MDLN` | `A`. |
 | `SoftwareRevision` | `SOFTREV` | `A`. |
+
+### `GemStandardConstant`
+
+`public enum GemStandardConstant`
+
+| Member | Read as | Set with | Is |
+| --- | --- | --- | --- |
+| `EstablishCommunicationsTimeout` | `U2`, seconds, rounded up | a whole number from 1 to 65535 | `GemOptions.EstablishCommunicationsRetryInterval` |
+| `MaxSpoolTransmit` | `U4` | a whole number from 0 to 2147483647 | `GemOptions.MaxSpoolTransmit` |
+| `OverWriteSpool` | `BOOLEAN` | a `BOOLEAN`, 0 or 1 | `IGemSpool.Overflow`, and `GemOptions.SpoolOverflow` |
+| `SpoolEnabled` | `BOOLEAN` | the same | `GemOptions.SpoolingEnabled` |
+| `WBitS5` | `BOOLEAN` | the same | `GemOptions.AlarmReportsExpectReply` |
+| `WBitS6` | `BOOLEAN` | the same | `GemOptions.EventReportsExpectReply` |
+
+Anything else is answered EAC 3. The name in S2F30 is the member's.
 
 ### `GemVariable`
 
@@ -839,7 +857,7 @@ communications are established with nothing held.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | `SpoolMessages` | `static IReadOnlyList<(byte Stream, byte Function)> { get; }` | S6F23, S2F43 and S2F59. Separate from `HandledMessages` so equipment that does not spool answers S9F5 rather than RSDA 1. |
-| `IsSpooling` | `bool { get; }` | A spool is configured **and** `GemOptions.SpoolingEnabled` is set. |
+| `IsSpooling` | `bool { get; }` | Whether losing the host starts a spool: one is configured **and** `GemOptions.SpoolingEnabled` is set. One that has started goes on when this turns `false`. |
 | `SpoolState` | `GemSpoolState { get; }` | |
 | `SpoolCountActual` | `int { get; }` | Held and not yet transmitted. E30's SpoolCountActual. |
 | `SpoolCountTotal` | `int { get; }` | Put to the spool since it last became active, including what it had no room for. E30's SpoolCountTotal. |
@@ -866,7 +884,7 @@ to compare against.
 
 | Member | Behaviour |
 | --- | --- |
-| `DiscardNewest` | Refuse the new message, keep what is held. The default. After the first refusal nothing more is held until the spool has been emptied. |
+| `DiscardNewest` | Refuse the new message, keep what is held. The default. After the first refusal nothing more is held until the spool has been emptied, or the policy changes. |
 | `DiscardOldest` | Drop the oldest to make room. |
 
 ### `GemSpooledDataRequest` / `GemSpooledDataAcknowledgement`
@@ -913,6 +931,10 @@ needs anyway.
 | `TryPeekAsync` | `ValueTask<GemSpooledMessage?> TryPeekAsync(CancellationToken cancellationToken)` |
 | `RemoveHeadAsync` | `ValueTask<bool> RemoveHeadAsync(CancellationToken cancellationToken)` |
 | `PurgeAsync` | `ValueTask PurgeAsync(CancellationToken cancellationToken)` |
+| `Overflow` | `GemSpoolOverflowPolicy { get; set; }` |
+
+`Overflow` can be set while the machine runs, from any thread, by a host with `OverWriteSpool`. A spool
+around another hands it on.
 
 Taking is two steps - peek, then remove - rather than one dequeue. A transmit that fails half way
 must leave the rest spooled **in order**, and a dequeue that has to put something back puts it at
@@ -925,7 +947,7 @@ the wrong end.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | ctor | `GemInMemorySpool(int capacity = 1000, GemSpoolOverflowPolicy overflow = DiscardNewest)` | Throws `ArgumentOutOfRangeException` for a capacity below 1: a spool that holds nothing is a slower way of dropping the message. |
-| `Capacity` / `Overflow` | | |
+| `Capacity` / `Overflow` | | `Overflow` can be set. |
 | `Discarded` | `int { get; }` | |
 
 Bounded, and never grows past its capacity - the only honest way to hold data for a host that may

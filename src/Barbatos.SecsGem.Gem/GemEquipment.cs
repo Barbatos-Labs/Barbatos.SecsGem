@@ -229,7 +229,15 @@ public sealed partial class GemEquipment : IAsyncDisposable
         _remote = options.DefaultControlState is not GemControlState.OnlineLocal;
         _awaitingHost = options.DefaultControlState is GemControlState.AttemptOnline;
 
+        if (_spool is null && Model.StandardConstants.Declared.Where(IsAboutTheSpool).ToArray() is [var homeless, ..])
+        {
+            throw new ArgumentException(
+                $"The model has {homeless}, and this machine has no spool to set it on. Give it one, or leave the constant out.",
+                nameof(model));
+        }
+
         Model.StandardVariables.ReadFrom(ReadStandardVariable);
+        Model.StandardConstants.KeepIn(this);
 
         _gateKeeper = new ControlGate(this);
         _connection.PrimaryGate = _gateKeeper;
@@ -572,6 +580,15 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// </remarks>
     public event EventHandler<GemControlStateChangedEventArgs>? ControlStateChanged;
 
+    /// <summary>Raised when a host has set equipment constants, before it is told so.</summary>
+    /// <remarks>
+    /// Once for each S2F15 that was accepted and named at least one. This is where to save them: a
+    /// restart begins with the <see cref="GemOptions"/> and the constants the application gives, and not
+    /// with what a host set the time before. It is raised on the link's own loop, so a slow handler
+    /// holds up every message behind it.
+    /// </remarks>
+    public event EventHandler<GemConstantsChangedEventArgs>? ConstantsChanged;
+
     /// <summary>Gets what this equipment publishes.</summary>
     public GemEquipmentModel Model { get; }
 
@@ -615,7 +632,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// </remarks>
     public bool IsAlarmSet(ulong alarmId) => _active.ContainsKey(alarmId);
 
-    /// <summary>Gets a value indicating whether this equipment holds reports for an absent host.</summary>
+    /// <summary>Gets a value indicating whether losing the host starts a spool.</summary>
+    /// <remarks>
+    /// A host can switch it with <see cref="GemStandardConstant.SpoolEnabled"/>. One that has started by
+    /// then goes on until it has been emptied, which is what <see cref="SpoolState"/> tells.
+    /// </remarks>
     public bool IsSpooling => _spool is not null && _options.SpoolingEnabled;
 
     /// <summary>Gets the spooling state.</summary>
@@ -820,13 +841,14 @@ public sealed partial class GemEquipment : IAsyncDisposable
 
     /// <summary>Whether a report has anywhere to go: a host that is there, or a spool that waits for it.</summary>
     /// <remarks>Off-line it has neither. GEM keeps reports out of the spool there as well as off the link.</remarks>
-    private bool MayReport => IsOnline && (IsCommunicating || IsSpooling);
+    private bool MayReport => IsOnline && (IsCommunicating || IsSpooling || IsSpoolActive);
 
     private static bool IsOnlineState(GemControlState state)
         => state is GemControlState.OnlineLocal or GemControlState.OnlineRemote;
 
     /// <summary>Whether the host still has to fetch what it missed before it is told anything new.</summary>
-    private bool IsSpoolActive => IsSpooling && _spoolState != GemSpoolState.Inactive;
+    /// <remarks>Whatever the switch says now: it decides whether a spool starts, and not when one ends.</remarks>
+    private bool IsSpoolActive => _spoolState != GemSpoolState.Inactive;
 
     /// <summary>Whether a message that is not kept can be sent.</summary>
     /// <remarks>Not in front of the spool: until that is empty, GEM drops a message that cannot go into it.</remarks>
@@ -2451,6 +2473,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
             eac = GemEquipmentConstantAcknowledgement.OutOfRange;
         }
 
+        if (eac == GemEquipmentConstantAcknowledgement.Accepted && pending.Count > 0)
+        {
+            RaiseConstantsChanged([.. pending.Select(static one => one.Constant.Id).Distinct()]);
+        }
+
         return new SecsMessage(2, 16, replyExpected: false)
         {
             Name = "NewEquipmentConstantAcknowledge",
@@ -2511,6 +2538,19 @@ public sealed partial class GemEquipment : IAsyncDisposable
         }
     }
 
+    private void RaiseConstantsChanged(uint[] constantIds)
+    {
+        try
+        {
+            ConstantsChanged?.Invoke(this, new GemConstantsChangedEventArgs(constantIds));
+        }
+        catch (Exception exception)
+        {
+            // They are in force, and that is what the host is to be told.
+            _logger.LogError(exception, "A handler of {Event} threw.", nameof(ConstantsChanged));
+        }
+    }
+
     private void WriteBack(GemEquipmentConstant constant, SecsItem value)
     {
         try
@@ -2526,6 +2566,81 @@ public sealed partial class GemEquipment : IAsyncDisposable
         {
             _logger.LogError(exception, "Equipment constant {Constant} did not take its own value back; the host was told that it did not change.", constant.Id);
         }
+    }
+
+    private static bool IsAboutTheSpool(GemStandardConstant constant)
+        => constant is GemStandardConstant.MaxSpoolTransmit
+            or GemStandardConstant.OverWriteSpool
+            or GemStandardConstant.SpoolEnabled;
+
+    internal SecsItem ReadStandardConstant(GemStandardConstant constant) => constant switch
+    {
+        GemStandardConstant.EstablishCommunicationsTimeout => SecsItem.U2((ushort)Math.Clamp(
+            Math.Ceiling(_options.EstablishCommunicationsRetryInterval.TotalSeconds),
+            1d,
+            ushort.MaxValue)),
+        GemStandardConstant.MaxSpoolTransmit => SecsItem.U4((uint)Math.Max(0, _options.MaxSpoolTransmit)),
+        GemStandardConstant.OverWriteSpool => SecsItem.Boolean(_spool!.Overflow is GemSpoolOverflowPolicy.DiscardOldest),
+        GemStandardConstant.SpoolEnabled => SecsItem.Boolean(_options.SpoolingEnabled),
+        GemStandardConstant.WBitS5 => SecsItem.Boolean(_options.AlarmReportsExpectReply),
+        GemStandardConstant.WBitS6 => SecsItem.Boolean(_options.EventReportsExpectReply),
+        _ => throw new ArgumentOutOfRangeException(nameof(constant), constant, "The builder let it through."),
+    };
+
+    /// <summary>Sets one of the constants GEM names, or says whether it would.</summary>
+    /// <returns><see langword="false"/> for a value it cannot have, and then nothing has changed.</returns>
+    internal bool SetStandardConstant(GemStandardConstant constant, SecsItem value, bool isTrial)
+    {
+        var isNumber = GemItems.TryReadU4(value, out var number);
+
+        // A number other than 0 and 1 is no answer to a question of yes or no.
+        var isOn = value is { Format: SecsFormat.Boolean, Count: 1 }
+            ? value.FirstValue<bool>()
+            : isNumber && number <= 1 ? number == 1 : (bool?)null;
+
+        var isInRange = constant switch
+        {
+            GemStandardConstant.EstablishCommunicationsTimeout => isNumber && number is > 0 and <= ushort.MaxValue,
+            GemStandardConstant.MaxSpoolTransmit => isNumber && number <= int.MaxValue,
+            _ => isOn is not null,
+        };
+
+        if (!isInRange || isTrial)
+        {
+            return isInRange;
+        }
+
+        switch (constant)
+        {
+            case GemStandardConstant.EstablishCommunicationsTimeout:
+                _options.EstablishCommunicationsRetryInterval = TimeSpan.FromSeconds(number);
+                break;
+
+            case GemStandardConstant.MaxSpoolTransmit:
+                _options.MaxSpoolTransmit = (int)number;
+                break;
+
+            case GemStandardConstant.OverWriteSpool:
+                // Both, so that saving the options saves this one as well.
+                _spool!.Overflow = _options.SpoolOverflow = isOn is true
+                    ? GemSpoolOverflowPolicy.DiscardOldest
+                    : GemSpoolOverflowPolicy.DiscardNewest;
+                break;
+
+            case GemStandardConstant.SpoolEnabled:
+                _options.SpoolingEnabled = isOn is true;
+                break;
+
+            case GemStandardConstant.WBitS5:
+                _options.AlarmReportsExpectReply = isOn is true;
+                break;
+
+            case GemStandardConstant.WBitS6:
+                _options.EventReportsExpectReply = isOn is true;
+                break;
+        }
+
+        return true;
     }
 
     private SecsMessage OnTimeRequest() => new(2, 18, replyExpected: false)
@@ -4718,7 +4833,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <remarks>Called with <see cref="_spoolLock"/> taken.</remarks>
     private async ValueTask<bool> SpoolAsync(SecsMessage message, CancellationToken cancellationToken)
     {
-        if (!IsSpooling || !IsOnline)
+        if (!(IsSpooling || IsSpoolActive) || !IsOnline)
         {
             return false;
         }
@@ -4789,10 +4904,11 @@ public sealed partial class GemEquipment : IAsyncDisposable
     {
         Interlocked.Increment(ref _spoolTotal);
 
-        if (_spoolOutOfRoom)
+        if (_spoolOutOfRoom && _spool!.Overflow is GemSpoolOverflowPolicy.DiscardNewest)
         {
             // It refused one before this one. Room that a transmit has made since is not used: a host
-            // replaying a spool would find a gap in the middle of it, with nothing to say so.
+            // replaying a spool would find a gap in the middle of it, with nothing to say so. A host
+            // that has set OverWriteSpool since then has said that it wants the newest all the same.
             Interlocked.Increment(ref _spoolDiscarded);
 
             return false;
@@ -4833,10 +4949,10 @@ public sealed partial class GemEquipment : IAsyncDisposable
             return false;
         }
 
+        _spoolOutOfRoom = !accepted;
+
         if (!accepted || after <= before)
         {
-            _spoolOutOfRoom = !accepted;
-
             // The oldest was dropped to make room, and it is on its way to the host: not lost, unless
             // that fails.
             if (accepted && _spoolHeadOut && !_spoolHeadGone)

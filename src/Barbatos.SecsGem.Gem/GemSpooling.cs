@@ -15,7 +15,7 @@ namespace Barbatos.SecsGem.Gem;
 /// </remarks>
 public enum GemSpoolState
 {
-    /// <summary>Nothing is held, and reports go to the host. Also when spooling is switched off.</summary>
+    /// <summary>Nothing is held, and reports go to the host. Without one, they are lost when spooling is switched off.</summary>
     Inactive,
 
     /// <summary>Reports are held, with room for more, until the host has asked for them and had the last.</summary>
@@ -284,6 +284,14 @@ public interface IGemSpool
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>A task that completes when the spool is empty.</returns>
     ValueTask PurgeAsync(CancellationToken cancellationToken);
+
+    /// <summary>Gets or sets what happens when it is full.</summary>
+    /// <remarks>
+    /// A host sets it while the machine runs, with <see cref="GemStandardConstant.OverWriteSpool"/>, and
+    /// the next message that finds no room is to be treated by it. A spool around another hands both
+    /// on. It may be read and set from any thread.
+    /// </remarks>
+    GemSpoolOverflowPolicy Overflow { get; set; }
 }
 
 /// <summary>
@@ -299,6 +307,7 @@ public sealed class GemInMemorySpool : IGemSpool
 {
     private readonly Queue<GemSpooledMessage> _held = new();
     private readonly object _gate = new();
+    private volatile GemSpoolOverflowPolicy _overflow;
 
     /// <summary>Initialises the spool.</summary>
     /// <param name="capacity">How many messages it will hold. Must be positive.</param>
@@ -309,14 +318,18 @@ public sealed class GemInMemorySpool : IGemSpool
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
 
         Capacity = capacity;
-        Overflow = overflow;
+        _overflow = overflow;
     }
 
     /// <summary>Gets how many messages this spool will hold.</summary>
     public int Capacity { get; }
 
-    /// <summary>Gets what happens when it is full.</summary>
-    public GemSpoolOverflowPolicy Overflow { get; }
+    /// <inheritdoc/>
+    public GemSpoolOverflowPolicy Overflow
+    {
+        get => _overflow;
+        set => _overflow = value;
+    }
 
     /// <summary>Gets how many messages have been dropped because it was full.</summary>
     public int Discarded { get; private set; }

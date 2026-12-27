@@ -73,6 +73,8 @@ internal static class Program
     private const uint ClockVariable = 4;
     private const uint SpoolCountVariable = 5;
     private const uint SpoolStartVariable = 6;
+    private const uint RetryConstant = 101;
+    private const uint TransmitConstant = 102;
     private const uint ProcessEndEvent = 1_001;
     private const uint OfflineEvent = 3_000;
     private const uint LocalEvent = 3_001;
@@ -1185,6 +1187,8 @@ internal static class Program
             .AddStandardVariable(SpoolStartVariable, GemStandardVariable.SpoolStartTime)
             .AddControlStateEvents(OfflineEvent, LocalEvent, RemoteEvent)
             .AddSpoolEvents(3_100, 3_101, 3_102)
+            .AddStandardConstant(RetryConstant, GemStandardConstant.EstablishCommunicationsTimeout)
+            .AddStandardConstant(TransmitConstant, GemStandardConstant.MaxSpoolTransmit)
 
             // The limit event is the machine's to name, because S2F45 carries no CEID: a host sets
             // the limit it cares about and the equipment says what it calls crossing it.
@@ -1467,6 +1471,20 @@ internal static class Program
             Console.WriteLine(
                 $"   S1F3  -> {spool.Item![0].FirstValueOrDefault<uint>()} message(s) held, spool start \"{spool.Item[1].GetString()}\", clock {spool.Item[2].GetString()}");
             ok &= spool.Item.Count == 3 && spool.Item[2].GetString().Length == 16;
+        }
+
+        // How the machine is to behave towards this host: ask again after twenty seconds, and hand over
+        // at most five hundred messages for one S6F23. All of it is taken, or none.
+        var constants = await host.WriteConstantsAsync(
+            [(RetryConstant, SecsItem.U2(20)), (TransmitConstant, SecsItem.U4(500))],
+            cancellationToken);
+
+        using (var inForce = await host.ReadConstantsAsync([RetryConstant, TransmitConstant], cancellationToken))
+        {
+            Console.WriteLine($"   S2F15 -> EAC={constants}, now {inForce.Item![0].FirstValueOrDefault<ushort>()} s and {inForce.Item[1].FirstValueOrDefault<uint>()} message(s)");
+            ok &= constants == GemEquipmentConstantAcknowledgement.Accepted
+                && inForce.Item[0].FirstValueOrDefault<ushort>() == 20
+                && inForce.Item[1].FirstValueOrDefault<uint>() == 500;
         }
 
         // The first thing to ask a machine that may have been alone for a while. What it held comes in

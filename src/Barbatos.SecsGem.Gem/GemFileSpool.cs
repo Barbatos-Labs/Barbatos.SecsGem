@@ -60,6 +60,7 @@ public sealed class GemFileSpool : IGemSpool
     private const int MaxNameLength = 0xFFFE;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile GemSpoolOverflowPolicy _overflow;
     private readonly Queue<long> _order = new();
     private readonly DurableRecordDirectory _records;
     private readonly ILogger _logger;
@@ -95,7 +96,7 @@ public sealed class GemFileSpool : IGemSpool
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
 
         Capacity = capacity;
-        Overflow = overflow;
+        _overflow = overflow;
         _logger = logger ?? NullLogger<GemFileSpool>.Instance;
 
         // The directory mechanics are DurableRecordDirectory's: it creates the directory, sweeps
@@ -127,8 +128,12 @@ public sealed class GemFileSpool : IGemSpool
     /// <summary>Gets how many messages this spool will hold.</summary>
     public int Capacity { get; }
 
-    /// <summary>Gets what happens when it is full.</summary>
-    public GemSpoolOverflowPolicy Overflow { get; }
+    /// <inheritdoc/>
+    public GemSpoolOverflowPolicy Overflow
+    {
+        get => _overflow;
+        set => _overflow = value;
+    }
 
     /// <summary>Gets how many messages have been dropped because it was full.</summary>
     public int Discarded { get; private set; }

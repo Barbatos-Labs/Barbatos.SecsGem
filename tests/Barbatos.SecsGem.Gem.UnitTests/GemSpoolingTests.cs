@@ -644,6 +644,12 @@ public class GemSpoolingTests
 
         public int Peeks => Volatile.Read(ref _peeks);
 
+        public GemSpoolOverflowPolicy Overflow
+        {
+            get => inner.Overflow;
+            set => inner.Overflow = value;
+        }
+
         public ValueTask<int> CountAsync(CancellationToken cancellationToken)
             => inner.CountAsync(cancellationToken);
 

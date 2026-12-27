@@ -53,6 +53,8 @@ internal static class Program
     internal const uint SpoolStartVariable = 6;
     internal const uint LotIdVariable = 10;
     internal const uint SetpointConstant = 100;
+    internal const uint RetryConstant = 101;
+    internal const uint TransmitConstant = 102;
     internal const uint ProcessStartEvent = 1_000;
     internal const uint ProcessEndEvent = 1_001;
     internal const uint AlarmSetEvent = 2_000;
@@ -172,6 +174,9 @@ internal static class Program
                         .AddStatusVariable(PressureVariable, "Pressure", () => SecsItem.F8(chamber.Pressure), "mbar", PressureLimitEvent)
                         .AddDataVariable(LotIdVariable, "LotId", () => SecsItem.A(chamber.LotId))
 
+                        // Two that are about GEM and not about the chamber. The library sets them.
+                        .AddStandardConstant(RetryConstant, GemStandardConstant.EstablishCommunicationsTimeout)
+                        .AddStandardConstant(TransmitConstant, GemStandardConstant.MaxSpoolTransmit)
                         .AddConstant(new GemEquipmentConstant
                         {
                             Id = SetpointConstant,
@@ -479,6 +484,9 @@ internal static class Program
         equipment.CommunicationStateChanged += (_, state) => Console.WriteLine($"   [comms]   {state}");
 
         equipment.ControlStateChanged += (_, state) => Console.WriteLine($"   [control] {state}");
+
+        // Where a machine that should remember them past a restart saves its options.
+        equipment.ConstantsChanged += (_, change) => Console.WriteLine($"   [constants] the host set {string.Join(", ", change.ConstantIds)}");
 
         Console.WriteLine("Barbatos.SecsGem - GEM equipment (passive) on 127.0.0.1:5000, device 7");
         Console.WriteLine("Waiting for a host. Ctrl+C to stop.");

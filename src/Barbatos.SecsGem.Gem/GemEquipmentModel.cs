@@ -47,7 +47,8 @@ public sealed class GemEquipmentModel
         FrozenDictionary<byte, GemReset> resets,
         GemControlStateEvents? controlStateEvents,
         GemSpoolEvents? spoolEvents,
-        GemStandardVariables standardVariables)
+        GemStandardVariables standardVariables,
+        GemStandardConstants standardConstants)
     {
         Variables = variables;
         Constants = constants;
@@ -59,6 +60,7 @@ public sealed class GemEquipmentModel
         ControlStateEvents = controlStateEvents;
         SpoolEvents = spoolEvents;
         StandardVariables = standardVariables;
+        StandardConstants = standardConstants;
 
         _initial = new LinkState(
             reports.ToFrozenDictionary(report => report.Id, report => report.VariableIds.ToArray()),
@@ -92,6 +94,8 @@ public sealed class GemEquipmentModel
     public GemSpoolEvents? SpoolEvents { get; }
 
     internal GemStandardVariables StandardVariables { get; }
+
+    internal GemStandardConstants StandardConstants { get; }
 
     /// <summary>Gets every alarm, by identifier.</summary>
     public IReadOnlyDictionary<ulong, GemAlarm> Alarms { get; }
@@ -646,6 +650,7 @@ public sealed class GemEquipmentModelBuilder
     private GemControlStateEvents? _controlStateEvents;
     private GemSpoolEvents? _spoolEvents;
     private readonly GemStandardVariables _standardVariables = new();
+    private readonly GemStandardConstants _standardConstants = new();
     private readonly Dictionary<ulong, GemAlarm> _alarms = [];
     private readonly Dictionary<string, GemRemoteCommand> _commands = new(StringComparer.Ordinal);
     private readonly List<GemReport> _reports = [];
@@ -762,6 +767,65 @@ public sealed class GemEquipmentModelBuilder
         {
             throw new ArgumentException($"Equipment constant {constant.Id} is already defined.", nameof(constant));
         }
+
+        return this;
+    }
+
+    /// <summary>Adds an equipment constant GEM has a name for, which the equipment reads and sets itself.</summary>
+    /// <param name="id">The ECID.</param>
+    /// <param name="constant">Which of them.</param>
+    /// <param name="name">What the namelist calls it. <see langword="null"/> gives the name GEM has for it.</param>
+    /// <param name="defaultValue">The machine's own default, for S2F30. <see langword="null"/> documents none.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentException">The identifier is already used.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="constant"/> is none of them.</exception>
+    /// <remarks>
+    /// <para>
+    /// A host sets it with S2F15 like any other, and it takes effect without the application. A restart
+    /// starts from <see cref="GemOptions"/> again: a machine that is to keep what a host set saves the
+    /// options when <see cref="GemEquipment.ConstantsChanged"/> is raised.
+    /// </para>
+    /// <para>
+    /// A model with one of these belongs to the last <see cref="GemEquipment"/> it was given to, and
+    /// cannot be read before there is one. The three about the spool need a machine that has a spool.
+    /// </para>
+    /// </remarks>
+    public GemEquipmentModelBuilder AddStandardConstant(
+        uint id,
+        GemStandardConstant constant,
+        string? name = null,
+        Func<SecsItem>? defaultValue = null)
+    {
+        if (!Enum.IsDefined(constant))
+        {
+            throw new ArgumentOutOfRangeException(nameof(constant), constant, "This is not one of the constants GEM names.");
+        }
+
+        var source = _standardConstants;
+
+        var (units, minimum, maximum) = constant switch
+        {
+            GemStandardConstant.EstablishCommunicationsTimeout
+                => ("s", static () => SecsItem.U2(1), static () => SecsItem.U2(ushort.MaxValue)),
+            GemStandardConstant.MaxSpoolTransmit
+                => (string.Empty, static () => SecsItem.U4(0), static () => SecsItem.U4(int.MaxValue)),
+            _ => (string.Empty, (Func<SecsItem>)(static () => SecsItem.Boolean(false)), (Func<SecsItem>)(static () => SecsItem.Boolean(true))),
+        };
+
+        AddConstant(new GemEquipmentConstant
+        {
+            Id = id,
+            Name = name ?? constant.ToString(),
+            Units = units,
+            Read = () => source.Read(constant),
+            Check = value => source.Set(constant, value, isTrial: true),
+            Write = value => source.Set(constant, value, isTrial: false),
+            Minimum = minimum,
+            Maximum = maximum,
+            Default = defaultValue,
+        });
+
+        source.Declare(constant);
 
         return this;
     }
@@ -1081,6 +1145,7 @@ public sealed class GemEquipmentModelBuilder
             _resets.ToFrozenDictionary(),
             _controlStateEvents,
             _spoolEvents,
-            _standardVariables);
+            _standardVariables,
+            _standardConstants);
     }
 }

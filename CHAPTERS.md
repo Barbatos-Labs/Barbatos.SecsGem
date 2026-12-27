@@ -173,6 +173,7 @@ was reworded.
 - 148. A spool keeps the order
 - 149. The variables GEM names
 - 150. A refused S2F15 changes nothing
+- 151. The constants GEM names
 
 ## 0. The repository and its build
 
@@ -5733,7 +5734,7 @@ equipment's own loop, and a host that deletes it at the same moment may be first
 
 ## 150. A refused S2F15 changes nothing
 
-fix - its hash is added by the next chapter
+`282fed0` - fix
 
 A host sets any number of equipment constants with one S2F15. E5 answers for all of them at once:
 with an EAC that is not 0, no constant in the message has changed. KIGEM-901 (S2F16) and GPD
@@ -5751,3 +5752,32 @@ written. It is optional.
 The remark on a read-only constant said EAC 3. The answer has always been 1, and now it says so.
 
 8 controls, each caught.
+
+## 151. The constants GEM names
+
+feat! - its hash is added by the next chapter
+
+GEM has names for the equipment constants that are about GEM itself: how long a machine waits before
+it asks for a host again, how many held messages one S6F23 sends, what a full spool does, whether
+spooling is on at all, and the W bits of streams 5 and 6. Here they were options, and a host could
+not reach them. AddStandardConstant gives one a number, as AddStandardVariable does for a variable,
+and S2F13, S2F15 and S2F29 do the rest. Setting one changes the GemOptions the machine was given.
+
+The formats and the ranges are those of KIGEM-901 (section 4) and GPD Global's manual (8.4). They
+differ in three places. The switches are U1 in the first and BOOLEAN in the second: BOOLEAN is sent
+and both are taken. An interval of 0 means no attempts in the first, so it is refused. And switching
+the spool off ends one that is active in the first, and leaves it running in the second. This
+follows the second, because the other would strand what is held, or lose it.
+
+Breaking: IGemSpool has a new member, Overflow, which can be read and set. It has no default
+implementation, because a spool around another that forgot it would refuse a host's setting in
+silence. A model with one of the three constants about the spool is refused by a machine without
+one.
+
+A full spool that has refused a message holds nothing more until it is empty. If a host then sets
+OverWriteSpool it has asked for the newest, and gets them.
+
+GemEquipment.ConstantsChanged says which constants a host has set, before it is answered. A restart
+starts from the options again, so that is where to save them.
+
+28 controls, each caught.

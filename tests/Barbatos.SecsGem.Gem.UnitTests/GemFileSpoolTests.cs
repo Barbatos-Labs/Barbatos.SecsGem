@@ -369,6 +369,24 @@ public class GemFileSpoolTests
     }
 
     [Fact(Timeout = 15_000)]
+    public async Task The_policy_can_change_while_it_is_full()
+    {
+        using var temporary = new TempDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var spool = new GemFileSpool(temporary.Path, capacity: 1);
+        Assert.Equal(GemSpoolOverflowPolicy.DiscardNewest, spool.Overflow);
+        Assert.True(await spool.TryAppendAsync(Held(6, 11, Noon, SecsItem.A("LOT-1")), token));
+        Assert.False(await spool.TryAppendAsync(Held(6, 11, Noon, SecsItem.A("LOT-2")), token));
+
+        spool.Overflow = GemSpoolOverflowPolicy.DiscardOldest;
+        Assert.Equal(GemSpoolOverflowPolicy.DiscardOldest, spool.Overflow);
+        Assert.True(await spool.TryAppendAsync(Held(6, 11, Noon, SecsItem.A("LOT-3")), token));
+
+        using var message = (await spool.TryPeekAsync(token))!.ToMessage();
+        Assert.Equal("LOT-3", message.Item!.GetString());
+    }
+
+    [Fact(Timeout = 15_000)]
     public async Task Purging_leaves_the_directory_empty()
     {
         using var temporary = new TempDirectory();

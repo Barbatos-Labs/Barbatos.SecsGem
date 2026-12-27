@@ -402,6 +402,44 @@ disagree about `SpoolState`, which is 1 and 2 in the first and a sum of flags in
 one is yours to number from `equipment.SpoolState`. So are the process state and the program in use,
 which only the machine knows.
 
+## The constants GEM names
+
+A host tunes a machine with S2F15, and GEM has names for the constants that are about GEM itself. They
+are the options this library already has, so they need a number as well and nothing else:
+
+```csharp
+.AddStandardConstant(200, GemStandardConstant.EstablishCommunicationsTimeout)
+.AddStandardConstant(201, GemStandardConstant.MaxSpoolTransmit)
+.AddStandardConstant(202, GemStandardConstant.WBitS6, defaultValue: () => SecsItem.Boolean(true))
+```
+
+| | Option | Value |
+| --- | --- | --- |
+| `EstablishCommunicationsTimeout` | `EstablishCommunicationsRetryInterval` | `U2`, seconds from 1. The next wait has it. |
+| `MaxSpoolTransmit` | `MaxSpoolTransmit` | `U4`, and 0 for no limit. |
+| `OverWriteSpool` | `SpoolOverflow` | Whether a full spool drops the oldest for the newest. |
+| `SpoolEnabled` | `SpoolingEnabled` | Whether losing the host starts a spool. |
+| `WBitS5` | `AlarmReportsExpectReply` | Whether an alarm report asks for an answer. |
+| `WBitS6` | `EventReportsExpectReply` | The same for event reports and traces. |
+
+The last four are read as `BOOLEAN` and set with one, or with a number that is 0 or 1. The three about
+the spool need a spool: a machine without one refuses the model when it is built.
+
+**`SpoolEnabled` decides whether a spool starts, and not when one ends.** Switched off while there are
+reports waiting, those stay, new ones still go behind them, and the next loss of the host starts
+nothing. GPD Global's manual says so. Keithley's, which calls it `ConfigSpool`, counts switching it off
+among the ways to end a spool. A host that wants that sends S6F23 with RSDC 1.
+
+**A restart forgets them.** The machine starts from its `GemOptions` again. Save what a host set if it
+is to last:
+
+```csharp
+equipment.ConstantsChanged += (_, change) => settings.Save(options);   // change.ConstantIds says which
+```
+
+It is raised for every S2F15 that was accepted, whoever owns the constants in it, and before the host
+has its answer.
+
 ## Reading back what the host configured
 
 A host that restarts, or one that takes over from another, does not know what is defined. Sending
@@ -826,6 +864,10 @@ sent: it leaves the spool, and the reports behind it still go.
 
 `MaxSpoolTransmit` caps one burst. Without it, a thousand transactions land the moment a link
 recovers, which is how equipment knocks over the host that was waiting for it.
+
+A host sets that one, and what a full spool does, if the machine lets it: see
+[The constants GEM names](#the-constants-gem-names). Told to overwrite, a full spool takes the newest
+from then on, the gap in the middle included.
 
 Equipment that calls neither `AddGemSpooling` nor `AddGemFileSpooling` does not spool, and answers
 S9F5 for S6F23 - "I do not do that", which is a different answer from RSDA 2 and a more useful one

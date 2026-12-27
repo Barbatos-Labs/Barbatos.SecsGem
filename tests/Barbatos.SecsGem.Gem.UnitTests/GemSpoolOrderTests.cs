@@ -604,6 +604,12 @@ public sealed class GemSpoolOrderTests
 
         public bool IsLost { get; set; }
 
+        public GemSpoolOverflowPolicy Overflow
+        {
+            get => _inner.Overflow;
+            set => _inner.Overflow = value;
+        }
+
         public ValueTask<int> CountAsync(CancellationToken cancellationToken) => _inner.CountAsync(cancellationToken);
 
         public ValueTask<bool> TryAppendAsync(GemSpooledMessage message, CancellationToken cancellationToken)

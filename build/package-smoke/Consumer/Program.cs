@@ -347,6 +347,7 @@ internal static class Program
                 model => model
                     .AddStatusVariable(1u, "Pressure", () => SecsItem.F8(1013.25))
                     .AddEvent(1_000u, "ProcessStart")
+                    .AddStandardConstant(100u, GemStandardConstant.OverWriteSpool)
                     .AddReport(5_000u, 1u),
                 runAsHostedService: false)
 
@@ -374,6 +375,9 @@ internal static class Program
         await using var provider = services.BuildServiceProvider();
 
         var equipment = provider.GetRequiredService<GemEquipment>();
+
+        Assert(equipment.Model.Constants[100u].Write!(SecsItem.Boolean(true)), "OverWriteSpool was refused");
+        Assert(provider.GetRequiredService<IGemSpool>().Overflow is GemSpoolOverflowPolicy.DiscardOldest, "OverWriteSpool did not reach the spool");
 
         equipment.SelectSpooledMessages([(6, 11)]);
         Assert(equipment.SpooledMessages.Count == 1, "the machine's own spooling selection did not replace the default");
