@@ -32,7 +32,7 @@ It also means that no catalogue of messages can say whether any of this is right
 is called, its format, its codes and which of them a host may set are what the manuals of two
 equipment suites print, and they agree; **neither is SEMI E90**. The transitions are theirs as well,
 and one of the two numbers them. What is refused beyond those is this library's own, and
-[`SubstrateTracker.cs`](SubstrateTracker.cs) is the one file to change when a fab disagrees.
+[`SubstrateTracker.cs`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Substrates/SubstrateTracker.cs) is the one file to change when a fab disagrees.
 
 ## The state machines
 
@@ -368,7 +368,7 @@ substrate is what the machine is *tracking*; correlating them is the application
 library that did it for you would be guessing which slot map a given wafer came from.
 
 If your fab's guess is the usual one, it is written down:
-[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) turns a verified slot
+[`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) turns a verified slot
 map into one substrate per occupied slot and forgets them again when the carrier is done, with the
 naming, the occupancy rule and the destination all replaceable. It depends on both packages, which
 is why it is a third one - neither of these two may depend on the other.
@@ -466,10 +466,10 @@ Restoring raises nothing and is refused for a tracker that already has substrate
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Substrates/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

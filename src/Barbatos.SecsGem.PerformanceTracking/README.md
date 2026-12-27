@@ -48,7 +48,7 @@ The ways between them are numbered, one to nine, and a host is told the number:
 **How firm the numbers are.** Two public sources count the transitions one to nine, and one of them
 says that a module is blocked after 5, 8 and 9 and after no other. Neither prints which transition
 each single number is. Within those bounds the table is this library's: compare it with SEMI E116
-before a host depends on it. [`PerformanceTransition`](PerformanceStates.cs) is the one place to
+before a host depends on it. [`PerformanceTransition`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceTracking/PerformanceStates.cs) is the one place to
 change.
 
 ## E116 has no messages
@@ -290,7 +290,7 @@ The consequence is worth knowing rather than discovering: after a restore the th
 add up to `now - Since`, by exactly the outage. This README already says those two need not agree,
 and this is the honest reason they do not.
 
-**[`Barbatos.SecsGem.Productivity`](../Barbatos.SecsGem.Productivity/README.md) answers the same
+**[`Barbatos.SecsGem.Productivity`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Productivity/README.md) answers the same
 question the other way**, and the difference is about the standards rather than about taste: E10 has
 six states, two of them are exactly "a tool nobody scheduled" and "a tool that was scheduled and
 could not work", and every E10 ratio divides by some sum of its buckets - so an hour in none of them
@@ -315,7 +315,7 @@ ledgers added together are one wrong one.
   observation: *engineering* versus *productive* is a statement about intent, and only the factory
   knows which one a given hour was. Mapping them is a decision with more than one right answer, and
   this package will not make it quietly. If a fab's answer is settled, it is the shape of a join -
-  see [`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) for how this
+  see [`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) for how this
   repository writes those down.
 - **No history.** The tracker keeps the current state and the running totals and raises an event per
   transition, which is what an application needs to build a history in whatever it already stores.
@@ -324,10 +324,10 @@ ledgers added together are one wrong one.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceTracking/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

@@ -93,7 +93,7 @@ that guard every DTO in a solution would be a candidate, and a warning about SEC
 type that has nothing to do with SECS-II is the kind of noise that teaches people to turn warnings
 off.
 
-Full reasoning and the fix: [the mapper's README](../Barbatos.SecsGem.Mapper/README.md#bsg001).
+Full reasoning and the fix: [the mapper's README](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Mapper/README.md#bsg001).
 
 ## Looking at what it generated
 
@@ -106,5 +106,5 @@ the fastest way to see where a member's position came from.
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

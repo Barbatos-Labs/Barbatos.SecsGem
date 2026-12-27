@@ -33,6 +33,16 @@ dependencies the `.nuspec` declares and nothing else.
 | The container resolves the equipment | a dependency missing from a `.nuspec`, anywhere in Gem -> Hsms -> Core - and the two stream 7 capabilities colliding over the messages they share |
 | The host side resolves on a builder of its own | `AddGemHost` not declaring what `GemHost.HandledMessages` says it does |
 
+Before that the script opens each package and refuses it when:
+
+- `README.md`, `Icon.png`, `LICENSE.md` or `ThirdPartyNotices.txt` is not inside;
+- its README has a relative link, which nuget.org does not render;
+- there is no symbol package beside it. The metapackage and the generator have none;
+- with `-RequireSigned`, an assembly in it has no strong name. The publishing workflow passes that.
+  An ordinary build has no key.
+
+`-SkipPack` uses the packages that are already in `artifacts/smoke-feed`.
+
 The generator check is the one no other test in the repository can make. `SecsSerializer` falls
 back to reflection when there is no generated contract, so serializing would succeed either way -
 only `SecsTypeInfoResolver.Generated.Contains(type)` can tell whether the analyzer ran at all.

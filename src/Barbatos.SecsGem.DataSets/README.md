@@ -7,7 +7,7 @@ programs** of S7F37 to S7F44, for **.NET 8, 9 and 10**.
 > allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
 > **Check this against the other end before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5. Two public sources
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5. Two public sources
 > print every one of these bodies. [The last section](#what-the-messages-do-not-say) says what is in
 > neither.
 
@@ -242,10 +242,10 @@ it: an empty list of columns is all of them, so one that could not be read must 
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.DataSets/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

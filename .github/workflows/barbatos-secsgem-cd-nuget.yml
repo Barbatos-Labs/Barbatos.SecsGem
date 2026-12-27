@@ -1,0 +1,117 @@
+name: barbatos-secsgem-cd-nuget
+
+# Publishing a GitHub Release pushes every package to NuGet.org, where a version can be unlisted and
+# never deleted. Started by hand, this does everything except the push: that is the rehearsal.
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nuget
+  cancel-in-progress: false
+
+jobs:
+  # Builds, tests and packs once. What it uploads is what the next job pushes, so nothing that was
+  # not tested can be published. It reads the signing key and has no right to publish.
+  pack:
+    runs-on: windows-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+
+      - name: The tag, the version and the changelog agree
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [xml] $props = Get-Content Directory.Build.props
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          Write-Host "version $version, tag '$env:TAG'"
+          if ($env:TAG -and $env:TAG -ne "v$version") {
+            throw "The release is tagged $env:TAG and Directory.Build.props says $version."
+          }
+          $heading = Select-String -Path CHANGELOG.md -Pattern "^## \[$([regex]::Escape($version))\] - (.+)$"
+          if (-not $heading) { throw "CHANGELOG.md has no section for $version." }
+          if ($env:TAG -and $heading.Matches[0].Groups[1].Value -notmatch '^\d{4}-\d{2}-\d{2}$') {
+            throw "The section for $version in CHANGELOG.md has no date."
+          }
+
+      # Every version has to be signed with the same key from the first one on: a changed or missing
+      # strong name is a different assembly to everything already compiled against it.
+      - name: Fetch the strong-name key
+        shell: pwsh
+        env:
+          STRONG_NAME_KEY: ${{ secrets.STRONG_NAME_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:STRONG_NAME_KEY)) { throw 'The STRONG_NAME_KEY secret is not set.' }
+          $key = [Convert]::FromBase64String($env:STRONG_NAME_KEY)
+          if ($key.Length -eq 0) { throw 'The STRONG_NAME_KEY secret decodes to nothing.' }
+          [IO.File]::WriteAllBytes((Join-Path (Get-Location) 'build/barbatos.snk'), $key)
+
+      - name: Restore
+        run: dotnet restore Barbatos.SecsGem.slnx
+
+      - name: Build
+        run: dotnet build Barbatos.SecsGem.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test Barbatos.SecsGem.slnx -c Release --no-build -m:2
+
+      - name: Pack
+        run: dotnet pack Barbatos.SecsGem.slnx -c Release --no-build -o artifacts/smoke-feed
+
+      - name: Package smoke test
+        shell: pwsh
+        run: ./build/package-smoke/verify-packages.ps1 -SkipPack -RequireSigned
+
+      - name: Remove the strong-name key
+        if: always()
+        shell: pwsh
+        run: Remove-Item build/barbatos.snk -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/smoke-feed/*.*pkg
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write   # the OIDC token that Trusted Publishing exchanges for a short-lived key
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: NuGet login (Trusted Publishing)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: phamhung
+
+      # A .snupkg beside its .nupkg is pushed with it. --skip-duplicate lets a push that stopped half
+      # way be run again; it also means that a version already on NuGet.org is never replaced.
+      - name: Publish to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate

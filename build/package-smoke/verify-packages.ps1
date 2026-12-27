@@ -30,6 +30,10 @@
 .PARAMETER SkipPack
     Use the packages already in artifacts/smoke-feed. For CI, which packs in a step of its own.
 
+.PARAMETER RequireSigned
+    Fail when an assembly in a package has no strong name. The release workflow passes it: an
+    assembly that was published unsigned cannot be signed later without breaking its consumers.
+
 .EXAMPLE
     pwsh build/package-smoke/verify-packages.ps1
 
@@ -40,7 +44,8 @@
 param(
     [string] $Configuration = 'Release',
     [string[]] $Frameworks = @('net8.0', 'net9.0', 'net10.0'),
-    [switch] $SkipPack
+    [switch] $SkipPack,
+    [switch] $RequireSigned
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,6 +94,48 @@ if ($packages.Count -eq 0) {
     throw "No .nupkg files in $feed."
 }
 Write-Host "$($packages.Count) package(s) in the feed"
+
+# What nuget.org shows of a package, which no consumer project can see. A link to a neighbouring
+# file works on GitHub and is dead there, because the page is the README and nothing beside it.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$wrong = @()
+foreach ($package in $packages) {
+    $name = $package.Name
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
+    try {
+        foreach ($required in @('README.md', 'Icon.png', 'LICENSE.md', 'ThirdPartyNotices.txt')) {
+            if (-not $archive.GetEntry($required)) { $wrong += "$name has no $required" }
+        }
+
+        $readme = $archive.GetEntry('README.md')
+        if ($readme) {
+            $reader = [System.IO.StreamReader]::new($readme.Open())
+            try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            foreach ($link in [regex]::Matches($text, '\]\((?!https?://|#|mailto:)[^)\s]+\)')) {
+                $wrong += "$name README.md links to $($link.Value.Substring(1)), which nuget.org cannot follow"
+            }
+        }
+
+        if ($RequireSigned) {
+            foreach ($entry in $archive.Entries | Where-Object { $_.FullName -like '*.dll' }) {
+                $copy = [System.IO.Path]::GetTempFileName()
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $copy, $true)
+                $token = [System.Reflection.AssemblyName]::GetAssemblyName($copy).GetPublicKeyToken()
+                Remove-Item $copy
+                if (-not $token) { $wrong += "$name $($entry.FullName) has no strong name" }
+            }
+        }
+    }
+    finally { $archive.Dispose() }
+
+    # Two packages ship no symbols, for the reason in Directory.Build.targets.
+    $symbols = [System.IO.Path]::ChangeExtension($package.FullName, '.snupkg')
+    $hasNone = $name -like "Barbatos.SecsGem.$version.nupkg" -or $name -like 'Barbatos.SecsGem.SourceGenerators.*'
+    if (-not $hasNone -and -not (Test-Path $symbols)) { $wrong += "$name has no symbol package beside it" }
+}
+if ($wrong.Count -gt 0) {
+    throw "The packages are not ready to be published:`n  $($wrong -join "`n  ")"
+}
 
 # The cache, for the reason in the .DESCRIPTION above.
 $cache = $null

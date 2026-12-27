@@ -7,7 +7,7 @@ for **.NET 8, 9 and 10**, at both ends.
 > allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
 > **Check this against your host or machine before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5: two public sources print
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5: two public sources print
 > every body this package sends, except S4F27 and S4F33, which have one. **One entry of S4F27 has a
 > place and no name in either**; see [below](#between-two-machines). Five of the code tables have one
 > source as well: `MIDAC`, `RSACK`, `RRACK`, `HOCANCELACK` and `HOHALTACK`.
@@ -20,7 +20,7 @@ dotnet add package Barbatos.SecsGem.Material
 
 Depends on `Barbatos.SecsGem.Hsms`, and on `Barbatos.SecsGem.Objects` for `ServiceError`, the code and
 text that stream 4 says a refusal with. **Not on GEM**. Carriers - S3F17 and up - are SEMI E87, and in
-[`Barbatos.SecsGem.Carriers`](../Barbatos.SecsGem.Carriers/README.md).
+[`Barbatos.SecsGem.Carriers`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Carriers/README.md).
 
 Four things are in here, and a machine may have any of them without the others:
 
@@ -217,4 +217,9 @@ wired.
 - A **code** past the end of its table is that enum's `Other`. A reply without a code throws, and is
   never a yes.
 
-The members are in [`API-REFERENCE.md`](API-REFERENCE.md).
+The members are in [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Material/API-REFERENCE.md).
+
+## Status
+
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

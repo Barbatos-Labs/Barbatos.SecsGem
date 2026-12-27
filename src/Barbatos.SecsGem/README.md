@@ -64,7 +64,7 @@ the first stalled message.
 | Package | Add it when |
 | --- | --- |
 | `Barbatos.SecsGem.Serialization.Json` / `.Xml` / `.Ini` | Something that is not a SECS tool has to read your messages. |
-| `Barbatos.SecsGem.Catalog` | You want `S6F11` in a log line to read `S6F11 W Event Report Send`, or need the standard name, direction and body items for any of 524 stream/function pairs. |
+| `Barbatos.SecsGem.Catalog` | You want `S6F11` in a log line to read `S6F11 W Event Report Send`, or need the standard name, direction and body items for any of 514 stream/function pairs. |
 | `Barbatos.SecsGem.Mapper` | You would rather map C# objects than build item trees by hand. |
 | `Barbatos.SecsGem.SourceGenerators` | You want the mapper's property order read from the syntax tree, and trim-safe. |
 | `Barbatos.SecsGem.Gem` | You are writing equipment rather than a host, and want E30's state models, host-configured reporting, alarms and remote commands instead of answering S1F13 by hand. |
@@ -73,9 +73,9 @@ the first stalled message.
 
 Each package documents itself. Start with the one you are using:
 
-- [`Barbatos.SecsGem.Core`](../Barbatos.SecsGem.Core/README.md)
-- [`Barbatos.SecsGem.Hsms`](../Barbatos.SecsGem.Hsms/README.md)
-- [`Barbatos.SecsGem.Serialization.Sml`](../Barbatos.SecsGem.Serialization.Sml/README.md)
+- [`Barbatos.SecsGem.Core`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Core/README.md)
+- [`Barbatos.SecsGem.Hsms`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Hsms/README.md)
+- [`Barbatos.SecsGem.Serialization.Sml`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Serialization.Sml/README.md)
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)
 
 Two runnable demos - a host and a piece of equipment selecting each other in one process, then the
@@ -87,5 +87,5 @@ dotnet run --project samples/Barbatos.SecsGem.Samples.Host
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+Version 0.1.0 - the public surface is still settling. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

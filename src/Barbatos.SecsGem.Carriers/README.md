@@ -8,7 +8,7 @@ both ends. Every transition is enforced, and every refusal says which state refu
 > allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
 > **Check this against your host or machine before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
 > package sends; neither is SEMI E5, and nobody here has read SEMI E87. What each action needs, which
 > states it is allowed from and which code refuses it follow a manufacturer's published manual for
 > its own E87 software. Where that is silent the rule is this library's, and is named below.
@@ -364,7 +364,7 @@ Each thing that did not come back as it was is in the report's `Adjusted`, with 
 ## With E90, E94 and E40
 
 Where the correlation is the usual one it is written down in
-[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md): an agreed slot map
+[`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md): an agreed slot map
 becomes tracked substrates, and a control job learns that its carriers are here. Nothing here
 depends on it.
 
@@ -382,7 +382,7 @@ depends on it.
   group actions are or do.
 - **S3F33 to F36, pods and reticles**, which belong to another standard.
 - **S3F1 to F16, material that is not a carrier**, in
-  [`Barbatos.SecsGem.Material`](../Barbatos.SecsGem.Material/README.md).
+  [`Barbatos.SecsGem.Material`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Material/README.md).
 - **The control state.** With `GemEquipment` on the same connection, an off-line machine aborts these
   requests before they get here. Local or remote this package cannot see: a machine that takes them
   in remote only refuses them itself.
@@ -391,10 +391,10 @@ depends on it.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Carriers/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

@@ -8,7 +8,7 @@ transition is enforced, and every refusal names the state that refused it.
 > for .NET 8, 9 and 10.
 
 > **Check this against your host or machine before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
 > package sends; neither is SEMI E5. The state machine and its eighteen numbered transitions are
 > what two equipment vendors' manuals print of E40; neither is E40 itself.
 
@@ -127,7 +127,7 @@ Recipe variables need a job whose method is `WithVariableTuning`; one that runs 
 takes none, at its creation or later. All of a call's variables are set or none is.
 
 **The events it pauses on are the machine's to tell**, because this package sees none. With
-[`Gem`](../Barbatos.SecsGem.Gem/README.md) that is one line, and another says which there are:
+[`Gem`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Gem/README.md) that is one line, and another says which there are:
 
 ```csharp
 equipment.EventOccurred += (_, happened) => manager.PauseOnEvent(happened.EventId);
@@ -290,7 +290,7 @@ whatever else `MF` counts, and holds no E87 or E90 object: correlating the two i
 business.
 
 Where that correlation is the usual one, it is written down in
-[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md), which turns a
+[`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md), which turns a
 verified slot map into substrates, finds the ones a job's carriers and slots mean - and carries this
 package's endings back the other way, so a stopped job stops the work in progress and skips the
 wafers nobody got to rather than leaving a lot half tracked. Nothing here depends on it.
@@ -391,7 +391,7 @@ the machine had just aborted a job it never started.
 
 - **S16F13 and S16F14**, which duplicate a job. No public source says what their bodies are.
 - **S16F27 and S16F28**, which command a *control* job, are in
-  [`Barbatos.SecsGem.ControlJobs`](../Barbatos.SecsGem.ControlJobs/README.md).
+  [`Barbatos.SecsGem.ControlJobs`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ControlJobs/README.md).
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`
   and `STOP` over S2F41; mapping those onto this manager is a few lines in an application that has
   both.
@@ -403,10 +403,10 @@ the machine had just aborted a job it never started.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ProcessJobs/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

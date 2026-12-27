@@ -64,9 +64,9 @@ Everything that can change the connection's state is turned into an event and po
 channel that one loop reads. The frame pump posts frames. The T7, T6 and Linktest timers post
 expiries. A failing background Select posts a close. None of them touch the state themselves.
 
-That is not ceremony. The alternative is what secs4net does: its `CommunicationStateChanging` calls
-`Disconnect()` and then `Start()` from inside a `System.Threading.Timer` callback, so a timer firing
-during a transition re-enters the transition it is already in the middle of. No lock fixes that,
+That is not ceremony. The usual alternative is to disconnect and start again from inside a
+`System.Threading.Timer` callback, so a timer firing during a transition re-enters the transition it
+is already in the middle of. No lock fixes that,
 because the problem is re-entrancy rather than concurrency. An actor has no re-entrancy to have.
 
 There are three loops, and the split matters:
@@ -269,8 +269,7 @@ scopes it to the gap between bytes of **one** message, so:
 
 Because T8 is expressed as a cancellation token that only exists while a frame is part way in, there
 is no way to leave it armed across a frame boundary - and leaving it armed is exactly the mistake
-that turns T8 into an idle-link timer. This is the behaviour secs4net documents and does not have:
-its `StartT8Timer` has no callers at all.
+that turns T8 into an idle-link timer.
 
 Whether a message is part way in is observable, which is what lets a health check tell an idle link
 from a stalled one:
@@ -377,7 +376,7 @@ startup instead of producing a puzzling disconnection a week later.
 
 ## The GEM layer on top
 
-[`Barbatos.SecsGem.Gem`](../Barbatos.SecsGem.Gem/README.md) adds what E30 adds: the difference
+[`Barbatos.SecsGem.Gem`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Gem/README.md) adds what E30 adds: the difference
 between a link that carries bytes and two entities that have agreed to talk, and the difference
 between a host that may watch and a host that may command.
 
@@ -420,7 +419,7 @@ itself runs while the router is still being built.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Hsms/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 A host and a piece of equipment talking in one process, with no port:
@@ -438,5 +437,5 @@ dotnet run --project samples/Barbatos.SecsGem.Samples.Host -- --tcp
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

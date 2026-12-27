@@ -8,7 +8,7 @@ new ones, and have it verify them, resolve what they refer to and delete them.
 > allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
 > **Check this against the other end before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5. Two public sources
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5. Two public sources
 > print the body of each but one, S19F13. What is inside an element and a container is in SEMI
 > E139.1, which no public source prints. [The last section](#what-the-messages-do-not-say) says
 > what that leaves open.
@@ -149,10 +149,10 @@ compared without regard to case, because they are GUIDs.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ProcessDefinitions/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

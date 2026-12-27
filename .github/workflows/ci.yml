@@ -1,5 +1,8 @@
 name: ci
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [ main ]
@@ -14,9 +17,9 @@ jobs:
         os: [ windows-latest, ubuntu-latest ]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x
@@ -53,9 +56,16 @@ jobs:
         shell: pwsh
         run: ./build/package-smoke/verify-packages.ps1 -SkipPack
 
+      # The examples in README.md and in the skills under .claude/ that ship to users. Compiling them
+      # is the same on both legs, so one does it.
+      - name: Documentation snippets
+        if: matrix.os == 'ubuntu-latest'
+        shell: pwsh
+        run: ./.claude/skills/barbatos-dev-verify/scripts/check-snippets.ps1 -Configuration Release
+
       - name: Upload packages
         if: matrix.os == 'windows-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: packages
           path: artifacts/smoke-feed/*.*pkg

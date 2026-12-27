@@ -27,11 +27,11 @@ has a carrier, E90 a substrate, E94 a control job - and to the machine. So this 
 messages, and the objects come in through one interface, `IObjectProvider`.
 
 The packages for the material standards each bring a provider:
-[`Carriers`](../Barbatos.SecsGem.Carriers/README.md),
-[`Substrates`](../Barbatos.SecsGem.Substrates/README.md),
-[`ControlJobs`](../Barbatos.SecsGem.ControlJobs/README.md),
-[`ProcessJobs`](../Barbatos.SecsGem.ProcessJobs/README.md) and
-[`PerformanceTracking`](../Barbatos.SecsGem.PerformanceTracking/README.md). Objects of your own are
+[`Carriers`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Carriers/README.md),
+[`Substrates`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Substrates/README.md),
+[`ControlJobs`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ControlJobs/README.md),
+[`ProcessJobs`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ProcessJobs/README.md) and
+[`PerformanceTracking`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceTracking/README.md). Objects of your own are
 just as good: a chamber with a pressure and a setpoint is what the stream is for.
 
 ## One class, because the stream has no sides
@@ -204,7 +204,7 @@ await objects.ActOnAttachedAsync("Module:PM1>", ObjectCommand.SetAttributes, att
 ```
 
 There are four commands and no way to say "start": **stream 14 does not drive a control job**. That
-is S16F27, in [`ControlJobs`](../Barbatos.SecsGem.ControlJobs/README.md), and S16F5 for a process
+is S16F27, in [`ControlJobs`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ControlJobs/README.md), and S16F5 for a process
 job. Only one source gives the four codes, and the catalogue marks the table as not confirmed.
 
 ## A service with no message of its own
@@ -355,15 +355,11 @@ with a number of five, where 0 is a parameter with nothing wrong.
 
 ## Where the shapes come from
 
-All of it is held against [`Barbatos.SecsGem.Catalog`](../Barbatos.SecsGem.Catalog/README.md): a
+All of it is held against [`Barbatos.SecsGem.Catalog`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md): a
 test sends every message in both directions, with every field filled, and compares what was written
 with the catalogue's rows. Every row of stream 14, S1F19 and S2F49 is confirmed by a second source.
 
 The catalogue is not SEMI's text. Check against E39 before a delivery that has to conform to it.
-
-**Until version 0.1.0 is released this may still change, and it did.** Before its chapter 131 this
-package sent other messages under these numbers - S14F5 created an object, S14F9 told one to act -
-and could be understood only by itself. Nothing of that is left.
 
 ## What is not here
 
@@ -373,10 +369,10 @@ and could be understood only by itself. Nothing of that is left.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Objects/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

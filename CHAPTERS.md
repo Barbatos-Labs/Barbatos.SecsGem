@@ -1,6 +1,6 @@
 # Chapters
 
-How this repository got where it is, one chapter at a time. The [roadmap](README.md#roadmap)
+How this repository got where it is, one chapter at a time. The [roadmap](ROADMAP.md)
 groups these by what they delivered; this file is the account of each.
 
 **Read a chapter as what was true when it landed.** Its figures are that chapter's figures - the
@@ -197,6 +197,7 @@ was reworded.
 - 172. An event says what it is about
 - 173. The variables E87 and E94 name
 - 174. An item that has given its memory back says so
+- 175. What a first release needs
 
 ## 0. The repository and its build
 
@@ -6365,7 +6366,7 @@ the nesting to each application.
 
 ## 174. An item that has given its memory back says so
 
-fix - its hash is added by the next chapter
+fix - `9ec45ca`
 
 An array that arrives in a message and is 1024 bytes or more is in memory borrowed from a pool.
 When the message is disposed the memory goes back, and an item that somebody kept went on pointing
@@ -6381,3 +6382,52 @@ with nothing to say so.
   library read one too late. The README says how an application runs its own tests that way.
 
 14 controls, each caught.
+
+## 175. What a first release needs
+
+build - its hash is added by the next chapter
+
+The packages could be built and could not be released. No workflow published them, the packages had
+no icon, 83 links in their pages went nowhere on nuget.org, and the README was a list of chapters.
+
+Publishing. barbatos-secsgem-cd-nuget.yml runs when a GitHub Release is published. The tag, the
+version in Directory.Build.props and a dated section of CHANGELOG.md have to agree, then it
+restores, builds, runs every test, packs, checks the packages and only then asks nuget.org for a
+key by Trusted Publishing. Started by hand it does all of that and never pushes, so it can be
+rehearsed. The strong-name key is in a secret. A build without it is unsigned and says nothing, so
+the check refuses an assembly without a strong name there.
+
+Packages.
+- The smoke test opens each package first: README, icon, licence and notices inside, no relative
+  link in the README, symbols beside it, and with -RequireSigned a strong name on every assembly.
+- EnablePackageValidation compares the three frameworks of a package with each other. From the
+  second version on it can compare with the first as well.
+- The actions in the workflows are on versions that run on a Node GitHub still supports.
+
+Documents.
+- README.md is a page to land on: what it is, a machine, a host, the packages by what they are for,
+  and the coverage table as it was. The table of chapters is in ROADMAP.md, word for word.
+- CHANGELOG.md and CONTRIBUTING.md are new. Every package README pointed at the roadmap for its
+  status and points at the changelog now.
+- Two sentences that called another library worse are gone. Nobody had checked them.
+
+.claude, after the example of Barbatos.i18n.
+- CLAUDE.md keeps what holds everywhere. What holds for a part of the code is in seven rules that
+  load with that part's files, moved as they stood.
+- Four skills for work on this repository, with a runner that notices a test project that ended
+  without a summary.
+- Six skills for applications that use the packages: setup, equipment, host, messages, GEM 300 and
+  troubleshooting; and seven prompts with what a right answer contains.
+
+A script compiles the 29 C# examples of the README and those skills, and CI runs it. Compiling was
+not enough. Running them found four sentences that were wrong: TryGetSpan<T> does not check an
+item's format, FirstValue<T> of another format throws IndexOutOfRangeException or answers a wrong
+number, and a load port begins out of service and is not ready when it is put in.
+
+No code of a library changed. The whole suite passed on all three frameworks against assemblies
+signed with a key made for the test. The publishing workflow itself has not run: it needs the key
+and the policy, which are the owner's.
+
+8 controls, each caught: a relative link, a missing icon, missing symbols and an unsigned assembly
+in a package; a renamed member in the README and in two skills; and a test host that ends before
+its summary.

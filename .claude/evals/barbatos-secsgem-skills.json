@@ -1,0 +1,102 @@
+{
+  "skill_name": "barbatos-secsgem",
+  "evals": [
+    {
+      "id": 0,
+      "name": "equipment-from-nothing",
+      "prompt": "I have a plasma etcher controlled by a .NET 10 worker service. The fab's MES will connect to it over HSMS from another server on port 5000, device id 0. Using Barbatos.SecsGem, expose chamber pressure, a ProcessEnd event that carries the lot id, an alarm for pressure out of range, and a START command with a LOTID parameter. Show Program.cs and appsettings.json.",
+      "expected_output": "A passive GemEquipment registered with AddSecsGem, UseTcp, AddGemEquipment and RunAsHostedService, listening on an address other computers reach, with the lot id given to TriggerEventAsync.",
+      "files": [],
+      "assertions": [
+        "Registers AddGemEquipment and calls RunAsHostedService()",
+        "Sets IpAddress to 0.0.0.0 or the network card's address, not 127.0.0.1 and not left out",
+        "Uses Mode Passive",
+        "The value reader of the status variable makes a new SecsItem on each call",
+        "Passes the lot id as a value to TriggerEventAsync instead of only reading a shared field",
+        "The START handler returns at once, with CompletionLater or Accepted, and does not wait for the process",
+        "The alarm's identifier is not 0"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "host-collects-after-restart",
+      "prompt": "Write a .NET background service with Barbatos.SecsGem that connects to a tool at 10.0.0.5:5000 and logs lot id (VID 10) and pressure (SVID 2) whenever event 1001 occurs. It has to keep working after either side restarts or the network drops.",
+      "expected_output": "An active GemHost that configures the machine after every connect, looks at each acknowledgement, removes old reports first and asks for spooled data.",
+      "files": [],
+      "assertions": [
+        "Configures again each time the link is selected, not once at the start",
+        "Establishes communications before defining reports",
+        "Disables events and deletes old reports before defining, or handles ReportAlreadyDefined",
+        "Checks the acknowledgement of each step",
+        "Subscribes to EventReportReceived before enabling the event",
+        "Requests spooled data and accepts NothingSpooled and a machine without a spool",
+        "Copies the values out inside the handler and does not keep a SecsItem"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "reports-stopped-after-network-failure",
+      "prompt": "Our tool uses Barbatos.SecsGem with AddGemSpooling(). After the network was down for ten minutes the host reconnected and HsmsConnection.IsSelected is true on both sides, but no event reports arrive any more. TriggerEventAsync is still being called. What is wrong?",
+      "expected_output": "The spool is active: new reports wait behind the held ones until the host sends S6F23. The reports and links may have been reset with the lost link as well.",
+      "files": [],
+      "assertions": [
+        "Names the active spool and S6F23 or RequestSpooledDataAsync as the first cause",
+        "Says that the host has to ask; the machine does not send by itself",
+        "Mentions that definitions are forgotten when the link is lost by default (ResetLinkStateOnDisconnect), so the host defines them again",
+        "Does not advise removing the spool or lengthening timers as the cure"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "disposed-item",
+      "prompt": "This works in our tests and fails in production with ObjectDisposedException: host.EventReportReceived += (_, e) => queue.Enqueue(e.Reports[0].Values[0]); and a worker later calls GetSpan<double>() on it. The value is a waveform of 4000 points.",
+      "expected_output": "The item belongs to the message and is released when the handler returns. Copy the numbers in the handler. Small items are not pooled, which is why the tests pass.",
+      "files": [],
+      "assertions": [
+        "Copies with GetSpan<double>().ToArray() inside the handler and queues the array",
+        "Explains that the message is disposed when the handler returns",
+        "Explains why small test data hides it, by PooledPayloadThreshold or pooled memory",
+        "Does not suggest raising PooledPayloadThreshold as the fix"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "number-format-of-the-far-end",
+      "prompt": "With Barbatos.SecsGem I read a counter from S1F4 as reply.Item[0].FirstValue<uint>(). On one tool it throws IndexOutOfRangeException, on another I get absurd numbers. Fix it.",
+      "expected_output": "FirstValue<T> views the bytes without converting. The tools send other formats, so switch on item.Format and refuse the rest.",
+      "files": [],
+      "assertions": [
+        "Says that FirstValue<T> does not convert",
+        "Switches on item.Format, with a case for each accepted unsigned format",
+        "Refuses or reports an unexpected format and does not default to 0",
+        "Does not use TryGetSpan<T> as if it checked the format"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "carrier-is-refused",
+      "prompt": "I declared a load port with AddCarrierEquipment(m => m.AddPort(1)). carriers.PlaceCarrier(1) and the host's bind are both refused. Why, and what does the arrival sequence look like?",
+      "expected_output": "A port begins out of service, and is ready only when the machine says so.",
+      "files": [],
+      "assertions": [
+        "Calls SetServiceStatus(1, inService: true)",
+        "Calls SetTransferState(1, PortTransferState.ReadyToLoad)",
+        "Gives the order PlaceCarrier, ReadCarrierId, ReadSlotMap",
+        "Checks the results of the calls"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "custom-stream",
+      "prompt": "Our tool vendor uses S100F1 with a list of two ASCII items and expects S100F2 with a one-byte acknowledge. Implement the receiving side in our Barbatos.SecsGem equipment.",
+      "expected_output": "An OnPrimary handler that checks the shape, always replies and disposes its reply.",
+      "files": [],
+      "assertions": [
+        "Registers with OnPrimary(100, 1, ...)",
+        "Checks that the item is a list of two before indexing",
+        "Replies in every case, also for a malformed body",
+        "Uses SecsItem.B for the acknowledge and transaction.ReplyAsync"
+      ]
+    }
+  ]
+}

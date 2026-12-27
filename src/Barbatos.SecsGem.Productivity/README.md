@@ -30,7 +30,7 @@ numbers reach a host as whatever the application already publishes:
   `OverallEquipmentEfficiency` are status variables in the ordinary sense, read with S1F3 and
   reportable on an event;
 - or per module as attributes on E39's stream 14, if a fab wants a figure per chamber -
-  see [`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md).
+  see [`Barbatos.SecsGem.Objects`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Objects/README.md).
 
 A library that invented an object type for E10 would be inventing a wire presence the standard
 does not have.
@@ -52,7 +52,7 @@ Total Time
 
 **Standby is not downtime.** A tool with nothing to do is the factory's problem and a tool that
 cannot work is the tool's, and a figure that adds them together cannot be acted on by anybody -
-the same distinction [`PerformanceTracking`](../Barbatos.SecsGem.PerformanceTracking/README.md)
+the same distinction [`PerformanceTracking`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceTracking/README.md)
 draws one level down for E116. **Non-scheduled is a third thing again**: not a complaint about
 anybody, just a shift nobody staffed, and it is why every ratio here comes in two forms.
 
@@ -183,7 +183,7 @@ repair counts, the units and their theoretical times, and `Since`, because the w
 being reported on.
 
 **Which leaves the hours the tool was off, and here this package does the opposite of
-[`Barbatos.SecsGem.PerformanceTracking`](../Barbatos.SecsGem.PerformanceTracking/README.md).** E116
+[`Barbatos.SecsGem.PerformanceTracking`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceTracking/README.md).** E116
 hands that interval back uncharged, because its three states have nowhere honest to put it. E10 has
 six and two of them are exactly this. And it **must** be charged, because every ratio here divides
 by some sum of the buckets - so an hour in none of them is an hour that silently improves whichever
@@ -229,7 +229,7 @@ counts and the buckets out of step with each other.
   `Idle` could be standby or non-scheduled depending on whether anybody staffed the shift;
   `Blocked` could be standby (no material) or unscheduled downtime (a failure). Every one of those
   needs intent or a schedule, and neither is observable from the tool. When a fab has settled its
-  own answer, [`Barbatos.SecsGem.PerformanceFlow`](../Barbatos.SecsGem.PerformanceFlow/README.md) is
+  own answer, [`Barbatos.SecsGem.PerformanceFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceFlow/README.md) is
   where it is written down.
 - **No E10 state sub-categories.** E10 subdivides each state into reason categories; here a reason
   is free text, because the categories a fab reports against are the fab's own and a closed list
@@ -242,10 +242,10 @@ counts and the buckets out of step with each other.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Productivity/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

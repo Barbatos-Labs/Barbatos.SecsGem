@@ -149,7 +149,7 @@ registered spoke rather than a special case.
 
 A spoke in another repository registers the hub from its own `AddSecsXxx()` in five lines of
 public API - see
-[Registering the hub from a spoke of your own](API-REFERENCE.md#registering-the-hub-from-a-spoke-of-your-own).
+[Registering the hub from a spoke of your own](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Core/API-REFERENCE.md#registering-the-hub-from-a-spoke-of-your-own).
 
 ## Converting between formats, with no protocol stack in sight
 
@@ -202,7 +202,7 @@ stream is still synchronised and the link can carry on. No header means the stre
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Core/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 A runnable demonstration of the transcoder and every format:
@@ -213,5 +213,5 @@ dotnet run --project samples/Barbatos.SecsGem.Samples.Transcode
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

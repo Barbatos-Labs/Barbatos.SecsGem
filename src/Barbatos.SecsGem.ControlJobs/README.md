@@ -29,14 +29,14 @@ E87's carriers and E90's substrates into a lot somebody asked for.
 **One message commands it: S16F27**, with eight commands, and S16F28 says what was wrong. Everything
 else is the job as an *object*: a host **creates** one with S14F9, **reads** it with S14F1,
 **changes** a queued one with S14F3 and **forgets** a finished one with S14F11, through
-[`Barbatos.SecsGem.Objects`](../Barbatos.SecsGem.Objects/README.md).
+[`Barbatos.SecsGem.Objects`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Objects/README.md).
 
 > **Check this against your host or machine before you use it.** The body of S16F27 and the eight
-> codes of its command come from the [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two
+> codes of its command come from the [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), where two
 > public sources print both; neither is SEMI E5. The attributes, their shapes and their codes are
 > what the manuals of two equipment suites print, and so are the transitions below, the state each
 > command is allowed from and the one parameter a command has; neither manual is SEMI E94.
-> [`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab disagrees.
+> [`ControlJobManager.cs`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ControlJobs/ControlJobManager.cs) is the one file to change when a fab disagrees.
 
 ## The state machine
 
@@ -116,7 +116,7 @@ model.AddStatusVariable(5402, "QueuedCJobs", variables.QueuedCJobs)
 `MaterialReady` is the machine's own transition, not a host command, and the one place
 `StartMethod` decides anything: an automatic job starts there, a host-initiated one waits. What
 *calls* it is the application, or
-[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) on a machine that
+[`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) on a machine that
 also implements E87 - see below.
 
 ### The next lot while this one runs
@@ -249,7 +249,7 @@ of n is n, so one entry that is not what it should be refuses all of it.
 **A rule's value is kept as it was sent**, format included, and goes back out the same. This package
 acts on none of it: which rules there are, and what a material status means, are the machine's.
 `MtrlOutSpec` and `MtrlOutByStatus` become the destinations of wafers in
-[`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md), for a machine that tracks them.
+[`MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md), for a machine that tracks them.
 
 One of the two manuals spells `MtrlOutByStatus` with a small b, and names are compared exactly: a
 host written for that spelling is told that there is no such attribute.
@@ -275,7 +275,7 @@ the job stays in the state it was in, and `ProcessJobsFinished` ends it. Meanwhi
 taken, and `MaterialFinished` is refused, because it is the process jobs that say when the lot is
 done.
 
-[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) does all of it on a
+[`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) does all of it on a
 machine that has E40's jobs: `AddControlJobProcessBridge()`. It takes the commands through
 `ControlJobEquipment.PerformCommand`, which is there for a machine that does it another way.
 
@@ -299,7 +299,7 @@ material model it has, and a package that insisted on E87 would be useless to on
 implement it.
 
 Correlating the two is therefore not this package's business - but it is
-[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md)'s, which depends on
+[`Barbatos.SecsGem.MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md)'s, which depends on
 both and on neither's behalf. That is where `MaterialReady` and `MaterialFinished` get called
 from on a machine that has both, and where the questions E94 cannot answer - whether an
 identifier names a carrier at
@@ -338,7 +338,7 @@ manager.ProcessJobStatus = processJobId => processJobs.Find(processJobId) is { }
     : null;
 ```
 
-[`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) does that by itself. Without it a host is told
+[`MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) does that by itself. Without it a host is told
 that there are no attributes of those names: an empty list would tell it that nothing runs. A process job
 that the machine does not have is left out of both, as the Mitsubishi manual says. So is one that a control
 job let go of when it ended, which may be running for another by now.
@@ -350,7 +350,7 @@ state in `I4`.
 
 A host names collection events in `PauseEvent`, and the job is paused when one of them happens. This
 package sees no collection event, so a machine tells it of each. With
-[`Gem`](../Barbatos.SecsGem.Gem/README.md) that is one line, and another says which there are:
+[`Gem`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Gem/README.md) that is one line, and another says which there are:
 
 ```csharp
 equipment.EventOccurred += (_, happened) => manager.PauseOnEvent(happened.EventId);
@@ -379,7 +379,7 @@ E94 numbers its thirteen transitions, and an equipment maker's manual usually ha
 for each, named by the number. `Transition` is that number. As with E87 and E90, this package does
 not publish them: a `CEID` belongs to the equipment that defines it. The event is raised inside the
 manager's lock, so put it on a queue with the job's name and send from somewhere else: `Barbatos.SecsGem.Gem`
-takes [what an event is about](../Barbatos.SecsGem.Gem/README.md#an-event-says-what-it-is-about) with the event.
+takes [what an event is about](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Gem/README.md#an-event-says-what-it-is-about) with the event.
 
 `Previous` is `null` for a job that has just been created, and `Current` is `null` for one that is
 gone. `Completion` says how the job ended, once it has.
@@ -424,7 +424,7 @@ lot - and a manager that already has jobs refuses.
 
 - **Running the process jobs it names.** `ControlJob.Processing` and `ProcessOrder` say which and in
   what order; taking them up is the machine's, with
-  [`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) or without.
+  [`MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) or without.
 - **Deleting a job once its material has left.** E94 has the machine do that by itself, and what the
   material is, is not known here: `Barbatos.SecsGem.MaterialFlow` does it for a machine with carriers.
   Elsewhere `Delete` is the call, and its event is the thirteenth transition.
@@ -437,10 +437,10 @@ lot - and a manager that already has jobs refuses.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.ControlJobs/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

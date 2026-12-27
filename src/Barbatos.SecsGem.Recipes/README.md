@@ -8,7 +8,7 @@ either end works with the recipe namespaces the other has.
 > allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
 > **Check this against the other end before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5. Two public sources
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5. Two public sources
 > print the body of each but one, S15F18. What the services mean is in SEMI E42, which SEMI lists as
 > inactive and which no public source prints. [The last section](#what-the-messages-do-not-say)
 > says what that leaves open.
@@ -143,7 +143,7 @@ methods.
 ## Large recipes
 
 An item holds 16 777 215 bytes, and many links take less. For a recipe that does not fit, stream 15
-moves the name and [stream 13](../Barbatos.SecsGem.DataSets/README.md) the bytes, as a data set
+moves the name and [stream 13](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.DataSets/README.md) the bytes, as a data set
 whose name is the recipe's specification. Register an `ILargeRecipeService` beside the executor:
 
 ```csharp
@@ -164,7 +164,7 @@ public ValueTask<LargeRecipeAcknowledgement> OfferAsync(
 
 Answer first and move it afterwards, because the host waits for the answer no longer than T3. The
 host hears how it went from its own `Verified` event. A whole one is in the samples, as
-[`LargeRecipes`](../../samples/Barbatos.SecsGem.Samples.Equipment/LargeRecipes.cs). Without a
+[`LargeRecipes`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/samples/Barbatos.SecsGem.Samples.Equipment/LargeRecipes.cs). Without a
 service both messages are answered `Unspecified`.
 
 ## Namespaces
@@ -235,10 +235,10 @@ await recipes.NotifyAsync(new RecipeNotification
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Recipes/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

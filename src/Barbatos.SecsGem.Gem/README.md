@@ -8,7 +8,7 @@ driving it.
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
-Every message here is held against [the catalogue](../Barbatos.SecsGem.Catalog/README.md) in a test,
+Every message here is held against [the catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md) in a test,
 as it goes on the wire. **The catalogue is not SEMI E5**, and some rows have one public source
 behind them; the sections below say which. Hold those against your copy of the standard.
 
@@ -619,8 +619,7 @@ variable, so it is refused with `ACKC6` 1, logged, and raised to nobody. For a t
 not start - its previous run did, and the groups were spooled - `Samples` is null and `Values` holds
 everything in the order it arrived, for a handler that knows the trace, until `ReadTracesAsync` has
 asked the machine about it. The same goes for a group
-that arrives while a `TRID` is being given another number of variables. Until chapter 115 both ends
-of this library wrote and read a list for each sample, which only this library understood.
+that arrives while a `TRID` is being given another number of variables.
 
 **SMPLN and STIME describe the last sample in the group**, which is what lets a host put a group
 that arrived late back in order. A trace group goes out through the same path as an event report,
@@ -642,7 +641,7 @@ something a host can fix:
 | 5 | REPGSZ does not fit the samples asked for, or is more than `MaxTraceGroupSize` |
 
 One caveat worth knowing: E5's own table for TIAACK is these six codes, while
-[`Barbatos.SecsGem.Catalog`](../Barbatos.SecsGem.Catalog/README.md) flags S2F24 as a representative
+[`Barbatos.SecsGem.Catalog`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md) flags S2F24 as a representative
 entry and lists only 0 and 1. Both agree on the only thing a host must get right - zero is accepted
 - so a host that tests for zero is safe against either reading.
 
@@ -1774,10 +1773,6 @@ stop a recovery cannot stop one. `AnswerExceptionAbort` is the second of the two
 when there is nothing to explain. `ERRCODE` has a table - 38 to 42 are about recoveries, and a
 machine's own run from 64 to 32767 - and it crosses here as the number it is.
 
-**These were other messages until chapter 118**: S5F13 used to be the machine announcing a recovery,
-the three notices were short of the exception's type, text and recoveries, and their confirmations
-carried an `ACKC5`. Two ends of this library agreed about it, and nobody else would have.
-
 **S10F7 says a terminal cannot show a message of several blocks.** It goes beside the ACKC10 that
 answers an S10F5, which has no code for that, and a host then sends the text again with S10F3, a
 block at a time. Only the machine knows what its terminal can show, so it decides when to send this.
@@ -1788,7 +1783,7 @@ await equipment.ReportMultiBlockNotAllowedAsync(terminalId: 2);
 host.MultiBlockNotAllowed += (_, e) => Console.WriteLine(e);   // terminal 2 cannot show several blocks
 ```
 
-Until chapter 124 this library read S10F7 as "this terminal cannot be reached", which ACKC10 2 says.
+A terminal that cannot be reached is something else, and `ACKC10` 2 says it.
 
 **S6F5 is a question, so it is never spooled.** Everything else the machine sends is news, and news
 keeps; permission nobody is there to give is not permission, and a grant delivered when the host
@@ -1901,7 +1896,7 @@ refused. `DRACK` 0, `LRACK` 0, `ERACK` 0, `PPGNT` 0 and `ACKC7` 0 all mean yes, 
 test it writes will say so. Every method here returns the enum.
 
 **Every primary the equipment answers has a method**, and [a test asserts
-that](../../tests/Barbatos.SecsGem.Gem.UnitTests/GemHostTests.cs) rather than this paragraph
+that](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/tests/Barbatos.SecsGem.Gem.UnitTests/GemHostTests.cs) rather than this paragraph
 claiming it: the equipment records what it is asked, the test calls every host method once, and
 the recorded set has to cover `HandledMessages`, `ProcessProgramMessages`,
 `FormattedProcessProgramMessages` and `SpoolMessages` together.
@@ -1979,15 +1974,15 @@ not a wall in front of it.
 | --- | --- |
 | A spool over a database | `GemFileSpool` holds reports across the equipment's own restart, which is the durability E30 does not require and most fabs want. A spool over a database - shared between two controllers, or backed up with everything else - is an `IGemSpool` of about a hundred lines, and the interface is the whole contract |
 | S7F37 to F44 | They move large process programs as the data sets of stream 13, and are in `Barbatos.SecsGem.DataSets`, which goes on the same link |
-| S6F25 | It reports a change to a recipe, and is in [`Barbatos.SecsGem.Recipes`](../Barbatos.SecsGem.Recipes/README.md) |
+| S6F25 | It reports a change to a recipe, and is in [`Barbatos.SecsGem.Recipes`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Recipes/README.md) |
 | A trace that outlives a reconnect | Deliberate. Every trace is cancelled where the host's report definitions are reset, on a re-establish. `ResetLinkStateOnDisconnect` set to false keeps both |
 | Streams this library does not implement at either end | Stream 3 material status, stream 12 wafer mapping, stream 14 object services: each has a package of its own. `GemHost` covers what `GemEquipment` answers, by construction and by test, so the way to add one of these is to add it to the machine's side first - a host method for a message no equipment here answers would be an API with nothing to talk to |
 
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
-- The link underneath: [`Barbatos.SecsGem.Hsms`](../Barbatos.SecsGem.Hsms/README.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Gem/API-REFERENCE.md).
+- The link underneath: [`Barbatos.SecsGem.Hsms`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Hsms/README.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 A host and a piece of GEM equipment in one process, establishing communications, configuring
@@ -2006,5 +2001,5 @@ dotnet run --project samples/Barbatos.SecsGem.Samples.Host -- --tcp
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

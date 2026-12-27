@@ -28,6 +28,10 @@
   <PropertyGroup Condition="'$(IsPackable)' == 'true' and '$(IncludeBuildOutput)' != 'false'">
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Every pack checks that the three target frameworks offer one API, so code compiled against
+         one of them still runs on another. Once a version is on NuGet.org, name it in
+         <PackageValidationBaselineVersion> and the same check reports breaking changes against it. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
     <DeterministicSourcePaths Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</DeterministicSourcePaths>
   </PropertyGroup>
 

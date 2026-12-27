@@ -8,7 +8,7 @@ commands, and the condition of a wafer's 2D code.
 > allocation-conscious SECS-II / HSMS-SS / GEM stack for .NET 8, 9 and 10.
 
 > **Check this against your reader or your host before you use it.** The messages are those of the
-> [catalogue](../Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5 or E99. Two or more
+> [catalogue](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/README.md), which is not SEMI E5 or E99. Two or more
 > public sources print every body. What the fields hold comes from the manual of one maker's reader,
 > and [the last section](#what-the-messages-do-not-say) says what is in no source.
 
@@ -182,10 +182,10 @@ It answers `GetStatus` itself. `SetId("01", null)` takes the tag away, and a rea
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Subsystems/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

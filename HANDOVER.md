@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 174. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 175. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -128,6 +128,27 @@ its appendix 4 has every S3F17 to F28, S14 and S16 service with the parameters i
 it is allowed from and the error codes it answers with. Read the section before writing a handler.
 Facts only; none of either's prose belongs here.
 
+## Before the first release
+
+Everything here is ready to be rehearsed. What is left is the owner's, in this order; the skill
+[`barbatos-dev-release`](.claude/skills/barbatos-dev-release/SKILL.md) has the details.
+
+1. Create the environment `production` in the repository's settings and put the strong-name key in
+   its secret `STRONG_NAME_KEY`, as Base64. The key of the first version is the key for good.
+2. Add the Trusted Publishing policy on nuget.org for `barbatos-secsgem-cd-nuget.yml` and that
+   environment.
+3. Run that workflow by hand. It does everything except pushing, and leaves the packages to look at.
+4. Put the date in `CHANGELOG.md`, and publish a GitHub Release with the tag `v0.1.0`.
+
+Decisions that are the owner's:
+
+- **.NET 8 and 9 have been out of support since 2026-11-10**, and .NET 11 is out. The packages target
+  8, 9 and 10. Fabs keep a runtime for long, which speaks for 8. Dropping a framework after the first
+  release breaks somebody, and adding one does not.
+- `init-barbatos-secsgem.ps1` made the first twenty-two projects and knows nothing of the rest. With
+  `-Force` it writes over files that were changed since. Nothing uses it.
+- `build/nuget.png`, the icon, was drawn for this and has not been approved by anybody.
+
 ## Open questions
 
 - **Nobody has read these messages against SEMI E5 itself.** Two public sources agree on 501 of the
@@ -155,7 +176,7 @@ Facts only; none of either's prose belongs here.
 4. **Run the touched projects on all three runtimes**, the whole suite on net10.0, and the smoke
    test after anything that changes what gets packed.
 5. **Add the chapter to `CHAPTERS.md`**, put the previous chapter's hash on its entry, and check the
-   README's roadmap has a row for it.
+   [`ROADMAP.md`](ROADMAP.md) has a row for it.
 6. **Look at what CI says of the push**, both legs: `gh api
    "repos/{owner}/{repo}/actions/runs?branch=main&per_page=3"`. It was red from chapter 117 to 165 and
    nobody looked, because everything passed here. A test that fails there now and then is read like one

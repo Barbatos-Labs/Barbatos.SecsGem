@@ -12,14 +12,16 @@ Microsoft.CodeAnalysis.*           MIT   https://github.com/dotnet/roslyn
 Reference data
 --------------
 Barbatos.SecsGem.Catalog embeds one data file, src/Barbatos.SecsGem.Catalog/
-Data/secs2-catalog.txt, describing the SECS-II message set: 512 stream/function
+Data/secs2-catalog.txt, describing the SECS-II message set: 514 stream/function
 pairs with their standard names, direction, reply function and body structure,
-and 373 data items with their permitted formats and standard code values.
+and 388 data items with their permitted formats and standard code values.
 
 It was compiled from publicly available material:
 
   - the SECS/GEM reference SECSGEM.NET publishes at
     https://secsgem.net/secs_gem_specification.php;
+  - Hume Integration Software's message and data item reference at
+    http://www.hume.com/secs/msgs.html and http://www.hume.com/secs/items.html;
   - the secsgem package for Python, 0.3.0 (LGPL-2.1),
     https://github.com/bparzella/secsgem;
   - the default SDL file in the documentation of Ignition's SECS/GEM module,

@@ -1,6 +1,6 @@
 # Barbatos.SecsGem - API reference
 
-One page per package, generated per release:
+Every public member, one page per package:
 
 - [`Barbatos.SecsGem.Core`](src/Barbatos.SecsGem.Core/API-REFERENCE.md)
 - [`Barbatos.SecsGem.Hsms`](src/Barbatos.SecsGem.Hsms/API-REFERENCE.md)

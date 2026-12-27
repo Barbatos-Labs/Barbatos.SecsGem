@@ -15,7 +15,7 @@ dotnet add package Barbatos.SecsGem.PerformanceFlow
 
 Depends on `Barbatos.SecsGem.PerformanceTracking` and `Barbatos.SecsGem.Productivity`, which stay
 independent of each other - that is what makes this a third package rather than a method on one of
-them, the same rule [`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) follows.
+them, the same rule [`MaterialFlow`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.MaterialFlow/README.md) follows.
 
 ## Why neither standard does this itself
 
@@ -135,10 +135,10 @@ agreement between two packages.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.PerformanceFlow/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

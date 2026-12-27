@@ -147,9 +147,9 @@ matter. Where the second names a code the first calls reserved - `ACKC7` 7, `PPG
 `RRACK` 4 - it stays reserved here. 28 tables are in that second source alone, most of them of
 streams 15, 19 and 20.
 
-**The formats of an item are both sources' together.** `PDEATTRIBUTEVALUE` had no text among its
-formats until chapter 140: the first source says that text is the default there, and leaves it out
-of its own list of what is available.
+**The formats of an item are both sources' together.** `PDEATTRIBUTEVALUE` has text
+among its formats because the first source says that text is the default there, although it leaves
+it out of its own list of what is available.
 
 ### What it replaced
 
@@ -168,7 +168,7 @@ count is part of the API.
 ## Documentation
 
 - Concepts and worked examples: this file.
-- Member-by-member reference: [`API-REFERENCE.md`](API-REFERENCE.md).
+- Member-by-member reference: [`API-REFERENCE.md`](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/src/Barbatos.SecsGem.Catalog/API-REFERENCE.md).
 - Repository overview: [Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem).
 
 The host sample uses it to make an error report legible. It asks the equipment for a stream that is
@@ -187,5 +187,5 @@ correct, and it makes you go and look both of them up.
 
 ## Status
 
-Version 0.1.0 - the public surface is still settling. See the roadmap in the
-[repository README](https://github.com/Barbatos-Labs/Barbatos.SecsGem#roadmap).
+The public API may still change while the version is 0.x. What each version brings is in the
+[changelog](https://github.com/Barbatos-Labs/Barbatos.SecsGem/blob/main/CHANGELOG.md).

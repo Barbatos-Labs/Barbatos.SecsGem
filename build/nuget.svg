@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#fff"/>
+<path d="M240 161 L512 433 L784 161 L863 240 L535 568 L489 568 L161 240 Z" fill="#2d3436"/>
+<path d="M200 261 L512 573 L824 261 L903 340 L552 691 Q512 725 472 691 L121 340 Z" fill="#0984e3"/>
+<circle cx="512" cy="652" r="32" fill="#fff"/>
+<text x="512" y="932" text-anchor="middle" font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="176" textLength="760" lengthAdjust="spacingAndGlyphs" fill="#2d3436">SecsGem</text>
+</svg>
