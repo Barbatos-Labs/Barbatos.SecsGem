@@ -720,7 +720,7 @@ PARAMNAME|A|-
 PARAMVAL|L,B,BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 PDEATTRIBUTE|U1|u|0	Reserved|1	name|2	gid|3	groupName|4	description|5	type|6	executable|7	maxAntecedents|8	createDate|9	createNode|10	author|11	userInfo|12	supplierInfo|13	checksum
 PDEATTRIBUTENAME|U1|u|0	Reserved|1	name|2	gid|3	groupName|4	description|5	type|6	executable|7	Reserved|8	createDate|9	createNode|10	author|11	userInfo|12	supplierInfo
-PDEATTRIBUTEVALUE|L,J,I1,U4|-
+PDEATTRIBUTEVALUE|L,BOOLEAN,A,J,I1,U1,U4|-
 PDEREF|A|-
 PDFLT|BOOLEAN,A,I1,I2,I4,I8,U1,U2,U4,U8,F4,F8|-
 PECEACK|U1|u|0	Performed|1	Error

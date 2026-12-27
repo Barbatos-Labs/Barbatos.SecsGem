@@ -13,6 +13,7 @@ using Barbatos.SecsGem.Hsms;
 using Barbatos.SecsGem.ItemTransfer;
 using Barbatos.SecsGem.Material;
 using Barbatos.SecsGem.Objects;
+using Barbatos.SecsGem.ProcessDefinitions;
 using Barbatos.SecsGem.Recipes;
 using Barbatos.SecsGem.Subsystems;
 using Barbatos.SecsGem.WaferMap;
@@ -418,6 +419,11 @@ internal static class Program
                 Verifier = LargeRecipes.ChecksSteps,
             })
 
+            // And stream 19, process definition elements as E139 has them. A host lists them, reads them and
+            // sends its own in containers of stream 13, and has this machine verify and delete them.
+            .AddPdeLibrary(static provider => provider.GetRequiredService<ElementLibrary>())
+            .AddPdeExecutor(static provider => provider.GetRequiredService<ElementLibrary>())
+
             // And material status, the other stream a machine answers that GEM does not cover:
             // what it is holding, how long it still needs, and what the material at a port is called.
             // The runner below loads the lot into the inventory while it processes.
@@ -434,6 +440,10 @@ internal static class Program
             provider.GetRequiredService<IDataSetStore>(),
             provider.GetRequiredService<DataSetPeer>,
             provider.GetRequiredService<RecipePeer>));
+
+        builder.Services.AddSingleton(static provider => new ElementLibrary(
+            provider.GetRequiredService<IDataSetStore>(),
+            provider.GetRequiredService<DataSetPeer>));
 
         builder.Services.AddHostedService<ChamberRunner>();
 

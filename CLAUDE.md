@@ -7,11 +7,11 @@ signature is a breaking change in somebody's fab.
 ## Repository map
 
 ```
-src/          twenty-seven shipping packages, one folder each (+ README.md, API-REFERENCE.md)
+src/          twenty-eight shipping packages, one folder each (+ README.md, API-REFERENCE.md)
 src/Shared/   compile-linked source, not a package: the serialization hub registration, the
               durable record directory seven stores in four packages keep their files with, the
-              chunked bytes three packages keep large contents in, and the ACKA, ERRCODE and
-              ERRTEXT of a service's reply
+              chunked bytes three packages keep large contents in, the ACKA, ERRCODE and ERRTEXT
+              of a service's reply, and how two items compare in a filter
 samples/      equipment (passive), host (active), transcode CLI
 tests/        one xUnit project per package + IntegrationTests
 benchmarks/   BenchmarkDotNet
@@ -24,7 +24,7 @@ assets/       SML/JSON conformance fixtures
 ```
 Core  <-  Hsms  <-  Gem                                     E30
             ^----  Subsystems, ControlPrograms,
-                   ItemTransfer                             E5 streams 18, 8, 21
+                   ItemTransfer, ProcessDefinitions         E5 streams 18, 8, 21, 19
             ^----  WaferMap, Objects                        E5 stream 12, and E39
                                  ^-- Material               E5 streams 3 and 4; ServiceError only
                                  ^-- DataSets               E5 stream 13; what a table carries only

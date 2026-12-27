@@ -18,6 +18,7 @@ One page per package, generated per release:
 - [`Barbatos.SecsGem.ControlPrograms`](src/Barbatos.SecsGem.ControlPrograms/API-REFERENCE.md)
 - [`Barbatos.SecsGem.ItemTransfer`](src/Barbatos.SecsGem.ItemTransfer/API-REFERENCE.md)
 - [`Barbatos.SecsGem.Recipes`](src/Barbatos.SecsGem.Recipes/API-REFERENCE.md)
+- [`Barbatos.SecsGem.ProcessDefinitions`](src/Barbatos.SecsGem.ProcessDefinitions/API-REFERENCE.md)
 - [`Barbatos.SecsGem.Material`](src/Barbatos.SecsGem.Material/API-REFERENCE.md)
 - [`Barbatos.SecsGem.Objects`](src/Barbatos.SecsGem.Objects/API-REFERENCE.md)
 - [`Barbatos.SecsGem.Carriers`](src/Barbatos.SecsGem.Carriers/API-REFERENCE.md)
@@ -45,6 +46,7 @@ One page per package, generated per release:
 | `Barbatos.SecsGem.Subsystems` | Subsystems | stream 18: identifiers, tag data, attributes, commands and the 2D code condition of a carrier or wafer ID reader, both ends |
 | `Barbatos.SecsGem.ControlPrograms` | ControlPrograms | stream 8: the boot program and the executive program, asked for and given by either end |
 | `Barbatos.SecsGem.Recipes` | Recipes | stream 15: recipes downloaded, verified, selected, uploaded and deleted at a machine; recipe namespaces, for an end that has some; large recipes, whose bytes go by stream 13; and S6F25, the notification |
+| `Barbatos.SecsGem.ProcessDefinitions` | ProcessDefinitions | stream 19, SEMI E139: a directory of process definition elements, the containers they travel in, and their deletion, resolution and verification |
 | `Barbatos.SecsGem.ItemTransfer` | ItemTransfer | stream 21: files of any type and size, whole or in parts, sent and fetched by either end; the types and items there are; and the delete, which is the host's |
 | `Barbatos.SecsGem.Material` | Material | streams 3 and 4: what a machine holds, found, lost and named material, the handshake at a port, transfer jobs, and what two machines say during one |
 | `Barbatos.SecsGem.Objects` | Objects | SEMI E39: all of stream 14 in either direction - attributes, types, create, delete, attach, act, generic services - with S1F19, and S2F49, a remote command that carries an OBJSPEC |
@@ -57,4 +59,4 @@ One page per package, generated per release:
 | `Barbatos.SecsGem.Productivity` | Productivity | SEMI E10 and E79: the six equipment states, their roll-ups, the RAM metrics and OEE; no wire presence at all |
 | `Barbatos.SecsGem.PerformanceFlow` | PerformanceFlow | The join between E116 and E10/E79: a module's EPT state drives the tool's six states, by way of the task it is on |
 | `Barbatos.SecsGem.Serialization.Sml` / `.Json` / `.Xml` / `.Ini` | the four spokes | format readers and writers |
-| `Microsoft.Extensions.DependencyInjection` | Hsms, Gem, WaferMap, DataSets, Subsystems, ItemTransfer, Recipes, Material, Objects, Carriers, Substrates, ControlJobs, ProcessJobs, MaterialFlow, PerformanceTracking, Mapper, spokes | `AddSecsGem`, `AddGemEquipment`, `AddWaferMapEquipment`, `AddDataSets`, `AddDataTables`, `AddSubsystemEquipment`, `AddSubsystemHost`, `AddControlPrograms`, `AddItemTransferEquipment`, `AddItemTransferHost`, `AddRecipes`, `AddRecipeExecutor`, `AddRecipeNamespaces`, `AddMaterialHost`, `AddControlJobs`, `AddProcessJobEquipment`, `AddCarrierSubstrateBridge`, `AddProcessJobSubstrateBridge`, `AddControlJobCarrierBridge`, `AddPerformanceTracking`, `AddEnhancedServices`, `AddProductivityTracking`, `AddPerformanceProductivityBridge`, `AddSecsSml`, ... |
+| `Microsoft.Extensions.DependencyInjection` | Hsms, Gem, WaferMap, DataSets, Subsystems, ItemTransfer, Recipes, ProcessDefinitions, Material, Objects, Carriers, Substrates, ControlJobs, ProcessJobs, MaterialFlow, PerformanceTracking, Mapper, spokes | `AddSecsGem`, `AddGemEquipment`, `AddWaferMapEquipment`, `AddDataSets`, `AddDataTables`, `AddSubsystemEquipment`, `AddSubsystemHost`, `AddControlPrograms`, `AddItemTransferEquipment`, `AddItemTransferHost`, `AddRecipes`, `AddRecipeExecutor`, `AddRecipeNamespaces`, `AddProcessDefinitions`, `AddPdeLibrary`, `AddPdeExecutor`, `AddMaterialHost`, `AddControlJobs`, `AddProcessJobEquipment`, `AddCarrierSubstrateBridge`, `AddProcessJobSubstrateBridge`, `AddControlJobCarrierBridge`, `AddPerformanceTracking`, `AddEnhancedServices`, `AddProductivityTracking`, `AddPerformanceProductivityBridge`, `AddSecsSml`, ... |

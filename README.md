@@ -37,6 +37,7 @@ Two things set it apart from what came before:
 | `Barbatos.SecsGem.WaferMap` | Wafer mapping (E5 stream 12), both ends: map setup, the three map data formats, the transmit handshake, maps in either direction. Depends on Hsms, not on Gem. Optional. |
 | `Barbatos.SecsGem.ControlPrograms` | Control program transfer (E5 stream 8, all four messages of it) - firmware rather than recipes. Either end asks the other for its boot program or its executive program, so both ends are one type. A program is handed to a callback as the bytes that arrived, without another copy, up to the sixteen megabytes one item holds. Depends on Hsms, not on Gem. Optional. |
 | `Barbatos.SecsGem.Recipes` | Recipe management (E5 stream 15, with S6F25): a host downloads recipes to a machine, has them verified, selects them and gets them back, and one too large for a message goes by stream 13. The machine's store is in memory, or a file for each recipe, with what is selected there again after a restart. Either end can work with the recipe namespaces the other has, through an interface with no implementation here. Not needed for stream 7's process programs, which are in Gem. Depends on Hsms and Objects, not on Gem. Optional. |
+| `Barbatos.SecsGem.ProcessDefinitions` | Recipe and parameter management (E5 stream 19, the messages of SEMI E139): a host lists the process definition elements a machine has, fetches and sends them, and has them verified, resolved and deleted. The elements travel in containers that go by stream 13, so an application adds `DataSets`; what is inside one is the application's, through two interfaces. Both ends are one type. Few machines have this stream: process programs are stream 7's, in Gem. Depends on Hsms, not on Gem. Optional. |
 | `Barbatos.SecsGem.ItemTransfer` | Item transfer (E5 stream 21, all twenty messages of it): files of any type and size between a host and a machine, whole in one message or in parts, either way. Lists the types an end has and the items of each, says what can be done with a type, and lets the host delete. Both ends are one type with a store of its own: in memory, or a file for each item that is there after a restart. Depends on Hsms, not on Gem. Optional. |
 | `Barbatos.SecsGem.Subsystems` | Subsystem control and data (E5 stream 18, all sixteen messages of it): the messages of a **carrier ID reader and writer** (SEMI E99) and of a wafer ID reader. A host reads and writes identifiers, tag data and attributes, sends commands, and reads a 2D code with its condition; the reader only answers. Both ends are here, with a reader made of memory for simulators. Depends on Hsms, not on Gem. Optional. |
 | `Barbatos.SecsGem.DataSets` | Data sets and tables (E5 stream 13, all sixteen messages of it) and the large process programs of S7F37 to F44. The end that wants a data set opens it by name, reads it a block at a time, as bytes or as records, and closes it; the end that has one offers it. Both ends are one type with a store of its own: in memory, or a file for each data set that is there after a restart. Tables are rows of items under named columns, in one message. Depends on Hsms and Objects, not on Gem. Optional. |
@@ -180,9 +181,12 @@ numbers, and which do not:
 | `ItemTransfer` | All twenty messages of stream 21 fit their rows. S21F19 and F20 are in one source, and so are the two numbers that end an item sent in parts. |
 | `DataSets` | All sixteen messages of stream 13, and S7F37 to F44, fit their rows. What a checkpoint counts and what a formatted process program looks like as a data set are in no source. |
 | `Recipes` | S15F1 to F36, S15F49 to F54 and S6F25 fit their rows. S15F18 is in one source. S15F37 to F48, a namespace kept in several places, are not served, and nothing public says how a recipe identifier is formed. |
+| `ProcessDefinitions` | All twenty messages of stream 19 fit their rows. S19F13 is printed in two forms: one is sent and both are read. What is inside a container, and what `SENDRESULT` means, are in no source. |
 
-No package has stream 19 or stream 20. Their messages are in the catalogue, and any message can be
-sent and answered through `HsmsConnection`.
+No package has stream 20, SEMI E170's. Its messages and codes are printed in two places, and what an
+operation, an operator session or a recipe space is, in none: a package would have to invent what it
+does. Its messages are in the catalogue, and any message can be sent and answered through
+`HsmsConnection`.
 
 ## Roadmap
 
@@ -259,7 +263,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 137 | **Whoever wants a data set reads it.** `DataSets` opens one by name, reads it in blocks or records and closes it, at either end, and sends by offering; large process programs go the same way, and tables are the other half of the stream. The numbers, grants, directory and whole sends it had are gone. | Done |
 | 138 | **A machine takes a recipe, checks it, and uses it.** `Recipes` is on stream 15's own messages: download, verify, select, upload and delete at the machine, namespaces at whoever has them, large recipes through stream 13, and S6F25 when something happened to one. The locks, versions and directories it had, on streams 19 and 20 as well, are gone. | Done |
 | 139 | **A trace of whole reports, from one event to another.** `Gem` serves stream 17 and S6F27 to F30: a host makes, links and deletes data reports one at a time with a reason for each refusal, and has them sampled on an interval, in groups, all of them or only what changed. | Done |
-| next | **What no package serves**: the recipe systems of streams 19 and 20. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 140 | **Elements in containers.** `ProcessDefinitions`, the twenty-eighth package, serves stream 19: a directory with conditions, elements fetched and sent in containers of stream 13, and verified, resolved and deleted at the machine. Stream 20 stays unserved, because no source says what its operations and sessions are. | Done |
+| next | **What the packages do not do yet**: a bridge from control jobs to their process jobs, and a machine that asks its host for a program. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

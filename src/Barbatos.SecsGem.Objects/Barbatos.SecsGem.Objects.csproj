@@ -21,6 +21,8 @@
   <ItemGroup>
     <Compile Include="$(RepositoryDirectory)src\Shared\ServiceReplyItems.cs"
              Link="Shared\ServiceReplyItems.cs" />
+    <Compile Include="$(RepositoryDirectory)src\Shared\ItemComparison.cs"
+             Link="Shared\ItemComparison.cs" />
   </ItemGroup>
 
 </Project>

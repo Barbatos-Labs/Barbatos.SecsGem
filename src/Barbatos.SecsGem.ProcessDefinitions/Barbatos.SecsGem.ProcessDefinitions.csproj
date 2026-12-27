@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Barbatos.SecsGem.ProcessDefinitions</PackageId>
+    <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Barbatos.SecsGem.ProcessDefinitions</RootNamespace>
+    <PackageTags>secs;e5;e139;rap;stream19;recipe;pde;process-definition;recipe-management</PackageTags>
+    <Description>Recipe and parameter management (SEMI E139, RaP) in SECS-II for .NET, both ends: stream 19. Lists the process definition elements an end has by the attributes they meet, asks for them and for their headers, sends them, and has a machine delete them, verify them and resolve what they refer to. The elements travel in transfer containers, which stream 13 moves: this package names them and says what became of each element in them, and Barbatos.SecsGem.DataSets moves the bytes. Bodies follow a published catalogue of the messages, checked in the tests. Depends on Barbatos.SecsGem.Hsms, not on GEM.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Referenced directly: the DI extension and the logging both ends take are used here, and a
+         transitive reference through Hsms is not a promise this project should rely on. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.Core\Barbatos.SecsGem.Core.csproj" />
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.Hsms\Barbatos.SecsGem.Hsms.csproj" />
+  </ItemGroup>
+
+  <!-- Shared source rather than a package reference: the conditions of stream 14 compare values the same
+       way, and nothing else here has to do with objects. -->
+  <ItemGroup>
+    <Compile Include="$(RepositoryDirectory)src\Shared\ItemComparison.cs" Link="Shared\ItemComparison.cs" />
+  </ItemGroup>
+
+</Project>

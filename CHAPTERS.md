@@ -162,6 +162,7 @@ was reworded.
 - 137. Whoever wants a data set reads it
 - 138. A machine takes a recipe, checks it, and uses it
 - 139. A trace of whole reports, from one event to another
+- 140. Elements go in containers, and this names the container
 
 ## 0. The repository and its build
 
@@ -5371,7 +5372,7 @@ field filled. 106 controls, each caught.
 
 ## 139. A trace of whole reports, from one event to another
 
-feat - its hash is added by the next chapter
+`016f2f9` - feat
 
 Stream 17 makes data reports, links them to events and deletes them, one request at a time, and has
 whole reports sampled on an interval. Nothing here served it, nor S6F27 to F30, which carry what a
@@ -5397,3 +5398,32 @@ can.
 
 Gem has 888 tests on three runtimes. Every message fits its row in the catalogue with every field
 filled. 129 controls, each caught.
+
+## 140. Elements go in containers, and this names the container
+
+feat - its hash is added by the next chapter
+
+Stream 19 has the messages of SEMI E139: a recipe is cut into process definition elements, and a
+host lists, fetches, sends, verifies, resolves and deletes them. Nothing here served it.
+`Barbatos.SecsGem.ProcessDefinitions` does, at both ends, and depends on `Hsms` alone.
+
+- A directory takes conditions, and `PdeQuery.Answer` applies them to a list. Two values that cannot
+  be compared are a bad filter, and not an empty directory.
+- Elements go in containers, and stream 13 moves those. This package names the container and says
+  what became of each element in it, so an application joins it with `DataSets`; both samples do.
+- A machine answers that it was told of a container, reads it, and then reports. Other questions are
+  answered meanwhile, also when the library keeps the thread.
+- Every element that was asked about has an answer. One identifier that cannot be read refuses the
+  whole list, and an answer that leaves an element out throws.
+
+The application has the elements, through `IPdeLibrary` and `IPdeExecutor`. What one looks like is
+in E139.1, which no public source prints. The README lists what else is this library's own reading.
+
+Stream 20 stays unserved. Two sources print its names and codes, and neither says what an operation,
+an operator session or a recipe space is.
+
+`PDEATTRIBUTEVALUE` had no text among its formats in the catalogue, though the source gives text as
+its default. How two items compare moved from `Objects` to `src/Shared`, and both packages use it.
+
+The new package has 44 tests on three runtimes. Every message fits its row in the catalogue with
+every field filled. 73 controls, each caught.

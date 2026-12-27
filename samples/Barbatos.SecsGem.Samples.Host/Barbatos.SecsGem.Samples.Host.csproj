@@ -16,6 +16,7 @@
   <ItemGroup>
     <Compile Include="..\Barbatos.SecsGem.Samples.Equipment\SetpointTable.cs" Link="SetpointTable.cs" />
     <Compile Include="..\Barbatos.SecsGem.Samples.Equipment\LargeRecipes.cs" Link="LargeRecipes.cs" />
+    <Compile Include="..\Barbatos.SecsGem.Samples.Equipment\ElementLibrary.cs" Link="ElementLibrary.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,6 +34,9 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ItemTransfer\Barbatos.SecsGem.ItemTransfer.csproj" />
     <!-- Recipes, stream 15: a host downloads, verifies, selects and uploads them. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Recipes\Barbatos.SecsGem.Recipes.csproj" />
+    <!-- Process definition elements, stream 19: listed, sent, verified and deleted, in containers that go by
+         stream 13. -->
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.ProcessDefinitions\Barbatos.SecsGem.ProcessDefinitions.csproj" />
     <!-- Material status, for the same reason: E5 stream 3, its own package, on Hsms. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Material\Barbatos.SecsGem.Material.csproj" />
     <!-- And object services, stream 14. The loopback machine has the objects; this host only asks. -->

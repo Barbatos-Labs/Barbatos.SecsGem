@@ -147,6 +147,10 @@ matter. Where the second names a code the first calls reserved - `ACKC7` 7, `PPG
 `RRACK` 4 - it stays reserved here. 28 tables are in that second source alone, most of them of
 streams 15, 19 and 20.
 
+**The formats of an item are both sources' together.** `PDEATTRIBUTEVALUE` had no text among its
+formats until chapter 140: the first source says that text is the default there, and leaves it out
+of its own list of what is available.
+
 ### What it replaced
 
 For its first 116 chapters this catalogue was compiled from another public site, and that site was

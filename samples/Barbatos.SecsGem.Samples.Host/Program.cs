@@ -10,6 +10,7 @@ using System.Threading.Channels;
 using Barbatos.SecsGem;
 using Barbatos.SecsGem.Carriers;
 using Barbatos.SecsGem.ControlJobs;
+using Barbatos.SecsGem.ProcessDefinitions;
 using Barbatos.SecsGem.ProcessJobs;
 using Barbatos.SecsGem.Productivity;
 using Barbatos.SecsGem.Catalog;
@@ -157,6 +158,12 @@ internal static class Program
         // And a recipe of stream 15, which goes the same way under its specifier.
         store.Put(new DataSet { Name = "PROD>ETCH-LONG>", Content = DataSetContent.From(new byte[200_000]) });
 
+        // And a container of stream 19 with two elements in it, one of which the machine will not have.
+        store.Put(ElementLibrary.Pack(
+            ContainerId,
+            new ElementLibrary.Element(ElementLibrary.OxideUid, "ETCH-OXIDE", "recipe", "2026-12-26T08:00:00", ElementLibrary.PumpDownGroup, "STEP 1: etch 55s"),
+            new ElementLibrary.Element(ElementLibrary.EtchUid, "ETCH-POLY", "recipe", "2026-12-26T08:00:00", string.Empty, "STEP 1: etch 41s")));
+
         return store;
     }
 
@@ -164,6 +171,9 @@ internal static class Program
     /// <param name="Host">This process's end, which asks.</param>
     /// <param name="Machine">The other end, when it is in this process. Null over a socket.</param>
     private sealed record RecipeDemo(RecipePeer Host, RecipePeer? Machine);
+
+    /// <summary>What the container is called that this host has for the machine.</summary>
+    private const string ContainerId = "7A6B5C4D-3E2F-4101-9213-243546576879";
 
     /// <summary>A reader of carrier tags, for a machine that has one: this one makes up what they say.</summary>
     private sealed class SampleTags : ICarrierTagAccess
@@ -614,6 +624,21 @@ internal static class Program
             hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostRecipes!.HandleAsync(transaction, token));
         }
 
+        // And stream 19. The machine has elements and does things with them, and the host hears what became of
+        // the containers it sent.
+        PdePeer? pendingMachineElements = null;
+        PdePeer? pendingHostElements = null;
+
+        foreach (var (stream, function) in PdePeer.HandledMessages.Concat(PdePeer.LibraryMessages).Concat(PdePeer.ExecutorMessages))
+        {
+            equipmentRoutes.OnPrimary(stream, function, (transaction, token) => pendingMachineElements!.HandleAsync(transaction, token));
+        }
+
+        foreach (var (stream, function) in PdePeer.HandledMessages)
+        {
+            hostRoutes.OnPrimary(stream, function, (transaction, token) => pendingHostElements!.HandleAsync(transaction, token));
+        }
+
         // And two of stream 16: a job reached a milestone, and something happened to one.
         ProcessJobHost? pendingProcessHost = null;
 
@@ -779,6 +804,11 @@ internal static class Program
         await recipeStore.DownloadAsync(
             new Recipe { Specification = "PROD>ETCH-7>", Body = RecipeBody.FromText("STEP 1: pump down\nSTEP 2: etch 40s\n") },
             mayOverwrite: false);
+
+        // The machine's process definition elements, for stream 19.
+        var machineElements = new ElementLibrary(machineDataSets, () => machineDataSetEnd);
+        var machineElementEnd = new PdePeer(equipmentLink, machineElements, machineElements);
+        var hostElementEnd = new PdePeer(hostLink);
 
         // The machine as objects: a chamber with two attributes and a load port with one. The
         // types and the attribute names are this machine's own - E5 does not define object types,
@@ -992,6 +1022,8 @@ internal static class Program
         pendingHostItems = hostItemEnd;
         pendingMachineRecipes = machineRecipeEnd;
         pendingHostRecipes = hostRecipeEnd;
+        pendingMachineElements = machineElementEnd;
+        pendingHostElements = hostElementEnd;
         pendingReceivingEnd = receivingEnd;
         pendingObjects = equipmentObjects;
         pendingEnhanced = new EnhancedServicesEquipment(chamberData);
@@ -1041,6 +1073,7 @@ internal static class Program
                 new ProgramDemo(hostPrograms, machinePrograms),
                 new ItemDemo(hostItemEnd, machineItemEnd),
                 new RecipeDemo(hostRecipeEnd, machineRecipeEnd),
+                hostElementEnd,
                 hostObjects,
                 enhancedHost,
                 new MaterialDemo(
@@ -1181,6 +1214,9 @@ internal static class Program
             // And stream 15. This end has no recipe namespace of its own, so it asks and is told.
             .AddRecipes()
 
+            // And stream 19. It has no elements of its own, and hears what became of those it sent.
+            .AddProcessDefinitions()
+
             // And the four primaries a machine sends about its material. The four in the other
             // direction are this end sending, which needs nothing declared.
             .AddMaterialHost()
@@ -1234,6 +1270,7 @@ internal static class Program
 
                 // The machine's end is in the other process.
                 recipes: new RecipeDemo(provider.GetRequiredService<RecipePeer>(), null),
+                elements: provider.GetRequiredService<PdePeer>(),
                 objects: provider.GetRequiredService<ObjectServices>(),
 
                 // Over a socket the equipment is the other sample, which does not serve E39's
@@ -1308,6 +1345,7 @@ internal static class Program
         ProgramDemo? controlPrograms,
         ItemDemo? items,
         RecipeDemo? recipes,
+        PdePeer? elements,
         ObjectServices? objects,
         EnhancedServicesHost? enhanced,
         MaterialDemo? flow,
@@ -2736,6 +2774,71 @@ internal static class Program
             }
         }
 
+        if (elements is not null && dataSets is not null)
+        {
+            Console.WriteLine();
+            Console.WriteLine("-- and moves process definition elements, which is stream 19 --");
+            Console.WriteLine();
+
+            // Which recipes has the machine, and since when?
+            var recipesOnly = new PdeQuery
+            {
+                Conditions = [new PdeCondition(PdeAttribute.Type, PdeComparison.EqualTo, "recipe")],
+                Attributes = [PdeAttribute.Name, PdeAttribute.CreateDate],
+            };
+            var directory = await elements.ListAsync(recipesOnly, cancellationToken);
+
+            foreach (var one in directory.Elements)
+            {
+                Console.WriteLine($"   S19F1  -> {one.Uid}: {one.Find(PdeAttribute.Name)} of {one.Find(PdeAttribute.CreateDate)}");
+            }
+
+            ok &= directory.IsSuccessful && directory.Elements is [{ Uid: ElementLibrary.EtchUid }];
+
+            // The answer names a container, and stream 13 reads it.
+            var given = await elements.GetAsync([ElementLibrary.EtchUid, ElementLibrary.OxideUid], cancellationToken);
+            var container = await dataSets.Host.ReceiveAsync(given.ContainerId!, cancellationToken: cancellationToken);
+            var arrived = ElementLibrary.Unpack(container.DataSet!);
+
+            Console.WriteLine($"   S19F7  -> {string.Join(", ", given.Outcomes.Select(static one => one.Status))}, and in the container is {arrived[0].Name}: {arrived[0].Body}");
+            ok &= arrived is [{ Uid: ElementLibrary.EtchUid }] && given.Outcomes[1].Status == PdeGetStatus.NotFound;
+
+            await elements.ReportAsync(
+                new PdeContainerReport { ContainerId = given.ContainerId, Result = 0, Elements = [new PdeReceived(arrived[0].Uid)] },
+                cancellationToken);
+
+            // The other way: may it be sent, here it is, and what became of it.
+            var tooLarge = await elements.RequestToSendAsync(ContainerId, 2_000_000, cancellationToken);
+            var permission = await elements.RequestToSendAsync(ContainerId, 400, cancellationToken);
+
+            Console.WriteLine($"   S19F9  -> {tooLarge.Status} for a large one, {permission.Status} for this one");
+            ok &= tooLarge.Status == PdePermissionStatus.ContainerTooLarge && permission.IsGranted;
+
+            PdeContainerReport? report = null;
+
+            elements.Reported += (_, args) => report = args.Report;
+            await elements.SendAsync(ContainerId, cancellationToken);
+            await WaitUntilAsync(() => report is not null, "the machine to have the container");
+
+            Console.WriteLine($"   S19F13 <- {string.Join(", ", report!.Elements.Select(static one => one.Status))}");
+            ok &= report is { ContainerId: ContainerId, Elements: [{ Status: PdeSendStatus.Taken }, { Status: PdeSendStatus.CannotOverwrite }] };
+
+            // The new recipe refers to a group of steps. Which of them will the machine take, and is all well?
+            var resolution = await elements.ResolveAsync(ElementLibrary.OxideUid, cancellationToken: cancellationToken);
+            var verified = await elements.VerifyAsync(
+                new PdeVerifyRequest { Target = ElementLibrary.OxideUid, InputMap = resolution.Map },
+                cancellationToken);
+
+            Console.WriteLine($"   S19F15 -> {resolution.Map[0].Reference} is {resolution.Map[0].Resolution}");
+            Console.WriteLine($"   S19F17 -> verified: {verified.IsSuccessful}");
+            ok &= resolution.Map is [{ Resolution: ElementLibrary.PumpDownUid }] && verified.IsSuccessful;
+
+            var deleted = await elements.DeleteAsync([ElementLibrary.OxideUid, ElementLibrary.EtchUid], cancellationToken);
+
+            Console.WriteLine($"   S19F3  -> {string.Join(", ", deleted.Select(static one => one.Status))}");
+            ok &= deleted is [{ Status: PdeDeleteStatus.Deleted }, { Status: PdeDeleteStatus.Locked }];
+        }
+
         if (objects is not null)
         {
             Console.WriteLine();
@@ -3758,18 +3861,14 @@ internal static class Program
         Console.WriteLine();
 
         // The one message here that goes to the connection rather than through GemHost, because
-        // GemHost covers what the equipment side of this library implements and stream 18 is not
+        // GemHost covers what the equipment side of this library implements and stream 20 is not
         // part of that. A host that needs a message outside the set still has the link: the helper
         // is a layer over it, not a wall in front of it.
         //
-        // Stream 19, which is the sixth stream this probe has used, and it moved for the reason
-        // every earlier note predicted: stream 7 until the equipment answered stream 7, stream 3
-        // until the material package answered that, stream 18 until Barbatos.SecsGem.Subsystems
-        // shipped, stream 21 until Barbatos.SecsGem.ItemTransfer did, and stream 20 until
-        // the recipe package answered a row of that. Chapter 138 gave stream 20 back, but there is no
-        // reason to move: nothing in this repository answers stream 19, which is E170's. Posted
-        // with W=0, because an S9 is what comes back instead of a secondary.
-        using (var absent = new SecsMessage(19, 1, replyExpected: false) { Item = SecsItem.U4(1u) })
+        // Stream 20, which is SEMI E170's and which no package here serves. Every stream this probe
+        // used before it was served in the end. Posted with W=0, because an S9 is what comes back
+        // instead of a secondary.
+        using (var absent = new SecsMessage(20, 1, replyExpected: false) { Item = SecsItem.U4(1u) })
         {
             await link.PostAsync(absent, cancellationToken);
         }

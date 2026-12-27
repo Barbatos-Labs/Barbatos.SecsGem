@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 138. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 140. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -9,8 +9,8 @@ replaced, and are in the history if one is ever wanted.
 
 | | |
 | --- | --- |
-| Packages | 27 shipping, one folder each under `src/`, version 0.1.0 and untagged |
-| Test projects | 24 under `tests/`, green on net8.0, net9.0 and net10.0 |
+| Packages | 28 shipping, one folder each under `src/`, version 0.1.0 and untagged |
+| Test projects | 25 under `tests/`, green on net8.0, net9.0 and net10.0 |
 | Platforms | Linux and Windows; CI runs both |
 | Package smoke test | `build/package-smoke/verify-packages.ps1`, on all three runtimes |
 | Samples | both modes run and print `OK` |
@@ -69,8 +69,16 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
 11. **`Recipes`** (stream 15, with S6F25) is done, in chapter 138. What its services mean is in SEMI
    E42, and no public source prints it, so the package has a store for a machine and only an
    interface for an end with recipe namespaces. S15F37 to F48 are not served.
-12. **Decide about streams 19 and 20**, which nothing serves. They are recipe systems of
-   newer standards; look for a second source of what they mean before starting.
+12. **Stream 19** is served since chapter 140, in the new `ProcessDefinitions`. Two sources print its
+   bodies and say what each service does; SEMI E139.1, which has what is inside a container, is
+   public nowhere, so the application brings that through `IPdeLibrary` and `IPdeExecutor`.
+   **Stream 20 is not served.** It is SEMI E170's, and both sources print names, formats and codes
+   and neither says what an operation, an operator session (`SRO`) or a recipe space is, when one
+   may be made, or what a recipe's states are. With that standard at hand it can be decided again.
+
+That is the end of what chapter 117 set out to do. Two additions are noted above and nobody has
+asked for either: a bridge between control jobs and process jobs in `MaterialFlow` (7), and a machine
+that asks its host for a program (1).
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

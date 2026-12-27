@@ -24,6 +24,7 @@ using Barbatos.SecsGem.Objects;
 using Barbatos.SecsGem.ControlPrograms;
 using Barbatos.SecsGem.DataSets;
 using Barbatos.SecsGem.ItemTransfer;
+using Barbatos.SecsGem.ProcessDefinitions;
 using Barbatos.SecsGem.Recipes;
 using Barbatos.SecsGem.Subsystems;
 using Barbatos.SecsGem.WaferMap;
@@ -97,6 +98,7 @@ internal static class Program
         await Run("controlprograms: stream 8 resolves from one registration, and either end fetches a program", ControlProgramsResolveAsync).ConfigureAwait(false);
         await Run("itemtransfer: stream 21 moves a file whole and in parts, and one end may delete", ItemTransferResolvesAsync).ConfigureAwait(false);
         await Run("recipes: stream 15 is one type at both ends, and a recipe is there after a restart", RecipesResolveAsync).ConfigureAwait(false);
+        await Run("process definitions: stream 19 answers through what the container holds", ProcessDefinitionsResolveAsync).ConfigureAwait(false);
         await Run("transfer stores: two packages keep what a host sent, and find it again", DurableTransferStoresAsync).ConfigureAwait(false);
         await Run("gem: four stores survive a restart, and a run's results do not", DurableProcessProgramStoresAsync).ConfigureAwait(false);
         await Run("material: stream 3 resolves at both ends, which declare different messages", MaterialResolvesAsync).ConfigureAwait(false);
@@ -896,6 +898,79 @@ internal static class Program
     }
 
     /// <summary>
+    /// The package of stream 19, which has one kind of end and two interfaces for what it answers with.
+    /// </summary>
+    /// <remarks>
+    /// Restored from the <c>.nupkg</c>, because its conditions are compared by source that is linked into this
+    /// package and into the one for objects, and because it has to work without that one.
+    /// </remarks>
+    private static async Task ProcessDefinitionsResolveAsync()
+    {
+        var (active, passive) = InMemorySecsTransport.CreatePair();
+
+        await using var host = Build(active, static builder => builder.AddProcessDefinitions());
+        await using var machine = Build(passive, static builder => builder.AddPdeLibrary(static _ => new OneElement()));
+
+        var hostLink = host.GetRequiredService<HsmsConnection>();
+        var machineLink = machine.GetRequiredService<HsmsConnection>();
+        var router = machine.GetRequiredService<ISecsMessageRouter>();
+
+        Assert(
+            PdePeer.HandledMessages.Concat(PdePeer.LibraryMessages).All(one => router.TryGetHandler(one.Stream, one.Function, out _)),
+            "the router lacks a handler that AddPdeLibrary should have declared");
+        Assert(!router.TryGetHandler(19, 3, out _), "an end that is no machine declared that it deletes");
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var running = Task.WhenAll(hostLink.RunAsync(stop.Token), machineLink.RunAsync(stop.Token));
+
+        while (!hostLink.IsSelected || !machineLink.IsSelected)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), stop.Token).ConfigureAwait(false);
+        }
+
+        var peer = host.GetRequiredService<PdePeer>();
+
+        foreach (var (text, count) in new[] { ("ETCH", 1), ("CLEAN", 0) })
+        {
+            var listing = await peer.ListAsync(
+                new PdeQuery { Conditions = [new PdeCondition(PdeAttribute.Name, PdeComparison.Contains, text)], Attributes = [PdeAttribute.Name] },
+                stop.Token).ConfigureAwait(false);
+
+            Assert(listing.IsSuccessful && listing.Elements.Count == count, $"{listing.Elements.Count} elements contain {text}");
+        }
+
+        var reported = new TaskCompletionSource<PdeContainerReport>(TaskCreationOptions.RunContinuationsAsynchronously);
+        peer.Reported += (_, args) => reported.TrySetResult(args.Report);
+
+        await peer.SendAsync("C", stop.Token).ConfigureAwait(false);
+        var report = await reported.Task.WaitAsync(stop.Token).ConfigureAwait(false);
+
+        Assert(report is { ContainerId: "C", IsSuccessful: true, Result: null }, "a container that was sent was not reported as it was taken");
+
+        await stop.CancelAsync().ConfigureAwait(false);
+        await running.ConfigureAwait(false);
+    }
+
+    /// <summary>An end with one element.</summary>
+    private sealed class OneElement : IPdeLibrary
+    {
+        public ValueTask<PdeListing> ListAsync(PdeQuery query, CancellationToken cancellationToken)
+            => ValueTask.FromResult(query.Answer([new PdeDescription("U", [new PdeAttributeValue(PdeAttribute.Name, "ETCH-POLY")])]));
+
+        public ValueTask<PdeContainer> GetAsync(IReadOnlyList<string> uids, CancellationToken cancellationToken)
+            => ValueTask.FromResult(new PdeContainer { Outcomes = [] });
+
+        public ValueTask<PdeContainer> GetHeadersAsync(IReadOnlyList<string> uids, CancellationToken cancellationToken)
+            => GetAsync(uids, cancellationToken);
+
+        public ValueTask<PdePermission> AllowAsync(string containerId, ulong size, CancellationToken cancellationToken)
+            => ValueTask.FromResult(PdePermission.Granted);
+
+        public ValueTask<PdeContainerReport> TakeAsync(string containerId, CancellationToken cancellationToken)
+            => ValueTask.FromResult(new PdeContainerReport { Elements = [new PdeReceived("U")] });
+    }
+
+    /// <summary>
     /// The recipe package, which has one kind of end too.
     /// </summary>
     /// <remarks>
@@ -990,16 +1065,16 @@ internal static class Program
                 // A smoke test that cannot tidy up after itself should not fail for it.
             }
         }
+    }
 
-        static ServiceProvider Build(ISecsTransport transport, Action<ISecsGemBuilder> add)
-        {
-            var services = new ServiceCollection();
+    private static ServiceProvider Build(ISecsTransport transport, Action<ISecsGemBuilder> add)
+    {
+        var services = new ServiceCollection();
 
-            add(services.AddSecsGem().UseInMemoryTransport());
-            services.AddSingleton(transport);
+        add(services.AddSecsGem().UseInMemoryTransport());
+        services.AddSingleton(transport);
 
-            return services.BuildServiceProvider();
-        }
+        return services.BuildServiceProvider();
     }
 
     /// <summary>

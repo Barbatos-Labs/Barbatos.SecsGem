@@ -27,6 +27,9 @@
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.ItemTransfer\Barbatos.SecsGem.ItemTransfer.csproj" />
     <!-- Recipes, stream 15: a host downloads, verifies, selects and uploads them. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Recipes\Barbatos.SecsGem.Recipes.csproj" />
+    <!-- Process definition elements, stream 19: listed, sent, verified and deleted, in containers that go by
+         stream 13. -->
+    <ProjectReference Include="..\..\src\Barbatos.SecsGem.ProcessDefinitions\Barbatos.SecsGem.ProcessDefinitions.csproj" />
     <!-- And object services, stream 14: this machine answers it, so it has a provider. -->
     <ProjectReference Include="..\..\src\Barbatos.SecsGem.Objects\Barbatos.SecsGem.Objects.csproj" />
     <!-- And material status, stream 3: also E5, also its own package, also on Hsms. -->
