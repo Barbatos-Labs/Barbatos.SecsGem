@@ -84,7 +84,7 @@ public static class MaterialFlowServiceCollectionExtensions
     /// <para>
     /// It needs <see cref="Barbatos.SecsGem.ProcessJobs.ProcessJobManager"/> and
     /// <see cref="SubstrateTracker"/> in the container, so call it after
-    /// <c>AddProcessJobEquipment</c> and <c>AddSubstrateTracking</c>. The two bridges in this
+    /// <c>AddProcessJobEquipment</c> and <c>AddSubstrateTracking</c>. The bridges in this
     /// package are independent: a machine may have either, both or neither.
     /// </para>
     /// </remarks>
@@ -131,7 +131,7 @@ public static class MaterialFlowServiceCollectionExtensions
     /// </para>
     /// <para>
     /// It needs <see cref="CarrierManager"/> and <see cref="ControlJobManager"/> in the container,
-    /// so call it after <c>AddCarrierEquipment</c> and <c>AddControlJobs</c>. The three bridges in
+    /// so call it after <c>AddCarrierEquipment</c> and <c>AddControlJobs</c>. The bridges in
     /// this package are independent: a machine may have any of them, all of them or none.
     /// </para>
     /// <para>
@@ -165,6 +165,73 @@ public static class MaterialFlowServiceCollectionExtensions
                 services.GetRequiredService<ControlJobCarrierOptions>());
 
             bridge.Attach();
+
+            return bridge;
+        });
+
+        return builder;
+    }
+
+    /// <summary>Adds the control-job to process-job bridge, listening for process jobs that end.</summary>
+    /// <param name="builder">The builder <c>AddSecsGem</c> returned.</param>
+    /// <param name="configure">The conventions: what an ending does to the process jobs that have not started, and when one's material is ready.</param>
+    /// <returns>The builder, for chaining.</returns>
+    /// <remarks>
+    /// <para>
+    /// Registers <see cref="ControlJobProcessOptions"/> and <see cref="ControlJobProcessBridge"/>, and
+    /// needs <see cref="ProcessJobManager"/> and <see cref="ControlJobManager"/> in the container: call it
+    /// after <c>AddProcessJobEquipment</c> and <c>AddControlJobs</c>.
+    /// </para>
+    /// <para>
+    /// As soon as it is resolved the bridge is attached, performs the commands that arrive on
+    /// <c>S16F27</c>, checks the process jobs a control job is created with, and keeps a process job
+    /// waiting for its carriers when the container has a <see cref="CarrierManager"/>. The last three are
+    /// only for a machine that set nothing of its own in
+    /// <see cref="ControlJobEquipment.PerformCommand"/>, <see cref="ControlJobManager.CheckProperties"/> and
+    /// <see cref="ControlJobProcessOptions.MaterialIsReady"/>.
+    /// </para>
+    /// </remarks>
+    public static ISecsGemBuilder AddControlJobProcessBridge(
+        this ISecsGemBuilder builder,
+        Action<ControlJobProcessOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Services.TryAddSingleton(services =>
+        {
+            var options = new ControlJobProcessOptions();
+
+            configure?.Invoke(options);
+
+            if (services.GetService<CarrierManager>() is { } carriers)
+            {
+                options.MaterialIsReady ??= job => job.Material.Carriers.All(
+                    carrier => carriers.FindCarrier(carrier.CarrierId) is { IsVerified: true });
+            }
+
+            return options;
+        });
+
+        builder.Services.TryAddSingleton(services =>
+        {
+            var controlJobs = services.GetRequiredService<ControlJobManager>();
+            var bridge = new ControlJobProcessBridge(
+                services.GetRequiredService<ProcessJobManager>(),
+                controlJobs,
+                services.GetRequiredService<ControlJobProcessOptions>());
+
+            bridge.Attach();
+            controlJobs.CheckProperties ??= bridge.Check;
+
+            if (services.GetService<ControlJobEquipment>() is { } equipment)
+            {
+                equipment.PerformCommand ??= (controlJobId, command, action) =>
+                {
+                    var result = bridge.Command(controlJobId, command, action);
+
+                    return new ControlJobResult { IsAccepted = result.IsAccepted, Error = result.Error };
+                };
+            }
 
             return bridge;
         });

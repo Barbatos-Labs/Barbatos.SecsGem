@@ -7,11 +7,20 @@ namespace Barbatos.SecsGem.ControlJobs;
 
 /// <summary>What comes with a control job's command - <c>CPNAME</c> and <c>CPVAL</c>.</summary>
 /// <remarks>
-/// One, and not a list of them: that is how <c>S16F27</c> is printed. No public source lists the names a
-/// command has, so what one means is between the host and the machine.
+/// <para>
+/// One, and not a list of them: that is how <c>S16F27</c> is printed.
+/// </para>
+/// <para>
+/// Public sources have one parameter, <see cref="ActionName"/>, and it is a <see cref="ControlJobAction"/>
+/// here. This is for one of the machine's own, whose meaning is between it and its host.
+/// </para>
 /// </remarks>
 public sealed class ControlJobCommandParameter
 {
+    /// <summary>The name of the parameter that is a <see cref="ControlJobAction"/>.</summary>
+    /// <remarks>A machine reads it in upper or lower case.</remarks>
+    public const string ActionName = "Action";
+
     private readonly byte[] _value;
 
     /// <summary>Initialises a parameter.</summary>

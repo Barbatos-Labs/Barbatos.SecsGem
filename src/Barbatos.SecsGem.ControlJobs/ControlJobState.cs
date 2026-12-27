@@ -23,6 +23,12 @@ public sealed class ControlJobSnapshot
     /// <summary>How it ended, or <see langword="null"/> while it had not.</summary>
     public ControlJobCompletion? Completion { get; init; }
 
+    /// <summary>How it was being ended, or <see langword="null"/>. A restart ends every job that was running, so this does not come back.</summary>
+    public ControlJobCompletion? Ending { get; init; }
+
+    /// <summary>What was said to do with its process jobs when it was ended.</summary>
+    public ControlJobAction? Action { get; init; }
+
     /// <summary>The material it is for.</summary>
     public IReadOnlyList<string> Carriers { get; init; } = [];
 

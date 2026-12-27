@@ -13,6 +13,9 @@ and what each default means, is in [`README.md`](README.md); this page is member
 - [`ControlJobCarrierBridge`](#controljobcarrierbridge)
 - [`ControlJobCarrierOptions`](#controljobcarrieroptions)
 - [`ControlJobCarrierResult`](#controljobcarrierresult)
+- [`ControlJobProcessBridge`](#controljobprocessbridge)
+- [`ControlJobProcessOptions`](#controljobprocessoptions)
+- [`ControlJobProcessResult`](#controljobprocessresult)
 - [Events](#events)
 - [Registration](#registration)
 
@@ -222,11 +225,52 @@ agreed - so a job that refuses the transition on its own grounds comes back here
 the carriers it found still listed. For `ClaimCarriers` and `ReleaseCarriers`, `IsAccepted` is
 false only when nothing was attempted; the per-carrier outcomes are the two lists.
 
+## `ControlJobProcessBridge`
+
+`sealed class`. Joins a control job to the process jobs it lists: which is next, what an ending
+reaches, and when the control job is over.
+
+| Member | Signature | Notes |
+| --- | --- | --- |
+| constructor | `ControlJobProcessBridge(ProcessJobManager processJobs, ControlJobManager controlJobs, ControlJobProcessOptions? options = null)` | |
+| `Options` | `ControlJobProcessOptions { get; }` | |
+| `IsAttached` | `bool { get; }` | Whether it is listening to the **process** jobs. |
+| `Attach` | `void Attach()` | Listens, and sets `ControlJobManager.EndsWithItsProcessJobs`. Attaching twice listens once. |
+| `Detach` | `void Detach()` | Stops listening and clears it. A control job that is being ended waits for `Finish`. |
+| `Check` | `ServiceError? Check(string controlJobId, ControlJobProperties properties)` | What is wrong with the process jobs that are listed, or `null`. For `ControlJobManager.CheckProperties`. |
+| `BeginNext` | `ControlJobProcessResult BeginNext(string controlJobId)` | Begins setting up the next process job of an `Executing` control job. None is an accepted answer. |
+| `Command` | `ControlJobProcessResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)` | Any command. A cancel, a stop and an abort reach the process jobs. |
+| `Finish` | `ControlJobProcessResult Finish(string controlJobId)` | Ends a control job whose process jobs are over; otherwise the ones it waits for are in `Refused`. |
+
+**`Check` gives** `UnknownObjectInstance` for a process job this machine does not have,
+`ParametersImproperlySpecified` for one listed twice, and `InvalidAttributeValue` for one that is
+not `Queued` or is in another control job that is not over.
+
+**Locks**: attached, it runs inside the process job manager's lock and calls the control job manager
+from there. Call `BeginNext`, `Command` and `Finish` from outside the handlers of both.
+
+## `ControlJobProcessOptions`
+
+`sealed class`.
+
+| Member | Type | Default | What it decides |
+| --- | --- | --- | --- |
+| `ActionWhenUnsaid` | `ControlJobAction` | `SaveJobs` | What becomes of the process jobs that have not started, when the command did not say |
+| `MaterialIsReady` | `Func<ProcessJob, bool>?` | `null`, always | Whether `BeginNext` may begin a process job. Asked outside every lock. The registration makes it "every carrier it names is verified" when the container has a `CarrierManager` |
+
+## `ControlJobProcessResult`
+
+`sealed class`. `IsAccepted` (`required bool`, the control job's own answer), `Error`
+(`ServiceError?`), `Reason` (its text), `ControlJobId` (`required string`), `ProcessJobs`
+(`IReadOnlyList<string>` - the ones that were moved or removed) and `Refused`
+(`IReadOnlyDictionary<string, string>` - process job to why not).
+
 ## Events
 
 `CarrierSubstrateEventArgs`, `ProcessJobSubstrateEventArgs` and `ControlJobCarrierEventArgs` each
-carry the `Result`. Nothing is raised for an outright refusal: an event that announced work nobody
-did would be worse than silence.
+carry the `Result`. `ControlJobProcessBridge` has no event of its own: what it does shows in the two
+managers' `JobStateChanged`. Nothing is raised for an outright refusal: an event that announced work
+nobody did would be worse than silence.
 
 `ControlJobCarrierBridge.Readied` and `Finished` are the exception worth naming - they are raised
 when the quorum was met even if E94 then refused, because "the material arrived and the job would
@@ -241,12 +285,14 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extension on `ISecsGemBuil
 | `AddCarrierSubstrateBridge(Action<CarrierSubstrateOptions>? configure = null)` | `CarrierSubstrateOptions`, `CarrierSubstrateBridge`, and the bridge is attached as soon as it is resolved. |
 | `AddProcessJobSubstrateBridge(Action<ProcessJobSubstrateOptions>? configure = null)` | `ProcessJobSubstrateOptions`, `ProcessJobSubstrateBridge`, attached the same way. |
 | `AddControlJobCarrierBridge(Action<ControlJobCarrierOptions>? configure = null)` | `ControlJobCarrierOptions`, `ControlJobCarrierBridge`, attached the same way - to the carrier manager only. |
+| `AddControlJobProcessBridge(Action<ControlJobProcessOptions>? configure = null)` | `ControlJobProcessOptions`, `ControlJobProcessBridge`, attached the same way - to the process job manager only. Sets `ControlJobEquipment.PerformCommand`, `ControlJobManager.CheckProperties` and `MaterialIsReady` where nobody has. |
 
 The first needs `CarrierManager` and `SubstrateTracker` in the container, the second
-`ProcessJobManager` and `SubstrateTracker`, the third `CarrierManager` and `ControlJobManager` - so
-call each after the registrations that put those there. A graph missing one fails to resolve that
-bridge, which is the right moment to find out: the alternative is a machine that reads slot maps
-and silently tracks nothing, one whose stopped jobs quietly leave a lot half tracked, or one whose
-carriers all arrive and whose lot never starts.
+`ProcessJobManager` and `SubstrateTracker`, the third `CarrierManager` and `ControlJobManager`, the
+fourth `ProcessJobManager` and `ControlJobManager` - so call each after the registrations that put
+those there. A graph missing one fails to resolve that bridge, which is the right moment to find
+out: the alternative is a machine that reads slot maps and silently tracks nothing, one whose
+stopped jobs quietly leave a lot half tracked, or one whose carriers all arrive and whose lot never
+starts.
 
 Any of them called twice adds one bridge. None declares a message of its own.

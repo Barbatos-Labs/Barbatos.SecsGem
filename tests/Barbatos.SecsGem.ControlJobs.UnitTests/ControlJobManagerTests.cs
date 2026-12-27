@@ -14,8 +14,7 @@ namespace Barbatos.SecsGem.ControlJobs.UnitTests;
 /// <para>
 /// A control job has no messages of its own, so almost all of E94 can be tested without a wire -
 /// which is the point of keeping the manager free of one. These tests are the standard's rules
-/// about what may follow what, and they are the only check those rules get: the catalogue that
-/// verifies the message set in this stack has no E94 rows at all.
+/// about what may follow what, as two public manuals print it.
 /// </para>
 /// <para>
 /// So the discipline here is that every rule is tested from both sides: the transition that is
@@ -146,6 +145,21 @@ public class ControlJobManagerTests
         Assert.True(manager.Create("CJ-3", somebody).IsAccepted);
         Assert.True(manager.Describe("CJ-1", somebody).IsAccepted);
         Assert.Equal(["CJ-2", "CJ-1", "CJ-3", "CJ-1"], asked);
+    }
+
+    [Fact]
+    public void An_objection_may_ask_the_manager_and_wait_for_somebody_who_does()
+    {
+        var manager = new ControlJobManager();
+
+        // From another thread, because the lock would let the same one in. Any manager that takes this one's
+        // lock while it holds its own is that other thread.
+        manager.CheckProperties = (_, _) => Task.Run(() => manager.Jobs.Count).Wait(TimeSpan.FromSeconds(5))
+            ? null
+            : new ServiceError(70, "the lock was held.");
+
+        Assert.Equal(string.Empty, manager.Create("CJ-1", new ControlJobProperties()).Reason);
+        Assert.Equal(string.Empty, manager.Describe("CJ-1", new ControlJobProperties()).Reason);
     }
 
     [Fact]
@@ -295,33 +309,50 @@ public class ControlJobManagerTests
     }
 
     [Fact]
-    public void Deselecting_puts_the_job_back_at_the_front_of_the_queue()
+    public void Deselecting_changes_places_with_the_job_at_the_head_of_the_queue()
     {
         var manager = Queued();
 
         Assert.True(manager.Create("CJ-2").IsAccepted);
+        Assert.True(manager.Create("CJ-3").IsAccepted);
         Assert.True(manager.Select("CJ-1").IsAccepted);
-        Assert.Equal("CJ-2", Assert.Single(manager.Queue));
+
+        List<(string, ControlJobState)> seen = [];
+        manager.JobStateChanged += (_, args) => seen.Add((args.Job.ControlJobId, args.Current));
 
         Assert.True(manager.Deselect("CJ-1").IsAccepted);
 
-        // At the front, because it was next a moment ago - a deselect is not a demotion.
-        Assert.Equal(["CJ-1", "CJ-2"], manager.Queue);
+        Assert.Equal(["CJ-1", "CJ-3"], manager.Queue);
         Assert.Equal(ControlJobState.Queued, Job(manager).State);
+        Assert.Same(Job(manager, "CJ-2"), manager.Current);
+        Assert.Equal([("CJ-1", ControlJobState.Queued), ("CJ-2", ControlJobState.Selected)], seen);
+    }
+
+    [Fact]
+    public void Deselecting_with_nobody_else_queued_leaves_nothing_selected()
+    {
+        var manager = Queued();
+
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Deselect("CJ-1").IsAccepted);
+        Assert.Equal("CJ-1", Assert.Single(manager.Queue));
         Assert.Null(manager.Current);
     }
 
     [Fact]
-    public void A_job_waiting_for_a_start_can_still_be_deselected()
+    public void A_job_whose_material_is_there_cannot_be_deselected()
     {
         var manager = Queued(startMethod: ControlJobStartMethod.HostInitiated);
 
         Assert.True(manager.Select("CJ-1").IsAccepted);
         Assert.True(manager.MaterialReady("CJ-1").IsAccepted);
-        Assert.Equal(ControlJobState.WaitingForStart, Job(manager).State);
 
-        Assert.True(manager.Deselect("CJ-1").IsAccepted);
-        Assert.Equal(ControlJobState.Queued, Job(manager).State);
+        var refusal = manager.Deselect("CJ-1");
+
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, refusal.Error!.Code);
+        Assert.Contains(nameof(ControlJobState.WaitingForStart), refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal(ControlJobState.WaitingForStart, Job(manager).State);
+        Assert.Empty(manager.Queue);
     }
 
     [Fact]
@@ -514,61 +545,218 @@ public class ControlJobManagerTests
         Assert.Equal(ControlJobState.Completed, Job(manager).State);
     }
 
-    [Fact]
-    public void A_job_that_has_not_run_is_cancelled_rather_than_aborted()
+    [Theory]
+    [InlineData(ControlJobCommand.Cancel, ControlJobCompletion.Cancelled)]
+    [InlineData(ControlJobCommand.Stop, ControlJobCompletion.Stopped)]
+    [InlineData(ControlJobCommand.Abort, ControlJobCompletion.Aborted)]
+    public void A_queued_job_that_is_ended_is_gone_and_only_the_event_says_how(
+        ControlJobCommand command,
+        ControlJobCompletion expected)
     {
         var manager = Queued();
+        ControlJobStateChangedEventArgs? seen = null;
 
-        var refusal = manager.Command("CJ-1", ControlJobCommand.Abort);
+        Assert.True(manager.Create("CJ-2").IsAccepted);
+        manager.JobStateChanged += (_, args) => seen = args;
 
-        // E94 keeping the record honest: an aborted job touched material, a cancelled one did not,
-        // and a machine that reported the wrong one would have a host chasing wafers that were
-        // never loaded.
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("cancel it rather than aborting", refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal(ControlJobState.Queued, Job(manager).State);
+        Assert.True(manager.Command("CJ-1", command, ControlJobAction.RemoveJobs).IsAccepted);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
-        Assert.Equal(ControlJobCompletion.Cancelled, Job(manager).Completion);
+        Assert.Null(manager.Find("CJ-1"));
+        Assert.Equal("CJ-2", Assert.Single(manager.Queue));
+        Assert.Equal((ControlJobState.Queued, ControlJobState.Completed), (seen!.Previous, seen.Current));
+        Assert.Equal((expected, expected), (seen.Completion, seen.Job.Completion));
+        Assert.Equal(ControlJobAction.RemoveJobs, seen.Job.Action);
+
+        // The name can be used again at once.
+        Assert.True(manager.Create("CJ-1").IsAccepted);
     }
 
-    [Fact]
-    public void A_job_that_has_run_cannot_be_cancelled()
+    /// <summary>A job in a state, with the process jobs a job needs to wait for any.</summary>
+    private static ControlJobManager In(ControlJobState state, bool waits = false)
     {
-        var manager = Executing();
+        var manager = new ControlJobManager { EndsWithItsProcessJobs = waits };
 
-        var refusal = manager.Command("CJ-1", ControlJobCommand.Cancel);
+        Assert.True(manager.Create("CJ-1", new ControlJobProperties
+        {
+            Processing = [new ControlJobProcessing("PJ-1")],
+            StartMethod = state is ControlJobState.WaitingForStart ? ControlJobStartMethod.HostInitiated : ControlJobStartMethod.Automatic,
+        }).IsAccepted);
 
-        Assert.False(refusal.IsAccepted);
-        Assert.Contains("abort or stop it", refusal.Reason, StringComparison.Ordinal);
-        Assert.Equal(ControlJobState.Executing, Job(manager).State);
-    }
-
-    [Theory]
-    [InlineData(ControlJobState.Queued)]
-    [InlineData(ControlJobState.Selected)]
-    [InlineData(ControlJobState.WaitingForStart)]
-    public void Cancel_works_from_every_state_before_a_job_runs(ControlJobState from)
-    {
-        var manager = Queued(startMethod: ControlJobStartMethod.HostInitiated);
-
-        if (from is not ControlJobState.Queued)
+        if (state is not ControlJobState.Queued)
         {
             Assert.True(manager.Select("CJ-1").IsAccepted);
         }
 
-        if (from is ControlJobState.WaitingForStart)
+        if (state is not (ControlJobState.Queued or ControlJobState.Selected))
         {
             Assert.True(manager.MaterialReady("CJ-1").IsAccepted);
         }
 
-        Assert.Equal(from, Job(manager).State);
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
+        if (state is ControlJobState.Paused)
+        {
+            Assert.True(manager.Pause("CJ-1").IsAccepted);
+        }
 
-        Assert.Equal(ControlJobState.Completed, Job(manager).State);
-        Assert.Equal(ControlJobCompletion.Cancelled, Job(manager).Completion);
-        Assert.Empty(manager.Queue);
+        Assert.Equal(state, Job(manager).State);
+
+        return manager;
+    }
+
+    [Theory]
+    [InlineData(ControlJobState.Selected)]
+    [InlineData(ControlJobState.WaitingForStart)]
+    [InlineData(ControlJobState.Executing)]
+    [InlineData(ControlJobState.Paused)]
+    public void Only_a_queued_job_can_be_cancelled_and_any_other_is_stopped_or_aborted(ControlJobState from)
+    {
+        var manager = In(from);
+        var refusal = manager.Command("CJ-1", ControlJobCommand.Cancel);
+
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, refusal.Error!.Code);
+        Assert.Contains("Stop or abort it", refusal.Reason, StringComparison.Ordinal);
+        Assert.Contains(from.ToString(), refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal(from, Job(manager).State);
+
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop, ControlJobAction.SaveJobs).IsAccepted);
+        Assert.Equal((ControlJobState.Completed, ControlJobCompletion.Stopped), (Job(manager).State, Job(manager).Completion));
+        Assert.Equal(ControlJobAction.SaveJobs, Job(manager).Action);
         Assert.Null(manager.Current);
+
+        manager = In(from);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Abort).IsAccepted);
+        Assert.Equal((ControlJobCompletion.Aborted, null), (Job(manager).Completion, Job(manager).Action));
+    }
+
+    [Theory]
+    [InlineData(ControlJobCommand.Start)]
+    [InlineData(ControlJobCommand.Pause)]
+    [InlineData(ControlJobCommand.Resume)]
+    [InlineData(ControlJobCommand.Deselect)]
+    [InlineData(ControlJobCommand.HeadOfQueue)]
+    public void Only_a_command_that_ends_a_job_has_an_action(ControlJobCommand command)
+    {
+        // From a state the command is allowed in, so it is the action that is refused.
+        var state = command switch
+        {
+            ControlJobCommand.Start => ControlJobState.WaitingForStart,
+            ControlJobCommand.Pause => ControlJobState.Executing,
+            ControlJobCommand.Resume => ControlJobState.Paused,
+            ControlJobCommand.Deselect => ControlJobState.Selected,
+            _ => ControlJobState.Queued,
+        };
+        var manager = In(state);
+        var refusal = manager.Command("CJ-1", command, ControlJobAction.SaveJobs);
+
+        Assert.Equal(ServiceErrorCodes.ParametersImproperlySpecified, refusal.Error!.Code);
+        Assert.Equal(state, Job(manager).State);
+        Assert.True(manager.Command("CJ-1", command).IsAccepted);
+    }
+
+    [Fact]
+    public void An_action_nobody_defined_is_refused()
+    {
+        var manager = In(ControlJobState.Executing);
+        var refusal = manager.Command("CJ-1", ControlJobCommand.Stop, (ControlJobAction)2);
+
+        Assert.Equal(ServiceErrorCodes.ParametersImproperlySpecified, refusal.Error!.Code);
+        Assert.Contains("2 is no action", refusal.Reason, StringComparison.Ordinal);
+        Assert.Equal(ControlJobState.Executing, Job(manager).State);
+    }
+
+    // --------------------------------------------------- ending with the process jobs
+
+    [Theory]
+    [InlineData(ControlJobState.Selected)]
+    [InlineData(ControlJobState.WaitingForStart)]
+    [InlineData(ControlJobState.Executing)]
+    [InlineData(ControlJobState.Paused)]
+    public void A_job_that_ends_with_its_process_jobs_keeps_its_state_until_they_have(ControlJobState from)
+    {
+        var manager = In(from, waits: true);
+        List<ControlJobStateChangedEventArgs> seen = [];
+        manager.JobStateChanged += (_, args) => seen.Add(args);
+
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop, ControlJobAction.RemoveJobs).IsAccepted);
+        Assert.Equal((from, ControlJobCompletion.Stopped, null), (Job(manager).State, Job(manager).Ending, Job(manager).Completion));
+        Assert.Empty(seen);
+
+        // Nothing but an abort moves it now.
+        foreach (var refused in new[]
+        {
+            manager.Command("CJ-1", ControlJobCommand.Stop),
+            manager.Command("CJ-1", ControlJobCommand.Cancel),
+            manager.Deselect("CJ-1"),
+            manager.MaterialReady("CJ-1"),
+            manager.Start("CJ-1"),
+            manager.Pause("CJ-1"),
+            manager.Resume("CJ-1"),
+            manager.MaterialFinished("CJ-1"),
+        })
+        {
+            Assert.Equal(ServiceErrorCodes.CommandNotValidForState, refused.Error?.Code);
+        }
+
+        Assert.Contains("being stopped", manager.Command("CJ-1", ControlJobCommand.Stop).Reason, StringComparison.Ordinal);
+        Assert.Equal(from, Job(manager).State);
+        Assert.Same(Job(manager), manager.Current);
+
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Abort).IsAccepted);
+        Assert.Equal(ControlJobCompletion.Aborted, Job(manager).Ending);
+        Assert.Contains("being aborted", manager.Command("CJ-1", ControlJobCommand.Abort).Reason, StringComparison.Ordinal);
+        Assert.False(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
+
+        Assert.True(manager.ProcessJobsFinished("CJ-1").IsAccepted);
+        Assert.Equal((ControlJobState.Completed, ControlJobCompletion.Aborted, null), (Job(manager).State, Job(manager).Completion, Job(manager).Ending));
+
+        // An abort that said nothing leaves what the stop said.
+        Assert.Equal(ControlJobAction.RemoveJobs, Job(manager).Action);
+        Assert.Equal((from, ControlJobState.Completed), (Assert.Single(seen).Previous, seen[0].Current));
+        Assert.False(manager.ProcessJobsFinished("CJ-1").IsAccepted);
+    }
+
+    [Fact]
+    public void A_job_that_ends_with_its_process_jobs_completes_by_them_and_not_by_its_material()
+    {
+        var manager = In(ControlJobState.Executing, waits: true);
+
+        Assert.Contains("when its process jobs do", manager.MaterialFinished("CJ-1").Reason, StringComparison.Ordinal);
+        Assert.Equal(ControlJobState.Executing, Job(manager).State);
+        Assert.True(manager.ProcessJobsFinished("CJ-1").IsAccepted);
+        Assert.Equal(ControlJobCompletion.Completed, Job(manager).Completion);
+
+        foreach (var state in new[] { ControlJobState.Queued, ControlJobState.Selected, ControlJobState.WaitingForStart, ControlJobState.Paused })
+        {
+            manager = In(state, waits: true);
+            Assert.Contains(state.ToString(), manager.ProcessJobsFinished("CJ-1").Reason, StringComparison.Ordinal);
+            Assert.Equal(state, Job(manager).State);
+        }
+
+        Assert.Equal(ServiceErrorCodes.UnknownObjectInstance, manager.ProcessJobsFinished("CJ-404").Error!.Code);
+        Assert.Throws<ArgumentNullException>(() => manager.ProcessJobsFinished(null!));
+    }
+
+    [Fact]
+    public void A_job_with_no_process_jobs_or_still_queued_waits_for_nobody()
+    {
+        var manager = Executing();
+        manager.EndsWithItsProcessJobs = true;
+
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
+        Assert.Equal(ControlJobState.Completed, Job(manager).State);
+
+        manager = Executing();
+        manager.EndsWithItsProcessJobs = true;
+        Assert.True(manager.MaterialFinished("CJ-1").IsAccepted);
+
+        manager = In(ControlJobState.Queued, waits: true);
+
+        ControlJobCompletion? announced = null;
+        manager.JobStateChanged += (_, e) => announced = e.Completion;
+
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
+        Assert.Empty(manager.Jobs);
+        Assert.Empty(manager.Queue);
+        Assert.Equal(ControlJobCompletion.Stopped, announced);
     }
 
     [Fact]
@@ -587,6 +775,7 @@ public class ControlJobManagerTests
             manager.Pause("CJ-1"),
             manager.Resume("CJ-1"),
             manager.MaterialFinished("CJ-1"),
+            manager.ProcessJobsFinished("CJ-1"),
             manager.Describe("CJ-1", new ControlJobProperties { ProcessOrder = ControlJobProcessOrder.Arrival }),
             manager.Command("CJ-1", ControlJobCommand.Abort),
             manager.Command("CJ-1", ControlJobCommand.Stop),
@@ -919,7 +1108,7 @@ public class ControlJobManagerTests
 
         Assert.False(manager.Start("CJ-1").IsAccepted);
         Assert.False(manager.Pause("CJ-1").IsAccepted);
-        Assert.False(manager.Command("CJ-1", ControlJobCommand.Abort).IsAccepted);
+        Assert.False(manager.Command("CJ-1", ControlJobCommand.Resume).IsAccepted);
         Assert.False(manager.Delete("CJ-1").IsAccepted);
         Assert.False(manager.Command("CJ-1", (ControlJobCommand)9).IsAccepted);
 

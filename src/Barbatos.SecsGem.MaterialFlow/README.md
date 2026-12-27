@@ -9,6 +9,8 @@ standards makes itself:
   the work in progress and skips what nobody got to.
 - **E87 to E94**: a control job finds out that the carriers it named have arrived and been agreed,
   which is the one transition E94 leaves to the machine and cannot see for itself.
+- **E94 to E40**: a control job starts the process jobs it lists in the order it asks for, ends when
+  they have, and passes a cancel, a stop and an abort on to them.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
@@ -21,7 +23,7 @@ dotnet add package Barbatos.SecsGem.MaterialFlow
 
 Depends on `Barbatos.SecsGem.Carriers`, `Barbatos.SecsGem.Substrates`,
 `Barbatos.SecsGem.ProcessJobs` and `Barbatos.SecsGem.ControlJobs` - four standards, none of which
-depends on another, which is the whole reason this package exists. The three bridges are
+depends on another, which is the whole reason this package exists. The four bridges are
 independent: a machine may have any of them, all of them or none.
 
 ## Why this is a package and not a method
@@ -332,12 +334,99 @@ bridge.ReleaseCarriers("CJ-1");          // both carriers CarrierStopped
 
 Those are methods and not an event subscription, and the next section is why.
 
+## The fourth join: a lot and the process jobs it lists
+
+A control job is a list of process jobs and an order to run them in, and the E94 package has only
+their names. Three things follow from that, and this bridge does them:
+
+```csharp
+services.AddSecsGem(builder.Configuration)
+    .UseTcp()
+    .AddProcessJobEquipment()
+    .AddControlJobs()
+    .AddControlJobProcessBridge()
+    .RunAsHostedService();
+```
+
+**It says which process job is next.** The machine knows when it has room for another one, so it
+asks:
+
+```csharp
+var next = bridge.BeginNext("CJ-1");
+
+next.ProcessJobs;    // PJ-1, which is now SettingUp - or none
+next.Refused;        // PJ-2 -> "its material is not ready."
+```
+
+With the order `List` the first one that has not started is the only one that can be next, and the
+others wait for it. With `Arrival` and `Optimize` it is the first whose material is ready; a machine
+with a better idea for the second begins them itself. E94 keeps a process job that is for a carrier
+waiting until the identifier and the slot map of that carrier are verified, and on a machine that
+has E87 as well that is what "ready" means here. Anything else is `MaterialIsReady`.
+
+**It ends the control job when its process jobs are over**, which is what E94 says the end of a lot
+is. `ControlJobManager.MaterialFinished` is refused from then on, so on a machine with the third
+join too, the last carrier does not end a lot whose process jobs are still running.
+
+**It passes a cancel, a stop and an abort on**, and S16F27 comes through it:
+
+| A process job that is | On a stop | On an abort |
+| --- | --- | --- |
+| queued | kept, or taken out of the queue: the host says which | the same |
+| being set up, or waiting for a start | cancelled | cancelled |
+| processing, pausing or paused | stopped | aborted |
+| stopping | left | aborted |
+| over | left | left |
+
+The control job is over when the last one that was running is. Until then it keeps the state it was
+in, and `ControlJob.Ending` says what is happening to it:
+
+```csharp
+bridge.Command("CJ-1", ControlJobCommand.Stop, ControlJobAction.SaveJobs);
+
+controlJobs.Find("CJ-1")!.State;       // Executing
+controlJobs.Find("CJ-1")!.Ending;      // Stopped
+processJobs.Find("PJ-1")!.State;       // Stopping
+
+processJobs.StopComplete("PJ-1");      // the machine has stopped it
+
+controlJobs.Find("CJ-1")!.Completion;  // Stopped
+processJobs.Find("PJ-2")!.State;       // Queued - kept, and free for another control job
+```
+
+`SaveJobs` and `RemoveJobs` are the host's to say, in the parameter `Action` of S16F27. One that
+says nothing gets `ActionWhenUnsaid`, which is `SaveJobs`: a process job that was kept can still be
+dequeued, and one that was removed has to be sent again.
+
+**A pause is not passed on.** A paused control job starts no more process jobs and the running ones
+go on. A host that wants those held as well sends each an S16F5. The manuals this follows say only
+that a resume goes back to starting process jobs.
+
+**A control job may list only process jobs this machine has**, still queued, once each, and in no
+other control job. `Check` is that rule, and the registration puts it in
+`ControlJobManager.CheckProperties` when nothing is there. It means that a host creates the process
+jobs first, which is the order both manuals show.
+
+**What it does not do.** A process job that is over stays until the application removes it. A
+process job that a host takes out of the queue raises no event, so a control job that was waiting
+for just that one ends at the next `BeginNext`, or when the application calls `Finish`. If a host
+takes out every one of them before any has run, the lot is not complete, and the host stops it.
+
+Like the other bridges it works once it has been resolved: a machine asks the container for
+`ControlJobProcessBridge` when it starts.
+
+| Option | Default | What it decides |
+| --- | --- | --- |
+| `ActionWhenUnsaid` | `SaveJobs` | What becomes of queued process jobs when the host did not say |
+| `MaterialIsReady` | the carriers are verified, where there is E87; else always | Whether a process job can be begun |
+
 ## What none of the bridges does
 
-- **They do not touch a wire.** All three are state machines meeting; every test in this package's
+- **They do not touch a wire.** All four are state machines meeting; every test in this package's
   suite runs without a link, and the package declares no message. A join that invented a
   transaction would be inventing a standard.
-- **They do not schedule anything.** Which wafer goes to a chuck, and when, is the machine's.
+- **They do not schedule anything.** Which wafer goes to a chuck, and when there is room for another
+  process job, is the machine's.
 - **They do not join E94 to E90.** A control job is a lot and a wafer is a wafer, and between them
   sit E87's box and E40's job, both of which are already joined here. Going straight from one to
   the other would be a fourth convention duplicating two that exist.
@@ -347,17 +436,18 @@ Those are methods and not an event subscription, and the next section is why.
 ## Locks, and the one order that matters
 
 Each bridge holds a lock of its own only over its own bookkeeping; the work is calls into two
-managers that each hold theirs. Attached, a bridge runs **inside the lock of the manager it
-listens to** - the carrier-to-substrate one is called from `CarrierStateChanged`, the process job
-one from `JobStateChanged`, the control-job one from `CarrierStateChanged` again - and from there
-it calls the other manager. So there are exactly two orders in this package, **substrates last**
-and **control jobs last**, and never the other way round.
+managers that each hold theirs. Attached, a bridge runs **inside the lock of the manager it listens
+to** - the carrier-to-substrate one is called from `CarrierStateChanged`, the process job one from
+`JobStateChanged`, the first control-job one from `CarrierStateChanged` again and the second from
+the process jobs' `JobStateChanged` - and from there it calls the other manager. So there are
+exactly two orders in this package, **substrates last** and **control jobs last**, and never the
+other way round.
 
 That is the rule to keep if an application adds handlers of its own. Two locks taken in two orders
 is the one deadlock a stack like this can build for itself, and this package is the only place
 where its locks meet.
 
-### Why one bridge is half event and half method
+### Why two bridges are half event and half method
 
 The E87-to-E94 bridge subscribes to the carrier manager and **not** to the control job manager,
 which is not an omission. Both managers raise their events *inside their own lock*, and both say so
@@ -379,7 +469,13 @@ An application that wants a host-driven ending to reach the carriers by itself p
 identifier on a queue from its own `JobStateChanged` handler and calls `ReleaseCarriers` from
 outside it - which is what both managers already ask of every handler they have.
 
-**The rule costs exactly one thing, and here it is.** A job selected when its carriers are
+The E94-to-E40 bridge is built the same way. It listens to the process jobs, because the last of
+them to end is what nobody outside can see, and `Command` and `BeginNext` are called. S16F27 is such
+a call: the equipment hands the command to the bridge and holds no lock while it does. **So never
+call that bridge, or the process jobs, from a handler of the control jobs' `JobStateChanged`.** A
+machine that starts its first process job when the control job starts puts that on a queue.
+
+**The rule costs the third join one thing, and here it is.** A job selected when its carriers are
 *already* at their ports and agreed has no carrier transition left to happen, so nothing wakes the
 bridge and the job sits in `Selected`. Noticing that would mean listening for the selection, which
 is the direction that cannot listen. So call `Ready` once after selecting:

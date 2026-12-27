@@ -24,13 +24,13 @@ public sealed class ControlJobCommandTests
 
         await pair.OpenAsync();
 
-        async Task Do(string id, ControlJobCommand command, ControlJobState expected)
+        async Task Do(string id, ControlJobCommand command, ControlJobState? expected)
         {
             var result = await pair.Commands.CommandAsync(id, command, cancellationToken: token);
 
             Assert.True(result.IsAccepted, result.Reason);
             Assert.Null(result.Error);
-            Assert.Equal(expected, pair.Job(id).State);
+            Assert.Equal(expected, pair.Manager.Find(id)?.State);
         }
 
         await Do("CJ-3", ControlJobCommand.HeadOfQueue, ControlJobState.Queued);
@@ -38,7 +38,9 @@ public sealed class ControlJobCommandTests
 
         Assert.True(pair.Manager.Select("CJ-3").IsAccepted);
         await Do("CJ-3", ControlJobCommand.Deselect, ControlJobState.Queued);
-        Assert.True(pair.Manager.Select("CJ-3").IsAccepted);
+        Assert.Equal(ControlJobState.Selected, pair.Job("CJ-1").State);
+        await Do("CJ-1", ControlJobCommand.Deselect, ControlJobState.Queued);
+        Assert.Equal(ControlJobState.Selected, pair.Job("CJ-3").State);
         Assert.True(pair.Manager.MaterialReady("CJ-3").IsAccepted);
         await Do("CJ-3", ControlJobCommand.Start, ControlJobState.Executing);
         await Do("CJ-3", ControlJobCommand.Pause, ControlJobState.Paused);
@@ -52,8 +54,7 @@ public sealed class ControlJobCommandTests
         await Do("CJ-1", ControlJobCommand.Abort, ControlJobState.Completed);
         Assert.Equal(ControlJobCompletion.Aborted, pair.Job("CJ-1").Completion);
 
-        await Do("CJ-2", ControlJobCommand.Cancel, ControlJobState.Completed);
-        Assert.Equal(ControlJobCompletion.Cancelled, pair.Job("CJ-2").Completion);
+        await Do("CJ-2", ControlJobCommand.Cancel, null);
     }
 
     [Fact(Timeout = 15_000)]
@@ -67,7 +68,7 @@ public sealed class ControlJobCommandTests
 
         Assert.True((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.HeadOfQueue, cancellationToken: token)).IsAccepted);
         Assert.False((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Pause, cancellationToken: token)).IsAccepted);
-        Assert.False((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Cancel, new("ACTION", one), token)).IsAccepted);
+        Assert.False((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Cancel, new ControlJobCommandParameter("OPERATOR", one), token)).IsAccepted);
 
         Assert.Empty(pair.Witness.Mismatches);
         Assert.Empty(pair.Witness.NeverFilled);
@@ -103,7 +104,7 @@ public sealed class ControlJobCommandTests
         await pair.OpenAsync();
 
         using var one = SecsItem.U1(1);
-        var parameter = new ControlJobCommandParameter("ACTION", one);
+        var parameter = new ControlJobCommandParameter("OPERATOR", one);
 
         var refused = await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Cancel, parameter, token);
 
@@ -124,11 +125,110 @@ public sealed class ControlJobCommandTests
         };
 
         Assert.True((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Cancel, parameter, token)).IsAccepted);
-        Assert.Equal("CJ-1 Cancel ACTION=U1:1", asked);
-        Assert.Equal(ControlJobState.Completed, pair.Job().State);
+        Assert.Equal("CJ-1 Cancel OPERATOR=U1:1", asked);
+        Assert.Empty(pair.Manager.Jobs);
 
         Assert.Throws<ArgumentException>(() => new ControlJobCommandParameter(string.Empty, one));
         Assert.Throws<ArgumentException>(() => new ControlJobCommandParameter("ACTION", SecsItem.L()));
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData(ControlJobCommand.Cancel, ControlJobAction.SaveJobs)]
+    [InlineData(ControlJobCommand.Stop, ControlJobAction.RemoveJobs)]
+    [InlineData(ControlJobCommand.Abort, ControlJobAction.SaveJobs)]
+    [InlineData(ControlJobCommand.Pause, ControlJobAction.SaveJobs)]
+    public async Task A_host_says_what_becomes_of_the_process_jobs(ControlJobCommand command, ControlJobAction action)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = ControlJobPair.Start(manager => manager.Create("CJ-1"));
+        await pair.OpenAsync();
+
+        ControlJobAction? announced = null;
+        pair.Manager.JobStateChanged += (_, args) => announced = args.Job.Action;
+
+        // A machine with parameters of its own is not asked about this one.
+        pair.Equipment.AcceptCommandParameter = (_, _, _) => new ServiceError(70, "not that one.");
+
+        var result = await pair.Commands.CommandAsync("CJ-1", command, action, token);
+
+        if (command is ControlJobCommand.Pause)
+        {
+            Assert.Equal(ServiceErrorCodes.ParametersImproperlySpecified, result.Error!.Code);
+        }
+        else
+        {
+            Assert.True(result.IsAccepted, result.Reason);
+            Assert.Equal(action, announced);
+        }
+
+        Assert.Empty(pair.Witness.Mismatches);
+    }
+
+    [Theory(Timeout = 15_000)]
+    [InlineData("Action", "a number", ControlJobAction.RemoveJobs)]
+    [InlineData("ACTION", "a wide number", ControlJobAction.RemoveJobs)]
+    [InlineData("action", "nought", ControlJobAction.SaveJobs)]
+    [InlineData("ACTION", "SAVEJOBS", ControlJobAction.SaveJobs)]
+    [InlineData("Action", "RemoveJobs ", ControlJobAction.RemoveJobs)]
+    [InlineData("Action", "two", null)]
+    [InlineData("Action", "258", null)]
+    [InlineData("Action", "KeepJobs", null)]
+    [InlineData("Action", "", null)]
+    [InlineData("Action", "no number", null)]
+    [InlineData("Action", "two numbers", null)]
+    public async Task An_action_is_read_as_itself_or_refused(string name, string shape, ControlJobAction? expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = ControlJobPair.Start(manager => manager.Create("CJ-1"));
+        await pair.OpenAsync();
+
+        List<(string, ControlJobCommand, ControlJobAction?)> asked = [];
+        pair.Equipment.PerformCommand = (job, command, action) =>
+        {
+            asked.Add((job, command, action));
+            return new ControlJobResult { IsAccepted = false, Error = new ServiceError(71, "asked.") };
+        };
+
+        using var value = shape switch
+        {
+            "a number" => SecsItem.U1(1),
+            "a wide number" => SecsItem.I4(1),
+            "nought" => SecsItem.U1(0),
+            "two" => SecsItem.U1(2),
+            "258" => SecsItem.U2(258),
+            "no number" => SecsItem.U1(),
+            "two numbers" => SecsItem.U1([1, 1]),
+            _ => SecsItem.A(shape),
+        };
+
+        var result = await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Cancel, new ControlJobCommandParameter(name, value), token);
+
+        // Whoever performs commands here is asked instead of the manager, and its answer is the answer.
+        Assert.Equal(expected is null ? ServiceErrorCodes.ParametersImproperlySpecified : 71u, result.Error!.Code);
+        Assert.Equal(expected is null ? [] : [("CJ-1", ControlJobCommand.Cancel, expected)], asked);
+        Assert.Equal(ControlJobState.Queued, pair.Job().State);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task Whoever_performs_the_commands_performs_all_of_them()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = ControlJobPair.Start(manager => manager.Create("CJ-1"));
+        await pair.OpenAsync();
+
+        using var one = SecsItem.U1(1);
+        List<(ControlJobCommand, ControlJobAction?)> asked = [];
+        pair.Equipment.AcceptCommandParameter = (_, _, _) => null;
+        pair.Equipment.PerformCommand = (_, command, action) =>
+        {
+            asked.Add((command, action));
+            return new ControlJobResult { IsAccepted = true };
+        };
+
+        Assert.True((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Start, cancellationToken: token)).IsAccepted);
+        Assert.True((await pair.Commands.CommandAsync("CJ-1", ControlJobCommand.Pause, new ControlJobCommandParameter("OPERATOR", one), token)).IsAccepted);
+        Assert.Equal([(ControlJobCommand.Start, null), (ControlJobCommand.Pause, null)], asked);
+        Assert.Equal(ControlJobState.Queued, pair.Job().State);
     }
 
     [Theory(Timeout = 15_000)]
@@ -185,7 +285,7 @@ public sealed class ControlJobCommandTests
 
         Assert.Equal(expected is null, reply.Item!.Items[0].FirstValueOrDefault<bool>());
         Assert.Equal(expected is null ? 0 : 1, reply.Item.Items[1].Items[0].Count);
-        Assert.Equal(expected is null, pair.Job().IsFinished);
+        Assert.Equal(expected is null, pair.Manager.Find("CJ-1") is null);
         Assert.Equal(shape == "a parameter named by a number" ? ["7"] : [], names);
 
         if (expected is { } code)

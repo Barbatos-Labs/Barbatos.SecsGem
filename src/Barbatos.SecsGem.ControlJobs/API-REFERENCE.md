@@ -27,25 +27,27 @@ connection and no messages: nearly all of its tests never open a link.
 | `Current` | `ControlJob? { get; }` | The one that is selected, waiting or running. At most one: a machine runs one control job at a time. |
 | `Create` | `ControlJobResult Create(string controlJobId, ControlJobProperties properties)` | Starts a job `Queued`, at the back of the queue. Refused for a name already taken or an empty one, a blank carrier, a start method or an order there is none of, and whatever `CheckProperties` says. Every list is copied. |
 | `Create` | `ControlJobResult Create(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod startMethod = Automatic)` | The same for a machine that has carriers and nothing more to say. |
-| `CheckProperties` | `Func<string, ControlJobProperties, ServiceError?>? { get; set; }` | The machine's own objection, asked by `Create` and `Describe` with the job's name and what was said. Called inside the lock. |
+| `CheckProperties` | `Func<string, ControlJobProperties, ServiceError?>? { get; set; }` | The machine's own objection, asked by `Create` and `Describe` with the job's name and what was said. Called outside the lock. |
 | `Delete` | `ControlJobResult Delete(string controlJobId)` | Only a finished job. |
 | `Find` | `ControlJob? Find(string controlJobId)` | |
 | `Reorder` | `ControlJobResult Reorder(IReadOnlyList<string> controlJobIds)` | Every queued job exactly once; naming one twice, leaving one out, or naming one that is not in the queue is refused. |
 | `Describe` | `ControlJobResult Describe(string controlJobId, ControlJobProperties properties)` | Only while `Queued`. A property that is `null` is left as it is; an empty list is none. |
-| `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command)` | Does what S16F27 asks. A number with no name is refused, not thrown. |
+| `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)` | Does what S16F27 asks. A number with no name is refused, not thrown, and so is an action with a command that ends nothing. |
 | `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises nothing. |
 | `Select` | `ControlJobResult Select(string controlJobId)` | Only from `Queued`, and only when nothing else is selected, waiting or running. |
-| `Deselect` | `ControlJobResult Deselect(string controlJobId)` | Only from `Selected` or `WaitingForStart`. Goes back to the **front** of the queue. |
+| `Deselect` | `ControlJobResult Deselect(string controlJobId)` | Only from `Selected`. Goes to the **head** of the queue, and the job that was there is selected. |
 | `MaterialReady` | `ControlJobResult MaterialReady(string controlJobId)` | The machine's own transition, only from `Selected`. Goes to `Executing` or `WaitingForStart` by `StartMethod`. |
 | `Start` | `ControlJobResult Start(string controlJobId)` | Only from `WaitingForStart`. |
 | `Pause` | `ControlJobResult Pause(string controlJobId)` | Only from `Executing`. |
 | `Resume` | `ControlJobResult Resume(string controlJobId)` | Only from `Paused`. |
-| `MaterialFinished` | `ControlJobResult MaterialFinished(string controlJobId)` | The machine's own ending, only from `Executing`. Completion `Completed`. |
+| `MaterialFinished` | `ControlJobResult MaterialFinished(string controlJobId)` | The machine's own ending, only from `Executing`. Completion `Completed`. Refused for a job that ends with its process jobs. |
+| `EndsWithItsProcessJobs` | `bool { get; set; }` | `false`. When set, a stop or an abort of a job that lists process jobs waits in `Ending` for the next member. |
+| `ProcessJobsFinished` | `ControlJobResult ProcessJobsFinished(string controlJobId)` | Ends a job that is being ended, from any state, the way `Ending` says; and an `Executing` one as `Completed`. |
 | `JobStateChanged` | `event EventHandler<ControlJobStateChangedEventArgs>?` | After the move, inside the lock. |
 
 `Abort`, `Stop` and `Cancel` have no method of their own: they arrive through `Command`, because
-all three are one transition with three reasons. Abort and stop need a job that has run; cancel
-needs one that has not.
+all three are one transition with three reasons. A cancel needs a `Queued` job; an abort and a stop
+need one that is not over. A queued job ended by any of them is forgotten at once.
 
 Every refusal carries a `Reason` naming the state that refused it. Handlers must not call back into
 the manager - the events are raised under its lock.
@@ -60,6 +62,8 @@ the manager.
 | `ControlJobId` | `string` | Its `OBJID`. |
 | `State` | `ControlJobState` | |
 | `Completion` | `ControlJobCompletion?` | `null` while it has not ended. |
+| `Ending` | `ControlJobCompletion?` | How it is being ended, while its process jobs are. |
+| `Action` | `ControlJobAction?` | What the command that ended it said is to become of its process jobs. |
 | `Carriers` | `IReadOnlyList<string>` | E94's carrier input specification. Identifiers, deliberately not E87 objects. |
 | `StartMethod` | `ControlJobStartMethod` | |
 | `ProcessOrder` | `ControlJobProcessOrder` | `List` unless said. |
@@ -112,8 +116,12 @@ when a refusal said nothing at all. On stream 14 the provider gives the host the
 `ControlJobCommand : byte`: `Start = 1`, `Pause = 2`, `Resume = 3`, `Cancel = 4`, `Deselect = 5`,
 `Stop = 6`, `Abort = 7`, `HeadOfQueue = 8` - the codes of `CTLJOBCMD`.
 
+`ControlJobAction : byte`: `SaveJobs = 0`, `RemoveJobs = 1` - the `CPVAL` of the parameter `Action`,
+which goes with a cancel, a stop and an abort.
+
 `ControlJobCommandParameter(string name, SecsItem value)`: `Name`, and `CreateValue()`, a new item
-that is the caller's to dispose. The value is copied; an empty name and a list are refused.
+that is the caller's to dispose. The value is copied; an empty name and a list are refused. It is
+for a parameter of the machine's own. `ActionName` is the name of the other one, `"Action"`.
 
 ## `ControlJobEquipment`, `ControlJobHost`
 
@@ -123,10 +131,12 @@ that is the caller's to dispose. The value is copied; an empty name and a list a
 | --- | --- | --- |
 | constructor | `ControlJobEquipment(ControlJobManager manager, ILogger<ControlJobEquipment>? logger = null)` | |
 | `HandledMessages` | `static IReadOnlyList<(byte Stream, byte Function)>` | S16F27. |
-| `AcceptCommandParameter` | `Func<string, ControlJobCommand, ControlJobCommandParameter, ServiceError?>? { get; set; }` | Asked before a command that has a parameter is performed. An error refuses it; so does having nobody here. |
+| `AcceptCommandParameter` | `Func<string, ControlJobCommand, ControlJobCommandParameter, ServiceError?>? { get; set; }` | Asked before a command that has a parameter is performed. An error refuses it; so does having nobody here. Not asked about `Action`. |
+| `PerformCommand` | `Func<string, ControlJobCommand, ControlJobAction?, ControlJobResult>? { get; set; }` | Who performs a command, instead of the manager. Called outside every lock. |
 | `HandleAsync` | `ValueTask HandleAsync(SecsTransaction, CancellationToken = default)` | |
 | constructor | `ControlJobHost(HsmsConnection connection)` | |
 | `CommandAsync` | `ValueTask<ControlJobResult> CommandAsync(string controlJobId, ControlJobCommand command, ControlJobCommandParameter? parameter = null, CancellationToken = default)` | A reply that cannot be read is a `SecsException`. |
+| `CommandAsync` | `ValueTask<ControlJobResult> CommandAsync(string controlJobId, ControlJobCommand command, ControlJobAction action, CancellationToken = default)` | The same for a cancel, a stop or an abort that says what becomes of the process jobs. |
 
 ## `ControlJobObjectProvider`
 
@@ -180,6 +190,5 @@ Namespace `Microsoft.Extensions.DependencyInjection`. Extensions on `ISecsGemBui
 (`IReadOnlyList<string>`, in order). `ControlJobSnapshot` carries every `ControlJob` property.
 `ControlJobRestoreReport`: `IsAccepted`, `Reason`, `Restored`, `Adjusted`, `Count`.
 
-Only `Queued` survives as itself; a job that was in flight ends `Completed`, cancelled when nothing
-was processed and aborted when something was. The table is in the
-[README](README.md#outliving-the-process).
+Only `Queued` survives as itself; a job that was in flight ends `Completed`, aborted. The table is
+in the [README](README.md#outliving-the-process).

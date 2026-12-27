@@ -34,15 +34,15 @@ else is the job as an *object*: a host **creates** one with S14F9, **reads** it 
 > **Check this against your host or machine before you use it.** The body of S16F27 and the eight
 > codes of its command come from the [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two
 > public sources print both; neither is SEMI E5. The attributes, their shapes and their codes are
-> what the manuals of two equipment suites print; neither is SEMI E94. Which state each command is
-> allowed from is E94 as this library understands it, held by tests alone;
+> what the manuals of two equipment suites print, and so are the transitions below, the state each
+> command is allowed from and the one parameter a command has; neither manual is SEMI E94.
 > [`ControlJobManager.cs`](ControlJobManager.cs) is the one file to change when a fab disagrees.
 
 ## The state machine
 
 ```
 Queued ---------- Select ------------------------------> Selected
-Selected -------- Deselect ----------------------------> Queued
+Selected -------- Deselect ----------------------------> Queued, and the next one is Selected
     |     ------- its material is ready, host-initiated > WaitingForStart
     |     ------- its material is ready, automatic -----> Executing
 
@@ -50,8 +50,8 @@ WaitingForStart - Start -------------------------------> Executing
 Executing <----- Pause / Resume ----------------------> Paused
 
 Executing ------- all its material is done ------------> Completed
-Executing, Paused  Abort / Stop ----------------------> Completed
-Queued, Selected, WaitingForStart   Cancel -----------> Completed
+Selected, WaitingForStart, Executing, Paused   Abort / Stop --> Completed
+Queued   Cancel / Abort / Stop -----------------------> gone
 ```
 
 `Completed` is the only ending, and *how* it ended is `ControlJob.Completion` -
@@ -59,8 +59,11 @@ Queued, Selected, WaitingForStart   Cancel -----------> Completed
 reachable from it.
 
 The difference between those four is the whole point. A job that worked through its material is not
-a job somebody aborted; a job that was cancelled before it ran touched no material at all. A host
-that only knew "finished" would chase wafers that were never loaded.
+a job somebody aborted. A host that only knew "finished" would chase wafers that were never loaded.
+
+**A queued job that is ended is gone.** E94 has no state for it: it leaves the queue and there is no
+such job, so its name is free at once and there is nothing to delete. `JobStateChanged` still says
+that it ended and how, and that is the only place a cancelled job is seen.
 
 ## What "enforced" means
 
@@ -86,11 +89,11 @@ The rules this package keeps:
   a queue and a race.
 - A job can only be **started** from `WaitingForStart`, **paused** from `Executing` and **resumed**
   from `Paused`.
-- A job can only be **cancelled** before it has run, and only **aborted** or **stopped** after it
-  has. That is E94 keeping the record honest.
+- A job can only be **cancelled** while it is queued. It can be **stopped** or **aborted** until it
+  is over.
 - A **finished** job cannot be moved at all, and the ending it has is the ending it keeps.
-- A **running** job cannot be deselected: it is stopped or aborted, which says *why*. Deselecting
-  would leave material half processed with nothing recording it.
+- Only a `Selected` job can be **deselected**. It goes to the head of the queue and the job that was
+  there is selected instead. One whose material is there is stopped or aborted.
 - Only a **finished** job can be deleted. Deleting a live one would leave its material with nothing
   to account for it.
 - A queued job can be **changed**; a selected one cannot. Changing the material under a job whose
@@ -135,11 +138,24 @@ The code is one of `ServiceErrorCodes` in `Barbatos.SecsGem.Objects`: `UnknownOb
 job nobody created, `CommandNotValidForState`, `InvalidCommand` for a number with no name,
 `SyntaxError` for a message this end could not read, which performs nothing.
 
-**A command may carry one parameter**, and no public source says which there are. A machine that has
-some takes them in `ControlJobEquipment.AcceptCommandParameter`; with nobody there a command that
-carries one is refused, because performing it would tell the host it was obeyed. The message is
-printed with exactly one parameter and one error, and does not say what stands there when there is
-none. This library sends the pair with both items empty and reads an empty list the same way.
+**A cancel, a stop and an abort say what becomes of the process jobs**, in the one parameter that
+the manuals print: `Action`, which is `SaveJobs` (0) or `RemoveJobs` (1).
+
+```csharp
+await host.CommandAsync("CJ-1", ControlJobCommand.Stop, ControlJobAction.SaveJobs);
+```
+
+This package has no process jobs, so it reads the action, refuses it with any other command, and
+hands it on in `ControlJob.Action`. The name is read in upper or lower case, and the value as a
+number or as its word, which one of the manuals also takes. One of them has the parameter as
+required with these three commands: a host that means nothing by it still has to say something
+there.
+
+**A machine may have a parameter of its own**, and takes it in
+`ControlJobEquipment.AcceptCommandParameter`; with nobody there a command that carries one is
+refused, because performing it would tell the host it was obeyed. The message is printed with
+exactly one parameter and one error, and does not say what stands there when there is none. This
+library sends the pair with both items empty and reads an empty list the same way.
 
 The rest of a job's life, on stream 14:
 
@@ -190,6 +206,7 @@ source, a vendor's page that lets a host change where material goes once the job
 and an empty one `InvalidAttributeValue`; everything else has a default. The process jobs need not
 exist yet. This package has none, so a machine that wants them there, or knows which rules it can
 follow, says so in `ControlJobManager.CheckProperties`, and its error is the one the host is given.
+It is asked outside the manager's lock, so it may ask another manager.
 
 **A set or a create is taken whole or not at all**, and refused where a value cannot be read. A list
 of n is n, so one entry that is not what it should be refuses all of it.
@@ -213,6 +230,19 @@ S14F12 as on S16F28.
 stop, abort and head of queue. There is none for select: a machine selects the next job by itself,
 and a host that wants another one first moves it to the head of the queue.
 `ControlJobManager.Select` is the machine's own.
+
+## With the process jobs
+
+By itself a stop ends the job at once, because nobody here can say what is still running. E94 says
+more: the control job is over when the process jobs that were running have ended. Set
+`ControlJobManager.EndsWithItsProcessJobs`, and a stop or an abort is kept in `ControlJob.Ending`,
+the job stays in the state it was in, and `ProcessJobsFinished` ends it. Meanwhile only an abort is
+taken, and `MaterialFinished` is refused, because it is the process jobs that say when the lot is
+done.
+
+[`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) does all of it on a
+machine that has E40's jobs: `AddControlJobProcessBridge()`. It takes the commands through
+`ControlJobEquipment.PerformCommand`, which is there for a machine that does it another way.
 
 ## With E87 and E90
 
@@ -275,14 +305,12 @@ back with its lots in a different order would run the wrong one next.
 ### A lot that was running does not come back running
 
 `Queued` is the one state a restart can honestly keep. Everything else was in flight when the power
-went, and E94 has exactly one ending with the reason recorded beside it - so that is where those go,
-and the reason carries the difference:
+went, and E94 has exactly one ending with the reason recorded beside it - so that is where those go:
 
 | It was | It comes back | Because |
 | --- | --- | --- |
 | `Queued` | `Queued` | it has not started, and it is still wanted |
-| `Selected`, `WaitingForStart` | `Completed` · `Cancelled` | material was being brought in and nothing was processed, which is what cancelled means in E94 |
-| `Executing`, `Paused` | `Completed` · `Aborted` | part of the lot went through, and the record has to say so |
+| anything between, being ended or not | `Completed` · `Aborted` | it had been taken up and nobody finished it. Cancelled is only for a job that was still queued |
 | `Completed` | itself, with its own completion | history, not a claim about now |
 
 Putting an interrupted lot back in the **queue** would be worse than either: it would lose the fact
@@ -297,7 +325,11 @@ lot - and a manager that already has jobs refuses.
 
 - **Running the process jobs it names.** `ControlJob.Processing` and `ProcessOrder` say which and in
   what order; taking them up is the machine's, with
-  [`ProcessJobs`](../Barbatos.SecsGem.ProcessJobs/README.md) or without.
+  [`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) or without.
+- **Two control jobs at a time.** E94 selects the next one when the machine has room for it, which
+  on some machines is before the last is over. This manager has one.
+- **Deleting a job once its material has left**, which both manuals have the machine do by itself.
+  `Delete` is the call.
 - **Watching for the pause event.** `PauseEventIds` is kept and reported. A `CEID` belongs to the
   application's GEM layer: handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`

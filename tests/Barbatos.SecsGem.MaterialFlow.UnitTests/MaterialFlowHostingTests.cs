@@ -333,6 +333,127 @@ public class MaterialFlowHostingTests
         Assert.Contains(nameof(CarrierManager), thrown.Message, StringComparison.Ordinal);
     }
 
+    private static ISecsGemBuilder BothJobs(IServiceCollection services)
+        => services
+            .AddSecsGem(configure: link => link.Mode = HsmsConnectionMode.Passive)
+            .UseInMemoryTransport(isActive: false)
+            .AddProcessJobEquipment()
+            .AddControlJobs();
+
+    private static ProcessJobDefinition In(string processJobId, string carrierId) => new()
+    {
+        ProcessJobId = processJobId,
+        RecipeId = "RECIPE-7",
+        Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier(carrierId)),
+    };
+
+    [Fact]
+    public async Task A_control_job_and_its_process_jobs_are_joined_by_the_registration_alone()
+    {
+        var services = new ServiceCollection();
+
+        BothJobs(services)
+            .AddCarrierEquipment(manager =>
+            {
+                manager.AddPort(1);
+                manager.SetServiceStatus(1, inService: true);
+                manager.SetTransferState(1, PortTransferState.ReadyToLoad);
+            })
+            .AddControlJobProcessBridge()
+            .AddControlJobProcessBridge();
+
+        await using var provider = services.BuildServiceProvider();
+
+        var bridge = provider.GetRequiredService<ControlJobProcessBridge>();
+        var processes = provider.GetRequiredService<ProcessJobManager>();
+        var controls = provider.GetRequiredService<ControlJobManager>();
+        var equipment = provider.GetRequiredService<ControlJobEquipment>();
+
+        Assert.True(bridge.IsAttached);
+        Assert.Same(bridge, Assert.Single(provider.GetServices<ControlJobProcessBridge>()));
+        Assert.Same(provider.GetRequiredService<ControlJobProcessOptions>(), bridge.Options);
+
+        var properties = new ControlJobProperties { Processing = [new ControlJobProcessing("PJ-1"), new ControlJobProcessing("PJ-2")] };
+
+        Assert.Equal(ServiceErrorCodes.UnknownObjectInstance, controls.Create("CJ-1", properties).Error!.Code);
+        Assert.True(processes.Create(In("PJ-1", "CAR-001")).IsAccepted);
+        Assert.True(processes.Create(In("PJ-2", "CAR-002")).IsAccepted);
+        Assert.True(controls.Create("CJ-1", properties).IsAccepted);
+        Assert.True(controls.Select("CJ-1").IsAccepted);
+        Assert.True(controls.MaterialReady("CJ-1").IsAccepted);
+
+        // The first one waits until its carrier is there and agreed, and its identifier alone is not enough.
+        var carriers = provider.GetRequiredService<CarrierManager>();
+
+        Assert.Equal(["PJ-1"], bridge.BeginNext("CJ-1").Refused.Keys);
+        carriers.ArriveUnread(1, "CAR-001");
+        Assert.Empty(bridge.BeginNext("CJ-1").ProcessJobs);
+        Assert.True(carriers.ReadSlotMap("CAR-001", SlotMap).IsAccepted);
+        Assert.True(carriers.Proceed("CAR-001").IsAccepted);
+        Assert.Equal(["PJ-1"], bridge.BeginNext("CJ-1").ProcessJobs);
+        Assert.True(processes.SetupComplete("PJ-1").IsAccepted);
+
+        // One with two carriers needs both.
+        Assert.True(processes.Create(new ProcessJobDefinition
+        {
+            ProcessJobId = "PJ-3",
+            RecipeId = "RECIPE-7",
+            Material = ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-001"), new ProcessJobCarrier("CAR-002")),
+        }).IsAccepted);
+        Assert.False(bridge.Options.MaterialIsReady!(processes.Find("PJ-3")!));
+
+        // And S16F27 reaches the process jobs.
+        var refused = equipment.PerformCommand!("CJ-1", ControlJobCommand.Cancel, null);
+
+        Assert.Equal((false, ServiceErrorCodes.CommandNotValidForState), (refused.IsAccepted, refused.Error!.Code));
+        Assert.True(equipment.PerformCommand("CJ-1", ControlJobCommand.Stop, ControlJobAction.RemoveJobs).IsAccepted);
+        Assert.Equal(ProcessJobState.Stopping, processes.Find("PJ-1")!.State);
+        Assert.Null(processes.Find("PJ-2"));
+        Assert.True(processes.StopComplete("PJ-1").IsAccepted);
+        Assert.Equal(ControlJobCompletion.Stopped, controls.Find("CJ-1")!.Completion);
+    }
+
+    [Fact]
+    public async Task What_the_machine_set_itself_is_left_alone()
+    {
+        var services = new ServiceCollection();
+        Func<string, ControlJobProperties, ServiceError?> check = static (_, _) => null;
+        Func<string, ControlJobCommand, ControlJobAction?, ControlJobResult> perform = static (_, _, _) => new ControlJobResult { IsAccepted = true };
+        Func<ProcessJob, bool> ready = static _ => true;
+
+        BothJobs(services)
+            .AddCarrierEquipment()
+            .AddControlJobProcessBridge(options =>
+            {
+                options.MaterialIsReady = ready;
+                options.ActionWhenUnsaid = ControlJobAction.RemoveJobs;
+            });
+
+        await using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<ControlJobManager>().CheckProperties = check;
+        provider.GetRequiredService<ControlJobEquipment>().PerformCommand = perform;
+
+        var bridge = provider.GetRequiredService<ControlJobProcessBridge>();
+
+        Assert.Same(ready, bridge.Options.MaterialIsReady);
+        Assert.Equal(ControlJobAction.RemoveJobs, bridge.Options.ActionWhenUnsaid);
+        Assert.Same(check, provider.GetRequiredService<ControlJobManager>().CheckProperties);
+        Assert.Same(perform, provider.GetRequiredService<ControlJobEquipment>().PerformCommand);
+    }
+
+    [Fact]
+    public async Task Without_carrier_management_no_process_job_waits_for_a_carrier()
+    {
+        var services = new ServiceCollection();
+
+        BothJobs(services).AddControlJobProcessBridge();
+
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.Null(provider.GetRequiredService<ControlJobProcessBridge>().Options.MaterialIsReady);
+    }
+
     [Fact]
     public async Task The_registration_adds_no_message_of_its_own()
     {
@@ -383,5 +504,8 @@ public class MaterialFlowHostingTests
 
         Assert.Throws<ArgumentNullException>(
             () => MaterialFlowServiceCollectionExtensions.AddControlJobCarrierBridge(null!));
+
+        Assert.Throws<ArgumentNullException>(
+            () => MaterialFlowServiceCollectionExtensions.AddControlJobProcessBridge(null!));
     }
 }

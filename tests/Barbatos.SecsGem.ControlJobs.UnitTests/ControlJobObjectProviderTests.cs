@@ -40,7 +40,8 @@ public class ControlJobObjectProviderTests
 
         // Including the finished ones, until a host deletes them: a job's record outlives its run, which is
         // the only way a host can read how it ended.
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
         Assert.Equal(["CJ-1"], await provider.GetInstancesAsync(Type, Token));
     }
 
@@ -89,7 +90,8 @@ public class ControlJobObjectProviderTests
 
         var (manager, provider) = Loaded();
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
         Assert.Equal(SecsItem.U1(5), (await provider.LookAsync(Type, "CJ-1", "State"))!["State"]);
     }
 
@@ -101,8 +103,9 @@ public class ControlJobObjectProviderTests
         // Not a word at all: anything else here would read as an ending that has not happened.
         Assert.Equal(0, (await provider.LookAsync(Type, "CJ-1", "Completion"))!["Completion"].Count);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
-        Assert.Equal(nameof(ControlJobCompletion.Cancelled), (await provider.LookAsync(Type, "CJ-1", "Completion"))!["Completion"].GetString());
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
+        Assert.Equal(nameof(ControlJobCompletion.Stopped), (await provider.LookAsync(Type, "CJ-1", "Completion"))!["Completion"].GetString());
     }
 
     [Fact]
@@ -252,7 +255,8 @@ public class ControlJobObjectProviderTests
         Assert.Equal([ServiceErrorCodes.CommandNotValidForState], await provider.DropAsync(Type, "CJ-1"));
         Assert.Single(manager.Jobs);
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
         Assert.Empty(await provider.DropAsync(Type, "CJ-1"));
         Assert.Empty(manager.Jobs);
         Assert.Equal([ServiceErrorCodes.UnknownObjectInstance], await provider.DropAsync(Type, "CJ-1"));

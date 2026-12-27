@@ -884,20 +884,19 @@ public class ControlJobCarrierBridgeTests
     }
 
     [Fact]
-    public void A_cancelled_job_never_took_its_carriers_and_E87_says_so()
+    public void A_job_that_was_stopped_before_it_started_never_took_its_carriers_and_E87_says_so()
     {
         var machine = Build();
 
         Arrive(machine, 1, First);
         Arrive(machine, 2, Second);
-        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Cancel).IsAccepted);
-        Assert.Equal(ControlJobCompletion.Cancelled, machine.Jobs.Find(JobName)!.Completion);
+        Assert.True(machine.Jobs.Command(JobName, ControlJobCommand.Stop).IsAccepted);
 
         var answer = machine.Bridge.ReleaseCarriers(JobName);
 
-        // Nothing to let go of, and that refusal is reported rather than smoothed over: a
-        // cancelled job with a carrier in access would be a machine telling two stories, and this
-        // is where it would show up.
+        // Nothing to let go of, and that refusal is reported rather than smoothed over: such a job
+        // with a carrier in access would be a machine telling two stories, and this is where it
+        // would show up.
         Assert.True(answer.IsAccepted);
         Assert.Empty(answer.Carriers);
         Assert.Equal(2, answer.Refused.Count);

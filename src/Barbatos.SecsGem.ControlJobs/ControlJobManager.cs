@@ -22,8 +22,8 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <strong>What is enforced.</strong> A job can only be started from
 /// <see cref="ControlJobState.WaitingForStart"/>, paused from
 /// <see cref="ControlJobState.Executing"/> and resumed from
-/// <see cref="ControlJobState.Paused"/>; it can only be cancelled before it has run and only
-/// aborted or stopped after it has; a finished job cannot be moved at all; and a job cannot be
+/// <see cref="ControlJobState.Paused"/>; it can only be cancelled while it is queued, and stopped or
+/// aborted until it is over; a finished job cannot be moved at all; and a job cannot be
 /// selected while another one is already selected or running, because a machine runs one control
 /// job at a time. That last rule is the one most worth having: it is the difference between a
 /// queue and a race.
@@ -50,10 +50,26 @@ public sealed class ControlJobManager
     /// <summary>What a machine has to say about a job before it is created or changed, or <see langword="null"/>.</summary>
     /// <remarks>
     /// Given the job's name and what was said about it. An error refuses it, and is the one the host is
-    /// told: a process job this machine does not have, a rule it does not know. Called inside the manager's
-    /// lock, and must not call back in.
+    /// told: a process job this machine does not have, a rule it does not know. Called outside the
+    /// manager's lock, so it may ask another manager, and this one.
     /// </remarks>
     public Func<string, ControlJobProperties, ServiceError?>? CheckProperties { get; set; }
+
+    /// <summary>Whether a job that has process jobs ends when they do.</summary>
+    /// <remarks>
+    /// <para>
+    /// Default <see langword="false"/>: this package has no process jobs, so a stop and an abort end the
+    /// job at once, and <see cref="MaterialFinished"/> ends one that ran to its end.
+    /// </para>
+    /// <para>
+    /// <see langword="true"/> is E94's own rule, for a machine that says when they are over by calling
+    /// <see cref="ProcessJobsFinished"/>: a stop or an abort of a job that is not queued is put in
+    /// <see cref="ControlJob.Ending"/> and the job keeps its state until then, and
+    /// <see cref="MaterialFinished"/> is refused. A job that names no process job is not affected.
+    /// <c>ControlJobProcessBridge</c> in <c>Barbatos.SecsGem.MaterialFlow</c> sets it.
+    /// </para>
+    /// </remarks>
+    public bool EndsWithItsProcessJobs { get; set; }
 
     /// <summary>Gets the jobs this machine knows about.</summary>
     public IReadOnlyCollection<ControlJob> Jobs
@@ -130,6 +146,11 @@ public sealed class ControlJobManager
                 "a control job needs an identifier.");
         }
 
+        if (Find(controlJobId) is null && Check(controlJobId, properties) is { } error)
+        {
+            return new ControlJobResult { IsAccepted = false, Error = error };
+        }
+
         lock (_gate)
         {
             if (_jobs.ContainsKey(controlJobId))
@@ -137,11 +158,6 @@ public sealed class ControlJobManager
                 return ControlJobResult.Refused(
                     ServiceErrorCodes.ObjectIdentifierInUse,
                     $"control job '{controlJobId}' already exists.");
-            }
-
-            if (Check(controlJobId, properties) is { } error)
-            {
-                return new ControlJobResult { IsAccepted = false, Error = error };
             }
 
             var job = new ControlJob(controlJobId);
@@ -160,8 +176,9 @@ public sealed class ControlJobManager
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Only once it is over. Deleting a job that is still running would leave the material it owns
-    /// with nothing to account for it - and a host that wants it gone sooner cancels or aborts it
-    /// first, which is a decision rather than a tidy-up.
+    /// with nothing to account for it - and a host that wants it gone sooner stops or aborts it
+    /// first, which is a decision rather than a tidy-up. A job that is ended while it is queued is gone
+    /// at once and is not here to be deleted.
     /// </remarks>
     public ControlJobResult Delete(string controlJobId)
     {
@@ -264,6 +281,12 @@ public sealed class ControlJobManager
     public ControlJobResult Describe(string controlJobId, ControlJobProperties properties)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
+        ArgumentNullException.ThrowIfNull(properties);
+
+        if (Find(controlJobId) is { State: ControlJobState.Queued } && Check(controlJobId, properties) is { } error)
+        {
+            return new ControlJobResult { IsAccepted = false, Error = error };
+        }
 
         lock (_gate)
         {
@@ -279,11 +302,6 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be changed.");
             }
 
-            if (Check(controlJobId, properties) is { } error)
-            {
-                return new ControlJobResult { IsAccepted = false, Error = error };
-            }
-
             Apply(job, properties);
 
             return ControlJobResult.Ok;
@@ -295,21 +313,46 @@ public sealed class ControlJobManager
     /// <summary>Performs one of the eight commands of <c>CTLJOBCMD</c>.</summary>
     /// <param name="controlJobId">Which job.</param>
     /// <param name="command">What to do.</param>
+    /// <param name="action">
+    /// What becomes of the process jobs of a job that is cancelled, stopped or aborted, or
+    /// <see langword="null"/> when that was not said. No other command has one.
+    /// </param>
     /// <returns>Whether it was allowed, with the refusing state named when it was not.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
-    public ControlJobResult Command(string controlJobId, ControlJobCommand command)
+    /// <remarks>
+    /// <para>
+    /// A stop and an abort are allowed until the job is over. A cancel is only for one that is
+    /// <see cref="ControlJobState.Queued"/>. A queued job that is ended by any of the three is forgotten: it
+    /// is not in <see cref="Jobs"/> afterwards, and <see cref="JobStateChanged"/> is where its ending is.
+    /// </para>
+    /// <para>
+    /// This package has no process jobs, so <paramref name="action"/> is handed on:
+    /// <see cref="ControlJob.Action"/> has it when the ending is announced. With
+    /// <see cref="EndsWithItsProcessJobs"/>, a job being stopped can still be aborted and can be told
+    /// nothing else.
+    /// </para>
+    /// </remarks>
+    public ControlJobResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
+
+        if (action is { } said
+            && (command is not (ControlJobCommand.Cancel or ControlJobCommand.Stop or ControlJobCommand.Abort) || !Enum.IsDefined(said)))
+        {
+            return ControlJobResult.Refused(
+                ServiceErrorCodes.ParametersImproperlySpecified,
+                Enum.IsDefined(said) ? $"{command} has no action." : $"{(byte)said} is no action.");
+        }
 
         return command switch
         {
             ControlJobCommand.Start => Start(controlJobId),
             ControlJobCommand.Pause => Pause(controlJobId),
             ControlJobCommand.Resume => Resume(controlJobId),
-            ControlJobCommand.Cancel => Finish(controlJobId, ControlJobCompletion.Cancelled),
+            ControlJobCommand.Cancel => Finish(controlJobId, ControlJobCompletion.Cancelled, action),
             ControlJobCommand.Deselect => Deselect(controlJobId),
-            ControlJobCommand.Stop => Finish(controlJobId, ControlJobCompletion.Stopped),
-            ControlJobCommand.Abort => Finish(controlJobId, ControlJobCompletion.Aborted),
+            ControlJobCommand.Stop => Finish(controlJobId, ControlJobCompletion.Stopped, action),
+            ControlJobCommand.Abort => Finish(controlJobId, ControlJobCompletion.Aborted, action),
             ControlJobCommand.HeadOfQueue => MoveToHead(controlJobId),
             _ => ControlJobResult.Refused(
                 ServiceErrorCodes.InvalidCommand,
@@ -391,10 +434,10 @@ public sealed class ControlJobManager
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only from <see cref="ControlJobState.Selected"/> or
-    /// <see cref="ControlJobState.WaitingForStart"/>. A running job is stopped or aborted, not
-    /// deselected: deselecting one would leave material half processed with nothing recording why.
-    /// It goes back to the front of the queue, because it was next a moment ago.
+    /// Only from <see cref="ControlJobState.Selected"/>: once its material is there a job is stopped or
+    /// aborted, not deselected. It goes to the head of the queue, and the job that was there becomes the
+    /// selected one, which E94 says in the same sentence. With nobody else queued, nothing is selected
+    /// until the machine selects again.
     /// </remarks>
     public ControlJobResult Deselect(string controlJobId)
     {
@@ -407,16 +450,32 @@ public sealed class ControlJobManager
                 return refusal;
             }
 
-            if (job.State is not (ControlJobState.Selected or ControlJobState.WaitingForStart))
+            if (job.Ending is not null)
+            {
+                return BeingEnded(job);
+            }
+
+            if (job.State is not ControlJobState.Selected)
             {
                 return ControlJobResult.Refused(
                     ServiceErrorCodes.CommandNotValidForState,
-                    $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Selected} or "
-                    + $"{ControlJobState.WaitingForStart} one can be deselected.");
+                    $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Selected} one can be deselected.");
+            }
+
+            var next = _queue.Count > 0 ? _jobs[_queue[0]] : null;
+
+            if (next is not null)
+            {
+                _queue.RemoveAt(0);
             }
 
             _queue.Insert(0, controlJobId);
             Move(job, ControlJobState.Queued);
+
+            if (next is not null)
+            {
+                Move(next, ControlJobState.Selected);
+            }
 
             return ControlJobResult.Ok;
         }
@@ -440,6 +499,11 @@ public sealed class ControlJobManager
             if (!TryFind(controlJobId, out var job, out var refusal))
             {
                 return refusal;
+            }
+
+            if (job.Ending is not null)
+            {
+                return BeingEnded(job);
             }
 
             if (job.State is not ControlJobState.Selected)
@@ -475,6 +539,11 @@ public sealed class ControlJobManager
                 return refusal;
             }
 
+            if (job.Ending is not null)
+            {
+                return BeingEnded(job);
+            }
+
             if (job.State is not ControlJobState.WaitingForStart)
             {
                 return ControlJobResult.Refused(
@@ -502,6 +571,11 @@ public sealed class ControlJobManager
             if (!TryFind(controlJobId, out var job, out var refusal))
             {
                 return refusal;
+            }
+
+            if (job.Ending is not null)
+            {
+                return BeingEnded(job);
             }
 
             if (job.State is not ControlJobState.Executing)
@@ -532,6 +606,11 @@ public sealed class ControlJobManager
                 return refusal;
             }
 
+            if (job.Ending is not null)
+            {
+                return BeingEnded(job);
+            }
+
             if (job.State is not ControlJobState.Paused)
             {
                 return ControlJobResult.Refused(
@@ -552,7 +631,8 @@ public sealed class ControlJobManager
     /// <remarks>
     /// The machine's own ending, as against the three a host can ask for. Only from
     /// <see cref="ControlJobState.Executing"/>: a paused job has not finished, it has stopped, and
-    /// calling that completion would tell a host the lot is done.
+    /// calling that completion would tell a host the lot is done. Refused for a job that
+    /// <see cref="EndsWithItsProcessJobs">ends with its process jobs</see>.
     /// </remarks>
     public ControlJobResult MaterialFinished(string controlJobId)
     {
@@ -572,7 +652,49 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' is {job.State}; only an {ControlJobState.Executing} one can finish.");
             }
 
+            if (EndsWithItsProcessJobs && job.Processing.Count > 0)
+            {
+                return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
+                    $"control job '{controlJobId}' ends when its process jobs do.");
+            }
+
             Finish(job, ControlJobCompletion.Completed);
+
+            return ControlJobResult.Ok;
+        }
+    }
+
+    /// <summary>None of the job's process jobs is running and none is to start.</summary>
+    /// <param name="controlJobId">Which job.</param>
+    /// <returns>Whether it was allowed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Ends a job that is being stopped or aborted, whatever its state, the way
+    /// <see cref="ControlJob.Ending"/> says; and one that is <see cref="ControlJobState.Executing"/> as
+    /// <see cref="ControlJobCompletion.Completed"/>. A paused job that nobody is ending is refused, and
+    /// ends once it is resumed.
+    /// </remarks>
+    public ControlJobResult ProcessJobsFinished(string controlJobId)
+    {
+        ArgumentNullException.ThrowIfNull(controlJobId);
+
+        lock (_gate)
+        {
+            if (!TryFind(controlJobId, out var job, out var refusal))
+            {
+                return refusal;
+            }
+
+            if (job.Ending is null && job.State is not ControlJobState.Executing)
+            {
+                return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
+                    $"control job '{controlJobId}' is {job.State}; only one that is {ControlJobState.Executing} "
+                    + "or is being ended can finish.");
+            }
+
+            Finish(job, job.Ending ?? ControlJobCompletion.Completed);
 
             return ControlJobResult.Ok;
         }
@@ -594,6 +716,8 @@ public sealed class ControlJobManager
                     ControlJobId = job.ControlJobId,
                     State = job.State,
                     Completion = job.Completion,
+                    Action = job.Action,
+                    Ending = job.Ending,
                     Carriers = [.. job.Carriers],
                     StartMethod = job.StartMethod,
                     ProcessOrder = job.ProcessOrder,
@@ -622,22 +746,10 @@ public sealed class ControlJobManager
     /// <strong>What does not come back is a job in the middle of running.</strong>
     /// <see cref="ControlJobState.Queued"/> is the one state a restart can honestly keep - the
     /// job has not started, and it is still wanted. Everything else was in progress when the
-    /// power went, and E94 has exactly one ending with a reason beside it, so that is where those
-    /// go:
+    /// power went, so it comes back over, and <see cref="ControlJobCompletion.Aborted"/>: nobody finished
+    /// what was in progress. <see cref="ControlJobCompletion.Cancelled"/> is only for a job that was still
+    /// queued.
     /// </para>
-    /// <list type="bullet">
-    /// <item>
-    /// <see cref="ControlJobState.Selected"/> and
-    /// <see cref="ControlJobState.WaitingForStart"/> end
-    /// <see cref="ControlJobCompletion.Cancelled"/> - material was being brought in and nothing
-    /// was ever processed, which is exactly what cancelled means in E94.
-    /// </item>
-    /// <item>
-    /// <see cref="ControlJobState.Executing"/> and <see cref="ControlJobState.Paused"/> end
-    /// <see cref="ControlJobCompletion.Aborted"/> - part of the lot went through, and the record
-    /// has to say so.
-    /// </item>
-    /// </list>
     /// <para>
     /// Restoring either as it was would have the machine telling a host it is running a lot it is
     /// not, and putting them back in the queue would be worse: it would lose the fact that some of
@@ -677,8 +789,6 @@ public sealed class ControlJobManager
                 {
                     ControlJobState.Queued => (ControlJobState.Queued, (ControlJobCompletion?)null),
                     ControlJobState.Completed => (ControlJobState.Completed, job.Completion),
-                    ControlJobState.Selected or ControlJobState.WaitingForStart
-                        => (ControlJobState.Completed, ControlJobCompletion.Cancelled),
                     _ => (ControlJobState.Completed, ControlJobCompletion.Aborted),
                 };
 
@@ -686,6 +796,7 @@ public sealed class ControlJobManager
                 {
                     State = state,
                     Completion = completion,
+                    Action = job.Action,
                     Carriers = [.. job.Carriers],
                     StartMethod = job.StartMethod,
                     ProcessOrder = job.ProcessOrder,
@@ -766,7 +877,7 @@ public sealed class ControlJobManager
         job.DataCollectionPlan = said.DataCollectionPlan ?? job.DataCollectionPlan;
     }
 
-    private ControlJobResult Finish(string controlJobId, ControlJobCompletion completion)
+    private ControlJobResult Finish(string controlJobId, ControlJobCompletion completion, ControlJobAction? action)
     {
         lock (_gate)
         {
@@ -782,23 +893,33 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' is already {job.State} ({job.Completion}).");
             }
 
-            // Cancel is for a job that has not run and abort and stop are for one that has, which
-            // is E94 keeping the record honest: a cancelled job touched no material.
-            var hasRun = job.State is ControlJobState.Executing or ControlJobState.Paused;
-
-            if (completion is ControlJobCompletion.Cancelled && hasRun)
+            if (completion is ControlJobCompletion.Cancelled && job.State is not ControlJobState.Queued)
             {
                 return ControlJobResult.Refused(
                     ServiceErrorCodes.CommandNotValidForState,
-                    $"control job '{controlJobId}' is {job.State} and has run; abort or stop it rather than cancelling it.");
+                    $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be cancelled. "
+                    + "Stop or abort it.");
             }
 
-            if (completion is not ControlJobCompletion.Cancelled && !hasRun)
+            if (job.Ending is { } ending && (ending == completion || ending is ControlJobCompletion.Aborted))
             {
-                return ControlJobResult.Refused(
-                    ServiceErrorCodes.CommandNotValidForState,
-                    $"control job '{controlJobId}' is {job.State} and has not run; cancel it rather than "
-                    + $"{(completion is ControlJobCompletion.Aborted ? "aborting" : "stopping")} it.");
+                return BeingEnded(job);
+            }
+
+            // E94 has no state for a job that ended before it was selected: it is taken out of the queue and
+            // there is no such job.
+            if (job.State is ControlJobState.Queued)
+            {
+                _jobs.Remove(controlJobId);
+            }
+
+            job.Action = action ?? job.Action;
+
+            if (EndsWithItsProcessJobs && job.Processing.Count > 0 && job.State is not ControlJobState.Queued)
+            {
+                job.Ending = completion;
+
+                return ControlJobResult.Ok;
             }
 
             Finish(job, completion);
@@ -807,9 +928,16 @@ public sealed class ControlJobManager
         }
     }
 
+    private static ControlJobResult BeingEnded(ControlJob job)
+        => ControlJobResult.Refused(
+            ServiceErrorCodes.CommandNotValidForState,
+            $"control job '{job.ControlJobId}' is {job.State} and is being "
+            + $"{(job.Ending is ControlJobCompletion.Aborted ? "aborted" : "stopped")}.");
+
     private void Finish(ControlJob job, ControlJobCompletion completion)
     {
         _queue.Remove(job.ControlJobId);
+        job.Ending = null;
         job.Completion = completion;
 
         Move(job, ControlJobState.Completed, completion);

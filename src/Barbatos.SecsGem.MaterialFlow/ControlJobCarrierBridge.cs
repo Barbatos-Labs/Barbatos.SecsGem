@@ -328,11 +328,12 @@ public sealed class ControlJobCarrierBridge
     /// a completed job leaves its carriers complete and every other ending leaves them stopped.
     /// </para>
     /// <para>
-    /// A cancelled job is the interesting one. It never ran, so its carriers were never in access
+    /// A job that was stopped before it ran is the interesting one. Its carriers were never in access
     /// and E87 refuses to end an access that never began - every carrier comes back in
     /// <see cref="ControlJobCarrierResult.Refused"/> with E87 saying so, which is correct and is
-    /// worth reading rather than ignoring: a cancelled job whose carrier <em>is</em> in access is
-    /// a machine telling two stories, and this is where that shows up.
+    /// worth reading rather than ignoring: such a job whose carrier <em>is</em> in access is
+    /// a machine telling two stories, and this is where that shows up. A job that was ended while it was
+    /// queued is gone, and had no carriers either.
     /// </para>
     /// </remarks>
     public ControlJobCarrierResult ReleaseCarriers(string controlJobId)

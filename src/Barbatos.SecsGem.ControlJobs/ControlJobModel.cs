@@ -18,7 +18,7 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// </para>
 /// <code>
 /// Queued ---------- Select ------------------------------&gt; Selected
-/// Selected -------- Deselect ----------------------------&gt; Queued
+/// Selected -------- Deselect ----------------------------&gt; Queued, and the head of the queue is Selected
 ///     |     ------- its material is ready, host-initiated &gt; WaitingForStart
 ///     |     ------- its material is ready, automatic -----&gt; Executing
 ///
@@ -26,8 +26,8 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// Executing &lt;----- Pause / Resume ----------------------&gt; Paused
 ///
 /// Executing ------- all its material is done ------------&gt; Completed
-/// Executing, Paused  Abort / Stop ----------------------&gt; Completed
-/// Queued, Selected, WaitingForStart   Cancel -----------&gt; Completed
+/// Selected, WaitingForStart, Executing, Paused   Abort / Stop --&gt; Completed
+/// Queued   Cancel / Abort / Stop -----------------------&gt; gone
 /// </code>
 /// <para>
 /// <see cref="Completed"/> is the only ending, and how it ended is
@@ -36,10 +36,10 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// is reachable from it.
 /// </para>
 /// <para>
-/// <strong>On provenance.</strong> <c>S16F27</c> gives a host eight commands, and no public source
-/// prints which state each is allowed from. So these transitions are E94 as this library understands
-/// it, checked by tests rather than against reference data, and <see cref="ControlJobManager"/> is the
-/// one file to change when a fab disagrees.
+/// <strong>On provenance.</strong> The manuals of two equipment suites print these thirteen transitions
+/// and the commands that cause them, and agree. Neither is SEMI E94, and
+/// <see cref="ControlJobManager"/> is the one file to change when a fab disagrees. That one job at a time
+/// is selected is this library's: E94 selects the next when the machine has room for it.
 /// </para>
 /// </remarks>
 public enum ControlJobState
@@ -67,7 +67,7 @@ public enum ControlJobState
 /// <summary>How a control job ended - E94.</summary>
 /// <remarks>
 /// Four ways, and the differences are what a host acts on: a job that finished its material is not
-/// a job somebody aborted, and neither is a job that was cancelled before it ever ran.
+/// a job somebody aborted, and neither is a job that was cancelled while it was queued.
 /// </remarks>
 public enum ControlJobCompletion
 {
@@ -80,7 +80,7 @@ public enum ControlJobCompletion
     /// <summary>Stopped tidily, part way through: what was in progress was finished first.</summary>
     Stopped = 2,
 
-    /// <summary>Called off before it ever started running.</summary>
+    /// <summary>Called off while it was queued. The job is gone, so only the event that announced it says this.</summary>
     Cancelled = 3,
 }
 
@@ -114,6 +114,17 @@ public sealed class ControlJob
 
     /// <summary>How it ended, or <see langword="null"/> while it has not.</summary>
     public ControlJobCompletion? Completion { get; internal set; }
+
+    /// <summary>How it is being ended, while its process jobs are, or <see langword="null"/>.</summary>
+    /// <remarks>Only with <see cref="ControlJobManager.EndsWithItsProcessJobs"/>. E94 has no state for this: the job keeps the one it was in.</remarks>
+    public ControlJobCompletion? Ending { get; internal set; }
+
+    /// <summary>What was said to do with its process jobs when it was ended, or <see langword="null"/>.</summary>
+    /// <remarks>
+    /// Kept and reported, for whoever has the process jobs. Set before the ending is announced, and
+    /// <see langword="null"/> for a job that ended by itself and for a command that did not say.
+    /// </remarks>
+    public ControlJobAction? Action { get; internal set; }
 
     /// <summary>The material it is for - E94's carrier input specification.</summary>
     /// <remarks>
@@ -231,10 +242,10 @@ public enum ControlJobCommand : byte
     /// <summary>Let it carry on.</summary>
     Resume = 3,
 
-    /// <summary>Call it off before it ever runs.</summary>
+    /// <summary>Call it off while it is queued.</summary>
     Cancel = 4,
 
-    /// <summary>Put it back in the queue.</summary>
+    /// <summary>Put it back at the head of the queue, and select the job that was there.</summary>
     Deselect = 5,
 
     /// <summary>End it tidily: finish what is in progress, then stop.</summary>
@@ -245,4 +256,18 @@ public enum ControlJobCommand : byte
 
     /// <summary>Put it at the front of the queue, so that it is the next to run.</summary>
     HeadOfQueue = 8,
+}
+
+/// <summary>What becomes of the process jobs of a control job that is cancelled, stopped or aborted.</summary>
+/// <remarks>
+/// The one parameter that public sources give <c>S16F27</c>: its <c>CPNAME</c> is <c>Action</c>, and this is
+/// its <c>CPVAL</c>.
+/// </remarks>
+public enum ControlJobAction : byte
+{
+    /// <summary>Those that have not started are kept, and can go into another control job - <c>SaveJobs</c>.</summary>
+    SaveJobs = 0,
+
+    /// <summary>All of them are removed - <c>RemoveJobs</c>.</summary>
+    RemoveJobs = 1,
 }

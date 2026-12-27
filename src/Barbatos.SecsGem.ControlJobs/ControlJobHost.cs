@@ -26,7 +26,7 @@ public sealed class ControlJobHost
     /// <summary>Commands a control job - S16F27.</summary>
     /// <param name="controlJobId">Which job - <c>CTLJOBID</c>.</param>
     /// <param name="command">What to do - <c>CTLJOBCMD</c>.</param>
-    /// <param name="parameter">What goes with it. This library's own equipment refuses one that nobody there takes.</param>
+    /// <param name="parameter">A parameter of the machine's own. This library's equipment refuses one that nobody there takes.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Whether it was obeyed, and what was wrong when it was not.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
@@ -53,5 +53,32 @@ public sealed class ControlJobHost
         using var reply = await _connection.SendAsync(primary, cancellationToken).ConfigureAwait(false);
 
         return ControlJobCodec.ReadAcknowledge(reply.Item);
+    }
+
+    /// <summary>Cancels, stops or aborts a control job, and says what becomes of its process jobs - S16F27.</summary>
+    /// <param name="controlJobId">Which job - <c>CTLJOBID</c>.</param>
+    /// <param name="command">
+    /// <see cref="ControlJobCommand.Cancel"/>, <see cref="ControlJobCommand.Stop"/> or
+    /// <see cref="ControlJobCommand.Abort"/>: no other command has an action.
+    /// </param>
+    /// <param name="action">What becomes of its process jobs.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>Whether it was obeyed, and what was wrong when it was not.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SecsException">The reply could not be read, so whether the command was obeyed is unknown.</exception>
+    /// <remarks>One of the two manuals this comes from has the parameter as required with these three.</remarks>
+    public async ValueTask<ControlJobResult> CommandAsync(
+        string controlJobId,
+        ControlJobCommand command,
+        ControlJobAction action,
+        CancellationToken cancellationToken = default)
+    {
+        using var value = SecsItem.U1((byte)action);
+
+        return await CommandAsync(
+            controlJobId,
+            command,
+            new ControlJobCommandParameter(ControlJobCommandParameter.ActionName, value),
+            cancellationToken).ConfigureAwait(false);
     }
 }

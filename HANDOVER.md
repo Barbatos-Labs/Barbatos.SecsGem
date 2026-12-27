@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 140. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 141. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -53,8 +53,10 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    the Mitsubishi one named below, and Tektronix KIGEM-901-01 Rev. B,
    https://download.tek.com/manual/KIGEM-901-01B_Sep_2019.pdf. `Substrates`, `ControlJobs`,
    `ProcessJobs` and `Carriers` are done, in chapter 132, and `PerformanceTracking` with
-   `PerformanceFlow` in chapter 133. A control job names its process jobs now, so a bridge between
-   the two belongs in `MaterialFlow`; nobody has written it.
+   `PerformanceFlow` in chapter 133. The bridge between a control job and its process jobs is in
+   `MaterialFlow` since chapter 141, with E94's transition table and S16F27's `Action` from the same
+   two manuals. `ControlJobManager` still has one control job at a time, and a finished one is
+   deleted by whoever asks; both manuals have the machine delete it once its material has left.
 8. **`ControlPrograms` and `Subsystems`** (streams 8 and 18) are done, in chapters 134 and 135.
    Stream 18 is a carrier ID reader's (SEMI E99); what its fields hold comes from one manual, Omron
    Z218,
@@ -76,9 +78,8 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    and neither says what an operation, an operator session (`SRO`) or a recipe space is, when one
    may be made, or what a recipe's states are. With that standard at hand it can be decided again.
 
-That is the end of what chapter 117 set out to do. Two additions are noted above and nobody has
-asked for either: a bridge between control jobs and process jobs in `MaterialFlow` (7), and a machine
-that asks its host for a program (1).
+That is the end of what chapter 117 set out to do. One addition is noted above and nobody has asked
+for it: a machine that asks its host for a program (1).
 
 For a new package: list its rows with `SecsCatalog.TryGetStream`, compare name and `Body` with what
 the codec builds, rewrite, and put the witness on its pair harness, as Gem's does: link the shared

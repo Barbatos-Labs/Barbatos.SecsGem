@@ -114,6 +114,7 @@ internal static class Program
         await Run("productivity: E10's buckets add up and E79's four factors multiply out", ProductivityResolvesAsync).ConfigureAwait(false);
         await Run("performanceflow: a shift driven through E116 lands in E10 with no code between", PerformanceFlowResolvesAsync).ConfigureAwait(false);
         await Run("materialflow: a control job waits for its carriers and starts on the last one", ControlJobCarrierResolvesAsync).ConfigureAwait(false);
+        await Run("materialflow: a stop reaches the process jobs of a control job, which ends when they have", ControlJobProcessResolvesAsync).ConfigureAwait(false);
         await Run("state: six state machines written down, read back, and honest about the outage", StateSurvivesARestartAsync).ConfigureAwait(false);
 
         Console.WriteLine();
@@ -2520,6 +2521,49 @@ internal static class Program
         {
             Settle(carriers, portId, carrierId);
         }
+    }
+
+    /// <summary>The E94-E40 join, out of the packed assemblies: a lot that is over when its process jobs are.</summary>
+    private static async Task ControlJobProcessResolvesAsync()
+    {
+        var services = new ServiceCollection();
+
+        services
+            .AddSecsGem()
+            .UseInMemoryTransport()
+            .AddProcessJobEquipment()
+            .AddControlJobs()
+            .AddControlJobProcessBridge();
+
+        await using var provider = services.BuildServiceProvider();
+
+        var bridge = provider.GetRequiredService<ControlJobProcessBridge>();
+        var processes = provider.GetRequiredService<ProcessJobManager>();
+        var jobs = provider.GetRequiredService<ControlJobManager>();
+        var properties = new ControlJobProperties { Processing = [new ControlJobProcessing("PJ-1"), new ControlJobProcessing("PJ-2")] };
+
+        Assert(!jobs.Create("CJ-1", properties).IsAccepted, "a control job listed process jobs nobody has");
+
+        foreach (var processJobId in (string[])["PJ-1", "PJ-2"])
+        {
+            Assert(
+                processes.Create(new ProcessJobDefinition { ProcessJobId = processJobId, RecipeId = "RECIPE" }).IsAccepted,
+                $"{processJobId} was refused");
+        }
+
+        Assert(jobs.Create("CJ-1", properties).IsAccepted, "the control job was refused");
+        Assert(jobs.Select("CJ-1").IsAccepted && jobs.MaterialReady("CJ-1").IsAccepted, "the control job would not run");
+        Assert(bridge.BeginNext("CJ-1").ProcessJobs is ["PJ-1"], "the first process job was not begun");
+        Assert(processes.SetupComplete("PJ-1").IsAccepted, "the first process job would not run");
+
+        var stopped = provider.GetRequiredService<ControlJobEquipment>()
+            .PerformCommand!("CJ-1", ControlJobCommand.Stop, ControlJobAction.RemoveJobs);
+
+        Assert(stopped.IsAccepted, $"the stop was refused: {stopped.Reason}");
+        Assert(jobs.Find("CJ-1")!.State == ControlJobState.Executing, "the control job did not wait for its process job");
+        Assert(processes.Find("PJ-2") is null, "the process job that had not started was kept");
+        Assert(processes.StopComplete("PJ-1").IsAccepted, "the process job would not stop");
+        Assert(jobs.Find("CJ-1")!.Completion == ControlJobCompletion.Stopped, "the control job did not end with its process job");
     }
 
     /// <summary>Puts a carrier on a port and has it agreed, the way a machine without a host does.</summary>

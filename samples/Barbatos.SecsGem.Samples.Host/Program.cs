@@ -102,6 +102,7 @@ internal static class Program
     /// </param>
     /// <param name="Flow">The E116-E10 join, which turns those modules into a shift.</param>
     /// <param name="CarrierJobs">The E87-E94 join, which tells a lot that its boxes turned up.</param>
+    /// <param name="LotJobs">The E94-E40 join, which runs the process jobs a lot lists.</param>
     private sealed record MaterialDemo(
         CarrierHost Host,
         CarrierManager Machine,
@@ -114,7 +115,8 @@ internal static class Program
         PerformanceTracker Performance,
         SampleClock Clock,
         PerformanceProductivityBridge Flow,
-        ControlJobCarrierBridge CarrierJobs);
+        ControlJobCarrierBridge CarrierJobs,
+        ControlJobProcessBridge LotJobs);
 
     /// <summary>The two ends of stream 8, which are the same type.</summary>
     /// <param name="Host">This process's end.</param>
@@ -1029,7 +1031,20 @@ internal static class Program
         pendingEnhanced = new EnhancedServicesEquipment(chamberData);
         pendingCarriers = carrierEquipment;
         pendingProcesses = processEquipment;
-        pendingControlJobs = new ControlJobEquipment(controlJobs);
+
+        // Every S16F27 goes through the fourth join, so that a stop reaches the process jobs. It listens to
+        // them only for the lot that shows it.
+        var lotJobs = new ControlJobProcessBridge(processJobs, controlJobs);
+
+        pendingControlJobs = new ControlJobEquipment(controlJobs)
+        {
+            PerformCommand = (controlJobId, command, action) =>
+            {
+                var result = lotJobs.Command(controlJobId, command, action);
+
+                return new ControlJobResult { IsAccepted = result.IsAccepted, Error = result.Error };
+            },
+        };
         pendingProcessHost = processHost;
 
         Subscribe(host);
@@ -1088,7 +1103,8 @@ internal static class Program
                     performance,
                     moduleClock,
                     performanceFlow,
-                    carrierJobs),
+                    carrierJobs,
+                    lotJobs),
                 cts.Token);
 
             Console.WriteLine();
@@ -3397,6 +3413,66 @@ internal static class Program
 
                 Console.WriteLine($"   S14F11 -> OBJACK={gone.Acknowledgement}, {flow.Jobs.Jobs.Count} job(s) left on the machine");
                 ok &= gone.IsSuccessful && flow.Jobs.Jobs.Count == 0;
+
+                Console.WriteLine();
+                Console.WriteLine("-- and a lot of three process jobs runs itself: E94 to E40 --");
+                Console.WriteLine();
+
+                const string Lot = "CJ-LIST";
+                string[] listed = ["PJ-A", "PJ-B", "PJ-C"];
+
+                foreach (var processJobId in listed)
+                {
+                    ok &= (await flow.ProcessHost.CreateAsync(
+                        new ProcessJobDefinition { ProcessJobId = processJobId, RecipeId = StartedProgram },
+                        cancellationToken)).IsAccepted;
+                }
+
+                flow.LotJobs.Attach();
+                flow.Jobs.CheckProperties = flow.LotJobs.Check;
+
+                ok &= flow.Jobs.Create(Lot, new ControlJobProperties
+                {
+                    Processing = [.. listed.Select(static id => new ControlJobProcessing(id))],
+                }).IsAccepted;
+                ok &= flow.Jobs.Select(Lot).IsAccepted && flow.Jobs.MaterialReady(Lot).IsAccepted;
+
+                // The machine has room for one at a time, so it asks for the next when one is done.
+                foreach (var processJobId in listed[..2])
+                {
+                    var next = flow.LotJobs.BeginNext(Lot);
+
+                    ok &= next.ProcessJobs.SequenceEqual([processJobId]) && flow.Processes.SetupComplete(processJobId).IsAccepted;
+                    Console.WriteLine($"   [machine] {processJobId} is {flow.Processes.Find(processJobId)?.State}");
+
+                    if (processJobId == listed[0])
+                    {
+                        ok &= flow.Processes.MaterialProcessed(processJobId).IsAccepted;
+                    }
+                }
+
+                // One is over, one is running and one has not started. The host stops the lot and wants the
+                // last one kept, for a lot to come.
+                var stoppedLot = await flow.JobHost.CommandAsync(Lot, ControlJobCommand.Stop, ControlJobAction.SaveJobs, cancellationToken);
+
+                Console.WriteLine($"   S16F27 -> Stop accepted={stoppedLot.IsAccepted}: {string.Join(", ", flow.Processes.Jobs.Select(job => $"{job.ProcessJobId} is {job.State}"))}");
+                Console.WriteLine($"   [cj] {Lot} is still {flow.Jobs.Find(Lot)?.State}, and is being {flow.Jobs.Find(Lot)?.Ending}");
+                ok &= stoppedLot.IsAccepted
+                    && flow.Jobs.Find(Lot) is { State: ControlJobState.Executing, Ending: ControlJobCompletion.Stopped }
+                    && flow.Processes.Find(listed[1])?.State == ProcessJobState.Stopping
+                    && flow.Processes.Find(listed[2])?.State == ProcessJobState.Queued;
+
+                ok &= flow.Processes.StopComplete(listed[1]).IsAccepted;
+                Console.WriteLine($"   [cj] {listed[1]} has stopped, so {Lot} ended {flow.Jobs.Find(Lot)?.Completion}");
+                ok &= flow.Jobs.Find(Lot)?.Completion == ControlJobCompletion.Stopped;
+
+                ok &= flow.Jobs.Delete(Lot).IsAccepted
+                    && flow.Processes.Remove(listed[0]).IsAccepted
+                    && flow.Processes.Remove(listed[1]).IsAccepted
+                    && (await flow.ProcessHost.DequeueAsync([listed[2]], cancellationToken)).IsAccepted;
+
+                flow.Jobs.CheckProperties = null;
+                flow.LotJobs.Detach();
 
                 Console.WriteLine();
                 Console.WriteLine("-- and the machine says where its time went: E116 --");

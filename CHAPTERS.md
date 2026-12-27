@@ -163,6 +163,7 @@ was reworded.
 - 138. A machine takes a recipe, checks it, and uses it
 - 139. A trace of whole reports, from one event to another
 - 140. Elements go in containers, and this names the container
+- 141. A control job ends when its process jobs do
 
 ## 0. The repository and its build
 
@@ -5401,7 +5402,7 @@ filled. 129 controls, each caught.
 
 ## 140. Elements go in containers, and this names the container
 
-feat - its hash is added by the next chapter
+`881e134` - feat
 
 Stream 19 has the messages of SEMI E139: a recipe is cut into process definition elements, and a
 host lists, fetches, sends, verifies, resolves and deletes them. Nothing here served it.
@@ -5427,3 +5428,35 @@ its default. How two items compare moved from `Objects` to `src/Shared`, and bot
 
 The new package has 44 tests on three runtimes. Every message fits its row in the catalogue with
 every field filled. 73 controls, each caught.
+
+## 141. A control job ends when its process jobs do
+
+feat - its hash is added by the next chapter
+
+A control job is a list of process jobs, and `ControlJobs` has only their names. Nothing began them,
+nothing ended the control job when they were over, and a stop from the host ended the control job
+and left them running. `MaterialFlow` has the fourth join now, `ControlJobProcessBridge`.
+
+- `BeginNext` begins the next process job in the order the control job asks for, once its material
+  is ready. With E87 on the machine that is when its carriers are verified.
+- A cancel, a stop and an abort reach the process jobs, and the control job is over when the last
+  one that was running is. Until then `ControlJob.Ending` says what is happening to it.
+- A control job may list only process jobs that this machine has, still queued and in no other.
+- A pause is not passed on. It holds back the ones that have not started.
+
+Two manuals, Tektronix KIGEM-901-01 and Mitsubishi's for GEM300, print E94's transitions, and
+`ControlJobManager` differed from them. These are changes for whoever used it:
+
+- S16F27 has one parameter, `Action`: the process jobs that have not started are kept or removed.
+  The package refused it, as it knew of none.
+- A cancel is for a queued job only, and a stop or an abort for every job that is not over. A queued
+  job that is ended is gone, and only the event says that it was.
+- A deselect is for a selected job only, and the job at the head of the queue takes its place.
+- A job that was selected or waiting when the process ended comes back aborted, not cancelled.
+- `CheckProperties` is asked outside the manager's lock, so it may ask another manager.
+
+The host sample ran its older control job through the new commands, and that found a mistake in the
+bridge: a control job whose process jobs do not exist yet was taken as one whose process jobs are
+over. One of them has to have ended.
+
+The two packages have 434 tests on three runtimes. 105 controls, each caught.

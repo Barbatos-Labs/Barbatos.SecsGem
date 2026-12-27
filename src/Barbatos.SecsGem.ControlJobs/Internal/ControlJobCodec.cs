@@ -54,6 +54,23 @@ internal static class ControlJobCodec
         return pair.Count == 0 || TryReadParameter(pair.Items[0], pair.Items[1], out parameter);
     }
 
+    /// <summary>Reads an action, which is a number, or its name from some older hosts.</summary>
+    internal static ControlJobAction? ReadAction(ControlJobCommandParameter parameter)
+    {
+        using var value = parameter.CreateValue();
+
+        if (value.Format.IsText())
+        {
+            var text = value.Count > 0 ? value.GetString().AsSpan().Trim() : [];
+
+            return text.Equals(nameof(ControlJobAction.SaveJobs), StringComparison.OrdinalIgnoreCase) ? ControlJobAction.SaveJobs
+                : text.Equals(nameof(ControlJobAction.RemoveJobs), StringComparison.OrdinalIgnoreCase) ? ControlJobAction.RemoveJobs
+                : null;
+        }
+
+        return ServiceReplyItems.TryReadUnsigned(value, (ulong)ControlJobAction.RemoveJobs, out var code) ? (ControlJobAction)code : null;
+    }
+
     internal static SecsItem AcknowledgeBody(ServiceError? error)
         => SecsItem.L(SecsItem.Boolean(error is null).Named("ACKA"), ServiceReplyItems.Error(error));
 

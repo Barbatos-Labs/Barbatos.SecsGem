@@ -56,9 +56,9 @@ public class ControlJobStateTests
     }
 
     [Theory]
-    [InlineData(false, ControlJobCompletion.Cancelled)]
-    [InlineData(true, ControlJobCompletion.Cancelled)]
-    public void A_job_whose_material_was_still_arriving_was_never_run(bool waiting, ControlJobCompletion expected)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_job_that_was_selected_is_over_and_was_not_cancelled(bool waiting)
     {
         var manager = WithThreeQueuedJobs();
 
@@ -75,7 +75,7 @@ public class ControlJobStateTests
         var job = restarted.Find(First)!;
 
         Assert.Equal(ControlJobState.Completed, job.State);
-        Assert.Equal(expected, job.Completion);
+        Assert.Equal(ControlJobCompletion.Aborted, job.Completion);
         Assert.Contains("not running a lot", report.Adjusted[First], StringComparison.Ordinal);
 
         // And it is not in the queue, which would offer a finished job as the next lot.
@@ -104,11 +104,27 @@ public class ControlJobStateTests
 
         var job = restarted.Find(Second)!;
 
-        // Aborted rather than cancelled, because some of the lot went through and the record has
-        // to say so: a host that read "cancelled" would expect untouched material.
+        // Aborted rather than cancelled, which is only for a job that was still queued.
         Assert.Equal(ControlJobState.Completed, job.State);
         Assert.Equal(ControlJobCompletion.Aborted, job.Completion);
         Assert.True(job.IsFinished);
+    }
+
+    [Fact]
+    public void A_job_that_was_being_stopped_says_so_in_the_record_and_comes_back_aborted()
+    {
+        var manager = WithThreeQueuedJobs();
+        manager.EndsWithItsProcessJobs = true;
+
+        Assert.True(manager.Select(First).IsAccepted);
+        Assert.True(manager.Command(First, ControlJobCommand.Stop).IsAccepted);
+
+        var snapshot = manager.Capture();
+        var restarted = new ControlJobManager();
+
+        Assert.Equal(ControlJobCompletion.Stopped, snapshot.Jobs.Single(job => job.ControlJobId == First).Ending);
+        Assert.Contains(First, restarted.Restore(snapshot).Adjusted.Keys);
+        Assert.Equal((ControlJobCompletion.Aborted, null), (restarted.Find(First)!.Completion, restarted.Find(First)!.Ending));
     }
 
     [Fact]
@@ -116,18 +132,20 @@ public class ControlJobStateTests
     {
         var manager = WithThreeQueuedJobs();
 
-        Assert.True(manager.Command(First, ControlJobCommand.Cancel).IsAccepted);
+        Assert.True(manager.Select(First).IsAccepted);
+        Assert.True(manager.Command(First, ControlJobCommand.Abort).IsAccepted);
         Assert.True(manager.Select(Second).IsAccepted);
         Assert.True(manager.MaterialReady(Second).IsAccepted);
-        Assert.True(manager.Command(Second, ControlJobCommand.Stop).IsAccepted);
+        Assert.True(manager.Command(Second, ControlJobCommand.Stop, ControlJobAction.RemoveJobs).IsAccepted);
 
         var expected = manager.Find(Second)!.Completion;
 
         var restarted = new ControlJobManager();
         var report = restarted.Restore(manager.Capture());
 
-        Assert.Equal(ControlJobCompletion.Cancelled, restarted.Find(First)!.Completion);
+        Assert.Equal(ControlJobCompletion.Aborted, restarted.Find(First)!.Completion);
         Assert.Equal(expected, restarted.Find(Second)!.Completion);
+        Assert.Equal((null, ControlJobAction.RemoveJobs), (restarted.Find(First)!.Action, restarted.Find(Second)!.Action));
 
         // History, not a claim about now, so nothing was adjusted for either of them.
         Assert.DoesNotContain(First, report.Adjusted.Keys, StringComparer.Ordinal);

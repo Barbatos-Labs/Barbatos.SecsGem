@@ -44,14 +44,24 @@ public sealed class ControlJobEquipment
     ];
 
     /// <summary>
-    /// Gets or sets who takes the parameter of a command, or <see langword="null"/> when nobody does.
+    /// Gets or sets who takes a parameter of the machine's own, or <see langword="null"/> when nobody does.
     /// </summary>
     /// <remarks>
     /// The arguments are the job, the command and what came with it. Asked before the command is
     /// performed, and only for one that has a parameter; a returned error refuses it. With nobody here
     /// such a command is refused, because performing it would tell the host its parameter was obeyed.
+    /// <see cref="ControlJobCommandParameter.ActionName"/> does not come here: it goes to
+    /// <see cref="ControlJobManager.Command"/> with the command.
     /// </remarks>
     public Func<string, ControlJobCommand, ControlJobCommandParameter, ServiceError?>? AcceptCommandParameter { get; set; }
+
+    /// <summary>Gets or sets who performs a command, or <see langword="null"/> for the manager itself.</summary>
+    /// <remarks>
+    /// The arguments are those of <see cref="ControlJobManager.Command"/>. For a machine where a command
+    /// moves more than the control job: <c>ControlJobProcessBridge</c> in
+    /// <c>Barbatos.SecsGem.MaterialFlow</c> passes it on to the process jobs. Called outside every lock.
+    /// </remarks>
+    public Func<string, ControlJobCommand, ControlJobAction?, ControlJobResult>? PerformCommand { get; set; }
 
     /// <summary>Answers one of the primaries in <see cref="HandledMessages"/>.</summary>
     /// <param name="transaction">The transaction.</param>
@@ -86,6 +96,9 @@ public sealed class ControlJobEquipment
         }
     }
 
+    private ServiceError? Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)
+        => (PerformCommand ?? _manager.Command)(controlJobId, command, action).Error;
+
     /// <summary>Performs a command, and returns what was wrong with it.</summary>
     private ServiceError? Perform(SecsItem? body)
     {
@@ -97,7 +110,13 @@ public sealed class ControlJobEquipment
         }
         else if (parameter is null)
         {
-            error = _manager.Command(controlJobId, command).Error;
+            error = Command(controlJobId, command);
+        }
+        else if (string.Equals(parameter.Name, ControlJobCommandParameter.ActionName, StringComparison.OrdinalIgnoreCase))
+        {
+            error = ControlJobCodec.ReadAction(parameter) is { } action
+                ? Command(controlJobId, command, action)
+                : new ServiceError(ServiceErrorCodes.ParametersImproperlySpecified, "the action could not be read.");
         }
         else
         {
@@ -107,7 +126,7 @@ public sealed class ControlJobEquipment
                     ServiceErrorCodes.ParametersImproperlySpecified,
                     $"this equipment takes no parameter '{parameter.Name}' with a command.");
 
-            error ??= _manager.Command(controlJobId, command).Error;
+            error ??= Command(controlJobId, command);
         }
 
         if (error is not null)
