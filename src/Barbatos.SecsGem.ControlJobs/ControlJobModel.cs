@@ -17,7 +17,7 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// whether it can be paused, and whether it is over.
 /// </para>
 /// <code>
-/// Queued ---------- Select ------------------------------&gt; Selected
+/// Queued ---------- Select, for the head of the queue ---&gt; Selected
 /// Selected -------- Deselect ----------------------------&gt; Queued, and the head of the queue is Selected
 ///     |     ------- its material is ready, host-initiated &gt; WaitingForStart
 ///     |     ------- its material is ready, automatic -----&gt; Executing
@@ -28,9 +28,13 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// Executing ------- all its material is done ------------&gt; Completed
 /// Selected, WaitingForStart, Executing, Paused   Abort / Stop --&gt; Completed
 /// Queued   Cancel / Abort / Stop -----------------------&gt; gone
+/// Completed         Delete, once its material has left --&gt; gone
 /// </code>
 /// <para>
-/// <see cref="Completed"/> is the only ending, and how it ended is
+/// Each arrow has a number, in <see cref="ControlJobTransition"/>.
+/// </para>
+/// <para>
+/// <see cref="Completed"/> is the only ending of a job that was selected, and how it ended is
 /// <see cref="ControlJob.Completion"/> rather than another state - which is this library reading
 /// E94 as it does: the standard has one terminal state and records the reason beside it. Nothing
 /// is reachable from it.
@@ -162,7 +166,11 @@ public sealed class ControlJob
     public string DataCollectionPlan { get; internal set; } = string.Empty;
 
     /// <summary>Gets a value indicating whether the job is over.</summary>
-    public bool IsFinished => State is ControlJobState.Completed;
+    /// <remarks>
+    /// Also for one that was ended while it was queued, whose <see cref="State"/> stays what it was: E94 has
+    /// no state for it, and the manager no longer has the job.
+    /// </remarks>
+    public bool IsFinished => State is ControlJobState.Completed || Completion is not null;
 
     /// <summary>Gets a value indicating whether the job is running, paused included.</summary>
     /// <remarks>
@@ -203,7 +211,64 @@ public sealed class ControlJobResult
         => new() { IsAccepted = false, Error = new ServiceError(code, reason) };
 }
 
-/// <summary>A control job changed state - E94.</summary>
+/// <summary>
+/// The thirteen transitions of a control job, by the numbers E94 gives them.
+/// </summary>
+/// <remarks>
+/// A machine reports a collection event for each, and an equipment maker's manual usually names the
+/// events by these numbers. Two public manuals print the same thirteen. Active is every state but
+/// <see cref="ControlJobState.Queued"/> and <see cref="ControlJobState.Completed"/>.
+/// </remarks>
+public enum ControlJobTransition
+{
+    /// <summary>The job was created and is at the back of the queue.</summary>
+    Created = 1,
+
+    /// <summary>It was ended while it was queued, and is gone.</summary>
+    QueuedToRemoved = 2,
+
+    /// <summary>It was at the head of the queue, and the machine has room for it.</summary>
+    QueuedToSelected = 3,
+
+    /// <summary>It was deselected, and is at the head of the queue again.</summary>
+    SelectedToQueued = 4,
+
+    /// <summary>Its material is there and it started itself.</summary>
+    SelectedToExecuting = 5,
+
+    /// <summary>Its material is there, and a host has to start it.</summary>
+    SelectedToWaitingForStart = 6,
+
+    /// <summary>A host started it.</summary>
+    WaitingForStartToExecuting = 7,
+
+    /// <summary>It is held.</summary>
+    ExecutingToPaused = 8,
+
+    /// <summary>It carries on.</summary>
+    PausedToExecuting = 9,
+
+    /// <summary>All its process jobs are done.</summary>
+    ExecutingToCompleted = 10,
+
+    /// <summary>It was stopped, and what was running has ended.</summary>
+    ActiveToStopped = 11,
+
+    /// <summary>It was aborted, and what was running has ended.</summary>
+    ActiveToAborted = 12,
+
+    /// <summary>It was over, and is gone: its material has left, or a host deleted it.</summary>
+    CompletedToRemoved = 13,
+}
+
+/// <summary>Something happened to a control job that is no transition.</summary>
+public sealed class ControlJobEventArgs : EventArgs
+{
+    /// <summary>The job.</summary>
+    public required ControlJob Job { get; init; }
+}
+
+/// <summary>A control job was created, changed state or is gone - E94.</summary>
 /// <remarks>
 /// E94 defines collection events for these, and this is where they come out. As with E87 and E90,
 /// this package does not publish them: a <c>CEID</c> belongs to the equipment that defines it. The
@@ -215,14 +280,42 @@ public sealed class ControlJobStateChangedEventArgs : EventArgs
     /// <summary>The job.</summary>
     public required ControlJob Job { get; init; }
 
-    /// <summary>What it was.</summary>
-    public required ControlJobState Previous { get; init; }
+    /// <summary>What it was, or <see langword="null"/> for a job that has just been created.</summary>
+    public required ControlJobState? Previous { get; init; }
 
-    /// <summary>What it is.</summary>
-    public required ControlJobState Current { get; init; }
+    /// <summary>What it is, or <see langword="null"/> for a job that is gone.</summary>
+    /// <remarks>
+    /// The manager no longer has a job that is gone, and <see cref="Job"/> keeps what it was.
+    /// </remarks>
+    public required ControlJobState? Current { get; init; }
 
-    /// <summary>How it ended, when this transition is the ending.</summary>
+    /// <summary>How the job ended, or <see langword="null"/> while it has not.</summary>
     public ControlJobCompletion? Completion { get; init; }
+
+    /// <summary>Gets which of E94's transitions this is.</summary>
+    /// <remarks>
+    /// The three ways to complete are one pair of states and three numbers, so this is read from
+    /// <see cref="Completion"/> as well.
+    /// </remarks>
+    public ControlJobTransition Transition => (Previous, Current) switch
+    {
+        (null, _) => ControlJobTransition.Created,
+        (ControlJobState.Queued, null) => ControlJobTransition.QueuedToRemoved,
+        (_, null) => ControlJobTransition.CompletedToRemoved,
+        (_, ControlJobState.Completed) => Completion switch
+        {
+            ControlJobCompletion.Stopped => ControlJobTransition.ActiveToStopped,
+            ControlJobCompletion.Aborted => ControlJobTransition.ActiveToAborted,
+            _ => ControlJobTransition.ExecutingToCompleted,
+        },
+        (_, ControlJobState.Selected) => ControlJobTransition.QueuedToSelected,
+        (_, ControlJobState.Queued) => ControlJobTransition.SelectedToQueued,
+        (_, ControlJobState.WaitingForStart) => ControlJobTransition.SelectedToWaitingForStart,
+        (_, ControlJobState.Paused) => ControlJobTransition.ExecutingToPaused,
+        (ControlJobState.WaitingForStart, _) => ControlJobTransition.WaitingForStartToExecuting,
+        (ControlJobState.Paused, _) => ControlJobTransition.PausedToExecuting,
+        _ => ControlJobTransition.SelectedToExecuting,
+    };
 }
 
 /// <summary>What a host tells a control job to do - <c>CTLJOBCMD</c> on <c>S16F27</c>.</summary>

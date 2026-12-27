@@ -89,6 +89,7 @@ public class ControlJobStateTests
     {
         var manager = WithThreeQueuedJobs();
 
+        Assert.True(manager.MoveToHead(Second).IsAccepted);
         Assert.True(manager.Select(Second).IsAccepted);
         Assert.True(manager.MaterialReady(Second).IsAccepted);
         Assert.Equal(ControlJobState.Executing, manager.Find(Second)!.State);

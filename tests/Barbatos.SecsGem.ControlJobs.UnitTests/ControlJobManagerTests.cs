@@ -317,15 +317,22 @@ public class ControlJobManagerTests
         Assert.True(manager.Create("CJ-3").IsAccepted);
         Assert.True(manager.Select("CJ-1").IsAccepted);
 
-        List<(string, ControlJobState)> seen = [];
-        manager.JobStateChanged += (_, args) => seen.Add((args.Job.ControlJobId, args.Current));
+        List<(string, ControlJobState?, ControlJobTransition)> seen = [];
+        manager.JobStateChanged += (_, args) => seen.Add((args.Job.ControlJobId, args.Current, args.Transition));
 
         Assert.True(manager.Deselect("CJ-1").IsAccepted);
 
         Assert.Equal(["CJ-1", "CJ-3"], manager.Queue);
         Assert.Equal(ControlJobState.Queued, Job(manager).State);
         Assert.Same(Job(manager, "CJ-2"), manager.Current);
-        Assert.Equal([("CJ-1", ControlJobState.Queued), ("CJ-2", ControlJobState.Selected)], seen);
+
+        // Two jobs moved, so two transitions: E94's four for the one, and its three for the other.
+        Assert.Equal(
+            [
+                ("CJ-1", ControlJobState.Queued, ControlJobTransition.SelectedToQueued),
+                ("CJ-2", ControlJobState.Selected, ControlJobTransition.QueuedToSelected),
+            ],
+            seen);
     }
 
     [Fact]
@@ -563,7 +570,8 @@ public class ControlJobManagerTests
 
         Assert.Null(manager.Find("CJ-1"));
         Assert.Equal("CJ-2", Assert.Single(manager.Queue));
-        Assert.Equal((ControlJobState.Queued, ControlJobState.Completed), (seen!.Previous, seen.Current));
+        Assert.Equal((ControlJobState.Queued, null, ControlJobTransition.QueuedToRemoved), (seen!.Previous, seen.Current, seen.Transition));
+        Assert.Equal((ControlJobState.Queued, true), (seen.Job.State, seen.Job.IsFinished));
         Assert.Equal((expected, expected), (seen.Completion, seen.Job.Completion));
         Assert.Equal(ControlJobAction.RemoveJobs, seen.Job.Action);
 
@@ -809,18 +817,14 @@ public class ControlJobManagerTests
     }
 
     [Theory]
-    [InlineData(ControlJobState.Queued)]
     [InlineData(ControlJobState.Selected)]
     [InlineData(ControlJobState.Executing)]
     [InlineData(ControlJobState.Paused)]
-    public void A_job_that_is_not_over_cannot_be_deleted(ControlJobState from)
+    public void A_job_that_was_taken_up_and_is_not_over_cannot_be_deleted(ControlJobState from)
     {
         var manager = Queued();
 
-        if (from is not ControlJobState.Queued)
-        {
-            Assert.True(manager.Select("CJ-1").IsAccepted);
-        }
+        Assert.True(manager.Select("CJ-1").IsAccepted);
 
         if (from is ControlJobState.Executing or ControlJobState.Paused)
         {
@@ -838,19 +842,42 @@ public class ControlJobManagerTests
 
         // Deleting a live job would leave its material with nothing to account for it.
         Assert.False(refusal.IsAccepted);
-        Assert.Contains("only a finished one", refusal.Reason, StringComparison.Ordinal);
+        Assert.Contains($"is {from}; only one that is Queued or Completed", refusal.Reason, StringComparison.Ordinal);
         Assert.Single(manager.Jobs);
     }
 
     [Fact]
-    public void Deleting_a_queued_job_leaves_it_in_the_queue()
+    public void Deleting_a_queued_job_calls_it_off_and_takes_it_out_of_the_queue()
     {
         var manager = Queued();
+        ControlJobStateChangedEventArgs? seen = null;
 
-        Assert.False(manager.Delete("CJ-1").IsAccepted);
+        Assert.True(manager.Create("CJ-2").IsAccepted);
+        manager.JobStateChanged += (_, args) => seen = args;
 
-        // The half-done delete this guards against: gone from the queue, still in the dictionary.
-        Assert.Equal("CJ-1", Assert.Single(manager.Queue));
+        Assert.True(manager.Delete("CJ-1").IsAccepted);
+        Assert.Equal((ControlJobTransition.QueuedToRemoved, ControlJobCompletion.Cancelled), (seen!.Transition, seen.Completion));
+
+        // The half-done delete this guards against: gone from the one, still in the other.
+        Assert.Null(manager.Find("CJ-1"));
+        Assert.Equal(["CJ-2"], manager.Queue);
+        Assert.True(manager.SelectNext().IsAccepted);
+    }
+
+    [Fact]
+    public void A_job_whose_record_did_not_say_how_it_ended_is_not_said_to_have_been_called_off()
+    {
+        var manager = new ControlJobManager();
+        List<ControlJobStateChangedEventArgs> seen = [];
+
+        manager.JobStateChanged += (_, args) => seen.Add(args);
+        Assert.True(manager.Restore(new ControlJobManagerSnapshot
+        {
+            Jobs = [new ControlJobSnapshot { ControlJobId = "CJ-1", State = ControlJobState.Completed }],
+        }).IsAccepted);
+
+        Assert.True(manager.Delete("CJ-1").IsAccepted);
+        Assert.Equal((ControlJobTransition.CompletedToRemoved, null), (Assert.Single(seen).Transition, seen[0].Completion));
     }
 
     // ------------------------------------------------------------------ the queue
@@ -1081,6 +1108,8 @@ public class ControlJobManagerTests
         ControlJobState? asRead = null;
         ControlJobCompletion? completionAsRead = null;
 
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+
         manager.JobStateChanged += (_, args) =>
         {
             if (args.Current is ControlJobState.Completed)
@@ -1090,12 +1119,12 @@ public class ControlJobManagerTests
             }
         };
 
-        Assert.True(manager.Command("CJ-1", ControlJobCommand.Cancel).IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
 
-        // Raised after the move, not before: a handler that read the job and saw Queued would
-        // publish a report saying the job is queued at the moment it ended.
+        // Raised after the move, not before: a handler that read the job and saw Selected would
+        // publish a report saying the job is selected at the moment it ended.
         Assert.Equal(ControlJobState.Completed, asRead);
-        Assert.Equal(ControlJobCompletion.Cancelled, completionAsRead);
+        Assert.Equal(ControlJobCompletion.Stopped, completionAsRead);
     }
 
     [Fact]
@@ -1109,7 +1138,8 @@ public class ControlJobManagerTests
         Assert.False(manager.Start("CJ-1").IsAccepted);
         Assert.False(manager.Pause("CJ-1").IsAccepted);
         Assert.False(manager.Command("CJ-1", ControlJobCommand.Resume).IsAccepted);
-        Assert.False(manager.Delete("CJ-1").IsAccepted);
+        Assert.False(manager.Delete("CJ-404").IsAccepted);
+        Assert.False(manager.Create("CJ-1").IsAccepted);
         Assert.False(manager.Command("CJ-1", (ControlJobCommand)9).IsAccepted);
 
         Assert.Equal(0, moves);
@@ -1128,6 +1158,198 @@ public class ControlJobManagerTests
         Assert.Equal(0, moves);
     }
 
+    /// <summary>How each of E94's thirteen is brought about, and what it says.</summary>
+    public static TheoryData<int, string, ControlJobState?, ControlJobState?, ControlJobCompletion?> TheThirteen() => new()
+    {
+        { 1, "", null, ControlJobState.Queued, null },
+        { 2, "cancel", ControlJobState.Queued, null, ControlJobCompletion.Cancelled },
+        { 2, "stop", ControlJobState.Queued, null, ControlJobCompletion.Stopped },
+        { 2, "abort", ControlJobState.Queued, null, ControlJobCompletion.Aborted },
+        { 2, "delete", ControlJobState.Queued, null, ControlJobCompletion.Cancelled },
+        { 3, "select", ControlJobState.Queued, ControlJobState.Selected, null },
+        { 4, "select deselect", ControlJobState.Selected, ControlJobState.Queued, null },
+        { 5, "select ready", ControlJobState.Selected, ControlJobState.Executing, null },
+        { 6, "manual select ready", ControlJobState.Selected, ControlJobState.WaitingForStart, null },
+        { 7, "manual select ready start", ControlJobState.WaitingForStart, ControlJobState.Executing, null },
+        { 8, "select ready pause", ControlJobState.Executing, ControlJobState.Paused, null },
+        { 9, "select ready pause resume", ControlJobState.Paused, ControlJobState.Executing, null },
+        { 10, "select ready done", ControlJobState.Executing, ControlJobState.Completed, ControlJobCompletion.Completed },
+        { 11, "select stop", ControlJobState.Selected, ControlJobState.Completed, ControlJobCompletion.Stopped },
+        { 11, "manual select ready stop", ControlJobState.WaitingForStart, ControlJobState.Completed, ControlJobCompletion.Stopped },
+        { 11, "select ready stop", ControlJobState.Executing, ControlJobState.Completed, ControlJobCompletion.Stopped },
+        { 11, "select ready pause stop", ControlJobState.Paused, ControlJobState.Completed, ControlJobCompletion.Stopped },
+        { 12, "select abort", ControlJobState.Selected, ControlJobState.Completed, ControlJobCompletion.Aborted },
+        { 12, "manual select ready abort", ControlJobState.WaitingForStart, ControlJobState.Completed, ControlJobCompletion.Aborted },
+        { 12, "select ready abort", ControlJobState.Executing, ControlJobState.Completed, ControlJobCompletion.Aborted },
+        { 12, "select ready pause abort", ControlJobState.Paused, ControlJobState.Completed, ControlJobCompletion.Aborted },
+        { 13, "select ready done delete", ControlJobState.Completed, null, ControlJobCompletion.Completed },
+        { 13, "select stop delete", ControlJobState.Completed, null, ControlJobCompletion.Stopped },
+    };
+
+    [Theory]
+    [MemberData(nameof(TheThirteen))]
+    public void Every_transition_is_announced_by_its_number(
+        int number,
+        string steps,
+        ControlJobState? previous,
+        ControlJobState? current,
+        ControlJobCompletion? completion)
+    {
+        var manager = new ControlJobManager();
+        List<ControlJobStateChangedEventArgs> seen = [];
+        string[] each = steps.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var isManual = each is ["manual", ..];
+
+        manager.JobStateChanged += (_, change) => seen.Add(change);
+        Assert.True(manager
+            .Create("CJ-1", null, isManual ? ControlJobStartMethod.HostInitiated : ControlJobStartMethod.Automatic)
+            .IsAccepted);
+
+        foreach (var step in isManual ? each[1..] : each)
+        {
+            var result = step switch
+            {
+                "select" => manager.Select("CJ-1"),
+                "deselect" => manager.Deselect("CJ-1"),
+                "ready" => manager.MaterialReady("CJ-1"),
+                "start" => manager.Start("CJ-1"),
+                "pause" => manager.Pause("CJ-1"),
+                "resume" => manager.Resume("CJ-1"),
+                "done" => manager.MaterialFinished("CJ-1"),
+                "cancel" => manager.Command("CJ-1", ControlJobCommand.Cancel),
+                "stop" => manager.Command("CJ-1", ControlJobCommand.Stop),
+                "abort" => manager.Command("CJ-1", ControlJobCommand.Abort),
+                "delete" => manager.Delete("CJ-1"),
+                _ => throw new InvalidOperationException(step),
+            };
+
+            Assert.True(result.IsAccepted, result.Reason);
+        }
+
+        // One event for the creation and one for each step.
+        Assert.Equal(each.Length + (isManual ? 0 : 1), seen.Count);
+
+        var last = seen[^1];
+
+        Assert.Equal((number, previous, current, completion), ((int)last.Transition, last.Previous, last.Current, last.Completion));
+        Assert.Equal(last.Job.Completion, last.Completion);
+        Assert.Equal(last.Current is null, manager.Find("CJ-1") is null);
+        Assert.True(last.Current is null || last.Current == last.Job.State);
+        Assert.Equal(last.Current is ControlJobState.Queued, manager.Queue.Contains("CJ-1"));
+
+        // How it ended comes with the ending and with the job being gone, and with nothing before that.
+        Assert.All(
+            seen,
+            change => Assert.Equal(change.Current is null or ControlJobState.Completed, change.Completion is not null));
+    }
+
+    [Fact]
+    public void The_thirteen_are_all_there_is()
+    {
+        Assert.Equal(Enumerable.Range(1, 13), Enum.GetValues<ControlJobTransition>().Select(static value => (int)value));
+        Assert.Equal(Enumerable.Range(1, 13), TheThirteen().Select(static row => row.Data.Item1).Distinct());
+    }
+
+    // -------------------------------------------------- what the queue takes and gives
+
+    [Fact]
+    public void Only_the_head_of_the_queue_can_be_selected()
+    {
+        var manager = Queued();
+
+        Assert.True(manager.Create("CJ-2").IsAccepted);
+
+        var refusal = manager.Select("CJ-2");
+
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, refusal.Error!.Code);
+        Assert.Equal("control job 'CJ-2' is not at the head of the queue; 'CJ-1' is.", refusal.Reason);
+        Assert.Equal(["CJ-1", "CJ-2"], manager.Queue);
+        Assert.Null(manager.Current);
+
+        Assert.True(manager.MoveToHead("CJ-2").IsAccepted);
+        Assert.True(manager.Select("CJ-2").IsAccepted);
+        Assert.Equal(["CJ-1"], manager.Queue);
+    }
+
+    [Fact]
+    public void The_machine_selects_whichever_is_next()
+    {
+        var manager = new ControlJobManager();
+
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, manager.SelectNext().Error!.Code);
+        Assert.Contains("no control job in the queue", manager.SelectNext().Reason, StringComparison.Ordinal);
+
+        Assert.True(manager.Create("CJ-1").IsAccepted);
+        Assert.True(manager.Create("CJ-2").IsAccepted);
+        Assert.True(manager.SelectNext().IsAccepted);
+        Assert.Equal("CJ-1", manager.Current!.ControlJobId);
+
+        // One at a time, as for a job that was named.
+        Assert.Equal(ServiceErrorCodes.Busy, manager.SelectNext().Error!.Code);
+        Assert.Equal(["CJ-2"], manager.Queue);
+    }
+
+    [Fact]
+    public void A_job_put_at_the_head_is_announced_and_is_no_transition()
+    {
+        var manager = Queued();
+        List<string> moved = [];
+        var transitions = 0;
+
+        Assert.True(manager.Create("CJ-2").IsAccepted);
+        manager.JobStateChanged += (_, _) => transitions++;
+        manager.MovedToHead += (_, args) => moved.Add($"{args.Job.ControlJobId} of {string.Join(",", manager.Queue)}");
+
+        Assert.True(manager.Command("CJ-2", ControlJobCommand.HeadOfQueue).IsAccepted);
+        Assert.Equal(["CJ-2 of CJ-2,CJ-1"], moved);
+
+        // Each time it is done, and not when it is refused.
+        Assert.True(manager.MoveToHead("CJ-2").IsAccepted);
+        Assert.False(manager.MoveToHead("CJ-404").IsAccepted);
+        Assert.True(manager.SelectNext().IsAccepted);
+        Assert.False(manager.MoveToHead("CJ-2").IsAccepted);
+        Assert.Equal(2, moved.Count);
+        Assert.Equal(1, transitions);
+    }
+
+    [Fact]
+    public void A_full_queue_takes_no_more_and_a_selected_job_leaves_room()
+    {
+        var manager = new ControlJobManager();
+
+        Assert.Equal(ushort.MaxValue, manager.AvailableQueueSpace);
+
+        manager.QueueSpace = 2;
+        Assert.Equal(2, manager.AvailableQueueSpace);
+        Assert.True(manager.Create("CJ-1").IsAccepted);
+        Assert.True(manager.Create("CJ-2").IsAccepted);
+        Assert.Equal(0, manager.AvailableQueueSpace);
+
+        var refusal = manager.Create("CJ-3");
+
+        Assert.Equal(ServiceErrorCodes.Busy, refusal.Error!.Code);
+        Assert.Equal("the queue holds 2 of 2 control jobs.", refusal.Reason);
+        Assert.Null(manager.Find("CJ-3"));
+
+        // A name that is taken is wrong whether there is room or not.
+        Assert.Equal(ServiceErrorCodes.ObjectIdentifierInUse, manager.Create("CJ-2").Error!.Code);
+
+        Assert.True(manager.SelectNext().IsAccepted);
+        Assert.Equal(1, manager.AvailableQueueSpace);
+        Assert.True(manager.Create("CJ-3").IsAccepted);
+
+        // A machine that is given less room than it has jobs has none, and not a number below nought.
+        manager.QueueSpace = 1;
+        Assert.Equal(0, manager.AvailableQueueSpace);
+        Assert.Equal(["CJ-2", "CJ-3"], manager.Queue);
+
+        // And a restart does not turn away what a host had already queued.
+        var restarted = new ControlJobManager { QueueSpace = 1 };
+
+        Assert.True(restarted.Restore(manager.Capture()).IsAccepted);
+        Assert.Equal(["CJ-2", "CJ-3"], restarted.Queue);
+    }
+
     // ----------------------------------------------------------------- the lock
 
     [Fact]
@@ -1143,9 +1365,9 @@ public class ControlJobManagerTests
 
         var accepted = 0;
 
-        Parallel.For(0, Jobs, index =>
+        Parallel.For(0, Jobs, _ =>
         {
-            if (manager.Select($"CJ-{index}").IsAccepted)
+            if (manager.SelectNext().IsAccepted)
             {
                 Interlocked.Increment(ref accepted);
             }

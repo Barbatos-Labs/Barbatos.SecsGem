@@ -1950,7 +1950,21 @@ internal static class Program
 
         var manager = provider.GetRequiredService<ControlJobManager>();
 
+        List<ControlJobTransition> transitions = [];
+        List<string> moved = [];
+
+        manager.QueueSpace = 2;
+        manager.JobStateChanged += (_, change) => transitions.Add(change.Transition);
+        manager.MovedToHead += (_, args) => moved.Add(args.Job.ControlJobId);
+
         Assert(manager.Create("CJ-1", ["CAR-001"]).IsAccepted, "the manager refused a new control job");
+        Assert(manager.Create("CJ-0").IsAccepted && manager.AvailableQueueSpace == 0, "the queue does not hold two");
+        Assert(manager.Create("CJ-9").Error?.Code == ServiceErrorCodes.Busy, "a full queue took a third");
+        Assert(!manager.Select("CJ-0").IsAccepted, "a job that is not at the head of the queue was selected");
+        Assert(manager.Command("CJ-0", ControlJobCommand.Cancel).IsAccepted, "a queued job could not be called off");
+        Assert(
+            transitions is [ControlJobTransition.Created, ControlJobTransition.Created, ControlJobTransition.QueuedToRemoved],
+            $"two jobs that came and one that went were announced as {string.Join(", ", transitions)}");
 
         var tooEarly = manager.Start("CJ-1");
 
@@ -1962,6 +1976,7 @@ internal static class Program
             provider.GetRequiredService<ISecsMessageRouter>().TryGetHandler(16, 27, out _),
             "S16F27 has no handler");
         Assert(manager.Command("CJ-1", ControlJobCommand.HeadOfQueue).IsAccepted, "a queued job would not go to the head");
+        Assert(moved is ["CJ-1"], "nobody was told that the queue was reordered");
 
         // Three packages, one stream, five object types. A packaging mistake that left one of them
         // out of the composite would show up here and nowhere in the test suite.
@@ -1977,7 +1992,7 @@ internal static class Program
             Assert(types.Contains(expected, StringComparer.Ordinal), $"stream 14 does not answer for {expected}");
         }
 
-        Assert(manager.Select("CJ-1").IsAccepted, "a queued job could not be selected");
+        Assert(manager.SelectNext().IsAccepted && manager.Current?.ControlJobId == "CJ-1", "a queued job could not be selected");
 
         // And a create has to find the one provider of three that makes the object.
         var created = await objects.CreateAsync(

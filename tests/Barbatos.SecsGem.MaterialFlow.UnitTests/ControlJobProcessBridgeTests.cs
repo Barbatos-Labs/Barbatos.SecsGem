@@ -333,7 +333,8 @@ public sealed class ControlJobProcessBridgeTests
             Assert.Equal(removed ? [] : ["PJ-1", "PJ-2"], machine.Processes.Queue);
 
             // Nothing was running, so there was nothing to wait for.
-            Assert.Equal((ControlJobState.Completed, said), (job.State, job.Action));
+            Assert.Equal((true, said), (job.IsFinished, job.Action));
+            Assert.Equal(state is ControlJobState.Queued, machine.Controls.Find(Lot) is null);
             Assert.Null(machine.Controls.Current);
         }
     }

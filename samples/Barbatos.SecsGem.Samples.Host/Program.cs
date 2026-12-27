@@ -3635,6 +3635,14 @@ internal static class Program
                 const string Lot = "CJ-LIST";
                 string[] listed = ["PJ-A", "PJ-B", "PJ-C"];
 
+                // E94 numbers its transitions, and a machine usually has a collection event for each. This
+                // one's queue holds two, and says so to a host that asks for a third.
+                List<int> lotNumbers = [];
+                EventHandler<ControlJobStateChangedEventArgs> countingLots = (_, change) => lotNumbers.Add((int)change.Transition);
+
+                flow.Jobs.JobStateChanged += countingLots;
+                flow.Jobs.QueueSpace = 2;
+
                 foreach (var processJobId in listed)
                 {
                     ok &= (await flow.ProcessHost.CreateAsync(
@@ -3649,7 +3657,9 @@ internal static class Program
                 {
                     Processing = [.. listed.Select(static id => new ControlJobProcessing(id))],
                 }).IsAccepted;
-                ok &= flow.Jobs.Select(Lot).IsAccepted && flow.Jobs.MaterialReady(Lot).IsAccepted;
+                Console.WriteLine($"   [machine] {Lot} is queued, and there is room for {flow.Jobs.AvailableQueueSpace} more");
+                ok &= flow.Jobs.AvailableQueueSpace == 1;
+                ok &= flow.Jobs.SelectNext().IsAccepted && flow.Jobs.MaterialReady(Lot).IsAccepted;
 
                 // The machine has room for one at a time, so it asks for the next when one is done.
                 foreach (var processJobId in listed[..2])
@@ -3686,7 +3696,12 @@ internal static class Program
                     && (await flow.ProcessHost.DequeueAsync([listed[2]], cancellationToken)).IsAccepted;
 
                 flow.Jobs.CheckProperties = null;
+                flow.Jobs.QueueSpace = null;
+                flow.Jobs.JobStateChanged -= countingLots;
                 flow.LotJobs.Detach();
+
+                Console.WriteLine($"   [cj] {Lot} went through E94's transitions {string.Join(", ", lotNumbers)}");
+                ok &= lotNumbers.SequenceEqual([1, 3, 5, 11, 13]);
 
                 Console.WriteLine();
                 Console.WriteLine("-- and the machine says where its time went: E116 --");

@@ -177,6 +177,7 @@ was reworded.
 - 152. What an operator does is an event
 - 153. The form of the time
 - 154. A process job goes where E40 says
+- 155. A control job goes where E94 says
 
 ## 0. The repository and its build
 
@@ -5834,7 +5835,7 @@ forms that name no zone will read that time with a Z behind it. The documentatio
 
 ## 154. A process job goes where E40 says
 
-feat! - its hash is added by the next chapter
+`bdaf423` - feat!
 
 E40 prints its process job as a numbered table, and two equipment vendors' manuals print that
 table: Keithley's KIGEM-901 and Mitsubishi's. They have the same eighteen transitions. This library
@@ -5868,5 +5869,37 @@ is kept until its material has left. The library keeps it, as Mitsubishi's does.
 
 Breaking: Previous and Current are nullable, Cancel is refused once a job is being set up, a
 cancelled job is not in the list, and the milestone of a job whose material is done is another one.
+
+30 controls, each caught.
+
+## 155. A control job goes where E94 says
+
+feat! - its hash is added by the next chapter
+
+E94 prints its control job as a numbered table too, and the two manuals of chapter 154 have the same
+thirteen transitions. The states and the commands here were right already. What was missing is what
+a machine says about them, and what it may do with its queue.
+
+ControlJobManager.JobStateChanged is raised for a job that is created and for one that is gone, with
+Previous or Current null, and says in Transition which of the thirteen it is. Completing is one pair
+of states and three numbers: ten for a job whose process jobs are done, eleven for a stop and twelve
+for an abort. A job that is ended while it is queued went to Completed for as long as its event
+lasted, a state it never reaches; it is gone, which is two.
+
+- Only the job at the head of the queue can be selected. The queue is what a host was told, and a
+  machine that runs another job first had nothing that said so. SelectNext takes whichever it is.
+- MovedToHead is raised when a job is put at the head. It is no transition. KIGEM-901 has a
+  collection event for it, because nothing else says that the order has changed.
+- QueueSpace says how many jobs the queue holds, and AvailableQueueSpace how many more it takes, the
+  variable both manuals print. A create is refused with Busy while the queue is full. A restart
+  turns away none of the jobs a host had queued.
+- A queued job can be deleted, which calls it off. The Mitsubishi manual has S14F11 do that, and a
+  queued job owns no material.
+
+Not done: more than one control job at a time, and a job that is deleted by itself when its material
+has left.
+
+Breaking: Previous and Current are nullable, a job that ended while queued has no Completed event,
+its State stays Queued, and Select refuses a job that is not at the head of the queue.
 
 30 controls, each caught.

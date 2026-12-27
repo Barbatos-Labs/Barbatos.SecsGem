@@ -23,10 +23,10 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <see cref="ControlJobState.WaitingForStart"/>, paused from
 /// <see cref="ControlJobState.Executing"/> and resumed from
 /// <see cref="ControlJobState.Paused"/>; it can only be cancelled while it is queued, and stopped or
-/// aborted until it is over; a finished job cannot be moved at all; and a job cannot be
-/// selected while another one is already selected or running, because a machine runs one control
-/// job at a time. That last rule is the one most worth having: it is the difference between a
-/// queue and a race.
+/// aborted until it is over; a finished job cannot be moved at all; and a job can only be selected from
+/// the head of the queue, and not while another one is already selected or running, because this machine
+/// runs one control job at a time. That last rule is the one most worth having: it is the difference
+/// between a queue and a race.
 /// </para>
 /// <para>
 /// Thread safety: one lock around every transition, with the events raised inside it after the
@@ -43,9 +43,44 @@ public sealed class ControlJobManager
     private readonly object _gate = new();
 #endif
 
-    /// <summary>Raised after a control job moves.</summary>
+    /// <summary>Raised after a control job is created, moves or is gone.</summary>
     /// <remarks>Raised inside the manager's lock. Queue the work; do not call back in.</remarks>
     public event EventHandler<ControlJobStateChangedEventArgs>? JobStateChanged;
+
+    /// <summary>Raised after a queued job was put at the head of the queue.</summary>
+    /// <remarks>
+    /// <para>
+    /// No transition, because the job is queued before and after. One of the two manuals has a collection
+    /// event for it all the same, and says why: nothing else tells anybody that the order has changed when
+    /// it was not they who asked. As there, it is raised each time <see cref="MoveToHead"/> succeeds, also
+    /// for a job that was at the head already.
+    /// </para>
+    /// <para>
+    /// Raised inside the manager's lock. Queue the work; do not call back in.
+    /// </para>
+    /// </remarks>
+    public event EventHandler<ControlJobEventArgs>? MovedToHead;
+
+    /// <summary>Gets or sets how many jobs the queue holds, or <see langword="null"/> for no stated limit.</summary>
+    /// <remarks>
+    /// A create is refused while the queue is full. Only jobs that are queued count, so a job that is
+    /// selected leaves room for another. It is the machine's configuration: it is not in a snapshot, and
+    /// <see cref="Restore"/> does not turn away a job a host had already queued.
+    /// </remarks>
+    public ushort? QueueSpace { get; set; }
+
+    /// <summary>Gets how many more jobs can be created now - E94's <c>QueueAvailableSpace</c>.</summary>
+    /// <remarks>The most the number can say, 65535, for a machine that has stated no limit.</remarks>
+    public ushort AvailableQueueSpace
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return QueueSpace is { } space ? (ushort)Math.Max(space - _queue.Count, 0) : ushort.MaxValue;
+            }
+        }
+    }
 
     /// <summary>What a machine has to say about a job before it is created or changed, or <see langword="null"/>.</summary>
     /// <remarks>
@@ -131,7 +166,8 @@ public sealed class ControlJobManager
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// A job starts <see cref="ControlJobState.Queued"/>, which is the only state E94 lets one
-    /// begin in, and goes to the back of the queue. A host creates one over the wire with S14F9, and has to
+    /// begin in, and goes to the back of the queue. Refused while the queue holds as many as
+    /// <see cref="QueueSpace"/>. A host creates one over the wire with S14F9, and has to
     /// name a process job there; a machine that has no process jobs creates one here without.
     /// </remarks>
     public ControlJobResult Create(string controlJobId, ControlJobProperties properties)
@@ -160,25 +196,39 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' already exists.");
             }
 
+            if (QueueSpace is { } space && _queue.Count >= space)
+            {
+                return ControlJobResult.Refused(
+                    ServiceErrorCodes.Busy,
+                    $"the queue holds {_queue.Count} of {space} control jobs.");
+            }
+
             var job = new ControlJob(controlJobId);
 
             Apply(job, properties);
             _jobs[controlJobId] = job;
             _queue.Add(controlJobId);
+            Raise(job, previous: null, ControlJobState.Queued);
 
             return ControlJobResult.Ok;
         }
     }
 
-    /// <summary>Forgets a finished job.</summary>
+    /// <summary>Forgets a job that is over, or that is still queued.</summary>
     /// <param name="controlJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only once it is over. Deleting a job that is still running would leave the material it owns
-    /// with nothing to account for it - and a host that wants it gone sooner stops or aborts it
-    /// first, which is a decision rather than a tidy-up. A job that is ended while it is queued is gone
-    /// at once and is not here to be deleted.
+    /// <para>
+    /// A job that is over is E94's to delete once its material has left, which the machine knows, or when a
+    /// host asks with S14F11. Deleting one that is still running would leave the material it owns with
+    /// nothing to account for it - and a host that wants it gone sooner stops or aborts it first, which is a
+    /// decision rather than a tidy-up.
+    /// </para>
+    /// <para>
+    /// A queued job owns no material, and deleting it is calling it off: the event says
+    /// <see cref="ControlJobCompletion.Cancelled"/>. One of the two manuals has S14F11 do this.
+    /// </para>
     /// </remarks>
     public ControlJobResult Delete(string controlJobId)
     {
@@ -191,15 +241,15 @@ public sealed class ControlJobManager
                 return refusal;
             }
 
-            if (!job.IsFinished)
+            if (job.State is not (ControlJobState.Queued or ControlJobState.Completed))
             {
                 return ControlJobResult.Refused(
                     ServiceErrorCodes.CommandNotValidForState,
-                    $"control job '{controlJobId}' is {job.State}; only a finished one can be deleted.");
+                    $"control job '{controlJobId}' is {job.State}; only one that is {ControlJobState.Queued} or "
+                    + $"{ControlJobState.Completed} can be deleted.");
             }
 
-            _jobs.Remove(controlJobId);
-            _queue.Remove(controlJobId);
+            Leave(job, job.State is ControlJobState.Queued ? ControlJobCompletion.Cancelled : job.Completion);
 
             return ControlJobResult.Ok;
         }
@@ -323,7 +373,7 @@ public sealed class ControlJobManager
     /// <para>
     /// A stop and an abort are allowed until the job is over. A cancel is only for one that is
     /// <see cref="ControlJobState.Queued"/>. A queued job that is ended by any of the three is forgotten: it
-    /// is not in <see cref="Jobs"/> afterwards, and <see cref="JobStateChanged"/> is where its ending is.
+    /// is not in <see cref="Jobs"/> afterwards, and <see cref="JobStateChanged"/> says how it ended.
     /// </para>
     /// <para>
     /// This package has no process jobs, so <paramref name="action"/> is handed on:
@@ -364,7 +414,10 @@ public sealed class ControlJobManager
     /// <param name="controlJobId">Which job.</param>
     /// <returns>Whether it was allowed. It is for the job that is already there.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
-    /// <remarks>Raises nothing: the job is still queued.</remarks>
+    /// <remarks>
+    /// The job is still queued, so this is no transition: <see cref="MovedToHead"/> says it, and
+    /// <see cref="JobStateChanged"/> is not raised.
+    /// </remarks>
     public ControlJobResult MoveToHead(string controlJobId)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
@@ -386,15 +439,35 @@ public sealed class ControlJobManager
 
             _queue.Remove(controlJobId);
             _queue.Insert(0, controlJobId);
+            MovedToHead?.Invoke(this, new ControlJobEventArgs { Job = job });
 
             return ControlJobResult.Ok;
         }
     }
 
-    /// <summary>Chooses a job to run next.</summary>
+    /// <summary>Selects the job at the head of the queue.</summary>
+    /// <returns>Whether there was one and it was allowed. <see cref="Current"/> is the job.</returns>
+    /// <remarks>
+    /// For the machine to call when it has room for the next job, whichever that is.
+    /// </remarks>
+    public ControlJobResult SelectNext()
+    {
+        lock (_gate)
+        {
+            return _queue.Count > 0
+                ? Select(_queue[0])
+                : ControlJobResult.Refused(ServiceErrorCodes.CommandNotValidForState, "there is no control job in the queue.");
+        }
+    }
+
+    /// <summary>Selects a job, which has to be the one at the head of the queue.</summary>
     /// <param name="controlJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The queue is what a host was told, so a machine that wants another job first says so with
+    /// <see cref="MoveToHead"/> or <see cref="Reorder"/>.
+    /// </remarks>
     public ControlJobResult Select(string controlJobId)
     {
         ArgumentNullException.ThrowIfNull(controlJobId);
@@ -422,7 +495,14 @@ public sealed class ControlJobManager
                     $"control job '{current.ControlJobId}' is already {current.State}.");
             }
 
-            _queue.Remove(controlJobId);
+            if (_queue[0] != controlJobId)
+            {
+                return ControlJobResult.Refused(
+                    ServiceErrorCodes.CommandNotValidForState,
+                    $"control job '{controlJobId}' is not at the head of the queue; '{_queue[0]}' is.");
+            }
+
+            _queue.RemoveAt(0);
             Move(job, ControlJobState.Selected);
 
             return ControlJobResult.Ok;
@@ -906,16 +986,18 @@ public sealed class ControlJobManager
                 return BeingEnded(job);
             }
 
+            job.Action = action ?? job.Action;
+
             // E94 has no state for a job that ended before it was selected: it is taken out of the queue and
             // there is no such job.
             if (job.State is ControlJobState.Queued)
             {
-                _jobs.Remove(controlJobId);
+                Leave(job, completion);
+
+                return ControlJobResult.Ok;
             }
 
-            job.Action = action ?? job.Action;
-
-            if (EndsWithItsProcessJobs && job.Processing.Count > 0 && job.State is not ControlJobState.Queued)
+            if (EndsWithItsProcessJobs && job.Processing.Count > 0)
             {
                 job.Ending = completion;
 
@@ -936,11 +1018,20 @@ public sealed class ControlJobManager
 
     private void Finish(ControlJob job, ControlJobCompletion completion)
     {
-        _queue.Remove(job.ControlJobId);
         job.Ending = null;
         job.Completion = completion;
 
-        Move(job, ControlJobState.Completed, completion);
+        Move(job, ControlJobState.Completed);
+    }
+
+    /// <summary>Lets go of a job, and says so.</summary>
+    private void Leave(ControlJob job, ControlJobCompletion? completion)
+    {
+        _jobs.Remove(job.ControlJobId);
+        _queue.Remove(job.ControlJobId);
+        job.Completion = completion;
+
+        Raise(job, job.State, current: null);
     }
 
     private ControlJob? FindCurrent()
@@ -980,22 +1071,20 @@ public sealed class ControlJobManager
 
     /// <summary>Moves a job and announces it, in that order.</summary>
     /// <remarks>In that order, so a handler reading the job sees the state the event announces.</remarks>
-    private void Move(ControlJob job, ControlJobState next, ControlJobCompletion? completion = null)
+    private void Move(ControlJob job, ControlJobState next)
     {
-        if (job.State == next)
-        {
-            return;
-        }
-
         var previous = job.State;
         job.State = next;
 
-        JobStateChanged?.Invoke(this, new ControlJobStateChangedEventArgs
+        Raise(job, previous, next);
+    }
+
+    private void Raise(ControlJob job, ControlJobState? previous, ControlJobState? current)
+        => JobStateChanged?.Invoke(this, new ControlJobStateChangedEventArgs
         {
             Job = job,
             Previous = previous,
-            Current = next,
-            Completion = completion,
+            Current = current,
+            Completion = job.Completion,
         });
-    }
 }

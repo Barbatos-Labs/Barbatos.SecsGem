@@ -278,7 +278,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 152 | **What an operator does is an event.** Reading the host's message, changing a constant, creating, editing or deleting a process program: the application says when, and the report says which. | Done |
 | 153 | **The form of the time.** A host chooses between twelve characters, sixteen and the extended form, and every time the equipment sends follows. | Done |
 | 154 | **A process job goes where E40 says.** It can be held, stopped or aborted while it is being set up and is let go where it was held; one taken out of the queue is gone; and every event says which of the eighteen transitions it is. | Done |
-| next | **The other standards' tables.** The variables, events and constants the two manuals print for carriers, substrates and control jobs, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 155 | **A control job goes where E94 says.** Its events say which of the thirteen transitions they are, creation and deletion among them; the head of the queue is the one that is selected; and the queue says how much room it has. | Done |
+| next | **The other standards' tables.** The variables, events and constants the two manuals print for carriers and substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

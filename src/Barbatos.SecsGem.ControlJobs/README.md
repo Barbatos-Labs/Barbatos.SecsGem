@@ -41,7 +41,7 @@ else is the job as an *object*: a host **creates** one with S14F9, **reads** it 
 ## The state machine
 
 ```
-Queued ---------- Select ------------------------------> Selected
+Queued ---------- Select, for the head of the queue ---> Selected
 Selected -------- Deselect ----------------------------> Queued, and the next one is Selected
     |     ------- its material is ready, host-initiated > WaitingForStart
     |     ------- its material is ready, automatic -----> Executing
@@ -52,18 +52,19 @@ Executing <----- Pause / Resume ----------------------> Paused
 Executing ------- all its material is done ------------> Completed
 Selected, WaitingForStart, Executing, Paused   Abort / Stop --> Completed
 Queued   Cancel / Abort / Stop -----------------------> gone
+Completed         Delete, once its material has left --> gone
 ```
 
-`Completed` is the only ending, and *how* it ended is `ControlJob.Completion` -
-`Completed`, `Aborted`, `Stopped` or `Cancelled` - rather than four terminal states. Nothing is
-reachable from it.
+`Completed` is the only ending of a job that was selected, and *how* it ended is
+`ControlJob.Completion` - `Completed`, `Aborted` or `Stopped` - rather than three terminal states.
+The fourth completion, `Cancelled`, is only for a job that was still queued.
 
 The difference between those four is the whole point. A job that worked through its material is not
 a job somebody aborted. A host that only knew "finished" would chase wafers that were never loaded.
 
 **A queued job that is ended is gone.** E94 has no state for it: it leaves the queue and there is no
-such job, so its name is free at once and there is nothing to delete. `JobStateChanged` still says
-that it ended and how, and that is the only place a cancelled job is seen.
+such job, so its name is free at once and there is nothing to delete. `JobStateChanged` says that it
+is gone and how it ended, and that is the only place a cancelled job is seen.
 
 ## What "enforced" means
 
@@ -84,6 +85,8 @@ manager.Start("CJ-1");           // and now allowed
 
 The rules this package keeps:
 
+- **The head of the queue is next.** Only that job can be selected, and `SelectNext` selects it
+  whichever it is. A machine that wants another one first moves it there, and the host is told.
 - **One job at a time.** A job cannot be selected while another is selected, waiting or running.
   Two selected jobs are two things believing they own the material, which is the difference between
   a queue and a race.
@@ -94,12 +97,16 @@ The rules this package keeps:
 - A **finished** job cannot be moved at all, and the ending it has is the ending it keeps.
 - Only a `Selected` job can be **deselected**. It goes to the head of the queue and the job that was
   there is selected instead. One whose material is there is stopped or aborted.
-- Only a **finished** job can be deleted. Deleting a live one would leave its material with nothing
-  to account for it.
+- Only a **finished** job or a **queued** one can be deleted. Deleting one in between would leave
+  its material with nothing to account for it. Deleting a queued job calls it off.
+- A **full queue** takes no more jobs, on a machine that says in `QueueSpace` how many it holds.
 - A queued job can be **changed**; a selected one cannot. Changing the material under a job whose
   carriers are already arriving is the kind of edit that loses wafers.
 - A **reorder** must name every queued job exactly once - one that left a job out would be a
   deletion wearing a reorder's clothes. **Head of queue** moves one queued job to the front.
+
+`Queue` and `AvailableQueueSpace` are what E94 calls `QueuedCJobs` and `QueueAvailableSpace`, and a
+machine that has GEM usually has a status variable for each.
 
 `MaterialReady` is the machine's own transition, not a host command, and the one place
 `StartMethod` decides anything: an automatic job starts there, a host-initiated one waits. What
@@ -180,7 +187,7 @@ await objects.GetAttributesAsync("ControlJob", "CJ-1", ["State"], values =>
     Console.WriteLine((ControlJobState)values.Attributes[0].Value.FirstValueOrDefault<byte>());
 });
 
-// Forget it, once it is over - S14F11.
+// Forget it, once it is over or while it is queued - S14F11.
 await objects.DeleteAsync(created.ObjectSpecification);
 ```
 
@@ -277,17 +284,23 @@ that makes the join possible at all.
 ```csharp
 manager.JobStateChanged += (_, args) =>
 {
-    if (args.Current is ControlJobState.Completed)
-    {
-        _ = equipment.TriggerEventAsync(ControlJobCompletedEvent);   // the CEID is the machine's
-    }
+    // 1 created ... 3 selected ... 10 completed, 11 stopped, 12 aborted, 13 gone
+    var ceid = 5400u + (uint)args.Transition;                        // the CEIDs are the machine's
+    reports.Writer.TryWrite((ceid, args.Job.ControlJobId));
 };
 ```
 
-E94 defines collection events for these transitions, and this is where they come out. As with E87
-and E90, this package does not publish them: a `CEID` belongs to the equipment that defines it, and
-nothing here can know which number a machine gave to "control job completed". The completion rides
-along on the one transition that is an ending, so a handler needs no second lookup.
+E94 numbers its thirteen transitions, and an equipment maker's manual usually has a collection event
+for each, named by the number. `Transition` is that number. As with E87 and E90, this package does
+not publish them: a `CEID` belongs to the equipment that defines it. The event is raised inside the
+manager's lock, so put it on a queue and send from somewhere else.
+
+`Previous` is `null` for a job that has just been created, and `Current` is `null` for one that is
+gone. `Completion` says how the job ended, once it has.
+
+`MovedToHead` is raised when a job was put at the head of the queue. That is no transition, and one
+of the two manuals has a collection event for it, because nothing else says that the order has
+changed.
 
 ## Outliving the process
 
@@ -329,7 +342,7 @@ lot - and a manager that already has jobs refuses.
 - **Two control jobs at a time.** E94 selects the next one when the machine has room for it, which
   on some machines is before the last is over. This manager has one.
 - **Deleting a job once its material has left**, which both manuals have the machine do by itself.
-  `Delete` is the call.
+  `Delete` is the call, and its event is the thirteenth transition.
 - **Watching for the pause event.** `PauseEventIds` is kept and reported. A `CEID` belongs to the
   application's GEM layer: handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`

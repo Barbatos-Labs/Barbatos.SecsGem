@@ -248,18 +248,23 @@ public class ControlJobObjectProviderTests
     }
 
     [Fact]
-    public async Task Only_a_job_that_is_over_can_be_deleted()
+    public async Task A_job_that_has_been_taken_up_can_be_deleted_once_it_is_over()
     {
         var (manager, provider) = Loaded();
 
+        Assert.True(manager.Select("CJ-1").IsAccepted);
         Assert.Equal([ServiceErrorCodes.CommandNotValidForState], await provider.DropAsync(Type, "CJ-1"));
         Assert.Single(manager.Jobs);
 
-        Assert.True(manager.Select("CJ-1").IsAccepted);
         Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
         Assert.Empty(await provider.DropAsync(Type, "CJ-1"));
         Assert.Empty(manager.Jobs);
         Assert.Equal([ServiceErrorCodes.UnknownObjectInstance], await provider.DropAsync(Type, "CJ-1"));
+
+        // One that is still queued owns nothing, so a host may take it back.
+        Assert.True(manager.Create("CJ-1").IsAccepted);
+        Assert.Empty(await provider.DropAsync(Type, "CJ-1"));
+        Assert.Empty(manager.Queue);
     }
 
     [Fact]

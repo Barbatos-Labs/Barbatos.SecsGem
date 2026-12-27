@@ -5,7 +5,7 @@
     <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Barbatos.SecsGem.ControlJobs</RootNamespace>
     <PackageTags>secs;e94;controljob;job;queue;fab300;e87;stream14;stream16</PackageTags>
-    <Description>Control job management (SEMI E94) for .NET: the control job object, the state machine E94 gives it, and the commands that drive it - start, pause, resume, cancel, deselect, stop, abort, head of queue - with every transition enforced and a refusal that names the state that refused it. Both ends of S16F27, the message that commands a control job; creating, reading, changing and deleting one is SECS-II stream 14 object services, with the process jobs it runs, their rules and order, its carriers and where its material goes afterwards. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM, E87 or E90: a machine can run control jobs over whatever material model it already has.</Description>
+    <Description>Control job management (SEMI E94) for .NET: the control job object, the state machine E94 gives it, and the commands that drive it - start, pause, resume, cancel, deselect, stop, abort, head of queue - with E94's thirteen numbered transitions, a queue with a stated size, and a refusal that names the state that refused it. Both ends of S16F27, the message that commands a control job; creating, reading, changing and deleting one is SECS-II stream 14 object services, with the process jobs it runs, their rules and order, its carriers and where its material goes afterwards. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM, E87 or E90: a machine can run control jobs over whatever material model it already has.</Description>
   </PropertyGroup>
 
   <ItemGroup>

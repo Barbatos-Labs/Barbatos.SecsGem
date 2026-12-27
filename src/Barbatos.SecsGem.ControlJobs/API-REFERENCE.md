@@ -24,17 +24,20 @@ connection and no messages: nearly all of its tests never open a link.
 | constructor | `ControlJobManager()` | |
 | `Jobs` | `IReadOnlyCollection<ControlJob> { get; }` | A snapshot, taken under the lock. |
 | `Queue` | `IReadOnlyList<string> { get; }` | The jobs waiting their turn, in the order they will be offered. A snapshot. |
+| `QueueSpace` | `ushort? { get; set; }` | How many jobs the queue holds. `null` is "no stated limit". Only queued jobs count. |
+| `AvailableQueueSpace` | `ushort { get; }` | How many more can be created now: `QueueAvailableSpace`. 65535 with no stated limit. |
 | `Current` | `ControlJob? { get; }` | The one that is selected, waiting or running. At most one: a machine runs one control job at a time. |
-| `Create` | `ControlJobResult Create(string controlJobId, ControlJobProperties properties)` | Starts a job `Queued`, at the back of the queue. Refused for a name already taken or an empty one, a blank carrier, a start method or an order there is none of, and whatever `CheckProperties` says. Every list is copied. |
+| `Create` | `ControlJobResult Create(string controlJobId, ControlJobProperties properties)` | Starts a job `Queued`, at the back of the queue. Refused for a name already taken or an empty one, a blank carrier, a start method or an order there is none of, a full queue, and whatever `CheckProperties` says. Every list is copied. |
 | `Create` | `ControlJobResult Create(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod startMethod = Automatic)` | The same for a machine that has carriers and nothing more to say. |
 | `CheckProperties` | `Func<string, ControlJobProperties, ServiceError?>? { get; set; }` | The machine's own objection, asked by `Create` and `Describe` with the job's name and what was said. Called outside the lock. |
-| `Delete` | `ControlJobResult Delete(string controlJobId)` | Only a finished job. |
+| `Delete` | `ControlJobResult Delete(string controlJobId)` | Only a finished job, or a `Queued` one, which is called off. |
 | `Find` | `ControlJob? Find(string controlJobId)` | |
 | `Reorder` | `ControlJobResult Reorder(IReadOnlyList<string> controlJobIds)` | Every queued job exactly once; naming one twice, leaving one out, or naming one that is not in the queue is refused. |
 | `Describe` | `ControlJobResult Describe(string controlJobId, ControlJobProperties properties)` | Only while `Queued`. A property that is `null` is left as it is; an empty list is none. |
 | `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)` | Does what S16F27 asks. A number with no name is refused, not thrown, and so is an action with a command that ends nothing. |
-| `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises nothing. |
-| `Select` | `ControlJobResult Select(string controlJobId)` | Only from `Queued`, and only when nothing else is selected, waiting or running. |
+| `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises `MovedToHead`. |
+| `SelectNext` | `ControlJobResult SelectNext()` | The head of the queue, whichever that is. `Current` is the job afterwards. |
+| `Select` | `ControlJobResult Select(string controlJobId)` | Only the head of the queue, and only when nothing else is selected, waiting or running. |
 | `Deselect` | `ControlJobResult Deselect(string controlJobId)` | Only from `Selected`. Goes to the **head** of the queue, and the job that was there is selected. |
 | `MaterialReady` | `ControlJobResult MaterialReady(string controlJobId)` | The machine's own transition, only from `Selected`. Goes to `Executing` or `WaitingForStart` by `StartMethod`. |
 | `Start` | `ControlJobResult Start(string controlJobId)` | Only from `WaitingForStart`. |
@@ -43,7 +46,8 @@ connection and no messages: nearly all of its tests never open a link.
 | `MaterialFinished` | `ControlJobResult MaterialFinished(string controlJobId)` | The machine's own ending, only from `Executing`. Completion `Completed`. Refused for a job that ends with its process jobs. |
 | `EndsWithItsProcessJobs` | `bool { get; set; }` | `false`. When set, a stop or an abort of a job that lists process jobs waits in `Ending` for the next member. |
 | `ProcessJobsFinished` | `ControlJobResult ProcessJobsFinished(string controlJobId)` | Ends a job that is being ended, from any state, the way `Ending` says; and an `Executing` one as `Completed`. |
-| `JobStateChanged` | `event EventHandler<ControlJobStateChangedEventArgs>?` | After the move, inside the lock. |
+| `JobStateChanged` | `event EventHandler<ControlJobStateChangedEventArgs>?` | After a job is created, moves or is gone. Inside the lock. |
+| `MovedToHead` | `event EventHandler<ControlJobEventArgs>?` | After each successful `MoveToHead`, inside the lock. |
 
 `Abort`, `Stop` and `Cancel` have no method of their own: they arrive through `Command`, because
 all three are one transition with three reasons. A cancel needs a `Queued` job; an abort and a stop
@@ -72,7 +76,7 @@ the manager.
 | `MaterialOutputByStatus` | `IReadOnlyList<ControlJobStatusOutput>` | |
 | `PauseEventIds` | `IReadOnlyList<uint>` | Kept, not watched for. |
 | `DataCollectionPlan` | `string` | |
-| `IsFinished` | `bool` | `State is Completed`. |
+| `IsFinished` | `bool` | It has ended. A job ended while it was queued keeps `State` `Queued`. |
 | `IsActive` | `bool` | `Executing` or `Paused` - a paused job still owns its material. |
 
 ## `ControlJobProperties`
@@ -150,7 +154,7 @@ for a parameter of the machine's own. `ActionName` is the name of the other one,
 | Message | What it does |
 | --- | --- |
 | S14F9 | Creates a job, `Queued`, under the `ObjID` the host sent or a name the machine makes up. Without `ProcessingCtrlSpec` it is `InsufficientParameters`. An unknown attribute or a value that cannot be read refuses all of it. |
-| S14F11 | Deletes a finished job. One that is not over is refused with `CommandNotValidForState`. |
+| S14F11 | Deletes a finished job or a queued one. One in between is refused with `CommandNotValidForState`. |
 | S14F1, S1F19 | Reads the ten attributes in the [README](README.md#over-the-wire). A job that has not ended reads a zero-length `Completion`. |
 | S14F3 | Writes seven of them, through the manager, so only while the job is `Queued`. `State`, `Completion` and `StartMethod` are `ReadOnlyAttribute`, any other name `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. They are taken in one call or not at all. |
 
@@ -163,9 +167,18 @@ blank, and `StartMethod` one flag.
 
 ## Events
 
-`ControlJobStateChangedEventArgs`: `Job`, `Previous`, `Current`, and `Completion` - set on the one
-transition that is an ending, `null` on every other. Raised after the move and inside the manager's
-lock, so a handler reading the job sees the state the event announces.
+`ControlJobStateChangedEventArgs`: `Job`, `Previous` (`ControlJobState?`, `null` for a new job),
+`Current` (`ControlJobState?`, `null` for one that is gone), `Completion` (`null` while it has not
+ended) and `Transition`. Raised after the move and inside the manager's lock, so a handler reading the
+job sees the state the event announces.
+
+`ControlJobTransition`: E94's thirteen, by number. `Created = 1`, `QueuedToRemoved = 2`,
+`QueuedToSelected = 3`, `SelectedToQueued = 4`, `SelectedToExecuting = 5`,
+`SelectedToWaitingForStart = 6`, `WaitingForStartToExecuting = 7`, `ExecutingToPaused = 8`,
+`PausedToExecuting = 9`, `ExecutingToCompleted = 10`, `ActiveToStopped = 11`, `ActiveToAborted = 12`,
+`CompletedToRemoved = 13`.
+
+`ControlJobEventArgs`: `Job`. For `MovedToHead`.
 
 ## Registration
 
