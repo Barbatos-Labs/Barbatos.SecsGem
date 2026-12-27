@@ -106,7 +106,7 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
 
     private static SecsItem? Read(ProcessJob job, string name) => name switch
     {
-        "PRJobState" => SecsItem.U1(StateCode(job)),
+        "PRJobState" => SecsItem.U1(job.StateCode),
 
         // A job for no material has no kind of it either, and one kind in particular would be a claim.
         "PRMtlType" => job.Material.IsEmpty ? SecsItem.B() : SecsItem.B((byte)job.Material.Format),
@@ -117,18 +117,5 @@ public sealed class ProcessJobObjectProvider : IObjectProvider
         "PRProcessStart" => SecsItem.Boolean(job.StartsAutomatically),
         "PauseEvent" => SecsItem.L([.. job.PauseEventIds.Select(static id => SecsItem.U4(id))]),
         _ => null,
-    };
-
-    /// <summary>The state as the attribute counts it, which is two past what <c>PRSTATE</c> does.</summary>
-    /// <remarks>
-    /// <c>PRSTATE</c> ends at aborting, so S16F20 says of a job that was aborted that it is complete. The
-    /// attribute has 10 for stopped and 11 for aborted, and a host that reads one is told which. It has no
-    /// number for a job called off before it ran, which reads as complete.
-    /// </remarks>
-    private static byte StateCode(ProcessJob job) => job.Completion switch
-    {
-        ProcessJobCompletion.Stopped => 10,
-        ProcessJobCompletion.Aborted => 11,
-        _ => (byte)job.State,
     };
 }

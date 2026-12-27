@@ -381,6 +381,7 @@ public class MaterialFlowHostingTests
         Assert.True(controls.Create("CJ-1", properties).IsAccepted);
         Assert.True(controls.Select("CJ-1").IsAccepted);
         Assert.True(controls.MaterialReady("CJ-1").IsAccepted);
+        Assert.Equal(new ControlJobProcessStatus(0, IsFinished: false), controls.ProcessJobStatus!("PJ-1"));
 
         // The first one waits until its carrier is there and agreed, and its identifier alone is not enough.
         var carriers = provider.GetRequiredService<CarrierManager>();
@@ -485,6 +486,7 @@ public class MaterialFlowHostingTests
         Func<string, ControlJobProperties, ServiceError?> check = static (_, _) => null;
         Func<string, ControlJobCommand, ControlJobAction?, ControlJobResult> perform = static (_, _, _) => new ControlJobResult { IsAccepted = true };
         Func<ProcessJob, bool> ready = static _ => true;
+        Func<string, ControlJobProcessStatus?> status = static _ => null;
 
         BothJobs(services)
             .AddCarrierEquipment()
@@ -497,6 +499,7 @@ public class MaterialFlowHostingTests
         await using var provider = services.BuildServiceProvider();
 
         provider.GetRequiredService<ControlJobManager>().CheckProperties = check;
+        provider.GetRequiredService<ControlJobManager>().ProcessJobStatus = status;
         provider.GetRequiredService<ControlJobEquipment>().PerformCommand = perform;
 
         var bridge = provider.GetRequiredService<ControlJobProcessBridge>();
@@ -504,6 +507,7 @@ public class MaterialFlowHostingTests
         Assert.Same(ready, bridge.Options.MaterialIsReady);
         Assert.Equal(ControlJobAction.RemoveJobs, bridge.Options.ActionWhenUnsaid);
         Assert.Same(check, provider.GetRequiredService<ControlJobManager>().CheckProperties);
+        Assert.Same(status, provider.GetRequiredService<ControlJobManager>().ProcessJobStatus);
         Assert.Same(perform, provider.GetRequiredService<ControlJobEquipment>().PerformCommand);
     }
 

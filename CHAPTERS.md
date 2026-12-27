@@ -192,6 +192,7 @@ was reworded.
 - 167. A host tells a machine about a wafer
 - 168. Where a wafer goes when it is done
 - 169. A job stops at the event its host named
+- 170. A control job says how far its process jobs are
 
 ## 0. The repository and its build
 
@@ -6254,7 +6255,7 @@ CI runs two test projects at a time. On Windows a slow disk had tests run into t
 
 ## 169. A job stops at the event its host named
 
-feat - its hash is added by the next chapter
+feat - `f0d8187`
 
 A host may name collection events that a control job or a process job is to pause at: PauseEvent of
 E94, and PRPAUSEEVENT of E40. Both were read, kept and reported, and nothing ever paused. The
@@ -6273,3 +6274,26 @@ packages of the jobs see no collection event, and GemEquipment told nobody of on
 The packages stay apart. Joining them is two lines of the application's, and the READMEs have them.
 
 33 controls, each caught.
+
+## 170. A control job says how far its process jobs are
+
+feat - its hash is added by the next chapter
+
+Two attributes of a control job are about its process jobs, and this library left both out because
+ControlJobs has no process jobs: CurrentPRJob, the ones that are running, and PRJobStatusList, how
+far each of them is.
+
+- ControlJobManager.ProcessJobStatus is where a machine says what becomes of a process job. With it
+  a control job has both attributes, read only. Without it they are unknown names, as before,
+  because an empty list would tell a host that nothing runs.
+- ControlJobProcessBridge.Status is that answer for a machine with MaterialFlow, and the
+  registration sets it where nothing is there.
+- A process job that the machine does not have is left out, as the Mitsubishi manual says. So is
+  one that a finished control job let go of, which may be running for another by now.
+- ProcessJob.StateCode is the number the attribute PRJobState has, which the object provider kept
+  to itself.
+
+The Mitsubishi manual prints both attributes, with the state in U1. Keithley's prints
+PRJobStatusList alone, with the state in I4; U1 is what both print for PRJobState itself.
+
+18 controls, each caught.

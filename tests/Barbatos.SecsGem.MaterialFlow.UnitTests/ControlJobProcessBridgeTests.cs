@@ -79,6 +79,24 @@ public sealed class ControlJobProcessBridgeTests
     private static ControlJobProcessing[] Listing(params string[] processJobIds)
         => [.. processJobIds.Select(static id => new ControlJobProcessing(id))];
 
+    [Fact]
+    public void A_process_job_is_as_far_as_its_attribute_says()
+    {
+        var machine = Build(["PJ-1", "PJ-2", "PJ-3", "PJ-4"]);
+
+        machine.Put("PJ-1", ProcessJobState.Paused);
+        machine.Run("PJ-2");
+        machine.Put("PJ-3", ProcessJobState.Aborting);
+        Assert.True(machine.Processes.AbortComplete("PJ-3").IsAccepted);
+
+        Assert.Equal(new ControlJobProcessStatus(7, IsFinished: false), machine.Bridge.Status("PJ-1"));
+        Assert.Equal(new ControlJobProcessStatus(4, IsFinished: true), machine.Bridge.Status("PJ-2"));
+        Assert.Equal(new ControlJobProcessStatus(11, IsFinished: true), machine.Bridge.Status("PJ-3"));
+        Assert.Equal(new ControlJobProcessStatus(0, IsFinished: false), machine.Bridge.Status("PJ-4"));
+        Assert.Null(machine.Bridge.Status("PJ-9"));
+        Assert.Throws<ArgumentNullException>(() => machine.Bridge.Status(null!));
+    }
+
     /// <summary>A running control job over some process jobs that are all queued.</summary>
     private static Machine Build(
         string[] processJobIds,

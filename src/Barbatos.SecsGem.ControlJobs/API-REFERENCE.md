@@ -45,6 +45,7 @@ connection and no messages: nearly all of its tests never open a link.
 | `Start` | `ControlJobResult Start(string controlJobId)` | Only from `WaitingForStart`. |
 | `Pause` | `ControlJobResult Pause(string controlJobId)` | Only from `Executing`. |
 | `PauseOnEvent` | `IReadOnlyList<string> PauseOnEvent(uint eventId)` | A collection event has happened: pauses the executing jobs that name it in `PauseEventIds`, and says which. |
+| `ProcessJobStatus` | `Func<string, ControlJobProcessStatus?>? { get; set; }` | What becomes of a process job, by its name; `null` for one the machine does not have. With it a control job has `CurrentPRJob` and `PRJobStatusList`. |
 | `KnowsEvent` | `Func<uint, bool>? { get; set; }` | Whether the machine has a collection event of that number. `Create` and `Describe` refuse one it has not with `VerificationError`. `null` takes any. |
 | `Resume` | `ControlJobResult Resume(string controlJobId)` | Only from `Paused`. |
 | `MaterialFinished` | `ControlJobResult MaterialFinished(string controlJobId)` | The machine's own ending, only from `Executing`. Completion `Completed`. Refused for a job that ends with its process jobs. |
@@ -160,10 +161,13 @@ for a parameter of the machine's own. `ActionName` is the name of the other one,
 | --- | --- |
 | S14F9 | Creates a job, `Queued`, under the `ObjID` the host sent or a name the machine makes up. Without `ProcessingCtrlSpec` it is `InsufficientParameters`. An unknown attribute or a value that cannot be read refuses all of it. |
 | S14F11 | Deletes a finished job or a queued one. One in between is refused with `CommandNotValidForState`. |
-| S14F1, S1F19 | Reads the ten attributes in the [README](README.md#over-the-wire). A job that has not ended reads a zero-length `Completion`. |
-| S14F3 | Writes seven of them, through the manager, so only while the job is `Queued`. `State`, `Completion` and `StartMethod` are `ReadOnlyAttribute`, any other name `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. They are taken in one call or not at all. |
+| S14F1, S1F19 | Reads the ten attributes in the [README](README.md#over-the-wire), and the two about process jobs where `ControlJobManager.ProcessJobStatus` is set. A job that has not ended reads a zero-length `Completion`. |
+| S14F3 | Writes seven of them, through the manager, so only while the job is `Queued`. `State`, `Completion`, `StartMethod` and the two about process jobs are `ReadOnlyAttribute`, any other name `UnknownAttributeName`, and a value that cannot be read `InvalidAttributeValue`. They are taken in one call or not at all. |
 
 Finished jobs are among the instances until a host deletes them.
+
+`ControlJobProcessStatus(byte State, bool IsFinished)`: `readonly record struct`. `State` is
+`PRJobState`'s number, and `IsActive` is taken up and not over.
 
 A machine that also does E87 and E90 composes: each provider answers for its own types.
 

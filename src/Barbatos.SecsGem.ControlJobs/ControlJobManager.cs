@@ -92,6 +92,20 @@ public sealed class ControlJobManager
     /// </remarks>
     public Func<string, ControlJobProperties, ServiceError?>? CheckProperties { get; set; }
 
+    /// <summary>What becomes of a process job, by its name, or <see langword="null"/> for a machine that does not say.</summary>
+    /// <remarks>
+    /// <para>
+    /// With this a control job has two attributes more, <c>CurrentPRJob</c> and <c>PRJobStatusList</c>.
+    /// Without it a host is told that there are none of those names, which is better than an empty list: that
+    /// would say that nothing runs. Answer <see langword="null"/> for a process job the machine does not have.
+    /// </para>
+    /// <para>
+    /// Called outside the manager's lock. <c>ControlJobProcessBridge.Status</c> in
+    /// <c>Barbatos.SecsGem.MaterialFlow</c> is one.
+    /// </para>
+    /// </remarks>
+    public Func<string, ControlJobProcessStatus?>? ProcessJobStatus { get; set; }
+
     /// <summary>Whether this machine has a collection event of that number, or <see langword="null"/> for one that does not say.</summary>
     /// <remarks>
     /// Without this a job may name any event to pause it, and one that is no event of the machine's never

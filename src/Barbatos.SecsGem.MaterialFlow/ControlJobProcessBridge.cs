@@ -160,6 +160,19 @@ public sealed class ControlJobProcessBridge
         return null;
     }
 
+    /// <summary>What becomes of a process job, or <see langword="null"/> for one this machine does not have.</summary>
+    /// <param name="processJobId">Which process job.</param>
+    /// <returns>Its state, as an attribute has it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// For <see cref="ControlJobManager.ProcessJobStatus"/>, which gives a control job <c>CurrentPRJob</c> and
+    /// <c>PRJobStatusList</c>.
+    /// </remarks>
+    public ControlJobProcessStatus? Status(string processJobId)
+        => _processJobs.Find(processJobId) is { } job
+            ? new ControlJobProcessStatus(job.StateCode, job.IsFinished)
+            : null;
+
     /// <summary>Begins setting up the next process job of a running control job.</summary>
     /// <param name="controlJobId">Which control job.</param>
     /// <returns>

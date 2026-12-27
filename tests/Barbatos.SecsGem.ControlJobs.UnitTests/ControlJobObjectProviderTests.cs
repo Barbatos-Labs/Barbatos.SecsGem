@@ -112,6 +112,71 @@ public class ControlJobObjectProviderTests
     public async Task A_read_of_named_attributes_gives_those_and_leaves_out_what_a_job_does_not_have()
         => Assert.Equal(["State", "ProcessingCtrlSpec"], (await Loaded().Provider.LookAsync(Type, "CJ-1", "State", "SlotMap", "ProcessingCtrlSpec"))!.Keys);
 
+    [Fact]
+    public async Task A_machine_that_says_nothing_of_process_jobs_has_no_attribute_about_them()
+    {
+        var (_, provider) = Loaded();
+
+        // Not an empty list, which would say that nothing runs.
+        Assert.Empty((await provider.LookAsync(Type, "CJ-1", "CurrentPRJob", "PRJobStatusList"))!);
+        Assert.Equal(
+            [ServiceErrorCodes.UnknownAttributeName],
+            await provider.TellAsync(Type, "CJ-1", ("CurrentPRJob", SecsItem.L())));
+    }
+
+    [Fact]
+    public async Task A_job_says_how_far_its_process_jobs_are()
+    {
+        var manager = new ControlJobManager
+        {
+            ProcessJobStatus = static processJobId => processJobId switch
+            {
+                "PJ-1" => new ControlJobProcessStatus(11, IsFinished: true),
+                "PJ-2" => new ControlJobProcessStatus(3, IsFinished: false),
+                "PJ-3" => new ControlJobProcessStatus(0, IsFinished: false),
+                "PJ-4" => new ControlJobProcessStatus(7, IsFinished: false),
+                _ => null,
+            },
+        };
+        var provider = new ControlJobObjectProvider(manager);
+        var names = await provider.GetAttributeNamesAsync(Type, Token);
+
+        Assert.True(manager.Create("CJ-1", new ControlJobProperties
+        {
+            Processing = [new("PJ-4"), new("PJ-1"), new("PJ-9"), new("PJ-2"), new("PJ-3")],
+        }).IsAccepted);
+        Assert.Equal(["CurrentPRJob", "PRJobStatusList"], names.Skip(10));
+
+        var read = (await provider.LookAsync(Type, "CJ-1", [.. names]))!;
+
+        // In the order of the job, and without the one the machine does not have.
+        Assert.Equal(names, read.Keys);
+        Assert.Equal(SecsItem.L(SecsItem.A("PJ-4"), SecsItem.A("PJ-2")), read["CurrentPRJob"]);
+        Assert.Equal(
+            SecsItem.L(
+                SecsItem.L(SecsItem.A("PJ-4"), SecsItem.U1(7)),
+                SecsItem.L(SecsItem.A("PJ-1"), SecsItem.U1(11)),
+                SecsItem.L(SecsItem.A("PJ-2"), SecsItem.U1(3)),
+                SecsItem.L(SecsItem.A("PJ-3"), SecsItem.U1(0))),
+            read["PRJobStatusList"]);
+
+        // They are the machine's to say.
+        Assert.Equal(
+            [ServiceErrorCodes.ReadOnlyAttribute, ServiceErrorCodes.ReadOnlyAttribute],
+            await provider.TellAsync(
+                Type,
+                "CJ-1",
+                ("CurrentPRJob", SecsItem.L()),
+                ("PRJobStatusList", SecsItem.L())));
+
+        // A job that is over has let go of the ones that were not, whoever runs them now.
+        Assert.True(manager.Select("CJ-1").IsAccepted);
+        Assert.True(manager.Command("CJ-1", ControlJobCommand.Stop).IsAccepted);
+        read = (await provider.LookAsync(Type, "CJ-1", [.. names]))!;
+        Assert.Equal(SecsItem.L(), read["CurrentPRJob"]);
+        Assert.Equal(SecsItem.L(SecsItem.L(SecsItem.A("PJ-1"), SecsItem.U1(11))), read["PRJobStatusList"]);
+    }
+
     // ------------------------------------------------------------------ writing
 
     [Fact]

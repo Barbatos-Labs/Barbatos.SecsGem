@@ -223,6 +223,8 @@ await objects.DeleteAsync(created.ObjectSpecification);
 | `MtrlOutByStatus` | list of `{MaterialStatus, destination}` | Where material goes by what became of it. No slots is any slot |
 | `PauseEvent` | list of `U4` | The collection events that pause it. See [below](#the-events-it-pauses-at) |
 | `DataCollectionPlan` | `A` | |
+| `CurrentPRJob` | list of `A` | The process jobs the machine has taken up and not finished. Only [where it says so](#how-far-its-process-jobs-are) |
+| `PRJobStatusList` | list of `{PRJobID, U1 PRJobState}` | How far each of its process jobs is. The same |
 | `Completion` | `A` | **This library's own**: how it ended, as a word. Zero-length until it has |
 
 **States are readable and not writable.** `State` and `Completion` are the machine's: a host that
@@ -245,9 +247,7 @@ acts on none of it: which rules there are, and what a material status means, are
 [`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md), for a machine that tracks them.
 
 One of the two manuals spells `MtrlOutByStatus` with a small b, and names are compared exactly: a
-host written for that spelling is told that there is no such attribute. Both print two more
-attributes, `CurrentPRJob` and `PRJobStatusList`, about the process jobs that are running, which
-this package does not know.
+host written for that spelling is told that there is no such attribute.
 
 What the manager refuses is the error the host is given, code and sentence, on S14F4, S14F10 and
 S14F12 as on S16F28.
@@ -301,6 +301,25 @@ identifier names a carrier at
 all, whether a verified carrier has to be at a port, what a stopped carrier does to a lot - are
 options rather than guesses. Nothing in *this* package knows E87 exists, which is the property
 that makes the join possible at all.
+
+## How far its process jobs are
+
+This package has no process jobs, so `CurrentPRJob` and `PRJobStatusList` are there once a machine says
+what becomes of one:
+
+```csharp
+manager.ProcessJobStatus = processJobId => processJobs.Find(processJobId) is { } job
+    ? new ControlJobProcessStatus(job.StateCode, job.IsFinished)    // Barbatos.SecsGem.ProcessJobs
+    : null;
+```
+
+[`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) does that by itself. Without it a host is told
+that there are no attributes of those names: an empty list would tell it that nothing runs. A process job
+that the machine does not have is left out of both, as the Mitsubishi manual says. So is one that a control
+job let go of when it ended, which may be running for another by now.
+
+That manual has both attributes, and the state in `U1`. Keithley's has `PRJobStatusList` alone, with the
+state in `I4`.
 
 ## The events it pauses at
 

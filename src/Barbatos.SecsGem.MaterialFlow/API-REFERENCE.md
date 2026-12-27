@@ -244,6 +244,7 @@ reaches, and when the control job is over.
 | `Attach` | `void Attach()` | Listens for process jobs that end or are taken out of the queue, and sets `ControlJobManager.EndsWithItsProcessJobs`. Attaching twice listens once. |
 | `Detach` | `void Detach()` | Stops listening and clears it. A control job that is being ended waits for `Finish`. |
 | `Check` | `ServiceError? Check(string controlJobId, ControlJobProperties properties)` | What is wrong with the process jobs that are listed, or `null`. For `ControlJobManager.CheckProperties`. |
+| `Status` | `ControlJobProcessStatus? Status(string processJobId)` | How far a process job is, or `null` for one this machine does not have. For `ControlJobManager.ProcessJobStatus`. |
 | `BeginNext` | `ControlJobProcessResult BeginNext(string controlJobId)` | Begins setting up the next process job of an `Executing` control job. None is an accepted answer. |
 | `Command` | `ControlJobProcessResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)` | Any command. A cancel, a stop and an abort reach the process jobs. |
 | `Finish` | `ControlJobProcessResult Finish(string controlJobId)` | Ends a control job whose process jobs are over; otherwise the ones it waits for are in `Refused`. |

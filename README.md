@@ -293,6 +293,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 167 | **A host tells a machine about a wafer.** E90's `UpdateSubstrateObject`, an S14F19 that moves a substrate, labels it, or begins one; and a substrate's `MaterialStatus`. | Done |
 | 168 | **Where a wafer goes when it is done.** The fifth join in `MaterialFlow`: E94's `MtrlOutSpec` and `MtrlOutByStatus` become the destinations of E90's wafers, and a wafer that changed carriers leaves with the one it is in. | Done |
 | 169 | **A job stops at the event its host named.** `PauseEvent` and `PRPAUSEEVENT` were kept and reported. `GemEquipment.EventOccurred` tells the machine of its own collection events, and both job managers pause by them. | Done |
+| 170 | **A control job says how far its process jobs are.** `CurrentPRJob` and `PRJobStatusList` were left out, because `ControlJobs` has no process jobs. A machine that has says so, and `MaterialFlow` does it for one. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

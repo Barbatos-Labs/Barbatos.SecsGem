@@ -3843,6 +3843,7 @@ internal static class Program
 
                 flow.LotJobs.Attach();
                 flow.Jobs.CheckProperties = flow.LotJobs.Check;
+                flow.Jobs.ProcessJobStatus = flow.LotJobs.Status;
 
                 ok &= flow.Jobs.Create(Lot, new ControlJobProperties
                 {
@@ -3866,8 +3867,22 @@ internal static class Program
                     }
                 }
 
-                // One is over, one is running and one has not started. The host stops the lot and wants the
-                // last one kept, for a lot to come.
+                // One is over, one is running and one has not started, and the host reads that of the lot.
+                var running = SecsItem.L();
+
+                await objects.GetAttributesAsync(
+                    "ControlJob",
+                    Lot,
+                    ["CurrentPRJob", "PRJobStatusList"],
+                    values =>
+                    {
+                        Console.WriteLine($"   S14F1  -> {Describe(values)}");
+                        running = SecsItem.L([.. values.Attributes[0].Value.Items.ToArray().Select(static one => SecsItem.A(one.GetString()))]);
+                    },
+                    cancellationToken);
+                ok &= running.Equals(SecsItem.L(SecsItem.A(listed[1])));
+
+                // The host stops the lot and wants the last one kept, for a lot to come.
                 var stoppedLot = await flow.JobHost.CommandAsync(Lot, ControlJobCommand.Stop, ControlJobAction.SaveJobs, cancellationToken);
 
                 Console.WriteLine($"   S16F27 -> Stop accepted={stoppedLot.IsAccepted}: {string.Join(", ", flow.Processes.Jobs.Select(job => $"{job.ProcessJobId} is {job.State}"))}");
@@ -3887,6 +3902,7 @@ internal static class Program
                     && (await flow.ProcessHost.DequeueAsync([listed[2]], cancellationToken)).IsAccepted;
 
                 flow.Jobs.CheckProperties = null;
+                flow.Jobs.ProcessJobStatus = null;
                 flow.Jobs.QueueSpace = null;
                 flow.Jobs.JobStateChanged -= countingLots;
                 flow.LotJobs.Detach();

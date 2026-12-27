@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 169. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 170. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -97,7 +97,8 @@ the Mitsubishi one, and what they print is a numbered state table for each: E40'
 E90's are done, in chapters 154 to 157. Of E94 nothing that is known is left: several jobs at
 a time is chapter 164, a job that goes when its material has left is chapter 165, and the output it asks
 for becoming the destinations of wafers is chapter 168,
-and the events that pause a job are chapter 169. Not done of E87: the events that are only
+and the events that pause a job are chapter 169. The two attributes of a control job that are about
+its process jobs are chapter 170. Not done of E87: the events that are only
 the machine's to know, such as a clamp or a door, which `Carriers` leaves to the application and says
 so. A substrate's history is chapter 158, and a host that registers one or says that one is gone is chapter
 159. The state of its identifier is chapter 161; the numbers 15 to 20 of its transitions, and what sets

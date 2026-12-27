@@ -2850,6 +2850,10 @@ internal static class Program
         Assert(bridge.BeginNext("CJ-1").ProcessJobs is ["PJ-1"], "the first process job was not begun");
         Assert(processes.SetupComplete("PJ-1").IsAccepted, "the first process job would not run");
 
+        Assert(
+            jobs.ProcessJobStatus!("PJ-1") is { State: 3, IsActive: true } && jobs.ProcessJobStatus("PJ-9") is null,
+            "the control job does not know how far its process jobs are");
+
         var stopped = provider.GetRequiredService<ControlJobEquipment>()
             .PerformCommand!("CJ-1", ControlJobCommand.Stop, ControlJobAction.RemoveJobs);
 

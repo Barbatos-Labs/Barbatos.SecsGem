@@ -107,7 +107,8 @@ No slots is the whole carrier.
 `sealed class`. Public getters, **internal setters**: the only thing that can move a process job is
 the manager. It has every member of `ProcessJobDefinition`, and `State`, `PausedFrom`
 (`ProcessJobState?`, where a resume puts it back, `null` while it is not paused or pausing),
-`Completion` (`ProcessJobCompletion?`, `null` while it has not ended), `IsFinished`, and `IsActive` -
+`Completion` (`ProcessJobCompletion?`, `null` while it has not ended), `IsFinished`, `StateCode` - `State` as the
+attribute `PRJobState` has it, with 10 for stopped and 11 for aborted - and `IsActive` -
 anything but `Queued` and `ProcessComplete`, so the job holds material. A job that was taken out of
 the queue is finished, and its `State` stays the last it had.
 

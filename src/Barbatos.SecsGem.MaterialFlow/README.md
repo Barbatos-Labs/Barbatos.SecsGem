@@ -446,6 +446,10 @@ other control job. `Check` is that rule, and the registration puts it in
 `ControlJobManager.CheckProperties` when nothing is there. It means that a host creates the process
 jobs first, which is the order both manuals show.
 
+**A host that reads the control job is told how far they are**, in `CurrentPRJob` and
+`PRJobStatusList`. `Status` is where that comes from, and the registration puts it in
+`ControlJobManager.ProcessJobStatus` when nothing is there.
+
 **What it does not do.** A process job that is over stays until the application removes it. A
 process job that a host takes out of the queue raises no event, so a control job that was waiting
 for just that one ends at the next `BeginNext`, or when the application calls `Finish`. If a host

@@ -185,10 +185,11 @@ public static class MaterialFlowServiceCollectionExtensions
     /// </para>
     /// <para>
     /// As soon as it is resolved the bridge is attached, performs the commands that arrive on
-    /// <c>S16F27</c>, checks the process jobs a control job is created with, and keeps a process job
-    /// waiting for its carriers when the container has a <see cref="CarrierManager"/>. The last three are
-    /// only for a machine that set nothing of its own in
-    /// <see cref="ControlJobEquipment.PerformCommand"/>, <see cref="ControlJobManager.CheckProperties"/> and
+    /// <c>S16F27</c>, checks the process jobs a control job is created with, tells a host that reads the
+    /// control job how far they are, and keeps a process job waiting for its carriers when the container has
+    /// a <see cref="CarrierManager"/>. All but the first are only for a machine that set nothing of its own in
+    /// <see cref="ControlJobEquipment.PerformCommand"/>, <see cref="ControlJobManager.CheckProperties"/>,
+    /// <see cref="ControlJobManager.ProcessJobStatus"/> and
     /// <see cref="ControlJobProcessOptions.MaterialIsReady"/>.
     /// </para>
     /// </remarks>
@@ -223,6 +224,7 @@ public static class MaterialFlowServiceCollectionExtensions
 
             bridge.Attach();
             controlJobs.CheckProperties ??= bridge.Check;
+            controlJobs.ProcessJobStatus ??= bridge.Status;
 
             if (services.GetService<ControlJobEquipment>() is { } equipment)
             {

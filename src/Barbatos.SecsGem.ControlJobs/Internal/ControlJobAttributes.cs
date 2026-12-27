@@ -26,6 +26,8 @@ internal static class ControlJobAttributes
     internal const string DataCollectionPlan = "DataCollectionPlan";
     internal const string State = "State";
     internal const string Completion = "Completion";
+    internal const string CurrentProcessJobs = "CurrentPRJob";
+    internal const string ProcessJobStates = "PRJobStatusList";
 
     private delegate bool Reader<T>(SecsItem item, out T value);
 
@@ -61,6 +63,35 @@ internal static class ControlJobAttributes
         Completion => SecsItem.A(job.Completion?.ToString()),
         _ => null,
     };
+
+    /// <summary>The two attributes about the process jobs, for a machine that says what becomes of them.</summary>
+    internal static SecsItem? Write(ControlJob job, string name, Func<string, ControlJobProcessStatus?> status) => name switch
+    {
+        CurrentProcessJobs => SecsItem.L([.. Managed(job, status)
+            .Where(static one => one.Status.IsActive)
+            .Select(static one => SecsItem.A(one.ProcessJobId))]),
+        ProcessJobStates => SecsItem.L([.. Managed(job, status)
+            .Select(static one => SecsItem.L(SecsItem.A(one.ProcessJobId), SecsItem.U1(one.Status.State)))]),
+        _ => Write(job, name),
+    };
+
+    /// <summary>The process jobs that are the control job's, in its order.</summary>
+    /// <remarks>
+    /// One that the machine does not have is left out. So is one that a finished control job let go of before
+    /// it was over: it may be running by now, and for somebody else.
+    /// </remarks>
+    private static IEnumerable<(string ProcessJobId, ControlJobProcessStatus Status)> Managed(
+        ControlJob job,
+        Func<string, ControlJobProcessStatus?> status)
+    {
+        foreach (var processJobId in job.Processing.Select(static one => one.ProcessJobId))
+        {
+            if (status(processJobId) is { } found && (found.IsFinished || !job.IsFinished))
+            {
+                yield return (processJobId, found);
+            }
+        }
+    }
 
     private static SecsItem Slots(ControlJobSlots? slots)
         => slots is null

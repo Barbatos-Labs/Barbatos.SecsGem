@@ -24,8 +24,9 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <strong>On provenance.</strong> The attributes, their shapes, their codes and which of them a host may
 /// set are what the manuals of two equipment suites print, which agree but for one letter: one of them
 /// writes <c>MtrlOutbyStatus</c>. Neither is SEMI E94.
-/// <c>Completion</c> is this library's own. The two attributes about process jobs that are running,
-/// <c>CurrentPRJob</c> and <c>PRJobStatusList</c>, are not here, because this package does not know.
+/// <c>Completion</c> is this library's own. The two attributes about the process jobs, <c>CurrentPRJob</c>
+/// and <c>PRJobStatusList</c>, are there for a machine that sets
+/// <see cref="ControlJobManager.ProcessJobStatus"/>, because this package has no process jobs.
 /// </para>
 /// </remarks>
 public sealed class ControlJobObjectProvider : IObjectProvider
@@ -51,6 +52,14 @@ public sealed class ControlJobObjectProvider : IObjectProvider
     private static readonly string[] CreatableNames = AttributeNames[2..];
     private static readonly string[] SettableNames = AttributeNames[3..];
 
+    // Read only, and only where the machine says what becomes of its process jobs.
+    private static readonly string[] AllNames =
+    [
+        .. AttributeNames,
+        ControlJobAttributes.CurrentProcessJobs,
+        ControlJobAttributes.ProcessJobStates,
+    ];
+
     private readonly ControlJobManager _manager;
     private int _created;
 
@@ -74,7 +83,7 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         ArgumentNullException.ThrowIfNull(objectType);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == ControlJobType ? AttributeNames : []);
+        return ValueTask.FromResult<IReadOnlyList<string>>(objectType == ControlJobType ? Names : []);
     }
 
     /// <inheritdoc/>
@@ -97,7 +106,9 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         cancellationToken.ThrowIfCancellationRequested();
 
         return ValueTask.FromResult(name.ObjectType == ControlJobType && _manager.Find(name.ObjectId) is { } job
-            ? Collect(attributes, attribute => ControlJobAttributes.Write(job, attribute))
+            ? Collect(attributes, _manager.ProcessJobStatus is { } status
+                ? attribute => ControlJobAttributes.Write(job, attribute, status)
+                : attribute => ControlJobAttributes.Write(job, attribute))
             : null);
     }
 
@@ -168,6 +179,8 @@ public sealed class ControlJobObjectProvider : IObjectProvider
         return ValueTask.FromResult(Errors(_manager.Delete(name.ObjectId)));
     }
 
+    private string[] Names => _manager.ProcessJobStatus is null ? AttributeNames : AllNames;
+
     private string NextId()
     {
         string name;
@@ -200,14 +213,14 @@ public sealed class ControlJobObjectProvider : IObjectProvider
     }
 
     /// <summary>Reads what a job is for, every name and every value of it before anything is done.</summary>
-    private static bool TryRead(
+    private bool TryRead(
         IReadOnlyList<ObjectAttribute> attributes,
         string[] settable,
         [NotNullWhen(true)] out ControlJobProperties? properties,
         out IReadOnlyList<ServiceError> errors)
     {
         properties = null;
-        errors = ObjectErrors.NotSettable(ControlJobType, attributes, AttributeNames, settable);
+        errors = ObjectErrors.NotSettable(ControlJobType, attributes, Names, settable);
 
         if (errors.Count > 0)
         {

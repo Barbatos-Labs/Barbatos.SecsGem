@@ -207,6 +207,19 @@ public sealed class ProcessJob
     /// </remarks>
     public bool IsFinished => State is ProcessJobState.ProcessComplete || Completion is not null;
 
+    /// <summary>Gets the state as the attribute <c>PRJobState</c> counts it, which is two past what <c>PRSTATE</c> does.</summary>
+    /// <remarks>
+    /// <c>PRSTATE</c> ends at aborting, so S16F20 says of a job that was aborted that it is complete. The
+    /// attribute has 10 for stopped and 11 for aborted, and a host that reads one is told which. It has no
+    /// number for a job called off before it ran, which keeps the one it had.
+    /// </remarks>
+    public byte StateCode => Completion switch
+    {
+        ProcessJobCompletion.Stopped => 10,
+        ProcessJobCompletion.Aborted => 11,
+        _ => (byte)State,
+    };
+
     /// <summary>Gets a value indicating whether the job holds material it has not let go of.</summary>
     /// <remarks>
     /// Everything from the moment the machine takes the job up to the moment it is over: a paused job
