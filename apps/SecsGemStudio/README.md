@@ -8,9 +8,9 @@ first.
 [`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
 and the plan in phases.
 
-Phase 3 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read. The
-factory from above is phase 4, and an agent phase 5. The code under `spikes/` is what phase 0 tried before,
-and is thrown away when nothing needs it any more.
+Phase 4 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, and the
+factory from above with its messages on their way. An agent is phase 5. The code under `spikes/` is what phase
+0 tried before, and is thrown away when nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -43,6 +43,7 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 | [`Presentation.Abstractions`](src/Presentation.Abstractions) | What is selected, the texts, the thread of the window, its dialogs and settings |
 | [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
+| [`Presentation.TopDown`](src/Presentation.TopDown) | The factory from above, in one `Viewport3D`. Where everything is, and what is on its way, is in `Presentation` |
 | [`App`](src/App) | The window, its tables, the dialogs of Windows, and what puts it all together |
 
 Which may refer to which is a table in
@@ -108,7 +109,8 @@ going on, or a link that leads out of Studio, which is phase 6.
 | Where | What |
 | --- | --- |
 | Left | The project, the kinds of steps, and the 514 messages of the standards with an example of each in SML |
-| Middle | The scenario, or what the machine has: its variables, constants, events, reports, alarms and commands |
+| Middle, above | The factory from above: the lamps say how each machine is, and the messages go along their links |
+| Middle, below | The scenario, or what the machine has: its variables, constants, events, reports, alarms and commands |
 | Right | What is selected, and all of its fields |
 | Below | The trace, a line for each message with its SML beside it, and what is wrong with the project |
 
@@ -116,9 +118,19 @@ going on, or a link that leads out of Studio, which is phase 6.
 | --- | --- |
 | F5, F6, F10, Shift+F5 | Run, pause or go on, one step, stop |
 | Space on the canvas, or a line let go there | Search for a step, by its name or its message |
-| F | Show the whole scenario |
+| F | Show the whole scenario, or on the floor what is selected |
+| Home, the wheel, the arrows on the floor | Show all of it, nearer or farther, move over it |
 | Delete, Ctrl+A, C, V, Z, Y | As everywhere. Every change can be taken back, and the button says what it would be |
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and none |
+
+On the floor the left button selects, and moves a machine; twice flies to it. With the middle button, or with
+the
+left one beside everything, the floor itself is moved, and the right one tilts it. A message can be selected
+too, and then its line in the trace and the step that sent it are.
+
+What the floor shows is a replay of the trace, and never the run itself: each message takes its 600 ms, however
+fast it was. Where many wait they hurry, and where very many do they become one with a number on it. The button
+with the arrow shows the whole run once more, one after the other.
 
 A step that has something wrong says so on the canvas, and a line that does not go where it is held says why
 before it is let go. Warnings and errors of Studio itself are in `%LOCALAPPDATA%\SecsGemStudio\logs`. What went
@@ -126,6 +138,10 @@ over a link is not: that is in the trace.
 
 `SecsGemStudio.exe --self-check <folder>` opens the sample, runs it, writes a picture of each page and ends with
 0 when the scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
+
+`SecsGemStudio.exe --measure <folder>` runs a factory with 50 machines and writes to `floor.md` how many
+pictures
+a second this computer draws of it. It takes half a minute, with the window in front.
 
 ## Phase 0
 

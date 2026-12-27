@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
@@ -18,7 +19,7 @@ namespace Barbatos.SecsGemStudio.App.Services;
 
 /// <summary>Opens the sample, runs it and keeps pictures of the window, so that a computer without anybody at it can tell whether Studio works.</summary>
 /// <remarks><c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if the scenario passed and nothing went wrong.</remarks>
-internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, ISelection selection, FileLoggerProvider log)
+internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, ISelection selection, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
@@ -26,7 +27,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
     private const double Scale = 1.5;
 
     /// <summary>Gets a value indicating whether nobody is there to read a message.</summary>
-    public static bool IsRunning { get; } = Folder(Environment.GetCommandLineArgs()) is not null;
+    public static bool IsRunning { get; } = Folder(Environment.GetCommandLineArgs()) is not null || Measurement.Folder(Environment.GetCommandLineArgs()) is not null;
 
     public static string? Folder(string[] arguments) => After(arguments, "--self-check");
 
@@ -60,6 +61,14 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             await SettleAsync();
             Picture(window, folder, "4-run");
 
+            // The messages go on for a while on the floor, and the lamps are what they are when all have arrived.
+            await UntilAsync(() => !floor.IsMoving, TimeSpan.FromSeconds(30));
+            var lamps = floor.Stations.Select(station => station.Lamp).ToList();
+            floor.ReplayCommand.Execute(null);
+            await UntilAsync(() => floor.Packets.Count > 0, TimeSpan.FromSeconds(5));
+            await Task.Delay(PacketPlayer.Trip / 2);
+            Picture(window, folder, "4-replay");
+
             window.ShowMachine();
             tree.SelectCommand.Execute(tree.Links[0]);
             await SettleAsync();
@@ -79,7 +88,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
                 return SomethingWentWrong;
             }
 
-            return run.HasPassed == true ? 0 : 1;
+            return run.HasPassed == true && lamps.TrueForAll(lamp => lamp == LampState.Ready) ? 0 : 1;
         }
         catch (Exception exception)
         {
@@ -88,7 +97,8 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
         }
     }
 
-    private static string? After(string[] arguments, string name)
+    /// <summary>Gets what comes after an argument, or null if it is not there.</summary>
+    public static string? After(string[] arguments, string name)
         => Array.IndexOf(arguments, name) is >= 0 and var at && at + 1 < arguments.Length ? arguments[at + 1] : null;
 
     /// <summary>Waits until the window has nothing left to do, twice: a layout can ask for another.</summary>
@@ -113,7 +123,16 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
     {
         var content = (FrameworkElement)window.Content;
         var picture = new RenderTargetBitmap((int)(content.ActualWidth * Scale), (int)(content.ActualHeight * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
-        picture.Render(content);
+
+        try
+        {
+            picture.Render(content);
+        }
+        catch (FileNotFoundException)
+        {
+            // WPF draws a picture without the graphics card, and Wine does not have what it needs to do that in 3D.
+            return;
+        }
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(picture));

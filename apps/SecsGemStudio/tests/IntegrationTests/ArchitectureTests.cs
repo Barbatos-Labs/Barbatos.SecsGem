@@ -42,10 +42,11 @@ public sealed class ArchitectureTests
             ["Application.Abstractions", "Presentation.Abstractions"],
             ["Barbatos.i18n.DependencyInjection", "Barbatos.i18n.Json", "CommunityToolkit.Mvvm"]),
 
-        // These two are the only ones that know WPF, and the first is the only one that knows the canvas.
+        // These three are the only ones that know WPF, and the first is the only one that knows the canvas.
         ["Presentation.Graph"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius", "Nodify"]),
+        ["Presentation.TopDown"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius"]),
         ["App"] = (
-            ["Application", "Persistence", "Presentation.Graph", "SecsGem", "Simulation"],
+            ["Application", "Persistence", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
             ["Barbatos.Wpf.Core"]),
     };
 
@@ -123,7 +124,7 @@ public sealed class ArchitectureTests
     {
         var withWindows = Projects(Path.Combine(Studio, "src")).Where(project => File.ReadAllText(project).Contains("<UseWPF>true</UseWPF>", StringComparison.Ordinal));
 
-        Assert.Equal(["App", "Presentation.Graph"], withWindows.Select(ShortName).Order());
+        Assert.Equal(["App", "Presentation.Graph", "Presentation.TopDown"], withWindows.Select(ShortName).Order());
     }
 
     private static string FindRepository()

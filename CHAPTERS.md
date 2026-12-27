@@ -207,6 +207,7 @@ was reworded.
 - 182. An SML message on one line keeps its body
 - 183. SecsGemStudio runs a scenario
 - 184. SecsGemStudio has a window
+- 185. SecsGemStudio shows the factory from above
 
 ## 0. The repository and its build
 
@@ -6647,7 +6648,7 @@ have one now. The two that are left only save the clock a needless call.
 
 ## 184. SecsGemStudio has a window
 
-feat - its hash is added by the next chapter
+feat - `93e5b25`
 
 Phase 3. A scenario is drawn on a canvas, run, and read as a trace, in English or in Vietnamese,
 and the language can be changed while it runs.
@@ -6679,3 +6680,36 @@ yet when its last line came. The window then said "Running" for good. It goes by
 
 56 tests of what is on the screen, 552 in all. 26 rules were broken one at a time. Three were not
 noticed, and each of them has a test now.
+
+## 185. SecsGemStudio shows the factory from above
+
+feat - its hash is added by the next chapter
+
+Phase 4. Over the scenario is now the factory: the host and its machines from above, a lamp on each that
+says how it is, and every message going along its link.
+
+What is seen is a replay of the trace and never the run itself. A message takes 600 ms, however fast it was.
+An answer goes when its question has arrived, and a lamp changes when the message before it is there, so
+what is seen is always in the order in which it happened. Where some wait they hurry, up to three times as fast.
+Where more than forty do, they become one with a number on it.
+
+Where everything is, what is on its way and what the camera sees is in Presentation, without WPF, and has its
+tests there. Presentation.TopDown only draws it: one Viewport3D without a hit test, shapes and paints that are
+shared and frozen, places for messages that are used again, and pictures only while something moves. The names
+are texts over it, put there by the projection that phase 0 compared with WPF's.
+
+Each link has a lane of its own. Fifty of them do not lie on each other, do not cross, and go through no
+machine. Pointing at a message selects its line in the trace and the step that sent it, and the other way round.
+A machine is moved with the mouse, as one step that can be taken back, or all are put in rows. A new machine
+stands where nobody is; before, the second one would have been put into the first.
+
+`--measure` runs a factory with fifty machines on the real engine and writes down how many pictures a second
+this computer draws. It replaces the trial of phase 0 for the number that is still open, and it found two things
+that no test had. Where only a few messages can be drawn, the first links had all the room, and the lamps of
+the others stood still: now who has waited longest is first. And links to the rows in the middle lay on each
+other. Without any graphics card, on four processors, it draws about 50 pictures a second.
+
+Not as designed: the lamp of a machine that is connected and has not said hello is steady and does not blink,
+because a lamp that blinks has the window drawing for good. And a run cannot be kept in a file yet.
+
+22 rules were broken one at a time in a copy, and each was noticed.

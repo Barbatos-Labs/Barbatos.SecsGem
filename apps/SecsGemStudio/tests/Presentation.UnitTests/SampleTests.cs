@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Samples;
 using Barbatos.SecsGemStudio.Simulation;
@@ -71,5 +72,26 @@ public sealed class SampleTests
         Assert.False(desk.Run.HasPassed);
         Assert.Contains(desk.Trace.Rows, row => row.Kind == TraceKind.Log && row.Text.Contains('2', StringComparison.Ordinal));
         Assert.EndsWith("The machine refused START", desk.Trace.Rows[^1].Text, StringComparison.Ordinal);
+    });
+
+    /// <summary>What Studio measures a computer with: all machines answer, and there are as many messages as can be shown.</summary>
+    [Fact(Timeout = 30_000)]
+    public Task TheLargeOneFillsTheFloor() => Desk.EmptyAsync(async desk =>
+    {
+        desk.Session.New(LargeFactorySample.Make(50));
+        Assert.DoesNotContain(desk.Project.State!.Issues, issue => issue.Severity == IssueSeverity.Error);
+
+        desk.Run.StartCommand.Execute(null);
+        Assert.True(desk.Run.IsRunning, desk.Notice.Text);
+        await Desk.UntilAsync(() =>
+        {
+            desk.Time.Advance(TimeSpan.FromMilliseconds(10));
+            desk.Floor.Advance(TimeSpan.FromMilliseconds(10));
+            return desk.Floor.Packets.Count == desk.Floor.MostPackets;
+        });
+
+        desk.Run.StopCommand.Execute(null);
+        await desk.FinishAsync();
+        Assert.Equal(128, desk.Floor.MostPackets);
     });
 }

@@ -47,7 +47,8 @@ public partial class App : WpfApplication
             .AddSingleton<IStudioDialogs, StudioDialogs>()
             .AddSingleton<IUiThread>(new UiThread(Dispatcher))
             .AddSingleton<MainWindow>()
-            .AddSingleton<SelfCheck>();
+            .AddSingleton<SelfCheck>()
+            .AddSingleton<Measurement>();
         builder.Services.AddAquarius();
 
         var app = builder.Build();
@@ -69,6 +70,10 @@ public partial class App : WpfApplication
         if (SelfCheck.Folder(e.Args) is { } folder)
         {
             Shutdown(await Services.GetRequiredService<SelfCheck>().RunAsync((MainWindow)MainWindow, folder));
+        }
+        else if (Measurement.Folder(e.Args) is { } report)
+        {
+            Shutdown(await Services.GetRequiredService<Measurement>().RunAsync((MainWindow)MainWindow, report));
         }
     }
 

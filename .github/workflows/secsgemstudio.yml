@@ -55,6 +55,12 @@ jobs:
             if ($run.ExitCode -ne 0) { throw "Studio ended with $($run.ExitCode) in $language." }
           }
 
+          # How fast the floor is without a graphics card. It fails when nothing was measured, and never for being slow.
+          $run = Start-Process $exe -ArgumentList '--measure', (Resolve-Path artifacts/studio).Path -PassThru
+          if (-not $run.WaitForExit(120000)) { $run.Kill($true); throw 'Studio did not finish measuring.' }
+          if ($run.ExitCode -ne 0) { throw "Studio ended with $($run.ExitCode) while measuring." }
+          Get-Content artifacts/studio/floor.md | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
       - name: Upload the pictures
         if: always() && matrix.os == 'windows-latest'
         uses: actions/upload-artifact@v7

@@ -112,7 +112,8 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 đoạn sau (`IMessageCatalog`, hồ sơ khách hàng) được thêm khi giai đoạn đó cần. Engine không biết SECS/GEM:
 `SecsGem` đưa node của mình vào qua `INodeKit`, và `Simulation` có bộ node điều khiển luồng của riêng nó.
 
-Giai đoạn 3 thêm bốn project nữa. `Presentation` không có trong bản thiết kế đầu: view model được tách khỏi WPF để
+Giai đoạn 3 thêm bốn project nữa. `Presentation` không có trong bản thiết kế đầu: view model được tách khỏi WPF
+để
 test chạy được cả trên Linux. Hai project WPF chỉ còn XAML và phần mà chỉ WPF mới biết, như kéo thả và phím bấm.
 
 Hai project `Application` dùng namespace `Barbatos.SecsGemStudio.Editing`. Một namespace tên `Application` nằm
@@ -155,7 +156,8 @@ WpfApp.Services (container gốc)
 | `MessageTemplate` | Tên và nội dung SML | Lưu tệp `.sml` riêng, dễ đọc và so sánh |
 
 `Revision` thuộc về **phiên làm việc**, không thuộc về project và không được lưu ra tệp. Nó chỉ tăng, kể cả
-khi hoàn tác hay mở project khác, nên AI gửi kèm một số cũ thì luôn bị phát hiện. Nếu lưu vào `project.json`, mỗi
+khi hoàn tác hay mở project khác, nên AI gửi kèm một số cũ thì luôn bị phát hiện. Nếu lưu vào `project.json`,
+mỗi
 lần kéo một node sẽ sửa tệp đó và hai người cùng làm sẽ luôn xung đột git. `SchemaVersion` thì ngược lại: chỉ
 có trong tệp.
 
@@ -237,7 +239,7 @@ Chọn ở đâu cũng sáng ở mọi nơi: bấm một dòng trace thì link t
 | Trạng thái máy | Nguồn trong thư viện | Đèn |
 | --- | --- | --- |
 | Chưa có link | `HsmsConnectionState.NotConnected` | Tắt |
-| Có link, chưa giao tiếp GEM | `GemEquipment.IsCommunicating = false` | Vàng nháy |
+| Có link, chưa giao tiếp GEM | `GemEquipment.IsCommunicating = false` | Vàng |
 | Offline | `GemControlState` nhóm offline | Trắng |
 | Online Local | `GemControlState.OnlineLocal` | Xanh dương |
 | Online Remote | `GemControlState.OnlineRemote` | Xanh lá |
@@ -580,7 +582,8 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 
 **Giai đoạn 4. Top-Down 3D**
 - Cảnh, camera, trạng thái, hoạt cảnh gói tin, chọn đồng bộ, phát lại trace đã lưu.
-- *Đạt khi:* giữ được ngân sách hiệu năng với dữ liệu thật từ Giai đoạn 2.
+- *Đạt khi:* giữ được ngân sách hiệu năng với dữ liệu thật từ Giai đoạn 2. **Phần mềm đã xong**, xem mục 5.8; số
+  FPS trên máy văn phòng vẫn phải đo.
 
 **Giai đoạn 5. MCP**
 - Server, tool, chính sách quyền, Bridge, panel AI bằng `ConfigureMcp`.
@@ -617,11 +620,11 @@ Số đo trên máy build Windows (4 nhân, không có card đồ họa):
 | Graph, kéo 25 node cùng dây nối | 33,1 | 1,96 ms | 2,58 ms |
 | Cảnh 3D trong lúc agent đang hỏi | 47,9 | 0,20 ms | 0,24 ms |
 
-**Cách đo trên máy văn phòng.** Ở thư mục gốc của repo, chạy lệnh dưới đây rồi để cửa sổ nằm trên cùng khoảng
-45 giây. Kết quả nằm trong `phase0-report.md`.
+**Cách đo trên máy văn phòng.** Từ Giai đoạn 4, Studio tự đo bằng cảnh thật của nó. Ở thư mục gốc của repo, chạy
+lệnh dưới đây rồi để cửa sổ nằm trên cùng khoảng 30 giây. Kết quả nằm trong `floor.md`.
 
 ```
-dotnet run --project apps/SecsGemStudio/spikes/Desktop -c Release -- --measure --out .
+dotnet run --project apps/SecsGemStudio/src/App -c Release -- --measure .
 ```
 
 **Những gì phải nhớ khi làm thật**
@@ -687,17 +690,48 @@ Trong lúc làm đã tìm ra một lỗi của thư viện: bộ đọc SML bỏ
 
 **Khác với bản thiết kế**
 
-- Cảnh 3D chưa có, nên giữa màn hình là hai trang: kịch bản và máy. Giai đoạn 4 đặt cảnh vào phía trên kịch bản.
+- Cảnh 3D chưa có, nên giữa màn hình là hai trang: kịch bản và máy. Giai đoạn 4 đặt cảnh vào phía trên kịch
+  bản.
 - "Khách hàng" trên thanh công cụ và panel AI chờ Giai đoạn 6 và 5.
 - Giao diện dùng bộ Fluent tối có sẵn trong .NET. Chưa có bản sáng.
 
 **Những gì phải nhớ**
 
-- WPF hủy container theo kiểu đồng bộ. Service nào trong container chỉ có `IAsyncDisposable` thì app hỏng lúc tắt,
-  và lỗi đó không hiện ra ở đâu ngoài nhật ký.
+- WPF hủy container theo kiểu đồng bộ. Service nào trong container chỉ có `IAsyncDisposable` thì app hỏng lúc
+  tắt, và lỗi đó không hiện ra ở đâu ngoài nhật ký.
 - Phần trang trí của Nodify mặc định không thu phóng theo canvas. Khung nhóm phải đặt lại `RenderTransform`.
-- `ToolBar` và `Menu` của WPF có vùng focus riêng, nên ô đang gõ không mất focus khi bấm nút trên đó và chữ đang gõ
-  không được ghi nhận. Cửa sổ dùng nút thường, và mỗi phím tắt chung đều kết thúc việc gõ trước.
+- `ToolBar` và `Menu` của WPF có vùng focus riêng, nên ô đang gõ không mất focus khi bấm nút trên đó và chữ
+  đang gõ không được ghi nhận. Cửa sổ dùng nút thường, và mỗi phím tắt chung đều kết thúc việc gõ trước.
+
+### 5.8 Kết quả Giai đoạn 4
+
+| Việc | Kết quả |
+| --- | --- |
+| Cảnh | Sáu mẫu máy và host, đèn theo sáu trạng thái, link xám, vàng, xanh hoặc đỏ đứt. Nhãn chữ là lớp 2D ở trên |
+| Đường link | Mỗi link có làn riêng: 50 link không đè nhau, không cắt nhau, không xuyên qua máy nào |
+| Gói tin | Phát lại trace, mỗi bản tin 600 ms. Trả lời chỉ đi khi câu hỏi đã tới nơi, và đèn chỉ đổi khi bản tin trước nó đã tới |
+| Camera | Kéo, lăn chuột quanh con trỏ, nghiêng 45–89°, bay tới máy trong 250 ms, theo dõi link đang có bản tin |
+| Chọn đồng bộ | Bấm gói tin trên sàn thì dòng trace và bước đã gửi nó cùng sáng, và ngược lại |
+| Sắp xếp | Kéo máy bằng chuột (một bước hoàn tác), xếp tất cả vào hàng, máy mới đứng ở chỗ còn trống |
+| Phát lại | Xem lại lần chạy vừa rồi từ đầu, từng bản tin một |
+
+`--measure` chạy 50 máy bằng engine thật, mỗi link ba câu hỏi một lượt. Trên Linux dưới Wine, 4 nhân, **không
+có card đồ họa** (nên chỉ có 32 gói tin cùng lúc), cảnh đạt khoảng 50 hình mỗi giây.
+
+**Khác với bản thiết kế**
+
+- Đèn "có link, chưa giao tiếp" sáng vàng liên tục chứ không nháy. Đèn nháy bắt cửa sổ vẽ mãi, kể cả khi không
+  có gì chuyển động.
+- Khi nhiều bản tin chờ trên một link thì chúng đi nhanh dần, tối đa gấp ba. Quá 40 bản tin thì gộp thành một
+  khối có số.
+- Chưa mở lại được một trace đã cất thành tệp. Chỉ phát lại được lần chạy đang có trong cửa sổ.
+
+**Những gì phải nhớ**
+
+- Khi chỗ vẽ có hạn, link nào chờ lâu nhất phải được đi trước. Nếu đi theo thứ tự thì các link cuối không bao
+  giờ có gói tin nào, và đèn của chúng đứng yên. Phép đo 50 máy tìm ra lỗi này, không phải test.
+- Dải link nằm sát sàn, nên `NearPlaneDistance` phải theo khoảng cách của camera. Để mặc định thì link nhấp
+  nháy với sàn.
 
 ---
 
@@ -709,13 +743,15 @@ Trong lúc làm đã tìm ra một lỗi của thư viện: bộ đọc SML bỏ
 | Q2 | Control vẽ graph? | **Nodify** 7.3.0, giấy phép MIT. Chỉ `Presentation.Graph` biết đến nó |
 | Q3 | Lấy `Barbatos.SecsGem` từ đâu? | `ProjectReference` thẳng vào các project trong `src/` |
 | Q4 | MCP server nằm ở đâu? | **Trong Studio** |
-| Q5 | Bắt đầu Giai đoạn 1? | Có. Giai đoạn 1 và 2 không phụ thuộc vào số FPS. Cần số đó trước Giai đoạn 4 |
+| Q5 | Bắt đầu Giai đoạn 1? | Có. Giai đoạn 1 và 2 không phụ thuộc vào số FPS. Giai đoạn 4 đã làm mà chưa có số đó, xem 5.8 |
 | Q6 | Nếu máy văn phòng không đạt 60 FPS? | Vẽ gói tin bằng lớp 2D phủ lên; cảnh vẫn là `Viewport3D` |
 
 ---
 
 ### Nguồn tham khảo ngoài repo
 
-- [Maximize WPF 3D Performance](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/maximize-wpf-3d-performance)
-- [Graphics Rendering Tiers](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/graphics-rendering-tiers)
+- [Maximize WPF 3D
+  Performance](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/maximize-wpf-3d-performance)
+- [Graphics Rendering
+  Tiers](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/graphics-rendering-tiers)
 - [Nodify](https://github.com/miroiu/nodify)

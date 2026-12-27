@@ -7,6 +7,7 @@
     <Project Path="src/Persistence/Barbatos.SecsGemStudio.Persistence.csproj" />
     <Project Path="src/Presentation.Abstractions/Barbatos.SecsGemStudio.Presentation.Abstractions.csproj" />
     <Project Path="src/Presentation.Graph/Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
+    <Project Path="src/Presentation.TopDown/Barbatos.SecsGemStudio.Presentation.TopDown.csproj" />
     <Project Path="src/Presentation/Barbatos.SecsGemStudio.Presentation.csproj" />
     <Project Path="src/SecsGem/Barbatos.SecsGemStudio.SecsGem.csproj" />
     <Project Path="src/Simulation.Abstractions/Barbatos.SecsGemStudio.Simulation.Abstractions.csproj" />

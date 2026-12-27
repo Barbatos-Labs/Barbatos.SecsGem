@@ -106,7 +106,9 @@
     "remove-link": "xóa link",
     "keep-message": "lưu bản tin",
     "message": "sửa bản tin",
-    "remove-message": "xóa bản tin"
+    "remove-message": "xóa bản tin",
+    "place": "dời máy trên mặt bằng",
+    "arrange": "xếp máy thành hàng"
   },
   "messages": {
     "search": "Tìm: S6F11, event, recipe…",
@@ -173,5 +175,31 @@
     "delays": "Cáp (ms)",
     "host-active": "HOST chủ động nối, máy chờ",
     "in-memory": "Cáp trong bộ nhớ: không có gì ra khỏi Studio."
+  },
+  "floor": {
+    "title": "Mặt bằng",
+    "links": "{ready}/{all} link",
+    "lamp": {
+      "Off": "chưa kết nối",
+      "Waiting": "đã nối, chưa giao tiếp",
+      "Offline": "offline",
+      "Local": "online local",
+      "Ready": "online remote",
+      "Alarm": "đang có alarm"
+    },
+    "show-all": "Hiện toàn cảnh (Home)",
+    "follow": "Bám theo bản tin",
+    "replay": "Xem lại lần chạy, từng bản tin một",
+    "arrange": "Xếp máy thành hàng",
+    "legend": "Ý nghĩa các màu",
+    "help": "Lăn chuột: phóng to, thu nhỏ. Kéo chuột giữa: di chuyển. Bấm đúp: tới gần. Kéo một máy để đặt sang chỗ khác.",
+    "group": {
+      "Connection": "kết nối",
+      "Data": "dữ liệu",
+      "Command": "điều khiển",
+      "Event": "event",
+      "Alarm": "alarm",
+      "Error": "lỗi"
+    }
   }
 }

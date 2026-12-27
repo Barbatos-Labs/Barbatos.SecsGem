@@ -106,7 +106,9 @@
     "remove-link": "remove a link",
     "keep-message": "keep a message",
     "message": "change a message",
-    "remove-message": "remove a message"
+    "remove-message": "remove a message",
+    "place": "move a machine",
+    "arrange": "put the machines in rows"
   },
   "messages": {
     "search": "Search: S6F11, event, recipe…",
@@ -173,5 +175,31 @@
     "delays": "Cable (ms)",
     "host-active": "The host dials, the machine listens",
     "in-memory": "A cable in memory: nothing leaves Studio."
+  },
+  "floor": {
+    "title": "The floor",
+    "links": "{ready} of {all} links",
+    "lamp": {
+      "Off": "not connected",
+      "Waiting": "connected, not communicating",
+      "Offline": "off-line",
+      "Local": "on-line, local",
+      "Ready": "on-line, remote",
+      "Alarm": "alarm"
+    },
+    "show-all": "Show all (Home)",
+    "follow": "Follow the messages",
+    "replay": "Look at the run again, message by message",
+    "arrange": "Put the machines in rows",
+    "legend": "What the colours mean",
+    "help": "Wheel: nearer or farther. Middle button: move. Double-click: go there. Drag a machine to put it somewhere else.",
+    "group": {
+      "Connection": "connection",
+      "Data": "data",
+      "Command": "command",
+      "Event": "event",
+      "Alarm": "alarm",
+      "Error": "error"
+    }
   }
 }

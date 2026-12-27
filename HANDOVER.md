@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 184. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 185. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -132,11 +132,14 @@ Facts only; none of either's prose belongs here.
 
 An application under `apps/`, begun with chapter 177. [Its README](apps/SecsGemStudio/README.md) has what
 phase 0 asked and found, and [its design](apps/SecsGemStudio/DESIGN.md) the plan in phases. The code under
-`spikes/` is thrown away when nothing needs it any more. Phases 1 to 3 are done: the data, the changes, the
-files, the engine, and a window to draw and run a scenario in. Phase 4 is the factory from above. Open:
+`spikes/` is thrown away when nothing needs it any more. Phases 1 to 4 are done: the data, the changes, the
+files, the engine, a window to draw and run a scenario in, and the factory from above. Phase 5 is an agent.
+Open:
 
-- **The frame rate on an office machine.** The README says how to measure it. If 60 is not reached, the
-  messages become a 2D layer over the scene, before anything is built on it.
+- **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
+  minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without
+  WPF, so only `SceneView` and `PacketDrawing` change.
+- **A run cannot be kept.** The floor replays the run that is in the window, and none from a file.
 
 ## Before the first release
 

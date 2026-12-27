@@ -249,9 +249,14 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
 
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
-        if (_selection.Current is not SelectedEvent)
+        if (_selection.Current is not SelectedEvent happened)
         {
             Selected = null;
+        }
+        else if (Selected?.Event.Sequence != happened.Sequence)
+        {
+            // Somebody has clicked on the message on the floor.
+            Selected = Rows.FirstOrDefault(row => row.Event.Sequence == happened.Sequence);
         }
     }
 

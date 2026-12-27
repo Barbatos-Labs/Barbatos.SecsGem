@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Persistence;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
@@ -84,6 +85,8 @@ internal sealed class Desk : IAsyncDisposable
 
     public RunViewModel Run => Get<RunViewModel>();
 
+    public FloorViewModel Floor => Get<FloorViewModel>();
+
     public ShellViewModel Shell => Get<ShellViewModel>();
 
     public Scenario Scenario => Graph.Scenario!;
@@ -94,7 +97,7 @@ internal sealed class Desk : IAsyncDisposable
         await using var desk = new Desk(thread, culture);
 
         // All that looks at the project is there from the start, as in the window.
-        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Shell);
+        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Floor, desk.Shell);
         await test(desk);
     });
 
@@ -113,7 +116,7 @@ internal sealed class Desk : IAsyncDisposable
         var runs = new ScriptedRuns();
         await using var desk = new Desk(thread, "en-US", runs);
         runs.Project = () => desk.Project.Project!;
-        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Shell);
+        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Floor, desk.Shell);
         desk.Session.New(LotStartSample.Make(desk.Texts));
         await test(desk, runs);
     });

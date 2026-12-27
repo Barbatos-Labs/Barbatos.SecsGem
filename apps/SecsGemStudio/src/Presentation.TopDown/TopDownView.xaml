@@ -1,0 +1,52 @@
+<UserControl x:Class="Barbatos.SecsGemStudio.Presentation.TopDown.TopDownView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
+             xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.Floor;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:local="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown"
+             aq:Setup.ViewModel="{x:Type floor:FloorViewModel}">
+  <Grid>
+    <local:SceneView x:Name="Scene" Background="{StaticResource Look.Canvas}" ToolTipService.InitialShowDelay="1200" />
+
+    <!-- What the colours mean. The lamps say it in words themselves; the messages have no room for it. -->
+    <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10" Padding="8,4" CornerRadius="4" Background="#B0181B20" IsHitTestVisible="False">
+      <ItemsControl x:Name="Legend">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type local:LegendRow}">
+            <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+              <Rectangle Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center" />
+              <TextBlock Margin="5,0,0,0" FontSize="11.5" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer BindText={Binding Key}}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
+      <StackPanel.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource Look.SmallButton}">
+          <Setter Property="Margin" Value="4,0,0,0" />
+          <Setter Property="Focusable" Value="False" />
+        </Style>
+      </StackPanel.Resources>
+      <Button Command="{Binding ReplayCommand}" ToolTip="{i18n:StringLocalizer Text='floor.replay'}">
+        <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Replay}" />
+      </Button>
+      <CheckBox Margin="8,0,4,0" Focusable="False" VerticalAlignment="Center" Foreground="{StaticResource Look.Text}"
+                IsChecked="{Binding IsFollowing}" Content="{i18n:StringLocalizer Text='floor.follow'}" />
+      <Button Command="{Binding ArrangeCommand}" ToolTip="{i18n:StringLocalizer Text='floor.arrange'}">
+        <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Arrange}" />
+      </Button>
+      <Button Command="{Binding ShowAllCommand}" ToolTip="{i18n:StringLocalizer Text='floor.show-all'}">
+        <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.All}" />
+      </Button>
+      <Button Content="?" ToolTip="{i18n:StringLocalizer Text='floor.help'}" ToolTipService.InitialShowDelay="0" />
+    </StackPanel>
+  </Grid>
+</UserControl>

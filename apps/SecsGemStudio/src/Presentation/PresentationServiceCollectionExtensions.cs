@@ -7,6 +7,7 @@ using System.Globalization;
 using Barbatos.i18n.DependencyInjection;
 using Barbatos.i18n.Json;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Issues;
@@ -54,6 +55,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<RunFeed>();
         services.TryAddSingleton<ScenarioGraphViewModel>();
         services.TryAddSingleton<PaletteViewModel>();
+        services.TryAddSingleton<FloorViewModel>();
         services.TryAddSingleton<IssuesViewModel>();
         services.TryAddSingleton<InspectorViewModel>();
         services.TryAddSingleton<MachineViewModel>();

@@ -4,6 +4,7 @@
         xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
         xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
         xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
+        xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown;assembly=Barbatos.SecsGemStudio.Presentation.TopDown"
         xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
         xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
         aq:Setup.ViewModel="{x:Type shell:ShellViewModel}"
@@ -84,7 +85,7 @@
         <Grid.RowDefinitions>
           <RowDefinition Height="*" MinHeight="200" />
           <RowDefinition Height="4" />
-          <RowDefinition Height="250" MinHeight="80" />
+          <RowDefinition Height="220" MinHeight="80" />
         </Grid.RowDefinitions>
 
         <TabControl x:Name="Side" Grid.RowSpan="3" Style="{StaticResource Tabs}">
@@ -100,14 +101,23 @@
         </TabControl>
         <GridSplitter Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
 
-        <TabControl x:Name="Middle" Grid.Column="2" Style="{StaticResource Tabs}">
-          <TabItem Header="{i18n:StringLocalizer Text='shell.tab-scenario'}">
-            <graph:GraphView />
-          </TabItem>
-          <TabItem x:Name="MachineTab" Header="{i18n:StringLocalizer Text='shell.tab-machine'}">
-            <views:MachineView />
-          </TabItem>
-        </TabControl>
+        <Grid Grid.Column="2">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="5*" MinHeight="0" />
+            <RowDefinition Height="4" />
+            <RowDefinition Height="6*" MinHeight="120" />
+          </Grid.RowDefinitions>
+          <floor:TopDownView />
+          <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
+          <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
+            <TabItem Header="{i18n:StringLocalizer Text='shell.tab-scenario'}">
+              <graph:GraphView />
+            </TabItem>
+            <TabItem x:Name="MachineTab" Header="{i18n:StringLocalizer Text='shell.tab-machine'}">
+              <views:MachineView />
+            </TabItem>
+          </TabControl>
+        </Grid>
         <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
 
         <DockPanel Grid.Column="4" Background="{StaticResource Look.Panel}">

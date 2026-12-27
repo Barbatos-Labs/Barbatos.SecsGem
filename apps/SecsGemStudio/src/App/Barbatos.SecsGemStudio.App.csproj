@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Application\Barbatos.SecsGemStudio.Application.csproj" />
     <ProjectReference Include="..\Persistence\Barbatos.SecsGemStudio.Persistence.csproj" />
     <ProjectReference Include="..\Presentation.Graph\Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
+    <ProjectReference Include="..\Presentation.TopDown\Barbatos.SecsGemStudio.Presentation.TopDown.csproj" />
     <ProjectReference Include="..\SecsGem\Barbatos.SecsGemStudio.SecsGem.csproj" />
     <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
   </ItemGroup>

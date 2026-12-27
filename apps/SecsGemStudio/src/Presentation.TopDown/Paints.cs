@@ -1,0 +1,97 @@
+// This Source Code Form is subject to the terms of the MIT License.
+// If a copy of the MIT was not distributed with this file, You can obtain one at https://opensource.org/licenses/MIT.
+// Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
+// All Rights Reserved.
+
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Presentation.Floor;
+
+namespace Barbatos.SecsGemStudio.Presentation.TopDown;
+
+/// <summary>The colours of the floor. A state changes by taking another one of these, and never by changing one.</summary>
+internal static class Paints
+{
+    private static readonly Dictionary<LampState, Color> Lamps = new()
+    {
+        [LampState.Off] = Of(92, 100, 112),
+        [LampState.Waiting] = Of(240, 190, 40),
+        [LampState.Offline] = Of(240, 242, 245),
+        [LampState.Local] = Of(70, 140, 255),
+        [LampState.Ready] = Of(52, 199, 120),
+        [LampState.Alarm] = Of(240, 72, 62),
+    };
+
+    private static readonly Dictionary<RouteLook, Material> Routes = new()
+    {
+        [RouteLook.Open] = Paint(Of(92, 100, 112)),
+        [RouteLook.Connected] = Paint(Of(200, 160, 50)),
+        [RouteLook.Selected] = Paint(Of(60, 160, 110)),
+        [RouteLook.Broken] = Paint(Of(220, 80, 70)),
+    };
+
+    private static readonly Dictionary<PacketGroup, Color> Packets = new()
+    {
+        [PacketGroup.Connection] = Of(150, 160, 175),
+        [PacketGroup.Data] = Of(90, 200, 176),
+        [PacketGroup.Command] = Of(76, 154, 255),
+        [PacketGroup.Event] = Of(242, 153, 74),
+        [PacketGroup.Alarm] = Of(255, 90, 80),
+        [PacketGroup.Error] = Of(230, 70, 170),
+    };
+
+    private static readonly Dictionary<EndpointArchetype, Material> Bodies = new()
+    {
+        [EndpointArchetype.Generic] = Paint(Of(148, 158, 172)),
+        [EndpointArchetype.Etch] = Paint(Of(140, 160, 186)),
+        [EndpointArchetype.Deposition] = Paint(Of(168, 156, 146)),
+        [EndpointArchetype.Lithography] = Paint(Of(176, 168, 130)),
+        [EndpointArchetype.Metrology] = Paint(Of(142, 168, 160)),
+        [EndpointArchetype.Stocker] = Paint(Of(158, 148, 172)),
+    };
+
+    private static readonly Dictionary<LampState, Material> LampPaints = Lamps.ToDictionary(lamp => lamp.Key, lamp => Paint(lamp.Value));
+    private static readonly Dictionary<PacketGroup, Material> PacketPaints = Packets.ToDictionary(packet => packet.Key, packet => Paint(packet.Value));
+    private static readonly Dictionary<LampState, Brush> LampBrushes = Lamps.ToDictionary(lamp => lamp.Key, lamp => Brush(lamp.Value));
+    private static readonly Dictionary<PacketGroup, Brush> PacketBrushes = Packets.ToDictionary(packet => packet.Key, packet => Brush(packet.Value));
+
+    /// <summary>Gets what is behind a text, so that it can be read over a machine.</summary>
+    public static Brush Plate { get; } = Brush(Color.FromArgb(200, 24, 27, 32));
+
+    public static Material Floor { get; } = Paint(Of(44, 50, 58));
+
+    public static Material Grid { get; } = Paint(Of(58, 65, 75));
+
+    public static Material Host { get; } = Paint(Of(96, 116, 150));
+
+    public static Material Chosen { get; } = Paint(Of(76, 154, 255));
+
+    public static Material Of(LampState lamp) => LampPaints[lamp];
+
+    public static Material Of(RouteLook look) => Routes[look];
+
+    public static Material Of(PacketGroup group) => PacketPaints[group];
+
+    public static Material Of(Endpoint endpoint) => endpoint.Role == EndpointRole.Host ? Host : Bodies[endpoint.Archetype];
+
+    public static Brush BrushOf(LampState lamp) => LampBrushes[lamp];
+
+    public static Brush BrushOf(PacketGroup group) => PacketBrushes[group];
+
+    private static Color Of(byte red, byte green, byte blue) => Color.FromRgb(red, green, blue);
+
+    private static Material Paint(Color colour)
+    {
+        var material = new DiffuseMaterial(Brush(colour));
+        material.Freeze();
+        return material;
+    }
+
+    private static Brush Brush(Color colour)
+    {
+        var brush = new SolidColorBrush(colour);
+        brush.Freeze();
+        return brush;
+    }
+}

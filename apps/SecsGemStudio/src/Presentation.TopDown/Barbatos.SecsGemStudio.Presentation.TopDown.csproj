@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The factory from above. Where everything is, and what is on its way, is in Presentation. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioWindowsTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Presentation.TopDown</RootNamespace>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Barbatos.i18n.Wpf" />
+    <PackageReference Include="Barbatos.Wpf.Aquarius" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Presentation\Barbatos.SecsGemStudio.Presentation.csproj" />
+  </ItemGroup>
+
+</Project>

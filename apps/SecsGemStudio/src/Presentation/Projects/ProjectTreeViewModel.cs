@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Editing;
+using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Simulation;
@@ -138,15 +139,12 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
     {
         var name = _texts.Fill("project.new-machine", ("number", $"{number:00}"));
 
-        // Four to a row, beside each other as they would be in a bay.
-        var place = new Placement(((number - 1) % 4 * 3) + 1, (number - 1) / 4 * 3);
-
         return new Endpoint
         {
             Id = NextEndpoint(project, name),
             Name = name,
             Role = EndpointRole.Equipment,
-            Placement = place,
+            Placement = FloorPlan.FreePlace(project),
             Definition = new Domain.Equipment.EquipmentDefinition
             {
                 Model = "MODEL",
