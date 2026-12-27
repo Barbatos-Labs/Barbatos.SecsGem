@@ -150,7 +150,8 @@ reports.
 **`ClosesWhenCarrierFinished` is off**, which is the cautious way round: a finished carrier still
 has its records, and plenty of applications want them. Turned on, the substrates still have to be
 somewhere E90 allows forgetting from - at their destination, or lost - so a close while the lot is
-being worked on forgets nothing and says which slots it kept. It can be called again later.
+being worked on forgets nothing and says which slots it kept. It can be called again later. A wafer
+that somebody has said is gone holds nothing open: its entry goes at the next close.
 
 **`ClosesWhenCarrierRemoved` is on**, because E87 forgets a carrier that has left and the next one
 of that name is another. Every wafer in its own slot goes with it, worked on or not: one that is not
@@ -435,8 +436,8 @@ Like the other bridges it works once it has been resolved: a machine asks the co
 - **They do not join E94 to E90.** A control job is a lot and a wafer is a wafer, and between them
   sit E87's box and E40's job, both of which are already joined here. Going straight from one to
   the other would be a fourth convention duplicating two that exist.
-- **They keep no history.** `Close` forgets, and E90's own `SubstrateStateChanged` event is where an
-  application builds a history in whatever it already stores.
+- **They keep no history.** `Close` forgets, and a substrate's own `History` goes with it. An
+  application that wants one for longer takes it from `Substrates` before that, or from the events.
 
 ## Locks, and the one order that matters
 

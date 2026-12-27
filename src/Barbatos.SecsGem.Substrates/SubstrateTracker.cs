@@ -95,6 +95,19 @@ public sealed class SubstrateTracker
         set => _formatTime = value ?? throw new ArgumentNullException(nameof(value));
     }
 
+    /// <summary>Whether a host may register a substrate with S14F9 and have one forgotten with S14F11.</summary>
+    /// <remarks>
+    /// <para>
+    /// Default <see langword="false"/>. E90 has both as something a machine may do beside what it has to,
+    /// and whether this one takes a host's word for a wafer that it has not seen is for whoever builds it.
+    /// </para>
+    /// <para>
+    /// On, a host's substrate begins like any other, and one the host says is gone is gone: that is
+    /// <see cref="AcknowledgeRemoval"/>, from whatever state it is in.
+    /// </para>
+    /// </remarks>
+    public bool AllowsHostRegistration { get; set; }
+
     /// <summary>Gets the substrates being tracked.</summary>
     public IReadOnlyCollection<Substrate> Substrates
     {
@@ -345,6 +358,18 @@ public sealed class SubstrateTracker
         ArgumentNullException.ThrowIfNull(substrateId);
         ArgumentNullException.ThrowIfNull(sourceLocationId);
 
+        return Add(new Substrate(substrateId) { SourceLocationId = sourceLocationId, SlotId = slotId });
+    }
+
+    /// <summary>Begins a substrate with whatever labels it was given.</summary>
+    /// <remarks>
+    /// In one step, so that the two events it begins with are raised for a substrate that has its labels,
+    /// and one that is refused leaves nothing.
+    /// </remarks>
+    internal SubstrateResult Add(Substrate substrate)
+    {
+        var (substrateId, sourceLocationId) = (substrate.SubstrateId, substrate.SourceLocationId);
+
         lock (_gate)
         {
             if (_substrates.ContainsKey(substrateId))
@@ -363,13 +388,13 @@ public sealed class SubstrateTracker
                     $"location '{sourceLocationId}' already holds substrate '{location.SubstrateId}'.");
             }
 
-            var substrate = new Substrate(substrateId)
+            if (substrate.DestinationLocationId.Length > 0 && !_locations.ContainsKey(substrate.DestinationLocationId))
             {
-                LocationId = sourceLocationId,
-                SourceLocationId = sourceLocationId,
-                SlotId = slotId,
-                History = [new SubstrateVisit(sourceLocationId, _timeProvider.GetUtcNow())],
-            };
+                return SubstrateResult.Refused($"there is no location '{substrate.DestinationLocationId}'.");
+            }
+
+            substrate.LocationId = sourceLocationId;
+            substrate.History = [new SubstrateVisit(sourceLocationId, _timeProvider.GetUtcNow())];
 
             _substrates[substrateId] = substrate;
 

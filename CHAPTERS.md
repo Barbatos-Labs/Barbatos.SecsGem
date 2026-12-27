@@ -181,6 +181,7 @@ was reworded.
 - 156. A carrier goes where E87 says
 - 157. A wafer goes where E90 says
 - 158. A wafer knows where it has been
+- 159. A host may register a wafer
 
 ## 0. The repository and its build
 
@@ -5977,7 +5978,7 @@ destination is two transitions, through work.
 
 ## 158. A wafer knows where it has been
 
-feat - its hash is added by the next chapter
+`4c1805f` - feat
 
 E90 has a substrate keep the places it has been, and both manuals print them as SubstHistory: a list
 of three for each place, with its name, the time in and the time out. The README said that an
@@ -5996,3 +5997,28 @@ tracker about when a wafer is where, and a host that asked for the attribute was
   happened. A snapshot from before this chapter has none, and one begins at the next move.
 
 22 controls, each caught.
+
+## 159. A host may register a wafer
+
+feat - its hash is added by the next chapter
+
+E90 has two services beside its state model. A host may register a substrate, with S14F9, and say
+that one is gone, with S14F11. This package answered both with UnsupportedOption, whatever the
+machine.
+
+- SubstrateTracker.AllowsHostRegistration turns both on. It is off by default, because it is a
+  host's word for a wafer that the machine has not seen.
+- One that is registered begins like any other, with transitions 1 and 10, and has its labels by
+  the time they are raised. It needs a name and a place, and the place has to be there and empty.
+- What a substrate cannot begin as is refused: a state other than at its source with everything to
+  do, a source that is another place, a history with places in it. One manual says that its machine
+  takes the places of a history and drops their times. This one was not there, and refuses.
+- One that a host says is gone is gone, from whatever state it was in: that is AcknowledgeRemoval.
+- CarrierSubstrateBridge held a carrier open for ever when one of its wafers had been said to be
+  gone by somebody else, an operator included. Close now counts such a wafer among those forgotten.
+
+One manual has both services. The other prints both messages and says in its table of what E90 asks
+for that its machine does neither, and it reads the attributes of an S14F11 as a condition: they
+have to match the object, or it stays. This library does not look at them yet.
+
+31 controls, each caught.

@@ -247,6 +247,7 @@ internal static class Program
 
     /// <summary>Where this machine processes a wafer, as E90 names the place.</summary>
     private const string ChuckLocation = "CHUCK";
+    private const string LoadLockLocation = "LOADLOCK";
 
     /// <summary>The machine as a whole, as an E116 module.</summary>
     private const string MachineModule = "EQUIPMENT";
@@ -904,6 +905,11 @@ internal static class Program
         // Only the chuck: the twenty-five slot locations used to be declared here in a loop, and
         // the bridge below declares each one as it needs it.
         substrateTracker.AddLocation(ChuckLocation);
+
+        // And a load lock, where a host may say that there is a wafer. A machine does not take that from a
+        // host unless it says so.
+        substrateTracker.AddLocation(LoadLockLocation);
+        substrateTracker.AllowsHostRegistration = true;
 
         // E94's state machine. Empty, because a control job is a host's instruction: this one
         // arrives as an S14F9 further down.
@@ -3658,6 +3664,34 @@ internal static class Program
 
                 Console.WriteLine($"   S14F11 -> OBJACK={gone.Acknowledgement}, {flow.Jobs.Jobs.Count} job(s) left on the machine");
                 ok &= gone.IsSuccessful && flow.Jobs.Jobs.Count == 0;
+
+                // A monitor wafer somebody put in by hand: the host knows what it is, and the machine does
+                // not. The second time the name is taken, and at the end it has been taken out again.
+                const string Monitor = "MONITOR-1";
+
+                ValueTask<ObjectCreateReply> RegisterAsync() => objects.CreateAsync(
+                    "Substrate",
+                    [
+                        new ObjectAttribute { Name = "ObjID", Value = SecsItem.A(Monitor) },
+                        new ObjectAttribute { Name = "SubstLocID", Value = SecsItem.A(LoadLockLocation) },
+                        new ObjectAttribute { Name = "SubstUsage", Value = SecsItem.U1((byte)SubstrateUsage.Test) },
+                    ],
+                    cancellationToken: cancellationToken);
+
+                var registered = await RegisterAsync();
+                var twice = await RegisterAsync();
+                var monitor = substrates.FindSubstrate(Monitor);
+
+                Console.WriteLine($"   S14F9  -> {Monitor} registered={registered.Status.IsSuccessful}, at {monitor?.LocationId} and {monitor?.TransportState}; again={twice.Status.IsSuccessful}");
+
+                var takenOut = await objects.DeleteAsync(ObjectName.Format(new ObjectName("Substrate", Monitor)), cancellationToken: cancellationToken);
+
+                Console.WriteLine($"   S14F11 -> OBJACK={takenOut.Acknowledgement}, tracked={substrates.FindSubstrate(Monitor) is not null}");
+                ok &= registered.Status.IsSuccessful
+                    && !twice.Status.IsSuccessful
+                    && monitor is { LocationId: LoadLockLocation, Usage: SubstrateUsage.Test }
+                    && takenOut.IsSuccessful
+                    && substrates.FindSubstrate(Monitor) is null;
 
                 Console.WriteLine();
                 Console.WriteLine("-- and a lot of three process jobs runs itself: E94 to E40 --");

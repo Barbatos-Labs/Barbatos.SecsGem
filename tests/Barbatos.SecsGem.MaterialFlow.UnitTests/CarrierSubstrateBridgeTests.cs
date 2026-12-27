@@ -716,6 +716,22 @@ public class CarrierSubstrateBridgeTests
     }
 
     [Fact]
+    public void A_wafer_somebody_said_was_gone_does_not_hold_its_carrier_open()
+    {
+        var machine = Build(attach: true, slotMap: CarrierArrival.Slots(1, 1));
+
+        Process(machine, machine.Bridge.SubstratesOf(CarrierName)[0]);
+        Assert.True(machine.Substrates.AcknowledgeRemoval("CAR-001-02").IsAccepted);
+
+        var closed = machine.Bridge.Close(CarrierName);
+
+        // Nothing was refused, because there is nothing to come back for.
+        Assert.Empty(closed.Refused);
+        Assert.Equal(["CAR-001-01", "CAR-001-02"], closed.Substrates.Select(static one => one.SubstrateId));
+        Assert.Empty(machine.Bridge.OpenCarriers);
+    }
+
+    [Fact]
     public void A_carrier_may_leave_its_records_behind()
     {
         var machine = Build(options => options.ClosesWhenCarrierRemoved = false, attach: true);

@@ -1976,6 +1976,25 @@ internal static class Program
             $"the wafer's history was {string.Join(", ", history)}");
         Assert(tracker.AcknowledgeRemoval("W01").IsAccepted, "nobody could say that the wafer is gone");
 
+        // A host that registers one, which this machine does not allow until it says so.
+        var monitor = new ObjectCreateRequest
+        {
+            ObjectType = SubstrateObjectProvider.SubstrateType,
+            ObjectId = "W02",
+            Attributes = [new ObjectAttribute { Name = "SubstLocID", Value = SecsItem.A("CHUCK") }],
+        };
+        var before = numbers.Count;
+
+        Assert((await objects.CreateAsync(monitor, CancellationToken.None).ConfigureAwait(false)).Errors.Count == 1, "a host registered a wafer nobody let it");
+        tracker.AllowsHostRegistration = true;
+        Assert((await objects.CreateAsync(monitor, CancellationToken.None).ConfigureAwait(false)).Errors.Count == 0, "a host could not register a wafer");
+        Assert(tracker.FindSubstrate("W02") is { LocationId: "CHUCK" }, "the wafer a host registered is not where it said");
+        Assert(
+            (await objects.DeleteAsync(new ObjectName(SubstrateObjectProvider.SubstrateType, "W02"), [], CancellationToken.None).ConfigureAwait(false)).Count == 0
+                && tracker.Substrates.Count == 0,
+            "a host could not say that a wafer is gone");
+        numbers.RemoveRange(before, numbers.Count - before);
+
         string[] expectedNumbers = ["1", "10", "SLOT-1 1", "SLOT-1 2", "2", "CHUCK 1", "11", "13", "CHUCK 2", "9"];
 
         Assert(numbers.SequenceEqual(expectedNumbers), $"the wafer's transitions were {string.Join(", ", numbers)}");

@@ -34,7 +34,7 @@ again. No connection and no message: the join is behaviour between two state mac
 | `Detach` | `void Detach()` | Stops listening. What it already created stays created. |
 | `SubstratesOf` | `IReadOnlyList<CarrierSubstrateEntry> SubstratesOf(string carrierId)` | What it created for a carrier, as a snapshot. Empty for one it has not opened. |
 | `Open` | `CarrierSubstrateResult Open(string carrierId)` | One substrate per occupied slot. Declares the slot locations as it goes. |
-| `Close` | `CarrierSubstrateResult Close(string carrierId)` | Forgets the substrates it created for that carrier, as far as E90 allows. |
+| `Close` | `CarrierSubstrateResult Close(string carrierId)` | Forgets the substrates it created for that carrier, as far as E90 allows. One somebody said was gone already counts as forgotten. |
 | `Opened` | `event EventHandler<CarrierSubstrateEventArgs>?` | After substrates are created. |
 | `Closed` | `event EventHandler<CarrierSubstrateEventArgs>?` | After they are forgotten. |
 

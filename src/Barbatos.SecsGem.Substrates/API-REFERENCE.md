@@ -23,6 +23,7 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | --- | --- | --- |
 | constructor | `SubstrateTracker(TimeProvider? timeProvider = null)` | The clock behind `Substrate.History`. |
 | `HistoryCapacity` | `int { get; set; }` | How many places a history keeps, 256 unless set. When it is full the oldest but the first goes. Less than 2 throws. |
+| `AllowsHostRegistration` | `bool { get; set; }` | Whether a host may register a substrate with S14F9 and have one forgotten with S14F11. `false` unless set. |
 | `FormatTime` | `Func<DateTimeOffset, string> { get; set; }` | How a time in a history reads to a host. `SecsTime.Format`, sixteen characters, unless set. |
 | `Substrates` | `IReadOnlyCollection<Substrate> { get; }` | A snapshot, taken under the lock. |
 | `Locations` | `IReadOnlyCollection<SubstrateLocation> { get; }` | |
@@ -103,6 +104,11 @@ The attributes, their formats and their codes are in the
 all through the tracker. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a
 value that cannot be read `InvalidAttributeValue`, all checked before anything is written; the three
 are taken in one call, so a refused set changes nothing. A location has nothing a host may set.
+
+`CreateAsync` and `DeleteAsync` answer `UnsupportedOption` unless `SubstrateTracker.AllowsHostRegistration`
+is on, and always for a location. On, a substrate without an `ObjID` or a `SubstLocID` is
+`InsufficientParameters`, one that is tracked already `ObjectIdentifierInUse`, and a value it cannot
+begin with, or a place that is taken or not there, `InvalidAttributeValue`.
 
 ## Events
 

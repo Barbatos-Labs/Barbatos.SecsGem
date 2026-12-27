@@ -282,6 +282,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 156 | **A carrier goes where E87 says.** Its events and its load port's say which of the numbered transitions they are and why a carrier waits; a port may have no reader, a transfer may fail, and a carrier that moves in the machine says so. | Done |
 | 157 | **A wafer goes where E90 says.** Its events say which of the fourteen transitions they are, one that is back is done or only put back by what was done to it, work may have more steps than one, and a carrier that leaves takes the wafers nobody touched along. | Done |
 | 158 | **A wafer knows where it has been.** E90's history: each place, with the times in and out, for the application, for a host that asks and across a restart. | Done |
+| 159 | **A host may register a wafer.** E90's two services beside its state model, S14F9 and S14F11, on a machine that says it takes a host's word for them. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

@@ -158,6 +158,51 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             : Write(name.ObjectId, attributes));
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <para>
+    /// E90's "register substrate", and only with <see cref="SubstrateTracker.AllowsHostRegistration"/>. The
+    /// host names the substrate and, in <c>SubstLocID</c>, the place it is at, which has to be one the
+    /// machine has and to be empty. The rest has defaults.
+    /// </para>
+    /// <para>
+    /// It begins at its source with everything still to do, which is the only way E90 has one begin. So a
+    /// <c>SubstState</c> or a <c>SubstProcState</c> other than nought is refused, and so are a
+    /// <c>SubstSource</c> that is another place and a <c>SubstHistory</c> with places in it: a substrate
+    /// that is not what the host said would be worse than none.
+    /// </para>
+    /// </remarks>
+    public ValueTask<ObjectCreateResult> CreateAsync(ObjectCreateRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(Register(request) is { Count: > 0 } errors
+            ? ObjectCreateResult.Refused([.. errors])
+            : ObjectCreateResult.Created(request.ObjectId!));
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// E90's "remove substrate", and only with <see cref="SubstrateTracker.AllowsHostRegistration"/>. The
+    /// host says that the substrate is gone, whatever state it is in, and that is
+    /// <see cref="SubstrateTracker.AcknowledgeRemoval"/>. The attributes sent with it mean nothing here and
+    /// are not looked at.
+    /// </remarks>
+    public ValueTask<IReadOnlyList<ServiceError>> DeleteAsync(
+        ObjectName name,
+        IReadOnlyList<ObjectAttribute> attributes,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult<IReadOnlyList<ServiceError>>(name.ObjectType != SubstrateType || !_tracker.AllowsHostRegistration
+            ? [ObjectErrors.Unsupported($"a {name.ObjectType} is not removed with S14F11")]
+            : _tracker.AcknowledgeRemoval(name.ObjectId).IsAccepted
+                ? []
+                : [ObjectErrors.UnknownInstance(name.ObjectType, name.ObjectId)]);
+    }
+
     private static IReadOnlyList<ObjectAttribute> Collect(IReadOnlyList<string> names, Func<string, SecsItem?> read)
     {
         List<ObjectAttribute> attributes = new(names.Count);
@@ -205,6 +250,86 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstID" => SecsItem.A(location.SubstrateId ?? string.Empty),
         _ => null,
     };
+
+    /// <summary>Begins a substrate a host has asked for.</summary>
+    /// <returns>What was wrong. None is a substrate that is there.</returns>
+    private IReadOnlyList<ServiceError> Register(ObjectCreateRequest request)
+    {
+        if (request.ObjectType != SubstrateType || !_tracker.AllowsHostRegistration)
+        {
+            return [ObjectErrors.Unsupported($"a {request.ObjectType} is not made with S14F9")];
+        }
+
+        if (ObjectErrors.NotSettable(SubstrateType, request.Attributes, SubstrateAttributeNames, SubstrateAttributeNames) is { Count: > 0 } unknown)
+        {
+            return unknown;
+        }
+
+        // A machine may name a job, but a wafer has a name before anybody asks.
+        if (string.IsNullOrEmpty(request.ObjectId))
+        {
+            return [new ServiceError(ServiceErrorCodes.InsufficientParameters, "a substrate is registered by its name, in ObjID or OBJSPEC")];
+        }
+
+        var substrate = new Substrate(request.ObjectId);
+        string? location = null;
+        string? source = null;
+
+        foreach (var attribute in request.Attributes)
+        {
+            var value = attribute.Value;
+            var text = string.Empty;
+            var isText = TryReadText(value, out var read);
+
+            if (isText)
+            {
+                text = read!;
+            }
+
+            // An empty code is one nobody gave. Nought is the only state a substrate begins in.
+            var isRead = attribute.Name switch
+            {
+                "SubstState" or "SubstProcState" => value.Count == 0 || Code(value) is 0,
+                "SubstLocID" => isText && (location = text).Length > 0,
+                "SubstSource" => isText && (source = text) is not null,
+                "SubstDestination" => isText && (substrate.DestinationLocationId = text) is not null,
+                "SubstHistory" => value is { IsList: true, Count: 0 },
+                "LotID" => isText && (substrate.LotId = text) is not null,
+                "SubstType" => value.Count == 0
+                    || (Code(value) is { } kind && Enum.IsDefined((SubstrateKind)kind) && (substrate.Kind = (SubstrateKind)kind) is not null),
+                "SubstUsage" => value.Count == 0 || (substrate.Usage = (SubstrateUsage?)Code(value)) is not null,
+                _ => isText && (substrate.AcquiredId = text) is not null,
+            };
+
+            if (!isRead)
+            {
+                return [ObjectErrors.InvalidValue(attribute.Name)];
+            }
+        }
+
+        if (location is null)
+        {
+            return [new ServiceError(ServiceErrorCodes.InsufficientParameters, "a substrate is registered at a place, in SubstLocID")];
+        }
+
+        if (source is { Length: > 0 } && source != location)
+        {
+            return [new ServiceError(
+                ServiceErrorCodes.InvalidAttributeValue,
+                $"a substrate begins at its source, and SubstSource is '{source}' where SubstLocID is '{location}'")];
+        }
+
+        substrate.SourceLocationId = location;
+
+        // The name is looked at again inside, where nobody can take it in between. Out here it is only to say
+        // which of the two refusals it was.
+        var isTaken = _tracker.FindSubstrate(substrate.SubstrateId) is not null;
+        var result = _tracker.Add(substrate);
+
+        return result.IsAccepted
+            ? []
+            : [new ServiceError(isTaken ? ServiceErrorCodes.ObjectIdentifierInUse : ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
+    }
 
     private IReadOnlyList<ServiceError> Write(string substrateId, IReadOnlyList<ObjectAttribute> attributes)
     {

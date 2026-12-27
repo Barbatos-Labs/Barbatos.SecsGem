@@ -197,6 +197,44 @@ into the next. A wafer that is lost has left the last place it was seen at.
 - `HistoryCapacity` is 256 places. A wafer sees fewer, and a filler that lives in the machine sees more
   than anybody wants to read: when it is full, the oldest but the first goes.
 
+## A host that registers a wafer
+
+E90 has two services beside its state model: a host may register a substrate, with S14F9, and say that
+one is gone, with S14F11. Not every machine offers them. One of the two manuals has both; the other
+prints both messages, and its table of what E90 asks for says that its machine does neither. This package
+does not until it is told to, because it is a host's word for a wafer that the machine has not seen:
+
+```csharp
+.AddSubstrateTracking(tracker =>
+{
+    tracker.AddLocation("SLOT-1");
+    tracker.AllowsHostRegistration = true;
+})
+```
+
+The host then asks through object services:
+
+```csharp
+await objects.CreateAsync("Substrate",
+[
+    new ObjectAttribute { Name = "ObjID", Value = SecsItem.A("W01") },
+    new ObjectAttribute { Name = "SubstLocID", Value = SecsItem.A("SLOT-1") },
+    new ObjectAttribute { Name = "LotID", Value = SecsItem.A("LOT-7") },
+]);
+
+await objects.DeleteAsync(ObjectName.Format(new ObjectName("Substrate", "W01")));
+```
+
+- **`ObjID` and `SubstLocID` are needed**, and the rest has defaults. The place has to be one the machine
+  has, and empty.
+- **It begins like any other**, with E90's transitions 1 and 10, and it has its labels by the time they
+  are raised. A host may give `SubstDestination` and `AcquiredID` here, which it may not set afterwards.
+- **What it cannot begin as is refused**: a state other than at its source with everything to do, a
+  source that is another place, a history with places in it. One of the manuals says that its machine
+  takes the places of a history and drops their times. This one refuses, because it was not there.
+- **One that a host says is gone is gone**, from whatever state it was in. That is
+  `AcknowledgeRemoval`, and its transition is 9 unless the substrate was at its destination.
+
 ## With E87
 
 A machine that does both calls both, and stream 14 answers for carriers, load ports, substrates and

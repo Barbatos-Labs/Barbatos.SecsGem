@@ -198,7 +198,7 @@ public class SubstrateObjectProviderTests
     }
 
     [Fact]
-    public async Task A_host_cannot_make_a_wafer_by_asking()
+    public async Task A_host_cannot_make_a_wafer_by_asking_a_machine_that_does_not_let_it()
     {
         IObjectProvider provider = Loaded().Provider;
 

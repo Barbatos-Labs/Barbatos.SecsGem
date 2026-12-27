@@ -273,7 +273,8 @@ public sealed class CarrierSubstrateBridge
     /// E90 only forgets a substrate that is at its destination or lost, so a carrier whose wafers
     /// are still being worked on comes back with every slot refused and nothing changed. Those
     /// stay this bridge's, so the call can be made again when they get there - which is why a
-    /// close that forgets nothing is still accepted.
+    /// close that forgets nothing is still accepted. One the tracker no longer has, because somebody said
+    /// that it was gone, is among those forgotten.
     /// </remarks>
     public CarrierSubstrateResult Close(string carrierId)
     {
@@ -303,6 +304,14 @@ public sealed class CarrierSubstrateBridge
 
             foreach (var entry in entries)
             {
+                // Somebody has said already that this one is gone: an operator who took it out, or a host
+                // that may. There is nothing left to forget but the entry.
+                if (_substrates.FindSubstrate(entry.SubstrateId) is null)
+                {
+                    removed.Add(entry);
+                    continue;
+                }
+
                 var result = _substrates.Remove(entry.SubstrateId);
 
                 if (!result.IsAccepted
