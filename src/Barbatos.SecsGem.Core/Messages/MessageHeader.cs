@@ -33,9 +33,14 @@ namespace Barbatos.SecsGem;
 /// so an object initializer cannot silently drop it. <see cref="PType"/> is also mapped, which
 /// is what lets the connection reject a non-SECS-II body instead of trying to decode it.
 /// </para>
+/// <para>
+/// Two headers are equal when their ten bytes are. The runtime refuses to compare or to hash an inline
+/// array by itself, so without an equality of its own a header would throw as a key of a dictionary or
+/// as a member of a record.
+/// </para>
 /// </remarks>
 [InlineArray(Length)]
-public struct MessageHeader
+public struct MessageHeader : IEquatable<MessageHeader>
 {
     /// <summary>The length of an HSMS message header in bytes.</summary>
     public const int Length = 10;
@@ -169,6 +174,39 @@ public struct MessageHeader
         }
 
         ((ReadOnlySpan<byte>)this).CopyTo(destination);
+    }
+
+    /// <summary>Compares two headers.</summary>
+    /// <param name="left">The first header.</param>
+    /// <param name="right">The second header.</param>
+    /// <returns><see langword="true"/> when all ten bytes are the same.</returns>
+    public static bool operator ==(MessageHeader left, MessageHeader right) => left.Equals(right);
+
+    /// <summary>Compares two headers.</summary>
+    /// <param name="left">The first header.</param>
+    /// <param name="right">The second header.</param>
+    /// <returns><see langword="true"/> when one of the ten bytes differs.</returns>
+    public static bool operator !=(MessageHeader left, MessageHeader right) => !left.Equals(right);
+
+    /// <summary>Compares this header with another.</summary>
+    /// <param name="other">The other header.</param>
+    /// <returns><see langword="true"/> when all ten bytes are the same.</returns>
+    /// <remarks>
+    /// Every byte counts, the bit above the device id among them: this asks whether it is the same header,
+    /// and not whether the two belong to one transaction. For that compare <see cref="SystemBytes"/>.
+    /// </remarks>
+    public readonly bool Equals(MessageHeader other)
+        => ((ReadOnlySpan<byte>)this).SequenceEqual(other);
+
+    /// <inheritdoc/>
+    public override readonly bool Equals([NotNullWhen(true)] object? obj)
+        => obj is MessageHeader other && Equals(other);
+
+    /// <inheritdoc/>
+    public override readonly int GetHashCode()
+    {
+        ReadOnlySpan<byte> bytes = this;
+        return HashCode.Combine(BinaryPrimitives.ReadUInt64BigEndian(bytes), BinaryPrimitives.ReadUInt16BigEndian(bytes[8..]));
     }
 
     /// <summary>Returns a diagnostic rendering of the header.</summary>

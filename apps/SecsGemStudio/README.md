@@ -70,8 +70,8 @@ is the likely reason, and an office machine will tell.
   so two ends of it practically never use the same one, and a test between them does not notice a match
   without the direction. Two ends that both count from one collide at once.
 - One clock for all containers, up to 200 times as fast. At 500 the links break: T6 is ten milliseconds then.
-- `MessageHeader` is an inline array, and the runtime refuses to compare or to hash one. A record that has a
-  header in it throws from `GetHashCode()`.
+- `MessageHeader` could not be compared or hashed, so a record with a header in it threw. It can since
+  chapter 178.
 
 **The window**
 

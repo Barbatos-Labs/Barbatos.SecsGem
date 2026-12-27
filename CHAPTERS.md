@@ -200,6 +200,7 @@ was reworded.
 - 175. What a first release needs
 - 176. Three decisions before the first release
 - 177. Five questions before SecsGemStudio
+- 178. A header can be compared
 
 ## 0. The repository and its build
 
@@ -6452,7 +6453,7 @@ HANDOVER.md has the first two as decided, and what is left before the release is
 
 ## 177. Five questions before SecsGemStudio
 
-chore - its hash is added by the next chapter
+chore - `455de8e`
 
 SecsGemStudio will be a Windows application that shows how a host and its machines talk: the
 factory from above, the messages on their links, and a graph that says what happens when. The owner
@@ -6495,3 +6496,25 @@ Found in Core and left as it is: MessageHeader is an inline array, and the runti
 compare or to hash one. Equals and GetHashCode throw, and so does a record that has a header in it.
 Nothing in the packages does either. It wants equality of its own, which is an addition to the
 public API and the owner's to decide.
+
+## 178. A header can be compared
+
+feat - its hash is added by the next chapter
+
+MessageHeader is an inline array, and the runtime refuses to compare or to hash one: Equals and
+GetHashCode threw NotSupportedException. So did a dictionary with a header as its key, and a record
+that has a header in it, where nothing in the source says that a hash is wanted. Nothing in the
+packages did either, and no test asked. Chapter 177 met it in the first trace it kept and left it
+to the owner, who agreed to the addition.
+
+It is IEquatable now, with == and !=. Two headers are equal when their ten bytes are, the bit above
+the device id included. That is a question about the header. Whether two frames belong to one
+transaction is asked of the system bytes, the cable and the direction, and the remarks say so.
+
+Four controls, each caught by a test that changes one byte at a time or by the plain comparison:
+nine bytes compared, two bytes left out of the hash, != that says what == says, and the runtime's
+own Equals back.
+
+The table of MessageHeader in Core's API-REFERENCE.md was wrong beside it, and is put right. The
+properties are init and not set, the W bit and the stream leave each other alone in either order,
+and the text of a header is S6F11 W [0x00000001].

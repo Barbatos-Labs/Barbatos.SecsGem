@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 177. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 178. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -164,9 +164,6 @@ Decided by the owner, in chapter 176:
   says that a module is blocked after 5, 8 and 9 and after no other. No source I could read prints
   which each single number is, so `PerformanceTransition` is an assignment within that. It is the
   first thing to compare with a copy of SEMI E116, and one enum to change.
-- **`MessageHeader` cannot be compared.** It is an inline array, so `Equals` and `GetHashCode` throw, and
-  so does a record that has one in it. Nothing in the packages does either. Equality of its own would be
-  an addition to the public API.
 - **One failure nobody could reproduce.** During chapter 100's control sweep,
   `GemMessageTests.A_remote_command_runs_and_sees_its_parameters` failed once in 22 ms beside a
   control that changes nothing it calls. In chapter 173 its body ran 40,000 times, 24 at a time on a busy

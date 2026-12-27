@@ -193,22 +193,22 @@ system bytes, because those belong to a transport and this type is not one.
 
 ### `MessageHeader`
 
-`public struct MessageHeader`
+`public struct MessageHeader : IEquatable<MessageHeader>`
 
-The ten bytes E37 puts in front of a message, as a mutable struct over an inline array - no
+The ten bytes E37 puts in front of a message, as a struct over an inline array - no
 allocation, and `WriteTo` is a copy rather than a serialisation pass.
 
 | Member | Signature | Notes |
 | --- | --- | --- |
 | `Length` | `const int Length = 10` | |
-| `SessionId` | `ushort { get; set; }` | Bytes 0-1. |
+| `SessionId` | `ushort { get; init; }` | Bytes 0-1. |
 | `DeviceId` | `ushort { get; }` | `SessionId` without the top bit. |
-| `Stream` | `byte { get; set; }` | Byte 2 without the W bit. |
-| `ReplyExpected` | `bool { get; set; }` | The top bit of byte 2. Set `Stream` first: assigning it rewrites the whole byte. |
-| `Function` | `byte { get; set; }` | Byte 3 - for a data message. |
-| `PType` | `byte { get; set; }` | Byte 4. `0` is SECS-II. |
-| `MessageType` | `MessageType { get; set; }` | Byte 5, the SType. |
-| `SystemBytes` | `int { get; set; }` | Bytes 6-9, big-endian. |
+| `Stream` | `byte { get; init; }` | Byte 2 without the W bit. |
+| `ReplyExpected` | `bool { get; init; }` | The top bit of byte 2. It and `Stream` leave each other alone, in either order. |
+| `Function` | `byte { get; init; }` | Byte 3 - for a data message. |
+| `PType` | `byte { get; init; }` | Byte 4. `0` is SECS-II. |
+| `MessageType` | `MessageType { get; init; }` | Byte 5, the SType. |
+| `SystemBytes` | `int { get; init; }` | Bytes 6-9, big-endian. |
 | `SelectStatus` | `SelectStatus { get; }` | Byte 3 read as a Select response status. |
 | `DeselectStatus` | `DeselectStatus { get; }` | Byte 3 read as a Deselect response status. |
 | `RejectReason` | `RejectReason { get; }` | Byte 3 read as a Reject reason. |
@@ -216,7 +216,9 @@ allocation, and `WriteTo` is a copy rather than a serialisation pass.
 | `IsPrimary` | `bool { get; }` | An odd function number. |
 | `Parse` | `static MessageHeader Parse(ReadOnlySpan<byte>)` / `Parse(in ReadOnlySequence<byte>)` | The sequence overload is for a header split across reads. |
 | `WriteTo` | `void WriteTo(Span<byte> destination)` | Needs ten bytes. |
-| `ToString()` | `override string` | For example `S6F11 W [session 1, system 0x00000001]`. |
+| `Equals`, `==`, `!=` | `bool` | All ten bytes. To ask whether two belong to one transaction, compare `SystemBytes`. |
+| `GetHashCode()` | `override int` | A header can be a key and a member of a record. |
+| `ToString()` | `override string` | For example `S6F11 W [0x00000001]`, or `LinkTestRequest [0x00000001]`. |
 
 ### `MessageType`
 

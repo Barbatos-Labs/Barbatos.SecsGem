@@ -254,4 +254,60 @@ public sealed class MessageHeaderTests
 
         Assert.Equal("LinkTestRequest [0x00000007]", header.ToString());
     }
+
+    [Fact]
+    public void Headers_with_the_same_ten_bytes_are_equal()
+    {
+        var header = Sample();
+        var same = Sample();
+
+        Assert.True(header.Equals(same));
+        Assert.True(header.Equals((object)same));
+        Assert.True(header == same);
+        Assert.False(header != same);
+        Assert.Equal(header.GetHashCode(), same.GetHashCode());
+        Assert.False(header.Equals(null));
+        Assert.False(header.Equals("S6F11"));
+    }
+
+    [Fact]
+    public void A_header_that_differs_in_any_one_byte_is_another()
+    {
+        var header = Sample();
+        var bytes = new byte[MessageHeader.Length];
+        header.WriteTo(bytes);
+
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            bytes[index] ^= 0x80;
+            var other = MessageHeader.Parse(bytes);
+            bytes[index] ^= 0x80;
+
+            Assert.False(header.Equals(other), $"byte {index} was not compared");
+            Assert.False(header == other, $"byte {index} was not compared");
+            Assert.True(header != other, $"byte {index} was not compared");
+            Assert.True(header.GetHashCode() != other.GetHashCode(), $"byte {index} is not in the hash code");
+        }
+    }
+
+    [Fact]
+    public void A_header_is_a_key_and_a_member_of_a_record()
+    {
+        var seen = new HashSet<MessageHeader> { Sample() };
+
+        Assert.False(seen.Add(Sample()));
+        Assert.Equal(new Frame(Sample(), 12), new Frame(Sample(), 12));
+        Assert.Equal(new Frame(Sample(), 12).GetHashCode(), new Frame(Sample(), 12).GetHashCode());
+    }
+
+    private static MessageHeader Sample() => new()
+    {
+        SessionId = 1,
+        Stream = 6,
+        Function = 11,
+        ReplyExpected = true,
+        SystemBytes = 0x01020304,
+    };
+
+    private sealed record Frame(MessageHeader Header, int BodyLength);
 }

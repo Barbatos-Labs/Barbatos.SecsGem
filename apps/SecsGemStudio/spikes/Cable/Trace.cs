@@ -40,8 +40,7 @@ internal static class RunningNode
 /// <param name="node">The node that sent it, if one did.</param>
 /// <param name="bytes">The whole frame with its length prefix. Not a message: that goes back to the pool.</param>
 /// <remarks>
-/// A class and not a record: <see cref="MessageHeader"/> is an inline array, and the runtime refuses to
-/// compare or to hash one.
+/// A class and not a record: two frames with the same bytes are still two frames.
 /// </remarks>
 internal sealed class TracedFrame(long sequence, TimeSpan at, string link, bool fromHost, string? node, byte[] bytes)
 {
