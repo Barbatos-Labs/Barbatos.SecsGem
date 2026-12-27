@@ -122,12 +122,12 @@ connection and no message, as with the other one.
 | The wafer is | The job ended | What happens |
 | --- | --- | --- |
 | `InProcess` | `Stopped` or `Aborted` | work ends `Stopped` / `Aborted` - the same word both standards use |
-| `NeedsProcessing` | `Stopped`, `Aborted` or `Cancelled` | skipped, which is E90's word for a wafer nobody got to |
+| `NeedsProcessing` | `Stopped` or `Aborted` | skipped, which is E90's word for a wafer nobody got to |
 | `InProcess` | `Completed` | reported: there is no honest state to end it in |
 | `NeedsProcessing` | `Completed` | reported: a completed job says every piece went through |
-| `Processed` | `Cancelled` | reported: the job never ran |
 | anything else | anything | left alone - already accounted for |
 
+A job taken out of the queue is one the manager does not have, and nothing is settled for it.
 `Settle` is refused outright for a job the manager does not have and for one with no ending yet -
 having a completion and being `ProcessJobState.ProcessComplete` are the same fact in E40's manager,
 so that is one check rather than two.
@@ -235,7 +235,7 @@ reaches, and when the control job is over.
 | constructor | `ControlJobProcessBridge(ProcessJobManager processJobs, ControlJobManager controlJobs, ControlJobProcessOptions? options = null)` | |
 | `Options` | `ControlJobProcessOptions { get; }` | |
 | `IsAttached` | `bool { get; }` | Whether it is listening to the **process** jobs. |
-| `Attach` | `void Attach()` | Listens, and sets `ControlJobManager.EndsWithItsProcessJobs`. Attaching twice listens once. |
+| `Attach` | `void Attach()` | Listens for process jobs that end or are taken out of the queue, and sets `ControlJobManager.EndsWithItsProcessJobs`. Attaching twice listens once. |
 | `Detach` | `void Detach()` | Stops listening and clears it. A control job that is being ended waits for `Finish`. |
 | `Check` | `ServiceError? Check(string controlJobId, ControlJobProperties properties)` | What is wrong with the process jobs that are listed, or `null`. For `ControlJobManager.CheckProperties`. |
 | `BeginNext` | `ControlJobProcessResult BeginNext(string controlJobId)` | Begins setting up the next process job of an `Executing` control job. None is an accepted answer. |

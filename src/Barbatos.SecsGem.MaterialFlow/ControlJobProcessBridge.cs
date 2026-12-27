@@ -232,8 +232,7 @@ public sealed class ControlJobProcessBridge
         }
         else if (refused.Count == 0)
         {
-            // None of them has still to start. That is news when a host has just taken the last one out of
-            // the queue, because nothing announces it.
+            // None of them has still to start. That is news to a bridge that is not attached.
             Finish(controlJobId);
         }
 
@@ -257,10 +256,10 @@ public sealed class ControlJobProcessBridge
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// A cancel, a stop and an abort reach the process jobs. One that is processing is stopped, or aborted
-    /// for an abort; one that is being set up or waits for a start has processed nothing and is cancelled;
-    /// one that is queued is kept or taken out of the queue. The control job ends when the last one that
-    /// was running has, which may be before this returns.
+    /// A cancel, a stop and an abort reach the process jobs. One the machine has taken up is stopped, or
+    /// aborted for an abort, also while it is being set up or waits for a start; one that is queued is kept
+    /// or taken out of the queue. The control job ends when the last one that was taken up has, which may
+    /// be before this returns.
     /// </para>
     /// <para>
     /// A process job that is over is left where it is. Forgetting it is
@@ -314,9 +313,8 @@ public sealed class ControlJobProcessBridge
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// An attached bridge calls this when a process job ends and after every command. The application calls
-    /// it, or <see cref="BeginNext"/>, after a process job was taken out of the queue, which no event
-    /// announces.
+    /// An attached bridge calls this when a process job ends or is taken out of the queue, and after every
+    /// command. Without one it is the application's to call.
     /// </para>
     /// <para>
     /// A process job this machine does not have is one it does not wait for: it may have been removed since
@@ -426,7 +424,6 @@ public sealed class ControlJobProcessBridge
             var result = state switch
             {
                 ProcessJobState.Queued => action is ControlJobAction.RemoveJobs ? _processJobs.Dequeue(processJobId) : null,
-                ProcessJobState.SettingUp or ProcessJobState.WaitingForStart => _processJobs.Cancel(processJobId),
                 ProcessJobState.ProcessComplete or ProcessJobState.Aborting => null,
                 _ when command is ControlJobCommand.Abort => _processJobs.Abort(processJobId),
                 ProcessJobState.Stopping => null,
@@ -458,12 +455,17 @@ public sealed class ControlJobProcessBridge
 
     private void OnProcessJobStateChanged(object? sender, ProcessJobStateChangedEventArgs arguments)
     {
-        if (arguments.Current is ProcessJobState.ProcessComplete
+        if (arguments.Current is ProcessJobState.ProcessComplete or null
             && _controlJobs.Current is { } job
             && Lists(job, arguments.Job.ProcessJobId))
         {
-            // The application may remove it before the control job can end, which waits for a resume.
-            _ran = job;
+            // The application may remove it before the control job can end, which waits for a resume. One
+            // that was taken out of the queue has not run, and only stops being waited for.
+            if (arguments.Current is not null)
+            {
+                _ran = job;
+            }
+
             Finish(job.ControlJobId);
         }
     }

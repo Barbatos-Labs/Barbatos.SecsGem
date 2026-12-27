@@ -91,6 +91,14 @@ public class ProcessJobSubstrateBridgeTests
         Assert.True(machine.Substrates.BeginProcessing(wafer).IsAccepted);
     }
 
+    /// <summary>Takes a job up and stops it before anything of it is processed.</summary>
+    private static void StopBeforeWork(Machine machine, string processJobId = "PJ-1")
+    {
+        Assert.True(machine.Jobs.BeginSetup(processJobId).IsAccepted);
+        Assert.True(machine.Jobs.Stop(processJobId).IsAccepted);
+        Assert.True(machine.Jobs.StopComplete(processJobId).IsAccepted);
+    }
+
     private static ProcessJobResult Create(ProcessJobManager jobs, string processJobId, ProcessJobMaterial material)
         => jobs.Create(new ProcessJobDefinition { ProcessJobId = processJobId, RecipeId = Recipe, Material = material });
 
@@ -131,22 +139,44 @@ public class ProcessJobSubstrateBridgeTests
     }
 
     [Fact]
-    public void A_cancelled_job_skips_its_whole_lot_and_ends_nothing()
+    public void A_job_stopped_while_it_was_set_up_skips_its_whole_lot_and_ends_nothing()
     {
         var machine = Build();
 
-        Assert.True(machine.Jobs.Command("PJ-1", ProcessJobCommands.Cancel).IsAccepted);
+        StopBeforeWork(machine);
 
         var result = machine.Bridge.Settle("PJ-1");
 
-        // A cancelled job never processed anything, so there is no work to end - and the wafers
-        // are all still waiting, which is precisely what skipping is for.
+        // It never processed anything, so there is no work to end - and the wafers are all still
+        // waiting, which is precisely what skipping is for.
         Assert.Empty(result.Ended);
         Assert.Equal(3, result.Skipped.Count);
         Assert.Empty(result.Unexpected);
         Assert.All(
             result.Skipped,
             wafer => Assert.Equal(SubstrateProcessingState.Skipped, StateOf(machine, wafer)));
+    }
+
+    [Theory]
+    [InlineData(ProcessJobCommands.Cancel)]
+    [InlineData(ProcessJobCommands.Abort)]
+    [InlineData("S16F17")]
+    public void A_job_taken_out_of_the_queue_leaves_its_wafers_for_the_next_one(string how)
+    {
+        var machine = Build(attach: true);
+        var settled = 0;
+
+        machine.Bridge.Settled += (_, _) => settled++;
+
+        Assert.True((how is "S16F17" ? machine.Jobs.Dequeue("PJ-1") : machine.Jobs.Command("PJ-1", how)).IsAccepted);
+        Assert.Equal(0, settled);
+        Assert.False(machine.Bridge.Settle("PJ-1").IsAccepted);
+
+        // The host took it back to send it again with another recipe, say. A skipped wafer could not be
+        // processed any more.
+        Assert.True(Create(machine.Jobs, "PJ-1", ProcessJobMaterial.Substrates(["W01", "W02", "W03"])).IsAccepted);
+        StartWork(machine);
+        Assert.Equal(SubstrateProcessingState.InProcess, StateOf(machine, "W01"));
     }
 
     [Fact]
@@ -229,33 +259,11 @@ public class ProcessJobSubstrateBridgeTests
     }
 
     [Fact]
-    public void A_cancelled_job_with_a_processed_wafer_is_reported()
-    {
-        var machine = Build(wafers: 1);
-
-        StartWork(machine);
-        Assert.True(machine.Substrates.EndProcessing("W01", SubstrateProcessingState.Processed).IsAccepted);
-
-        // The job is Processing, so it cannot be cancelled - which is E40's own rule. Reaching
-        // this state at all takes a machine that processed a wafer under a job it then cancelled
-        // from the queue, and the bridge is what notices.
-        Assert.True(Create(machine.Jobs, "PJ-2", ProcessJobMaterial.Substrates(["W01"])).IsAccepted);
-        Assert.True(machine.Jobs.Command("PJ-2", ProcessJobCommands.Cancel).IsAccepted);
-
-        var result = machine.Bridge.Settle("PJ-2");
-
-        var odd = Assert.Single(result.Unexpected);
-
-        Assert.Equal("W01", odd.Key);
-        Assert.Contains("already Processed under a Cancelled job", odd.Value, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Material_nothing_is_tracking_is_reported_rather_than_invented()
     {
         var machine = Build(track: false);
 
-        Assert.True(machine.Jobs.Command("PJ-1", ProcessJobCommands.Cancel).IsAccepted);
+        StopBeforeWork(machine);
 
         var result = machine.Bridge.Settle("PJ-1");
 
@@ -349,7 +357,7 @@ public class ProcessJobSubstrateBridgeTests
         // is tracked in it, and one with nothing tracked in it is reported by its own name.
         Assert.Equal(["CAR-1-02", "CAR-9"], machine.Bridge.Check("PJ-2").Unexpected.Keys);
 
-        Assert.True(machine.Jobs.Command("PJ-2", ProcessJobCommands.Cancel).IsAccepted);
+        StopBeforeWork(machine, "PJ-2");
 
         var result = machine.Bridge.Settle("PJ-2");
 
@@ -365,8 +373,8 @@ public class ProcessJobSubstrateBridgeTests
 
         Assert.True(Create(machine.Jobs, "PJ-2", ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-1", [2]))).IsAccepted);
         Assert.True(Create(machine.Jobs, "PJ-3", ProcessJobMaterial.InCarriers(new ProcessJobCarrier("CAR-1"))).IsAccepted);
-        Assert.True(machine.Jobs.Command("PJ-2", ProcessJobCommands.Cancel).IsAccepted);
-        Assert.True(machine.Jobs.Command("PJ-3", ProcessJobCommands.Cancel).IsAccepted);
+        StopBeforeWork(machine, "PJ-2");
+        StopBeforeWork(machine, "PJ-3");
         Assert.Equal(["W02"], machine.Bridge.Settle("PJ-2").Skipped);
         Assert.Equal(["W01", "W03"], machine.Bridge.Settle("PJ-3").Skipped);
     }

@@ -173,7 +173,7 @@ numbers, and which do not:
 | `Material` | Every message of stream 3 to F16 and of stream 4 fits its row, and every code table is the item's own. One entry of S4F27 has no name in any source. |
 | `Substrates`, `MaterialFlow` | E90 has no messages. Its attributes, their formats and their codes are what two manuals print. |
 | `PerformanceTracking`, `Productivity`, `PerformanceFlow` | The state machines do not depend on message numbers; what they put on stream 14 fits its rows. E116's names and codes are the ones two equipment vendors print, and the numbers of its transitions are this library's within what those say. |
-| `ProcessJobs`, `ControlJobs` | Every message of stream 16 they send fits its row. S16F13 and F14, duplicating a job, are not served: no source says what is in them. A job's attributes on stream 14, a control job's transitions and the one parameter of S16F27 are what two manuals print. |
+| `ProcessJobs`, `ControlJobs` | Every message of stream 16 they send fits its row. S16F13 and F14, duplicating a job, are not served: no source says what is in them. A job's attributes on stream 14, the transitions of a process job and of a control job and the one parameter of S16F27 are what two manuals print. |
 | `Carriers` | Every message of stream 3 it sends fits its row. Port groups (S3F21 to F24) are not served: no source says what their actions do. A carrier's attributes on stream 14 are what two manuals print. |
 | `Objects` | Every message of stream 14, S1F19 and S2F49 fits its row, and every code table is the item's own. `OBJCMD` has only one source. |
 | `ControlPrograms` | All four messages of stream 8 fit their rows. What an end with no program answers is in no source; an empty item is this library's reading. |
@@ -277,7 +277,8 @@ arguments rather than milestones, and an argument belongs in a log.
 | 151 | **The constants GEM names.** A host sets the retry interval, the spool and the W bits with S2F15: an application gives each a number, and the library obeys it. | Done |
 | 152 | **What an operator does is an event.** Reading the host's message, changing a constant, creating, editing or deleting a process program: the application says when, and the report says which. | Done |
 | 153 | **The form of the time.** A host chooses between twelve characters, sixteen and the extended form, and every time the equipment sends follows. | Done |
-| next | **The other standards' tables.** The variables, events and constants the two manuals print for carriers, substrates and jobs, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
+| 154 | **A process job goes where E40 says.** It can be held, stopped or aborted while it is being set up and is let go where it was held; one taken out of the queue is gone; and every event says which of the eighteen transitions it is. | Done |
+| next | **The other standards' tables.** The variables, events and constants the two manuals print for carriers, substrates and control jobs, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence
 

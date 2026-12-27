@@ -29,11 +29,15 @@ namespace Barbatos.SecsGem.MaterialFlow;
 /// </para>
 /// <para>
 /// <strong>What it will not do is tidy up.</strong> A job the machine called complete with a wafer
-/// still in process, or a job cancelled before it ran with a wafer already processed, is a machine
-/// telling two different stories - and those come back in
+/// still in process is a machine telling two different stories - and that comes back in
 /// <see cref="ProcessJobSubstrateResult.Unexpected"/> untouched. A bridge that quietly picked one
 /// story would destroy the evidence of the other, and the evidence is the only thing anybody can
 /// act on.
+/// </para>
+/// <para>
+/// <strong>A job taken out of the queue settles nothing.</strong> The machine never took it up, its
+/// wafers still need processing, and another job may be for them. A machine that will not process them
+/// says so itself, with <see cref="SubstrateTracker.Skip"/>.
 /// </para>
 /// <para>
 /// <strong>Locks.</strong> As with the carrier bridge: its own lock covers nothing but its
@@ -242,9 +246,9 @@ public sealed class ProcessJobSubstrateBridge
 
     /// <summary>The E90 word for an E40 ending, where there is one.</summary>
     /// <remarks>
-    /// Two of the four need no translating, which is the whole reason this method is three lines
-    /// and not a table of choices. A job that completed has nothing to end - every wafer of it
-    /// should already be processed - and a cancelled job never started any work at all.
+    /// Two of them need no translating, which is the whole reason this method is three lines
+    /// and not a table of choices. A job that completed has nothing to end: every wafer of it
+    /// should already be processed.
     /// </remarks>
     private static SubstrateProcessingState? EndingFor(ProcessJobCompletion completion) => completion switch
     {
@@ -319,15 +323,9 @@ public sealed class ProcessJobSubstrateBridge
 
                 return;
 
-            // A completed job whose material never got processed, or a cancelled one whose
-            // material did. Both are the machine telling two stories, and both are left alone.
+            // A completed job whose material never got processed: two stories, and left alone.
             case SubstrateProcessingState.NeedsProcessing:
                 unexpected[material] = $"never processed under a {completion} job.";
-
-                return;
-
-            case SubstrateProcessingState.Processed when completion is ProcessJobCompletion.Cancelled:
-                unexpected[material] = $"already {substrate.ProcessingState} under a {completion} job.";
 
                 return;
 

@@ -27,34 +27,40 @@ namespace Barbatos.SecsGem.ProcessJobs;
 ///     |      ------ set up, starts by itself -----------&gt; Processing
 ///
 /// WaitingForStart - START ------------------------------&gt; Processing
-/// Processing ------ PAUSE -------&gt; Pausing -------------&gt; Paused
-/// Paused ---------- RESUME -----------------------------&gt; Processing
-///
 /// Processing ------ its material is all processed ------&gt; ProcessComplete
-/// Processing, Pausing, Paused   STOP ----&gt; Stopping ---&gt; ProcessComplete
-/// Processing, Pausing, Paused, Stopping   ABORT ----&gt; Aborting ---&gt; ProcessComplete
-/// Queued, SettingUp, WaitingForStart   CANCEL ---------&gt; ProcessComplete
+///
+/// executing ------- PAUSE -------&gt; Pausing -------------&gt; Paused
+/// Pausing, Paused - RESUME -----------------------------&gt; where it was paused
+/// executing, Pausing, Paused ------------ STOP ---------&gt; Stopping ---&gt; ProcessComplete
+/// executing, Pausing, Paused, Stopping -- ABORT --------&gt; Aborting ---&gt; ProcessComplete
+///
+/// Queued ---------- CANCEL, STOP, ABORT or a dequeue ---&gt; gone
+/// ProcessComplete - its material has left --------------&gt; gone
 /// </code>
+/// <para>
+/// <em>Executing</em> is E40's word for <see cref="SettingUp"/>, <see cref="WaitingForStart"/> and
+/// <see cref="Processing"/> together. Each arrow has a number, in <see cref="ProcessJobTransition"/>.
+/// </para>
 /// <para>
 /// What the transient states are for. <see cref="Pausing"/>, <see cref="Stopping"/> and
 /// <see cref="Aborting"/> are states, not moments: a machine asked to pause has to reach a point
 /// where pausing is safe, and the interval between the command and that point is the one a host
-/// most wants to see. They are also where this library's reading of E40 does most of its work, so
-/// a transient state only ever leaves by the machine saying it is done -
-/// <see cref="ProcessJobManager.PauseComplete"/> and its two neighbours - or by being overtaken:
-/// a stop may overtake a pause, and an abort may overtake either, because a graceful ending that
-/// hangs is exactly when somebody reaches for the other kind.
+/// most wants to see. A transient state leaves by the machine saying it is done -
+/// <see cref="ProcessJobManager.PauseComplete"/> and its two neighbours - or by a command that
+/// overtakes it: a stop may overtake a pause, a resume may take one back, and an abort may overtake
+/// either, because a graceful ending that hangs is exactly when somebody reaches for the other kind.
 /// </para>
 /// <para>
-/// <see cref="ProcessComplete"/> is the only ending, with how it ended in
+/// <see cref="ProcessComplete"/> is the only ending of a job the machine took up, with how it ended in
 /// <see cref="ProcessJob.Completion"/> - the same arrangement E94's package uses, and for the same
 /// reason: a host acts on the difference between a job that finished its material and one that
 /// somebody aborted. Nothing is reachable from it, and the job stays readable until the machine
 /// forgets it with <see cref="ProcessJobManager.Remove"/>.
 /// </para>
 /// <para>
-/// The <em>order</em> of the transitions is in no public source, so it is this library's reading, held
-/// by its tests. <see cref="ProcessJobManager"/> is the one file to change when a fab disagrees.
+/// The transitions are those that two equipment vendors' manuals print of E40, not E40 itself. The two
+/// differ about one thing: whether a job that was stopped or aborted is gone at once, or is kept until
+/// its material has left. This library keeps it.
 /// </para>
 /// </remarks>
 public enum ProcessJobState : byte
@@ -108,7 +114,7 @@ public enum ProcessJobCompletion
     /// <summary>Stopped at once, part way through.</summary>
     Aborted = 2,
 
-    /// <summary>Called off before it ever started processing.</summary>
+    /// <summary>Taken out of the queue before the machine took it up. The job is gone.</summary>
     Cancelled = 3,
 }
 
@@ -159,6 +165,15 @@ public sealed class ProcessJob
     /// <summary>Where it is in its life - <c>PRSTATE</c>.</summary>
     public ProcessJobState State { get; internal set; }
 
+    /// <summary>
+    /// Gets where a resume puts it back, or <see langword="null"/> while it is not paused and not pausing.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ProcessJobState.SettingUp"/>, <see cref="ProcessJobState.WaitingForStart"/> or
+    /// <see cref="ProcessJobState.Processing"/>: a pause holds a job wherever it was executing.
+    /// </remarks>
+    public ProcessJobState? PausedFrom { get; internal set; }
+
     /// <summary>How it ended, or <see langword="null"/> while it has not.</summary>
     public ProcessJobCompletion? Completion { get; internal set; }
 
@@ -190,7 +205,11 @@ public sealed class ProcessJob
     public IReadOnlyList<ProcessJobParameter> Parameters { get; internal set; } = [];
 
     /// <summary>Gets a value indicating whether the job is over.</summary>
-    public bool IsFinished => State is ProcessJobState.ProcessComplete;
+    /// <remarks>
+    /// Also for a job that was taken out of the queue. That one is gone, so its <see cref="State"/> stays
+    /// <see cref="ProcessJobState.Queued"/>, the last it had.
+    /// </remarks>
+    public bool IsFinished => State is ProcessJobState.ProcessComplete || Completion is not null;
 
     /// <summary>Gets a value indicating whether the job holds material it has not let go of.</summary>
     /// <remarks>
@@ -253,7 +272,79 @@ public sealed class ProcessJobsResult
     public IReadOnlyList<ServiceError> Errors { get; init; } = [];
 }
 
-/// <summary>A process job changed state.</summary>
+/// <summary>
+/// The eighteen transitions of a process job, by the numbers E40 gives them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A machine reports a collection event for each, and an equipment maker's manual usually names the
+/// events by these numbers. Two public manuals print the same eighteen. Executing is setting up, waiting
+/// for a start and processing; a pause is pausing and paused.
+/// </para>
+/// <para>
+/// They differ about what follows sixteen and seventeen. In one the job is gone at once, as after
+/// eighteen. In the other it is kept until its material has left, which is seven. This library keeps it,
+/// because the wafers are still in the machine.
+/// </para>
+/// </remarks>
+public enum ProcessJobTransition
+{
+    /// <summary>The job was created and is in the queue.</summary>
+    Created = 1,
+
+    /// <summary>The machine took it up.</summary>
+    QueuedToSettingUp = 2,
+
+    /// <summary>It is set up, and a host has to start it.</summary>
+    SettingUpToWaitingForStart = 3,
+
+    /// <summary>It is set up and started itself.</summary>
+    SettingUpToProcessing = 4,
+
+    /// <summary>A host started it.</summary>
+    WaitingForStartToProcessing = 5,
+
+    /// <summary>All its material has been processed.</summary>
+    ProcessingToProcessComplete = 6,
+
+    /// <summary>Its material has left and the job is gone.</summary>
+    ProcessCompleteToRemoved = 7,
+
+    /// <summary>It was executing and is asked to pause.</summary>
+    ExecutingToPausing = 8,
+
+    /// <summary>It has paused.</summary>
+    PausingToPaused = 9,
+
+    /// <summary>It was paused, or pausing, and goes on where it was.</summary>
+    PauseToExecuting = 10,
+
+    /// <summary>It was executing and is asked to stop.</summary>
+    ExecutingToStopping = 11,
+
+    /// <summary>It was paused, or pausing, and is asked to stop.</summary>
+    PauseToStopping = 12,
+
+    /// <summary>It was executing and is asked to abort.</summary>
+    ExecutingToAborting = 13,
+
+    /// <summary>It was stopping and is asked to abort.</summary>
+    StoppingToAborting = 14,
+
+    /// <summary>It was paused, or pausing, and is asked to abort.</summary>
+    PauseToAborting = 15,
+
+    /// <summary>It has aborted.</summary>
+    AbortingToAborted = 16,
+
+    /// <summary>It has stopped.</summary>
+    StoppingToStopped = 17,
+
+    /// <summary>It was taken out of the queue, by a dequeue, cancel, stop or abort, and is gone.</summary>
+    QueuedToRemoved = 18,
+}
+
+/// <summary>A process job was created, changed state or is gone.</summary>
 /// <remarks>
 /// Raised after the state has moved and inside the manager's lock, so a handler reading the job sees the
 /// state the event announces and must not call back in. To tell a host, queue the arguments and give
@@ -264,28 +355,56 @@ public sealed class ProcessJobStateChangedEventArgs : EventArgs
     /// <summary>The job.</summary>
     public required ProcessJob Job { get; init; }
 
-    /// <summary>What it was.</summary>
-    public required ProcessJobState Previous { get; init; }
+    /// <summary>What it was, or <see langword="null"/> for a job that has just been created.</summary>
+    public required ProcessJobState? Previous { get; init; }
 
-    /// <summary>What it is.</summary>
-    public required ProcessJobState Current { get; init; }
+    /// <summary>What it is, or <see langword="null"/> for a job that is gone.</summary>
+    /// <remarks>
+    /// The manager no longer has a job that is gone, and <see cref="Job"/> keeps what it was.
+    /// </remarks>
+    public required ProcessJobState? Current { get; init; }
 
-    /// <summary>How it ended, when this transition is the ending.</summary>
+    /// <summary>How the job ended, or <see langword="null"/> while it has not.</summary>
     public ProcessJobCompletion? Completion { get; init; }
+
+    /// <summary>Gets which of E40's transitions this is.</summary>
+    public ProcessJobTransition Transition => (Previous, Current) switch
+    {
+        (null, _) => ProcessJobTransition.Created,
+        (ProcessJobState.Queued, null) => ProcessJobTransition.QueuedToRemoved,
+        (_, null) => ProcessJobTransition.ProcessCompleteToRemoved,
+        (ProcessJobState.Queued, _) => ProcessJobTransition.QueuedToSettingUp,
+        (_, ProcessJobState.Pausing) => ProcessJobTransition.ExecutingToPausing,
+        (_, ProcessJobState.Paused) => ProcessJobTransition.PausingToPaused,
+        (ProcessJobState.Pausing or ProcessJobState.Paused, ProcessJobState.Stopping) => ProcessJobTransition.PauseToStopping,
+        (ProcessJobState.Pausing or ProcessJobState.Paused, ProcessJobState.Aborting) => ProcessJobTransition.PauseToAborting,
+        (ProcessJobState.Pausing or ProcessJobState.Paused, _) => ProcessJobTransition.PauseToExecuting,
+        (ProcessJobState.Stopping, ProcessJobState.Aborting) => ProcessJobTransition.StoppingToAborting,
+        (_, ProcessJobState.Stopping) => ProcessJobTransition.ExecutingToStopping,
+        (_, ProcessJobState.Aborting) => ProcessJobTransition.ExecutingToAborting,
+        (ProcessJobState.Aborting, _) => ProcessJobTransition.AbortingToAborted,
+        (ProcessJobState.Stopping, _) => ProcessJobTransition.StoppingToStopped,
+        (_, ProcessJobState.WaitingForStart) => ProcessJobTransition.SettingUpToWaitingForStart,
+        (_, ProcessJobState.ProcessComplete) => ProcessJobTransition.ProcessingToProcessComplete,
+        (ProcessJobState.WaitingForStart, _) => ProcessJobTransition.WaitingForStartToProcessing,
+        _ => ProcessJobTransition.SettingUpToProcessing,
+    };
 
     /// <summary>Gets the milestone this transition reaches, or <see langword="null"/> when it is not one.</summary>
     /// <remarks>
-    /// A job that is resumed has already told the host it is processing, and pausing, stopping and
-    /// aborting are no milestones. <see cref="ProcessJobMilestone.ProcessingComplete"/> never comes from
-    /// here: this state machine goes from processing to complete in one step, so a machine that has
-    /// something to do between the two says so itself.
+    /// <see cref="ProcessJobMilestone.ProcessingComplete"/> is the material, and
+    /// <see cref="ProcessJobMilestone.Complete"/> is the job being gone, which a job that was stopped or
+    /// aborted reaches too. Pausing, resuming, stopping and aborting are no milestones.
     /// </remarks>
-    public ProcessJobMilestone? Milestone => Current switch
+    public ProcessJobMilestone? Milestone => Transition switch
     {
-        ProcessJobState.SettingUp => ProcessJobMilestone.Setup,
-        ProcessJobState.WaitingForStart => ProcessJobMilestone.WaitingForStart,
-        ProcessJobState.Processing when Previous is not ProcessJobState.Paused => ProcessJobMilestone.Processing,
-        ProcessJobState.ProcessComplete => ProcessJobMilestone.Complete,
+        ProcessJobTransition.QueuedToSettingUp => ProcessJobMilestone.Setup,
+        ProcessJobTransition.SettingUpToWaitingForStart => ProcessJobMilestone.WaitingForStart,
+        ProcessJobTransition.SettingUpToProcessing => ProcessJobMilestone.Processing,
+        ProcessJobTransition.WaitingForStartToProcessing => ProcessJobMilestone.Processing,
+        ProcessJobTransition.ProcessingToProcessComplete => ProcessJobMilestone.ProcessingComplete,
+        ProcessJobTransition.ProcessCompleteToRemoved => ProcessJobMilestone.Complete,
+        ProcessJobTransition.QueuedToRemoved => ProcessJobMilestone.Complete,
         _ => null,
     };
 }

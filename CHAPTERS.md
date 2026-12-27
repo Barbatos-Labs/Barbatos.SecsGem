@@ -176,6 +176,7 @@ was reworded.
 - 151. The constants GEM names
 - 152. What an operator does is an event
 - 153. The form of the time
+- 154. A process job goes where E40 says
 
 ## 0. The repository and its build
 
@@ -5810,7 +5811,7 @@ on those of the events. A host's own S2F15, S7F3 and S7F17 are not reported to i
 
 ## 153. The form of the time
 
-feat - its hash is added by the next chapter
+`ce77cc9` - feat
 
 GEM has an equipment constant that says how a machine writes a time, and both manuals print it: 0
 for twelve characters, 1 for sixteen. GPD Global's has 2 for the extended form, which names its
@@ -5830,3 +5831,42 @@ The extended form is written in UTC. A host that set the clock to its own local 
 forms that name no zone will read that time with a Z behind it. The documentation says so.
 
 25 controls, each caught.
+
+## 154. A process job goes where E40 says
+
+feat! - its hash is added by the next chapter
+
+E40 prints its process job as a numbered table, and two equipment vendors' manuals print that
+table: Keithley's KIGEM-901 and Mitsubishi's. They have the same eighteen transitions. This library
+had been working from its own reading, which said so, and it was wrong in five places.
+
+- A job can be paused while it is being set up or is waiting for a start, not only while it
+  processes. E40 calls the three together executing.
+- A resume goes back to where the pause was asked for. A job held while its recipe went down came
+  back as Processing, without ever having been started. It is taken from Pausing as well as from
+  Paused.
+- A stop and an abort work from the moment the machine takes a job up. They were refused until it
+  processed, and a cancel was offered in their place; a cancel is for a job in the queue.
+- A job that is taken out of the queue is gone, whichever of cancel, stop, abort and S16F17 did it.
+  A cancelled job used to stay in the list as ProcessComplete.
+- S16F7's milestone Processing Complete is the material being done, and Job Complete is the job
+  being gone. The first was not sent by itself and the second was sent in its place.
+
+ProcessJobManager.JobStateChanged is raised for a job that is created and for one that is gone,
+with Previous or Current null, and says in Transition which of the eighteen it is, so that an
+application with a collection event for each needs no table of its own. ProcessJob.PausedFrom says
+where a resume goes, and is in the snapshot. After a restart everything the machine had taken up is
+Aborted, and a job recorded as Cancelled does not come back.
+
+In MaterialFlow, a stop or an abort of a control job stops or aborts the process jobs that are
+being set up, where it cancelled them, and a job taken out of the queue leaves its wafers alone.
+They were skipped, which is final, and the same job sent again with another recipe could not
+process them.
+
+The manuals differ about one thing: whether a job that was stopped or aborted is gone at once, or
+is kept until its material has left. The library keeps it, as Mitsubishi's does.
+
+Breaking: Previous and Current are nullable, Cancel is refused once a job is being set up, a
+cancelled job is not in the list, and the milestone of a job whose material is done is another one.
+
+30 controls, each caught.

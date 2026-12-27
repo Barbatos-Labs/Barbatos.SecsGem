@@ -118,7 +118,7 @@ public class ProcessJobStateTests
     }
 
     [Fact]
-    public void A_job_that_was_only_being_set_up_processed_nothing()
+    public void A_job_that_was_only_being_set_up_was_aborted_too()
     {
         var manager = WithThreeQueuedJobs();
 
@@ -129,9 +129,56 @@ public class ProcessJobStateTests
         var report = restarted.Restore(manager.Capture());
         var job = restarted.Find(First)!;
 
+        // Cancelled is for a job the machine had not taken up, and such a job is gone.
         Assert.Equal(ProcessJobState.ProcessComplete, job.State);
-        Assert.Equal(ProcessJobCompletion.Cancelled, job.Completion);
+        Assert.Equal(ProcessJobCompletion.Aborted, job.Completion);
         Assert.Contains("not processing anything", report.Adjusted[First], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_paused_job_is_written_down_with_where_it_was()
+    {
+        var manager = WithThreeQueuedJobs();
+
+        Assert.True(manager.BeginSetup(First).IsAccepted);
+        Assert.True(manager.Pause(First).IsAccepted);
+
+        var snapshot = manager.Capture();
+
+        Assert.Equal(ProcessJobState.SettingUp, snapshot.Jobs.Single(static job => job.ProcessJobId == First).PausedFrom);
+        Assert.Null(snapshot.Jobs.Single(static job => job.ProcessJobId == Second).PausedFrom);
+
+        // And does not come back to it, like any other job that was in progress.
+        var restarted = new ProcessJobManager();
+
+        Assert.Contains(nameof(ProcessJobState.Pausing), restarted.Restore(snapshot).Adjusted[First], StringComparison.Ordinal);
+        Assert.Null(restarted.Find(First)!.PausedFrom);
+        Assert.False(restarted.Resume(First).IsAccepted);
+    }
+
+    [Fact]
+    public void A_cancelled_job_in_an_older_record_does_not_come_back()
+    {
+        var restarted = new ProcessJobManager();
+        var report = restarted.Restore(new ProcessJobManagerSnapshot
+        {
+            Jobs =
+            [
+                new()
+                {
+                    ProcessJobId = First,
+                    RecipeId = "R",
+                    State = ProcessJobState.ProcessComplete,
+                    Completion = ProcessJobCompletion.Cancelled,
+                },
+                new() { ProcessJobId = Second, RecipeId = "R" },
+            ],
+            Queue = [Second],
+        });
+
+        Assert.Equal([Second], report.Restored);
+        Assert.Contains("cancelled job is gone", report.Adjusted[First], StringComparison.Ordinal);
+        Assert.Null(restarted.Find(First));
     }
 
     [Fact]
@@ -149,8 +196,6 @@ public class ProcessJobStateTests
 
         var job = restarted.Find(First)!;
 
-        // Aborted rather than cancelled, because material went through and the record has to say
-        // so: a host that read "cancelled" would expect untouched wafers.
         Assert.Equal(ProcessJobState.ProcessComplete, job.State);
         Assert.Equal(ProcessJobCompletion.Aborted, job.Completion);
     }

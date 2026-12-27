@@ -152,14 +152,13 @@ public class ProcessJobObjectProviderTests
 
     [Theory]
     [InlineData("completed", 4)]
-    [InlineData("cancelled", 4)]
     [InlineData("stopped", 10)]
     [InlineData("aborted", 11)]
     public async Task How_a_job_ended_is_part_of_its_state(string ending, byte code)
     {
         var (manager, provider) = Loaded();
 
-        // S16F20 says 4 of all four, because PRSTATE has no code past aborting. The attribute has two more.
+        // S16F20 says 4 of all three, because PRSTATE has no code past aborting. The attribute has two more.
         End(manager, ending);
 
         Assert.Equal(ProcessJobState.ProcessComplete, manager.Find("PJ-1")!.State);
@@ -168,12 +167,6 @@ public class ProcessJobObjectProviderTests
 
     private static void End(ProcessJobManager manager, string ending)
     {
-        if (ending is "cancelled")
-        {
-            Assert.True(manager.Cancel("PJ-1").IsAccepted);
-            return;
-        }
-
         Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
         Assert.True(manager.SetupComplete("PJ-1").IsAccepted);
 

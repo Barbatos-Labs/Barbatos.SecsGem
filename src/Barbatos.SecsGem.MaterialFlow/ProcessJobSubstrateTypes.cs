@@ -48,8 +48,8 @@ public sealed class ProcessJobSubstrateOptions
 
     /// <summary>Whether wafers nobody got to are skipped when a job ends early.</summary>
     /// <remarks>
-    /// Default <see langword="true"/>, and only for a job that ended early - stopped, aborted or
-    /// cancelled. E90 is explicit that skipping is for a substrate that still needs processing and
+    /// Default <see langword="true"/>, and only for a job that was stopped or aborted. One that was
+    /// taken out of the queue settles nothing. E90 is explicit that skipping is for a substrate that still needs processing and
     /// that one being worked on is stopped instead, which is exactly the distinction a half-run lot
     /// needs: these wafers were never touched, those were.
     /// </remarks>

@@ -20,6 +20,9 @@ public sealed class ProcessJobSnapshot
     /// <summary>Where it was in its life.</summary>
     public ProcessJobState State { get; init; }
 
+    /// <summary>Where a resume would have put it back, or <see langword="null"/> while it was not paused.</summary>
+    public ProcessJobState? PausedFrom { get; init; }
+
     /// <summary>How it ended, or <see langword="null"/> while it had not.</summary>
     public ProcessJobCompletion? Completion { get; init; }
 

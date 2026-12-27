@@ -1,16 +1,16 @@
 # Barbatos.SecsGem.ProcessJobs
 
-Processing management - **SEMI E40** - for **.NET 8, 9 and 10**: the process job, the nine-state
-machine E40 gives it, and SECS-II **stream 16** at both ends. Every transition is enforced, and
-every refusal names the state that refused it.
+Processing management - **SEMI E40** - for **.NET 8, 9 and 10**: the process job, its nine states
+and the eighteen numbered transitions between them, and SECS-II **stream 16** at both ends. Every
+transition is enforced, and every refusal names the state that refused it.
 
 > Part of **[Barbatos.SecsGem](https://github.com/Barbatos-Labs/Barbatos.SecsGem)** - a modern, allocation-conscious SECS-II / HSMS-SS / GEM stack
 > for .NET 8, 9 and 10.
 
 > **Check this against your host or machine before you use it.** The messages are those of the
 > [catalogue](../Barbatos.SecsGem.Catalog/README.md), where two public sources print every body this
-> package sends; neither is SEMI E5. Which state each command is allowed from is E40 as this library
-> understands it.
+> package sends; neither is SEMI E5. The state machine and its eighteen numbered transitions are
+> what two equipment vendors' manuals print of E40; neither is E40 itself.
 
 ## Install
 
@@ -36,20 +36,29 @@ SettingUp ------- set up, host-initiated -------------> WaitingForStart
     |      ------ set up, starts by itself -----------> Processing
 
 WaitingForStart - START ------------------------------> Processing
-Processing ------ PAUSE -------> Pausing -------------> Paused
-Paused ---------- RESUME -----------------------------> Processing
-
 Processing ------ its material is all processed ------> ProcessComplete
-Processing, Pausing, Paused   STOP ----> Stopping ---> ProcessComplete
-Processing, Pausing, Paused, Stopping   ABORT ----> Aborting ---> ProcessComplete
-Queued, SettingUp, WaitingForStart   CANCEL ---------> ProcessComplete
+
+executing ------- PAUSE -------> Pausing -------------> Paused
+Pausing, Paused - RESUME -----------------------------> where it was paused
+executing, Pausing, Paused ------------ STOP ---------> Stopping ---> ProcessComplete
+executing, Pausing, Paused, Stopping -- ABORT --------> Aborting ---> ProcessComplete
+
+Queued ---------- CANCEL, STOP, ABORT or a dequeue ---> gone
+ProcessComplete - its material has left --------------> gone
 ```
+
+*Executing* is E40's word for `SettingUp`, `WaitingForStart` and `Processing` together. A pause
+holds a job wherever it was executing, `ProcessJob.PausedFrom` says where that was, and a resume
+puts it back there: a job paused while its recipe was going down goes on being set up, and has not
+started.
 
 The nine states and their numbers are `PRSTATE`'s: `U1`, with code 5 reserved, so `ProcessJobState`
 has a gap where 5 would be. They go on the wire in S16F20.
 
 `ProcessComplete` is the only ending, with how it ended in `ProcessJob.Completion` - `Completed`,
 `Stopped`, `Aborted` or `Cancelled`, which are this library's four names for a thing no item says.
+`Cancelled` is a job that was taken out of the queue. The manager no longer has that one, and it is
+only in the event that says so.
 
 ### The transient states are states, not moments
 
@@ -63,10 +72,9 @@ manager.Pause("PJ-1");            // Pausing - the command was accepted, not com
 manager.PauseComplete("PJ-1");    // Paused  - the machine says it is there
 ```
 
-A transient state leaves either that way or by being overtaken: a **stop may overtake a pause**,
-and an **abort may overtake either** - including a stop. That last transition is in this package
-because of what goes wrong in a fab rather than because of the shape of the standard: a tidy stop
-that hangs is exactly when somebody reaches for the other kind.
+A transient state leaves either that way or by being overtaken: a **stop may overtake a pause**, and
+an **abort may overtake either**, because a tidy stop that hangs is exactly when somebody reaches
+for the other kind. A resume may take back a pause that has not landed yet.
 
 ## What "enforced" means
 
@@ -93,13 +101,14 @@ manager.MaterialProcessed("PJ-1");
 
 The rules this package keeps:
 
-- A job starts only from `WaitingForStart`, pauses only from `Processing`, resumes only from
-  `Paused`, and only the machine finishes a pause, a stop or an abort.
-- A job is **cancelled** only before it has processed and **stopped or aborted** only after, since a
-  cancelled job touched no material.
-- A **finished** job cannot be moved at all, and keeps the ending it has.
-- Only a **queued** job can be dequeued, and only one that is **over** can be forgotten, with
-  `Remove`. Anything in between holds material.
+- A job starts only from `WaitingForStart`, pauses only while it is executing, resumes only from a
+  pause, and only the machine finishes a pause, a stop or an abort.
+- A job is **cancelled** only while it is queued. Once the machine has taken it up it is **stopped
+  or aborted**, because there is something to undo: a recipe loaded, material on its way.
+- A **queued** job that is cancelled, dequeued, stopped or aborted is gone at once. Nothing of it
+  had begun, so there is nothing to wait for.
+- A job that is **over** cannot be moved at all, and keeps the ending it has until `Remove`, which
+  the machine calls when the material has left.
 - A **create** is refused for an empty name, no recipe, a name already taken, a machine already
   holding `JobSpace` jobs, and whatever `CheckDefinition` objects to - a recipe the machine does not
   have, say.
@@ -293,10 +302,32 @@ lock, so a send started there would hold the lock across the start of a transact
 per change would let `Processing` overtake `Setup` on its way to the host.
 
 `AlertAsync(change)` sends an S16F7 for a change that is one of the five milestones - setup, waiting
-for start, processing, processing complete, job complete - and nothing for one that is not. A job
-that was stopped, aborted or cancelled is complete with `ACKA` false and the error that says which.
-*Processing complete* is not a state here, so a machine that wants to say it calls `AlertAsync(id,
-milestone)`.
+for start, processing, processing complete, job complete - and nothing for one that is not.
+
+**Processing complete is the material, and job complete is the job being gone.** The first comes
+from `MaterialProcessed` and the second from `Remove`, so a machine that never removes its jobs
+never tells a host that one is complete. A job that was stopped, aborted or cancelled is complete
+with `ACKA` false and the error that says which.
+
+### Which transition it was
+
+E40 numbers its transitions, and an equipment maker's manual usually has a collection event for
+each, named by the number. `change.Transition` is that number, so an application that reports them
+over S6F11 needs no table of states:
+
+```csharp
+manager.JobStateChanged += (_, change) =>
+{
+    // 1 created ... 6 processing complete ... 18 taken out of the queue
+    var ceid = 5300u + (uint)change.Transition;
+    reports.Writer.TryWrite((ceid, change.Job.ProcessJobId));
+};
+```
+
+`change.Previous` is `null` for a job that has just been created and `change.Current` is `null` for
+one that is gone. The two manuals print the same eighteen and differ about one thing: whether a job
+that was stopped or aborted is gone at once, or is kept until its material has left. This package
+keeps it.
 
 `NotifyAsync` sends S16F9, that a job waits for material or has changed state, with whatever
 variables the application puts beside it. Nothing sends one by itself.
@@ -310,9 +341,10 @@ queue's order and the order material is worked through.
 | It was | It comes back | Because |
 | --- | --- | --- |
 | `Queued` | `Queued` | it has not started |
-| `SettingUp`, `WaitingForStart` | `ProcessComplete` · `Cancelled` | no material went through |
-| `Processing`, `Pausing`, `Paused`, `Stopping`, `Aborting` | `ProcessComplete` · `Aborted` | some of it did |
+| `SettingUp`, `WaitingForStart`, `Processing`, `Pausing`, `Paused`, `Stopping`, `Aborting` | `ProcessComplete` · `Aborted` | a restarted machine is running nothing |
 | `ProcessComplete` | itself, with its own completion | history |
+
+A job recorded as `Cancelled` does not come back: it was gone already. Only an older record has one.
 
 ### A snapshot does not raise the job space
 

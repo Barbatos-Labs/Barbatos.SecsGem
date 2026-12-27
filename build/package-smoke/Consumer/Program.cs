@@ -2046,8 +2046,28 @@ internal static class Program
         Assert(!tooEarly.IsAccepted, "a queued process job was started");
         Assert(tooEarly.Reason.Contains("Queued", StringComparison.Ordinal), $"the refusal said '{tooEarly.Reason}'");
 
-        // The transient states, which are E40's own shape: a pause is accepted, not completed.
+        List<ProcessJobTransition> transitions = [];
+        List<ProcessJobMilestone?> milestones = [];
+
+        manager.JobStateChanged += (_, change) =>
+        {
+            transitions.Add(change.Transition);
+            milestones.Add(change.Milestone);
+        };
+
+        Assert(manager.Create(new ProcessJobDefinition { ProcessJobId = "PJ-0", RecipeId = "RECIPE" }).IsAccepted, "a second job was refused");
+        Assert(manager.Command("PJ-0", ProcessJobCommands.Cancel).IsAccepted, "a queued job could not be cancelled");
+        Assert(manager.Find("PJ-0") is null, "a cancelled job is still on the machine");
+        Assert(
+            transitions is [ProcessJobTransition.Created, ProcessJobTransition.QueuedToRemoved]
+                && milestones is [null, ProcessJobMilestone.Complete],
+            $"a job that came and went was announced as {string.Join(", ", transitions)}");
+
+        // The transient states, which are E40's own shape: a pause is accepted, not completed. And it is
+        // undone where it was made.
         Assert(manager.BeginSetup("PJ-1").IsAccepted, "setup could not begin");
+        Assert(manager.Pause("PJ-1").IsAccepted && manager.Resume("PJ-1").IsAccepted, "a job being set up could not be held");
+        Assert(manager.Find("PJ-1")?.State == ProcessJobState.SettingUp, "a resumed job did not go back to being set up");
         Assert(manager.SetupComplete("PJ-1").IsAccepted, "setup could not finish");
         Assert(manager.Pause("PJ-1").IsAccepted, "a processing job could not be paused");
         Assert(manager.Find("PJ-1")?.State == ProcessJobState.Pausing, "a pause landed somewhere other than Pausing");

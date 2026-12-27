@@ -32,8 +32,8 @@ sequencing be tested without a wire.
 | `Jobs` | `IReadOnlyCollection<ProcessJob> { get; }` | A snapshot, taken under the lock. |
 | `Queue` | `IReadOnlyList<string> { get; }` | The jobs still `Queued`, in the order they will be taken up. A snapshot. |
 | `Create` | `ProcessJobResult Create(ProcessJobDefinition definition)` | Starts a job `Queued`. With no name in the definition the machine gives one, which is in the result. |
-| `Dequeue` | `ProcessJobResult Dequeue(string processJobId)` | Only a `Queued` job. Leaves no record. |
-| `Remove` | `ProcessJobResult Remove(string processJobId)` | Only a `ProcessComplete` job. The machine's own; no message asks for it. |
+| `Dequeue` | `ProcessJobResult Dequeue(string processJobId)` | Only a `Queued` job. It is gone, and the event says so. |
+| `Remove` | `ProcessJobResult Remove(string processJobId)` | Only a `ProcessComplete` job, once its material has left: the milestone `Complete`. The machine's own; no message asks for it. |
 | `Find` | `ProcessJob? Find(string processJobId)` | |
 | `QueuePosition` | `ushort QueuePosition(string processJobId)` | Counting from one. Zero for a job that is not waiting. |
 | `Reorder` | `ProcessJobResult Reorder(IReadOnlyList<string> processJobIds)` | Every queued job exactly once. |
@@ -47,18 +47,18 @@ sequencing be tested without a wire.
 | `SupportedMaterialOrders` | `IReadOnlyCollection<ProcessJobMaterialOrder> { get; set; }` | All three by default. |
 | `Command` | `ProcessJobResult Command(string processJobId, string command)` | Dispatches one of [`ProcessJobCommands`](#processjobcommands), in any casing. |
 | `Start` | `ProcessJobResult Start(string processJobId)` | Only from `WaitingForStart`. |
-| `Pause` | `ProcessJobResult Pause(string processJobId)` | Only from `Processing`. Lands in `Pausing`. |
-| `Resume` | `ProcessJobResult Resume(string processJobId)` | Only from `Paused`. |
-| `Stop` | `ProcessJobResult Stop(string processJobId)` | From `Processing`, `Pausing` or `Paused`. Lands in `Stopping`. |
-| `Abort` | `ProcessJobResult Abort(string processJobId)` | From those three and `Stopping`. Lands in `Aborting`. |
-| `Cancel` | `ProcessJobResult Cancel(string processJobId)` | Only from `Queued`, `SettingUp` or `WaitingForStart`. |
+| `Pause` | `ProcessJobResult Pause(string processJobId)` | From `SettingUp`, `WaitingForStart` or `Processing`. Lands in `Pausing`. |
+| `Resume` | `ProcessJobResult Resume(string processJobId)` | From `Pausing` or `Paused`, back to `PausedFrom`. |
+| `Stop` | `ProcessJobResult Stop(string processJobId)` | From those five. Lands in `Stopping`. A `Queued` job is gone, as with `Cancel`. |
+| `Abort` | `ProcessJobResult Abort(string processJobId)` | From those five and `Stopping`. Lands in `Aborting`. A `Queued` job is gone, as with `Cancel`. |
+| `Cancel` | `ProcessJobResult Cancel(string processJobId)` | Only a `Queued` job. Does what `Dequeue` does. |
 | `BeginSetup` | `ProcessJobResult BeginSetup(string processJobId)` | The machine's own: takes a queued job up and out of the queue. |
 | `SetupComplete` | `ProcessJobResult SetupComplete(string processJobId)` | Goes to `Processing` or `WaitingForStart` by `StartsAutomatically`. |
 | `PauseComplete` | `ProcessJobResult PauseComplete(string processJobId)` | `Pausing` → `Paused`. |
 | `StopComplete` | `ProcessJobResult StopComplete(string processJobId)` | `Stopping` → `ProcessComplete`, completion `Stopped`. |
 | `AbortComplete` | `ProcessJobResult AbortComplete(string processJobId)` | `Aborting` → `ProcessComplete`, completion `Aborted`. |
 | `MaterialProcessed` | `ProcessJobResult MaterialProcessed(string processJobId)` | Only from `Processing`. Completion `Completed`. |
-| `JobStateChanged` | `event EventHandler<ProcessJobStateChangedEventArgs>?` | After the move, inside the lock. |
+| `JobStateChanged` | `event EventHandler<ProcessJobStateChangedEventArgs>?` | After a job is created, moves or is gone. Inside the lock. |
 
 Handlers must not call back into the manager: its events are raised under its lock, and so is
 `CheckDefinition` asked.
@@ -103,9 +103,11 @@ No slots is the whole carrier.
 ## `ProcessJob`
 
 `sealed class`. Public getters, **internal setters**: the only thing that can move a process job is
-the manager. It has every member of `ProcessJobDefinition`, and `State`, `Completion`
-(`ProcessJobCompletion?`, `null` while it has not ended), `IsFinished`, and `IsActive` - anything
-but `Queued` and `ProcessComplete`, so the job holds material.
+the manager. It has every member of `ProcessJobDefinition`, and `State`, `PausedFrom`
+(`ProcessJobState?`, where a resume puts it back, `null` while it is not paused or pausing),
+`Completion` (`ProcessJobCompletion?`, `null` while it has not ended), `IsFinished`, and `IsActive` -
+anything but `Queued` and `ProcessComplete`, so the job holds material. A job that was taken out of
+the queue is finished, and its `State` stays the last it had.
 
 ## The states and the codes
 
@@ -117,6 +119,7 @@ but `Queued` and `ProcessComplete`, so the job holds material.
 | `ProcessJobMaterialOrder : byte` | `ArrivalSequence = 1`, `MaximizeThroughput = 2`, `ListedSequence = 3` - `PRMTRLORDER` |
 | `ProcessJobMaterialFormat : byte` | `Wafers = 1` … `Carriers = 13`, `Substrates = 14` - `MF`'s fourteen codes |
 | `ProcessJobGrant : byte` | `Granted = 0`, `Busy = 1`, `NoSpace = 2`, `DuplicateDataId = 3`, `Other = 4` - `GRANT`, whose reserved codes all read as `Other` |
+| `ProcessJobTransition` | E40's eighteen, by number: `Created = 1`, `QueuedToSettingUp = 2`, `SettingUpToWaitingForStart = 3`, `SettingUpToProcessing = 4`, `WaitingForStartToProcessing = 5`, `ProcessingToProcessComplete = 6`, `ProcessCompleteToRemoved = 7`, `ExecutingToPausing = 8`, `PausingToPaused = 9`, `PauseToExecuting = 10`, `ExecutingToStopping = 11`, `PauseToStopping = 12`, `ExecutingToAborting = 13`, `StoppingToAborting = 14`, `PauseToAborting = 15`, `AbortingToAborted = 16`, `StoppingToStopped = 17`, `QueuedToRemoved = 18` |
 | `ProcessJobMilestone : byte` | `Setup = 1`, `Processing = 2`, `ProcessingComplete = 3`, `Complete = 4`, `WaitingForStart = 5` - `PRJOBMILESTONE` |
 | `ProcessJobEvent : byte` | `WaitingForMaterial = 1`, `StateChange = 2` - `PREVENTID` |
 
@@ -190,8 +193,10 @@ Each says what could not be read rather than guessing it.
 - `ProcessJobEventEventArgs`: `At`, `ProcessJobId`, `Event` (`ProcessJobEvent?`) and `EventCode`,
   `Variables`.
 - `ProcessJobVariable(uint variableId, SecsItem value)`: `VariableId` (`uint?`) and `CreateValue()`.
-- `ProcessJobStateChangedEventArgs`, which the manager raises: `Job`, `Previous`, `Current`,
-  `Completion`, and `Milestone` (`ProcessJobMilestone?`), `null` for a change that is none.
+- `ProcessJobStateChangedEventArgs`, which the manager raises: `Job`, `Previous`
+  (`ProcessJobState?`, `null` for a new job), `Current` (`ProcessJobState?`, `null` for one that is
+  gone), `Completion` (`null` while it has not ended), `Transition` (`ProcessJobTransition`), and
+  `Milestone` (`ProcessJobMilestone?`), `null` for a change that is none.
 
 `At` is in UTC when the timestamp says so with an offset, and is taken for UTC when it does not.
 

@@ -111,7 +111,9 @@ public class ProcessJobManagerTests
                 break;
 
             case ProcessJobState.ProcessComplete:
-                Assert.True(manager.Cancel(processJobId).IsAccepted);
+                Assert.True(manager.BeginSetup(processJobId).IsAccepted);
+                Assert.True(manager.SetupComplete(processJobId).IsAccepted);
+                Assert.True(manager.MaterialProcessed(processJobId).IsAccepted);
                 break;
 
             default:
@@ -289,7 +291,8 @@ public class ProcessJobManagerTests
         // took while it waited, and counting only the queue would let a host pile up work.
         Assert.False(manager.Create("PJ-2", Recipe).IsAccepted);
 
-        Assert.True(manager.Cancel("PJ-1").IsAccepted);
+        Assert.True(manager.Abort("PJ-1").IsAccepted);
+        Assert.True(manager.AbortComplete("PJ-1").IsAccepted);
         Assert.Equal(0, manager.RemainingSpace);
         Assert.True(manager.Remove("PJ-1").IsAccepted);
         Assert.Equal(1, manager.RemainingSpace);
@@ -512,9 +515,6 @@ public class ProcessJobManagerTests
         Assert.Equal(ProcessJobState.Pausing, Job(manager).State);
         Assert.True(Job(manager).IsActive);
 
-        // And a host cannot resume out of it, because there is nothing to resume yet.
-        Assert.False(manager.Resume("PJ-1").IsAccepted);
-
         Assert.True(manager.PauseComplete("PJ-1").IsAccepted);
         Assert.Equal(ProcessJobState.Paused, Job(manager).State);
 
@@ -536,16 +536,52 @@ public class ProcessJobManagerTests
 
     [Theory]
     [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.WaitingForStart)]
     [InlineData(ProcessJobState.Paused)]
     [InlineData(ProcessJobState.Stopping)]
+    [InlineData(ProcessJobState.Aborting)]
     [InlineData(ProcessJobState.ProcessComplete)]
-    public void Only_a_processing_job_can_be_paused(ProcessJobState from)
+    public void Only_a_job_that_is_executing_can_be_paused(ProcessJobState from)
     {
         var manager = In(from);
 
         Assert.False(manager.Pause("PJ-1").IsAccepted);
         Assert.Equal(from, Job(manager).State);
+    }
+
+    [Theory]
+    [InlineData(ProcessJobState.SettingUp, false)]
+    [InlineData(ProcessJobState.WaitingForStart, false)]
+    [InlineData(ProcessJobState.Processing, false)]
+    [InlineData(ProcessJobState.SettingUp, true)]
+    [InlineData(ProcessJobState.WaitingForStart, true)]
+    [InlineData(ProcessJobState.Processing, true)]
+    public void A_resume_goes_back_to_where_the_pause_was_asked_for(ProcessJobState from, bool hasLanded)
+    {
+        var manager = In(from);
+        List<ProcessJobMilestone?> milestones = [];
+
+        Assert.Null(Job(manager).PausedFrom);
+        manager.JobStateChanged += (_, change) => milestones.Add(change.Milestone);
+
+        Assert.True(manager.Command("PJ-1", ProcessJobCommands.Pause).IsAccepted);
+        Assert.Equal(from, Job(manager).PausedFrom);
+
+        if (hasLanded)
+        {
+            Assert.True(manager.PauseComplete("PJ-1").IsAccepted);
+            Assert.Equal(from, Job(manager).PausedFrom);
+        }
+
+        // Nothing that belongs to the state it was paused in works while it is held.
+        Assert.False(manager.SetupComplete("PJ-1").IsAccepted);
+        Assert.False(manager.Start("PJ-1").IsAccepted);
+
+        Assert.True(manager.Command("PJ-1", ProcessJobCommands.Resume).IsAccepted);
+        Assert.Equal((from, (ProcessJobState?)null), (Job(manager).State, Job(manager).PausedFrom));
+
+        // The host has been told that it reached that state, and is not told again.
+        Assert.All(milestones, Assert.Null);
+        Assert.Equal(hasLanded ? 3 : 2, milestones.Count);
     }
 
     [Fact]
@@ -595,6 +631,8 @@ public class ProcessJobManagerTests
     }
 
     [Theory]
+    [InlineData(ProcessJobState.SettingUp)]
+    [InlineData(ProcessJobState.WaitingForStart)]
     [InlineData(ProcessJobState.Processing)]
     [InlineData(ProcessJobState.Pausing)]
     [InlineData(ProcessJobState.Paused)]
@@ -612,6 +650,8 @@ public class ProcessJobManagerTests
     }
 
     [Theory]
+    [InlineData(ProcessJobState.SettingUp)]
+    [InlineData(ProcessJobState.WaitingForStart)]
     [InlineData(ProcessJobState.Processing)]
     [InlineData(ProcessJobState.Pausing)]
     [InlineData(ProcessJobState.Paused)]
@@ -651,34 +691,59 @@ public class ProcessJobManagerTests
     }
 
     [Theory]
-    [InlineData(ProcessJobState.Queued)]
-    [InlineData(ProcessJobState.SettingUp)]
-    [InlineData(ProcessJobState.WaitingForStart)]
-    public void Cancel_works_from_every_state_before_a_job_processes(ProcessJobState from)
+    [InlineData(ProcessJobCommands.Cancel)]
+    [InlineData(ProcessJobCommands.Stop)]
+    [InlineData(ProcessJobCommands.Abort)]
+    [InlineData("S16F17")]
+    public void Whatever_ends_a_queued_job_it_is_gone(string how)
     {
-        var manager = In(from);
+        var manager = Queued();
+        var job = Job(manager);
+        List<ProcessJobStateChangedEventArgs> seen = [];
 
-        Assert.True(manager.Command("PJ-1", ProcessJobCommands.Cancel).IsAccepted);
+        Assert.True(manager.Create("PJ-2", Recipe).IsAccepted);
+        manager.JobStateChanged += (_, change) => seen.Add(change);
 
-        Assert.Equal(ProcessJobState.ProcessComplete, Job(manager).State);
-        Assert.Equal(ProcessJobCompletion.Cancelled, Job(manager).Completion);
-        Assert.Empty(manager.Queue);
+        var ended = how is "S16F17" ? manager.Dequeue("PJ-1") : manager.Command("PJ-1", how);
+
+        Assert.True(ended.IsAccepted, ended.Reason);
+        Assert.Equal("PJ-1", ended.ProcessJobId);
+        Assert.Null(manager.Find("PJ-1"));
+        Assert.Equal(["PJ-2"], manager.Queue);
+
+        // Whoever still holds it can tell, although it is in no state any more.
+        Assert.True(job.IsFinished);
+        Assert.False(job.IsActive);
+        Assert.Equal(ProcessJobCompletion.Cancelled, job.Completion);
+
+        var change = Assert.Single(seen);
+
+        Assert.Same(job, change.Job);
+        Assert.Equal((ProcessJobTransition.QueuedToRemoved, ProcessJobMilestone.Complete), (change.Transition, change.Milestone));
+        Assert.Equal(ProcessJobCompletion.Cancelled, change.Completion);
+
+        // And the name comes back, with a job of its own.
+        Assert.True(manager.Create("PJ-1", Recipe).IsAccepted);
+        Assert.False(Job(manager).IsFinished);
     }
 
     [Theory]
+    [InlineData(ProcessJobState.SettingUp)]
+    [InlineData(ProcessJobState.WaitingForStart)]
     [InlineData(ProcessJobState.Processing)]
     [InlineData(ProcessJobState.Pausing)]
     [InlineData(ProcessJobState.Paused)]
     [InlineData(ProcessJobState.Stopping)]
     [InlineData(ProcessJobState.Aborting)]
-    public void A_job_that_has_processed_cannot_be_cancelled(ProcessJobState from)
+    [InlineData(ProcessJobState.ProcessComplete)]
+    public void A_job_the_machine_has_taken_up_cannot_be_cancelled(ProcessJobState from)
     {
         var manager = In(from);
 
         var refusal = manager.Cancel("PJ-1");
 
-        // E40 keeping the record honest: a cancelled job touched no material.
-        Assert.False(refusal.IsAccepted);
+        // The machine has something to undo by then, and a cancel would give it no time to.
+        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, refusal.Code());
         Assert.Contains("stop or abort it", refusal.Reason, StringComparison.Ordinal);
         Assert.Equal(from, Job(manager).State);
     }
@@ -741,20 +806,6 @@ public class ProcessJobManagerTests
                 Assert.True(dequeued.Create("PJ-1", Recipe).IsAccepted);
             }
         }
-    }
-
-    [Fact]
-    public void A_cancelled_job_leaves_a_record_until_the_machine_forgets_it()
-    {
-        var manager = Queued();
-
-        Assert.True(manager.Cancel("PJ-1").IsAccepted);
-
-        Assert.Equal(ProcessJobCompletion.Cancelled, Job(manager).Completion);
-
-        Assert.Equal(ServiceErrorCodes.CommandNotValidForState, manager.Dequeue("PJ-1").Code());
-        Assert.True(manager.Remove("PJ-1").IsAccepted);
-        Assert.Null(manager.Find("PJ-1"));
     }
 
     // ------------------------------------------------------------------ the queue
@@ -1070,50 +1121,102 @@ public class ProcessJobManagerTests
 
     // -------------------------------------------------------------------- events
 
-    [Fact]
-    public void Every_move_is_announced_with_both_states()
+    /// <summary>What two manuals print: the number, from where, to where, and what a host is told.</summary>
+    public static TheoryData<int, string, ProcessJobState?, ProcessJobState?, ProcessJobMilestone?> TheEighteen() => new()
     {
-        var manager = Queued(startsAutomatically: false);
+        { 1, "", null, ProcessJobState.Queued, null },
+        { 2, "begin", ProcessJobState.Queued, ProcessJobState.SettingUp, ProcessJobMilestone.Setup },
+        { 3, "manual begin ready", ProcessJobState.SettingUp, ProcessJobState.WaitingForStart, ProcessJobMilestone.WaitingForStart },
+        { 4, "begin ready", ProcessJobState.SettingUp, ProcessJobState.Processing, ProcessJobMilestone.Processing },
+        { 5, "manual begin ready start", ProcessJobState.WaitingForStart, ProcessJobState.Processing, ProcessJobMilestone.Processing },
+        { 6, "begin ready done", ProcessJobState.Processing, ProcessJobState.ProcessComplete, ProcessJobMilestone.ProcessingComplete },
+        { 7, "begin ready done remove", ProcessJobState.ProcessComplete, null, ProcessJobMilestone.Complete },
+        { 7, "begin stop stopped remove", ProcessJobState.ProcessComplete, null, ProcessJobMilestone.Complete },
+        { 7, "begin abort aborted remove", ProcessJobState.ProcessComplete, null, ProcessJobMilestone.Complete },
+        { 8, "begin pause", ProcessJobState.SettingUp, ProcessJobState.Pausing, null },
+        { 8, "manual begin ready pause", ProcessJobState.WaitingForStart, ProcessJobState.Pausing, null },
+        { 8, "begin ready pause", ProcessJobState.Processing, ProcessJobState.Pausing, null },
+        { 9, "begin pause paused", ProcessJobState.Pausing, ProcessJobState.Paused, null },
+        { 10, "begin pause resume", ProcessJobState.Pausing, ProcessJobState.SettingUp, null },
+        { 10, "manual begin ready pause paused resume", ProcessJobState.Paused, ProcessJobState.WaitingForStart, null },
+        { 10, "begin ready pause paused resume", ProcessJobState.Paused, ProcessJobState.Processing, null },
+        { 11, "begin stop", ProcessJobState.SettingUp, ProcessJobState.Stopping, null },
+        { 11, "manual begin ready stop", ProcessJobState.WaitingForStart, ProcessJobState.Stopping, null },
+        { 11, "begin ready stop", ProcessJobState.Processing, ProcessJobState.Stopping, null },
+        { 12, "begin pause stop", ProcessJobState.Pausing, ProcessJobState.Stopping, null },
+        { 12, "begin pause paused stop", ProcessJobState.Paused, ProcessJobState.Stopping, null },
+        { 13, "begin abort", ProcessJobState.SettingUp, ProcessJobState.Aborting, null },
+        { 13, "manual begin ready abort", ProcessJobState.WaitingForStart, ProcessJobState.Aborting, null },
+        { 13, "begin ready abort", ProcessJobState.Processing, ProcessJobState.Aborting, null },
+        { 14, "begin stop abort", ProcessJobState.Stopping, ProcessJobState.Aborting, null },
+        { 15, "begin pause abort", ProcessJobState.Pausing, ProcessJobState.Aborting, null },
+        { 15, "begin pause paused abort", ProcessJobState.Paused, ProcessJobState.Aborting, null },
+        { 16, "begin abort aborted", ProcessJobState.Aborting, ProcessJobState.ProcessComplete, null },
+        { 17, "begin stop stopped", ProcessJobState.Stopping, ProcessJobState.ProcessComplete, null },
+        { 18, "dequeue", ProcessJobState.Queued, null, ProcessJobMilestone.Complete },
+    };
+
+    [Theory]
+    [MemberData(nameof(TheEighteen))]
+    public void Every_transition_is_announced_by_its_number(
+        int number,
+        string steps,
+        ProcessJobState? previous,
+        ProcessJobState? current,
+        ProcessJobMilestone? milestone)
+    {
+        var manager = new ProcessJobManager();
         List<ProcessJobStateChangedEventArgs> seen = [];
+        string[] each = steps.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var isManual = each is ["manual", ..];
 
-        manager.JobStateChanged += (_, args) => seen.Add(args);
+        manager.JobStateChanged += (_, change) => seen.Add(change);
+        Assert.True(manager.Create("PJ-1", Recipe, ["W01"], !isManual).IsAccepted);
 
-        Assert.True(manager.BeginSetup("PJ-1").IsAccepted);
-        Assert.True(manager.SetupComplete("PJ-1").IsAccepted);
-        Assert.True(manager.Start("PJ-1").IsAccepted);
-        Assert.True(manager.Pause("PJ-1").IsAccepted);
-        Assert.True(manager.PauseComplete("PJ-1").IsAccepted);
-        Assert.True(manager.Abort("PJ-1").IsAccepted);
-        Assert.True(manager.AbortComplete("PJ-1").IsAccepted);
+        foreach (var step in isManual ? each[1..] : each)
+        {
+            var result = step switch
+            {
+                "begin" => manager.BeginSetup("PJ-1"),
+                "ready" => manager.SetupComplete("PJ-1"),
+                "start" => manager.Start("PJ-1"),
+                "done" => manager.MaterialProcessed("PJ-1"),
+                "remove" => manager.Remove("PJ-1"),
+                "dequeue" => manager.Dequeue("PJ-1"),
+                "pause" => manager.Pause("PJ-1"),
+                "paused" => manager.PauseComplete("PJ-1"),
+                "resume" => manager.Resume("PJ-1"),
+                "stop" => manager.Stop("PJ-1"),
+                "stopped" => manager.StopComplete("PJ-1"),
+                "abort" => manager.Abort("PJ-1"),
+                "aborted" => manager.AbortComplete("PJ-1"),
+                _ => throw new InvalidOperationException(step),
+            };
 
-        Assert.Equal(
-            [
-                (ProcessJobState.Queued, ProcessJobState.SettingUp),
-                (ProcessJobState.SettingUp, ProcessJobState.WaitingForStart),
-                (ProcessJobState.WaitingForStart, ProcessJobState.Processing),
-                (ProcessJobState.Processing, ProcessJobState.Pausing),
-                (ProcessJobState.Pausing, ProcessJobState.Paused),
-                (ProcessJobState.Paused, ProcessJobState.Aborting),
-                (ProcessJobState.Aborting, ProcessJobState.ProcessComplete),
-            ],
-            seen.Select(args => (args.Previous, args.Current)));
+            Assert.True(result.IsAccepted, result.Reason);
+        }
 
-        // The completion rides along on the one transition that is an ending, and on no other.
-        Assert.All(seen.Take(6), args => Assert.Null(args.Completion));
-        Assert.Equal(ProcessJobCompletion.Aborted, seen[^1].Completion);
+        // One event for the creation and one for each step.
+        Assert.Equal(each.Length + (isManual ? 0 : 1), seen.Count);
 
-        // And the milestones: a pause and an abort in progress are none.
-        Assert.Equal(
-            [
-                ProcessJobMilestone.Setup,
-                ProcessJobMilestone.WaitingForStart,
-                ProcessJobMilestone.Processing,
-                null,
-                null,
-                null,
-                ProcessJobMilestone.Complete,
-            ],
-            seen.Select(args => args.Milestone));
+        var last = seen[^1];
+
+        Assert.Equal((number, previous, current, milestone), ((int)last.Transition, last.Previous, last.Current, last.Milestone));
+        Assert.Equal(last.Job.Completion, last.Completion);
+        Assert.Equal(last.Current is null, manager.Find("PJ-1") is null);
+        Assert.True(last.Current is null || last.Current == last.Job.State);
+
+        // How it ended comes with the ending and with the job being gone, and with nothing before that.
+        Assert.All(
+            seen,
+            change => Assert.Equal(change.Current is null or ProcessJobState.ProcessComplete, change.Completion is not null));
+    }
+
+    [Fact]
+    public void The_eighteen_are_all_there_is()
+    {
+        Assert.Equal(Enumerable.Range(1, 18), Enum.GetValues<ProcessJobTransition>().Select(static value => (int)value));
+        Assert.Equal(Enumerable.Range(1, 18), TheEighteen().Select(static row => row.Data.Item1).Distinct());
     }
 
     [Fact]
@@ -1162,10 +1265,6 @@ public class ProcessJobManagerTests
         Assert.False(manager.MaterialProcessed("PJ-1").IsAccepted);
         Assert.False(manager.Command("PJ-1", "TELEPORT").IsAccepted);
 
-        Assert.Equal(0, moves);
-
-        // And a dequeue that succeeds announces nothing either: the job is gone rather than moved.
-        Assert.True(manager.Dequeue("PJ-1").IsAccepted);
         Assert.Equal(0, moves);
     }
 

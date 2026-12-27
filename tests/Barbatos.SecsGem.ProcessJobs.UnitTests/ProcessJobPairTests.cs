@@ -68,6 +68,7 @@ public sealed class ProcessJobPairTests
         Assert.True((await pair.Host.CommandAsync("PJ-1", ProcessJobCommands.Resume, cancellationToken: token)).IsAccepted);
         Assert.True((await pair.Host.CommandAsync("PJ-1", ProcessJobCommands.Stop, cancellationToken: token)).IsAccepted);
         Assert.True(pair.Manager.StopComplete("PJ-1").IsAccepted);
+        Assert.True(pair.Manager.Remove("PJ-1").IsAccepted);
 
         while (changes.TryDequeue(out var change))
         {
@@ -177,11 +178,44 @@ public sealed class ProcessJobPairTests
 
         Assert.True((await pair.Host.CommandAsync("PJ-1", ProcessJobCommands.Cancel, reason, token)).IsAccepted);
         Assert.Equal("PJ-1 CANCEL REASON", asked);
-        Assert.Equal(ProcessJobState.ProcessComplete, pair.Job().State);
+        Assert.Null(pair.Manager.Find("PJ-1"));
 
         // And somebody who takes them can say no.
+        Assert.True(pair.Manager.Create("PJ-1", Recipe).IsAccepted);
         pair.Equipment.AcceptCommandParameters = (_, _, _) => new ServiceError(70, "not that reason.");
         Assert.Equal(70u, (await pair.Host.CommandAsync("PJ-1", ProcessJobCommands.Cancel, reason, token)).Code());
+        Assert.Equal(ProcessJobState.Queued, pair.Job().State);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task A_host_is_told_that_the_processing_is_complete_before_the_job_is()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var pair = ProcessJobPair.Start();
+        await pair.OpenAsync();
+
+        List<string> alerts = [];
+        Queue<ProcessJobStateChangedEventArgs> changes = new();
+
+        pair.Host.Alerted += (_, alert) => alerts.Add($"{alert.ProcessJobId} {alert.Milestone} {alert.IsSuccessful}");
+        pair.Manager.JobStateChanged += (_, change) => changes.Enqueue(change);
+
+        Assert.True(pair.Manager.Create("PJ-1", Recipe).IsAccepted);
+        Assert.True(pair.Manager.Create("PJ-2", Recipe).IsAccepted);
+        Assert.True(pair.Manager.BeginSetup("PJ-1").IsAccepted);
+        Assert.True(pair.Manager.SetupComplete("PJ-1").IsAccepted);
+        Assert.True(pair.Manager.MaterialProcessed("PJ-1").IsAccepted);
+        Assert.True((await pair.Host.DequeueAsync(["PJ-2"], token)).IsAccepted);
+        Assert.True(pair.Manager.Remove("PJ-1").IsAccepted);
+
+        while (changes.TryDequeue(out var change))
+        {
+            await pair.Equipment.AlertAsync(change, token);
+        }
+
+        Assert.Equal(
+            ["PJ-1 Setup True", "PJ-1 Processing True", "PJ-1 ProcessingComplete True", "PJ-2 Complete False", "PJ-1 Complete True"],
+            alerts);
     }
 
     [Fact(Timeout = 15_000)]

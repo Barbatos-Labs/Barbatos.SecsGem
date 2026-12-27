@@ -41,7 +41,7 @@ public sealed class ProcessJobManager
     private readonly object _gate = new();
 #endif
 
-    /// <summary>Raised after a process job moves.</summary>
+    /// <summary>Raised after a process job is created, moves or is gone.</summary>
     /// <remarks>
     /// Raised inside the manager's lock. Queue the work; do not call back in. Nothing goes to the host by
     /// itself: see <see cref="ProcessJobStateChangedEventArgs"/>.
@@ -211,6 +211,7 @@ public sealed class ProcessJobManager
             };
 
             _queue.Add(processJobId);
+            Raise(_jobs[processJobId], previous: null, ProcessJobState.Queued);
 
             return ProcessJobResult.Accepted(processJobId);
         }
@@ -221,20 +222,21 @@ public sealed class ProcessJobManager
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only a job that is still <see cref="ProcessJobState.Queued"/>, and it leaves nothing behind. A
-    /// <see cref="Cancel"/> is the other way to be rid of one, and the difference is the record: a
-    /// cancelled job is still on the machine, and says that it was cancelled.
+    /// Only a job that is still <see cref="ProcessJobState.Queued"/>, and it leaves nothing behind. The
+    /// event says that it is gone, with <see cref="ProcessJobCompletion.Cancelled"/>. A
+    /// <see cref="Cancel"/> does the same.
     /// </remarks>
     public ProcessJobResult Dequeue(string processJobId)
         => Forget(processJobId, ProcessJobState.Queued, "taken out of the queue");
 
-    /// <summary>Forgets a job that is over.</summary>
+    /// <summary>Forgets a job that is over, once its material has left.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// The machine's own housekeeping, and no message asks for it. A job that is over stays readable -
-    /// and takes up room in <see cref="JobSpace"/> - until the machine calls this.
+    /// The machine calls this and no message asks for it. A job that is over stays readable - and takes
+    /// up room in <see cref="JobSpace"/> - until then. It is also when the job is complete in E40's sense:
+    /// the event carries <see cref="ProcessJobMilestone.Complete"/>, which a host may be waiting for.
     /// </remarks>
     public ProcessJobResult Remove(string processJobId)
         => Forget(processJobId, ProcessJobState.ProcessComplete, "forgotten");
@@ -368,32 +370,43 @@ public sealed class ProcessJobManager
             ProcessJobState.Processing,
             "started");
 
-    /// <summary>Asks a running job to pause.</summary>
+    /// <summary>Asks a job that is executing to pause.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
+    /// <para>
+    /// Executing is E40's word for three states: <see cref="ProcessJobState.SettingUp"/>,
+    /// <see cref="ProcessJobState.WaitingForStart"/> and <see cref="ProcessJobState.Processing"/>. The job
+    /// remembers which in <see cref="ProcessJob.PausedFrom"/>, and <see cref="Resume"/> puts it back there.
+    /// </para>
+    /// <para>
     /// Leaves the job <see cref="ProcessJobState.Pausing"/>, not <see cref="ProcessJobState.Paused"/>:
     /// a machine asked to pause has to get to a point where pausing is safe, and saying it is
     /// already there would be the state machine lying on the equipment's behalf. The machine calls
     /// <see cref="PauseComplete"/> when it arrives.
+    /// </para>
     /// </remarks>
     public ProcessJobResult Pause(string processJobId)
         => Transition(
             processJobId,
-            [ProcessJobState.Processing],
+            [ProcessJobState.SettingUp, ProcessJobState.WaitingForStart, ProcessJobState.Processing],
             ProcessJobState.Pausing,
             "paused");
 
-    /// <summary>Lets a held job carry on.</summary>
+    /// <summary>Lets a held job carry on from where it was.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Back to the state it was paused in, so a job paused while it was being set up goes on being set up
+    /// and has not started. A pause that has not landed yet can be taken back the same way.
+    /// </remarks>
     public ProcessJobResult Resume(string processJobId)
         => Transition(
             processJobId,
-            [ProcessJobState.Paused],
-            ProcessJobState.Processing,
+            [ProcessJobState.Pausing, ProcessJobState.Paused],
+            to: null,
             "resumed");
 
     /// <summary>Asks a job to stop once it has finished what is in progress.</summary>
@@ -401,15 +414,27 @@ public sealed class ProcessJobManager
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// From <see cref="ProcessJobState.Processing"/>, <see cref="ProcessJobState.Paused"/> and also
-    /// <see cref="ProcessJobState.Pausing"/>: a pause that has not landed yet is overtaken rather
-    /// than waited for, because a host that has decided to stop has stopped caring where the pause
-    /// got to. The machine calls <see cref="StopComplete"/> when the job is down.
+    /// <para>
+    /// From anywhere it is executing and from both halves of a pause: a pause that has not landed yet is
+    /// overtaken rather than waited for, because a host that has decided to stop has stopped caring where
+    /// the pause got to. The machine calls <see cref="StopComplete"/> when the job is down.
+    /// </para>
+    /// <para>
+    /// A job still in the queue has nothing to finish, so a stop takes it out of the queue, as
+    /// <see cref="Cancel"/> does.
+    /// </para>
     /// </remarks>
     public ProcessJobResult Stop(string processJobId)
-        => Transition(
+        => EndEarly(
             processJobId,
-            [ProcessJobState.Processing, ProcessJobState.Pausing, ProcessJobState.Paused],
+            [
+                ProcessJobState.Queued,
+                ProcessJobState.SettingUp,
+                ProcessJobState.WaitingForStart,
+                ProcessJobState.Processing,
+                ProcessJobState.Pausing,
+                ProcessJobState.Paused,
+            ],
             ProcessJobState.Stopping,
             "stopped");
 
@@ -418,15 +443,18 @@ public sealed class ProcessJobManager
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// From every live state including <see cref="ProcessJobState.Stopping"/>, which is the one
-    /// transition in this package put there by what goes wrong in a fab rather than by the shape of
-    /// the standard: a tidy stop that hangs is exactly when somebody reaches for the other kind.
-    /// Not from <see cref="ProcessJobState.Aborting"/>, which is already the other kind.
+    /// From every live state including <see cref="ProcessJobState.Stopping"/>: a tidy stop that hangs is
+    /// exactly when somebody reaches for the other kind. Not from <see cref="ProcessJobState.Aborting"/>,
+    /// which is already the other kind. A job still in the queue is taken out of it, as
+    /// <see cref="Cancel"/> does.
     /// </remarks>
     public ProcessJobResult Abort(string processJobId)
-        => Transition(
+        => EndEarly(
             processJobId,
             [
+                ProcessJobState.Queued,
+                ProcessJobState.SettingUp,
+                ProcessJobState.WaitingForStart,
                 ProcessJobState.Processing,
                 ProcessJobState.Pausing,
                 ProcessJobState.Paused,
@@ -435,13 +463,13 @@ public sealed class ProcessJobManager
             ProcessJobState.Aborting,
             "aborted");
 
-    /// <summary>Calls a job off before it ever processes.</summary>
+    /// <summary>Calls a job off while it is still in the queue.</summary>
     /// <param name="processJobId">Which job.</param>
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="processJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only before processing starts. A job that has run is stopped or aborted, so that what the
-    /// record says about the material is true: a cancelled job touched none of it.
+    /// Does what <see cref="Dequeue"/> does: the job is gone. One the machine has taken up is stopped or
+    /// aborted, because the machine has something to undo - a recipe loaded, material on its way.
     /// </remarks>
     public ProcessJobResult Cancel(string processJobId)
     {
@@ -454,18 +482,16 @@ public sealed class ProcessJobManager
                 return refusal;
             }
 
-            if (job.State is not (ProcessJobState.Queued
-                or ProcessJobState.SettingUp
-                or ProcessJobState.WaitingForStart))
+            if (job.State is not ProcessJobState.Queued)
             {
                 return ProcessJobResult.Refused(
                     processJobId,
                     ServiceErrorCodes.CommandNotValidForState,
-                    $"process job '{processJobId}' is {job.State} and has processed; stop or abort it "
-                    + "rather than cancelling it.");
+                    $"process job '{processJobId}' is {job.State} and only a {ProcessJobState.Queued} one can be "
+                    + "cancelled; stop or abort it instead.");
             }
 
-            Finish(job, ProcessJobCompletion.Cancelled);
+            Leave(job);
 
             return ProcessJobResult.Accepted(processJobId);
         }
@@ -803,6 +829,7 @@ public sealed class ProcessJobManager
                 {
                     ProcessJobId = job.ProcessJobId,
                     State = job.State,
+                    PausedFrom = job.PausedFrom,
                     Completion = job.Completion,
                     RecipeId = job.RecipeId,
                     RecipeMethod = job.RecipeMethod,
@@ -838,12 +865,12 @@ public sealed class ProcessJobManager
     /// <strong>A job in the middle of running does not come back running.</strong>
     /// <see cref="ProcessJobState.Queued"/> is the one state a restart can honestly keep. E40 has
     /// one terminal state, <see cref="ProcessJobState.ProcessComplete"/>, with the reason recorded
-    /// beside it, so everything that was in flight ends there:
-    /// <see cref="ProcessJobState.SettingUp"/> and
-    /// <see cref="ProcessJobState.WaitingForStart"/> end
-    /// <see cref="ProcessJobCompletion.Cancelled"/>, because no material went through; the rest -
-    /// processing, pausing, paused, stopping, aborting - end
-    /// <see cref="ProcessJobCompletion.Aborted"/>, because some of it did.
+    /// beside it, so everything the machine had taken up ends there, as
+    /// <see cref="ProcessJobCompletion.Aborted"/>.
+    /// </para>
+    /// <para>
+    /// A job recorded as <see cref="ProcessJobCompletion.Cancelled"/> does not come back: a job that is
+    /// taken out of the queue is gone, and only a record written before this library knew that has one.
     /// </para>
     /// <para>
     /// <strong>A snapshot does not raise the job space.</strong> If more jobs were captured than
@@ -894,6 +921,12 @@ public sealed class ProcessJobManager
                     continue;
                 }
 
+                if (job.Completion is ProcessJobCompletion.Cancelled)
+                {
+                    adjusted[job.ProcessJobId] = "was cancelled, and a cancelled job is gone.";
+                    continue;
+                }
+
                 if (JobSpace is { } limit && _jobs.Count >= limit)
                 {
                     adjusted[job.ProcessJobId] =
@@ -914,8 +947,6 @@ public sealed class ProcessJobManager
                 {
                     ProcessJobState.Queued => (ProcessJobState.Queued, (ProcessJobCompletion?)null),
                     ProcessJobState.ProcessComplete => (ProcessJobState.ProcessComplete, job.Completion),
-                    ProcessJobState.SettingUp or ProcessJobState.WaitingForStart
-                        => (ProcessJobState.ProcessComplete, ProcessJobCompletion.Cancelled),
                     _ => (ProcessJobState.ProcessComplete, ProcessJobCompletion.Aborted),
                 };
 
@@ -963,10 +994,32 @@ public sealed class ProcessJobManager
 
     // --------------------------------------------------------------- the pieces
 
-    private ProcessJobResult Transition(
+    /// <summary>Stops or aborts a job, or takes it out of the queue when nothing of it has begun.</summary>
+    private ProcessJobResult EndEarly(
         string processJobId,
         ProcessJobState[] from,
         ProcessJobState to,
+        string what)
+    {
+        ArgumentNullException.ThrowIfNull(processJobId);
+
+        lock (_gate)
+        {
+            return Find(processJobId) is { State: ProcessJobState.Queued }
+                ? Cancel(processJobId)
+                : Transition(processJobId, from, to, what);
+        }
+    }
+
+    /// <summary>Moves a job, or says why not.</summary>
+    /// <param name="processJobId">Which job.</param>
+    /// <param name="from">The states it may be in.</param>
+    /// <param name="to">Where it goes, or <see langword="null"/> for where it was paused.</param>
+    /// <param name="what">What is being done to it, for the refusal.</param>
+    private ProcessJobResult Transition(
+        string processJobId,
+        ProcessJobState[] from,
+        ProcessJobState? to,
         string what)
     {
         ArgumentNullException.ThrowIfNull(processJobId);
@@ -987,7 +1040,7 @@ public sealed class ProcessJobManager
                     + $"{string.Join(" or ", from)} can be {what}.");
             }
 
-            Move(job, to);
+            Move(job, to ?? job.PausedFrom ?? ProcessJobState.Processing);
 
             return ProcessJobResult.Accepted(processJobId);
         }
@@ -1065,10 +1118,20 @@ public sealed class ProcessJobManager
             what,
             job =>
             {
-                _jobs.Remove(job.ProcessJobId);
-                _queue.Remove(job.ProcessJobId);
+                Leave(job);
                 return null;
             });
+    }
+
+    /// <summary>Lets go of a job, and says so.</summary>
+    /// <remarks>One that never ended was still in the queue, and that is how it ended.</remarks>
+    private void Leave(ProcessJob job)
+    {
+        _jobs.Remove(job.ProcessJobId);
+        _queue.Remove(job.ProcessJobId);
+        job.Completion ??= ProcessJobCompletion.Cancelled;
+
+        Raise(job, job.State, current: null);
     }
 
     /// <summary>Does something to a job that does not move it, or says why not.</summary>
@@ -1154,10 +1217,9 @@ public sealed class ProcessJobManager
 
     private void Finish(ProcessJob job, ProcessJobCompletion completion)
     {
-        _queue.Remove(job.ProcessJobId);
         job.Completion = completion;
 
-        Move(job, ProcessJobState.ProcessComplete, completion);
+        Move(job, ProcessJobState.ProcessComplete);
     }
 
     private bool TryFind(
@@ -1182,22 +1244,27 @@ public sealed class ProcessJobManager
 
     /// <summary>Moves a job and announces it, in that order.</summary>
     /// <remarks>In that order, so a handler reading the job sees the state the event announces.</remarks>
-    private void Move(ProcessJob job, ProcessJobState next, ProcessJobCompletion? completion = null)
+    private void Move(ProcessJob job, ProcessJobState next)
     {
-        if (job.State == next)
-        {
-            return;
-        }
-
         var previous = job.State;
-        job.State = next;
 
-        JobStateChanged?.Invoke(this, new ProcessJobStateChangedEventArgs
+        job.State = next;
+        job.PausedFrom = next switch
+        {
+            ProcessJobState.Pausing => previous,
+            ProcessJobState.Paused => job.PausedFrom,
+            _ => null,
+        };
+
+        Raise(job, previous, next);
+    }
+
+    private void Raise(ProcessJob job, ProcessJobState? previous, ProcessJobState? current)
+        => JobStateChanged?.Invoke(this, new ProcessJobStateChangedEventArgs
         {
             Job = job,
             Previous = previous,
-            Current = next,
-            Completion = completion,
+            Current = current,
+            Completion = job.Completion,
         });
-    }
 }

@@ -165,7 +165,7 @@ because a slot with no wafer needs no location, and two empty ones would show up
 
 ## The second join: a job's ending reaches its wafers
 
-E40 ends a job as completed, stopped, aborted or cancelled. E90 ends work on a wafer as processed,
+E40 ends a job as completed, stopped or aborted. E90 ends work on a wafer as processed,
 aborted, stopped or rejected, or lets it be skipped. **Two of those words are the same word** - and
 nothing joins them, so a job somebody stopped leaves the wafer on the chuck `InProcess` and the
 rest of the lot `NeedsProcessing`, for ever: E90's own rules mean nothing can move them afterwards,
@@ -196,9 +196,13 @@ Stopped for stopped and aborted for aborted is the one mapping in this package t
 choosing. Skipping the untouched ones is E90's word for exactly that case, and both halves are
 options: `EndsWorkInProgress` and `SkipsUntouched`.
 
-**What it will not do is tidy up.** A job the machine called complete with a wafer still in
-process, or a job cancelled before it ran with a wafer already processed, is a machine telling two
-different stories - and those come back in `Unexpected`, untouched:
+**A job taken out of the queue settles nothing**, whether it was dequeued or cancelled. The machine
+never took it up, and its wafers still need processing: a host that takes a job back often sends it
+again with another recipe, and a skipped wafer could not be processed any more. A machine that will
+not process them says so with `SubstrateTracker.Skip`.
+
+**What it will not do is tidy up.** A job the machine called complete with a wafer still in process is
+a machine telling two different stories - and that comes back in `Unexpected`, untouched:
 
 ```csharp
 var result = bridge.Settle("PJ-1");
@@ -373,8 +377,7 @@ join too, the last carrier does not end a lot whose process jobs are still runni
 | A process job that is | On a stop | On an abort |
 | --- | --- | --- |
 | queued | kept, or taken out of the queue: the host says which | the same |
-| being set up, or waiting for a start | cancelled | cancelled |
-| processing, pausing or paused | stopped | aborted |
+| being set up, waiting for a start, processing, pausing or paused | stopped | aborted |
 | stopping | left | aborted |
 | over | left | left |
 

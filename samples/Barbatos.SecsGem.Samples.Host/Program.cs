@@ -3516,8 +3516,9 @@ internal static class Program
                 Console.WriteLine("-- the wafer is done, so the process job is --");
                 Console.WriteLine();
 
-                // The machine's own ending, as against the three a host can ask for. It is also
-                // the fourth S16F7 this job has produced.
+                // The machine's own ending, as against the three a host can ask for. It is also the
+                // fourth S16F7 this job has produced: its processing is complete, and the job itself is
+                // when the machine lets go of it, which is the fifth.
                 ok &= flow.Processes.MaterialProcessed(ProcessJobName).IsAccepted;
 
                 var finished = await flow.ProcessHost.ListAsync(cancellationToken);
@@ -3543,6 +3544,12 @@ internal static class Program
                 const string Stopped = "PJ-2";
                 var pair = new[] { $"{CarrierName}-05", $"{CarrierName}-06" };
 
+                // E40 numbers its transitions, and a machine usually has a collection event for each.
+                List<int> numbers = [];
+                EventHandler<ProcessJobStateChangedEventArgs> counting = (_, change) => numbers.Add((int)change.Transition);
+
+                flow.Processes.JobStateChanged += counting;
+
                 ok &= (await flow.ProcessHost.CreateAsync(
                     new ProcessJobDefinition
                     {
@@ -3552,8 +3559,16 @@ internal static class Program
                     },
                     cancellationToken)).IsAccepted;
 
-                ok &= flow.Processes.BeginSetup(Stopped).IsAccepted
-                    && flow.Processes.SetupComplete(Stopped).IsAccepted
+                ok &= flow.Processes.BeginSetup(Stopped).IsAccepted;
+
+                // Held while its recipe goes down, and let go again: it is still being set up.
+                ok &= (await flow.ProcessHost.CommandAsync(Stopped, ProcessJobCommands.Pause, cancellationToken: cancellationToken)).IsAccepted
+                    && flow.Processes.PauseComplete(Stopped).IsAccepted
+                    && (await flow.ProcessHost.CommandAsync(Stopped, ProcessJobCommands.Resume, cancellationToken: cancellationToken)).IsAccepted;
+                Console.WriteLine($"   S16F5  -> PAUSE and RESUME, and the job is {flow.Processes.Find(Stopped)?.State} again");
+                ok &= flow.Processes.Find(Stopped)?.State == ProcessJobState.SettingUp;
+
+                ok &= flow.Processes.SetupComplete(Stopped).IsAccepted
                     && substrates.MoveTo(pair[0], ChuckLocation).IsAccepted
                     && substrates.BeginProcessing(pair[0]).IsAccepted;
 
@@ -3576,11 +3591,15 @@ internal static class Program
                     && substrates.FindSubstrate(pair[1])?.ProcessingState == SubstrateProcessingState.Skipped;
 
                 ok &= flow.Processes.Remove(Stopped).IsAccepted;
+                flow.Processes.JobStateChanged -= counting;
 
-                // Seven milestones, each a transaction of its own rather than a collection event somebody
-                // had to define: four for the first job, and setup, processing and complete for the second,
+                Console.WriteLine($"   [machine] {Stopped} went through E40's transitions {string.Join(", ", numbers)}");
+                ok &= numbers.SequenceEqual([1, 2, 8, 9, 10, 4, 11, 17, 7]);
+
+                // Eight milestones, each a transaction of its own rather than a collection event somebody
+                // had to define: five for the first job, and setup, processing and complete for the second,
                 // which did not wait to be started. Stopping is not one, and the last says it was stopped.
-                await WaitUntilAsync(() => ProcessReports.Count >= 7, "the machine's seven S16F7 alerts to arrive");
+                await WaitUntilAsync(() => ProcessReports.Count >= 8, "the machine's eight S16F7 alerts to arrive");
 
                 while (ProcessReports.TryDequeue(out var line))
                 {

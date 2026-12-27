@@ -5,7 +5,7 @@
     <TargetFrameworks>$(BarbatosTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Barbatos.SecsGem.ProcessJobs</RootNamespace>
     <PackageTags>secs;e40;processjob;prjob;stream16;processing;recipe;fab300;e94;e87</PackageTags>
-    <Description>Process jobs (SEMI E40) for .NET: the job and its nine-state machine, and SECS-II stream 16 at both ends - create one or several, command, dequeue, list, space, recipe variables, start method, material order, and the alert and event reports. A job is for carriers and their slots or for named material, and its recipe variables keep the format they were sent in. Every refusal says what was wrong, with a standard error code and a text. Bodies follow a published catalogue of the messages, checked in the tests. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM, E87, E90 or E94.</Description>
+    <Description>Process jobs (SEMI E40) for .NET: the job, its nine states and E40's eighteen numbered transitions, and SECS-II stream 16 at both ends - create one or several, command, dequeue, list, space, recipe variables, start method, material order, and the alert and event reports. A job is for carriers and their slots or for named material, and its recipe variables keep the format they were sent in. Every refusal says what was wrong, with a standard error code and a text. Bodies follow a published catalogue of the messages, checked in the tests. Depends on Barbatos.SecsGem.Objects and Barbatos.SecsGem.Hsms, not on GEM, E87, E90 or E94.</Description>
   </PropertyGroup>
 
   <ItemGroup>

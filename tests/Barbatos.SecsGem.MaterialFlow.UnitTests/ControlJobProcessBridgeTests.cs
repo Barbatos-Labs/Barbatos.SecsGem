@@ -249,8 +249,8 @@ public sealed class ControlJobProcessBridgeTests
     // --------------------------------------------------------------------- the ending
 
     [Theory]
-    [InlineData(ProcessJobState.SettingUp, ProcessJobState.ProcessComplete, ProcessJobState.ProcessComplete)]
-    [InlineData(ProcessJobState.WaitingForStart, ProcessJobState.ProcessComplete, ProcessJobState.ProcessComplete)]
+    [InlineData(ProcessJobState.SettingUp, ProcessJobState.Stopping, ProcessJobState.Aborting)]
+    [InlineData(ProcessJobState.WaitingForStart, ProcessJobState.Stopping, ProcessJobState.Aborting)]
     [InlineData(ProcessJobState.Processing, ProcessJobState.Stopping, ProcessJobState.Aborting)]
     [InlineData(ProcessJobState.Pausing, ProcessJobState.Stopping, ProcessJobState.Aborting)]
     [InlineData(ProcessJobState.Paused, ProcessJobState.Stopping, ProcessJobState.Aborting)]
@@ -276,11 +276,6 @@ public sealed class ControlJobProcessBridgeTests
             Assert.Empty(answer.Refused);
             Assert.Equal(expected, machine.State("PJ-1"));
             Assert.Equal(from == expected ? ["PJ-2"] : ["PJ-1", "PJ-2"], answer.ProcessJobs);
-
-            if (from is ProcessJobState.SettingUp or ProcessJobState.WaitingForStart)
-            {
-                Assert.Equal(ProcessJobCompletion.Cancelled, machine.Processes.Find("PJ-1")!.Completion);
-            }
         }
     }
 
@@ -394,7 +389,17 @@ public sealed class ControlJobProcessBridgeTests
         Assert.Equal(["PJ-2"], waiting.Refused.Keys);
         Assert.Contains(nameof(ProcessJobState.Queued), waiting.Refused["PJ-2"], StringComparison.Ordinal);
 
-        // S16F17 from the host, which no event announces.
+        // S16F17 from the host, and the lot is over: nothing else of it is left to run.
+        Assert.True(machine.Processes.Dequeue("PJ-2").IsAccepted);
+        Assert.Equal((ControlJobState.Completed, ControlJobCompletion.Completed), (machine.Job.State, machine.Job.Completion));
+    }
+
+    [Fact]
+    public void Without_listening_it_is_asked_whether_that_was_the_last()
+    {
+        var machine = Build(["PJ-1", "PJ-2"], attach: false);
+
+        machine.Run("PJ-1");
         Assert.True(machine.Processes.Dequeue("PJ-2").IsAccepted);
         Assert.Equal(ControlJobState.Executing, machine.Job.State);
 
@@ -482,12 +487,12 @@ public sealed class ControlJobProcessBridgeTests
         machine.Put("PJ-1", ProcessJobState.SettingUp);
         machine.Put("PJ-2", ProcessJobState.SettingUp);
 
-        // PJ-2 starts processing between the cancel of PJ-1 and its own turn.
+        // PJ-2 is taken to be paused between the stop of PJ-1 and its own turn.
         machine.Processes.JobStateChanged += (_, args) =>
         {
-            if (args.Job.ProcessJobId == "PJ-1" && args.Current is ProcessJobState.ProcessComplete)
+            if (args.Job.ProcessJobId == "PJ-1" && args.Current is ProcessJobState.Stopping)
             {
-                Assert.True(machine.Processes.SetupComplete("PJ-2").IsAccepted);
+                Assert.True(machine.Processes.Pause("PJ-2").IsAccepted);
             }
         };
 
@@ -495,6 +500,7 @@ public sealed class ControlJobProcessBridgeTests
 
         Assert.Equal(["PJ-1", "PJ-2"], answer.ProcessJobs);
         Assert.Equal(ProcessJobState.Stopping, machine.State("PJ-2"));
+        Assert.True(machine.Processes.StopComplete("PJ-1").IsAccepted);
         Assert.Equal(ControlJobState.Executing, machine.Job.State);
         Assert.True(machine.Processes.StopComplete("PJ-2").IsAccepted);
         Assert.Equal(ControlJobState.Completed, machine.Job.State);
@@ -615,7 +621,8 @@ public sealed class ControlJobProcessBridgeTests
             Assert.True(stopping.ThreadState.HasFlag(ThreadState.Unstarted) || stopping.Join(patience));
         }
 
-        Assert.Equal(ProcessJobState.ProcessComplete, machine.State("PJ-1"));
+        Assert.Equal(ProcessJobState.Stopping, machine.State("PJ-1"));
+        Assert.True(machine.Processes.StopComplete("PJ-1").IsAccepted);
         Assert.Equal(ControlJobCompletion.Stopped, machine.Job.Completion);
     }
 
