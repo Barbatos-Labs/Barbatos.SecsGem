@@ -128,7 +128,8 @@ public class SubstrateRegistrationTests
 
         Assert.Equal([ServiceErrorCodes.InsufficientParameters], (await provider.MakeAsync(Substrate, null, AtTheSlot)).Errors.Codes());
         Assert.Equal([ServiceErrorCodes.InsufficientParameters], (await provider.MakeAsync(Substrate, Name)).Errors.Codes());
-        Assert.Equal([ServiceErrorCodes.InvalidAttributeValue], (await provider.MakeAsync(Substrate, Name, ("SubstLocID", SecsItem.A(string.Empty)))).Errors.Codes());
+        Assert.Equal([ServiceErrorCodes.InsufficientParameters], (await provider.MakeAsync(Substrate, Name, ("SubstLocID", SecsItem.A(string.Empty)))).Errors.Codes());
+        Assert.Equal([ServiceErrorCodes.InvalidAttributeValue], (await provider.MakeAsync(Substrate, Name, ("SubstLocID", SecsItem.U1(1)))).Errors.Codes());
         Assert.Equal([ServiceErrorCodes.InvalidAttributeValue], (await provider.MakeAsync(Substrate, Name, ("SubstLocID", SecsItem.A("NOWHERE")))).Errors.Codes());
 
         Assert.Empty((await provider.MakeAsync(Substrate, Name, AtTheSlot)).Errors);

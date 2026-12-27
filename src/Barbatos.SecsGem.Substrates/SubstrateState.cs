@@ -55,6 +55,19 @@ public sealed class SubstrateSnapshot
     public IReadOnlyList<SubstrateVisit> History { get; init; } = [];
 }
 
+/// <summary>One batch location, written down.</summary>
+public sealed class SubstrateBatchLocationSnapshot
+{
+    /// <summary>What it is called.</summary>
+    public required string BatchLocationId { get; init; }
+
+    /// <summary>How many positions it had.</summary>
+    public required int Positions { get; init; }
+
+    /// <summary>Whether its events were disabled.</summary>
+    public bool AreEventsDisabled { get; init; }
+}
+
 /// <summary>Everything <see cref="SubstrateTracker"/> holds, as one value.</summary>
 public sealed class SubstrateTrackerSnapshot
 {
@@ -64,6 +77,9 @@ public sealed class SubstrateTrackerSnapshot
 
     /// <summary>Those of them whose events were disabled, ordered.</summary>
     public IReadOnlyList<string> SilentLocations { get; init; } = [];
+
+    /// <summary>The batch locations the machine had declared, ordered. Their positions are not in <see cref="Locations"/>.</summary>
+    public IReadOnlyList<SubstrateBatchLocationSnapshot> BatchLocations { get; init; } = [];
 
     /// <summary>The substrates.</summary>
     public IReadOnlyList<SubstrateSnapshot> Substrates { get; init; } = [];

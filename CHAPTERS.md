@@ -185,6 +185,7 @@ was reworded.
 - 160. A host says which object it means
 - 161. Is it the wafer it was taken for?
 - 162. A host may silence a place
+- 163. A place that holds several
 
 ## 0. The repository and its build
 
@@ -6074,7 +6075,7 @@ is what sets 17 and 18 apart. Neither prints a message for the host's answers.
 
 ## 162. A host may silence a place
 
-feat - its hash is added by the next chapter
+`0ca6652` - feat
 
 E90 has an attribute of a location that says whether its events are reported, DisableEvents. One
 manual has a host set it, and the other shows it in a variable. This package had neither: a host
@@ -6090,3 +6091,30 @@ at once.
   starts. A place the snapshot has never heard of is as the machine declared it.
 
 17 controls, each caught.
+
+## 163. A place that holds several
+
+feat - its hash is added by the next chapter
+
+A furnace has a boat, and E90 calls such a place a batch location: an object of its own, with a
+state, a list of who is at which position, and one event when the first wafer comes and one when
+the last leaves. This package knew only places that hold one wafer, so a boat of a hundred was a
+hundred substrate locations and two hundred events.
+
+- SubstrateTracker.AddBatchLocation declares one. Its positions are locations like any other to the
+  tracker, called BOAT.1 and on, as E90 writes one in a history. To a host they are none: the wafer
+  has an empty SubstLocID, and its BatchLocID and SubstPosInBatch say where it is.
+- BatchLoc has BatchLocState, BatchSubstIDMap and DisableEvents. The map has an entry for each
+  position, so the place in the list is the position.
+- BatchLocationChanged is raised when the first substrate comes and when the last leaves, and not
+  for one that moves from one position to another.
+- S14F9 takes a substrate at SubstLocID or at the pair, and refuses all three. An empty SubstLocID
+  is now a missing one, with that code: it is what the object says of itself when it stands in a
+  batch.
+- A batch location comes back after a restart. A wafer at a position the machine no longer has
+  stands at a location of that name, and the report says so.
+
+One manual has all of it. That positions are numbered from one is this library's, and wants
+checking against E90.
+
+38 controls, each caught.

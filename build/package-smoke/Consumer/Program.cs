@@ -1976,6 +1976,23 @@ internal static class Program
             $"the wafer's history was {string.Join(", ", history)}");
         Assert(tracker.AcknowledgeRemoval("W01").IsAccepted, "nobody could say that the wafer is gone");
 
+        // Two wafers in a boat are one batch: it fills up once and empties once, and no position speaks.
+        var boat = tracker.AddBatchLocation("BOAT", 2);
+        var whole = numbers.Count;
+
+        tracker.BatchLocationChanged += (_, args) => numbers.Add($"{args.BatchLocation.BatchLocationId} {args.Transition}");
+        Assert(tracker.Add("B01", "BOAT.1").IsAccepted && tracker.Add("B02", "BOAT.2").IsAccepted, "the boat took no two wafers");
+        Assert(boat is { State: SubstrateLocationState.Occupied, Positions.Count: 2 }, "a boat with two wafers in it is empty");
+        Assert(
+            (await objects.GetObjectTypesAsync(CancellationToken.None).ConfigureAwait(false)).Contains(SubstrateObjectProvider.BatchLocationType)
+                && tracker.Capture().BatchLocations is [{ BatchLocationId: "BOAT", Positions: 2 }],
+            "nobody can ask about the boat");
+        Assert(tracker.AcknowledgeRemoval("B01").IsAccepted && tracker.AcknowledgeRemoval("B02").IsAccepted, "the boat could not be emptied");
+        Assert(
+            numbers.Skip(whole).Where(static one => one.StartsWith("BOAT", StringComparison.Ordinal)).SequenceEqual(["BOAT 1", "BOAT 2"]),
+            "the boat did not fill up once and empty once");
+        numbers.RemoveRange(whole, numbers.Count - whole);
+
         Assert(tracker.SetEventsDisabled("CHUCK", true).IsAccepted, "the chuck could not be silenced");
 
         // A host that registers one, which this machine does not allow until it says so.

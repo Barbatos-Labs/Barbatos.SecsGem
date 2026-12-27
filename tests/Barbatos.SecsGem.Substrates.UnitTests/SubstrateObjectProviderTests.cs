@@ -61,7 +61,7 @@ public class SubstrateObjectProviderTests
         // Names, order and formats as two manuals print them, and by number rather than by this library's
         // own enums: both ends of it would agree with each other whatever they said.
         Assert.Equal(
-            ["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "SubstHistory", "LotID", "SubstType", "SubstUsage", "SubstIDStatus", "AcquiredID"],
+            ["SubstState", "SubstProcState", "SubstLocID", "SubstSource", "SubstDestination", "SubstHistory", "BatchLocID", "SubstPosInBatch", "LotID", "SubstType", "SubstUsage", "SubstIDStatus", "AcquiredID"],
             await provider.GetAttributeNamesAsync(Substrate, Token));
         Assert.Equal(await provider.GetAttributeNamesAsync(Substrate, Token), read.Keys);
 

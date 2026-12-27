@@ -38,6 +38,9 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     /// <summary>The object type a substrate location is.</summary>
     public const string SubstrateLocationType = "SubstLoc";
 
+    /// <summary>The object type a batch location is.</summary>
+    public const string BatchLocationType = "BatchLoc";
+
     private static readonly string[] SubstrateAttributeNames =
     [
         "SubstState",
@@ -46,6 +49,8 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstSource",
         "SubstDestination",
         "SubstHistory",
+        "BatchLocID",
+        "SubstPosInBatch",
         "LotID",
         "SubstType",
         "SubstUsage",
@@ -67,6 +72,13 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstUsage",
     ];
 
+    private static readonly string[] BatchAttributeNames =
+    [
+        "BatchLocState",
+        "BatchSubstIDMap",
+        "DisableEvents",
+    ];
+
     private static readonly string[] SettableLocationNames = ["DisableEvents"];
 
     private readonly SubstrateTracker _tracker;
@@ -82,7 +94,9 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult<IReadOnlyList<string>>([SubstrateType, SubstrateLocationType]);
+        return ValueTask.FromResult<IReadOnlyList<string>>(_tracker.BatchLocations.Count > 0
+            ? [SubstrateType, SubstrateLocationType, BatchLocationType]
+            : [SubstrateType, SubstrateLocationType]);
     }
 
     /// <inheritdoc/>
@@ -102,9 +116,16 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         }
         else if (string.Equals(objectType, SubstrateLocationType, StringComparison.Ordinal))
         {
-            foreach (var location in _tracker.Locations)
+            foreach (var location in _tracker.Locations.Where(static location => location.Batch is null))
             {
                 instances.Add(location.LocationId);
+            }
+        }
+        else if (string.Equals(objectType, BatchLocationType, StringComparison.Ordinal))
+        {
+            foreach (var batch in _tracker.BatchLocations)
+            {
+                instances.Add(batch.BatchLocationId);
             }
         }
 
@@ -121,6 +142,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         {
             SubstrateType => SubstrateAttributeNames,
             SubstrateLocationType => LocationAttributeNames,
+            BatchLocationType => BatchAttributeNames,
             _ => [],
         });
     }
@@ -137,18 +159,18 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         return ValueTask.FromResult(name.ObjectType switch
         {
             SubstrateType when _tracker.FindSubstrate(name.ObjectId) is { } substrate
-                => Collect(attributes, attribute => attribute is "SubstHistory"
-                    ? History(substrate)
-                    : SubstrateAttribute(substrate, attribute)),
-            SubstrateLocationType when _tracker.FindLocation(name.ObjectId) is { } location
+                => Collect(attributes, attribute => SubstrateAttribute(substrate, _tracker.FindLocation(substrate.LocationId), attribute)),
+            SubstrateLocationType when _tracker.FindLocation(name.ObjectId) is { Batch: null } location
                 => Collect(attributes, attribute => LocationAttribute(location, attribute)),
+            BatchLocationType when _tracker.FindBatchLocation(name.ObjectId) is { } batch
+                => Collect(attributes, attribute => BatchAttribute(batch, attribute)),
             _ => null,
         });
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Of a location a host may set <c>DisableEvents</c>. Its occupancy follows the substrates, and its name
+    /// Of a location, and of a batch location, a host may set <c>DisableEvents</c>. Its occupancy follows the substrates, and its name
     /// is its name.
     /// </remarks>
     public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
@@ -158,17 +180,21 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(name.ObjectType == SubstrateLocationType
-            ? WriteLocation(name.ObjectId, attributes)
-            : Write(name.ObjectId, attributes));
+        return ValueTask.FromResult(name.ObjectType switch
+        {
+            SubstrateLocationType => WriteLocation(name, LocationAttributeNames, attributes),
+            BatchLocationType => WriteLocation(name, BatchAttributeNames, attributes),
+            _ => Write(name.ObjectId, attributes),
+        });
     }
 
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
     /// E90's "register substrate", and only with <see cref="SubstrateTracker.AllowsHostRegistration"/>. The
-    /// host names the substrate and, in <c>SubstLocID</c>, the place it is at, which has to be one the
-    /// machine has and to be empty. The rest has defaults.
+    /// host names the substrate and the place it is at, which has to be one the machine has and to be empty:
+    /// in <c>SubstLocID</c>, or in <c>BatchLocID</c> and <c>SubstPosInBatch</c>, and not in all three. The
+    /// rest has defaults.
     /// </para>
     /// <para>
     /// It begins at its source with everything still to do, which is the only way E90 has one begin. So a
@@ -223,13 +249,18 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         return attributes;
     }
 
-    private static SecsItem? SubstrateAttribute(Substrate substrate, string name) => name switch
+    private SecsItem? SubstrateAttribute(Substrate substrate, SubstrateLocation? location, string name) => name switch
     {
         // E90 calls the transport state the substrate state, and this package calls it what E90
         // calls it on the wire while naming it for what it is in code.
         "SubstState" => SecsItem.U1((byte)substrate.TransportState),
         "SubstProcState" => SecsItem.U1((byte)substrate.ProcessingState),
-        "SubstLocID" => SecsItem.A(substrate.LocationId),
+
+        // One in a batch location is at no substrate location, and has the two names that say where instead.
+        "SubstLocID" => SecsItem.A(location?.Batch is null ? substrate.LocationId : string.Empty),
+        "BatchLocID" => SecsItem.A(location?.Batch?.BatchLocationId ?? string.Empty),
+        "SubstPosInBatch" => SecsItem.A(location?.BatchPosition ?? string.Empty),
+        "SubstHistory" => History(substrate),
         "SubstSource" => SecsItem.A(substrate.SourceLocationId),
         "SubstDestination" => SecsItem.A(substrate.DestinationLocationId),
         "LotID" => SecsItem.A(substrate.LotId),
@@ -258,6 +289,16 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         _ => null,
     };
 
+    private static SecsItem? BatchAttribute(SubstrateBatchLocation batch, string name) => name switch
+    {
+        "BatchLocState" => SecsItem.U1((byte)batch.State),
+
+        // As long as the batch location is: a place that is empty has an empty name, and keeps the rest in order.
+        "BatchSubstIDMap" => SecsItem.L([.. batch.Positions.Select(static position => SecsItem.A(position.SubstrateId ?? string.Empty))]),
+        "DisableEvents" => SecsItem.Boolean(batch.AreEventsDisabled),
+        _ => null,
+    };
+
     /// <summary>Begins a substrate a host has asked for.</summary>
     /// <returns>What was wrong. None is a substrate that is there.</returns>
     private IReadOnlyList<ServiceError> Register(ObjectCreateRequest request)
@@ -280,6 +321,8 @@ public sealed class SubstrateObjectProvider : IObjectProvider
 
         var substrate = new Substrate(request.ObjectId);
         string? location = null;
+        string? batch = null;
+        string? position = null;
         string? source = null;
 
         foreach (var attribute in request.Attributes)
@@ -297,7 +340,9 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             var isRead = attribute.Name switch
             {
                 "SubstState" or "SubstProcState" or "SubstIDStatus" => value.Count == 0 || Code(value) is 0,
-                "SubstLocID" => isText && (location = text).Length > 0,
+                "SubstLocID" => isText && (location = text) is not null,
+                "BatchLocID" => isText && (batch = text) is not null,
+                "SubstPosInBatch" => isText && (position = text) is not null,
                 "SubstSource" => isText && (source = text) is not null,
                 "SubstDestination" => isText && (substrate.DestinationLocationId = text) is not null,
                 "SubstHistory" => value is { IsList: true, Count: 0 },
@@ -314,16 +359,49 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             }
         }
 
-        if (location is null)
+        // Empty is what an object says of the way it is not at: one in a batch location has no SubstLocID.
+        location ??= string.Empty;
+        batch ??= string.Empty;
+        position ??= string.Empty;
+
+        if (location.Length > 0 && batch.Length + position.Length > 0)
         {
-            return [new ServiceError(ServiceErrorCodes.InsufficientParameters, "a substrate is registered at a place, in SubstLocID")];
+            return [new ServiceError(
+                ServiceErrorCodes.ParametersImproperlySpecified,
+                "a substrate is at SubstLocID or at BatchLocID and SubstPosInBatch, and not at both")];
+        }
+
+        if (location.Length == 0)
+        {
+            if (batch.Length == 0 || position.Length == 0)
+            {
+                return [new ServiceError(
+                    ServiceErrorCodes.InsufficientParameters,
+                    "a substrate is registered at a place, in SubstLocID or in BatchLocID and SubstPosInBatch")];
+            }
+
+            // Found and not put together: a place may be called BOAT.3 and be no position of any boat.
+            if (_tracker.FindBatchLocation(batch)?.Positions.FirstOrDefault(one => one.BatchPosition == position) is not { } found)
+            {
+                return [new ServiceError(
+                    ServiceErrorCodes.InvalidAttributeValue,
+                    $"there is no position '{position}' in a batch location '{batch}'")];
+            }
+
+            location = found.LocationId;
+        }
+        else if (_tracker.FindLocation(location) is { Batch: not null })
+        {
+            return [new ServiceError(
+                ServiceErrorCodes.InvalidAttributeValue,
+                $"there is no substrate location '{location}': that is a position in a batch location")];
         }
 
         if (source is { Length: > 0 } && source != location)
         {
             return [new ServiceError(
                 ServiceErrorCodes.InvalidAttributeValue,
-                $"a substrate begins at its source, and SubstSource is '{source}' where SubstLocID is '{location}'")];
+                $"a substrate begins at its source, and SubstSource is '{source}' where it is at '{location}'")];
         }
 
         substrate.SourceLocationId = location;
@@ -373,9 +451,9 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         return result.IsAccepted ? [] : [new ServiceError(ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
     }
 
-    private IReadOnlyList<ServiceError> WriteLocation(string locationId, IReadOnlyList<ObjectAttribute> attributes)
+    private IReadOnlyList<ServiceError> WriteLocation(ObjectName name, string[] known, IReadOnlyList<ObjectAttribute> attributes)
     {
-        if (ObjectErrors.NotSettable(SubstrateLocationType, attributes, LocationAttributeNames, SettableLocationNames) is { Count: > 0 } refused)
+        if (ObjectErrors.NotSettable(name.ObjectType, attributes, known, SettableLocationNames) is { Count: > 0 } refused)
         {
             return refused;
         }
@@ -392,9 +470,18 @@ public sealed class SubstrateObjectProvider : IObjectProvider
             isDisabled = read;
         }
 
-        return isDisabled is not { } said || _tracker.SetEventsDisabled(locationId, said).IsAccepted
+        if (isDisabled is not { } said)
+        {
+            return [];
+        }
+
+        var done = name.ObjectType == BatchLocationType
+            ? _tracker.SetBatchEventsDisabled(name.ObjectId, said)
+            : _tracker.SetEventsDisabled(name.ObjectId, said);
+
+        return done.IsAccepted
             ? []
-            : [ObjectErrors.UnknownInstance(SubstrateLocationType, locationId)];
+            : [ObjectErrors.UnknownInstance(name.ObjectType, name.ObjectId)];
     }
 
     /// <summary>Reads one code, or <see langword="null"/> when there is none to read.</summary>

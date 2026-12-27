@@ -144,6 +144,7 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | `SubstState` | `U1` | The transport state, which E90 calls the substrate state: 0 at source, 1 at work, 2 at destination |
 | `SubstProcState` | `U1` | The processing state: 0 needs processing, 1 in process, 2 processed, 3 aborted, 4 stopped, 5 rejected, 6 lost, 7 skipped |
 | `SubstLocID`, `SubstSource`, `SubstDestination` | `A` | Where it is, came from and is going. An empty destination is the source |
+| `BatchLocID`, `SubstPosInBatch` | `A` | Which batch location it is in and at which position, when it is in one. `SubstLocID` is empty then. See [below](#a-place-that-holds-several) |
 | `SubstHistory` | `L` | Where it has been: `L,3` for each place, with its name, the time in and the time out. See [below](#where-a-wafer-has-been) |
 | `LotID` | `A` | A host may set it |
 | `SubstType` | `U1` | `SubstrateKind`: 0 wafer, 1 flat panel, 2 compact disc, 3 mask or reticle. A host may set it |
@@ -157,7 +158,13 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | `SubstID` | `A` | Who is in it. Empty when nobody is |
 | `DisableEvents` | `BOOLEAN` | Whether nobody is told when it fills up or empties. A host may set it |
 
-Both have `ObjType` and `ObjID`, which is the substrate's identifier or the location's name.
+| `BatchLoc` | Format | |
+| --- | --- | --- |
+| `BatchLocState` | `U1` | 0 unoccupied, 1 occupied. One substrate is enough |
+| `BatchSubstIDMap` | `L` | Who is in it: one `A` for each position, in order, and empty for an empty one |
+| `DisableEvents` | `BOOLEAN` | Whether nobody is told when it fills up or empties. A host may set it |
+
+All of them have `ObjType` and `ObjID`, which is the substrate's identifier or the location's name.
 
 **A kind and a usage nobody gave are an empty item**, because nought is a wafer and nought is
 product. Of the two manuals one prints code 3 for cleaning; the other leaves it to the fab.
@@ -177,6 +184,31 @@ or a code that is not one code, is refused, and the labels sent beside it are le
 say. `LocationChanged` is not raised for it then, so a machine that reports that event says nothing
 without looking. The wafer's own events are the wafer's, and are raised all the same. One of the two
 manuals has the attribute and a host that sets it; the other has only a variable that shows it.
+
+## A place that holds several
+
+A furnace has a boat, and a wet bench a basket. E90 calls such a place a batch location.
+
+```csharp
+tracker.AddBatchLocation("BOAT", 100);
+
+tracker.MoveTo("W01", "BOAT.1");
+tracker.MoveTo("W02", "BOAT.2");
+```
+
+- **A position is a location like any other to the tracker**, called by the two names with a dot between
+  them. That is how E90 writes one in a history. The first is `BOAT.1`: that they are numbered
+  from one is this library's, and neither manual says.
+- **It is none to a host.** There is no `SubstLoc` called `BOAT.1`, and `LocationChanged` is not raised
+  for it. The wafer has an empty `SubstLocID`, `BOAT` in `BatchLocID` and `1` in `SubstPosInBatch`.
+- **`BatchLocationChanged` is raised twice for a whole batch**: when the first wafer comes and when the
+  last one leaves. The first of the two is too early to report who is in it. That is what the end of
+  loading is for, which is the application's to know. A wafer that moves from one position to another has
+  not left.
+- `SetBatchEventsDisabled` silences it, and so does a host.
+
+One of the two manuals has all of this. The other names the two attributes of a substrate and says that
+its machine has no batch locations.
 
 ## Where a wafer has been
 
@@ -271,8 +303,8 @@ await objects.CreateAsync("Substrate",
 await objects.DeleteAsync(ObjectName.Format(new ObjectName("Substrate", "W01")));
 ```
 
-- **`ObjID` and `SubstLocID` are needed**, and the rest has defaults. The place has to be one the machine
-  has, and empty.
+- **`ObjID` and a place are needed**, and the rest has defaults. The place has to be one the machine has,
+  and empty. It is `SubstLocID`, or `BatchLocID` and `SubstPosInBatch`, and not all three.
 - **It begins like any other**, with E90's transitions 1 and 10, and it has its labels by the time they
   are raised. A host may give `SubstDestination` and `AcquiredID` here, which it may not set afterwards.
 - **What it cannot begin as is refused**: a state other than at its source with everything to do, a
@@ -384,12 +416,16 @@ disagree. A location a substrate names that the snapshot did not list is declare
 wafer somewhere unnamed is worse than an extra name. A place that was silent still is, and one that a
 host let speak again speaks, whatever the machine says of them when it starts.
 
+A batch location comes back with as many positions as it had, unless the machine has declared it by then,
+which wins. A wafer at a position that is not there any more stands at a location of that name, and the
+report says so in `Adjusted`.
+
 Restoring raises nothing and is refused for a tracker that already has substrates.
 
 ## What is not here yet
 
-- **What the manuals print and this package does not track**: where a substrate stands in a batch
-  (`BatchLocID`, `SubstPosInBatch`), and its `MaterialStatus`.
+- **What a manual prints and this package does not track**: a substrate's `MaterialStatus`, and the
+  service `UpdateSubstrateObject`.
 - Writing the snapshot anywhere. `Capture` hands back a plain object and this package depends on no
   serializer; where it goes is the application's.
 

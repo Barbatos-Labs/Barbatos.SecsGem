@@ -39,6 +39,7 @@ public sealed class SubstrateTracker
 {
     private readonly Dictionary<string, Substrate> _substrates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SubstrateLocation> _locations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SubstrateBatchLocation> _batches = new(StringComparer.Ordinal);
 #if NET9_0_OR_GREATER
     private readonly Lock _gate = new();
 #else
@@ -68,6 +69,13 @@ public sealed class SubstrateTracker
     /// <see cref="SubstrateStateChanged"/>.
     /// </remarks>
     public event EventHandler<SubstrateLocationChangedEventArgs>? LocationChanged;
+
+    /// <summary>Raised after the first substrate came into a batch location, or the last one left it.</summary>
+    /// <remarks>
+    /// Raised inside the tracker's lock, like the others, and not for one whose events are disabled. A
+    /// position in a batch location raises no <see cref="LocationChanged"/>.
+    /// </remarks>
+    public event EventHandler<SubstrateBatchLocationChangedEventArgs>? BatchLocationChanged;
 
     /// <summary>Raised when the reader of identifiers can be used, or cannot any more.</summary>
     /// <remarks>Raised inside the tracker's lock, like the others.</remarks>
@@ -142,7 +150,19 @@ public sealed class SubstrateTracker
         }
     }
 
-    /// <summary>Gets the locations a substrate can be at.</summary>
+    /// <summary>Gets the batch locations.</summary>
+    public IReadOnlyCollection<SubstrateBatchLocation> BatchLocations
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _batches.Values];
+            }
+        }
+    }
+
+    /// <summary>Gets the locations a substrate can be at, the positions in batch locations among them.</summary>
     public IReadOnlyCollection<SubstrateLocation> Locations
     {
         get
@@ -181,8 +201,69 @@ public sealed class SubstrateTracker
         }
     }
 
+    /// <summary>Declares a place that holds several substrates at once, such as the boat of a furnace.</summary>
+    /// <param name="batchLocationId">What to call it.</param>
+    /// <param name="positions">How many substrates it holds.</param>
+    /// <returns>The batch location.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="batchLocationId"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="positions"/> is less than one.</exception>
+    /// <exception cref="ArgumentException">
+    /// It is there with another number of positions, or one of its positions is called like a location that is.
+    /// </exception>
+    /// <remarks>
+    /// Its positions are locations like any other to this tracker, called <c>BOAT.1</c>, <c>BOAT.2</c> and
+    /// so on. Declaring one twice returns the same one and resets nothing.
+    /// </remarks>
+    public SubstrateBatchLocation AddBatchLocation(string batchLocationId, int positions)
+    {
+        ArgumentNullException.ThrowIfNull(batchLocationId);
+        ArgumentOutOfRangeException.ThrowIfLessThan(positions, 1);
+
+        lock (_gate)
+        {
+            if (_batches.TryGetValue(batchLocationId, out var existing))
+            {
+                return existing.Positions.Count == positions
+                    ? existing
+                    : throw new ArgumentException(
+                        $"'{batchLocationId}' has {existing.Positions.Count} position(s) already.",
+                        nameof(positions));
+            }
+
+            var batch = new SubstrateBatchLocation(batchLocationId, positions);
+
+            if (batch.Positions.FirstOrDefault(position => _locations.ContainsKey(position.LocationId)) is { } taken)
+            {
+                throw new ArgumentException($"there is a location '{taken.LocationId}' already.", nameof(batchLocationId));
+            }
+
+            _batches[batchLocationId] = batch;
+
+            foreach (var position in batch.Positions)
+            {
+                _locations[position.LocationId] = position;
+            }
+
+            return batch;
+        }
+    }
+
+    /// <summary>Finds a batch location.</summary>
+    /// <param name="batchLocationId">Which one.</param>
+    /// <returns>The batch location, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="batchLocationId"/> is <see langword="null"/>.</exception>
+    public SubstrateBatchLocation? FindBatchLocation(string batchLocationId)
+    {
+        ArgumentNullException.ThrowIfNull(batchLocationId);
+
+        lock (_gate)
+        {
+            return _batches.GetValueOrDefault(batchLocationId);
+        }
+    }
+
     /// <summary>Says whether anybody is to be told when a location fills up or empties.</summary>
-    /// <param name="locationId">Which location.</param>
+    /// <param name="locationId">Which location. A position in a batch location says nothing by itself, and is refused.</param>
     /// <param name="isDisabled"><see langword="true"/> for nobody.</param>
     /// <returns>Whether there is such a location.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="locationId"/> is <see langword="null"/>.</exception>
@@ -201,7 +282,36 @@ public sealed class SubstrateTracker
                 return SubstrateResult.Refused($"there is no location '{locationId}'.");
             }
 
+            if (location.Batch is { } holder)
+            {
+                return SubstrateResult.Refused(
+                    $"'{locationId}' is a position in '{holder.BatchLocationId}', and that is what has events.");
+            }
+
             location.AreEventsDisabled = isDisabled;
+
+            return SubstrateResult.Ok;
+        }
+    }
+
+    /// <summary>Says whether anybody is to be told when a batch location fills up or empties.</summary>
+    /// <param name="batchLocationId">Which batch location.</param>
+    /// <param name="isDisabled"><see langword="true"/> for nobody.</param>
+    /// <returns>Whether there is such a batch location.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="batchLocationId"/> is <see langword="null"/>.</exception>
+    /// <remarks>A host sets the same with S14F3, in <c>DisableEvents</c> of the <c>BatchLoc</c>.</remarks>
+    public SubstrateResult SetBatchEventsDisabled(string batchLocationId, bool isDisabled)
+    {
+        ArgumentNullException.ThrowIfNull(batchLocationId);
+
+        lock (_gate)
+        {
+            if (!_batches.TryGetValue(batchLocationId, out var batch))
+            {
+                return SubstrateResult.Refused($"there is no batch location '{batchLocationId}'.");
+            }
+
+            batch.AreEventsDisabled = isDisabled;
 
             return SubstrateResult.Ok;
         }
@@ -246,11 +356,28 @@ public sealed class SubstrateTracker
         {
             return new SubstrateTrackerSnapshot
             {
-                Locations = [.. _locations.Keys.Order(StringComparer.Ordinal)],
+                Locations =
+                [
+                    .. _locations.Values
+                        .Where(static location => location.Batch is null)
+                        .Select(static location => location.LocationId)
+                        .Order(StringComparer.Ordinal),
+                ],
+                BatchLocations =
+                [
+                    .. _batches.Values
+                        .OrderBy(static batch => batch.BatchLocationId, StringComparer.Ordinal)
+                        .Select(static batch => new SubstrateBatchLocationSnapshot
+                        {
+                            BatchLocationId = batch.BatchLocationId,
+                            Positions = batch.Positions.Count,
+                            AreEventsDisabled = batch.AreEventsDisabled,
+                        }),
+                ],
                 SilentLocations =
                 [
                     .. _locations.Values
-                        .Where(static location => location.AreEventsDisabled)
+                        .Where(static location => location.Batch is null && location.AreEventsDisabled)
                         .Select(static location => location.LocationId)
                         .Order(StringComparer.Ordinal),
                 ],
@@ -344,6 +471,31 @@ public sealed class SubstrateTracker
                 }
             }
 
+            HashSet<string> positions = new(StringComparer.Ordinal);
+
+            foreach (var recorded in snapshot.BatchLocations)
+            {
+                var written = new SubstrateBatchLocation(recorded.BatchLocationId, Math.Max(recorded.Positions, 1));
+
+                positions.UnionWith(written.Positions.Select(static position => position.LocationId));
+
+                // What the machine has declared is as the machine declared it: the boat may be another one by
+                // now, or its places may be places of their own.
+                if (!_batches.TryGetValue(recorded.BatchLocationId, out var batch)
+                    && !written.Positions.Any(position => _locations.ContainsKey(position.LocationId)))
+                {
+                    batch = written;
+                    _batches[recorded.BatchLocationId] = batch;
+
+                    foreach (var position in batch.Positions)
+                    {
+                        _locations[position.LocationId] = position;
+                    }
+                }
+
+                batch?.AreEventsDisabled = recorded.AreEventsDisabled;
+            }
+
             foreach (var location in _locations.Values)
             {
                 // Only of those the snapshot knows. A chamber fitted since is as the machine declared it.
@@ -385,6 +537,8 @@ public sealed class SubstrateTracker
                     History = [.. substrate.History],
                 };
 
+                List<string> differences = [];
+
                 // A wafer whose location was never declared is still a wafer, so the name is
                 // declared rather than the substrate dropped.
                 if (substrate.LocationId.Length > 0)
@@ -395,9 +549,18 @@ public sealed class SubstrateTracker
 
                     location.State = SubstrateLocationState.Occupied;
                     location.SubstrateId = substrate.SubstrateId;
-                }
 
-                List<string> differences = [];
+                    if (location.Batch is { } holder)
+                    {
+                        holder.State = SubstrateLocationState.Occupied;
+                    }
+                    else if (positions.Contains(location.LocationId))
+                    {
+                        differences.Add(
+                            $"was at '{location.LocationId}' in a batch location, and this machine has no such "
+                            + "position: that is a place of its own now.");
+                    }
+                }
 
                 if (processing != substrate.ProcessingState)
                 {
@@ -648,7 +811,8 @@ public sealed class SubstrateTracker
 
             if (_locations.TryGetValue(substrate.LocationId, out var leaving))
             {
-                Empty(leaving);
+                // From one position to another of the same batch location, nothing has left it.
+                Empty(leaving, isStaying: leaving.Batch is { } holder && holder == destination.Batch);
             }
 
             // On its way it is at work, and still named at the place it left. The machine has it.
@@ -1225,16 +1389,42 @@ public sealed class SubstrateTracker
         }
     }
 
-    private void Empty(SubstrateLocation location)
+    private void Empty(SubstrateLocation location, bool isStaying = false)
     {
         var previous = location.State;
 
         location.State = SubstrateLocationState.Unoccupied;
         location.SubstrateId = null;
 
-        if (previous != SubstrateLocationState.Unoccupied)
+        if (previous != SubstrateLocationState.Unoccupied && !isStaying)
         {
             Raise(location, previous, SubstrateLocationState.Unoccupied);
+        }
+    }
+
+    /// <summary>Makes a batch location what its positions are, and says so when that is another state.</summary>
+    private void Follow(SubstrateBatchLocation batch)
+    {
+        var previous = batch.State;
+        var current = batch.Positions.Any(static position => position.State is SubstrateLocationState.Occupied)
+            ? SubstrateLocationState.Occupied
+            : SubstrateLocationState.Unoccupied;
+
+        if (previous == current)
+        {
+            return;
+        }
+
+        batch.State = current;
+
+        if (!batch.AreEventsDisabled)
+        {
+            BatchLocationChanged?.Invoke(this, new SubstrateBatchLocationChangedEventArgs
+            {
+                BatchLocation = batch,
+                Previous = previous,
+                Current = current,
+            });
         }
     }
 
@@ -1281,6 +1471,13 @@ public sealed class SubstrateTracker
 
     private void Raise(SubstrateLocation location, SubstrateLocationState previous, SubstrateLocationState current)
     {
+        if (location.Batch is { } batch)
+        {
+            Follow(batch);
+
+            return;
+        }
+
         if (location.AreEventsDisabled)
         {
             return;

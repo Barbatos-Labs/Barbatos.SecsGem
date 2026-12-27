@@ -3,6 +3,8 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
+
 namespace Barbatos.SecsGem.Substrates;
 
 /// <summary>
@@ -118,7 +120,12 @@ public sealed class Substrate
 /// </remarks>
 public sealed class SubstrateLocation
 {
-    internal SubstrateLocation(string locationId) => LocationId = locationId;
+    internal SubstrateLocation(string locationId, SubstrateBatchLocation? batch = null, string batchPosition = "")
+    {
+        LocationId = locationId;
+        Batch = batch;
+        BatchPosition = batchPosition;
+    }
 
     /// <summary>What the location is called.</summary>
     public string LocationId { get; }
@@ -132,6 +139,52 @@ public sealed class SubstrateLocation
     /// <summary>Whether nobody is to be told when it fills up or empties - E90's <c>DisableEvents</c>.</summary>
     /// <remarks><see cref="SubstrateTracker.SetEventsDisabled"/> sets it, and so may a host.</remarks>
     public bool AreEventsDisabled { get; internal set; }
+
+    /// <summary>The batch location this is a position in, or <see langword="null"/> for a place of its own.</summary>
+    /// <remarks>
+    /// A position is not an object of its own to a host. It has no <c>SubstLoc</c>, and what fills up and
+    /// empties is the batch location.
+    /// </remarks>
+    public SubstrateBatchLocation? Batch { get; }
+
+    /// <summary>Which position it is, or empty for a place of its own - E90's <c>SubstPosInBatch</c>.</summary>
+    public string BatchPosition { get; }
+}
+
+/// <summary>A place that holds several substrates at once, such as the boat of a furnace - E90's <c>BatchLoc</c>.</summary>
+/// <remarks>
+/// Each position in it is a <see cref="SubstrateLocation"/> that is called by the two names with a dot
+/// between them, <c>BOAT.3</c>. That is how E90 writes one in a history, and it is what
+/// <see cref="SubstrateTracker.MoveTo"/> takes.
+/// </remarks>
+public sealed class SubstrateBatchLocation
+{
+    internal SubstrateBatchLocation(string batchLocationId, int positions)
+    {
+        BatchLocationId = batchLocationId;
+        Positions =
+        [
+            .. Enumerable.Range(1, positions)
+                .Select(static number => number.ToString(CultureInfo.InvariantCulture))
+                .Select(position => new SubstrateLocation(NameOf(batchLocationId, position), this, position)),
+        ];
+    }
+
+    /// <summary>What it is called.</summary>
+    public string BatchLocationId { get; }
+
+    /// <summary>The positions, in order. The first is <c>1</c>.</summary>
+    public IReadOnlyList<SubstrateLocation> Positions { get; }
+
+    /// <summary>Whether anything is in it. One substrate is enough.</summary>
+    public SubstrateLocationState State { get; internal set; } = SubstrateLocationState.Unoccupied;
+
+    /// <summary>Whether nobody is to be told when it fills up or empties - E90's <c>DisableEvents</c>.</summary>
+    /// <remarks><see cref="SubstrateTracker.SetBatchEventsDisabled"/> sets it, and so may a host.</remarks>
+    public bool AreEventsDisabled { get; internal set; }
+
+    /// <summary>What a position in a batch location is called.</summary>
+    internal static string NameOf(string batchLocationId, string position) => $"{batchLocationId}.{position}";
 }
 
 /// <summary>The answer to anything that would move a substrate.</summary>
@@ -291,6 +344,23 @@ public sealed class SubstrateIdReaderChangedEventArgs : EventArgs
 {
     /// <summary>Whether it can be used now.</summary>
     public required bool IsAvailable { get; init; }
+}
+
+/// <summary>The first substrate came into a batch location, or the last one left it - E90.</summary>
+public sealed class SubstrateBatchLocationChangedEventArgs : EventArgs
+{
+    /// <summary>The batch location.</summary>
+    public required SubstrateBatchLocation BatchLocation { get; init; }
+
+    /// <summary>1 for the first that came, 2 for the last that left.</summary>
+    /// <remarks>Neither manual numbers them. They are counted like a location's, which have numbers.</remarks>
+    public int Transition => Current is SubstrateLocationState.Occupied ? 1 : 2;
+
+    /// <summary>What it was.</summary>
+    public required SubstrateLocationState Previous { get; init; }
+
+    /// <summary>What it is.</summary>
+    public required SubstrateLocationState Current { get; init; }
 }
 
 /// <summary>A substrate location filled up or emptied - E90.</summary>

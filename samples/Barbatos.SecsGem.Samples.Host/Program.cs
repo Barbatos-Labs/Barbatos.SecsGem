@@ -3707,6 +3707,33 @@ internal static class Program
                 Console.WriteLine($"   [machine] read {monitor?.AcquiredId} off {Monitor}: {misread}, and the host said go on: {monitor?.IdState}");
                 ok &= misread is SubstrateIdState.WaitingForHost && monitor?.IdState is SubstrateIdState.Confirmed;
 
+                // Into a boat with four places. The host asks the boat who is in it, and the wafer where it is.
+                flow.Substrates.AddBatchLocation("BOAT", 4);
+                ok &= substrates.MoveTo(Monitor, "BOAT.2").IsAccepted;
+
+                var inTheBoat = string.Empty;
+                var isInTheBoat = await objects.GetAttributesAsync(
+                    SubstrateObjectProvider.BatchLocationType,
+                    "BOAT",
+                    ["BatchSubstIDMap"],
+                    values =>
+                    {
+                        var map = values.Attributes[0].Value;
+
+                        inTheBoat = string.Join(", ", Enumerable.Range(0, map.Count).Select(place => $"'{map[place].GetString()}'"));
+                    },
+                    cancellationToken);
+
+                await objects.GetAttributesAsync(
+                    SubstrateObjectProvider.SubstrateType,
+                    Monitor,
+                    ["SubstLocID", "BatchLocID", "SubstPosInBatch"],
+                    values => Console.WriteLine($"   S14F1  -> {Describe(values)}"),
+                    cancellationToken);
+
+                Console.WriteLine($"   S14F1  -> OBJACK={isInTheBoat.Acknowledgement}, BOAT holds {inTheBoat}");
+                ok &= inTheBoat is "'', 'MONITOR-1', '', ''";
+
                 // Only if it is the lot the host thinks it is, and it is not.
                 var mistaken = await objects.DeleteAsync(
                     ObjectName.Format(new ObjectName("Substrate", Monitor)),
@@ -3721,7 +3748,7 @@ internal static class Program
                 Console.WriteLine($"   S14F11 -> OBJACK={takenOut.Acknowledgement}, tracked={substrates.FindSubstrate(Monitor) is not null}");
                 ok &= registered.Status.IsSuccessful
                     && !twice.Status.IsSuccessful
-                    && monitor is { LocationId: LoadLockLocation, Usage: SubstrateUsage.Test }
+                    && monitor is { SourceLocationId: LoadLockLocation, LocationId: "BOAT.2", Usage: SubstrateUsage.Test }
                     && takenOut.IsSuccessful
                     && substrates.FindSubstrate(Monitor) is null;
 
