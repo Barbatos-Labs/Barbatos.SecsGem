@@ -155,6 +155,7 @@ await objects.GetAttributesAsync("Substrate", "W01", ["SubstProcState"], values 
 | --- | --- | --- |
 | `SubstLocState` | `U1` | 0 unoccupied, 1 occupied |
 | `SubstID` | `A` | Who is in it. Empty when nobody is |
+| `DisableEvents` | `BOOLEAN` | Whether nobody is told when it fills up or empties. A host may set it |
 
 Both have `ObjType` and `ObjID`, which is the substrate's identifier or the location's name.
 
@@ -170,6 +171,12 @@ read-only - it would mark a wafer processed without processing it. So are the hi
 destination and the acquired identifier, which are the machine's: an application gives them to
 `SubstrateTracker.Describe`. An empty lot is a value a host may set; a lot that arrives as a number,
 or a code that is not one code, is refused, and the labels sent beside it are left alone.
+
+**A host may silence a place** with `DisableEvents`, and the machine with
+`SubstrateTracker.SetEventsDisabled`: an aligner that a wafer passes a hundred times an hour has little to
+say. `LocationChanged` is not raised for it then, so a machine that reports that event says nothing
+without looking. The wafer's own events are the wafer's, and are raised all the same. One of the two
+manuals has the attribute and a host that sets it; the other has only a variable that shows it.
 
 ## Where a wafer has been
 
@@ -374,15 +381,15 @@ that had not answered can still answer.
 They come back by name, as the machine's own geography, and **which of them is occupied is worked
 out again from the substrates** rather than taken from the snapshot - so the two can never
 disagree. A location a substrate names that the snapshot did not list is declared anyway, because a
-wafer somewhere unnamed is worse than an extra name.
+wafer somewhere unnamed is worse than an extra name. A place that was silent still is, and one that a
+host let speak again speaks, whatever the machine says of them when it starts.
 
 Restoring raises nothing and is refused for a tracker that already has substrates.
 
 ## What is not here yet
 
 - **What the manuals print and this package does not track**: where a substrate stands in a batch
-  (`BatchLocID`, `SubstPosInBatch`), its `MaterialStatus`, and switching a location's events off
-  (`DisableEvents`).
+  (`BatchLocID`, `SubstPosInBatch`), and its `MaterialStatus`.
 - Writing the snapshot anywhere. `Capture` hands back a plain object and this package depends on no
   serializer; where it goes is the application's.
 

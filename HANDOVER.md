@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 161. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 162. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -101,7 +101,7 @@ the machine's to know, such as a clamp or a door, which `Carriers` leaves to the
 so. A substrate's history is chapter 158, and a host that registers one or says that one is gone is chapter
 159. The state of its identifier is chapter 161; the numbers 15 to 20 of its transitions, and what sets
 17 and 18 apart, are this library's and want checking against E90. **Not done of E90, and next**:
-`DisableEvents` of a location; `UpdateSubstrateObject`, which page 7-48 of KIGEM-901 prints as an S14F19
+`UpdateSubstrateObject`, which page 7-48 of KIGEM-901 prints as an S14F19
 and which registers a substrate or changes one; and locations that hold a batch.
 
 An on-line machine whose handler throws, or returns without answering a W=1 primary, answers nothing,

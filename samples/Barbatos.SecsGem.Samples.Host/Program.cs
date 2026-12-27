@@ -3672,6 +3672,16 @@ internal static class Program
                 // not. The second time the name is taken, and at the end it has been taken out again.
                 const string Monitor = "MONITOR-1";
 
+                // A robot goes in and out of the load lock all day, and this host does not want to hear of it.
+                var silenced = await objects.SetAttributesAsync(
+                    "SubstLoc",
+                    LoadLockLocation,
+                    [new ObjectAttribute { Name = "DisableEvents", Value = SecsItem.Boolean(true) }],
+                    cancellationToken);
+
+                Console.WriteLine($"   S14F3  -> OBJACK={silenced.Acknowledgement}, {LoadLockLocation} is silent={substrates.FindLocation(LoadLockLocation)?.AreEventsDisabled}");
+                ok &= silenced.IsSuccessful && substrates.FindLocation(LoadLockLocation) is { AreEventsDisabled: true };
+
                 ValueTask<ObjectCreateReply> RegisterAsync() => objects.CreateAsync(
                     "Substrate",
                     [

@@ -128,6 +128,10 @@ public sealed class SubstrateLocation
 
     /// <summary>What is there, or <see langword="null"/>.</summary>
     public string? SubstrateId { get; internal set; }
+
+    /// <summary>Whether nobody is to be told when it fills up or empties - E90's <c>DisableEvents</c>.</summary>
+    /// <remarks><see cref="SubstrateTracker.SetEventsDisabled"/> sets it, and so may a host.</remarks>
+    public bool AreEventsDisabled { get; internal set; }
 }
 
 /// <summary>The answer to anything that would move a substrate.</summary>

@@ -62,6 +62,9 @@ public sealed class SubstrateTrackerSnapshot
     /// <remarks>Names only. Which of them is occupied is worked out again from <see cref="Substrates"/>.</remarks>
     public IReadOnlyList<string> Locations { get; init; } = [];
 
+    /// <summary>Those of them whose events were disabled, ordered.</summary>
+    public IReadOnlyList<string> SilentLocations { get; init; } = [];
+
     /// <summary>The substrates.</summary>
     public IReadOnlyList<SubstrateSnapshot> Substrates { get; init; } = [];
 }

@@ -57,6 +57,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     [
         "SubstLocState",
         "SubstID",
+        "DisableEvents",
     ];
 
     private static readonly string[] SettableNames =
@@ -65,6 +66,8 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         "SubstType",
         "SubstUsage",
     ];
+
+    private static readonly string[] SettableLocationNames = ["DisableEvents"];
 
     private readonly SubstrateTracker _tracker;
 
@@ -145,7 +148,8 @@ public sealed class SubstrateObjectProvider : IObjectProvider
 
     /// <inheritdoc/>
     /// <remarks>
-    /// A location has nothing a host may set: its occupancy follows the substrates, and its name is its name.
+    /// Of a location a host may set <c>DisableEvents</c>. Its occupancy follows the substrates, and its name
+    /// is its name.
     /// </remarks>
     public ValueTask<IReadOnlyList<ServiceError>> WriteAsync(
         ObjectName name,
@@ -155,7 +159,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         cancellationToken.ThrowIfCancellationRequested();
 
         return ValueTask.FromResult(name.ObjectType == SubstrateLocationType
-            ? ObjectErrors.NotSettable(name.ObjectType, attributes, LocationAttributeNames, settable: [])
+            ? WriteLocation(name.ObjectId, attributes)
             : Write(name.ObjectId, attributes));
     }
 
@@ -250,6 +254,7 @@ public sealed class SubstrateObjectProvider : IObjectProvider
     {
         "SubstLocState" => SecsItem.U1((byte)location.State),
         "SubstID" => SecsItem.A(location.SubstrateId ?? string.Empty),
+        "DisableEvents" => SecsItem.Boolean(location.AreEventsDisabled),
         _ => null,
     };
 
@@ -366,6 +371,30 @@ public sealed class SubstrateObjectProvider : IObjectProvider
         var result = _tracker.Describe(substrateId, lotId, usage, kind);
 
         return result.IsAccepted ? [] : [new ServiceError(ServiceErrorCodes.InvalidAttributeValue, result.Reason)];
+    }
+
+    private IReadOnlyList<ServiceError> WriteLocation(string locationId, IReadOnlyList<ObjectAttribute> attributes)
+    {
+        if (ObjectErrors.NotSettable(SubstrateLocationType, attributes, LocationAttributeNames, SettableLocationNames) is { Count: > 0 } refused)
+        {
+            return refused;
+        }
+
+        bool? isDisabled = null;
+
+        foreach (var attribute in attributes)
+        {
+            if (!ServiceReplyItems.TryReadFlag(attribute.Value, out var read))
+            {
+                return [ObjectErrors.InvalidValue(attribute.Name)];
+            }
+
+            isDisabled = read;
+        }
+
+        return isDisabled is not { } said || _tracker.SetEventsDisabled(locationId, said).IsAccepted
+            ? []
+            : [ObjectErrors.UnknownInstance(SubstrateLocationType, locationId)];
     }
 
     /// <summary>Reads one code, or <see langword="null"/> when there is none to read.</summary>

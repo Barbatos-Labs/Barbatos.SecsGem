@@ -46,7 +46,8 @@ because E90 has none: this is the package, and nearly all of its tests never ope
 | `SetIdReaderAvailable` | `SubstrateResult SetIdReaderAvailable(bool isAvailable)` | Refused without `HasIdReader`. |
 | `IsIdReaderAvailable` | `bool { get; }` | `true` until somebody says otherwise. |
 | `SubstrateStateChanged` | `event EventHandler<SubstrateStateChangedEventArgs>?` | After the move, inside the lock. Two when a substrate begins, three with `HasIdReader`, and one after it is forgotten. |
-| `LocationChanged` | `event EventHandler<SubstrateLocationChangedEventArgs>?` | |
+| `SetEventsDisabled` | `SubstrateResult SetEventsDisabled(string locationId, bool isDisabled)` | Whether nobody is told when that location fills up or empties. A host sets the same as `DisableEvents`. |
+| `LocationChanged` | `event EventHandler<SubstrateLocationChangedEventArgs>?` | Not raised for a location whose events are disabled. |
 | `IdReaderChanged` | `event EventHandler<SubstrateIdReaderChangedEventArgs>?` | `IsAvailable`. Once for each change. |
 
 Every refusal carries a `Reason` naming the state that refused it. Handlers must not call back into
@@ -73,7 +74,7 @@ does not change; the next move makes another.
 
 ### `SubstrateLocation`
 
-`sealed class`. `LocationId`, `State`, `SubstrateId` (`string?`). One substrate at a time; the
+`sealed class`. `LocationId`, `State`, `SubstrateId` (`string?`), `AreEventsDisabled`. One substrate at a time; the
 state follows the substrates and cannot be assigned.
 
 ## The states
@@ -110,7 +111,7 @@ The attributes, their formats and their codes are in the
 [README](README.md#attributes-over-stream-14). A host may set `LotID`, `SubstType` and `SubstUsage`,
 all through the tracker. Everything else is `ReadOnlyAttribute` or `UnknownAttributeName`, and a
 value that cannot be read `InvalidAttributeValue`, all checked before anything is written; the three
-are taken in one call, so a refused set changes nothing. A location has nothing a host may set.
+are taken in one call, so a refused set changes nothing. Of a location a host may set `DisableEvents`.
 
 `CreateAsync` and `DeleteAsync` answer `UnsupportedOption` unless `SubstrateTracker.AllowsHostRegistration`
 is on, and always for a location. On, a substrate without an `ObjID` or a `SubstLocID` is

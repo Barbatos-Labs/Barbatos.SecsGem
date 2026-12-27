@@ -184,6 +184,7 @@ was reworded.
 - 159. A host may register a wafer
 - 160. A host says which object it means
 - 161. Is it the wafer it was taken for?
+- 162. A host may silence a place
 
 ## 0. The repository and its build
 
@@ -6048,7 +6049,7 @@ told that it was done.
 
 ## 161. Is it the wafer it was taken for?
 
-feat - its hash is added by the next chapter
+`7f9e2cf` - feat
 
 A slot map says that there is a wafer, and what is scribed on it says which. E90 has a third state
 of a substrate for that, SubstIDStatus, and this package did not track it.
@@ -6070,3 +6071,22 @@ its machine does neither. Neither numbers the transitions, so 15 to 20 are this 
 is what sets 17 and 18 apart. Neither prints a message for the host's answers.
 
 30 controls, each caught.
+
+## 162. A host may silence a place
+
+feat - its hash is added by the next chapter
+
+E90 has an attribute of a location that says whether its events are reported, DisableEvents. One
+manual has a host set it, and the other shows it in a variable. This package had neither: a host
+that wanted to hear nothing of an aligner could only disable the collection event for every place
+at once.
+
+- SubstrateLocation.AreEventsDisabled is the state, SubstrateTracker.SetEventsDisabled sets it, and
+  a host sets the same with S14F3. It is the one thing a host may set of a location.
+- LocationChanged is not raised for a silent location. An application that reports that event obeys
+  the host without knowing that there is such a thing. The substrate's own events are raised all
+  the same.
+- What a host said of a place comes back after a restart, over whatever the machine says when it
+  starts. A place the snapshot has never heard of is as the machine declared it.
+
+17 controls, each caught.

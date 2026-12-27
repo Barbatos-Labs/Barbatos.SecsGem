@@ -1976,6 +1976,8 @@ internal static class Program
             $"the wafer's history was {string.Join(", ", history)}");
         Assert(tracker.AcknowledgeRemoval("W01").IsAccepted, "nobody could say that the wafer is gone");
 
+        Assert(tracker.SetEventsDisabled("CHUCK", true).IsAccepted, "the chuck could not be silenced");
+
         // A host that registers one, which this machine does not allow until it says so.
         var monitor = new ObjectCreateRequest
         {
@@ -2000,6 +2002,7 @@ internal static class Program
             (await objects.DeleteAsync(new ObjectName(SubstrateObjectProvider.SubstrateType, "W02"), [], CancellationToken.None).ConfigureAwait(false)).Count == 0
                 && tracker.Substrates.Count == 0,
             "a host could not say that a wafer is gone");
+        Assert(!numbers.Skip(before).Any(static one => one.StartsWith("CHUCK", StringComparison.Ordinal)), "a silent chuck spoke");
         numbers.RemoveRange(before, numbers.Count - before);
 
         string[] expectedNumbers = ["1", "10", "SLOT-1 1", "SLOT-1 2", "2", "CHUCK 1", "11", "13", "CHUCK 2", "9"];

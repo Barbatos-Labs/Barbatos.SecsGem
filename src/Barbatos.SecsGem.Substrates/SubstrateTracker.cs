@@ -61,6 +61,12 @@ public sealed class SubstrateTracker
     public event EventHandler<SubstrateStateChangedEventArgs>? SubstrateStateChanged;
 
     /// <summary>Raised after a location fills up or empties.</summary>
+    /// <remarks>
+    /// Not for one whose events are disabled. A machine that reports this event to its host then says
+    /// nothing, which is what the host asked for, and need not look at
+    /// <see cref="SubstrateLocation.AreEventsDisabled"/> itself. Where the substrate went is still in
+    /// <see cref="SubstrateStateChanged"/>.
+    /// </remarks>
     public event EventHandler<SubstrateLocationChangedEventArgs>? LocationChanged;
 
     /// <summary>Raised when the reader of identifiers can be used, or cannot any more.</summary>
@@ -175,6 +181,32 @@ public sealed class SubstrateTracker
         }
     }
 
+    /// <summary>Says whether anybody is to be told when a location fills up or empties.</summary>
+    /// <param name="locationId">Which location.</param>
+    /// <param name="isDisabled"><see langword="true"/> for nobody.</param>
+    /// <returns>Whether there is such a location.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="locationId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// A host sets the same with S14F3, in <c>DisableEvents</c>, and may set it back. A machine whose robot
+    /// goes past an aligner a thousand times an hour starts it off here.
+    /// </remarks>
+    public SubstrateResult SetEventsDisabled(string locationId, bool isDisabled)
+    {
+        ArgumentNullException.ThrowIfNull(locationId);
+
+        lock (_gate)
+        {
+            if (!_locations.TryGetValue(locationId, out var location))
+            {
+                return SubstrateResult.Refused($"there is no location '{locationId}'.");
+            }
+
+            location.AreEventsDisabled = isDisabled;
+
+            return SubstrateResult.Ok;
+        }
+    }
+
     /// <summary>Finds a substrate.</summary>
     /// <param name="substrateId">Which one.</param>
     /// <returns>The substrate, or <see langword="null"/>.</returns>
@@ -215,6 +247,13 @@ public sealed class SubstrateTracker
             return new SubstrateTrackerSnapshot
             {
                 Locations = [.. _locations.Keys.Order(StringComparer.Ordinal)],
+                SilentLocations =
+                [
+                    .. _locations.Values
+                        .Where(static location => location.AreEventsDisabled)
+                        .Select(static location => location.LocationId)
+                        .Order(StringComparer.Ordinal),
+                ],
                 Substrates = [.. _substrates.Values.Select(substrate => new SubstrateSnapshot
                 {
                     SubstrateId = substrate.SubstrateId,
@@ -275,7 +314,9 @@ public sealed class SubstrateTracker
     /// Locations come back by name, as the machine's own geography; which of them is occupied is
     /// worked out again from the substrates rather than taken from the snapshot, so the two can
     /// never disagree. A location a substrate names that the snapshot did not list is declared,
-    /// because a wafer somewhere unnamed would be worse than an extra name.
+    /// because a wafer somewhere unnamed would be worse than an extra name. One whose events were disabled
+    /// stays silent, and one that a host had let speak again does not, whatever the machine says of them
+    /// when it starts: a host may have said so since.
     /// </para>
     /// <para>
     /// Refused outright for a tracker that already has substrates. Nothing is raised while
@@ -300,6 +341,15 @@ public sealed class SubstrateTracker
                 if (locationId.Length > 0)
                 {
                     _locations.TryAdd(locationId, new SubstrateLocation(locationId));
+                }
+            }
+
+            foreach (var location in _locations.Values)
+            {
+                // Only of those the snapshot knows. A chamber fitted since is as the machine declared it.
+                if (snapshot.Locations.Contains(location.LocationId, StringComparer.Ordinal))
+                {
+                    location.AreEventsDisabled = snapshot.SilentLocations.Contains(location.LocationId, StringComparer.Ordinal);
                 }
             }
 
@@ -1230,10 +1280,17 @@ public sealed class SubstrateTracker
         });
 
     private void Raise(SubstrateLocation location, SubstrateLocationState previous, SubstrateLocationState current)
-        => LocationChanged?.Invoke(this, new SubstrateLocationChangedEventArgs
+    {
+        if (location.AreEventsDisabled)
+        {
+            return;
+        }
+
+        LocationChanged?.Invoke(this, new SubstrateLocationChangedEventArgs
         {
             Location = location,
             Previous = previous,
             Current = current,
         });
+    }
 }

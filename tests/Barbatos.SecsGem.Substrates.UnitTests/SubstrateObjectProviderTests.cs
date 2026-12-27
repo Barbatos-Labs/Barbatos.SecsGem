@@ -126,8 +126,8 @@ public class SubstrateObjectProviderTests
 
         var chuck = (await provider.LookAsync(Location, "CHUCK"))!;
 
-        Assert.Equal(["SubstLocState", "SubstID"], await provider.GetAttributeNamesAsync(Location, Token));
-        Assert.Equal(["SubstLocState", "SubstID"], chuck.Keys);
+        Assert.Equal(["SubstLocState", "SubstID", "DisableEvents"], await provider.GetAttributeNamesAsync(Location, Token));
+        Assert.Equal(["SubstLocState", "SubstID", "DisableEvents"], chuck.Keys);
         Assert.Equal(SecsItem.U1(1), chuck["SubstLocState"]);
         Assert.Equal(SecsItem.A("W01"), chuck["SubstID"]);
 
@@ -190,8 +190,9 @@ public class SubstrateObjectProviderTests
         Assert.Equal(("LOT-7", SubstrateProcessingState.InProcess), (substrate.LotId, substrate.ProcessingState));
         Assert.Equal(("SLOT-OUT", "SCRIBE-1"), (substrate.DestinationLocationId, substrate.AcquiredId));
 
-        // A location has nothing at all: its occupancy follows the substrates and its name is its name.
-        foreach (var name in await provider.GetAttributeNamesAsync(Location, Token))
+        // Of a location a host may say whether it speaks, and SubstrateLocationTests has that. Its
+        // occupancy follows the substrates and its name is its name.
+        foreach (var name in (await provider.GetAttributeNamesAsync(Location, Token)).Where(static one => one != "DisableEvents"))
         {
             Assert.Equal([ServiceErrorCodes.ReadOnlyAttribute], await provider.TellAsync(Location, "CHUCK", (name, SecsItem.A("x"))));
         }
