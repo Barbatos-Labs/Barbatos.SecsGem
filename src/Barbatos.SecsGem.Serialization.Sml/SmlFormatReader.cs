@@ -158,14 +158,15 @@ public sealed class SmlFormatReader : ISecsFormatReader
     /// Quotes matter: an ASCII item may legitimately contain <c>&lt;</c>, <c>&gt;</c>, <c>.</c> or
     /// <c>//</c>, and a scanner that counts those as structure will split a message in the middle
     /// of a string. The dot only terminates once the header is behind us, so a message named
-    /// <c>Recipe.Download</c> is not mistaken for the end of one.
+    /// <c>Recipe.Download</c> is not mistaken for the end of one. The header can end in the middle of a
+    /// line, and what stands after it counts.
     /// </remarks>
     private static bool ScanLine(string line, ref int depth, bool headerDone)
     {
         var span = line.AsSpan();
         var quote = '\0';
 
-        for (var i = 0; i < span.Length; i++)
+        for (var i = headerDone ? 0 : SmlParser.EndOfHeader(span); i < span.Length; i++)
         {
             var c = span[i];
 
@@ -203,7 +204,7 @@ public sealed class SmlFormatReader : ISecsFormatReader
                     }
 
                     break;
-                case '.' when depth == 0 && headerDone:
+                case '.' when depth == 0:
                     return true;
             }
         }

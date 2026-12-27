@@ -21,12 +21,11 @@ internal static class SmlParser
     internal static SecsMessage ParseMessage(string block, int startLine, SecsReadOptions options)
     {
         var newline = block.IndexOf('\n', StringComparison.Ordinal);
-        var headerLine = newline < 0 ? block : block[..newline];
-        var body = newline < 0 ? string.Empty : block[(newline + 1)..];
+        var headerLength = EndOfHeader(newline < 0 ? block : block.AsSpan(0, newline));
 
-        var (name, s, f, replyExpected) = ParseHeader(headerLine, startLine);
+        var (name, s, f, replyExpected) = ParseHeader(block[..headerLength], startLine);
 
-        var cursor = new Cursor(body, startLine + 1);
+        var cursor = new Cursor(block[headerLength..], startLine);
         cursor.SkipTrivia();
 
         SecsItem? root = null;
@@ -58,6 +57,65 @@ internal static class SmlParser
         };
     }
 
+    /// <summary>Finds how much of a message's first line is its header.</summary>
+    /// <param name="line">The first line, without what ends it.</param>
+    /// <returns>Where the item or the final <c>.</c> begins, or the whole length when neither is on this line.</returns>
+    /// <remarks>
+    /// <para>
+    /// A message on one line is what a person types and what many logs hold. Taking the line for a header
+    /// as a whole reads such a message without its body, and does not say so.
+    /// </para>
+    /// <para>
+    /// A name may hold a <c>&lt;</c> or a <c>.</c> of its own, so neither ends the header before the stream
+    /// and the function have been.
+    /// </para>
+    /// </remarks>
+    internal static int EndOfHeader(ReadOnlySpan<char> line)
+    {
+        var comment = IndexOfComment(line);
+        var code = comment < 0 ? line : line[..comment];
+
+        for (var i = 0; i < code.Length; i++)
+        {
+            var begins = code[i] == '<' || (code[i] == '.' && (i + 1 == code.Length || char.IsWhiteSpace(code[i + 1])));
+
+            if (begins && IsHeader(code[..i]))
+            {
+                return i;
+            }
+        }
+
+        return line.Length;
+    }
+
+    /// <summary>Tells whether a stream and a function stand where a header has them.</summary>
+    private static bool IsHeader(ReadOnlySpan<char> text)
+    {
+        var token = text[StartOfToken(text)..].TrimStart();
+        token = token is ['\'' or '"', ..] ? token[1..] : token;
+
+        return token is ['S' or 's', ..] && AfterNumber(token[1..]) is ['F' or 'f', .. var function] && AfterNumber(function).Length < function.Length;
+
+        static ReadOnlySpan<char> AfterNumber(ReadOnlySpan<char> text)
+        {
+            var digits = text.IndexOfAnyExceptInRange('0', '9');
+            return digits < 0 ? [] : text[digits..];
+        }
+    }
+
+    /// <summary>Finds where the name of a message ends and its stream and function begin.</summary>
+    /// <remarks>
+    /// The split is found from the quote, not from the first 'S'. A name like "EventReportSend" contains an
+    /// S of its own, and a name like "Recipe.Download" contains a dot - either will fool a scan that looks
+    /// for the stream marker first. The quote that opens the S/F token is unambiguous; only when there is
+    /// none does the last colon decide.
+    /// </remarks>
+    private static int StartOfToken(ReadOnlySpan<char> header)
+    {
+        var quote = header.IndexOfAny('\'', '"');
+        return quote >= 0 ? quote : header.LastIndexOf(':') + 1;
+    }
+
     private static (string? Name, byte S, byte F, bool ReplyExpected) ParseHeader(string headerLine, int lineNumber)
     {
         var span = headerLine.AsSpan().Trim();
@@ -75,14 +133,8 @@ internal static class SmlParser
 
         // An optional name precedes the S/F token:
         //   GetEquipmentStatus: 'S1F3' W
-        //
-        // The split is found from the quote, not from the first 'S'. A name like
-        // "EventReportSend" contains an S of its own, and a name like "Recipe.Download" contains
-        // a dot - either will fool a scan that looks for the stream marker first. The quote that
-        // opens the S/F token is unambiguous; only when there is none does the last colon decide.
         string? name = null;
-        var quote = span.IndexOfAny('\'', '"');
-        var split = quote >= 0 ? quote : span.LastIndexOf(':') + 1;
+        var split = StartOfToken(span);
 
         if (split > 0)
         {

@@ -87,6 +87,13 @@ Lowercase works, either quote style works, no quotes works, and the surrounding 
 ignored. A message name may contain anything that looks like a name - including `Recipe.Download`,
 and including `S1F3`, which is a name that looks like a header and is read as a name anyway.
 
+The item and the final `.` may stand on the header's line, as people type a short message:
+
+```sml
+S1F1 W .
+Say: 'S99F1' W <A 'hi'> .
+```
+
 Text can be single- or double-quoted. A quote of the *other* kind needs no escaping; a quote of the
 *same* kind is doubled:
 

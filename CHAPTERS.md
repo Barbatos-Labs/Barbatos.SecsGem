@@ -204,6 +204,7 @@ was reworded.
 - 179. The design of SecsGemStudio
 - 180. A project of SecsGemStudio
 - 181. Changes to a project that nobody would think of
+- 182. An SML message on one line keeps its body
 
 ## 0. The repository and its build
 
@@ -6574,7 +6575,7 @@ too many: a trace has a field in seconds as a wait has, and was taken for one.
 
 ## 181. Changes to a project that nobody would think of
 
-fix - its hash is added by the next chapter
+fix - `000c278`
 
 The tests of chapter 180 change a project the way their author thought of. This one makes three
 hundred changes at random, sixteen times over, mostly about what is there and now and then about
@@ -6589,3 +6590,24 @@ take it any more. Three million changes later nothing else had come up.
 
 The owner has settled what was open in the design. When an office machine does not reach 60 frames a
 second, the messages are drawn by a flat layer over the scene, and the scene stays a Viewport3D.
+
+## 182. An SML message on one line keeps its body
+
+fix - its hash is added by the next chapter
+
+The reader took the first line of a message for its header, whole. Of `S6F11 W <L <U4 101>> .` it
+read the stream, the function and the W, and dropped the body without a word. With a quoted text in
+the body it failed instead, and complained about the header. And a full stop at the end of a header
+line did not end the message: of `S1F1 W .` and `S1F3 W .` on two lines, the second was taken for
+the body of the first and was never seen. People write short messages that way, and logs are full
+of them.
+
+The header now ends at the first `<`, or at a full stop that has nothing or a space after it,
+wherever that is. Both count only behind a stream and a function, so that a message name with a
+full stop in it, or a comment that says `<all>`, is still what it was. The reader that takes one
+message after another out of a file uses the same rule. A W in the body does not ask for a reply
+any more.
+
+Found by the test of a node in SecsGemStudio, where somebody types an answer on one line. All 446
+tests of the formats pass on the three frameworks, and each part of the rule was broken once to see
+its test fail.

@@ -26,6 +26,7 @@ public sealed class SmlReaderTests
     [InlineData("S6F11", 6, 11, false)]
     [InlineData("'S99F127' W", 99, 127, true)]
     [InlineData("  'S1F3'   W  ", 1, 3, true)]
+    [InlineData("S1F3 W // asks for <all> of them.", 1, 3, true)]
     public async Task A_header_is_read_however_it_is_written(string header, int stream, int function, bool replyExpected)
     {
         using var message = await ReadOneAsync($"{header}\n<A [2] 'ok'>\n.");
@@ -41,6 +42,7 @@ public sealed class SmlReaderTests
     [InlineData("SelectedEquipmentStatusRequest")]
     [InlineData("Recipe.Download")]
     [InlineData("S1F3")]
+    [InlineData("S1F3.Read")]
     [InlineData("WaferStart")]
     public async Task A_message_name_is_read_whatever_letters_it_contains(string name)
     {
@@ -198,6 +200,61 @@ public sealed class SmlReaderTests
         {
             messages.ForEach(message => message.Dispose());
         }
+    }
+
+    [Theory]
+    // The first line was taken for a header as a whole. What stood after the function was not read, and
+    // nothing said so: the message came out without its body, or as "expected 'S'" when there was a text in it.
+    [InlineData("S99F1 W <A 'hi'> .", null)]
+    [InlineData("'S99F1' W <A 'hi'> .", null)]
+    [InlineData("Say: 'S99F1' W <A 'hi'>.", "Say")]
+    [InlineData("Say: S99F1 W <A \"hi\"> . // and a comment", "Say")]
+    [InlineData("Recipe.Download: 'S99F1' W <A 'hi'>", "Recipe.Download")]
+    [InlineData("A<B: 'S99F1' W <A 'hi'> .", "A<B")]
+    [InlineData("S1F3: 'S99F1' W <A 'hi'> .", "S1F3")]
+    [InlineData("S99F1 W <A\n'hi'>\n.", null)]
+    public async Task A_message_on_one_line_is_read_with_its_body(string document, string? name)
+    {
+        using var message = await ReadOneAsync(document);
+
+        Assert.Equal((99, 1, true, name), (message.S, message.F, message.ReplyExpected, message.Name));
+        Assert.Equal("hi", message.Item?.GetString());
+    }
+
+    [Fact]
+    public async Task What_a_body_says_on_the_header_line_does_not_ask_for_a_reply()
+    {
+        using var message = await ReadOneAsync("S99F1 <A 'W'> .");
+
+        Assert.False(message.ReplyExpected);
+    }
+
+    [Theory]
+    [InlineData("S1F1 W .\nS1F3 W .\nS1F5 W .\n")]
+    [InlineData("S1F1 W. // one\n'S1F3' W <L [0]> .\nS1F5 W <L [0]\n>\n.")]
+    [InlineData("Vers. 2: 'S1F1' W .\nA. B: 'S1F3' W\n.\nS1F5 W .")]
+    public async Task Messages_on_a_line_each_are_all_read(string document)
+    {
+        // The dot on a header's line did not count, so the next message went into the body of the one
+        // before, where nobody looked at it.
+        var messages = await ReadAllAsync(document);
+
+        try
+        {
+            Assert.Equal([1, 3, 5], messages.Select(message => (int)message.F));
+        }
+        finally
+        {
+            messages.ForEach(message => message.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task A_failure_on_the_header_line_names_that_line()
+    {
+        var error = await Assert.ThrowsAsync<SecsFormatException>(async () => await ReadOneAsync("// note\nS1F3 <Q [1] 1> ."));
+
+        Assert.Contains("line 2", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
