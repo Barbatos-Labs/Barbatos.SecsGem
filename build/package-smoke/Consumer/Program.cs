@@ -2730,6 +2730,18 @@ internal static class Program
             jobs.Find(job)!.Completion == ControlJobCompletion.Aborted,
             $"the job ended {jobs.Find(job)!.Completion}, not Aborted");
 
+        Assert(!bridge.Forget(job).IsAccepted, "a job was forgotten with its carriers still here");
+
+        foreach (var portId in (byte[])[1, 2])
+        {
+            Assert(jobs.Find(job) is not null, "the job went before its last carrier");
+            Assert(
+                carriers.SetTransferState(portId, PortTransferState.ReadyToUnload).IsAccepted && carriers.RemoveCarrier(portId).IsAccepted,
+                "a carrier could not be taken away");
+        }
+
+        Assert(jobs.Find(job) is null, "the job is still there and its carriers are not");
+
         void Arrive(byte portId, string carrierId)
         {
             Settle(carriers, portId, carrierId);

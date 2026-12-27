@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 164. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 165. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -56,8 +56,7 @@ of streams 3, 15, 18 and 21, so the packages still to do have two witnesses. In 
    `ProcessJobs` and `Carriers` are done, in chapter 132, and `PerformanceTracking` with
    `PerformanceFlow` in chapter 133. The bridge between a control job and its process jobs is in
    `MaterialFlow` since chapter 141, with E94's transition table and S16F27's `Action` from the same
-   two manuals. `ControlJobManager` still has one control job at a time, and a finished one is
-   deleted by whoever asks; both manuals have the machine delete it once its material has left.
+   two manuals.
 8. **`ControlPrograms` and `Subsystems`** (streams 8 and 18) are done, in chapters 134 and 135.
    Stream 18 is a carrier ID reader's (SEMI E99); what its fields hold comes from one manual, Omron
    Z218,
@@ -95,8 +94,8 @@ where GPD's 4.14.3.2 prints S1F0 for the second.
 with chapter 153. The tables those manuals print after them, of variables, events and constants, have
 been read for the names GEM itself gives. For the other standards the two manuals are KIGEM-901 and
 the Mitsubishi one, and what they print is a numbered state table for each: E40's, E94's, E87's and
-E90's are done, in chapters 154 to 157. Not done of E94: a job that is deleted by itself when its
-material has left. Not done of E87: the events that are only
+E90's are done, in chapters 154 to 157. Of E94 nothing that is known is left: several jobs at
+a time is chapter 164, and a job that goes when its material has left is chapter 165. Not done of E87: the events that are only
 the machine's to know, such as a clamp or a door, which `Carriers` leaves to the application and says
 so. A substrate's history is chapter 158, and a host that registers one or says that one is gone is chapter
 159. The state of its identifier is chapter 161; the numbers 15 to 20 of its transitions, and what sets

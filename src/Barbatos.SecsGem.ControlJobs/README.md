@@ -360,8 +360,9 @@ lot - and a manager that already has jobs refuses.
 - **Running the process jobs it names.** `ControlJob.Processing` and `ProcessOrder` say which and in
   what order; taking them up is the machine's, with
   [`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) or without.
-- **Deleting a job once its material has left**, which both manuals have the machine do by itself.
-  `Delete` is the call, and its event is the thirteenth transition.
+- **Deleting a job once its material has left.** E94 has the machine do that by itself, and what the
+  material is, is not known here: `Barbatos.SecsGem.MaterialFlow` does it for a machine with carriers.
+  Elsewhere `Delete` is the call, and its event is the thirteenth transition.
 - **Watching for the pause event.** `PauseEventIds` is kept and reported. A `CEID` belongs to the
   application's GEM layer: handle the collection event and call `Pause`.
 - **E30 remote commands** as a second way in. A GEM machine may also accept `PP-SELECT`, `START`

@@ -4174,6 +4174,17 @@ internal static class Program
                     && released.Refused.Count == 2
                     && machine.FindCarrier(LeftBox)?.AccessStatus == CarrierAccessStatus.CarrierComplete
                     && machine.FindCarrier(RightBox)?.AccessStatus == CarrierAccessStatus.CarrierStopped;
+
+                // The boxes are taken away, and with the second of them there is no such lot any more.
+                foreach (var portId in (byte[])[2, 3])
+                {
+                    ok &= flow.Jobs.Find(NextJob) is not null
+                        && machine.SetTransferState(portId, PortTransferState.ReadyToUnload).IsAccepted
+                        && machine.RemoveCarrier(portId).IsAccepted;
+                    Console.WriteLine($"   [cj] port {portId} is empty, and {NextJob} is {(flow.Jobs.Find(NextJob) is null ? "gone" : "still here")}");
+                }
+
+                ok &= flow.Jobs.Find(NextJob) is null;
             }
 
             Console.WriteLine();

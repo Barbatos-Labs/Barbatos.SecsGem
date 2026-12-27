@@ -288,6 +288,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 162 | **A host may silence a place.** E90's `DisableEvents` of a location, for the aligner that every wafer goes past. | Done |
 | 163 | **A place that holds several.** E90's batch location, for the boat of a furnace: its state, who is at which position, and the two names of a wafer's place in it. | Done |
 | 164 | **The next lot while this one runs.** E94 selects the next control job before the last is over, and a machine may run several: `ConcurrentJobs`. | Done |
+| 165 | **A lot that is over goes with its material.** E94's thirteenth transition: a control job is deleted by itself when the last of its carriers has left the machine. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

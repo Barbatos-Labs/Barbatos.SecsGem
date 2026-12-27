@@ -67,6 +67,15 @@ public sealed class ControlJobCarrierOptions
     /// <remarks>Default <see langword="true"/>, the same quorum at the other end.</remarks>
     public bool FinishesWhenCarriersComplete { get; set; } = true;
 
+    /// <summary>Whether a job that is over is deleted when the last of its carriers has left.</summary>
+    /// <remarks>
+    /// Default <see langword="true"/>. E94 has the machine delete a control job by itself once its material is
+    /// not in the machine any more, and that is its thirteenth transition. A machine that keeps its jobs for
+    /// longer, for a host that asks late, turns this off and calls <see cref="ControlJobCarrierBridge.Forget"/>
+    /// or <see cref="ControlJobManager.Delete"/> in its own time.
+    /// </remarks>
+    public bool ForgetsWhenCarriersLeave { get; set; } = true;
+
     /// <summary>Whether a carrier that was stopped counts as dealt with.</summary>
     /// <remarks>
     /// <para>
@@ -118,6 +127,7 @@ public sealed class ControlJobCarrierResult
     /// <summary>Whether what was asked for happened.</summary>
     /// <remarks>
     /// For <see cref="ControlJobCarrierBridge.Check"/>, whether the material is ready. For
+    /// <see cref="ControlJobCarrierBridge.Forget"/>, whether the job is gone. For
     /// <see cref="ControlJobCarrierBridge.Ready"/> and
     /// <see cref="ControlJobCarrierBridge.Finish"/>, whether the job accepted the transition -
     /// which it can refuse on its own grounds after the carriers have agreed, and then this is

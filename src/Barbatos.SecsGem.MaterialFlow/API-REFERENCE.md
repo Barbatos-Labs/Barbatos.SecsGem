@@ -176,6 +176,7 @@ finished with, and tells those carriers when the job has taken them and let them
 | `Check` | `ControlJobCarrierResult Check(string controlJobId)` | Whether the material is ready, and which carrier is holding it up. Changes nothing. |
 | `Ready` | `ControlJobCarrierResult Ready(string controlJobId)` | Tells E94 the material is ready, if it is. Quiet when it is not. |
 | `Finish` | `ControlJobCarrierResult Finish(string controlJobId)` | Tells E94 the material is all dealt with, if it is. Raises `Stalled` for the one case that never will be. |
+| `Forget` | `ControlJobCarrierResult Forget(string controlJobId)` | Deletes a job that is over and whose carriers have all left. `IsAccepted` is whether it is gone; `Carriers` have left and `Refused` are still here. |
 | `ClaimCarriers` | `ControlJobCarrierResult ClaimCarriers(string controlJobId)` | `BeginAccess` for each carrier of a running job. Only `IsActive`. |
 | `ReleaseCarriers` | `ControlJobCarrierResult ReleaseCarriers(string controlJobId)` | `EndAccess` for each carrier of a job that has ended, the way it ended. Not for one that another job names which is not over. |
 | `Readied` | `event EventHandler<ControlJobCarrierEventArgs>?` | When the quorum was met and E94 was told - whatever E94 then said. |
@@ -196,6 +197,7 @@ See the README's lock section.
 | a carrier of the current job is done and then removed | it is remembered, and counts as it ended |
 | a carrier arrives that the current job never named | nothing at all |
 | any of this while no job is selected or running | nothing at all |
+| the last carrier of a job that is over leaves | `ControlJobManager.Delete`, E94's thirteenth transition |
 
 ## `ControlJobCarrierOptions`
 
@@ -207,6 +209,7 @@ See the README's lock section.
 | `RequiresCarrierAtPort` | `bool` | `true` | Whether a verified carrier must be docked to count as arrived |
 | `ReadiesWhenCarriersVerified` | `bool` | `true` | Whether an attached bridge starts the lot itself |
 | `FinishesWhenCarriersComplete` | `bool` | `true` | Whether an attached bridge ends it itself |
+| `ForgetsWhenCarriersLeave` | `bool` | `true` | Whether an attached bridge deletes a job that is over when the last of its carriers has left |
 | `CountsStoppedCarriers` | `bool` | `false` | Whether a `CarrierStopped` carrier counts as dealt with |
 | `EndsCarriersEarly` | `Func<ControlJobCompletion, bool>` | `c => c is not Completed` | Which endings leave a carrier `CarrierStopped` |
 

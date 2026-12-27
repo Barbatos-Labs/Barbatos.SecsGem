@@ -277,7 +277,69 @@ public sealed class ControlJobCarrierBridge
 
         Finished?.Invoke(this, new ControlJobCarrierEventArgs { Result = result });
 
+        // The last of them may have left first, and nothing else will happen that says so.
+        if (result.IsAccepted && IsAttached && Options.ForgetsWhenCarriersLeave)
+        {
+            Forget(controlJobId);
+        }
+
         return result;
+    }
+
+    /// <summary>Deletes a job that is over and whose carriers have all left the machine.</summary>
+    /// <param name="controlJobId">Which job.</param>
+    /// <returns>Whether it is gone, and which carriers are still here.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// The carriers are those its material came in and those its <c>MtrlOutSpec</c> sends it to. An attached
+    /// bridge calls this when one of them leaves: see
+    /// <see cref="ControlJobCarrierOptions.ForgetsWhenCarriersLeave"/>.
+    /// </para>
+    /// <para>
+    /// It does not see a job that ends after its carriers have gone, by a command or with its process jobs:
+    /// that would be listening to the control jobs, and the class remarks say why it does not. Nor does it
+    /// speak for one that names no carrier. An application calls this or
+    /// <see cref="ControlJobManager.Delete"/> for those.
+    /// </para>
+    /// </remarks>
+    public ControlJobCarrierResult Forget(string controlJobId)
+    {
+        ArgumentNullException.ThrowIfNull(controlJobId);
+
+        if (_jobs.Find(controlJobId) is not { } job)
+        {
+            return ControlJobCarrierResult.Denied(controlJobId, $"there is no control job '{controlJobId}'.");
+        }
+
+        if (!job.IsFinished)
+        {
+            return ControlJobCarrierResult.Denied(
+                controlJobId,
+                $"control job '{controlJobId}' is {job.State}; only a job that has ended is forgotten.");
+        }
+
+        string[] material = [.. MaterialOf(job)];
+
+        if (material.Length == 0)
+        {
+            return ControlJobCarrierResult.Denied(controlJobId, $"control job '{controlJobId}' names no carrier.");
+        }
+
+        string[] left = [.. material.Where(carrierId => _carriers.FindCarrier(carrierId) is null)];
+        var gone = left.Length == material.Length ? _jobs.Delete(controlJobId) : null;
+
+        return new ControlJobCarrierResult
+        {
+            IsAccepted = gone?.IsAccepted is true,
+            Reason = gone?.Reason ?? $"{material.Length - left.Length} of the {material.Length} carrier(s) of control job '{controlJobId}' are still here.",
+            ControlJobId = controlJobId,
+            Carriers = left,
+            Refused = material.Except(left, StringComparer.Ordinal).ToDictionary(
+                static carrierId => carrierId,
+                static carrierId => $"carrier '{carrierId}' is still here.",
+                StringComparer.Ordinal),
+        };
     }
 
     /// <summary>Puts the carriers a running job names into access.</summary>
@@ -402,6 +464,14 @@ public sealed class ControlJobCarrierBridge
             Carriers = survey.Carriers,
             Refused = survey.Refused,
         };
+
+    /// <summary>The carriers a job has to do with: where its material came in, and where it is sent.</summary>
+    private IEnumerable<string> MaterialOf(ControlJob job)
+        => job.Carriers
+            .Concat(job.MaterialOutput.Select(static move => move.Destination?.CarrierId).OfType<string>())
+            .Concat(job.MaterialOutputByStatus.Select(static output => output.Destination?.CarrierId).OfType<string>())
+            .Distinct(StringComparer.Ordinal)
+            .Where(Options.IsCarrier);
 
     /// <summary>The one copy of the rule that a job naming no material is not a job this bridge can speak for.</summary>
     /// <remarks>
@@ -579,9 +649,27 @@ public sealed class ControlJobCarrierBridge
         }
     }
 
+    private void OnCarrierRemoved(object? sender, CarrierEventArgs arguments)
+    {
+        Remember(arguments);
+
+        if (!Options.ForgetsWhenCarriersLeave)
+        {
+            return;
+        }
+
+        foreach (var job in _jobs.Jobs)
+        {
+            if (job.IsFinished && MaterialOf(job).Contains(arguments.Carrier.CarrierId, StringComparer.Ordinal))
+            {
+                Forget(job.ControlJobId);
+            }
+        }
+    }
+
     /// <summary>Remembers how a carrier ended that a running job named and that is no longer here.</summary>
     /// <remarks>One that ended nothing - taken away unread, or a bind that was cancelled - is still to come.</remarks>
-    private void OnCarrierRemoved(object? sender, CarrierEventArgs arguments)
+    private void Remember(CarrierEventArgs arguments)
     {
         if (arguments.Carrier.AccessStatus is not (CarrierAccessStatus.CarrierComplete or CarrierAccessStatus.CarrierStopped))
         {

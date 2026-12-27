@@ -187,6 +187,7 @@ was reworded.
 - 162. A host may silence a place
 - 163. A place that holds several
 - 164. The next lot while this one runs
+- 165. A lot that is over goes with its material
 
 ## 0. The repository and its build
 
@@ -6122,7 +6123,7 @@ checking against E90.
 
 ## 164. The next lot while this one runs
 
-feat - its hash is added by the next chapter
+`9fc9ddb` - feat
 
 E94 selects the next control job while the last one still runs, so that its carriers are there when
 it starts. This manager refused to: a job could not be selected while another was selected, waiting
@@ -6143,3 +6144,23 @@ A machine that never selected early sees no difference. One that relied on Selec
 while a job ran has to look at CurrentJobs.
 
 30 controls, each caught.
+
+## 165. A lot that is over goes with its material
+
+feat - its hash is added by the next chapter
+
+E94 has a machine delete a control job by itself once it is over and its material has left. Both
+manuals print that as the thirteenth transition. Here somebody had to call Delete, and a machine
+whose host did not kept every lot it had ever run.
+
+- An attached ControlJobCarrierBridge deletes a job that is over when the last of its carriers
+  leaves: those it came in, and those MtrlOutSpec sends it to. JobStateChanged raises the
+  transition as for any other deletion.
+- Forget is the same by hand, and names the carriers that are still here. It is for a job that ends
+  after its carriers have gone, which this bridge cannot hear without listening to both managers.
+- ForgetsWhenCarriersLeave turns it off, for a machine that keeps its jobs for a host that asks
+  late.
+
+A job that names no carrier is still the application's to delete.
+
+18 controls, each caught.

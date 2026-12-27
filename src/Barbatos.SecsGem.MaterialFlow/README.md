@@ -287,6 +287,7 @@ the answer is a quorum over a list of identifiers E94 already keeps.
 | `RequiresCarrierAtPort` | `true` | Whether a verified carrier has to be docked to count as arrived |
 | `ReadiesWhenCarriersVerified` | `true` | Whether the last carrier to be agreed starts the lot |
 | `FinishesWhenCarriersComplete` | `true` | Whether the last carrier to be finished ends the lot |
+| `ForgetsWhenCarriersLeave` | `true` | Whether a job that is over is deleted when the last of its carriers has left |
 | `CountsStoppedCarriers` | `false` | Whether a stopped carrier counts as dealt with |
 | `EndsCarriersEarly` | anything but `Completed` | Which endings leave a carrier `CarrierStopped` |
 
@@ -326,6 +327,23 @@ bridge.Stalled += (_, args) => log.LogWarning(
 how each carrier of the current job ended and still counts it when the last one is done. One that
 left untouched is still to come, and one that was finished for an earlier job counts for nothing
 here.
+
+### A job that is over goes with its material
+
+E94 has the machine delete a control job by itself once it is over and its material is not in the machine
+any more. That is its thirteenth transition, and both manuals print it. So when the last carrier of a job
+that has ended leaves, an attached bridge deletes the job, and `JobStateChanged` says so.
+
+- **Its carriers are those it came in and those it goes out in**: `CarrierInputSpec`, and the destinations
+  of `MtrlOutSpec` and of its form by status.
+- **`Forget` is the same by hand**, and its answer names the carriers that are still here. A job that ends
+  after its carriers have gone needs it, because this bridge does not hear of that: see the section on
+  the locks.
+- One that names no carrier is the application's to delete. E94 has that happen as soon as it is over.
+- A carrier the host has created again on its port counts as one that left. What begins there is another
+  carrier with the same name, and the job was for the first.
+
+A machine that keeps its jobs for a host that asks late sets `ForgetsWhenCarriersLeave` to `false`.
 
 ### The other direction is called, not listened for
 
