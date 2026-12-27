@@ -42,8 +42,9 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <para>
 /// <strong>On provenance.</strong> The manuals of two equipment suites print these thirteen transitions
 /// and the commands that cause them, and agree. Neither is SEMI E94, and
-/// <see cref="ControlJobManager"/> is the one file to change when a fab disagrees. That one job at a time
-/// is selected is this library's: E94 selects the next when the machine has room for it.
+/// <see cref="ControlJobManager"/> is the one file to change when a fab disagrees. One of the two has a
+/// setting for how many jobs run at a time and lets as many again be selected, and the other has an event
+/// for the last selected job having started, so that more can be.
 /// </para>
 /// </remarks>
 public enum ControlJobState
@@ -115,6 +116,13 @@ public sealed class ControlJob
 
     /// <summary>Where it is in its life.</summary>
     public ControlJobState State { get; internal set; }
+
+    /// <summary>Whether the machine has its material, for a job that is selected or running.</summary>
+    /// <remarks>
+    /// <see cref="ControlJobManager.MaterialReady"/> says so. A job that has it and is
+    /// <see cref="ControlJobState.Selected"/> still is waiting for another one to be over.
+    /// </remarks>
+    public bool IsMaterialReady { get; internal set; }
 
     /// <summary>How it ended, or <see langword="null"/> while it has not.</summary>
     public ControlJobCompletion? Completion { get; internal set; }

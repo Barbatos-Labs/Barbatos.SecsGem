@@ -2085,6 +2085,7 @@ internal static class Program
         }
 
         Assert(manager.SelectNext().IsAccepted && manager.Current?.ControlJobId == "CJ-1", "a queued job could not be selected");
+        Assert(manager.ConcurrentJobs == 1 && manager.CurrentJobs is [{ ControlJobId: "CJ-1", IsMaterialReady: false }], "one job selected is not one job");
 
         // And a create has to find the one provider of three that makes the object.
         var created = await objects.CreateAsync(

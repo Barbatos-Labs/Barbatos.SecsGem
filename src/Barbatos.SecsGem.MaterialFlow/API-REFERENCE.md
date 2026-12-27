@@ -177,7 +177,7 @@ finished with, and tells those carriers when the job has taken them and let them
 | `Ready` | `ControlJobCarrierResult Ready(string controlJobId)` | Tells E94 the material is ready, if it is. Quiet when it is not. |
 | `Finish` | `ControlJobCarrierResult Finish(string controlJobId)` | Tells E94 the material is all dealt with, if it is. Raises `Stalled` for the one case that never will be. |
 | `ClaimCarriers` | `ControlJobCarrierResult ClaimCarriers(string controlJobId)` | `BeginAccess` for each carrier of a running job. Only `IsActive`. |
-| `ReleaseCarriers` | `ControlJobCarrierResult ReleaseCarriers(string controlJobId)` | `EndAccess` for each carrier of a job that has ended, the way it ended. |
+| `ReleaseCarriers` | `ControlJobCarrierResult ReleaseCarriers(string controlJobId)` | `EndAccess` for each carrier of a job that has ended, the way it ended. Not for one that another job names which is not over. |
 | `Readied` | `event EventHandler<ControlJobCarrierEventArgs>?` | When the quorum was met and E94 was told - whatever E94 then said. |
 | `Finished` | `event EventHandler<ControlJobCarrierEventArgs>?` | The same at the other end. |
 | `Stalled` | `event EventHandler<ControlJobCarrierEventArgs>?` | Every carrier accounted for and one of them stopped, so this bridge will not call it a completed lot. |
@@ -190,7 +190,7 @@ See the README's lock section.
 
 | What happened | What the bridge does |
 | --- | --- |
-| the last carrier of a `Selected` job is agreed | `MaterialReady`, so an automatic job runs and a host-initiated one waits |
+| the last carrier of a `Selected` job is agreed | `MaterialReady`, so an automatic job runs and a host-initiated one waits - when the machine has room for it |
 | the last carrier of an `Executing` job is `CarrierComplete` | `MaterialFinished`, completion `Completed` |
 | every carrier accounted for and one `CarrierStopped` | nothing, and `Stalled` says why - the host's `STOP` or `ABORT` is the honest ending |
 | a carrier of the current job is done and then removed | it is remembered, and counts as it ended |

@@ -339,7 +339,15 @@ jobs.Command("CJ-1", ControlJobCommand.Abort);
 bridge.ReleaseCarriers("CJ-1");          // both carriers CarrierStopped
 ```
 
+A carrier that another job names which is not over stays in access, and comes back in `Refused`. E87 gives
+a carrier one access, and the other job is for other wafers in it: the last of them lets it go.
+
 Those are methods and not an event subscription, and the next section is why.
+
+A machine may bring the next lot while this one runs, and several lots may run at once: see
+`ConcurrentJobs` in the control jobs package. Each carrier and each process job is told to the job, or
+the jobs, that name it. A lot whose carriers are all agreed while another runs starts when that one is
+over, and nobody has to ask again.
 
 ## The fourth join: a lot and the process jobs it lists
 

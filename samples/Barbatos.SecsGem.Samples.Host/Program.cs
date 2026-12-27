@@ -4124,6 +4124,15 @@ internal static class Program
                 // inside their own lock, so only one of the two may listen.
                 ok &= flow.CarrierJobs.ClaimCarriers(NextJob).Count == 2;
 
+                // The lot after it is selected already, and its material is there. It waits for room.
+                const string LotAfter = "CJ-AFTER";
+
+                ok &= flow.Jobs.Create(LotAfter).IsAccepted
+                    && flow.Jobs.SelectNext().IsAccepted
+                    && flow.Jobs.MaterialReady(LotAfter).IsAccepted;
+                Console.WriteLine($"   [cj] {string.Join(", ", flow.Jobs.CurrentJobs.Select(static job => $"{job.ControlJobId} is {job.State}"))}");
+                ok &= flow.Jobs.Find(LotAfter) is { State: ControlJobState.Selected, IsMaterialReady: true };
+
                 // One box finishes and one is stopped - a jammed robot, a wafer somebody pulled.
                 machine.EndAccess(LeftBox);
                 machine.EndAccess(RightBox, stopped: true);
@@ -4140,6 +4149,11 @@ internal static class Program
 
                 Console.WriteLine($"   [cj] the host aborts it, and {NextJob} ended {flow.Jobs.Find(NextJob)?.Completion}");
                 ok &= flow.Jobs.Find(NextJob)?.Completion == ControlJobCompletion.Aborted;
+
+                Console.WriteLine($"   [cj] and that is when {LotAfter} is {flow.Jobs.Find(LotAfter)?.State}");
+                ok &= flow.Jobs.Find(LotAfter)?.State == ControlJobState.Executing
+                    && flow.Jobs.MaterialFinished(LotAfter).IsAccepted
+                    && flow.Jobs.Delete(LotAfter).IsAccepted;
 
                 // And now the other direction, which here has nothing to do - the point worth
                 // keeping. The machine let both boxes go itself, and that is what ended the job,

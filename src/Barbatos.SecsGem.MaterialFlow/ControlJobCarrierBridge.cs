@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Runtime.CompilerServices;
 using Barbatos.SecsGem.Carriers;
 using Barbatos.SecsGem.ControlJobs;
 
@@ -66,8 +67,7 @@ public sealed class ControlJobCarrierBridge
 #else
     private readonly object _gate = new();
 #endif
-    private readonly Dictionary<string, CarrierAccessStatus> _gone = new(StringComparer.Ordinal);
-    private string _goneFrom = string.Empty;
+    private readonly ConditionalWeakTable<ControlJob, Dictionary<string, CarrierAccessStatus>> _gone = [];
     private EventHandler<CarrierStateChangedEventArgs>? _handler;
 
     /// <summary>Joins a carrier manager to a control job manager.</summary>
@@ -335,6 +335,10 @@ public sealed class ControlJobCarrierBridge
     /// a machine telling two stories, and this is where that shows up. A job that was ended while it was
     /// queued is gone, and had no carriers either.
     /// </para>
+    /// <para>
+    /// A carrier that another job names which is not over is refused too: E87 gives a carrier one access, and
+    /// the next job is for other wafers in it. The last of them lets it go.
+    /// </para>
     /// </remarks>
     public ControlJobCarrierResult ReleaseCarriers(string controlJobId)
     {
@@ -354,7 +358,14 @@ public sealed class ControlJobCarrierBridge
 
         var stopped = Options.EndsCarriersEarly(completion);
 
-        return Walk(job, carrierId => _carriers.EndAccess(carrierId, stopped));
+        // E87 has one access for a carrier and one end of it, and another job may want the wafers that
+        // this one had no business with.
+        return Walk(
+            job,
+            carrierId => _carriers.EndAccess(carrierId, stopped),
+            carrierId => _jobs.Jobs.FirstOrDefault(other => !other.IsFinished && other.Carriers.Contains(carrierId)) is { } other
+                ? $"control job '{other.ControlJobId}' has still to do with carrier '{carrierId}'."
+                : null);
     }
 
     // --------------------------------------------------------------- the pieces
@@ -466,7 +477,10 @@ public sealed class ControlJobCarrierBridge
         return (result, stopped, unsettled);
     }
 
-    private ControlJobCarrierResult Walk(ControlJob job, Func<string, CarrierActionResult> act)
+    private static ControlJobCarrierResult Walk(
+        ControlJob job,
+        Func<string, CarrierActionResult> act,
+        Func<string, string?>? refuse = null)
     {
         if (NamesNothing(job) is { } empty)
         {
@@ -478,6 +492,12 @@ public sealed class ControlJobCarrierBridge
 
         foreach (var carrierId in job.Carriers)
         {
+            if (refuse?.Invoke(carrierId) is { } reason)
+            {
+                refused[carrierId] = reason;
+                continue;
+            }
+
             var result = act(carrierId);
 
             if (result.IsAccepted)
@@ -555,7 +575,7 @@ public sealed class ControlJobCarrierBridge
     {
         lock (_gate)
         {
-            return _goneFrom == job.ControlJobId && _gone.TryGetValue(carrierId, out var ending) ? ending : null;
+            return _gone.TryGetValue(job, out var gone) && gone.TryGetValue(carrierId, out var ending) ? ending : null;
         }
     }
 
@@ -563,35 +583,40 @@ public sealed class ControlJobCarrierBridge
     /// <remarks>One that ended nothing - taken away unread, or a bind that was cancelled - is still to come.</remarks>
     private void OnCarrierRemoved(object? sender, CarrierEventArgs arguments)
     {
-        if (_jobs.Current is not { } job
-            || !job.Carriers.Contains(arguments.Carrier.CarrierId)
-            || arguments.Carrier.AccessStatus is not (CarrierAccessStatus.CarrierComplete or CarrierAccessStatus.CarrierStopped))
+        if (arguments.Carrier.AccessStatus is not (CarrierAccessStatus.CarrierComplete or CarrierAccessStatus.CarrierStopped))
         {
             return;
         }
 
+        var named = CurrentOf(arguments.Carrier.CarrierId);
+
         lock (_gate)
         {
-            if (_goneFrom != job.ControlJobId)
+            foreach (var job in named)
             {
-                _gone.Clear();
-                _goneFrom = job.ControlJobId;
+                _gone.GetOrCreateValue(job)[arguments.Carrier.CarrierId] = arguments.Carrier.AccessStatus;
             }
-
-            _gone[arguments.Carrier.CarrierId] = arguments.Carrier.AccessStatus;
         }
     }
 
     private void OnCarrierStateChanged(object? sender, CarrierStateChangedEventArgs arguments)
     {
-        // Which job, if any, this carrier belongs to. At most one job is selected or running at a
-        // time - E94's own rule, enforced by the job manager - so there is nothing to choose
-        // between, and a carrier no running job named is none of this bridge's business.
-        if (_jobs.Current is not { } job || !job.Carriers.Contains(arguments.Carrier.CarrierId))
-        {
-            return;
-        }
+        // Which jobs, if any, this carrier belongs to. Two may name the same one, for different wafers in
+        // it, and a carrier no selected or running job named is none of this bridge's business.
+        var named = CurrentOf(arguments.Carrier.CarrierId);
+        var isAnyActive = named.Any(static job => job.IsActive);
 
+        foreach (var job in named)
+        {
+            Tell(job, arguments, isAnyActive);
+        }
+    }
+
+    private List<ControlJob> CurrentOf(string carrierId)
+        => [.. _jobs.CurrentJobs.Where(job => job.Carriers.Contains(carrierId))];
+
+    private void Tell(ControlJob job, CarrierStateChangedEventArgs arguments, bool isAnyActive)
+    {
         switch (arguments.StateMachine)
         {
             // Every verification transition asks and Ready decides: the quorum lives in one
@@ -605,6 +630,9 @@ public sealed class ControlJobCarrierBridge
             // stopped one does to the lot is Finish's answer rather than this switch's.
             case CarrierStateMachine.AccessStatus
                 when Options.FinishesWhenCarriersComplete
+
+                    // One that has not started has nothing to finish, when another did with it.
+                    && (job.IsActive || !isAnyActive)
                     && (CarrierAccessStatus)arguments.Current
                         is CarrierAccessStatus.CarrierComplete or CarrierAccessStatus.CarrierStopped:
                 Finish(job.ControlJobId);

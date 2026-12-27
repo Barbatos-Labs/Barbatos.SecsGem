@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 163. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 164. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -95,8 +95,8 @@ where GPD's 4.14.3.2 prints S1F0 for the second.
 with chapter 153. The tables those manuals print after them, of variables, events and constants, have
 been read for the names GEM itself gives. For the other standards the two manuals are KIGEM-901 and
 the Mitsubishi one, and what they print is a numbered state table for each: E40's, E94's, E87's and
-E90's are done, in chapters 154 to 157. Not done of E94: more than one control job at a time, and a
-job that is deleted by itself when its material has left. Not done of E87: the events that are only
+E90's are done, in chapters 154 to 157. Not done of E94: a job that is deleted by itself when its
+material has left. Not done of E87: the events that are only
 the machine's to know, such as a clamp or a door, which `Carriers` leaves to the application and says
 so. A substrate's history is chapter 158, and a host that registers one or says that one is gone is chapter
 159. The state of its identifier is chapter 161; the numbers 15 to 20 of its transitions, and what sets

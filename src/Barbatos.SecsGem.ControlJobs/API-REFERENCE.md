@@ -26,7 +26,9 @@ connection and no messages: nearly all of its tests never open a link.
 | `Queue` | `IReadOnlyList<string> { get; }` | The jobs waiting their turn, in the order they will be offered. A snapshot. |
 | `QueueSpace` | `ushort? { get; set; }` | How many jobs the queue holds. `null` is "no stated limit". Only queued jobs count. |
 | `AvailableQueueSpace` | `ushort { get; }` | How many more can be created now: `QueueAvailableSpace`. 65535 with no stated limit. |
-| `Current` | `ControlJob? { get; }` | The one that is selected, waiting or running. At most one: a machine runs one control job at a time. |
+| `ConcurrentJobs` | `int { get; set; }` | How many jobs run at a time, 1 unless set. As many again can be selected meanwhile. Raising it starts what waits for room; lowering it ends nothing. Less than 1 throws. |
+| `CurrentJobs` | `IReadOnlyList<ControlJob> { get; }` | Those that are selected, waiting for their start or running. Those that run come first. |
+| `Current` | `ControlJob? { get; }` | The first of them: the one that runs, or else the one that is selected. |
 | `Create` | `ControlJobResult Create(string controlJobId, ControlJobProperties properties)` | Starts a job `Queued`, at the back of the queue. Refused for a name already taken or an empty one, a blank carrier, a start method or an order there is none of, a full queue, and whatever `CheckProperties` says. Every list is copied. |
 | `Create` | `ControlJobResult Create(string controlJobId, IReadOnlyList<string>? carriers = null, ControlJobStartMethod startMethod = Automatic)` | The same for a machine that has carriers and nothing more to say. |
 | `CheckProperties` | `Func<string, ControlJobProperties, ServiceError?>? { get; set; }` | The machine's own objection, asked by `Create` and `Describe` with the job's name and what was said. Called outside the lock. |
@@ -36,7 +38,7 @@ connection and no messages: nearly all of its tests never open a link.
 | `Describe` | `ControlJobResult Describe(string controlJobId, ControlJobProperties properties)` | Only while `Queued`. A property that is `null` is left as it is; an empty list is none. |
 | `Command` | `ControlJobResult Command(string controlJobId, ControlJobCommand command, ControlJobAction? action = null)` | Does what S16F27 asks. A number with no name is refused, not thrown, and so is an action with a command that ends nothing. |
 | `MoveToHead` | `ControlJobResult MoveToHead(string controlJobId)` | Only a `Queued` job. Raises `MovedToHead`. |
-| `SelectNext` | `ControlJobResult SelectNext()` | The head of the queue, whichever that is. `Current` is the job afterwards. |
+| `SelectNext` | `ControlJobResult SelectNext()` | The head of the queue, whichever that is. `Busy` while as many are selected as `ConcurrentJobs`. |
 | `Select` | `ControlJobResult Select(string controlJobId)` | Only the head of the queue, and only when nothing else is selected, waiting or running. |
 | `Deselect` | `ControlJobResult Deselect(string controlJobId)` | Only from `Selected`. Goes to the **head** of the queue, and the job that was there is selected. |
 | `MaterialReady` | `ControlJobResult MaterialReady(string controlJobId)` | The machine's own transition, only from `Selected`. Goes to `Executing` or `WaitingForStart` by `StartMethod`. |
@@ -77,6 +79,7 @@ the manager.
 | `PauseEventIds` | `IReadOnlyList<uint>` | Kept, not watched for. |
 | `DataCollectionPlan` | `string` | |
 | `IsFinished` | `bool` | It has ended. A job ended while it was queued keeps `State` `Queued`. |
+| `IsMaterialReady` | `bool` | `MaterialReady` was called for it. With `Selected`, it waits for another job to be over. |
 | `IsActive` | `bool` | `Executing` or `Paused` - a paused job still owns its material. |
 
 ## `ControlJobProperties`

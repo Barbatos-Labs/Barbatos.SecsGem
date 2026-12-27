@@ -24,9 +24,9 @@ namespace Barbatos.SecsGem.ControlJobs;
 /// <see cref="ControlJobState.Executing"/> and resumed from
 /// <see cref="ControlJobState.Paused"/>; it can only be cancelled while it is queued, and stopped or
 /// aborted until it is over; a finished job cannot be moved at all; and a job can only be selected from
-/// the head of the queue, and not while another one is already selected or running, because this machine
-/// runs one control job at a time. That last rule is the one most worth having: it is the difference
-/// between a queue and a race.
+/// the head of the queue, while the machine has room for it. Room is <see cref="ConcurrentJobs"/>: so many
+/// jobs run, and as many more are selected and have their material brought. That rule is the one most
+/// worth having: it is the difference between a queue and a race.
 /// </para>
 /// <para>
 /// Thread safety: one lock around every transition, with the events raised inside it after the
@@ -37,6 +37,8 @@ public sealed class ControlJobManager
 {
     private readonly Dictionary<string, ControlJob> _jobs = new(StringComparer.Ordinal);
     private readonly List<string> _queue = [];
+    private readonly List<ControlJob> _current = [];
+    private int _concurrentJobs = 1;
 #if NET9_0_OR_GREATER
     private readonly Lock _gate = new();
 #else
@@ -134,15 +136,62 @@ public sealed class ControlJobManager
         }
     }
 
-    /// <summary>Gets the job that is selected or running, or <see langword="null"/>.</summary>
-    /// <remarks>At most one: a machine runs one control job at a time, which is what makes the queue mean anything.</remarks>
+    /// <summary>How many control jobs this machine runs at a time.</summary>
+    /// <remarks>
+    /// <para>
+    /// One unless set. As many again can be selected meanwhile, so that the next lot is brought while this
+    /// one runs. One that is waiting for its start or is paused is running for this purpose: its material
+    /// is in the machine. One that is over is not.
+    /// </para>
+    /// <para>
+    /// Raising it starts what was waiting for room. Lowering it ends nothing.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Less than one.</exception>
+    public int ConcurrentJobs
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _concurrentJobs;
+            }
+        }
+
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+
+            lock (_gate)
+            {
+                _concurrentJobs = value;
+                StartWhatWaits();
+            }
+        }
+    }
+
+    /// <summary>Gets the jobs that are selected, waiting for their start or running.</summary>
+    /// <remarks>Those that run first, and of each kind the one that was selected first.</remarks>
+    public IReadOnlyList<ControlJob> CurrentJobs
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _current.OrderBy(static job => job.State is ControlJobState.Selected)];
+            }
+        }
+    }
+
+    /// <summary>Gets the first of <see cref="CurrentJobs"/>, or <see langword="null"/>.</summary>
+    /// <remarks>The job that runs if there is one, and otherwise the one that is selected to run next.</remarks>
     public ControlJob? Current
     {
         get
         {
             lock (_gate)
             {
-                return FindCurrent();
+                return _current.Find(static job => job.State is not ControlJobState.Selected) ?? _current.FirstOrDefault();
             }
         }
     }
@@ -446,7 +495,7 @@ public sealed class ControlJobManager
     }
 
     /// <summary>Selects the job at the head of the queue.</summary>
-    /// <returns>Whether there was one and it was allowed. <see cref="Current"/> is the job.</returns>
+    /// <returns>Whether there was one and it was allowed. It is the last of <see cref="CurrentJobs"/> then.</returns>
     /// <remarks>
     /// For the machine to call when it has room for the next job, whichever that is.
     /// </remarks>
@@ -486,13 +535,13 @@ public sealed class ControlJobManager
                     $"control job '{controlJobId}' is {job.State}; only a {ControlJobState.Queued} one can be selected.");
             }
 
-            // One at a time. A machine with two selected jobs has two things believing they own
-            // the material, which is the fault this rule exists to make impossible.
-            if (FindCurrent() is { } current)
+            // As many as the machine brings material for. One selected job too many is two things
+            // believing they own the material, which is the fault this rule exists to make impossible.
+            if (_current.FindAll(static one => one.State is ControlJobState.Selected) is { } selected && selected.Count >= _concurrentJobs)
             {
                 return ControlJobResult.Refused(
                     ServiceErrorCodes.Busy,
-                    $"control job '{current.ControlJobId}' is already {current.State}.");
+                    $"control job '{selected[0].ControlJobId}' is already {ControlJobState.Selected}.");
             }
 
             if (_queue[0] != controlJobId)
@@ -514,7 +563,7 @@ public sealed class ControlJobManager
     /// <returns>Whether it was allowed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlJobId"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Only from <see cref="ControlJobState.Selected"/>: once its material is there a job is stopped or
+    /// Only from <see cref="ControlJobState.Selected"/>: once it has gone on from there a job is stopped or
     /// aborted, not deselected. It goes to the head of the queue, and the job that was there becomes the
     /// selected one, which E94 says in the same sentence. With nobody else queued, nothing is selected
     /// until the machine selects again.
@@ -568,7 +617,9 @@ public sealed class ControlJobManager
     /// <remarks>
     /// The machine's own transition rather than a host command - the carriers have arrived, the
     /// substrates are mapped - and the one place <see cref="ControlJobStartMethod"/> decides
-    /// anything: an automatic job starts here, and a host-initiated one waits.
+    /// anything: an automatic job starts here, and a host-initiated one waits. While the machine runs as
+    /// many jobs as it can the job stays <see cref="ControlJobState.Selected"/>, with
+    /// <see cref="ControlJob.IsMaterialReady"/>, and goes on by itself when another one is over.
     /// </remarks>
     public ControlJobResult MaterialReady(string controlJobId)
     {
@@ -594,11 +645,8 @@ public sealed class ControlJobManager
                     + $"{ControlJobState.Selected} one.");
             }
 
-            Move(
-                job,
-                job.StartMethod is ControlJobStartMethod.Automatic
-                    ? ControlJobState.Executing
-                    : ControlJobState.WaitingForStart);
+            job.IsMaterialReady = true;
+            StartWhatWaits();
 
             return ControlJobResult.Ok;
         }
@@ -1022,6 +1070,25 @@ public sealed class ControlJobManager
         job.Completion = completion;
 
         Move(job, ControlJobState.Completed);
+        StartWhatWaits();
+    }
+
+    /// <summary>Lets selected jobs whose material is ready go on, as many as there is room for.</summary>
+    private void StartWhatWaits()
+    {
+        foreach (var job in _current.FindAll(static one => one is { State: ControlJobState.Selected, IsMaterialReady: true, Ending: null }))
+        {
+            if (_current.Count(static one => one.State is not ControlJobState.Selected) >= _concurrentJobs)
+            {
+                return;
+            }
+
+            Move(
+                job,
+                job.StartMethod is ControlJobStartMethod.Automatic
+                    ? ControlJobState.Executing
+                    : ControlJobState.WaitingForStart);
+        }
     }
 
     /// <summary>Lets go of a job, and says so.</summary>
@@ -1032,22 +1099,6 @@ public sealed class ControlJobManager
         job.Completion = completion;
 
         Raise(job, job.State, current: null);
-    }
-
-    private ControlJob? FindCurrent()
-    {
-        foreach (var job in _jobs.Values)
-        {
-            if (job.State is ControlJobState.Selected
-                or ControlJobState.WaitingForStart
-                or ControlJobState.Executing
-                or ControlJobState.Paused)
-            {
-                return job;
-            }
-        }
-
-        return null;
     }
 
     private bool TryFind(
@@ -1075,6 +1126,16 @@ public sealed class ControlJobManager
     {
         var previous = job.State;
         job.State = next;
+
+        if (next is ControlJobState.Selected)
+        {
+            _current.Add(job);
+        }
+        else if (next is ControlJobState.Queued or ControlJobState.Completed)
+        {
+            _current.Remove(job);
+            job.IsMaterialReady = false;
+        }
 
         Raise(job, previous, next);
     }

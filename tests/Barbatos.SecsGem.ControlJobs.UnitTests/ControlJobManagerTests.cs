@@ -284,7 +284,7 @@ public class ControlJobManagerTests
         Assert.False(refusal.IsAccepted);
 
         // The state refuses it, and the whole message is asserted on purpose: an already-selected
-        // job falls foul of the one-at-a-time rule as well, so a test happy with either refusal
+        // job falls foul of the rule about room as well, so a test happy with either refusal
         // could not tell the two guards apart - and would go on passing with this one deleted.
         Assert.Equal(
             $"control job 'CJ-1' is {ControlJobState.Selected}; "
@@ -293,18 +293,18 @@ public class ControlJobManagerTests
     }
 
     [Fact]
-    public void Once_a_job_is_over_the_next_one_can_be_selected()
+    public void Once_a_job_is_over_the_next_one_can_run()
     {
         var manager = Executing();
 
-        Assert.True(manager.Create("CJ-2").IsAccepted);
-        Assert.False(manager.Select("CJ-2").IsAccepted);
-
         Assert.True(manager.MaterialFinished("CJ-1").IsAccepted);
+        Assert.True(manager.Create("CJ-2").IsAccepted);
 
         // Which is the whole reason Completed has to be reachable: a machine whose finished job
         // still counted as current would run one lot and stop forever.
         Assert.True(manager.Select("CJ-2").IsAccepted);
+        Assert.True(manager.MaterialReady("CJ-2").IsAccepted);
+        Assert.Equal(ControlJobState.Executing, Job(manager, "CJ-2").State);
         Assert.Same(Job(manager, "CJ-2"), manager.Current);
     }
 

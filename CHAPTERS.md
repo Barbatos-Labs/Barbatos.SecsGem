@@ -186,6 +186,7 @@ was reworded.
 - 161. Is it the wafer it was taken for?
 - 162. A host may silence a place
 - 163. A place that holds several
+- 164. The next lot while this one runs
 
 ## 0. The repository and its build
 
@@ -6094,7 +6095,7 @@ at once.
 
 ## 163. A place that holds several
 
-feat - its hash is added by the next chapter
+`f3cb8fb` - feat
 
 A furnace has a boat, and E90 calls such a place a batch location: an object of its own, with a
 state, a list of who is at which position, and one event when the first wafer comes and one when
@@ -6118,3 +6119,27 @@ One manual has all of it. That positions are numbered from one is this library's
 checking against E90.
 
 38 controls, each caught.
+
+## 164. The next lot while this one runs
+
+feat - its hash is added by the next chapter
+
+E94 selects the next control job while the last one still runs, so that its carriers are there when
+it starts. This manager refused to: a job could not be selected while another was selected, waiting
+or running, and a machine had to stand still between two lots. One manual has a setting for how
+many jobs run at a time and lets as many again be selected. The other has an event for the last
+selected job having started, so that more can be.
+
+- ControlJobManager.ConcurrentJobs says how many run, one unless set, and as many again can be
+  selected. CurrentJobs has them all, those that run first, and Current is the first of them.
+- MaterialReady is accepted for a job there is no room for. It stays Selected with IsMaterialReady,
+  and goes on by itself when another one is over.
+- The two joins with E87 and E40 tell a carrier or a process job to the jobs that name it, and not
+  to one job. Each job has its own memory of what has left.
+- ReleaseCarriers leaves a carrier in access that another job names which is not over, because E87
+  gives a carrier one access and the other job is for other wafers in it.
+
+A machine that never selected early sees no difference. One that relied on Select being refused
+while a job ran has to look at CurrentJobs.
+
+30 controls, each caught.

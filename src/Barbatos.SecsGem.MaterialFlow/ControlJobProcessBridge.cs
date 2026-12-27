@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Runtime.CompilerServices;
 using Barbatos.SecsGem.ControlJobs;
 using Barbatos.SecsGem.Objects;
 using Barbatos.SecsGem.ProcessJobs;
@@ -41,7 +42,9 @@ public sealed class ControlJobProcessBridge
     private readonly object _gate = new();
 #endif
     private EventHandler<ProcessJobStateChangedEventArgs>? _handler;
-    private volatile ControlJob? _ran;
+
+    // Kept no longer than the job itself is, by whoever keeps that.
+    private readonly ConditionalWeakTable<ControlJob, ControlJob> _ran = [];
 
     /// <summary>Joins a process job manager to a control job manager.</summary>
     /// <param name="processJobs">E40's state machines.</param>
@@ -341,7 +344,7 @@ public sealed class ControlJobProcessBridge
         }
 
         var isEnding = job.Ending is not null;
-        var hasRun = ReferenceEquals(job, _ran);
+        var hasRun = _ran.TryGetValue(job, out _);
         Dictionary<string, string> waiting = new(StringComparer.Ordinal);
 
         foreach (var processJobId in job.Processing.Select(static entry => entry.ProcessJobId))
@@ -456,14 +459,13 @@ public sealed class ControlJobProcessBridge
     private void OnProcessJobStateChanged(object? sender, ProcessJobStateChangedEventArgs arguments)
     {
         if (arguments.Current is ProcessJobState.ProcessComplete or null
-            && _controlJobs.Current is { } job
-            && Lists(job, arguments.Job.ProcessJobId))
+            && _controlJobs.CurrentJobs.FirstOrDefault(control => Lists(control, arguments.Job.ProcessJobId)) is { } job)
         {
             // The application may remove it before the control job can end, which waits for a resume. One
             // that was taken out of the queue has not run, and only stops being waited for.
             if (arguments.Current is not null)
             {
-                _ran = job;
+                _ran.AddOrUpdate(job, job);
             }
 
             Finish(job.ControlJobId);

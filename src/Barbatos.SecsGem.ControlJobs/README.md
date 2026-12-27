@@ -87,16 +87,15 @@ The rules this package keeps:
 
 - **The head of the queue is next.** Only that job can be selected, and `SelectNext` selects it
   whichever it is. A machine that wants another one first moves it there, and the host is told.
-- **One job at a time.** A job cannot be selected while another is selected, waiting or running.
-  Two selected jobs are two things believing they own the material, which is the difference between
-  a queue and a race.
+- **One job runs, and one is selected to run next.** The next lot can be brought while this one runs, and
+  no third job is selected meanwhile. See [below](#the-next-lot-while-this-one-runs).
 - A job can only be **started** from `WaitingForStart`, **paused** from `Executing` and **resumed**
   from `Paused`.
 - A job can only be **cancelled** while it is queued. It can be **stopped** or **aborted** until it
   is over.
 - A **finished** job cannot be moved at all, and the ending it has is the ending it keeps.
 - Only a `Selected` job can be **deselected**. It goes to the head of the queue and the job that was
-  there is selected instead. One whose material is there is stopped or aborted.
+  there is selected instead. One that has gone on from there is stopped or aborted.
 - Only a **finished** job or a **queued** one can be deleted. Deleting one in between would leave
   its material with nothing to account for it. Deleting a queued job calls it off.
 - A **full queue** takes no more jobs, on a machine that says in `QueueSpace` how many it holds.
@@ -113,6 +112,28 @@ machine that has GEM usually has a status variable for each.
 *calls* it is the application, or
 [`Barbatos.SecsGem.MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) on a machine that
 also implements E87 - see below.
+
+### The next lot while this one runs
+
+```csharp
+manager.SelectNext();            // CJ-1
+manager.MaterialReady("CJ-1");   // Executing
+
+manager.SelectNext();            // CJ-2, whose carriers can come now
+manager.MaterialReady("CJ-2");   // accepted, and still Selected: there is no room for it yet
+
+manager.MaterialFinished("CJ-1"); // Completed, and CJ-2 is Executing
+```
+
+A job whose material is ready goes on by itself when another one is over, and `IsMaterialReady` says that
+it has been waiting. A machine that runs several lots at a time says how many in `ConcurrentJobs`, and as
+many again can be selected. One that waits for its start or is paused counts among those that run, because
+its material is in the machine. One that is over does not, though it is there until somebody deletes it.
+
+`CurrentJobs` has them all, and `Current` the first of them. One of the two manuals has this setting, with
+one selected and one running for each. The other has an event for the last selected job having started, so
+that a host can let the next be selected; here that is a handler of `JobStateChanged` which finds nobody
+`Selected` in `CurrentJobs`.
 
 Thread safety: one lock around every transition, with the event raised inside it after the state
 has moved. A handler reading the job sees the state the event announces, and must not call back in.
@@ -339,8 +360,6 @@ lot - and a manager that already has jobs refuses.
 - **Running the process jobs it names.** `ControlJob.Processing` and `ProcessOrder` say which and in
   what order; taking them up is the machine's, with
   [`MaterialFlow`](../Barbatos.SecsGem.MaterialFlow/README.md) or without.
-- **Two control jobs at a time.** E94 selects the next one when the machine has room for it, which
-  on some machines is before the last is over. This manager has one.
 - **Deleting a job once its material has left**, which both manuals have the machine do by itself.
   `Delete` is the call, and its event is the thirteenth transition.
 - **Watching for the pause event.** `PauseEventIds` is kept and reported. A `CEID` belongs to the
