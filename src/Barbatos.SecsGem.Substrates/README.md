@@ -390,7 +390,9 @@ tracker.SubstrateStateChanged += (_, args) =>
 
 ```csharp
 tracker.SubstrateStateChanged += (_, args) =>
-    _ = equipment.TriggerEventAsync(FirstSubstrateEvent + (uint)args.Transition);
+    _ = equipment.TriggerEventAsync(
+        FirstSubstrateEvent + (uint)args.Transition,
+        new Dictionary<uint, Func<SecsItem>> { [SubstIdVariable] = () => SecsItem.A(args.Substrate.SubstrateId) });
 ```
 
 A substrate begins with two events, 1 and 10, with `Previous` null, and with 15 as well where there is an

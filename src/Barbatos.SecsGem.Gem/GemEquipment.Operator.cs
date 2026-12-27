@@ -21,7 +21,7 @@ public sealed partial class GemEquipment
     /// <summary>Says that an operator has seen the host's message, and reports the event for it.</summary>
     /// <param name="terminalId">TID, of the terminal the operator is at.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when a report went out, as for <see cref="TriggerEventAsync"/>.</returns>
+    /// <returns><see langword="true"/> when a report went out, as for <see cref="TriggerEventAsync(uint, CancellationToken)"/>.</returns>
     /// <remarks>
     /// <para>
     /// The answer to S10F3 says that the text has arrived. This is how the host learns that somebody has
@@ -45,7 +45,7 @@ public sealed partial class GemEquipment
     /// <summary>Says that an operator has changed an equipment constant, and reports the event for it.</summary>
     /// <param name="constantId">The ECID.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when a report went out, as for <see cref="TriggerEventAsync"/>.</returns>
+    /// <returns><see langword="true"/> when a report went out, as for <see cref="TriggerEventAsync(uint, CancellationToken)"/>.</returns>
     /// <exception cref="ArgumentException">The model has no such constant.</exception>
     /// <remarks>
     /// Call it after the change, because a host that hears of it reads the constant. A host's own S2F15
@@ -69,7 +69,7 @@ public sealed partial class GemEquipment
     /// <param name="id">PPID.</param>
     /// <param name="change">What was done.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
-    /// <returns><see langword="true"/> when a report went out, as for <see cref="TriggerEventAsync"/>.</returns>
+    /// <returns><see langword="true"/> when a report went out, as for <see cref="TriggerEventAsync(uint, CancellationToken)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="change"/> is none of the three.</exception>
     /// <remarks>
@@ -102,7 +102,7 @@ public sealed partial class GemEquipment
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        using var report = record(() => eventId is { } known ? TryBuildEventReport(known, _options.EventReportForm) : null);
+        using var report = record(() => eventId is { } known ? TryBuildEventReport(known, _options.EventReportForm, values: null) : null);
 
         return report is not null && await SendOrSpoolAsync(report, cancellationToken).ConfigureAwait(false);
     }

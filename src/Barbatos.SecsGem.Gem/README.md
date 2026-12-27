@@ -336,6 +336,31 @@ while the chamber was out of range.
 **S6F15 answers a disabled event.** S2F37 governs what the equipment sends on its own; a host
 asking directly has already said it wants this one now.
 
+## An event says what it is about
+
+A data variable is read when the report is made, and "which carrier" is not a thing a machine can be
+asked then: two may have arrived. So the value goes with the event:
+
+```csharp
+model.AddDataVariable(30_014, "CarrierID");       // nothing to read: the event brings it
+
+await equipment.TriggerEventAsync(
+    CarrierArrived,
+    new Dictionary<uint, Func<SecsItem>> { [30_014] = () => SecsItem.A(carrierId) });
+```
+
+The host still decides what is in the report. A value for a variable it did not link is not read, and a
+variable that no value came for reads as it always does. A variable that is in two reports is
+in both, which is why a value is a function: each place needs an item of its own. A `VID` the model
+does not have throws, whether or not a host is there.
+
+The values are read before the call returns, so a spooled report has them. Outside its event such a
+variable is an empty list, also in a report that a host asks for with S6F15. A machine whose host
+expects the last value there gives `AddDataVariable` a function that reads it.
+
+This is how the .NET events of the packages beside this one become collection events. What is raised
+inside a manager's lock can be put on a queue together with what it is about, and sent from there.
+
 ## The three forms of an event report
 
 `TriggerEventAsync` sends the reports a host linked to the event. Three messages carry them, and

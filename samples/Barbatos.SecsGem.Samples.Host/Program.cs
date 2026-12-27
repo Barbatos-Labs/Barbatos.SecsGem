@@ -1703,6 +1703,24 @@ internal static class Program
             {
                 Console.WriteLine($"   {report}");
             }
+
+            // Two lots end at once. Which one an event is about goes with the event, and the host's report
+            // has it where it has the variable.
+            ConcurrentQueue<string> lots = new();
+            EventHandler<GemEventReportEventArgs> readingLots = (_, e) => lots.Enqueue(e.Reports[0].Values[1].GetString());
+
+            host.EventReportReceived += readingLots;
+
+            await Task.WhenAll(new[] { "LOT-A", "LOT-B" }.Select(lot => equipment.TriggerEventAsync(
+                ProcessEndEvent,
+                new Dictionary<uint, Func<SecsItem>> { [LotIdVariable] = () => SecsItem.A(lot) },
+                cancellationToken).AsTask()));
+            await WaitUntilAsync(() => lots.Count == 2, "both lots to be reported");
+            host.EventReportReceived -= readingLots;
+
+            Console.WriteLine($"   S6F11 twice: {string.Join(" and ", lots.Order())}");
+            ok &= lots.Order().SequenceEqual(["LOT-A", "LOT-B"]);
+            Reports.Clear();
         }
 
         Console.WriteLine();

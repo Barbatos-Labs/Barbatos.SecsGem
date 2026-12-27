@@ -371,7 +371,8 @@ manager.JobStateChanged += (_, args) =>
 E94 numbers its thirteen transitions, and an equipment maker's manual usually has a collection event
 for each, named by the number. `Transition` is that number. As with E87 and E90, this package does
 not publish them: a `CEID` belongs to the equipment that defines it. The event is raised inside the
-manager's lock, so put it on a queue and send from somewhere else.
+manager's lock, so put it on a queue with the job's name and send from somewhere else: `Barbatos.SecsGem.Gem`
+takes [what an event is about](../Barbatos.SecsGem.Gem/README.md#an-event-says-what-it-is-about) with the event.
 
 `Previous` is `null` for a job that has just been created, and `Current` is `null` for one that is
 gone. `Completion` says how the job ended, once it has.

@@ -194,6 +194,7 @@ was reworded.
 - 169. A job stops at the event its host named
 - 170. A control job says how far its process jobs are
 - 171. A control job can be changed until it runs
+- 172. An event says what it is about
 
 ## 0. The repository and its build
 
@@ -6301,7 +6302,7 @@ PRJobStatusList alone, with the state in I4; U1 is what both print for PRJobStat
 
 ## 171. A control job can be changed until it runs
 
-feat - its hash is added by the next chapter
+feat - `1add6ce`
 
 Describe, and S14F3 through it, changed a control job only while it was queued. The Mitsubishi
 manual prints for each attribute when a host can no longer set it: once the job is executing, or
@@ -6320,3 +6321,21 @@ complete. And MtrlOutSpec may be set while it is executing, where a destination 
   to let go of one that is running.
 
 41 controls, each caught.
+
+## 172. An event says what it is about
+
+feat - its hash is added by the next chapter
+
+A data variable was read from the machine when its report was made. "Which carrier" is not a thing
+a machine can be asked then. The packages beside this one raise their events inside a lock and tell
+an application to queue them with what they are about, and there was nowhere to put that: an event
+that waited, or happened beside another, went out with whatever the machine was at by then.
+
+- TriggerEventAsync takes values by VID, for this one report. They go before what the variables
+  read, in all three forms of a report, and a spooled report has them.
+- The host still decides what is in the report: a value for a variable it did not link is not read.
+- A VID that the model does not have throws, whether or not a host is there to be told.
+- AddDataVariable without a reader is a variable that has a value only with its event. Outside it,
+  it is an empty list.
+
+14 controls, each caught.

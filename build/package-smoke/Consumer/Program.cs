@@ -346,6 +346,7 @@ internal static class Program
             .AddGemEquipment(
                 model => model
                     .AddStatusVariable(1u, "Pressure", () => SecsItem.F8(1013.25))
+                    .AddDataVariable(2u, "CarrierID")
                     .AddEvent(1_000u, "ProcessStart")
                     .AddStandardConstant(100u, GemStandardConstant.OverWriteSpool)
                     .AddStandardConstant(101u, GemStandardConstant.TimeFormat)
@@ -389,6 +390,12 @@ internal static class Program
         Assert(!await equipment.ReportProcessProgramChangeAsync("ETCH-7", GemProcessProgramChange.Edited), "a program change was reported to nobody");
         Assert(equipment.Model.Variables[20u].Read().Equals(SecsItem.U4(100u)), "ECIDChange was not the constant");
         Assert(equipment.Model.Variables[22u].Read().Equals(SecsItem.U1(2)), "PPChangeStatus was not 2");
+
+        // An event with its own value, and nobody to tell.
+        Assert(
+            !await equipment.TriggerEventAsync(1_000u, new Dictionary<uint, Func<SecsItem>> { [2u] = () => SecsItem.A("FOUP-7") }),
+            "an event was reported to nobody");
+        Assert(equipment.Model.Variables[2u].Read().Equals(SecsItem.L()), "a data variable without a reader had a value");
 
         Assert(equipment.Model.Constants[101u].Write!(SecsItem.U1((byte)SecsTimeFormat.Extended)), "TimeFormat 2 was refused");
         Assert(equipment.Model.Constants[101u].Read().Equals(SecsItem.U1(2)), "TimeFormat was not 2");

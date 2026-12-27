@@ -280,6 +280,19 @@ manager.CarrierStateChanged += (_, args) =>
 };
 ```
 
+And where the queue is read:
+
+```csharp
+await foreach (var (ceid, carrierId) in reports.Reader.ReadAllAsync(stoppingToken))
+{
+    // The carrier goes with the event: by now the machine may be at another one.
+    await equipment.TriggerEventAsync(
+        ceid,
+        new Dictionary<uint, Func<SecsItem>> { [CarrierIdVariable] = () => SecsItem.A(carrierId) },
+        stoppingToken);
+}
+```
+
 | Event | Which of E87's |
 | --- | --- |
 | `CarrierCreated`, `CarrierRemoved` | carrier 1 and 21 |

@@ -826,19 +826,71 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// </para>
     /// </remarks>
     public ValueTask<bool> TriggerEventAsync(uint eventId, CancellationToken cancellationToken = default)
-        => ReportEventAsync(eventId, _options.EventReportForm, cancellationToken);
+        => ReportEventAsync(eventId, _options.EventReportForm, values: null, cancellationToken);
 
-    private async ValueTask<bool> ReportEventAsync(uint eventId, GemEventReportForm form, CancellationToken cancellationToken)
+    /// <summary>Reports a collection event with values that belong to this occurrence of it.</summary>
+    /// <param name="eventId">The CEID.</param>
+    /// <param name="values">
+    /// What this report has for a variable, by its VID, in place of what the variable reads. Each is called once
+    /// for every place the variable has in the report, and must return a new item. Not kept.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns><see langword="true"/> when a report went out.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A value is for a variable that the model does not have.</exception>
+    /// <remarks>
+    /// <para>
+    /// Which carrier has arrived is not a thing a machine can be asked: it belongs to the event. A data
+    /// variable that reads it from a field has the field's last value, and an event that waited on a queue,
+    /// or happened beside another, is then reported with the other's carrier.
+    /// </para>
+    /// <para>
+    /// The host still decides what is in the report. A value for a variable that it did not link is never
+    /// read, and one that it did link and is not here reads as it always does. Under the conditions
+    /// <see cref="TriggerEventAsync(uint, CancellationToken)"/> has, and in the same form.
+    /// </para>
+    /// <para>
+    /// The values are read before this returns, so a report that is spooled has them.
+    /// </para>
+    /// </remarks>
+    public ValueTask<bool> TriggerEventAsync(
+        uint eventId,
+        IReadOnlyDictionary<uint, Func<SecsItem>> values,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        // Whether or not anybody is told of the event. A wrong VID that only shows once a host has linked
+        // the report is a mistake that is found in the fab.
+        foreach (var variableId in values.Keys)
+        {
+            if (!Model.Variables.ContainsKey(variableId))
+            {
+                throw new ArgumentException($"Variable {variableId} is not defined.", nameof(values));
+            }
+        }
+
+        return ReportEventAsync(eventId, _options.EventReportForm, values, cancellationToken);
+    }
+
+    private async ValueTask<bool> ReportEventAsync(
+        uint eventId,
+        GemEventReportForm form,
+        IReadOnlyDictionary<uint, Func<SecsItem>>? values,
+        CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        using var message = TryBuildEventReport(eventId, form);
+        using var message = TryBuildEventReport(eventId, form, values);
 
         return message is not null && await SendOrSpoolAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>An event has happened: its report, or <see langword="null"/> when nobody is to be told.</summary>
-    private SecsMessage? TryBuildEventReport(uint eventId, GemEventReportForm form)
+    private SecsMessage? TryBuildEventReport(
+        uint eventId,
+        GemEventReportForm form,
+        IReadOnlyDictionary<uint, Func<SecsItem>>? values)
     {
         ApplyEventToTraces(eventId);
 
@@ -850,7 +902,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
             //
             // Not when it is unknown, or the host has said it does not want it. Never spooled either way:
             // holding a report the host disabled would only deliver it later.
-            return Model.IsEventEnabled(eventId) && MayReport ? BuildEventReport(eventId, form) : null;
+            return Model.IsEventEnabled(eventId) && MayReport ? BuildEventReport(eventId, form, values) : null;
         }
         finally
         {
@@ -982,7 +1034,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// the kind of thing a host wants when it comes back, and nothing else will tell it.
     /// <see langword="false"/> therefore covers both kept and dropped, and
     /// <see cref="SpoolCountActual"/> is what separates them - the same contract
-    /// <see cref="TriggerEventAsync"/> has.
+    /// <see cref="TriggerEventAsync(uint, CancellationToken)"/> has.
     /// </para>
     /// <para>
     /// <c>TIMESTAMP</c> is this object's own clock, so a host that moved it with S2F31 moves this
@@ -1018,12 +1070,12 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <returns><see langword="true"/> when a report went out.</returns>
     /// <remarks>
     /// <para>
-    /// The reports a host linked, as <see cref="TriggerEventAsync"/> sends them, with each one's
+    /// The reports a host linked, as <see cref="TriggerEventAsync(uint, CancellationToken)"/> sends them, with each one's
     /// <c>RPTID</c> as the <c>DSID</c> and each variable's name beside its value. A host can read it
     /// without knowing how the report was defined.
     /// </para>
     /// <para>
-    /// Under the conditions <see cref="TriggerEventAsync"/> has: an event the host disabled is not
+    /// Under the conditions <see cref="TriggerEventAsync(uint, CancellationToken)"/> has: an event the host disabled is not
     /// reported in any form. <see cref="GemOptions.EventReportForm"/> makes this the form of every
     /// event.
     /// </para>
@@ -1031,7 +1083,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     public ValueTask<bool> SendDiscreteVariableDataAsync(
         uint eventId,
         CancellationToken cancellationToken = default)
-        => ReportEventAsync(eventId, GemEventReportForm.DiscreteVariables, cancellationToken);
+        => ReportEventAsync(eventId, GemEventReportForm.DiscreteVariables, values: null, cancellationToken);
 
     /// <summary>Reports an event with groups of values the machine makes up - S6F3, answered by S6F4.</summary>
     /// <param name="data">The event and its values. <strong>Consumed by this call.</strong></param>
@@ -1040,7 +1092,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// For values that are no variable of this machine, so that no report could carry them. Under the
-    /// conditions <see cref="TriggerEventAsync"/> has, and held for a host that is away like it.
+    /// conditions <see cref="TriggerEventAsync(uint, CancellationToken)"/> has, and held for a host that is away like it.
     /// </remarks>
     public ValueTask<bool> SendDiscreteVariableDataAsync(
         GemDiscreteData data,
@@ -1456,7 +1508,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
     /// about. E5 leaves both to the machine: how many bytes fit in a block is a property of the
     /// link, and whether a given report is worth the extra round trip is a property of the
     /// application. An application that wires this into its own reporting checks the grant and
-    /// then calls <see cref="TriggerEventAsync"/>.
+    /// then calls <see cref="TriggerEventAsync(uint, CancellationToken)"/>.
     /// </para>
     /// <para>
     /// <c>DATALENGTH</c> is passed through as the number the caller gave. The reference types it
@@ -5526,7 +5578,10 @@ public sealed partial class GemEquipment : IAsyncDisposable
         return delivered;
     }
 
-    private SecsMessage BuildEventReport(uint eventId, GemEventReportForm form)
+    private SecsMessage BuildEventReport(
+        uint eventId,
+        GemEventReportForm form,
+        IReadOnlyDictionary<uint, Func<SecsItem>>? values = null)
         => new(6, (byte)form, replyExpected: _options.EventReportsExpectReply)
         {
             Name = form switch
@@ -5536,21 +5591,24 @@ public sealed partial class GemEquipment : IAsyncDisposable
                 _ => "EventReportSend",
             },
             Item = form is GemEventReportForm.DiscreteVariables
-                ? LinkedData(eventId).ToItem((uint)Interlocked.Increment(ref _dataId), null)
-                : EventReportBody(eventId, annotated: form is GemEventReportForm.AnnotatedEventReport),
+                ? LinkedData(eventId, values).ToItem((uint)Interlocked.Increment(ref _dataId), null)
+                : EventReportBody(eventId, annotated: form is GemEventReportForm.AnnotatedEventReport, values),
         };
 
     /// <summary>The reports linked to an event as data sets, each value under its variable's name.</summary>
-    private GemDiscreteData LinkedData(uint eventId) => new(
+    private GemDiscreteData LinkedData(uint eventId, IReadOnlyDictionary<uint, Func<SecsItem>>? values) => new(
         eventId,
         [.. Model.ReportsForEvent(eventId).Select(reportId => new GemDiscreteDataSet(
             reportId,
             [.. Model.VariablesForReport(reportId).Select(variableId => Model.Variables.TryGetValue(variableId, out var variable)
-                ? new GemDiscreteValue(variable.Name, variable.Read())
+                ? new GemDiscreteValue(variable.Name, ReadFor(variable, values))
                 : new GemDiscreteValue(string.Empty, SecsItem.L()))]))]);
 
     /// <summary>The body S6F11 and S6F16 share, and with each value's VID the one S6F13 and S6F18 share.</summary>
-    private SecsItem EventReportBody(uint eventId, bool annotated)
+    private SecsItem EventReportBody(
+        uint eventId,
+        bool annotated,
+        IReadOnlyDictionary<uint, Func<SecsItem>>? values = null)
     {
         var reports = new List<SecsItem>();
 
@@ -5558,7 +5616,7 @@ public sealed partial class GemEquipment : IAsyncDisposable
         {
             reports.Add(SecsItem.L(
                 SecsItem.U4(reportId).Named("RPTID"),
-                SecsItem.L(annotated ? AnnotatedReportValues(reportId) : ReportValues(reportId))));
+                SecsItem.L(annotated ? AnnotatedReportValues(reportId, values) : ReportValues(reportId, values))));
         }
 
         return SecsItem.L(
@@ -5567,27 +5625,34 @@ public sealed partial class GemEquipment : IAsyncDisposable
             SecsItem.L(reports));
     }
 
-    private List<SecsItem> ReportValues(uint reportId) => ReadVariables(Model.VariablesForReport(reportId));
+    private List<SecsItem> ReportValues(uint reportId, IReadOnlyDictionary<uint, Func<SecsItem>>? values = null)
+        => ReadVariables(Model.VariablesForReport(reportId), values);
 
-    private List<SecsItem> ReadVariables(IReadOnlyList<uint> variableIds)
+    private List<SecsItem> ReadVariables(
+        IReadOnlyList<uint> variableIds,
+        IReadOnlyDictionary<uint, Func<SecsItem>>? values = null)
     {
-        var values = new List<SecsItem>(variableIds.Count);
+        var read = new List<SecsItem>(variableIds.Count);
 
         foreach (var variableId in variableIds)
         {
-            values.Add(Model.Variables.TryGetValue(variableId, out var variable)
-                ? variable.Read().Named(variable.Name)
+            read.Add(Model.Variables.TryGetValue(variableId, out var variable)
+                ? ReadFor(variable, values).Named(variable.Name)
                 : SecsItem.L());
         }
 
-        return values;
+        return read;
     }
 
+    /// <summary>What a variable is in the report of one event: what came with the event, or what it reads.</summary>
+    private static SecsItem ReadFor(GemVariable variable, IReadOnlyDictionary<uint, Func<SecsItem>>? values)
+        => values is not null && values.TryGetValue(variable.Id, out var read) ? read() : variable.Read();
+
     /// <summary>The values <see cref="ReportValues"/> gathers, each after its VID.</summary>
-    private List<SecsItem> AnnotatedReportValues(uint reportId) =>
+    private List<SecsItem> AnnotatedReportValues(uint reportId, IReadOnlyDictionary<uint, Func<SecsItem>>? values = null) =>
     [
         .. Model.VariablesForReport(reportId).Zip(
-            ReportValues(reportId),
+            ReportValues(reportId, values),
             static (variableId, value) => SecsItem.L(SecsItem.U4(variableId).Named("VID"), value)),
     ];
 

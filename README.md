@@ -295,6 +295,7 @@ arguments rather than milestones, and an argument belongs in a log.
 | 169 | **A job stops at the event its host named.** `PauseEvent` and `PRPAUSEEVENT` were kept and reported. `GemEquipment.EventOccurred` tells the machine of its own collection events, and both job managers pause by them. | Done |
 | 170 | **A control job says how far its process jobs are.** `CurrentPRJob` and `PRJobStatusList` were left out, because `ControlJobs` has no process jobs. A machine that has says so, and `MaterialFlow` does it for one. | Done |
 | 171 | **A control job can be changed until it runs.** Only a queued one could be. A paused one can be now, and a running one can be told a destination that was left empty, which sends its wafers there. | Done |
+| 172 | **An event says what it is about.** A data variable was read from the machine, so an event that waited or happened beside another had the other's carrier. `TriggerEventAsync` takes the values that belong to the event. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |
 
 ## Licence

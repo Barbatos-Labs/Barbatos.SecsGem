@@ -765,6 +765,20 @@ public sealed class GemEquipmentModelBuilder
             Kind = GemVariableKind.Data,
         });
 
+    /// <summary>Adds a data variable that has a value only while its event is reported.</summary>
+    /// <param name="id">The DVID.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="units">The units, in E5 notation.</param>
+    /// <returns>This builder, for chaining.</returns>
+    /// <remarks>
+    /// The value comes with the event, through
+    /// <see cref="GemEquipment.TriggerEventAsync(uint, IReadOnlyDictionary{uint, Func{SecsItem}}, CancellationToken)"/>.
+    /// Anywhere else it is a list of nothing, as a variable the machine does not have is: a report that a host asks
+    /// for with S6F15 or S6F19, and an event that was reported without it.
+    /// </remarks>
+    public GemEquipmentModelBuilder AddDataVariable(uint id, string name, string units = "")
+        => AddDataVariable(id, name, static () => SecsItem.L(), units);
+
     /// <summary>Adds a variable.</summary>
     /// <param name="variable">The variable.</param>
     /// <returns>This builder, for chaining.</returns>

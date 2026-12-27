@@ -336,6 +336,19 @@ manager.JobStateChanged += (_, change) =>
 };
 ```
 
+And where the queue is read:
+
+```csharp
+await foreach (var (ceid, processJobId) in reports.Reader.ReadAllAsync(stoppingToken))
+{
+    // The job goes with the event: by now the machine may be at another one.
+    await equipment.TriggerEventAsync(
+        ceid,
+        new Dictionary<uint, Func<SecsItem>> { [PrJobIdVariable] = () => SecsItem.A(processJobId) },
+        stoppingToken);
+}
+```
+
 `change.Previous` is `null` for a job that has just been created and `change.Current` is `null` for
 one that is gone. The two manuals print the same eighteen and differ about one thing: whether a job
 that was stopped or aborted is gone at once, or is kept until its material has left. This package
