@@ -41,12 +41,12 @@ Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#Output}
 OutputBaseFilename={#Name}-{#Version}-setup
-SetupIconFile=..\src\App\Studio.ico
+SetupIconFile=..\packaging\branding\barbatos.ico
 UninstallDisplayIcon={app}\{#Name}.exe
 UninstallDisplayName={#Name}
 WizardStyle=modern dynamic
-WizardImageFile=side.png
-WizardSmallImageFile=wizard.png
+WizardImageFile=..\packaging\branding\barbatos-wizard.bmp
+WizardSmallImageFile=..\packaging\branding\barbatos-small.bmp
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"

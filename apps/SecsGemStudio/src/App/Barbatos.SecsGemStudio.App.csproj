@@ -8,7 +8,7 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Studio.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\packaging\branding\barbatos.ico</ApplicationIcon>
     <AssemblyTitle>SecsGemStudio</AssemblyTitle>
 
     <!-- Studio has its texts in its own files. These are what WPF says by itself, and English is always there. -->

@@ -223,6 +223,7 @@ was reworded.
 - 198. SecsGemStudio has a manual in English and Vietnamese, and F1 opens it
 - 199. A skill for the agent that works in SecsGemStudio
 - 200. The manual of SecsGemStudio has its pictures
+- 201. SecsGemStudio has a logo of its own
 
 ## 0. The repository and its build
 
@@ -7076,7 +7077,7 @@ has it for an agent. There is a test for that now, and it was broken again.
 
 ## 200. The manual of SecsGemStudio has its pictures
 
-docs - its hash is added by the next chapter
+docs - `382b4ce`
 
 Five in each language: the window, a run that has just passed, the page of a machine, the floor
 after a message was kept back, and what is different for a customer. They are of Studio on Windows,
@@ -7089,3 +7090,22 @@ chosen now by how far they are from each other.
 
 A test holds that every picture is shown, opens in its full size and says what is on it. Three
 breaks in a copy were noticed.
+
+## 201. SecsGemStudio has a logo of its own
+
+feat - its hash is added by the next chapter
+
+The program and its installer had the logo of the libraries, on a dark square. It said nothing of
+Studio, and at 16 pixels it was two grey lines.
+
+The new one is what Studio shows: a cable from the host to a machine, in the shape of an S, with a
+message on its way in the middle. It is blue like the libraries' logo, and the message is yellow so
+that it is found at once.
+
+An icon that is only made smaller is not readable. So there are three drawings: one from 48 pixels
+up, one for 32, 24 and 20 in which the two ends have no hole, and one for 16 that is the S and the
+message. Each was looked at in its real size, on light and on dark.
+
+The installer has it on its side and in its corner, twice as large as Inno Setup asks for, so that
+it stays sharp on a screen that enlarges. The drawings are in the repository beside what is made of
+them.

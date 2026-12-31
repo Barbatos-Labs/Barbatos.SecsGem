@@ -1,5 +1,7 @@
 # SecsGemStudio
 
+<img src="packaging/branding/logo.svg" width="96" alt="The logo of SecsGemStudio">
+
 A Windows application that shows how a host and its machines talk SECS/GEM: the factory from above, the
 messages on their links, and a graph that says what happens when. It runs the real protocol, because it is
 built on the projects under [`src/`](../../src) and not on their packages, so nothing has to be released
@@ -70,6 +72,17 @@ its author asks companies that use it commercially to buy a license.
 A package that Studio has not used before has to be in
 [`THIRD-PARTY-NOTICES.txt`](setup/THIRD-PARTY-NOTICES.txt), or `build.ps1` stops and says which one is
 missing.
+
+## The logo
+
+A cable between a host and a machine, in the shape of an S, with a message on its way. It is in
+[`packaging/branding`](packaging/branding):
+
+| Drawing | What is made of it |
+| --- | --- |
+| `logo.svg` | `barbatos.ico` from 48 pixels up, and `barbatos-small.bmp`, the corner of the installer |
+| `logo-32.svg`, `logo-16.svg` | The same at 32, 24 and 20 pixels, and at 16, with what cannot be seen there left out |
+| `side.svg` | `barbatos-wizard.bmp`, the side of the installer |
 
 ## The manual
 

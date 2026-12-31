@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>SecsGemStudio</title>
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2CC0FF"/><stop offset=".5" stop-color="#0984E3"/><stop offset="1" stop-color="#0A47B8"/></linearGradient>
+<linearGradient id="packet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD866"/><stop offset="1" stop-color="#FFB020"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="1024" height="1024" rx="200" fill="url(#tile)"/>
+<mask id="gaps"><rect width="1024" height="1024" fill="#fff"/></mask>
+<g mask="url(#gaps)"><path d="M 800 256 H 352 A 128 128 0 0 0 352 512 H 672 A 128 128 0 0 1 672 768 H 224" fill="none" stroke="#fff" stroke-width="128"/><circle cx="800" cy="256" r="64" fill="#fff"/><circle cx="224" cy="768" r="64" fill="#fff"/></g>
+<circle cx="512" cy="512" r="128" fill="url(#packet)"/>
+</svg>
