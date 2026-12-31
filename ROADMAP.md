@@ -158,4 +158,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 223 | **The manual of SecsGemStudio shows panels that were moved.** Its pictures are new, one has a layout with the lists tucked away, and phase 10 is done. | Done |
 | 224 | **SecsGemStudio finds a newer version of itself, shows what is new and installs it.** A release of its own under `app-v*`, asked for once a day at the most, compared before it is started, and tried by CI from the button to the Studio that opens again. | Done |
 | 225 | **The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again.** It worked at once; the script and two dates in the tests did not. | Done |
+| 226 | SecsGemStudio, phase 11: the pictures of its manual show the versions | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

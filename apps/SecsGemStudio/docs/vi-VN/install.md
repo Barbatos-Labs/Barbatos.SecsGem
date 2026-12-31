@@ -38,6 +38,8 @@ Mỗi ngày một lần, Studio hỏi GitHub xem đang có những phiên bản 
 trên bên phải hiện một chấm xanh. Không cửa sổ nào tự mở ra, cũng không có câu hỏi nào chen ngang. Bấm vào số phiên
 bản là đọc được từng bản có gì mới.
 
+![Các phiên bản của Studio: danh sách ở bên trái, bản mới nhất có gì mới ở bên phải](versions.png)
+
 Nút màu xanh ở đó tải bản mới về, rồi so tệp vừa tải với mã mà GitHub công bố. Sau đó Studio hỏi về những gì chưa
 lưu, bộ cài đóng Studio lại, và Studio mở lên lần nữa cùng với project của bạn. Nếu trong lúc tải bạn đã đóng danh
 sách này thì Studio chỉ tải thôi, bấm nút lần nữa mới cài.

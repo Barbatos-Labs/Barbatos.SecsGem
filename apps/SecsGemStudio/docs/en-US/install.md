@@ -38,6 +38,8 @@ Once a day Studio asks GitHub which versions there are. When there is a newer on
 version at the top right. No window opens and no question comes. Click on the version, and you read what is new in
 each of them.
 
+![The versions of Studio: the list on the left, what is new in the newest one on the right](versions.png)
+
 The green button there fetches the newer version and compares it with what GitHub says of that file. Then Studio
 asks about what is not saved, the installer closes it, and it opens again with your project. If you have closed
 the list in the meantime, it only fetches, and installs when you press the button again.

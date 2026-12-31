@@ -644,7 +644,8 @@
       </nodify:NodifyEditor.DecoratorContainerStyle>
     </nodify:NodifyEditor>
 
-    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource Look.Dim}"
+    <!-- In a narrow panel it takes more lines. What sticks out of a panel is left behind at its edges when it goes. -->
+    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40,0" FontSize="15" TextAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Look.Dim}"
                aq:Directives.Show="{aq:Expr '!HasScenario'}" Text="{i18n:StringLocalizer Text='graph.no-scenario'}" />
 
     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,40" MaxWidth="560" FontSize="14" TextAlignment="Center" TextWrapping="Wrap"

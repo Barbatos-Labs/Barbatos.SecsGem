@@ -248,6 +248,7 @@ was reworded.
 - 223. The manual of SecsGemStudio shows panels that were moved, which ends phase 10
 - 224. SecsGemStudio finds a newer version of itself, shows what is new and installs it
 - 225. The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again
+- 226. The manual of SecsGemStudio shows where a newer version is, which ends phase 11
 
 ## 0. The repository and its build
 
@@ -7684,7 +7685,7 @@ download that never ends, and the notes after the language was changed on a day 
 
 ## 225. The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again
 
-fix - its hash is added by the next chapter
+fix - `55f4dd1`
 
 The first run on Windows says that it works. Studio said by itself that there was a newer one, fetched and compared it,
 was closed by the installer after 14 seconds, and opened again with its project. Restart Manager asks for a minute of
@@ -7696,3 +7697,16 @@ What was red was beside it:
   before each answer now, because nothing of a question is left afterwards.
 - Two tests had a date as Linux writes it for Vietnam. Windows writes 15/01/2027. They ask the culture now, as the
   window does.
+
+## 226. The manual of SecsGemStudio shows where a newer version is, which ends phase 11
+
+docs - its hash is added by the next chapter
+
+The pictures of the manual are from the run on Windows, as before. There is one more: the list of versions, with what
+is new in the newest one. The others show the version at the top right of the window.
+
+On Windows the whole way was gone by a script: the first version is installed, opens a project and says by itself that
+there is a newer one. It fetches that, is closed by the installer after sixteen seconds and opens again with the
+project. Nothing is left once it is uninstalled.
+
+- A canvas that is narrow had letters of its hint left over at its edges. The hint has a second line now.
