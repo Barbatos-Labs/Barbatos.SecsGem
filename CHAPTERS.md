@@ -243,6 +243,7 @@ was reworded.
 - 218. A run of SecsGemStudio pauses where somebody wants to look
 - 219. Find anything with Ctrl+K, and move, cut and push without a menu
 - 220. A lot in SecsGemStudio is drawn by dragging alone, which ends phase 9
+- 221. A test of the data sets waits for what is said after the answer
 
 ## 0. The repository and its build
 
@@ -7556,7 +7557,7 @@ frame that grows while what is in it is pushed.
 
 ## 220. A lot in SecsGemStudio is drawn by dragging alone, which ends phase 9
 
-feat - its hash is added by the next chapter
+feat - `c9cc1db`
 
 Phase 9 was to be done when somebody can draw "Lot Start" without choosing in a field or joining a line. A
 test does that now, in both languages: a new project, one machine, and then the link, two messages, a variable,
@@ -7579,3 +7580,18 @@ run of CI for the chapter before.
 Eight rules were broken one at a time in a copy. One was not noticed, because the sample has a single machine and
 Studio fills that in by itself; the test has a second one now. Seen under Wine: the link dragged onto Start, and
 what it can become.
+
+## 221. A test of the data sets waits for what is said after the answer
+
+test - its hash is added by the next chapter
+
+CI of `main` was red on Linux after chapter 220, in a test that has nothing to do with it: "it can be read a
+piece at a time and gone on with" found that nothing had been closed yet.
+
+The library is right. `DataSetPeer` answers a close and raises `Closed` afterwards, because that event is the
+place to delete a file that somebody has just collected, and an answer that failed would then be about a file
+that is gone. The one who asked has the answer a moment before the event, and three tests looked in that moment.
+They wait for the event now, as two others already did.
+
+Seen in a copy whose event comes 60 ms late: six cases of the old tests fail, among them the one from CI, and
+none of the new.

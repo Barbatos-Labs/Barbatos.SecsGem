@@ -35,6 +35,7 @@ public sealed class DataSetTransferTests
         // Opened, read to the end and once more, and closed.
         Assert.Equal(((length + 16_383) / 16_384) + 3, pair.Asked);
 
+        await pair.WaitForClosedAsync(1);
         var closed = Assert.Single(pair.Closed);
         Assert.Equal("LOG", closed.Name);
         Assert.True(closed.IsComplete);
@@ -89,6 +90,7 @@ public sealed class DataSetTransferTests
             checkpoint = block.Checkpoint!.Value;
         }
 
+        await pair.WaitForClosedAsync(1);
         Assert.False(Assert.Single(pair.Closed).IsComplete);
 
         await using var second = (await pair.Host.OpenAsync("A", checkpoint, token)).Reader!;
@@ -108,6 +110,7 @@ public sealed class DataSetTransferTests
         Assert.Equal(DataSetAcknowledgement.Accepted, await second.CloseAsync(token));
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await second.ReadAsync(token));
 
+        await pair.WaitForClosedAsync(2);
         Assert.Equal([false, true], pair.Closed.Select(static closed => closed.IsComplete));
         Assert.Equal(2, pair.Witness.Seen.Count(static one => one is { Stream: 13, Function: 7 }));
     }
@@ -257,6 +260,7 @@ public sealed class DataSetTransferTests
 
         pair.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True((await read.ReadAsync(token)).IsAccepted);
+        await pair.WaitForClosedAsync(1);
         Assert.Equal("B", Assert.Single(pair.Closed).Name);
         Assert.False(pair.Closed.First().IsComplete);
 
@@ -281,7 +285,7 @@ public sealed class DataSetTransferTests
 
         await pair.Host.ResetAsync(token);
 
-        await DataSetPair.WaitUntilAsync(() => pair.Closed.Count == 2, "the machine to say what was closed");
+        await pair.WaitForClosedAsync(2);
         Assert.All(pair.Closed, static closed => Assert.False(closed.IsComplete));
         Assert.Equal("H", Assert.Single(pair.HostClosed).Name);
         Assert.Equal(DataSetAcknowledgement.NotOpen, (await read.ReadAsync(token)).Acknowledgement);
@@ -298,7 +302,7 @@ public sealed class DataSetTransferTests
 
         await pair.HostLink.DeselectAsync(token);
 
-        await DataSetPair.WaitUntilAsync(() => !pair.Closed.IsEmpty, "the machine to close it");
+        await pair.WaitForClosedAsync(1);
         Assert.False(Assert.Single(pair.Closed).IsComplete);
     }
 
@@ -320,6 +324,7 @@ public sealed class DataSetTransferTests
         Assert.Equal([("LOG", DataSetKind.Data), ("R", DataSetKind.Data)], pair.Received.Select(static came => (came.Name, came.Kind)));
         Assert.Equal(sent.Content.Bytes(), (await pair.HostStore.GetAsync("LOG", token)).DataSet!.Content.Bytes());
         Assert.Equal(["a", "b"], (await pair.HostStore.GetAsync("R", token)).DataSet!.Content.RecordTexts());
+        await pair.WaitForClosedAsync(2);
         Assert.Equal(["LOG", "R"], pair.Closed.Select(static closed => closed.Name));
         Assert.All(pair.Closed, static closed => Assert.True(closed.IsComplete));
         Assert.Empty(pair.Witness.Mismatches);

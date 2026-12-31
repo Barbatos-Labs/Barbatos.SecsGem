@@ -122,6 +122,9 @@ internal sealed class DataSetPair : IAsyncDisposable
         return await HostLink.SendAsync(primary, token);
     }
 
+    /// <summary>Waits until the machine has said of so many data sets that they are done with. It answers first, and then says so.</summary>
+    public Task WaitForClosedAsync(int count) => WaitUntilAsync(() => Closed.Count >= count, "the machine to say what was closed");
+
     public static async Task WaitUntilAsync(Func<bool> condition, string what)
     {
         for (var attempt = 0; attempt < 5_000; attempt++)
