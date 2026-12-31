@@ -1,5 +1,7 @@
 # The window
 
+![The window: the project on the left, the floor and the scenario in the middle, the details on the right, the trace below](window.png)
+
 ## What is where
 
 | Where | What is there |

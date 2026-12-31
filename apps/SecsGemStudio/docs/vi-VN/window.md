@@ -1,5 +1,7 @@
 # Cửa sổ Studio
 
+![Cửa sổ Studio: project ở bên trái, mặt bằng và kịch bản ở giữa, chi tiết ở bên phải, trace ở dưới](window.png)
+
 ## Cái gì nằm ở đâu?
 
 | Ở đâu | Có gì |

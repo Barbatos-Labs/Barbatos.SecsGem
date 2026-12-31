@@ -4,6 +4,8 @@ SecsGemStudio plays a factory on your computer: a HOST (MES) on one side, machin
 SECS/GEM messages between them. You draw what is to happen, run it, and read every message that went over the
 line. It is the real protocol over a cable in memory, so nothing leaves this computer unless you allow it.
 
+![The window, with a scenario that has just passed](run.png)
+
 ## What it is for
 
 - To show a customer or a colleague how a HOST and a machine talk with each other.

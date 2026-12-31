@@ -81,9 +81,9 @@ public static class ManualPages
         {
             if (link.IsImage)
             {
-                // The page shows it smaller than it is.
+                // The page shows it smaller than it is. What it says of itself stays with it, and is no text of the link.
                 var large = new LinkInline(link.Url!, string.Empty);
-                link.ReplaceBy(large);
+                link.ReplaceBy(large, copyChildren: false);
                 large.AppendChild(link);
             }
             else if (link.Url is { } url && !url.Contains(':', StringComparison.Ordinal))

@@ -107,6 +107,21 @@ public sealed partial class ManualTests
         Assert.True(followed > 400, $"{followed}");
     }
 
+    /// <summary>A picture opens in its full size, and says what is on it to whoever does not see it. None is there that no page shows.</summary>
+    [Theory(Timeout = 15_000)]
+    [MemberData(nameof(Cultures))]
+    public void EveryPictureIsShownAndSaysWhatItShows(string culture)
+    {
+        using var folder = new TemporaryFolder();
+        ManualPages.Make(Path.Combine(Docs, culture), folder.Path);
+        var pages = folder.Files.Where(file => file.EndsWith(".html", StringComparison.Ordinal)).Select(file => File.ReadAllText(folder[file])).ToList();
+        var shown = pages.SelectMany(page => Picture().Matches(page)).Select(match => match.Groups[1].Value).ToList();
+
+        Assert.Equal(Directory.EnumerateFiles(Path.Combine(Docs, culture), "*.png").Select(Path.GetFileName).Order(StringComparer.Ordinal), shown.Order(StringComparer.Ordinal));
+        Assert.Equal(pages.Sum(page => page.Split("<img").Length - 1), shown.Count);
+        Assert.NotEmpty(shown);
+    }
+
     /// <summary>Every code that Studio can show is explained, none that it cannot show is, and pressing it leads to its page.</summary>
     [Theory(Timeout = 15_000)]
     [MemberData(nameof(Cultures))]
@@ -265,6 +280,9 @@ public sealed partial class ManualTests
 
     [GeneratedRegex(@"(?:href|src|url)=""?([^"">]+)")]
     private static partial Regex Reference();
+
+    [GeneratedRegex(@"<a href=""([^""]+)""><img src=""\1"" alt=""[^""]+"" /></a>")]
+    private static partial Regex Picture();
 
     [GeneratedRegex(@"^### (\w+)$", RegexOptions.Multiline)]
     private static partial Regex CodeHeading();

@@ -5,6 +5,8 @@ là các bản tin SECS/GEM. Bạn vẽ những gì cần xảy ra, cho chạy, 
 Giao thức là thật, chỉ có sợi cáp nằm trong bộ nhớ, nên không có gì ra khỏi máy tính này nếu bạn chưa cho
 phép.
 
+![Cửa sổ Studio, với một kịch bản vừa chạy đạt](run.png)
+
 ## Dùng để làm gì?
 
 - Cho khách hàng hoặc đồng nghiệp thấy HOST và máy nói chuyện với nhau thế nào.

@@ -77,6 +77,10 @@ It is Markdown in [`docs`](docs), a folder for each language with the same pages
 makes pages for a browser out of it, in `docs` beside the program: no script, and nothing from the network. F1
 opens it, and in the list of issues the code of each opens what it means and what to do.
 
+The pictures are of Studio on Windows. The self-check makes them with the others, so a run of the workflow has
+them in its artifact `studio`, in `<language>/manual`. When the window has changed, put them into
+`docs/<language>` from there, with their colours reduced to 256.
+
 A page is a file there and a name in `ManualPages.Order`. What is **bold** is a word of the window, as it is
 written there. To see the pages without Studio:
 

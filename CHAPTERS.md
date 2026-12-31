@@ -222,6 +222,7 @@ was reworded.
 - 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
 - 198. SecsGemStudio has a manual in English and Vietnamese, and F1 opens it
 - 199. A skill for the agent that works in SecsGemStudio
+- 200. The manual of SecsGemStudio has its pictures
 
 ## 0. The repository and its build
 
@@ -7042,7 +7043,7 @@ Fourteen rules were broken in a copy, and a test noticed each.
 
 ## 199. A skill for the agent that works in SecsGemStudio
 
-feat - its hash is added by the next chapter
+feat - `5653f94`
 
 An agent finds its way in Studio with the tools alone, but the tools cannot say what a good scenario
 is. The skill `secsgem-studio` does: from an empty project to a lot that passes, an alarm in the
@@ -7072,3 +7073,19 @@ off, "Numbe". A column is now as wide as its heading at least.
 
 Twelve rules were broken in a copy, and a test noticed each but one: how a run ended, as the trace
 has it for an agent. There is a test for that now, and it was broken again.
+
+## 200. The manual of SecsGemStudio has its pictures
+
+docs - its hash is added by the next chapter
+
+Five in each language: the window, a run that has just passed, the page of a machine, the floor
+after a message was kept back, and what is different for a customer. They are of Studio on Windows,
+from the self-check of the run before, and the README says how to take them again.
+
+With pictures in it the manual showed two things that it had hidden without them. What a picture
+says of itself, for whoever does not see it, stood above it as the text of a link. And with 256
+colours chosen by how often each is used, the red of an alarm in the legend was orange. They are
+chosen now by how far they are from each other.
+
+A test holds that every picture is shown, opens in its full size and says what is on it. Three
+breaks in a copy were noticed.

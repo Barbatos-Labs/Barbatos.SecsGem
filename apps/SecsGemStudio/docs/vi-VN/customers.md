@@ -3,6 +3,8 @@
 Hai khách hàng cần cùng một việc nhưng dùng số khác nhau. Nhà máy này gọi lệnh là START, nhà máy kia gọi là
 PP-START. Không cần chép project ra cho từng khách: một khách hàng chỉ gồm những chỗ khác của họ.
 
+![Trang Khách hàng, với những chỗ khác của một khách](customers.png)
+
 ## Làm việc theo một khách hàng
 
 1. Ở trang **Khách hàng**, bấm **Thêm khách hàng** rồi đặt tên.

@@ -4,6 +4,8 @@ Two customers want the same thing and have other numbers for it. In one factory 
 other it is PP-START. You do not need a copy of the project for each: a customer is only what is different for
 them.
 
+![The page Customers, with what is different for one of them](customers.png)
+
 ## Work as a customer
 
 1. On the page **Customers**, press **Add a customer** and give it a name.

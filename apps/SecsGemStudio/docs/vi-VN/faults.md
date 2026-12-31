@@ -4,6 +4,8 @@ HOST chỉ chạy đúng vào ngày đẹp trời thì mới xong một nửa. S
 chuyện gì xảy ra trước khi nó xảy ra trong nhà máy. Mẫu **Khi đường truyền có sự cố** có sẵn ba tình huống,
 kèm hướng dẫn.
 
+![Mặt bằng sau khi một bản tin bị giữ lại](faults.png)
+
 ## Các bước gây lỗi
 
 Chúng nằm ở trang **Các bước**, mục **Gây lỗi**. Đặt bước này trước bản tin cần làm hỏng.

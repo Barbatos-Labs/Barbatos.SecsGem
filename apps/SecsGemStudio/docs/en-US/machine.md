@@ -4,6 +4,8 @@ A HOST can only ask for what a machine has. Choose a machine and open the page *
 is a table there, and **Add a row** makes a new one. The manual of a real machine has the same tables, so its
 numbers can be taken over as they are.
 
+![The page Machine, with the variables of an etcher](machine.png)
+
 ## The tables
 
 | Table | What it is | What else it is called |

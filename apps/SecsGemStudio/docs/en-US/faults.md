@@ -4,6 +4,8 @@ A HOST that works on a good day is half a HOST. Studio can spoil the link on pur
 happens before it happens in the factory. The sample **When the link fails** shows three of them, with a
 guide.
 
+![The floor after a message was kept back](faults.png)
+
 ## The steps that spoil something
 
 They are on the page **Steps**, under **Faults**. Put one in front of the message that it is about.

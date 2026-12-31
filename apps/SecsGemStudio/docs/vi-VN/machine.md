@@ -3,6 +3,8 @@
 HOST chỉ hỏi được những gì máy có. Chọn một máy rồi mở trang **Máy**: mỗi loại là một bảng, và **Thêm dòng**
 tạo một mục mới. Tài liệu của máy thật cũng có đúng các bảng này, nên chép số từ đó sang là được.
 
+![Trang Máy, với các biến của một máy khắc](machine.png)
+
 ## Các bảng
 
 | Bảng | Là gì | Tên gọi khác |
