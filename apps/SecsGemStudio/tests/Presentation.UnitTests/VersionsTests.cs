@@ -248,7 +248,7 @@ public sealed class VersionsTests
 
         desk.Texts.Culture = new CultureInfo("vi-VN");
 
-        Assert.Equal(("Nhiều lô.", "Đã có phiên bản 2.0.0.", "Cập nhật lên 2.0.0", "15/1/2027"), (versions.Notes[0].Parts[0].Text, versions.StateText, versions.UpdateText, versions.All[0].Date));
+        Assert.Equal(("Nhiều lô.", "Đã có phiên bản 2.0.0.", "Cập nhật lên 2.0.0", Day(2027, 1, 15)), (versions.Notes[0].Parts[0].Text, versions.StateText, versions.UpdateText, versions.All[0].Date));
     });
 
     /// <summary>On some days both write the date alike, and the notes are still in another language.</summary>
@@ -264,7 +264,7 @@ public sealed class VersionsTests
 
         desk.Texts.Culture = new CultureInfo("vi-VN");
 
-        Assert.Equal("5/5/2027", versions.All[0].Date);
+        Assert.Equal(Day(2027, 5, 5), versions.All[0].Date);
         Assert.Contains(nameof(versions.Notes), told);
     });
 
@@ -278,6 +278,9 @@ public sealed class VersionsTests
         Assert.Same(desk.Get<VersionsViewModel>(), desk.Get<Guides.HelpViewModel>().Versions);
         return Task.CompletedTask;
     });
+
+    /// <summary>Writes a day as somebody in Vietnam reads it, for which Windows and Linux do not have the same way.</summary>
+    private static string Day(int year, int month, int day) => new DateTime(year, month, day).ToString("d", new CultureInfo("vi-VN"));
 
     private static async Task Later(Desk desk, TimeSpan time)
     {

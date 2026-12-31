@@ -247,6 +247,7 @@ was reworded.
 - 222. The panels of SecsGemStudio are where somebody wants them
 - 223. The manual of SecsGemStudio shows panels that were moved, which ends phase 10
 - 224. SecsGemStudio finds a newer version of itself, shows what is new and installs it
+- 225. The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again
 
 ## 0. The repository and its build
 
@@ -7652,7 +7653,7 @@ line of the drawing knows where it ends.
 
 ## 224. SecsGemStudio finds a newer version of itself, shows what is new and installs it
 
-feat - its hash is added by the next chapter
+feat - `00b285e`
 
 Whoever has Studio had no way to learn of another one, and whoever published one would have pushed the NuGet
 packages with it. Both have to be settled before the first tag: a Studio without this is never told of anything.
@@ -7680,3 +7681,18 @@ program on that computer, and everything between the two buttons and the Studio 
 
 Of 42 rules that were broken in a copy 40 were noticed at once. The two that were not have a test now: the limit on a
 download that never ends, and the notes after the language was changed on a day that both languages write alike.
+
+## 225. The update of SecsGemStudio is tried on Windows from the button to the Studio that opens again
+
+fix - its hash is added by the next chapter
+
+The first run on Windows says that it works. Studio said by itself that there was a newer one, fetched and compared it,
+was closed by the installer after 14 seconds, and opened again with its project. Restart Manager asks for a minute of
+running before it opens a program again after a crash, and an installer that closes one is no crash.
+
+What was red was beside it:
+
+- `Test-Update.ps1` ended with an error while it put its own little GitHub away. What that was asked is written down
+  before each answer now, because nothing of a question is left afterwards.
+- Two tests had a date as Linux writes it for Vietnam. Windows writes 15/01/2027. They ask the culture now, as the
+  window does.

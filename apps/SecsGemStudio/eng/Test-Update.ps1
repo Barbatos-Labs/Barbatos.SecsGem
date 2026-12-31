@@ -77,6 +77,9 @@ $answers = Start-ThreadJob {
     $listener = $using:listener
     while ($listener.IsListening) {
         try { $asked = $listener.GetContext() } catch { return }
+
+        # Before it is answered: nothing of a question is left afterwards.
+        "$($asked.Request.HttpMethod) $($asked.Request.Url.AbsolutePath) $($asked.Request.UserAgent)"
         $path = Join-Path $using:place $asked.Request.Url.AbsolutePath.TrimStart('/')
         if (Test-Path $path -PathType Leaf) {
             $bytes = [System.IO.File]::ReadAllBytes($path)
@@ -85,7 +88,6 @@ $answers = Start-ThreadJob {
         }
         else { $asked.Response.StatusCode = 404 }
         $asked.Response.Close()
-        "$($asked.Request.HttpMethod) $($asked.Request.Url.AbsolutePath) $($asked.Request.UserAgent)"
     }
 }
 
@@ -135,7 +137,8 @@ catch {
 }
 finally {
     $listener.Stop()
-    Receive-Job $answers -Wait -AutoRemoveJob | ForEach-Object { Write-Host "  $_" }
+    $answers | Wait-Job | Receive-Job | ForEach-Object { Write-Host "  $_" }
+    Remove-Job $answers
 }
 
 Remove-Item $project, $place -Recurse -Force
