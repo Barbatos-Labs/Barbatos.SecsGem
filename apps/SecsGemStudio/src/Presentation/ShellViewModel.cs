@@ -38,11 +38,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IStudioTexts _texts;
     private readonly IStudioDialogs _dialogs;
     private readonly IStudioSettings _settings;
+    private readonly IProjectPackages _packages;
 
     /// <summary>Makes it.</summary>
-    public ShellViewModel(IProjectSession session, ProjectDesk desk, IStudioTexts texts, IStudioDialogs dialogs, IStudioSettings settings, Notice notice)
+    public ShellViewModel(IProjectSession session, ProjectDesk desk, IStudioTexts texts, IStudioDialogs dialogs, IStudioSettings settings, IProjectPackages packages, Notice notice)
     {
-        (_session, _desk, _texts, _dialogs, _settings, Notice) = (session, desk, texts, dialogs, settings, notice);
+        (_session, _desk, _texts, _dialogs, _settings, _packages, Notice) = (session, desk, texts, dialogs, settings, packages, notice);
         Languages = [.. texts.Cultures.Select(culture => new LanguageChoice(culture))];
         Language = Languages.FirstOrDefault(choice => choice.Culture.Name == texts.Culture.Name);
         _desk.Changed += OnDeskChanged;
@@ -155,7 +156,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         if (await CanLeaveAsync() && _dialogs.AskWhatToOpen() is { } location)
         {
-            await ReadAsync(location);
+            await ReadAsync(location, () => OpenFolderAsync(location));
         }
     }
 
@@ -164,7 +165,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         if (location is not null && await CanLeaveAsync())
         {
-            await ReadAsync(location);
+            await ReadAsync(location, () => OpenFolderAsync(location));
+        }
+    }
+
+    /// <summary>Opens what somebody else has exported. It is a project of its own from then on, and saved nowhere yet.</summary>
+    [RelayCommand]
+    private async Task OpenPackageAsync()
+    {
+        if (await CanLeaveAsync() && _dialogs.AskWhichPackage() is { } file)
+        {
+            await ReadAsync(file, async () => _session.New(await _packages.ReadAsync(file)));
         }
     }
 
@@ -189,14 +200,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task ReadAsync(string location)
+    private async Task OpenFolderAsync(string location)
+    {
+        await _session.OpenAsync(location);
+        Remember(location);
+    }
+
+    private async Task ReadAsync(string location, Func<Task> read)
     {
         IsBusy = true;
 
         try
         {
-            await _session.OpenAsync(location);
-            Remember(location);
+            await read();
         }
         catch (Exception exception) when (exception is ProjectFormatException or IOException or UnauthorizedAccessException)
         {

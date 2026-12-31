@@ -41,6 +41,7 @@ public sealed class SceneView : Grid
     private readonly Dictionary<RouteLook, GeometryModel3D> _routes = Enum.GetValues<RouteLook>().ToDictionary(look => look, look => new GeometryModel3D { Material = Paints.Of(look) });
     private readonly Dictionary<StationViewModel, StationDrawing> _stations = [];
     private readonly List<PacketDrawing> _packets = [];
+    private readonly List<StrikeDrawing> _strikes = [];
 
     private FloorViewModel? _model;
     private FloorArea _floorArea;
@@ -486,6 +487,38 @@ public sealed class SceneView : Grid
         for (; used < _packets.Count; used++)
         {
             _packets[used].Hide();
+        }
+
+        ShowStrikes(model);
+    }
+
+    private void ShowStrikes(FloorViewModel model)
+    {
+        var used = 0;
+        Dictionary<FloorPoint, int> lines = [];
+
+        foreach (var strike in model.Strikes)
+        {
+            if (model.PlaceOf(strike) is not { } at)
+            {
+                continue;
+            }
+
+            if (used == _strikes.Count)
+            {
+                var drawing = new StrikeDrawing();
+                _strikes.Add(drawing);
+                _labels.Children.Add(drawing.Label);
+            }
+
+            var line = lines.GetValueOrDefault(at);
+            lines[at] = line + 1;
+            _strikes[used++].Show(strike, model.TextOf(strike), at, model.Camera, line);
+        }
+
+        for (; used < _strikes.Count; used++)
+        {
+            _strikes[used].Hide();
         }
     }
 

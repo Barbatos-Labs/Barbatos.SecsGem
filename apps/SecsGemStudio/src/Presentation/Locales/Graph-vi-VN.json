@@ -8,7 +8,8 @@
     "show-all": "Hiện tất cả (F)",
     "no-scenario": "Chưa có kịch bản nào.",
     "hint": "Bấm đúp vào một bước ở cột trái, hoặc bấm phím Space tại đây. Sau đó kéo dây từ cổng bên phải của bước này sang cổng bên trái của bước sau.",
-    "disabled": "bỏ qua"
+    "disabled": "bỏ qua",
+    "theirs": "giá trị riêng của khách này"
   },
   "palette": {
     "search": "Tìm: kết nối, S2F41…",
@@ -34,6 +35,11 @@
     "model": "Model (MDLN)",
     "revision": "Phiên bản (SOFTREV)",
     "definition-help": "Biến, event, alarm và lệnh của máy nằm ở trang “Máy”.",
-    "value": "Giá trị"
+    "value": "Giá trị",
+    "theirs": "Khác riêng cho {customer}: {count}",
+    "as-all": "Dùng bản chung",
+    "theirs-tip": "Giá trị này là của riêng khách hàng này.",
+    "outside": "Nằm ngoài Studio",
+    "outside-help": "Là máy hoặc MES thật, hoặc một chương trình khác. Studio chỉ đóng vai đầu bên kia của link, qua TCP."
   }
 }

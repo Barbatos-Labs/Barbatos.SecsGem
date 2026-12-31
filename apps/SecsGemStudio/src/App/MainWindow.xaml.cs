@@ -33,6 +33,12 @@ public partial class MainWindow : Window
     /// <summary>Shows what the machine has.</summary>
     internal void ShowMachine() => Middle.SelectedItem = MachineTab;
 
+    /// <summary>Shows who the customers are, and what is different for them.</summary>
+    internal void ShowCustomers() => Middle.SelectedItem = CustomersTab;
+
+    /// <summary>Shows the drawing.</summary>
+    internal void ShowScenario() => Middle.SelectedIndex = 0;
+
     /// <summary>Shows the kinds of steps there are.</summary>
     internal void ShowSteps() => Side.SelectedItem = StepsTab;
 
@@ -91,9 +97,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnShowCustomers(object sender, RoutedEventArgs e) => ShowCustomers();
+
+    /// <summary>What a difference is about is on the drawing if it is a step. A machine and a link are beside it, and on the floor.</summary>
+    private void OnDifferenceOpened(object? sender, EventArgs e) => ShowScenario();
+
     private void OnStepChosen(object? sender, StepChosenEventArgs e)
     {
-        Middle.SelectedIndex = 0;
+        ShowScenario();
         _graph.AddNext(e.Item.Type);
     }
 

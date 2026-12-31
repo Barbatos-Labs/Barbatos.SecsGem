@@ -63,6 +63,15 @@ public sealed partial class LinkPage : InspectorPage
         Add(Delays, texts["link.delay"], "link.delay-help", link => (decimal)link.Delay.Ticks / TimeSpan.TicksPerMillisecond, (link, number) => link with { Delay = Span(number / 1000) });
     }
 
+    /// <summary>Puts a link on TCP, or back into memory.</summary>
+    /// <remarks>
+    /// At first it goes to this computer, and to the port that E37 is most often at. How long a frame takes there is for
+    /// the network to say, so what somebody has set for the cable goes.
+    /// </remarks>
+    internal static Link Over(Link link, bool isTcp) => isTcp
+        ? link with { Transport = new TcpTransport { Address = "127.0.0.1", Port = 5000 }, Delay = TimeSpan.Zero }
+        : link with { Transport = new InMemoryTransport() };
+
     /// <summary>Gets the names of its two ends.</summary>
     [ObservableProperty]
     public partial string Title { get; private set; } = string.Empty;
@@ -80,9 +89,17 @@ public sealed partial class LinkPage : InspectorPage
     [ObservableProperty]
     public partial bool IsHostActive { get; set; }
 
-    /// <summary>Gets a value indicating whether it is a cable in memory, and not TCP.</summary>
+    /// <summary>Gets or sets a value indicating whether it goes over TCP, and is no cable in memory.</summary>
     [ObservableProperty]
-    public partial bool IsInMemory { get; private set; }
+    public partial bool IsTcp { get; set; }
+
+    /// <summary>Gets or sets the address of whoever listens.</summary>
+    [ObservableProperty]
+    public partial string Address { get; set; } = string.Empty;
+
+    /// <summary>Gets the port, if it goes over TCP.</summary>
+    [ObservableProperty]
+    public partial NumberField? Port { get; private set; }
 
     internal override bool Refresh(SimulationProject project)
     {
@@ -94,7 +111,18 @@ public sealed partial class LinkPage : InspectorPage
         _isShowing = true;
         Title = $"{NameOf(link.Host)} – {NameOf(link.Equipment)}";
         IsHostActive = link.Host.Mode == ConnectionMode.Active;
-        IsInMemory = link.Transport is InMemoryTransport;
+        IsTcp = link.IsOutside;
+
+        if (link.Transport is TcpTransport place)
+        {
+            Address = place.Address;
+            Port ??= new NumberField(_texts["link.port"], _texts["link.port-help"], OnPortTyped);
+
+            if (Port.Number != place.Port)
+            {
+                Port.Text = $"{place.Port}";
+            }
+        }
 
         foreach (var (field, read, _) in _fields)
         {
@@ -138,6 +166,18 @@ public sealed partial class LinkPage : InspectorPage
         Host = link.Host with { Mode = value ? ConnectionMode.Active : ConnectionMode.Passive },
         Equipment = link.Equipment with { Mode = value ? ConnectionMode.Passive : ConnectionMode.Active },
     });
+
+    partial void OnIsTcpChanged(bool value) => Change(link => Over(link, value));
+
+    partial void OnAddressChanged(string value) => Change(link => link.Transport is TcpTransport place ? link with { Transport = place with { Address = (value ?? string.Empty).Trim() } } : link);
+
+    private void OnPortTyped(NumberField field)
+    {
+        if (field.Number is { } number)
+        {
+            Change(link => link.Transport is TcpTransport place ? link with { Transport = place with { Port = Whole(number) } } : link);
+        }
+    }
 
     [RelayCommand]
     private void Remove()

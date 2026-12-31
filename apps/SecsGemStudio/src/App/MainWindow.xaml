@@ -7,6 +7,7 @@
         xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown;assembly=Barbatos.SecsGemStudio.Presentation.TopDown"
         xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
         xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+        xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
         aq:Setup.ViewModel="{x:Type shell:ShellViewModel}"
         Title="{Binding Title}" Width="1440" Height="860" MinWidth="960" MinHeight="600"
         Background="{StaticResource Look.Canvas}" Foreground="{StaticResource Look.Text}"
@@ -71,6 +72,14 @@
       </DockPanel>
     </Border>
 
+    <!-- As whom it is seen is as much a part of what a change does as the change itself. -->
+    <Border DockPanel.Dock="Top" Padding="14,6" Background="#4B2A3C" aq:Setup.ViewModel="{x:Type customers:CustomersViewModel}" aq:Directives.Show="{Binding IsForOne}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource Look.SmallButton}" Click="OnShowCustomers" Content="{i18n:StringLocalizer Text='shell.tab-customers'}" />
+        <TextBlock VerticalAlignment="Center" Text="{Binding Banner}" TextWrapping="Wrap" />
+      </DockPanel>
+    </Border>
+
     <Grid>
       <views:WelcomeView aq:Directives.Show="{aq:Expr '!HasProject'}" />
 
@@ -115,6 +124,9 @@
             </TabItem>
             <TabItem x:Name="MachineTab" Header="{i18n:StringLocalizer Text='shell.tab-machine'}">
               <views:MachineView />
+            </TabItem>
+            <TabItem x:Name="CustomersTab" Header="{i18n:StringLocalizer Text='shell.tab-customers'}">
+              <views:CustomersView Opened="OnDifferenceOpened" />
             </TabItem>
           </TabControl>
         </Grid>

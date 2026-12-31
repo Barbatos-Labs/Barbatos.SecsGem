@@ -102,6 +102,10 @@ public sealed partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsTouched { get; set; }
 
+    /// <summary>Gets a value indicating whether the customer as whom the project is shown has something of it in another way.</summary>
+    [ObservableProperty]
+    public partial bool IsTheirs { get; internal set; }
+
     /// <summary>Gets what is wrong with it, a line for each, or null.</summary>
     [ObservableProperty]
     public partial string? Problems { get; private set; }

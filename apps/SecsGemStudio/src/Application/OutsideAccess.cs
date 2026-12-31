@@ -3,23 +3,39 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using Barbatos.SecsGemStudio.Domain;
+using Barbatos.SecsGemStudio.Editing;
+
 namespace Barbatos.SecsGemStudio.Running;
 
-/// <summary>The switch, for as long as Studio is open.</summary>
+/// <summary>The places, for as long as the project is open.</summary>
 internal sealed class OutsideAccess : IOutsideAccess
 {
-    private int _isAllowed;
+    private ValueList<TcpTransport> _allowed = [];
+
+    public OutsideAccess(IProjectSession session)
+        => session.Changed += (_, change) =>
+        {
+            // Another project can have the same address and say something else there. So can a copy of this one, which has
+            // the same identifier.
+            if (change.Kind is ProjectChangeKind.Opened or ProjectChangeKind.Closed)
+            {
+                Allowed = [];
+            }
+        };
 
     /// <inheritdoc/>
     public event EventHandler? Changed;
 
     /// <inheritdoc/>
-    public bool IsAllowed
+    public ValueList<TcpTransport> Allowed
     {
-        get => Volatile.Read(ref _isAllowed) != 0;
+        get => Volatile.Read(ref _allowed);
         set
         {
-            if (Interlocked.Exchange(ref _isAllowed, value ? 1 : 0) != (value ? 1 : 0))
+            ArgumentNullException.ThrowIfNull(value);
+
+            if (!Interlocked.Exchange(ref _allowed, value).Equals(value))
             {
                 Changed?.Invoke(this, EventArgs.Empty);
             }

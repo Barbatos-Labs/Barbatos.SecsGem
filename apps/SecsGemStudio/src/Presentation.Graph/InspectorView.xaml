@@ -15,7 +15,11 @@
       <!-- The name above each field, and below it why it was not taken over, or else what it takes. -->
       <ControlTemplate x:Key="FieldFrame" TargetType="HeaderedContentControl">
         <StackPanel Margin="0,0,0,10">
-          <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{Binding Name}" />
+          <StackPanel Margin="1,0,0,3" Orientation="Horizontal">
+            <TextBlock FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{Binding Name}" />
+            <Ellipse Width="7" Height="7" Margin="6,1,0,0" VerticalAlignment="Center" Fill="{StaticResource Look.Theirs}"
+                   aq:Directives.Show="{Binding IsTheirs}" ToolTip="{i18n:StringLocalizer Text='inspector.theirs-tip'}" />
+          </StackPanel>
           <ContentPresenter />
           <TextBlock Margin="1,2,0,0" Style="{StaticResource Look.Wrong}" Text="{Binding Problem}" />
         </StackPanel>
@@ -58,7 +62,11 @@
       </DataTemplate>
 
       <DataTemplate DataType="{x:Type page:FlagParameterViewModel}">
-        <CheckBox Style="{StaticResource Look.Tick}" Margin="0,0,0,10" IsChecked="{Binding IsOn}" Content="{Binding Name}" />
+        <StackPanel Margin="0,0,0,10" Orientation="Horizontal">
+          <CheckBox Style="{StaticResource Look.Tick}" IsChecked="{Binding IsOn}" Content="{Binding Name}" />
+          <Ellipse Width="7" Height="7" Margin="6,1,0,0" VerticalAlignment="Center" Fill="{StaticResource Look.Theirs}"
+                   aq:Directives.Show="{Binding IsTheirs}" ToolTip="{i18n:StringLocalizer Text='inspector.theirs-tip'}" />
+        </StackPanel>
       </DataTemplate>
 
       <DataTemplate x:Key="Ticks" DataType="{x:Type page:CheckItem}">
@@ -205,7 +213,15 @@
       <DataTemplate DataType="{x:Type page:LinkPage}">
         <StackPanel>
           <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding Title}" TextWrapping="Wrap" />
-          <TextBlock Margin="0,6,0,0" Style="{StaticResource Look.Help}" aq:Directives.Show="{Binding IsInMemory}" Text="{i18n:StringLocalizer Text='link.in-memory'}" />
+          <CheckBox Style="{StaticResource Look.Tick}" Margin="0,8,0,0" IsChecked="{Binding IsTcp}" Content="{i18n:StringLocalizer Text='link.tcp'}" />
+          <TextBlock Style="{StaticResource Look.Help}" aq:Directives.Show="{aq:Expr '!IsTcp'}" Text="{i18n:StringLocalizer Text='link.in-memory'}" />
+          <StackPanel Margin="0,0,0,4" aq:Directives.Show="{Binding IsTcp}">
+            <TextBlock Margin="0,0,0,8" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='link.tcp-help'}" />
+            <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='link.address'}" />
+            <TextBox Style="{StaticResource Look.Field}" Text="{Binding Address, UpdateSourceTrigger=LostFocus}" />
+            <TextBlock Margin="1,2,0,8" Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='link.address-help'}" />
+            <ContentControl Focusable="False" Content="{Binding Port}" />
+          </StackPanel>
           <CheckBox Style="{StaticResource Look.Tick}" Margin="0,8,0,0" IsChecked="{Binding IsHostActive}" Content="{i18n:StringLocalizer Text='link.host-active'}" />
           <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='link.device-ids'}" />
           <ItemsControl Focusable="False" ItemsSource="{Binding DeviceIds}" />
@@ -221,6 +237,8 @@
         <StackPanel>
           <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.name'}" />
           <TextBox Style="{StaticResource Look.Field}" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" />
+          <CheckBox Style="{StaticResource Look.Tick}" Margin="0,10,0,0" IsChecked="{Binding IsOutside}" Content="{i18n:StringLocalizer Text='inspector.outside'}" />
+          <TextBlock Style="{StaticResource Look.Help}" Text="{i18n:StringLocalizer Text='inspector.outside-help'}" />
           <StackPanel Margin="0,10,0,0" aq:Directives.Show="{Binding IsMachine}">
             <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.archetype'}" />
             <ComboBox Style="{StaticResource Look.Choice}" ItemsSource="{Binding Archetypes}" SelectedItem="{Binding Archetype}" />
@@ -238,7 +256,15 @@
 
   <Grid>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <ContentControl Margin="12,10,14,14" Focusable="False" Content="{Binding Page}" />
+      <StackPanel Margin="12,10,14,14">
+        <Border Margin="0,0,0,12" Padding="10,6" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Look.Theirs}" aq:Directives.Show="{Binding HasTheirs}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Look.SmallButton}" Command="{Binding AsAllCommand}" Content="{i18n:StringLocalizer Text='inspector.as-all'}" />
+            <TextBlock VerticalAlignment="Center" Text="{Binding Theirs}" TextWrapping="Wrap" />
+          </DockPanel>
+        </Border>
+        <ContentControl Focusable="False" Content="{Binding Page}" />
+      </StackPanel>
     </ScrollViewer>
     <TextBlock Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Look.Help}" TextAlignment="Center"
                aq:Directives.Show="{Binding IsEmpty}" Text="{i18n:StringLocalizer Text='inspector.empty'}" />

@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
+using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Simulation;
 
@@ -78,6 +79,11 @@ public sealed partial class TextTests
             Assert.All(Enum.GetNames<RunOutcome>(), name => Has(desk, $"run.{name}"));
             Assert.All(Enum.GetNames<LinkState>(), name => Has(desk, $"trace.link.{name}"));
             Assert.All(Enum.GetNames<MachineState>(), name => Has(desk, $"trace.machine.{name}"));
+            Assert.All(Enum.GetNames<FaultKind>(), name => Has(desk, $"trace.fault.{name}"));
+            Assert.All(Enum.GetNames<FaultKind>(), name => Has(desk, $"floor.fault.{name}"));
+            Assert.All(Enum.GetNames<LampState>(), name => Has(desk, $"floor.lamp.{name}"));
+            Assert.All([LampState.Off, LampState.Waiting, LampState.Ready], lamp => Has(desk, $"floor.outside.{lamp}"));
+            Assert.All(Enum.GetNames<EndpointDrive>(), name => Has(desk, $"difference.drive.{name}"));
             Assert.All(Enum.GetNames<MessageSender>(), name => Has(desk, $"sender.{name}"));
             Assert.All(Enum.GetNames<FrameKind>().Except([nameof(FrameKind.Data)]), name => Has(desk, $"trace.frame.{name}"));
             return Task.CompletedTask;

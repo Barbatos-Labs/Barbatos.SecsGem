@@ -216,6 +216,7 @@ was reworded.
 - 191. SecsGemStudio reaches a real machine over TCP
 - 192. A call that nobody answers is not one that nobody made
 - 193. SecsGemStudio goes into one file, and runs without its window
+- 194. SecsGemStudio shows customers, packages and real machines
 
 ## 0. The repository and its build
 
@@ -6889,7 +6890,7 @@ enough, because it waits now until the port is open, or until the connection tha
 
 ## 193. SecsGemStudio goes into one file, and runs without its window
 
-feat - its hash is added by the next chapter
+feat - `b8f07d9`
 
 A project is a folder, which is right for working in and wrong for giving away. A package (.sgspkg) is the same
 files in one zip. It has the project as whoever gets it has it: for a customer it is their numbers and values,
@@ -6915,3 +6916,25 @@ test throws that away before it starts the machine.
 17 rules of the program without a window and 10 of the package were broken in a copy, and a test noticed each. Two
 of the 17 were noticed at first by nothing but the test with the machine of the samples, which fails when three
 copies want the same port. There are stricter tests for those two now.
+
+## 194. SecsGemStudio shows customers, packages and real machines
+
+feat - its hash is added by the next chapter
+
+Phase 6 had everything but a window. Now a list on the bar says as which customer the project is shown, and all of
+the window follows it: the canvas, the inspector, the floor, what is wrong, and the run. What is changed goes to the
+customer or to all, each part where it belongs, and a line above says so for as long as it is like that. What is
+theirs has a mark, and a page has all of it in a table with what everybody else has beside it. The sample has two
+customers, and its scenario passes for both.
+
+The way out to a real machine was a yes to everything. Now it is a yes to places. Whoever turns the switch on reads
+every address that would be reached, and another address, which an agent may have written there a minute later, is a
+new question. So is another project, and so is the same project opened again, because a folder can be a copy.
+
+A package leaves Studio only when a person has said where to. An agent can ask for one: the dialog names the agent,
+there is one question at a time, and the agent is told whether it was written.
+
+What goes wrong on purpose is seen on the floor. Before, a test of T3 was a picture in which nothing happened.
+
+42 rules were broken in a copy. A test noticed 37, and 5 have stricter tests now. The window was tried at 1440 and at
+1024 points, where the table of a customer had no room at all: the sentence beside a button had taken it.

@@ -81,16 +81,22 @@
     </Grid.ColumnDefinitions>
 
     <DockPanel Margin="8,4,0,4">
-      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
-        <TextBox DockPanel.Dock="Right" Width="200" Margin="8,0" Style="{StaticResource Look.Field}" ToolTip="{i18n:StringLocalizer Text='column.search'}"
+      <Grid DockPanel.Dock="Top" Margin="0,0,0,2">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="4*" MaxWidth="216" />
+        </Grid.ColumnDefinitions>
+        <TextBox Grid.Column="3" Margin="8,0" Style="{StaticResource Look.Field}" ToolTip="{i18n:StringLocalizer Text='column.search'}"
                  Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
-        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='column.search'}" />
+        <TextBlock Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='column.search'}" />
         <StackPanel Orientation="Horizontal">
           <CheckBox Style="{StaticResource Look.Tick}" Margin="0,0,14,0" IsChecked="{Binding ShowsControl}" Content="{i18n:StringLocalizer Text='column.control'}" />
           <CheckBox Style="{StaticResource Look.Tick}" Margin="0,0,14,0" IsChecked="{Binding ShowsSteps}" Content="{i18n:StringLocalizer Text='column.steps'}" />
           <CheckBox Style="{StaticResource Look.Tick}" IsChecked="{Binding IsFollowing}" Content="{i18n:StringLocalizer Text='column.follow'}" />
         </StackPanel>
-      </DockPanel>
+      </Grid>
 
       <Grid>
         <ListView x:Name="Lines" Background="Transparent" BorderThickness="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"

@@ -22,16 +22,23 @@ internal sealed class Studio : IAsyncDisposable
 {
     private readonly ServiceProvider _services;
 
-    public Studio(SimulationProject? project = null, string? pipe = null)
+    public Studio(SimulationProject? project = null, string? pipe = null, IPackageExport? export = null, TimeProvider? time = null)
     {
         Pipe = pipe ?? $"studio-{Guid.NewGuid():N}"[..20];
-        _services = new ServiceCollection()
+        var services = new ServiceCollection()
+            .AddSingleton(time ?? TimeProvider.System)
             .AddStudioPersistence()
             .AddSimulation()
             .AddStudioSecsGem()
             .AddStudioRunning()
-            .AddStudioMcp(Pipe)
-            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+            .AddStudioMcp(Pipe);
+
+        if (export is not null)
+        {
+            services.AddSingleton(export);
+        }
+
+        _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
         if (project is not null)
         {
@@ -73,6 +80,20 @@ internal sealed class Studio : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();
+}
+
+/// <summary>A person who is asked where a package goes, and answers when the test does.</summary>
+internal sealed class TestExport : IPackageExport
+{
+    public List<(ProjectState State, string? Agent)> Asked { get; } = [];
+
+    public TaskCompletionSource<string?> Answer { get; set; } = new();
+
+    public Task<string?> ExportAsync(ProjectState state, string? agent = null)
+    {
+        Asked.Add((state, agent));
+        return Answer.Task;
+    }
 }
 
 /// <summary>Somebody who knows only what the tools say, and writes only JSON.</summary>

@@ -5,9 +5,11 @@
 
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Issues;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Barbatos.SecsGemStudio.Presentation.Inspector;
 
@@ -30,15 +32,17 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
     private readonly IStudioTexts _texts;
     private readonly IssuesViewModel _issues;
     private readonly NodeCatalog _catalog;
+    private readonly CustomersViewModel _customers;
 
     /// <summary>Makes it.</summary>
-    public InspectorViewModel(ProjectDesk desk, ISelection selection, IStudioTexts texts, IssuesViewModel issues, NodeCatalog catalog)
+    public InspectorViewModel(ProjectDesk desk, ISelection selection, IStudioTexts texts, IssuesViewModel issues, NodeCatalog catalog, CustomersViewModel customers)
     {
-        (_desk, _selection, _texts, _issues, _catalog) = (desk, selection, texts, issues, catalog);
+        (_desk, _selection, _texts, _issues, _catalog, _customers) = (desk, selection, texts, issues, catalog, customers);
         _desk.Changed += OnDeskChanged;
         _selection.Changed += OnSelectionChanged;
         _texts.Changed += OnLanguageChanged;
         _issues.Changed += OnIssuesChanged;
+        _customers.PropertyChanged += OnCustomersChanged;
         Turn();
     }
 
@@ -50,6 +54,19 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether there is nothing to show.</summary>
     public bool IsEmpty => Page is null;
 
+    /// <summary>Gets how much of it the customer has in another way than all, in words, or nothing.</summary>
+    [ObservableProperty]
+    public partial string Theirs { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether there is any.</summary>
+    [ObservableProperty]
+    public partial bool HasTheirs { get; private set; }
+
+    private IReadOnlyList<DifferenceRow> Different => [.. _customers.Differences.Where(row => row.Target == Subject)];
+
+    /// <summary>Gets what the page is about.</summary>
+    private Selected? Subject => _selection.Current is SelectedEvent { Scenario: { } scenario, Node: { } node } ? new SelectedNodes(scenario, [node]) : _selection.Current;
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -57,9 +74,29 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
         _selection.Changed -= OnSelectionChanged;
         _texts.Changed -= OnLanguageChanged;
         _issues.Changed -= OnIssuesChanged;
+        _customers.PropertyChanged -= OnCustomersChanged;
     }
 
+    /// <summary>Gives the customer what all have of it.</summary>
+    [RelayCommand]
+    private void AsAll() => _customers.Reset(Different);
+
     private void OnSelectionChanged(object? sender, EventArgs e) => Turn();
+
+    private void OnCustomersChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CustomersViewModel.Differences))
+        {
+            ShowTheirs();
+        }
+    }
+
+    private void ShowTheirs()
+    {
+        var count = Page is null ? 0 : Different.Count;
+        HasTheirs = count > 0;
+        Theirs = count == 0 ? string.Empty : _texts.Fill("inspector.theirs", ("count", $"{count}"), ("customer", _desk.Customer?.Name ?? string.Empty));
+    }
 
     private void OnDeskChanged(object? sender, EventArgs e)
     {
@@ -72,6 +109,7 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         Page?.Retell();
+        ShowTheirs();
         OnIssuesChanged(sender, e);
     }
 
@@ -91,6 +129,7 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
         };
 
         Page = page is not null && _desk.Project is { } project && page.Refresh(project) ? page : null;
+        ShowTheirs();
         OnIssuesChanged(this, EventArgs.Empty);
     }
 }

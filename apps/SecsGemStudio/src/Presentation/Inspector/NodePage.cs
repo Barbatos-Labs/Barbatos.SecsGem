@@ -109,6 +109,7 @@ public sealed partial class NodePage(Id<Scenario> scenario, Id<Node> id, Project
         foreach (var parameter in Parameters)
         {
             parameter.Show(context);
+            parameter.IsTheirs = desk.Customer?.For(scenario, id).Fields.Any(field => field.Name == parameter.Definition.Name) == true;
         }
 
         _isShowing = false;

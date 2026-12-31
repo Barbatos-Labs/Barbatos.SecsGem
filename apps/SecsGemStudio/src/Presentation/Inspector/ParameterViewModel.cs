@@ -46,6 +46,10 @@ public abstract partial class ParameterViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Problem { get; set; }
 
+    /// <summary>Gets a value indicating whether the customer as whom the project is shown has something else in it than all.</summary>
+    [ObservableProperty]
+    public partial bool IsTheirs { get; internal set; }
+
     private protected IStudioTexts Texts => _texts;
 
     /// <summary>Makes what goes with a kind of field.</summary>

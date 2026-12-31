@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 193. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 194. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -132,15 +132,16 @@ Facts only; none of either's prose belongs here.
 
 An application under `apps/`, begun with chapter 177. [Its README](apps/SecsGemStudio/README.md) has what
 phase 0 asked and found, and [its design](apps/SecsGemStudio/DESIGN.md) the plan in phases. The code under
-`spikes/` is thrown away when nothing needs it any more. Phases 1 to 5 are done: the data, the changes, the
-files, the engine, a window to draw and run a scenario in, the factory from above, and an MCP server for agents.
-Phase 6 is customers and links to real machines. What is different for a customer is in the data, the files, a run
-and the tools; the window does not show it yet. Open:
+`spikes/` is thrown away when nothing needs it any more. Phases 1 to 6 are done: the data, the changes, the
+files, the engine, a window to draw and run a scenario in, the factory from above, an MCP server for agents,
+customers, packages, faults on purpose and links to real machines. Phase 7 is an installer, guides and a skill.
+Open:
 
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
   minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without
   WPF, so only `SceneView` and `PacketDrawing` change.
 - **A run cannot be kept.** The floor replays the run that is in the window, and none from a file.
+- **No real machine of a fab was tried.** Over TCP it was the sample machine of this repository, and nothing else.
 - **No model has used the tools.** A test plays the agent, from an empty project to a scenario that passes. A
   chat inside the window, with `ConfigureMcp`, is not there either.
 

@@ -5,6 +5,7 @@
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type shell:ShellViewModel}">
   <UserControl.Resources>
     <Style TargetType="Button" BasedOn="{StaticResource Look.Button}">
@@ -15,30 +16,71 @@
       <Setter Property="Margin" Value="6,3,10,3" />
       <Setter Property="Background" Value="{StaticResource Look.Line}" />
     </Style>
+
+    <!-- Grey while nothing leaves Studio, and red for as long as a command can arrive at a real machine. -->
+    <Style x:Key="Outside" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Back" MinHeight="28" Padding="10,4" CornerRadius="4" Background="{StaticResource Look.Raised}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="Lamp" Width="9" Height="9" Margin="0,0,8,0" Fill="#5B6675" />
+                <TextBlock Text="{i18n:StringLocalizer Text='outside.switch'}" />
+                <TextBlock x:Name="Off" Margin="6,0,0,0" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='outside.off'}" />
+                <TextBlock x:Name="On" Margin="6,0,0,0" FontWeight="Bold" Visibility="Collapsed" Text="{i18n:StringLocalizer Text='outside.on'}" />
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Dim}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Back" Property="Background" Value="#8E2F28" />
+                <Setter TargetName="Lamp" Property="Fill" Value="White" />
+                <Setter TargetName="Off" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="On" Property="Visibility" Value="Visible" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </UserControl.Resources>
 
-  <Border Padding="10,7" Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
+  <Border Padding="10,7,10,3" Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
     <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type customers:CustomersViewModel}">
+          <ComboBox x:Name="Customers" Style="{StaticResource Look.Choice}" MinWidth="150" MaxWidth="240" Margin="0,0,8,0" ItemsSource="{Binding Choices}" SelectedItem="{Binding Shown}"
+                    aq:Directives.Show="{Binding HasCustomers}" ToolTip="{i18n:StringLocalizer Text='customers.shown-as'}" />
+        </StackPanel>
         <ComboBox Style="{StaticResource Look.Choice}" MinWidth="120" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}"
                   ToolTip="{i18n:StringLocalizer Text='shell.language'}" />
       </StackPanel>
 
-      <StackPanel Orientation="Horizontal">
-        <Button Command="{Binding NewCommand}" Content="{i18n:StringLocalizer Text='shell.new'}" />
-        <Button Command="{Binding OpenCommand}" Content="{i18n:StringLocalizer Text='shell.open'}" />
-        <Button Command="{Binding SaveCommand}" Content="{i18n:StringLocalizer Text='shell.save'}" ToolTip="Ctrl+S" />
-        <Button Command="{Binding SaveAsCommand}" Content="{i18n:StringLocalizer Text='shell.save-as'}" ToolTip="Ctrl+Shift+S" />
-        <Border Style="{StaticResource Gap}" />
-        <Button Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}">
-          <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Undo}" />
-        </Button>
-        <Button Command="{Binding RedoCommand}" ToolTip="{Binding RedoText}">
-          <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Redo}" />
-        </Button>
-        <Border Style="{StaticResource Gap}" />
+      <!-- In a narrow window what does not fit goes below, and is not cut off. -->
+      <WrapPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+          <Button Command="{Binding NewCommand}" Content="{i18n:StringLocalizer Text='shell.new'}" />
+          <Button Command="{Binding OpenCommand}" Content="{i18n:StringLocalizer Text='shell.open'}" />
+          <Button Command="{Binding SaveCommand}" Content="{i18n:StringLocalizer Text='shell.save'}" ToolTip="Ctrl+S" />
+          <Button Command="{Binding SaveAsCommand}" Content="{i18n:StringLocalizer Text='shell.save-as'}" ToolTip="Ctrl+Shift+S" />
+          <Border Style="{StaticResource Gap}" />
+          <Button Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}">
+            <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Undo}" />
+          </Button>
+          <Button Command="{Binding RedoCommand}" ToolTip="{Binding RedoText}">
+            <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Redo}" />
+          </Button>
+          <Border Style="{StaticResource Gap}" />
+        </StackPanel>
 
-        <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type run:RunViewModel}">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,4" aq:Setup.ViewModel="{x:Type run:RunViewModel}">
           <Button Command="{Binding StartCommand}" ToolTip="{i18n:StringLocalizer Text='shell.run-tip'}" Background="#1F5C45">
             <StackPanel Orientation="Horizontal">
               <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Run}" />
@@ -66,7 +108,13 @@
             <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Stop}" />
           </Button>
           <ComboBox Style="{StaticResource Look.Choice}" MinWidth="82" Margin="6,0,12,0" ItemsSource="{Binding Speeds}" SelectedItem="{Binding Speed}"
-                    ToolTip="{i18n:StringLocalizer Text='shell.speed-tip'}" />
+                    aq:Directives.Show="{aq:Expr '!IsInRealTime'}" ToolTip="{i18n:StringLocalizer Text='shell.speed-tip'}" />
+          <TextBlock Margin="8,0,14,0" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.real-time'}"
+                     aq:Directives.Show="{Binding IsInRealTime}" ToolTip="{i18n:StringLocalizer Text='shell.real-time-tip'}" />
+          <StackPanel Margin="0,0,12,0" aq:Setup.ViewModel="{x:Type run:OutsideViewModel}">
+            <ToggleButton Style="{StaticResource Outside}" IsChecked="{Binding IsAllowed}" aq:Directives.Show="{Binding IsNeeded}"
+                          ToolTip="{i18n:StringLocalizer Text='outside.tip'}" ToolTipService.ShowDuration="30000" />
+          </StackPanel>
           <TextBlock VerticalAlignment="Center" MinWidth="70" FontFamily="Consolas" FontSize="15" Text="{Binding Elapsed}" />
           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Status}">
             <TextBlock.Style>
@@ -84,7 +132,7 @@
             </TextBlock.Style>
           </TextBlock>
         </StackPanel>
-      </StackPanel>
+      </WrapPanel>
     </DockPanel>
   </Border>
 </UserControl>

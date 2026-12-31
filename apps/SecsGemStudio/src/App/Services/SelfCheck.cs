@@ -9,8 +9,10 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
+using Barbatos.SecsGemStudio.Presentation.Inspector;
 using Barbatos.SecsGemStudio.Presentation.Messages;
 using Barbatos.SecsGemStudio.Presentation.Projects;
 using Barbatos.SecsGemStudio.Presentation.Running;
@@ -19,7 +21,7 @@ namespace Barbatos.SecsGemStudio.App.Services;
 
 /// <summary>Opens the sample, runs it and keeps pictures of the window, so that a computer without anybody at it can tell whether Studio works.</summary>
 /// <remarks><c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if the scenario passed and nothing went wrong.</remarks>
-internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, ISelection selection, FileLoggerProvider log)
+internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, ISelection selection, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
@@ -79,7 +81,28 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             await SettleAsync();
             Picture(window, folder, "6-messages");
 
-            await File.WriteAllLinesAsync(Path.Combine(folder, "wire.txt"), trace.Rows.Select(row => $"{row.Time} {row.From} {row.To} {row.Name} {row.Text}"));
+            var wire = trace.Rows.Select(row => $"{row.Time} {row.From} {row.To} {row.Name} {row.Text}").ToList();
+
+            window.ShowCustomers();
+            customers.Shown = customers.Choices[^1];
+            tree.SelectCommand.Execute(tree.Links[0]);
+            await SettleAsync();
+            Picture(window, folder, "7-customer");
+
+            window.ShowScenario();
+            customers.Shown = customers.Choices[1];
+            graph.Show(graph.Scenario!.Id, new("send"));
+            await SettleAsync();
+            Picture(window, folder, "8-step-of-a-customer");
+
+            // Nothing is sent: a link that leads outside is only drawn here, and the switch stays off.
+            graph.ShowAllCommand.Execute(null);
+            tree.SelectCommand.Execute(tree.Endpoints[1]);
+            ((EndpointPage)inspector.Page!).IsOutside = true;
+            await SettleAsync();
+            Picture(window, folder, "9-outside");
+
+            await File.WriteAllLinesAsync(Path.Combine(folder, "wire.txt"), wire);
 
             // A window that is only half there has said so in the log, and nowhere else.
             if (!log.Errors.IsEmpty)

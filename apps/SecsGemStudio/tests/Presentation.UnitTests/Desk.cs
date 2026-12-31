@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Mcp;
 using Barbatos.SecsGemStudio.Persistence;
+using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
@@ -93,6 +94,10 @@ internal sealed class Desk : IAsyncDisposable
 
     public ShellViewModel Shell => Get<ShellViewModel>();
 
+    public CustomersViewModel Customers => Get<CustomersViewModel>();
+
+    public OutsideViewModel Outside => Get<OutsideViewModel>();
+
     public Scenario Scenario => Graph.Scenario!;
 
     /// <summary>Runs a test on Studio as it is after its start.</summary>
@@ -101,7 +106,7 @@ internal sealed class Desk : IAsyncDisposable
         await using var desk = new Desk(thread, culture);
 
         // All that looks at the project is there from the start, as in the window.
-        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Floor, desk.Shell);
+        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Floor, desk.Shell, desk.Customers, desk.Outside);
         await test(desk);
     });
 
@@ -120,7 +125,7 @@ internal sealed class Desk : IAsyncDisposable
         var runs = new ScriptedRuns();
         await using var desk = new Desk(thread, "en-US", runs);
         runs.Project = () => desk.Project.Project!;
-        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Floor, desk.Shell);
+        _ = (desk.Graph, desk.Inspector, desk.Tree, desk.Trace, desk.Run, desk.Machine, desk.Messages, desk.Floor, desk.Shell, desk.Customers, desk.Outside);
         desk.Session.New(LotStartSample.Make(desk.Texts));
         await test(desk, runs);
     });
@@ -177,11 +182,31 @@ internal sealed class TestDialogs : IStudioDialogs
 
     public bool Overwrite { get; set; }
 
+    public string? Package { get; set; }
+
+    public string? Export { get; set; }
+
+    public bool GoOutside { get; set; }
+
     public List<string> Asked { get; } = [];
 
     public string? AskWhatToOpen() => Open;
 
     public string? AskWhereToSave(string name) => Save;
+
+    public string? AskWhichPackage() => Package;
+
+    public string? AskWhereToExport(string name, string? agent = null)
+    {
+        Asked.Add(agent is null ? name : $"{agent}: {name}");
+        return Export;
+    }
+
+    public bool AskToGoOutside(string places)
+    {
+        Asked.Add(places);
+        return GoOutside;
+    }
 
     public SaveAnswer AskToSave(string project)
     {

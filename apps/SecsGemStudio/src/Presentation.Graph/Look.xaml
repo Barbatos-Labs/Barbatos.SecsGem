@@ -15,6 +15,8 @@
   <SolidColorBrush x:Key="Look.Good" Color="#3FB68B" />
   <SolidColorBrush x:Key="Look.Bad" Color="#F0645A" />
   <SolidColorBrush x:Key="Look.Wait" Color="#E0A33A" />
+  <!-- What one customer has in another way than all. -->
+  <SolidColorBrush x:Key="Look.Theirs" Color="#EE86B7" />
 
   <Style x:Key="Look.Heading" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12" />

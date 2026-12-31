@@ -68,24 +68,46 @@ public sealed class RunControlTests : IAsyncLifetime
     public async Task OnlyWhoIsLetOutGetsOutAndComesBackWhenItIsOver()
     {
         var outside = _services.GetRequiredService<IOutsideAccess>();
-        Session.New(Outside(port: FreePort(), "s", ["connect.selected > done.in"]));
-        Assert.False(outside.IsAllowed);
+        var here = new TcpTransport { Address = "127.0.0.1", Port = FreePort() };
+        Session.New(Outside(here.Port, "s", ["connect.selected > done.in"]));
+        Assert.Empty(outside.Allowed);
         Assert.Equal([IssueKinds.OutsideNotAllowed], Control.Start(new("s")).Refusals.Select(issue => issue.Kind));
 
-        outside.IsAllowed = true;
+        // Another machine is not this one.
+        outside.Allowed = [here with { Port = here.Port + 1 }, here with { Address = "10.0.0.7" }];
+        Assert.Equal([IssueKinds.OutsideNotAllowed], Control.Start(new("s")).Refusals.Select(issue => issue.Kind));
+
+        outside.Allowed = [here];
         Assert.Equal([IssueKinds.SpeedWithTcp], Control.Start(new("s"), speed: 2).Refusals.Select(issue => issue.Kind));
         var start = Control.Start(new("s"));
         Assert.True(start.IsStarted, string.Join('\n', start.Refusals));
 
-        // It would knock for 25 seconds.
-        outside.IsAllowed = false;
+        // It would knock for 25 seconds. That somebody goes to another place as well is nothing to it.
+        outside.Allowed = [here with { Address = "10.0.0.7" }, here];
+        Assert.NotEqual(RunState.Ended, start.Run.State);
+        outside.Allowed = [here with { Address = "10.0.0.7" }];
         Assert.Equal(RunOutcome.Stopped, (await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+
+        // Another project has the same address, and nobody has said yes to what it does there.
+        outside.Allowed = [here];
+        start = Control.Start(new("s"));
+        Assert.True(start.IsStarted, string.Join('\n', start.Refusals));
+        Session.New(Outside(here.Port, "s", ["connect.selected > done.in"]));
+        Assert.Empty(outside.Allowed);
+        Assert.Equal(RunOutcome.Stopped, (await start.Run.Completion.WaitAsync(TestContext.Current.CancellationToken)).Outcome);
+
+        // What is changed or saved is still this project. The folder that is opened again may be somebody's copy.
+        outside.Allowed = [here];
+        var folder = Path.Combine(_folder.Path, "again");
+        await Session.SaveAsync(folder, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Single(outside.Allowed);
+        await Session.OpenAsync(folder, TestContext.Current.CancellationToken);
+        Assert.Empty(outside.Allowed);
 
         // One that stays inside is nobody's business.
         Session.New(LotStart.Project);
-        outside.IsAllowed = true;
         var inside = Control.Start(LotStart.Scenario, RunRequest.FastestSpeed);
-        outside.IsAllowed = false;
+        outside.Allowed = [];
         Assert.Equal(new RunResult(RunOutcome.Passed), await inside.Run!.Completion.WaitAsync(TestContext.Current.CancellationToken));
     }
 
@@ -107,7 +129,7 @@ public sealed class RunControlTests : IAsyncLifetime
             About("enable", "host.enable-events", new Field("events", new ListValue([1001])), new Field("enabled", true)),
             About("command", "host.send-command", new Field("command", "START"), new Field("parameters", new ListValue([new GroupValue([new("name", "LOTID"), new("value", "LOT-7")])]))),
             About("ended", "host.wait-for-event", new Field("event", 1001), new Field("seconds", 40))));
-        _services.GetRequiredService<IOutsideAccess>().IsAllowed = true;
+        _services.GetRequiredService<IOutsideAccess>().Allowed = [new() { Address = "127.0.0.1", Port = 5000 }];
 
         // It keeps on its disk what it could not report when it was stopped, and after that no event comes before a
         // host has asked for them. An earlier run of this test is none of this one's business.

@@ -26,6 +26,7 @@
     "tab-messages": "Bản tin",
     "tab-scenario": "Kịch bản",
     "tab-machine": "Máy",
+    "tab-customers": "Khách hàng",
     "tab-trace": "Trace",
     "tab-agents": "AI agent",
     "tab-issues": "Vấn đề",
@@ -36,6 +37,10 @@
     "welcome-new-help": "Có sẵn một HOST và một kịch bản trống.",
     "welcome-open": "Mở project",
     "welcome-open-help": "Một thư mục có tệp project.json.",
+    "open-package": "Mở gói",
+    "open-package-help": "Một tệp .sgspkg do người khác xuất ra.",
+    "real-time": "Thời gian thật",
+    "real-time-tip": "Kịch bản này có bên ngoài Studio tham gia, nên một giây là một giây thật. Tạm dừng chỉ dừng các bước, không dừng được bên ngoài.",
     "no-project": "Chưa mở project nào"
   },
   "run": {
@@ -48,10 +53,15 @@
     "refused": "Chưa chạy được ({count} lỗi). {reason}"
   },
   "dialog": {
+    "package-title": "Mở gói",
+    "export-title": "Lưu gói vào đâu?",
+    "package-kind": "Gói của SecsGemStudio",
+    "go-outside": "Từ bây giờ kịch bản của project này sẽ gửi thật tới:\n\n{places}\n\nMáy thật nhận lệnh là thi hành. Cho phép không?",
     "open-title": "Mở project",
     "save-title": "Lưu project vào thư mục nào?",
     "save-first": "“{project}” có thay đổi chưa lưu. Có lưu không?",
-    "overwrite": "Có người khác đã sửa các tệp này sau khi project được mở. Thay bằng bản của bạn?\n\n{files}"
+    "overwrite": "Có người khác đã sửa các tệp này sau khi project được mở. Thay bằng bản của bạn?\n\n{files}",
+    "export-asked": "{agent} muốn xuất project này thành gói. Lưu vào đâu?"
   },
   "project": {
     "machines": "Máy và HOST",
@@ -80,7 +90,9 @@
     "group-prepare": "1. Chuẩn bị đường truyền",
     "group-lot": "2. Chạy một lô",
     "group-machine": "Phía máy",
-    "group-alarm": "Nếu có alarm"
+    "group-alarm": "Nếu có alarm",
+    "customer-a": "Khách hàng A",
+    "customer-b": "Khách hàng B"
   },
   "edit": {
     "add-node": "thêm bước",
@@ -109,7 +121,13 @@
     "message": "sửa bản tin",
     "remove-message": "xóa bản tin",
     "place": "dời máy trên mặt bằng",
-    "arrange": "xếp máy thành hàng"
+    "arrange": "xếp máy thành hàng",
+    "add-customer": "thêm khách hàng",
+    "rename-customer": "đổi tên khách hàng",
+    "remove-customer": "xóa khách hàng",
+    "as-all": "dùng lại bản chung",
+    "outside": "đưa ra ngoài Studio",
+    "inside": "cho Studio đóng vai"
   },
   "messages": {
     "search": "Tìm: S6F11, event, recipe…",
@@ -175,7 +193,13 @@
     "delay-help": "Một bản tin đi mất bao lâu, tính bằng mili giây",
     "delays": "Cáp (ms)",
     "host-active": "HOST chủ động nối, máy chờ",
-    "in-memory": "Cáp trong bộ nhớ: không có gì ra khỏi Studio."
+    "in-memory": "Cáp trong bộ nhớ: không có gì ra khỏi Studio.",
+    "tcp": "Qua TCP, tới bên ngoài Studio",
+    "address": "Địa chỉ",
+    "address-help": "Của bên chờ kết nối. Nếu Studio là bên chờ, 0.0.0.0 là mọi mạng của máy tính này.",
+    "port": "Port",
+    "port-help": "E37 gợi ý 5000.",
+    "tcp-help": "Chỉ kết nối khi công tắc “Máy thật” cạnh nút Chạy đang bật."
   },
   "floor": {
     "title": "Mặt bằng",
@@ -201,6 +225,19 @@
       "Event": "event",
       "Alarm": "alarm",
       "Error": "lỗi"
+    },
+    "outside-host": "bên ngoài",
+    "outside": {
+      "Off": "bên ngoài, chưa kết nối",
+      "Waiting": "bên ngoài, đã kết nối",
+      "Ready": "bên ngoài, đã được chọn"
+    },
+    "fault": {
+      "Lost": "không được gửi",
+      "Late": "bị giữ lại",
+      "Corrupt": "hỏng nội dung",
+      "Stalled": "dừng giữa chừng",
+      "Cut": "cáp bị cắt"
     }
   },
   "agents": {
@@ -216,5 +253,45 @@
     },
     "command": "Với Claude Code, gõ một lần:",
     "quiet": "Mọi việc agent làm hiện ở đây. Mỗi lần sửa của agent là một bước, Ctrl+Z để hoàn tác."
+  },
+  "customers": {
+    "all": "Chung cho mọi khách",
+    "shown-as": "Xem và chạy project theo khách hàng nào",
+    "new-name": "Khách hàng {number}",
+    "name": "Tên",
+    "add": "Thêm khách hàng",
+    "remove": "Xóa khách hàng này",
+    "banner": "Đang xem project theo {customer}. Giá trị sửa lúc này chỉ đổi cho khách này. Tên, ghi chú, vị trí và những gì thêm vào hay xóa đi thì đổi cho mọi khách.",
+    "about": "Mỗi khách hàng dùng chung project, chỉ khác vài giá trị: CEID và VID khác, tên lệnh khác, timer khác, thêm một tham số.",
+    "none": "Chưa có khách hàng nào. Mọi thứ đang thấy là bản chung.",
+    "choose": "Chọn một khách hàng bên trái để xem họ khác bản chung ở đâu.",
+    "same": "Chưa có gì khác. Hãy sửa một giá trị bất kỳ trong lúc đang xem khách hàng này, chỗ khác đó sẽ hiện ở đây.",
+    "where": "Ở đâu",
+    "what": "Mục",
+    "ours": "Bản chung",
+    "theirs": "Khách này",
+    "go-to": "Tới đó",
+    "reset": "Dùng bản chung",
+    "export": "Xuất gói…",
+    "export-help": "Một tệp .sgspkg chứa project đúng như đang xem. Không có khách hàng nào khác trong đó, kể cả tên.",
+    "exported": "Đã ghi: {file}"
+  },
+  "difference": {
+    "nothing": "—",
+    "who": "Ai đóng vai",
+    "drive": {
+      "Simulated": "Studio",
+      "External": "bên ngoài"
+    },
+    "command": "Lệnh",
+    "mode": "ai chủ động nối",
+    "transport": "Đường truyền",
+    "in-memory": "trong bộ nhớ"
+  },
+  "outside": {
+    "switch": "Máy thật",
+    "off": "tắt",
+    "on": "BẬT",
+    "tip": "Cho phép kịch bản của project này gửi tới những địa chỉ được hỏi. Tự tắt khi có địa chỉ khác, khi mở project khác, và mỗi lần đóng Studio."
   }
 }

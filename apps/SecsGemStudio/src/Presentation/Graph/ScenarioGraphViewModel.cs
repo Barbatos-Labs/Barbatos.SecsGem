@@ -485,10 +485,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             if (_nodes.TryGetValue(model.Id, out var node))
             {
                 node.Update(model, scenario, project);
+                node.IsTheirs = IsTheirs(model);
                 continue;
             }
 
-            node = new NodeViewModel(model, scenario, project, _catalog, _texts) { Activity = _board.Of(new NodeRef(scenario.Id, model.Id)) };
+            node = new NodeViewModel(model, scenario, project, _catalog, _texts) { Activity = _board.Of(new NodeRef(scenario.Id, model.Id)), IsTheirs = IsTheirs(model) };
             node.IsSelected = _selection.Current is SelectedNodes selected && selected.Scenario == scenario.Id && selected.Nodes.Contains(model.Id);
             node.PropertyChanged += OnNodeChanged;
             _nodes.Add(model.Id, node);
@@ -497,6 +498,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         FillEdges(scenario);
         FillGroups(scenario);
+
+        bool IsTheirs(Node node) => _desk.Customer?.For(scenario.Id, node.Id).IsEmpty == false;
     }
 
     private void FillEdges(Scenario scenario)

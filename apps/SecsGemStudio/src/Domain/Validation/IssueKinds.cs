@@ -135,7 +135,7 @@ public static class IssueKinds
     public static IssueKind BadSml { get; } = new("SGS2014", IssueSeverity.Error, "This is no message in SML: {error}");
 
     /// <summary>A step that somebody would have to do whom Studio cannot tell to.</summary>
-    public static IssueKind NotOurs { get; } = new("SGS2015", IssueSeverity.Error, "This is something that {endpoint} does, and that is outside Studio.");
+    public static IssueKind NotOurs { get; } = new("SGS2015", IssueSeverity.Error, "This is something that {endpoint} does by itself, because it is outside Studio. Pass the step over, or remove it.");
 
     /// <summary>A clock that a real system does not go by.</summary>
     public static IssueKind SpeedWithTcp { get; } = new("SGS3001", IssueSeverity.Error, "A speed of {speed} does not go with a TCP link: the clock at the other end is a real one.");

@@ -10,6 +10,7 @@ using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Tests;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Barbatos.SecsGemStudio.Mcp.UnitTests;
 
@@ -26,11 +27,11 @@ public sealed class AgentToolTests
         var tools = await agent.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
+            ["customer_export", "customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
             tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         Assert.All(tools, tool => Assert.Equal("object", tool.JsonSchema.GetProperty("type").GetString()));
         Assert.Equal(
-            ["project_apply_edits", "run_start", "run_stop"],
+            ["customer_export", "project_apply_edits", "run_start", "run_stop"],
             tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name).Order(StringComparer.Ordinal));
 
         // Every kind of edit is in it by its name, and a value says what it can be.
@@ -229,6 +230,61 @@ public sealed class AgentToolTests
         await agent.AskAsync("run_start", """{ "scenario": "lot-start", "customer": "borealis" }""");
         await studio.Runs.Current!.Completion.WaitAsync(TestContext.Current.CancellationToken);
         Assert.Contains("30021", (await agent.AskAsync("trace_query", """{ "message": "S6F11", "sml": true }""")).ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>What a customer has leaves Studio only when a person has said where it goes.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task APackageIsForAPersonToWrite()
+    {
+        var export = new TestExport();
+        await using var studio = new Studio(LotStart.ForTwo, export: export);
+        await using var agent = await studio.EnterAsync("claude", TestContext.Current.CancellationToken);
+
+        var asked = agent.AskAsync("customer_export", """{ "customer": "borealis" }""");
+        await Studio.UntilAsync(() => export.Asked.Count == 1);
+        Assert.Equal(("claude", "Borealis", "ETCH-3000B"), (export.Asked[0].Agent, export.Asked[0].State.Customer!.Name, export.Asked[0].State.Project.Endpoints[1].Definition.Model));
+        Assert.False(asked.IsCompleted);
+
+        // One question at a time.
+        Assert.Contains("still being asked", (await agent.RefusedAsync("customer_export")).GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Single(export.Asked);
+
+        export.Answer.SetResult("C:/borealis.sgspkg");
+        Assert.Equal("C:/borealis.sgspkg", (await asked).GetProperty("file").GetString());
+
+        export.Answer = new();
+        export.Answer.SetResult(null);
+        Assert.False((await agent.RefusedAsync("customer_export")).GetProperty("isWritten").GetBoolean());
+        Assert.Null(export.Asked[1].State.Customer);
+
+        studio.Host.Access = AgentAccess.Read;
+        await agent.RefusedAsync("customer_export");
+        Assert.Equal(2, export.Asked.Count);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task APersonMayTakeTheirTime()
+    {
+        var (export, time) = (new TestExport(), new FakeTimeProvider());
+        await using var studio = new Studio(LotStart.Project, export: export, time: time);
+        await using var agent = await studio.EnterAsync("claude", TestContext.Current.CancellationToken);
+
+        var asked = agent.AskAsync("customer_export");
+        await Studio.UntilAsync(() =>
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            return asked.IsCompleted;
+        });
+        Assert.Contains("not answered yet", (await asked).GetProperty("reason").GetString(), StringComparison.Ordinal);
+        Assert.InRange((time.GetUtcNow() - time.Start).TotalSeconds, 50, double.MaxValue);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task WithoutAWindowThereIsNobodyToAsk()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("claude", TestContext.Current.CancellationToken);
+        Assert.Contains("nobody to ask", (await agent.RefusedAsync("customer_export")).GetProperty("error").GetString(), StringComparison.Ordinal);
     }
 
     [Fact(Timeout = 30_000)]

@@ -8,11 +8,11 @@ first.
 [`DESIGN.md`](DESIGN.md) is the design, in Vietnamese: the layers, the data, the scene, the graph, the agent
 and the plan in phases.
 
-Phase 5 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
-factory from above with its messages on their way, and a way in for an AI agent. Phase 6 is customers and links
-to real machines, and has begun: what is different for a customer is in the data, the files and the tools of the
-agent, and a scenario works with a real machine over TCP, but the window has neither yet. The code under
-`spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.
+Phase 6 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
+factory from above with its messages on their way, and a way in for an AI agent. A project can have customers, each
+with what is different for them, and a scenario works with a real machine over TCP when a person allows it. What is
+left is phase 7, an installer and guides. The code under `spikes/` is what phase 0 tried before, and is thrown away
+when nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -123,9 +123,10 @@ if (start.Run is { } run)
 What does not run says why, in `start.Refusals`: a project with an error in that scenario, a run that is still
 going on, or a link that leads out of Studio.
 
-A link over TCP is one that does, and it needs somebody's word: `IOutsideAccess.IsAllowed` is off until a person
-turns it on, is kept nowhere, and stops what is out there when it is turned off. Such a run goes by a real clock, so
-its speed is 1, and it goes on while the scenario is paused. `RunControlTests` has one that works with the
+A link over TCP is one that does, and it needs somebody's word: `IOutsideAccess.Allowed` has the places that a person
+has said yes to. It is empty at first, is kept nowhere, is emptied when another project is opened, and what is out
+there stops when its place is taken away. Such a run goes by a real clock, so its speed is 1, and it goes on while the
+scenario is paused. `RunControlTests` has one that works with the
 [sample machine](../../samples/Barbatos.SecsGem.Samples.Equipment) of the libraries.
 
 ## Without a window
@@ -153,7 +154,7 @@ fails if somebody asks for it by name.
 | Middle, above | The factory from above: the lamps say how each machine is, and the messages go along their links |
 | Middle, below | The scenario, or what the machine has: its variables, constants, events, reports, alarms and commands |
 | Right | What is selected, and all of its fields |
-| Below | The trace, a line for each message with its SML beside it, what is wrong with the project, and the AI agent |
+| Below | The trace, a line for each message with its SML beside it, what is wrong with the project, what is different for a customer, and the AI agent |
 
 | Key | |
 | --- | --- |
@@ -172,6 +173,9 @@ What the floor shows is a replay of the trace, and never the run itself: each me
 fast it was. Where many wait they hurry, and where very many do they become one with a number on it. The button
 with the arrow shows the whole run once more, one after the other.
 
+What goes wrong on purpose is seen there too: a red mark on the link where a message was held back, stopped or
+spoiled, or where the cable was cut, for as long as it takes to read it.
+
 A step that has something wrong says so on the canvas, and a line that does not go where it is held says why
 before it is let go. Warnings and errors of Studio itself are in `%LOCALAPPDATA%\SecsGemStudio\logs`. What went
 over a link is not: that is in the trace.
@@ -181,6 +185,27 @@ over a link is not: that is in the trace.
 
 `SecsGemStudio.exe --measure <folder>` runs a factory with 50 machines and writes to `floor.md` how many
 pictures a second this computer draws of it. It takes half a minute, with the window in front.
+
+### Customers
+
+The list on the bar says as whom the project is shown. As a customer, everything that is changed goes where it
+belongs: ids and names of commands, the timers and addresses of links, the fields of steps and whether a step is
+passed over are theirs alone, and all the rest is for everybody. A line above the canvas says so for as long as it is
+like that, what is theirs has a pink mark on the canvas and in the inspector, and one button makes it as all have it.
+
+The page "Customers" has all of it in a table, with what everybody else has beside it. The sample has two, and the
+same scenario passes for both. "Export" writes one file, `.sgspkg`, with the project as it is shown and no other
+customer in it, not even by name. Opening one gives a new project that is not saved anywhere yet.
+
+### Real machines
+
+A link is over TCP when the inspector says so, with an address and a port, and an end of it is outside when the
+inspector of that host or machine says so. The floor says of it whether it is there, and no more: what it thinks is
+its own.
+
+Such a scenario does not start before "Real machines" on the bar is on. It asks first, with every address that would
+be reached, and is on for those alone: another address in the project, or another project, is a new question. It is off
+whenever Studio starts, and turning it off stops what is out there.
 
 ## An agent
 
@@ -196,12 +221,13 @@ is something to ask for.
 
 | Tool | |
 | --- | --- |
-| `project_get`, `equipment_get`, `scenario_get` | What is open |
+| `project_get`, `equipment_get`, `scenario_get`, `customer_get` | What is open |
 | `node_catalog`, `message_search` | The kinds of steps, and the messages of the standards |
 | `project_validate` | What is wrong, with a code for each |
 | `project_apply_edits` | A batch of changes, all or none. `dryRun` only says what would come of it |
 | `run_start`, `run_wait`, `run_stop` | A run, one at a time. It cannot stop one that a person started |
 | `trace_query` | What went over the links, in parts, with the SML if it is asked for |
+| `customer_export` | Asks you where a package is to go, and writes it there. Nothing without your answer |
 
 - **A batch is one step**, with the name of the agent on it, and Ctrl+Z takes it back. The steps it touched are
   lit for four seconds.

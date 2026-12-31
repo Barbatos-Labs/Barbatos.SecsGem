@@ -40,6 +40,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     private readonly Dictionary<Id<Endpoint>, Id<Link>> _linkOf = [];
     private readonly Dictionary<Id<Link>, RouteViewModel> _routes = [];
     private readonly Queue<TraceEvent> _replay = [];
+    private readonly List<Strike> _strikes = [];
 
     private (CameraPlace From, CameraPlace To, TimeSpan Flown)? _flight;
     private StationViewModel? _held;
@@ -72,6 +73,9 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the messages that are on their way.</summary>
     public IReadOnlyList<Packet> Packets => _player.Packets;
+
+    /// <summary>Gets what has just gone wrong on purpose.</summary>
+    public IReadOnlyList<Strike> Strikes => _strikes;
 
     /// <summary>Gets the camera.</summary>
     public TopDownCamera Camera { get; } = new();
@@ -150,14 +154,22 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
 
         var before = _player.Packets.Count == 0 ? null : _player.Packets[^1];
         _player.Advance(by, Show);
+        _strikes.ForEach(strike => strike.Age += by);
+        _strikes.RemoveAll(strike => strike.Age > Strike.Shown);
 
         if (IsFollowing && _player.Packets is [.., var last] && last != before)
         {
             Follow(last);
         }
 
-        IsMoving = _player.IsMoving || _replay.Count > 0 || _flight is not null;
+        IsMoving = _player.IsMoving || _strikes.Count > 0 || _replay.Count > 0 || _flight is not null;
     }
+
+    /// <summary>Gives the place on the floor where something went wrong, or null if its link is not in the project any more.</summary>
+    public FloorPoint? PlaceOf(Strike strike) => _routes.GetValueOrDefault(strike.Happened.Link)?.Way.At(strike.Place);
+
+    /// <summary>Says what went wrong, and with which message.</summary>
+    public string TextOf(Strike strike) => string.Join(" · ", new[] { strike.Happened.Name, _texts[$"floor.fault.{strike.Happened.Fault}"] }.Where(text => text.Length > 0));
 
     /// <summary>Gives the place of a message on the floor, or null if its link is not in the project any more.</summary>
     public FloorPoint? PlaceOf(Packet packet) => _routes.GetValueOrDefault(packet.First.Link)?.Way.At(packet.Place);
@@ -464,6 +476,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     /// <summary>Shows the floor as it is before anything has run.</summary>
     private void Forget()
     {
+        _strikes.Clear();
         _player.Clear();
         _player.TakesItsTime = false;
         _replay.Clear();
@@ -499,7 +512,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
             }
         }
 
-        IsMoving = _player.IsMoving || _replay.Count > 0 || _flight is not null;
+        IsMoving = _player.IsMoving || _strikes.Count > 0 || _replay.Count > 0 || _flight is not null;
     }
 
     private void Take(TraceEvent happened)
@@ -507,6 +520,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
         var link = happened switch
         {
             FrameSent frame => frame.Link,
+            FaultHappened fault => fault.Link,
 
             // The end that the host has says how far the link is. The other one follows a frame later.
             LinkChanged { End: EndpointRole.Host } change => change.Link,
@@ -533,6 +547,10 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
                 _machines[change.Machine] = change.State;
                 break;
 
+            case FaultHappened fault:
+                _strikes.Add(new Strike(fault));
+                break;
+
             case AlarmChanged { IsSet: true } change:
                 (_alarms.TryGetValue(change.Machine, out var set) ? set : _alarms[change.Machine] = []).Add(change.Alarm);
                 break;
@@ -555,6 +573,12 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
                 var ready = own.Count(route => route.Look == RouteLook.Selected);
                 station.Lamp = ready == 0 ? LampState.Off : ready < own.Count ? LampState.Waiting : LampState.Ready;
                 station.LampText = own.Count == 0 ? string.Empty : _texts.Fill("floor.links", ("ready", $"{ready}"), ("all", $"{own.Count}"));
+
+                if (station.IsOutside)
+                {
+                    station.LampText = string.Join(" · ", new[] { _texts["floor.outside-host"], station.LampText }.Where(text => text.Length > 0));
+                }
+
                 continue;
             }
 
@@ -569,6 +593,13 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
                     _ => LampState.Waiting,
                 };
             station.LampText = _texts[$"floor.lamp.{station.Lamp}"];
+
+            // Of a real machine nobody here knows more than whether it is there. What it thinks is its own.
+            if (station.IsOutside)
+            {
+                station.Lamp = look switch { RouteLook.Selected => LampState.Ready, RouteLook.Connected => LampState.Waiting, _ => LampState.Off };
+                station.LampText = _texts[$"floor.outside.{station.Lamp}"];
+            }
         }
     }
 }

@@ -40,6 +40,8 @@
                   aq:Directives.Show="{aq:Expr 'Messages != &quot;&quot;'}">
             <TextBlock Text="{Binding Messages}" FontSize="11" FontFamily="Consolas" Foreground="{StaticResource Look.Text}" />
           </Border>
+          <Ellipse DockPanel.Dock="Right" Width="9" Height="9" Margin="8,0,0,0" VerticalAlignment="Center" Fill="{StaticResource Look.Theirs}" Stroke="#33000000"
+                   aq:Directives.Show="{Binding IsTheirs}" ToolTip="{i18n:StringLocalizer Text='graph.theirs'}" />
           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="White" TextTrimming="CharacterEllipsis" />
         </DockPanel>
       </DataTemplate>

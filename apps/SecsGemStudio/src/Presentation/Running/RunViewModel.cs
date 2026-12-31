@@ -49,6 +49,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
         _graph.PropertyChanged += OnGraphChanged;
+        _desk.Changed += OnDeskChanged;
         _texts.Changed += OnLanguageChanged;
         _timer = (time ?? TimeProvider.System).CreateTimer(_ => _ui.InvokeAsync(ShowTime), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
@@ -59,6 +60,10 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     /// <summary>Gets or sets the speed. A run that goes on goes on with it.</summary>
     [ObservableProperty]
     public partial SpeedChoice Speed { get; set; }
+
+    /// <summary>Gets a value indicating whether the scenario that is shown runs as fast as time does, whatever is chosen: somebody outside has a part in it.</summary>
+    [ObservableProperty]
+    public partial bool IsInRealTime { get; private set; }
 
     /// <summary>Gets a value indicating whether a run goes on, paused or not.</summary>
     [ObservableProperty]
@@ -91,6 +96,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
         _graph.PropertyChanged -= OnGraphChanged;
+        _desk.Changed -= OnDeskChanged;
         _texts.Changed -= OnLanguageChanged;
         _timer.Dispose();
     }
@@ -141,9 +147,7 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        // Where somebody outside has a part in it, a second is a second, whatever was chosen.
-        var speed = _desk.Project?.LeadsOutside(scenario.Id) == true ? 1 : Speed.Speed;
-        var start = _runs.Start(scenario.Id, speed, isPaused);
+        var start = _runs.Start(scenario.Id, IsInRealTime ? 1 : Speed.Speed, isPaused, _desk.Customer?.Id);
 
         if (start.IsStarted)
         {
@@ -196,7 +200,13 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
             StartCommand.NotifyCanExecuteChanged();
             StepCommand.NotifyCanExecuteChanged();
         }
+
+        LookOutside();
     }
+
+    private void OnDeskChanged(object? sender, EventArgs e) => LookOutside();
+
+    private void LookOutside() => IsInRealTime = _graph.Scenario is { } scenario && _desk.Project?.LeadsOutside(scenario.Id) == true;
 
     private void OnLanguageChanged(object? sender, EventArgs e) => ShowState();
 

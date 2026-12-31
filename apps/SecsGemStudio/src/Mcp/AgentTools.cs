@@ -142,6 +142,7 @@ internal sealed class AgentTools(
     IFrameReader frames,
     TimeProvider time,
     AgentJournal journal,
+    IPackageExport? export = null,
     ILogger<AgentTools>? logger = null)
 {
     /// <summary>What an agent is told before all else.</summary>
@@ -175,6 +176,12 @@ internal sealed class AgentTools(
 
     private readonly ILogger _logger = logger ?? NullLogger<AgentTools>.Instance;
 
+    // An agent waits a minute at most for what it has asked, whatever that is.
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(50);
+
+    // What the user is being asked, or has been.
+    private Task<string?>? _asked;
+
     // The last run that an agent has started.
     private ISimulationRun? _own;
 
@@ -189,6 +196,7 @@ internal sealed class AgentTools(
         Tool<WhichMessages>("message_search", "Finds a SECS-II message of the standards, with the structure of its body. With one hit there is an example in SML.", AgentAccess.Read, SearchMessages),
         Tool<WhoseProject>("project_validate", "Everything that is wrong with the project, each with a code and where it is.", AgentAccess.Read, Validate),
         Tool<WhatEdits>("project_apply_edits", "Changes the project: all of the edits or none, as one step that the user can take back.", AgentAccess.Edit, Apply),
+        Tool<WhoseProject>("customer_export", "Asks the user to write the project into one file (.sgspkg) for somebody else, as a customer has it or as all have it. A dialog asks them where, so tell them before what it is for. Nothing is written if they do not want it.", AgentAccess.Edit, ExportAsync),
         Tool<WhatRun>("run_start", "Runs a scenario. There is one run at a time.", AgentAccess.Edit, Start),
         Tool<HowLong>("run_wait", "Waits until the run is over, or until the time is up, and says how it ended.", AgentAccess.Read, WaitAsync),
         Tool<Nothing>("run_stop", "Stops the run that an agent has started.", AgentAccess.Edit, Stop),
@@ -219,6 +227,10 @@ internal sealed class AgentTools(
     private AgentTool<T> Tool<T>(string name, string description, AgentAccess needs, Func<T, CancellationToken, Task<AgentAnswer>> run)
         where T : notnull
         => new(name, description, needs, journal, _logger, (arguments, _, cancellationToken) => run(arguments, cancellationToken));
+
+    private AgentTool<T> Tool<T>(string name, string description, AgentAccess needs, Func<T, string, CancellationToken, Task<AgentAnswer>> run)
+        where T : notnull
+        => new(name, description, needs, journal, _logger, run);
 
     private ProjectState Open() => session.Current ?? throw new AgentRefusal("No project is open in Studio. Ask the user to open one, or to begin a new one.");
 
@@ -257,6 +269,35 @@ internal sealed class AgentTools(
     {
         var state = Open(which.Customer);
         return new AgentAnswer(new { state.Revision, Id = which.Customer, Customer = ToShape.Of(state.Customer!) }, state.Customer!.Name);
+    }
+
+    private async Task<AgentAnswer> ExportAsync(WhoseProject whose, string agent, CancellationToken cancellationToken)
+    {
+        var state = Open(whose.Customer);
+
+        if (export is null)
+        {
+            throw new AgentRefusal("Studio has no window here, so there is nobody to ask.");
+        }
+
+        if (_asked is { IsCompleted: false })
+        {
+            throw new AgentRefusal("The user is still being asked about the package before this one.");
+        }
+
+        var whom = state.Customer?.Name ?? state.Project.Name;
+
+        try
+        {
+            _asked = export.ExportAsync(state, agent);
+            return await _asked.WaitAsync(_patience, time, cancellationToken).ConfigureAwait(false) is { } file
+                ? new AgentAnswer(new { IsWritten = true, File = file }, whom)
+                : new AgentAnswer(new { IsWritten = false, Reason = "The user did not want it, or it could not be written and they know why." }, whom, IsRefused: true);
+        }
+        catch (TimeoutException)
+        {
+            return new AgentAnswer(new { IsWritten = false, Reason = "The user has not answered yet. If they say where, it is written then." }, whom);
+        }
     }
 
     private AgentAnswer GetEquipment(WhichMachine which)

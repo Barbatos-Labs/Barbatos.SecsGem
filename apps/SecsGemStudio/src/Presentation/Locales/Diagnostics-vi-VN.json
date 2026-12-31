@@ -41,7 +41,7 @@
     "SGS2012": "Chưa nối gì vào cổng '{port}'.",
     "SGS2013": "Project không có {what} '{id}'.",
     "SGS2014": "Đây không phải là bản tin SML hợp lệ: {error}",
-    "SGS2015": "Việc này do {endpoint} làm, mà bên đó nằm ngoài Studio.",
+    "SGS2015": "Việc này do {endpoint} tự làm vì bên đó nằm ngoài Studio. Hãy bỏ qua hoặc xóa bước này.",
     "SGS3001": "Không dùng tốc độ {speed} với link TCP được: đầu bên kia chạy theo đồng hồ thật.",
     "SGS3002": "Link này đi ra ngoài Studio mà chưa ai cho phép.",
     "SGS3003": "{reason}",

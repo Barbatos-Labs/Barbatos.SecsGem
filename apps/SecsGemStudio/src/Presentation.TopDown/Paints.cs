@@ -59,6 +59,9 @@ internal static class Paints
     /// <summary>Gets what is behind a text, so that it can be read over a machine.</summary>
     public static Brush Plate { get; } = Brush(Color.FromArgb(200, 24, 27, 32));
 
+    /// <summary>Gets what is behind the words about something that went wrong.</summary>
+    public static Brush Strike { get; } = Brush(Color.FromArgb(230, 158, 44, 40));
+
     public static Material Floor { get; } = Paint(Of(44, 50, 58));
 
     public static Material Grid { get; } = Paint(Of(58, 65, 75));

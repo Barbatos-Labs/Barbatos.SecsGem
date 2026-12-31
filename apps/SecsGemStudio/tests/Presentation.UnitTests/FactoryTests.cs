@@ -110,6 +110,47 @@ public sealed class FactoryTests
         }
     });
 
+    /// <summary>A message that never came is seen as well, or the picture of a test of T3 is one in which nothing happens.</summary>
+    [Fact(Timeout = 15_000)]
+    public Task WhatGoesWrongOnPurposeIsSeen() => Desk.ScriptedAsync(async (desk, runs) =>
+    {
+        desk.Run.StartCommand.Execute(null);
+        await Desk.UntilAsync(() => desk.Run.IsRunning);
+        var link = desk.Project.Project!.Links[0].Id;
+        runs.Last!.Add(stamp => new FaultHappened(stamp, link, EndpointRole.Equipment, FaultKind.Lost, 2, 42));
+        runs.Last!.Add(stamp => new FaultHappened(stamp, link, null, FaultKind.Cut));
+        await Desk.UntilAsync(() => desk.Trace.Rows.Count == 2);
+
+        Assert.True(desk.Floor.IsMoving);
+        desk.Floor.Advance(TimeSpan.FromMilliseconds(10));
+        Assert.Equal(2, desk.Floor.Strikes.Count);
+        Assert.Equal(["S2F42 · not sent", "cable cut"], desk.Floor.Strikes.Select(desk.Floor.TextOf));
+
+        // The answer that the machine did not send is near the machine.
+        var (mes, etcher) = (desk.Floor.Stations[0].Area.Centre, desk.Floor.Stations[1].Area.Centre);
+        var (answer, cut) = (desk.Floor.PlaceOf(desk.Floor.Strikes[0])!.Value, desk.Floor.PlaceOf(desk.Floor.Strikes[1])!.Value);
+        Assert.True(answer.To(etcher) < answer.To(mes));
+        Assert.True(mes.X < cut.X && cut.X < answer.X);
+
+        for (var time = TimeSpan.Zero; time < Strike.Shown; time += TimeSpan.FromMilliseconds(50))
+        {
+            Assert.NotEmpty(desk.Floor.Strikes);
+            Assert.True(desk.Floor.IsMoving);
+            desk.Floor.Advance(TimeSpan.FromMilliseconds(50));
+        }
+
+        desk.Floor.Advance(TimeSpan.FromMilliseconds(50));
+        Assert.Empty(desk.Floor.Strikes);
+        Assert.False(desk.Floor.IsMoving);
+
+        // It is a part of the run, so it is seen again with it, and begins again with it.
+        desk.Floor.ReplayCommand.Execute(null);
+        desk.Floor.Advance(TimeSpan.FromMilliseconds(10));
+        Assert.NotEmpty(desk.Floor.Strikes);
+        desk.Floor.ReplayCommand.Execute(null);
+        Assert.Empty(desk.Floor.Strikes);
+    });
+
     [Fact(Timeout = 15_000)]
     public Task WhatIsSelectedIsSeenEverywhere() => Desk.SampleAsync(desk =>
     {

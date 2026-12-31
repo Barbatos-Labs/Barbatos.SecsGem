@@ -39,6 +39,12 @@
         <TextBlock Margin="0,3,0,0" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.welcome-open-help'}" TextWrapping="Wrap" />
       </StackPanel>
     </Button>
+    <Button Style="{StaticResource Card}" Command="{Binding OpenPackageCommand}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="{i18n:StringLocalizer Text='shell.open-package'}" />
+        <TextBlock Margin="0,3,0,0" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='shell.open-package-help'}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Button>
 
     <StackPanel aq:Directives.Show="{aq:Expr 'Recent.Count > 0'}">
       <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='shell.open-recent'}" />

@@ -213,7 +213,7 @@ bước undo.
 
 ```
 +----------------------------------------------------------------------------+
-| Project | Khách hàng [Customer A v] | Run  Pause  Step | 1x | Ngôn ngữ     |
+| Project | Khách hàng [Customer A v] | Run  Pause  Step | 1x | Máy thật | vi |
 +-----------+----------------------------------------------+-----------------+
 | Endpoint  |  Top-Down 3D (Viewport3D)                    | Inspector       |
 | Kịch bản  |                                              | (đối tượng      |
@@ -395,7 +395,8 @@ viết. Nếu không thể, ví dụ hai event cùng một CEID, thì thay đổ
 **Đổi số thì đổi ở mọi chỗ nói tới máy đó**: trong định nghĩa máy, và trong các ô của node có kiểu là event,
 biến, alarm, report hay lệnh. Chữ trong SML và giá trị đem ra so sánh thì giữ nguyên như người viết đã viết.
 
-Khi chọn khách hàng, node bị ghi đè có dấu trên góc, và xem được khác biệt so với gốc.
+Khi chọn khách hàng, node bị ghi đè có dấu trên góc, và xem được khác biệt so với gốc: trong inspector từng ô, và ở
+trang "Khách hàng" cả bảng, mỗi dòng có giá trị của khách, giá trị gốc và nút trả về như mọi khách.
 
 ---
 
@@ -526,7 +527,7 @@ viết trên project mà khách đó thấy, nên không có tool riêng để s
 **Quy tắc an toàn**
 
 1. **AI không tự nối được với thiết bị thật.** Link TCP có công tắc "cho phép" mà chỉ con người bật trong giao
-   diện, và tự tắt khi đóng app. Một `S2F41 START` gửi nhầm vào máy thật là sự cố sản xuất.
+   diện, và tự tắt khi đóng app hoặc mở project khác. Một `S2F41 START` gửi nhầm vào máy thật là sự cố sản xuất.
 2. `baseRevision` cũ thì từ chối cả loạt, để AI không đè lên phần người dùng vừa sửa.
 3. Một loạt sửa hoặc vào hết, hoặc không vào gì.
 4. Mọi thay đổi của AI có nhãn riêng trong lịch sử và sáng trên graph vài giây.
@@ -610,6 +611,7 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 - Hồ sơ khách hàng, router bọc, node gây lỗi, link TCP có công tắc cho phép, xuất `.sgspkg`, Bridge chế độ
   không giao diện để chạy kịch bản trong CI.
 - *Đạt khi:* một project chạy với hai hồ sơ khách hàng khác nhau; nối TCP thành công với `Samples.Equipment`.
+  **Đã đạt**, xem mục 5.10; chưa thử với máy thật nào của nhà máy.
 
 **Giai đoạn 7. Phát hành**
 - Bộ cài, ba kịch bản mẫu có hướng dẫn, tài liệu người dùng song ngữ, skill cho AI agent.
@@ -708,7 +710,7 @@ Trong lúc làm đã tìm ra một lỗi của thư viện: bộ đọc SML bỏ
 
 - Cảnh 3D chưa có, nên giữa màn hình là hai trang: kịch bản và máy. Giai đoạn 4 đặt cảnh vào phía trên kịch
   bản.
-- "Khách hàng" trên thanh công cụ và panel AI chờ Giai đoạn 6 và 5.
+- "Khách hàng" trên thanh công cụ và panel AI chờ Giai đoạn 6 và 5. Nay cả hai đã có.
 - Giao diện dùng bộ Fluent tối có sẵn trong .NET. Chưa có bản sáng.
 
 **Những gì phải nhớ**
@@ -784,8 +786,7 @@ dưới Wine, sửa và chạy kịch bản mẫu.
 
 ### 5.10 Kết quả Giai đoạn 6
 
-Đang làm. Xong phần dữ liệu của hồ sơ khách hàng, các node gây lỗi, link TCP, gói `.sgspkg` và chạy không giao
-diện. Giao diện cho những phần này chưa có.
+Xong. Mẫu "Lot Start" có sẵn hai khách hàng để thử, và cả hai đều chạy đạt.
 
 | Việc | Kết quả |
 | --- | --- |
@@ -796,11 +797,22 @@ diện. Giao diện cho những phần này chưa có.
 | Gói `.sgspkg` | Xuất project như một khách thấy, không có khách nào khác trong đó. Cùng một project luôn cho ra cùng một tệp |
 | Chạy không giao diện | `SecsGemStudio.Bridge run`, trên Windows và Linux, có báo cáo JUnit và mã thoát 0, 1, 2 |
 | Node gây lỗi | Năm loại: Không trả lời (T3), Trả lời muộn, Làm hỏng nội dung (S9F7), Dừng giữa bản tin (T8), Cắt cáp |
+| Giao diện | Chọn khách hàng trên thanh công cụ, trang "Khách hàng", dấu màu hồng trên canvas và inspector, công tắc "Máy thật", mở và xuất gói |
+
+**Giao diện khách hàng hoạt động thế nào**
+
+- Danh sách trên thanh công cụ là công tắc duy nhất. Canvas, inspector, sàn, lỗi và lần chạy đều theo nó. Mở project
+  khác thì trở về "Chung cho mọi khách".
+- Đang xem như một khách thì có dải nhắc phía trên canvas: phần nào chỉ riêng khách này, phần nào đổi cho mọi khách.
+- Gói luôn được xuất đúng như đang xem.
+- **Gói chỉ rời Studio khi con người chọn nơi lưu.** Agent gọi `customer_export` thì hộp thoại lưu mở ra, có tên
+  agent trên tiêu đề. Mỗi lần chỉ có một câu hỏi, và agent chờ tối đa 50 giây.
 
 **Node gây lỗi hoạt động thế nào**
 
 - Node chỉ **đặt sẵn** lỗi rồi đi tiếp ngay. Lỗi xảy ra khi bên được chọn gửi đúng bản tin đó, bao nhiêu lần thì do
   ô "Số lần". Hai đầu link là thư viện nguyên bản và không biết gì.
+- Trên sàn, chỗ xảy ra lỗi có dấu đỏ trên link, kèm tên bản tin và điều đã xảy ra.
 - Cắt cáp có hai kiểu. Hai đầu biết ngay, như khi switch tắt; hoặc không ai biết, như khi dây tuột ở giữa: lúc đó chỉ
   Linktest hay T3 mới phát hiện, và cắm lại kịp thì không mất gì, như TCP thật.
 - Trace ghi một dòng riêng cho mỗi lỗi. Bản tin bị giữ lại hay bị dừng giữa chừng thì **không** được tính là đã gửi.
@@ -811,6 +823,8 @@ diện. Giao diện cho những phần này chưa có.
   thì là lỗi `SGS2015` ngay khi vẽ, trước khi chạy.
 - **Công tắc cho phép** tắt khi mở app, không lưu ở đâu, và chỉ con người bật. Tắt nó thì lần chạy đang ở ngoài dừng
   ngay. Không có tool MCP nào biết tới công tắc này, và có test kiểm tra điều đó.
+- **Nó cho phép từng địa chỉ, không phải cho phép tất cả.** Hộp thoại liệt kê các địa chỉ sẽ tới, và chỉ những địa chỉ
+  đó được phép. Ai đó, kể cả agent, đổi địa chỉ sau khi đã bật thì Studio hỏi lại. Mở project khác thì tắt.
 - **Agent không được bắt đầu** một kịch bản có link TCP, kể cả khi công tắc đang bật: người bật nó cho việc của mình.
   Agent vẫn đọc được trace của lần chạy đó.
 - Đồng hồ là đồng hồ thật: tốc độ khóa ở 1x, Pause chỉ dừng graph.

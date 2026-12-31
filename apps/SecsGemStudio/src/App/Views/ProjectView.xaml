@@ -4,6 +4,7 @@
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:project="clr-namespace:Barbatos.SecsGemStudio.Presentation.Projects;assembly=Barbatos.SecsGemStudio.Presentation"
+             xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type project:ProjectTreeViewModel}">
   <UserControl.Resources>
     <!-- One selection for all three lists, so a row is a button and not an item of a list that has its own. -->
@@ -57,6 +58,11 @@
 
       <TextBlock Style="{StaticResource Look.Heading}" Margin="4,18,0,4" Text="{i18n:StringLocalizer Text='project.links'}" />
       <ItemsControl Focusable="False" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Row}" />
+
+      <StackPanel Margin="4,24,0,0" aq:Setup.ViewModel="{x:Type shell:ShellViewModel}">
+        <Button HorizontalAlignment="Left" Style="{StaticResource Look.SmallButton}" Command="{Binding OpenPackageCommand}" Content="{i18n:StringLocalizer Text='shell.open-package'}"
+                ToolTip="{i18n:StringLocalizer Text='shell.open-package-help'}" />
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

@@ -41,7 +41,7 @@
     "SGS2012": "Nothing is joined to '{port}'.",
     "SGS2013": "The project has no {what} '{id}'.",
     "SGS2014": "This is no message in SML: {error}",
-    "SGS2015": "This is something that {endpoint} does, and that is outside Studio.",
+    "SGS2015": "This is something that {endpoint} does by itself, because it is outside Studio. Pass the step over, or remove it.",
     "SGS3001": "A speed of {speed} does not go with a TCP link: the clock at the other end is a real one.",
     "SGS3002": "The link leads out of Studio, and nobody allowed that.",
     "SGS3003": "{reason}",

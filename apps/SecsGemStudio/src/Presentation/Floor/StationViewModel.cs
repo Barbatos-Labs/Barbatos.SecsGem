@@ -42,6 +42,9 @@ public sealed partial class StationViewModel(Endpoint model) : ObservableObject
     /// <summary>Gets a value indicating whether it is a host.</summary>
     public bool IsHost => Model.Role == EndpointRole.Host;
 
+    /// <summary>Gets a value indicating whether it is a real one, outside Studio.</summary>
+    public bool IsOutside => Model.Drive == EndpointDrive.External;
+
     /// <summary>Gets where it stands, or where somebody is holding it.</summary>
     public Placement Placement { get; internal set; } = model.Placement;
 

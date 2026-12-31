@@ -40,6 +40,10 @@ public sealed partial class EndpointPage(Id<Endpoint> id, ProjectDesk desk, ISel
     [ObservableProperty]
     public partial string Revision { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets a value indicating whether it is a real one, outside Studio.</summary>
+    [ObservableProperty]
+    public partial bool IsOutside { get; set; }
+
     internal override bool Refresh(SimulationProject project)
     {
         if (project.FindEndpoint(id) is not { } endpoint)
@@ -55,6 +59,7 @@ public sealed partial class EndpointPage(Id<Endpoint> id, ProjectDesk desk, ISel
         }
 
         IsMachine = endpoint.Role == EndpointRole.Equipment;
+        IsOutside = endpoint.Drive == EndpointDrive.External;
         Archetype = Archetypes.FirstOrDefault(choice => choice.Value.ToString() == endpoint.Archetype.ToString());
         (Name, Model, Revision) = (endpoint.Name, endpoint.Definition.Model, endpoint.Definition.Revision);
         _isShowing = false;
@@ -78,6 +83,29 @@ public sealed partial class EndpointPage(Id<Endpoint> id, ProjectDesk desk, ISel
     partial void OnModelChanged(string value) => Change("edit.machine-data", endpoint => endpoint with { Definition = endpoint.Definition with { Model = (value ?? string.Empty).Trim() } });
 
     partial void OnRevisionChanged(string value) => Change("edit.machine-data", endpoint => endpoint with { Definition = endpoint.Definition with { Revision = (value ?? string.Empty).Trim() } });
+
+    /// <summary>One that is outside is reached over TCP, and one that is not needs no network. So its links go along.</summary>
+    partial void OnIsOutsideChanged(bool value)
+    {
+        if (_isShowing || desk.Project is not { } project || project.FindEndpoint(id) is not { } endpoint)
+        {
+            return;
+        }
+
+        var links = project.Links.Where(link => link.Joins(id) && link.IsOutside != value && (value || !IsOther(link)));
+
+        if (!desk.Apply(
+            value ? "edit.outside" : "edit.inside",
+            [
+                new ChangeEndpoint(endpoint with { Drive = value ? EndpointDrive.External : EndpointDrive.Simulated }),
+                .. links.Select(link => new ChangeLink(LinkPage.Over(link, value))),
+            ]))
+        {
+            Refresh(desk.Project);
+        }
+
+        bool IsOther(Link link) => project.FindEndpoint(link.Host.Endpoint == id ? link.Equipment.Endpoint : link.Host.Endpoint) is { Drive: EndpointDrive.External };
+    }
 
     partial void OnArchetypeChanged(Choice? value)
     {

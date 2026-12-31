@@ -14,6 +14,9 @@ namespace Barbatos.SecsGemStudio.Editing;
 /// </remarks>
 public interface IProjectPackages
 {
+    /// <summary>What the name of such a file ends with.</summary>
+    const string Extension = ".sgspkg";
+
     /// <summary>Writes a project into a file. One that is there is replaced.</summary>
     /// <param name="project">The project, as whoever gets it has it. Its customers are left out, whoever they are. What somebody wrote about one in a comment is not.</param>
     /// <param name="file">The file.</param>

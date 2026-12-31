@@ -5,6 +5,7 @@
 
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
+using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 
 namespace Barbatos.SecsGemStudio.Presentation.Samples;
@@ -18,6 +19,7 @@ public static class LotStartSample
 {
     private const string MesId = "mes";
     private const string EtcherId = "etch-01";
+    private const string ScenarioId = "lot-start";
     private const uint ProcessStart = 101;
     private const uint ProcessEnd = 102;
     private const uint LotId = 2001;
@@ -58,8 +60,48 @@ public static class LotStartSample
                 },
             ],
             Scenarios = [Draw(texts)],
+            Customers = [WithAnOperator(texts), WithNumbersOfTheirOwn(texts)],
         };
     }
+
+    /// <summary>One who wants to know who starts the lot.</summary>
+    private static CustomerProfile WithAnOperator(IStudioTexts texts) => new()
+    {
+        Id = new("customer-a"),
+        Name = texts["sample.customer-a"],
+        Nodes =
+        [
+            new()
+            {
+                Scenario = new(ScenarioId),
+                Node = new("send"),
+                Fields =
+                [
+                    new("parameters", List(
+                        Group(("name", "LOTID"), ("value", new VariableValue("lot"))),
+                        Group(("name", "OPERATOR"), ("value", "OP-7")))),
+                ],
+            },
+        ],
+    };
+
+    /// <summary>One whose machine has other numbers, another name for START, and no time to warm up.</summary>
+    private static CustomerProfile WithNumbersOfTheirOwn(IStudioTexts texts) => new()
+    {
+        Id = new("customer-b"),
+        Name = texts["sample.customer-b"],
+        Endpoints =
+        [
+            new()
+            {
+                Endpoint = new(EtcherId),
+                Model = "ETCH-3000B",
+                Numbers = new() { Events = [new(ProcessStart, 30021)], Variables = [new(LotId, 7001)], Commands = [new("START", "PP-START")] },
+            },
+        ],
+        Links = [new() { Link = new($"{MesId}-{EtcherId}"), T3 = TimeSpan.FromSeconds(120) }],
+        Nodes = [new() { Scenario = new(ScenarioId), Node = new("warm-up"), IsDisabled = true }],
+    };
 
     private static EquipmentDefinition Etcher() => new()
     {
@@ -88,7 +130,7 @@ public static class LotStartSample
 
         return new Scenario
         {
-            Id = new("lot-start"),
+            Id = new(ScenarioId),
             Name = "Lot Start",
             Variables = [new ScenarioVariable("lot", "LOT-001")],
             Nodes =

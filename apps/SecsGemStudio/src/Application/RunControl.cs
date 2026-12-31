@@ -57,7 +57,7 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
                 return Refuse(IssueKinds.StillRunning.At(IssueLocation.Project));
             }
 
-            var request = new RunRequest(state.Project, scenario) { Speed = speed, IsPaused = isPaused, MayLeaveStudio = _outside.IsAllowed };
+            var request = new RunRequest(state.Project, scenario) { Speed = speed, IsPaused = isPaused, MayLeaveStudio = _outside.Allows(state.Project, scenario) };
             var refusals = errors.Concat(_engine.WhyNot(request)).ToValueList();
 
             if (refusals.Count > 0)
@@ -95,7 +95,7 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
         // Under the lock, so that one that is just starting is not missed.
         lock (_gate)
         {
-            if (!_outside.IsAllowed && _current is { State: not RunState.Ended, Request.LeavesStudio: true } run)
+            if (_current is { State: not RunState.Ended, Request: { LeavesStudio: true } request } run && !_outside.Allows(request.Project, request.Scenario))
             {
                 run.Stop();
             }

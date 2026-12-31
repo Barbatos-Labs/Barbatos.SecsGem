@@ -8,7 +8,8 @@
     "show-all": "Show everything (F)",
     "no-scenario": "There is no scenario yet.",
     "hint": "Double-click a step on the left, or press Space here. Then draw from a port on the right of a step to one on the left of the next.",
-    "disabled": "passed over"
+    "disabled": "passed over",
+    "theirs": "another value for this customer"
   },
   "palette": {
     "search": "Search: connect, S2F41…",
@@ -34,6 +35,11 @@
     "model": "Model (MDLN)",
     "revision": "Software (SOFTREV)",
     "definition-help": "Its variables, events, alarms and commands are on the page “Machine”.",
-    "value": "Value"
+    "value": "Value",
+    "theirs": "Different for {customer}: {count}",
+    "as-all": "As all have it",
+    "theirs-tip": "This value is different for this customer.",
+    "outside": "It is outside Studio",
+    "outside-help": "A real one, or another program. Studio plays only the other end of the link, over TCP."
   }
 }

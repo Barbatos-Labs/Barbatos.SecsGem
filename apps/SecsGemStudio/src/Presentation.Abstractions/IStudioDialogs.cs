@@ -30,6 +30,20 @@ public interface IStudioDialogs
     /// <returns>The folder, or null if there is no answer.</returns>
     string? AskWhereToSave(string name);
 
+    /// <summary>Asks for a package that somebody else has made.</summary>
+    /// <returns>The file, or null if there is no answer.</returns>
+    string? AskWhichPackage();
+
+    /// <summary>Asks where a package goes. Whether one that is there may be replaced is asked as well.</summary>
+    /// <param name="name">A name to begin with.</param>
+    /// <param name="agent">The agent that wants it, or null if nobody does but the person who is asked.</param>
+    /// <returns>The file, or null if there is no answer.</returns>
+    string? AskWhereToExport(string name, string? agent = null);
+
+    /// <summary>Asks whether real machines may get what a scenario sends.</summary>
+    /// <param name="places">Where they are, a line for each.</param>
+    bool AskToGoOutside(string places);
+
     /// <summary>Asks what becomes of changes that are not saved.</summary>
     SaveAnswer AskToSave(string project);
 

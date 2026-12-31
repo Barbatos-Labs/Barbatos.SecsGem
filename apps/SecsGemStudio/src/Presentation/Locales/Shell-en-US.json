@@ -26,6 +26,7 @@
     "tab-messages": "Messages",
     "tab-scenario": "Scenario",
     "tab-machine": "Machine",
+    "tab-customers": "Customers",
     "tab-trace": "Trace",
     "tab-agents": "AI agent",
     "tab-issues": "Issues",
@@ -36,6 +37,10 @@
     "welcome-new-help": "With a host and an empty scenario.",
     "welcome-open": "Open a project",
     "welcome-open-help": "A folder with a file project.json in it.",
+    "open-package": "Open a package",
+    "open-package-help": "One file (.sgspkg) that somebody else has exported.",
+    "real-time": "Real time",
+    "real-time-tip": "Somebody outside Studio takes part in this scenario, so a second is a second. Pause stops only the steps, and never whoever is outside.",
     "no-project": "No project is open"
   },
   "run": {
@@ -48,10 +53,15 @@
     "refused": "It cannot run yet ({count}). {reason}"
   },
   "dialog": {
+    "package-title": "Open a package",
+    "export-title": "Where does the package go?",
+    "package-kind": "Packages of SecsGemStudio",
+    "go-outside": "From now on the scenarios of this project really send to:\n\n{places}\n\nA command that arrives at a real machine is carried out. May they?",
     "open-title": "Open a project",
     "save-title": "Where does the project go? It is a folder.",
     "save-first": "“{project}” has changes that are not saved. Save them?",
-    "overwrite": "Somebody else has changed these files since the project was opened. Replace them with yours?\n\n{files}"
+    "overwrite": "Somebody else has changed these files since the project was opened. Replace them with yours?\n\n{files}",
+    "export-asked": "{agent} wants to give this project away as a package. Where does it go?"
   },
   "project": {
     "machines": "Machines and hosts",
@@ -80,7 +90,9 @@
     "group-prepare": "1. Prepare the link",
     "group-lot": "2. Run a lot",
     "group-machine": "What the machine does",
-    "group-alarm": "If there is an alarm"
+    "group-alarm": "If there is an alarm",
+    "customer-a": "Customer A",
+    "customer-b": "Customer B"
   },
   "edit": {
     "add-node": "add a step",
@@ -109,7 +121,13 @@
     "message": "change a message",
     "remove-message": "remove a message",
     "place": "move a machine",
-    "arrange": "put the machines in rows"
+    "arrange": "put the machines in rows",
+    "add-customer": "add a customer",
+    "rename-customer": "rename a customer",
+    "remove-customer": "remove a customer",
+    "as-all": "as all have it",
+    "outside": "put it outside Studio",
+    "inside": "let Studio play it"
   },
   "messages": {
     "search": "Search: S6F11, event, recipe…",
@@ -175,7 +193,13 @@
     "delay-help": "How long a frame is on its way, in milliseconds",
     "delays": "Cable (ms)",
     "host-active": "The host dials, the machine listens",
-    "in-memory": "A cable in memory: nothing leaves Studio."
+    "in-memory": "A cable in memory: nothing leaves Studio.",
+    "tcp": "Over TCP, to somebody outside Studio",
+    "address": "Address",
+    "address-help": "Of whoever listens. If Studio does, 0.0.0.0 is every network of this computer.",
+    "port": "Port",
+    "port-help": "E37 suggests 5000.",
+    "tcp-help": "It is reached only while the switch “Real machines” beside Run is on."
   },
   "floor": {
     "title": "The floor",
@@ -201,6 +225,19 @@
       "Event": "event",
       "Alarm": "alarm",
       "Error": "error"
+    },
+    "outside-host": "outside",
+    "outside": {
+      "Off": "outside, not connected",
+      "Waiting": "outside, connected",
+      "Ready": "outside, selected"
+    },
+    "fault": {
+      "Lost": "not sent",
+      "Late": "held back",
+      "Corrupt": "content spoiled",
+      "Stalled": "stops halfway",
+      "Cut": "cable cut"
     }
   },
   "agents": {
@@ -216,5 +253,45 @@
     },
     "command": "For Claude Code, once:",
     "quiet": "What an agent asks for is listed here. Every change it makes is one step, and Ctrl+Z takes it back."
+  },
+  "customers": {
+    "all": "For all customers",
+    "shown-as": "As which customer the project is shown and run",
+    "new-name": "Customer {number}",
+    "name": "Name",
+    "add": "Add a customer",
+    "remove": "Remove this customer",
+    "banner": "This is the project as {customer} has it. A value that you change now is changed for them alone. Names, comments and places, and what you add or remove, are the same for all.",
+    "about": "A customer has the same project with some values of their own: other CEIDs and VIDs, another name of a command, other timers, one parameter more.",
+    "none": "There is no customer yet. Everything that you see is for all of them.",
+    "choose": "Choose a customer on the left to see what is different for them.",
+    "same": "Nothing is different yet. Change a value anywhere while this customer is shown, and it is listed here.",
+    "where": "Where",
+    "what": "What",
+    "ours": "For all",
+    "theirs": "For them",
+    "go-to": "Go there",
+    "reset": "As all have it",
+    "export": "Export a package…",
+    "export-help": "One file (.sgspkg) with the project as it is shown now. No other customer is in it, not even by name.",
+    "exported": "Written: {file}"
+  },
+  "difference": {
+    "nothing": "—",
+    "who": "Who plays it",
+    "drive": {
+      "Simulated": "Studio",
+      "External": "somebody outside"
+    },
+    "command": "Command",
+    "mode": "who dials",
+    "transport": "Way",
+    "in-memory": "in memory"
+  },
+  "outside": {
+    "switch": "Real machines",
+    "off": "off",
+    "on": "ON",
+    "tip": "Lets the scenarios of this project send to the addresses that you are asked about. It is off again for another address, with another project, and whenever Studio is closed."
   }
 }
