@@ -235,6 +235,7 @@ was reworded.
 - 210. SecsGemStudio keeps the name of a working machine in sight
 - 211. Time in a test of SecsGemStudio goes on when nobody is at work
 - 212. The manual of SecsGemStudio shows what waits
+- 213. A scenario of SecsGemStudio has notes, and its frames a colour
 
 ## 0. The repository and its build
 
@@ -7346,7 +7347,7 @@ where four out of twenty-four were over their thirty seconds before. On a comput
 
 ## 212. The manual of SecsGemStudio shows what waits
 
-docs - its hash is added by the next chapter
+docs - `8b8dc69`
 
 Its pictures are those of the window as it is since chapter 209, taken by the self-check on Windows, and there is
 one more in each language: a scenario that runs, with the time that is left at the two steps that wait.
@@ -7356,3 +7357,20 @@ README, and done by hand it gave the greys, which are nearly all of a picture, a
 colours are still chosen by how far they are from each other, so that the red of an alarm stays red, and are then
 moved to the middle of what they stand for: in the picture of the whole window they are off by 0.4 of 255 on
 average, and were by 3.
+
+## 213. A scenario of SecsGemStudio has notes, and its frames a colour
+
+feat - its hash is added by the next chapter
+
+The first part of phase 9, below the window: what a note is, and what can be done with it. A note has a text, one
+of six colours, a place and a size, and may be about a node. Then it goes where that node goes, whoever moves it.
+When the node is taken away the note stays, because what somebody wrote may be worth more than the node was. A
+frame has a colour now, and can be folded to its title. Nothing of a run knows of either.
+
+The files are of schema 2 for it. A project of schema 1 opens as before and is of schema 2 when it is saved, and
+the fixture for each is written by hand and not by the program that is tested with it. An agent has `putNote` and
+`removeNote`: Studio puts a new one over its node, or over everything, where it covers nothing.
+
+Sixteen breaks in a copy were noticed. Three of them proved nothing at first: the copy had no folder for the
+skill, so every test of the agent's tools failed there with or without a break. The runner now sees the copy pass
+before it breaks anything.

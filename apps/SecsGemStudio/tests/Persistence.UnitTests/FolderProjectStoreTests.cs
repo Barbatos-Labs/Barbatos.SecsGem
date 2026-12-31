@@ -93,14 +93,31 @@ public sealed class FolderProjectStoreTests : IDisposable
     }
 
     [Fact(Timeout = 15_000)]
-    public async Task TheFilesOfSchemaOneAreReadAndWrittenAsTheyWere()
+    public async Task TheFilesOfSchemaOneAreRead()
     {
         var token = TestContext.Current.CancellationToken;
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "schema-1.sgs");
+        var old = await _store.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "schema-1.sgs"), token);
+        Assert.Equal(LotStart.Project, old.Project);
 
-        Assert.Equal(LotStart.Project, (await _store.LoadAsync(fixture, token)).Project);
+        // Saved again it is of the schema of today, and all else in it is as it was.
+        await _store.SaveAsync(old.Project, _folder.Path, stamp: null, cancellationToken: token);
 
-        await _store.SaveAsync(LotStart.Project, _folder.Path, stamp: null, cancellationToken: token);
+        foreach (var file in SampleFiles)
+        {
+            var was = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "schema-1.sgs", file), token)).ReplaceLineEndings("\n");
+            Assert.Equal(was.Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2", StringComparison.Ordinal), await File.ReadAllTextAsync(_folder[file], token));
+        }
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task TheFilesOfSchemaTwoAreReadAndWrittenAsTheyWere()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "schema-2.sgs");
+
+        Assert.Equal(LotStart.WithNotes, (await _store.LoadAsync(fixture, token)).Project);
+
+        await _store.SaveAsync(LotStart.WithNotes, _folder.Path, stamp: null, cancellationToken: token);
         Assert.Equal(SampleFiles, _folder.Files);
 
         foreach (var file in SampleFiles)
@@ -435,9 +452,9 @@ public sealed class FolderProjectStoreTests : IDisposable
     }
 
     [Theory(Timeout = 15_000)]
-    [InlineData("project.json", "\"schemaVersion\": 1", "\"schemaVersion\": 2", "It has schema 2 and this Studio reads up to 1.")]
-    [InlineData("project.json", "\"schemaVersion\": 1,", "", "It does not say which schema it has")]
-    [InlineData("project.json", "\"schemaVersion\": 1", "\"schemaVersion\": 0", "It does not say which schema it has")]
+    [InlineData("project.json", "\"schemaVersion\": 2", "\"schemaVersion\": 3", "It has schema 3 and this Studio reads up to 2.")]
+    [InlineData("project.json", "\"schemaVersion\": 2,", "", "It does not say which schema it has")]
+    [InlineData("project.json", "\"schemaVersion\": 2", "\"schemaVersion\": 0", "It does not say which schema it has")]
     [InlineData("project.json", "{", "<<<<<<< HEAD\n{", "Line 1")]
     [InlineData("project.json", "\"name\": \"MES\"", "\"nmae\": \"MES\"", "nmae")]
     [InlineData("project.json", "\"name\": \"MES\"", "\"name\": \"MES\", \"name\": \"SEM\"", "Line 8, $.endpoints[0].name")]
@@ -458,6 +475,8 @@ public sealed class FolderProjectStoreTests : IDisposable
     [InlineData(ScenarioPath, "\"command\": \"START\",", "\"command\": \"START\", \"command\": \"STOP\",", "'command' is there twice.")]
     [InlineData(ScenarioPath, "\"command\": \"START\",", "\"$comand\": \"START\",", "'$comand' means nothing here.")]
     [InlineData(ScenarioPath, "\"$variable\": \"lot\"", "\"$variable\": \"lot\", \"and\": 1", "'$variable' stands alone.")]
+    [InlineData(ScenarioPath, "\"groups\": [", "\"notes\": [ { \"id\": \"n\", \"text\": \"\\u0007\" } ], \"groups\": [", "no letter")]
+    [InlineData(ScenarioPath, "\"groups\": [", "\"notes\": [ { \"id\": \"n\", \"text\": \"\" }, { \"id\": \"n\", \"text\": \"\" } ], \"groups\": [", "There are two of the note 'n'.")]
     public async Task WhatCannotBeReadIsSaidWithTheFileAndThePlace(string file, string text, string instead, string says)
     {
         var token = TestContext.Current.CancellationToken;
@@ -519,7 +538,8 @@ public sealed class FolderProjectStoreTests : IDisposable
               "name": "After a merge",
               "nodes": [ { "id": "send", "type": "host.send-command", "endpoint": "gone" } ],
               "edges": [ { "from": "gone.next", "to": "send.in" } ],
-              "groups": [ { "id": "g", "title": "G", "nodes": [ "send", "gone" ] } ]
+              "groups": [ { "id": "g", "title": "G", "nodes": [ "send", "gone" ] } ],
+              "notes": [ { "id": "a", "text": "A", "node": "gone" }, { "id": "b", "text": "B", "node": "send" } ]
             }
             """,
             token);
@@ -530,6 +550,7 @@ public sealed class FolderProjectStoreTests : IDisposable
         Assert.Equal(new Id<Endpoint>("gone"), scenario.Nodes[0].Endpoint);
         Assert.Equal([LotStart.Join("gone.next", "send.in")], scenario.Edges);
         Assert.Equal([new("send")], scenario.Groups[0].Nodes);
+        Assert.Equal([null, new("send")], scenario.Notes.Select(note => note.Node));
         Assert.Equal(default, read.Project.Endpoints[0].Placement);
 
         // Where things are is written the next time, though nobody moved them.

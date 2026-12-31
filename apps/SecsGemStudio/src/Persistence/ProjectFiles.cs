@@ -14,8 +14,8 @@ namespace Barbatos.SecsGemStudio.Persistence;
 /// <summary>Which files a project has, and how JSON is written in them.</summary>
 internal static class ProjectFiles
 {
-    /// <summary>The schema this Studio writes.</summary>
-    public const int SchemaVersion = 1;
+    /// <summary>The schema this Studio writes. It reads this one and all before it.</summary>
+    public const int SchemaVersion = 2;
 
     /// <summary>Who is there and what joins them.</summary>
     public const string Project = IProjectStore.FileName;

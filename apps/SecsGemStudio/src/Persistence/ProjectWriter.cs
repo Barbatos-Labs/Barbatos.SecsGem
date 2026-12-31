@@ -75,5 +75,8 @@ internal static class ProjectWriter
         Scenarios = project.Scenarios.ToDictionary(
             scenario => scenario.Id.Value,
             scenario => scenario.Nodes.ToDictionary(node => node.Id.Value, node => new PointFile(node.Position.X, node.Position.Y))),
+        Notes = project.Scenarios.All(scenario => scenario.Notes.Count == 0) ? null : project.Scenarios.Where(scenario => scenario.Notes.Count > 0).ToDictionary(
+            scenario => scenario.Id.Value,
+            scenario => scenario.Notes.ToDictionary(note => note.Id.Value, note => new BoxFile(note.Position.X, note.Position.Y, note.Width, note.Height))),
     };
 }

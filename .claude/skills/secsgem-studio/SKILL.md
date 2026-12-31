@@ -129,7 +129,10 @@ Try it with `dryRun`. It says which edit is wrong, and changes nothing. Then sen
   `refused`.
 - **A place in a message** counts from 0. S6F11 is `<L DATAID CEID <L <L RPTID <L values>>>>`, so `2.0.1.0` is
   the first value of the first report.
-- **Leave the places out.** Studio puts new nodes and machines where there is room.
+- **Leave the places out.** Studio puts new nodes, notes and machines where there is room.
+- **`putNote` is for what the user should read on the drawing**, such as why a step is there:
+  `{ "id": "why", "text": "...", "node": "send" }` stands over that node and goes where it goes. A run knows
+  nothing of it.
 - Names, labels, reasons and comments are for the user: write them in their language. Ids are small letters,
   digits and hyphens.
 

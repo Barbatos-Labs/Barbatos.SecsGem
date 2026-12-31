@@ -150,7 +150,7 @@ WpfApp.Services (container gốc)
 | `Endpoint` | `Id`, `Role` (Host, Equipment), `Drive` (Simulated, External), `Archetype`, `Position`, `Rotation` | `External` là hệ thống thật bên ngoài |
 | `EquipmentDefinition` | Status/data variable, constant, collection event, alarm, remote command, report mặc định | Ánh xạ thẳng sang `GemEquipmentModelBuilder` |
 | `Link` | Host, Equipment, `DeviceId`, vai Active/Passive, transport (InMemory, Tcp), T3–T8, Linktest, `FaultProfile` | Ánh xạ sang `SecsGemOptions` |
-| `Scenario` | `Nodes`, `Edges`, `Groups`, `Variables` | `Variables` là "blackboard" như Shader Graph |
+| `Scenario` | `Nodes`, `Edges`, `Groups`, `Notes`, `Variables` | `Variables` là "blackboard" như Shader Graph. `Notes` không tham gia khi chạy |
 | `Node` | `Id`, `Type`, `TypeVersion`, `EndpointRef`, `Parameters`, `CanvasPosition` | `TypeVersion` để nâng cấp node cũ |
 | `Edge` | Cổng nguồn, cổng đích | Kiểu cổng kiểm tra lúc nối |
 | `CustomerProfile` | Danh sách ghi đè trên project gốc | Xem mục 3.7 |

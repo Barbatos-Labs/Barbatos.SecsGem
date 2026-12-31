@@ -205,8 +205,9 @@ A new project needs a row there.
   record and says what it takes from the same one, so the two cannot drift apart. What is refused says why, in
   a text for the agent.
 - **The files are a format of their own**, in `src/Shared/Shapes/Shapes.cs`.
-  `tests/Persistence.UnitTests/Fixtures/schema-1.sgs` is schema 1 for good: when it can no longer be read, the
-  change is wrong and not the fixture.
+  `tests/Persistence.UnitTests/Fixtures/schema-1.sgs` is schema 1 for good, and `schema-2.sgs` is what is written
+  now: when one of them can no longer be read, the change is wrong and not the fixture. Schema 2 added notes, and
+  the colour of a frame and whether it is folded. A project of schema 1 opens, and is of schema 2 when it is saved.
 
 A project on the disk:
 

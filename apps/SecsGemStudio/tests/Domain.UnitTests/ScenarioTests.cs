@@ -62,6 +62,34 @@ public sealed class ScenarioTests
     }
 
     [Fact]
+    public void ANoteStaysWhenTheNodeItIsAboutGoes()
+    {
+        var scenario = LotStart.WithNotes.Scenarios[0];
+        var left = scenario.RemoveNodes(new HashSet<Id<Node>> { new("send") });
+
+        Assert.Equal([scenario.Notes[0] with { Node = null }, scenario.Notes[1]], left.Notes);
+        Assert.Equal(scenario.Notes, scenario.RemoveNodes(new HashSet<Id<Node>> { new("events") }).Notes);
+    }
+
+    [Fact]
+    public void ANoteHoldsWhatCanBeShownAndSaved()
+    {
+        var note = new Note { Id = new("n"), Text = "a\r\nb\rc\u2028d\te" };
+
+        Assert.Equal("a\nb\nc\nd\te", note.Text);
+        Assert.Equal((CanvasColour.Yellow, 220, 120), (note.Colour, note.Width, note.Height));
+        Assert.Equal(Note.MostLetters, (note with { Text = new string('x', Note.MostLetters) }).Text.Length);
+
+        Assert.ThrowsAny<ArgumentException>(() => note with { Text = new string('x', Note.MostLetters + 1) });
+        Assert.ThrowsAny<ArgumentException>(() => note with { Text = "\u0007" });
+        Assert.All([79.9, 2000.1, double.NaN, double.PositiveInfinity, -100], side =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => note with { Width = side });
+            Assert.Throws<ArgumentOutOfRangeException>(() => note with { Height = side });
+        });
+    }
+
+    [Fact]
     public void AnEdgeGoesWithThePortItWasAt()
     {
         var scenario = new Scenario

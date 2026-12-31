@@ -71,7 +71,7 @@ internal sealed class ProjectReader(IReadOnlyDictionary<string, byte[]> files)
 
                     if (Parse<ScenarioFile>(path) is { } file)
                     {
-                        scenarios.Add(FromShape.Scenario(id, file, layout.Scenarios.GetValueOrDefault(id.Value) ?? []));
+                        scenarios.Add(FromShape.Scenario(id, file, layout.Scenarios.GetValueOrDefault(id.Value) ?? [], layout.Notes?.GetValueOrDefault(id.Value)));
                     }
                 }
                 else if (path.StartsWith($"{ProjectFiles.CustomerFolder}/", StringComparison.Ordinal))

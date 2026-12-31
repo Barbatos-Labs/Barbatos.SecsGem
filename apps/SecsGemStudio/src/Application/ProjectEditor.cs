@@ -82,6 +82,11 @@ internal static class ProjectEditor
             ? IssueKinds.NotFound.At(new IssueLocation { Scenario = scenario.Id }, ("what", $"group {remove.Group}"))
             : scenario with { Groups = scenario.Groups.RemoveAll(group => group.Id == remove.Group) }),
 
+        PutNote put => Change(project, put.Scenario, scenario => PutNote(scenario, put.Note)),
+        RemoveNote remove => Change(project, remove.Scenario, scenario => scenario.Notes.Find(note => note.Id == remove.Note) is null
+            ? IssueKinds.NotFound.At(new IssueLocation { Scenario = scenario.Id }, ("what", $"note {remove.Note}"))
+            : scenario with { Notes = scenario.Notes.RemoveAll(note => note.Id == remove.Note) }),
+
         PutMessage { Message.Id.Value.Length: 0 } => NoIdentifier<MessageTemplate>("message template", IssueLocation.Project),
         PutMessage put => project.FindMessage(put.Message.Id) is null
             ? project with { Messages = project.Messages.Add(put.Message) }
@@ -192,7 +197,31 @@ internal static class ProjectEditor
             places[move.Node] = move.To;
         }
 
-        return scenario with { Nodes = scenario.Nodes.Map(node => places.TryGetValue(node.Id, out var place) ? node with { Position = place } : node) };
+        return scenario with
+        {
+            Nodes = scenario.Nodes.Map(node => places.TryGetValue(node.Id, out var place) ? node with { Position = place } : node),
+            Notes = scenario.Notes.Map(note => note.Node is { } about && places.TryGetValue(about, out var place) && scenario.FindNode(about) is { } node
+                ? note with { Position = new CanvasPoint(note.Position.X + place.X - node.Position.X, note.Position.Y + place.Y - node.Position.Y) }
+                : note),
+        };
+    }
+
+    private static ScenarioStep PutNote(Scenario scenario, Note note)
+    {
+        if (note.Id == default)
+        {
+            return NoIdentifier<Note>("note", new IssueLocation { Scenario = scenario.Id });
+        }
+
+        if (note.Node is { } about && Missing(scenario, [about]) is { } missing)
+        {
+            return missing;
+        }
+
+        return scenario with
+        {
+            Notes = scenario.Notes.Find(other => other.Id == note.Id) is null ? scenario.Notes.Add(note) : scenario.Notes.Map(other => other.Id == note.Id ? note : other),
+        };
     }
 
     private static ScenarioStep PutGroup(Scenario scenario, NodeGroup group)

@@ -60,6 +60,10 @@ public sealed class EditTests
         ("a group with no title", new PutGroup(LotStart.Scenario, new() { Id = new("group"), Title = string.Empty }), "SGS0004"),
         ("a group with no node", new PutGroup(LotStart.Scenario, new() { Id = new("group"), Title = "Group", Nodes = [new("gone")] }), "SGS0003"),
         ("no group to remove", new RemoveGroup(LotStart.Scenario, new("gone")), "SGS0003"),
+        ("a note in no scenario", new PutNote(new("gone"), new() { Id = new("note") }), "SGS0003"),
+        ("a note that nothing names", new PutNote(LotStart.Scenario, new() { Id = default }), "SGS0014"),
+        ("a note about no node", new PutNote(LotStart.Scenario, new() { Id = new("note"), Node = new("gone") }), "SGS0003"),
+        ("no note to throw away", new RemoveNote(LotStart.Scenario, new("gone")), "SGS0003"),
         ("a message that nothing names", new PutMessage(new() { Id = default, Sml = "S1F1 W ." }), "SGS0014"),
         ("no message to remove", new RemoveMessage(new("gone")), "SGS0003"),
         ("a customer that is there", new AddCustomer(Acme with { Name = "Again" }), "SGS0002"),
@@ -187,6 +191,27 @@ public sealed class EditTests
         Applied(studio.Apply(new RemoveGroup(LotStart.Scenario, id)));
         Assert.Single(studio.Scenario.Groups);
         Assert.NotNull(studio.Scenario.FindNode(new("send")));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ANoteGoesWithItsNode()
+    {
+        using var studio = await Studio.OpenAsync(TestContext.Current.CancellationToken);
+        var send = studio.Scenario.FindNode(new("send"))!;
+        var about = new Note { Id = new("about"), Text = "START", Node = send.Id, Position = new(send.Position.X + 10, send.Position.Y - 140) };
+        var alone = new Note { Id = new("alone"), Position = new(1, 2) };
+
+        Applied(studio.Apply(new PutNote(LotStart.Scenario, about), new PutNote(LotStart.Scenario, alone)));
+        Applied(studio.Apply(new MoveNodes(LotStart.Scenario, [new(send.Id, new(0, 0)), new(send.Id, new(500, 600)), new(new("start"), new(9, 9))])));
+        Assert.Equal([about with { Position = new(510, 460) }, alone], studio.Scenario.Notes);
+
+        // In its own place it is another one, and where it was among the others it stays.
+        Applied(studio.Apply(new PutNote(LotStart.Scenario, about with { Colour = CanvasColour.Green, Node = null, Width = 300 })));
+        Applied(studio.Apply(new MoveNodes(LotStart.Scenario, [new(send.Id, send.Position), new(new("start"), new(0, 0))])));
+        Assert.Equal([about with { Colour = CanvasColour.Green, Node = null, Width = 300 }, alone], studio.Scenario.Notes);
+
+        Applied(studio.Apply(new RemoveNote(LotStart.Scenario, about.Id), new RemoveNote(LotStart.Scenario, alone.Id)));
+        Assert.Equal(LotStart.Project, studio.State.Project);
     }
 
     private static Link LinkTo(Id<Endpoint> machine) => new()

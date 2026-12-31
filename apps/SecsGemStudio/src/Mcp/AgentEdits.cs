@@ -29,6 +29,8 @@ namespace Barbatos.SecsGemStudio.Mcp;
 [JsonDerivedType(typeof(DisconnectEdit), "disconnect")]
 [JsonDerivedType(typeof(PutGroupEdit), "putGroup")]
 [JsonDerivedType(typeof(RemoveGroupEdit), "removeGroup")]
+[JsonDerivedType(typeof(PutNoteEdit), "putNote")]
+[JsonDerivedType(typeof(RemoveNoteEdit), "removeNote")]
 [JsonDerivedType(typeof(PutMessageEdit), "putMessage")]
 [JsonDerivedType(typeof(RemoveMessageEdit), "removeMessage")]
 [JsonDerivedType(typeof(PutCustomerEdit), "putCustomer")]
@@ -86,6 +88,12 @@ internal sealed record PutGroupEdit(string Scenario, GroupFile Group) : AgentEdi
 
 internal sealed record RemoveGroupEdit(string Scenario, string Id) : AgentEdit;
 
+internal sealed record PutNoteEdit(
+    string Scenario,
+    [property: Description("A note for people, in plain text. With 'node' it stands over that node and goes where it goes. Studio finds a place for a new one.")] NoteFile Note) : AgentEdit;
+
+internal sealed record RemoveNoteEdit(string Scenario, string Id) : AgentEdit;
+
 internal sealed record PutMessageEdit(string Id, [property: Description("The whole message as SML.")] string Sml) : AgentEdit;
 
 internal sealed record RemoveMessageEdit(string Id) : AgentEdit;
@@ -105,6 +113,8 @@ internal sealed class AgentEditReader
     private readonly HashSet<Id<CustomerProfile>> _customers;
     private readonly Dictionary<Id<Scenario>, Dictionary<Id<Node>, Node>> _nodes;
     private readonly HashSet<(Id<Scenario> Scenario, Id<Node> Node)> _unplaced = [];
+    private readonly Dictionary<(Id<Scenario> Scenario, Id<Note> Note), Note> _notes;
+    private readonly HashSet<(Id<Scenario> Scenario, Id<Note> Note)> _unplacedNotes = [];
     private readonly HashSet<Id<Endpoint>> _homeless = [];
 
     private AgentEditReader(SimulationProject project, ValueList<CustomerProfile> customers)
@@ -113,6 +123,7 @@ internal sealed class AgentEditReader
         _endpoints = project.Endpoints.ToDictionary(endpoint => endpoint.Id);
         _links = project.Links.ToDictionary(link => link.Id);
         _nodes = project.Scenarios.ToDictionary(scenario => scenario.Id, scenario => scenario.Nodes.ToDictionary(node => node.Id));
+        _notes = project.Scenarios.SelectMany(scenario => scenario.Notes.Select(note => (scenario.Id, Note: note))).ToDictionary(note => (note.Id, note.Note.Id), note => note.Note);
     }
 
     /// <summary>Gets the changes.</summary>
@@ -120,6 +131,9 @@ internal sealed class AgentEditReader
 
     /// <summary>Gets the new nodes, which have no place on the canvas yet.</summary>
     public IReadOnlySet<(Id<Scenario> Scenario, Id<Node> Node)> Unplaced => _unplaced;
+
+    /// <summary>Gets the new notes, which have no place on the canvas yet.</summary>
+    public IReadOnlySet<(Id<Scenario> Scenario, Id<Note> Note)> UnplacedNotes => _unplacedNotes;
 
     /// <summary>Gets the new endpoints, which have no place on the floor yet.</summary>
     public IReadOnlySet<Id<Endpoint>> Homeless => _homeless;
@@ -169,13 +183,10 @@ internal sealed class AgentEditReader
         RemoveNodesEdit remove => [Remove(FromShape.Id<Scenario>(remove.Scenario), FromShape.Map(remove.Nodes, FromShape.Id<Node>))],
         ConnectEdit connect => FromShape.Map(connect.Edges, edge => new Connect(FromShape.Id<Scenario>(connect.Scenario), EdgeOf(edge))),
         DisconnectEdit disconnect => FromShape.Map(disconnect.Edges, edge => new Disconnect(FromShape.Id<Scenario>(disconnect.Scenario), EdgeOf(edge))),
-        PutGroupEdit put => [new PutGroup(FromShape.Id<Scenario>(put.Scenario), new NodeGroup
-        {
-            Id = FromShape.Id<NodeGroup>(put.Group.Id),
-            Title = FromShape.Name(put.Group.Title),
-            Nodes = FromShape.Map(put.Group.Nodes, FromShape.Id<Node>),
-        })],
+        PutGroupEdit put => [new PutGroup(FromShape.Id<Scenario>(put.Scenario), FromShape.Group(put.Group))],
         RemoveGroupEdit remove => [new RemoveGroup(FromShape.Id<Scenario>(remove.Scenario), FromShape.Id<NodeGroup>(remove.Id))],
+        PutNoteEdit put => [Put(FromShape.Id<Scenario>(put.Scenario), put.Note)],
+        RemoveNoteEdit remove => [new RemoveNote(FromShape.Id<Scenario>(remove.Scenario), Forget(FromShape.Id<Scenario>(remove.Scenario), FromShape.Id<Note>(remove.Id)))],
         PutMessageEdit put => [new PutMessage(new MessageTemplate { Id = FromShape.Id<MessageTemplate>(put.Id), Sml = put.Sml })],
         RemoveMessageEdit remove => [new RemoveMessage(FromShape.Id<MessageTemplate>(remove.Id))],
         PutCustomerEdit put => [Put(FromShape.Id<CustomerProfile>(put.Id), FromShape.Name(put.Name))],
@@ -237,6 +248,30 @@ internal sealed class AgentEditReader
 
         nodes[node.Id] = node = node with { Position = before?.Position ?? default };
         return isNew ? new AddNode(scenario, node) : new ChangeNode(scenario, node);
+    }
+
+    private PutNote Put(Id<Scenario> scenario, NoteFile written)
+    {
+        var note = FromShape.Note(written, null);
+
+        if (_notes.TryGetValue((scenario, note.Id), out var before))
+        {
+            note = note with { Position = before.Position, Width = before.Width, Height = before.Height };
+        }
+        else
+        {
+            _unplacedNotes.Add((scenario, note.Id));
+        }
+
+        _notes[(scenario, note.Id)] = note;
+        return new PutNote(scenario, note);
+    }
+
+    private Id<Note> Forget(Id<Scenario> scenario, Id<Note> note)
+    {
+        _notes.Remove((scenario, note));
+        _unplacedNotes.Remove((scenario, note));
+        return note;
     }
 
     private RemoveNodes Remove(Id<Scenario> scenario, ValueList<Id<Node>> nodes)

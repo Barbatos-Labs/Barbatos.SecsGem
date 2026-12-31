@@ -94,6 +94,12 @@ public sealed record NodeGroup
 
     /// <summary>Gets the nodes in it.</summary>
     public ValueList<Id<Node>> Nodes { get; init; } = [];
+
+    /// <summary>Gets its colour.</summary>
+    public CanvasColour Colour { get; init; }
+
+    /// <summary>Gets a value indicating whether only its title is shown, in the place of all that is in it.</summary>
+    public bool IsCollapsed { get; init; }
 }
 
 /// <summary>A value that a scenario keeps under a name while it runs.</summary>

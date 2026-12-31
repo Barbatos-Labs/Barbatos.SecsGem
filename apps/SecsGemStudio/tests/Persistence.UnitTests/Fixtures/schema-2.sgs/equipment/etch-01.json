@@ -1,0 +1,87 @@
+{
+  "model": "ETCH-3000",
+  "revision": "1.4.2",
+  "variables": [
+    {
+      "id": 1001,
+      "name": "ChamberPressure",
+      "kind": "status",
+      "units": "mTorr",
+      "format": "f4",
+      "value": 12.5
+    },
+    {
+      "id": 1002,
+      "name": "ControlState",
+      "kind": "status",
+      "format": "u1",
+      "value": 5
+    },
+    {
+      "id": 2001,
+      "name": "LotId",
+      "kind": "data",
+      "format": "ascii"
+    }
+  ],
+  "constants": [
+    {
+      "id": 3001,
+      "name": "MaxPressure",
+      "units": "mTorr",
+      "format": "u4",
+      "value": 100,
+      "minimum": 1,
+      "maximum": 500,
+      "isReadOnly": false
+    }
+  ],
+  "events": [
+    {
+      "id": 101,
+      "name": "LotStarted",
+      "variables": [
+        2001
+      ],
+      "isEnabledByDefault": true
+    },
+    {
+      "id": 102,
+      "name": "LotCompleted",
+      "variables": [
+        2001,
+        1001
+      ],
+      "isEnabledByDefault": false
+    }
+  ],
+  "reports": [
+    {
+      "id": 1,
+      "variables": [
+        1001,
+        1002
+      ]
+    }
+  ],
+  "alarms": [
+    {
+      "id": 7,
+      "text": "Pressure high",
+      "setEvent": 101,
+      "isEnabledByDefault": true
+    }
+  ],
+  "commands": [
+    {
+      "name": "START",
+      "parameters": [
+        {
+          "name": "LOTID",
+          "format": "ascii"
+        }
+      ],
+      "requiresRemoteControl": true
+    }
+  ]
+}

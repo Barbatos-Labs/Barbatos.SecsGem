@@ -28,6 +28,9 @@ public sealed record Scenario
     /// <summary>Gets the groups.</summary>
     public ValueList<NodeGroup> Groups { get; init; } = [];
 
+    /// <summary>Gets what somebody wrote beside its nodes.</summary>
+    public ValueList<Note> Notes { get; init; } = [];
+
     /// <summary>Looks for a node.</summary>
     public Node? FindNode(Id<Node> id) => Nodes.Find(node => node.Id == id);
 
@@ -86,6 +89,9 @@ public sealed record Scenario
         Nodes = Nodes.RemoveAll(node => nodes.Contains(node.Id)),
         Edges = Edges.RemoveAll(edge => nodes.Contains(edge.From.Node) || nodes.Contains(edge.To.Node)),
         Groups = Groups.Map(group => group with { Nodes = group.Nodes.RemoveAll(nodes.Contains) }),
+
+        // What somebody wrote about a node may be worth more than the node was.
+        Notes = Notes.Map(note => note.Node is { } node && nodes.Contains(node) ? note with { Node = null } : note),
     };
 
     /// <summary>Puts a node in the place of the one with the same identifier.</summary>

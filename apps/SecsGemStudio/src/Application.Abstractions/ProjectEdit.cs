@@ -60,7 +60,7 @@ public sealed record AddNode(Id<Scenario> Scenario, Node Node) : ProjectEdit;
 /// <summary>Changes a node: its machine, its fields. An edge at a port that this takes away goes with it.</summary>
 public sealed record ChangeNode(Id<Scenario> Scenario, Node Node) : ProjectEdit;
 
-/// <summary>Moves nodes on the canvas.</summary>
+/// <summary>Moves nodes on the canvas, each with the notes that are about it.</summary>
 public sealed record MoveNodes(Id<Scenario> Scenario, ValueList<NodeMove> Moves) : ProjectEdit;
 
 /// <summary>Where a node goes.</summary>
@@ -80,6 +80,12 @@ public sealed record PutGroup(Id<Scenario> Scenario, NodeGroup Group) : ProjectE
 
 /// <summary>Takes the title away. The nodes stay.</summary>
 public sealed record RemoveGroup(Id<Scenario> Scenario, Id<NodeGroup> Group) : ProjectEdit;
+
+/// <summary>Puts a note on the canvas, or another in its place.</summary>
+public sealed record PutNote(Id<Scenario> Scenario, Note Note) : ProjectEdit;
+
+/// <summary>Throws a note away.</summary>
+public sealed record RemoveNote(Id<Scenario> Scenario, Id<Note> Note) : ProjectEdit;
 
 /// <summary>Writes a message down, or writes it anew.</summary>
 public sealed record PutMessage(MessageTemplate Message) : ProjectEdit;

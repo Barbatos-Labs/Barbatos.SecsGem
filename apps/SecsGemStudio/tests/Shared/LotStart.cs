@@ -78,6 +78,17 @@ internal static class LotStart
     /// <summary>Gets the sample with both customers.</summary>
     public static SimulationProject ForTwo { get; } = Project with { Customers = [Acme, Borealis] };
 
+    /// <summary>Gets the sample with what schema 2 can say and schema 1 could not.</summary>
+    public static SimulationProject WithNotes { get; } = With((Scenario scenario) => scenario with
+    {
+        Groups = scenario.Groups.Map(group => group with { Colour = CanvasColour.Blue, IsCollapsed = true }),
+        Notes =
+        [
+            new() { Id = new("note-1"), Text = "HCACK 0 và 4\r\n- đều là đã nhận", Colour = CanvasColour.Pink, Node = new("send"), Position = new(1200, -140) },
+            new() { Id = new("note-2"), Position = new(-0.5, -300), Width = 80, Height = 2000 },
+        ],
+    });
+
     /// <summary>Gives the sample with its only scenario changed.</summary>
     public static SimulationProject With(Func<Scenario, Scenario> change)
         => Project.ReplaceScenario(change(Project.Scenarios[0]));

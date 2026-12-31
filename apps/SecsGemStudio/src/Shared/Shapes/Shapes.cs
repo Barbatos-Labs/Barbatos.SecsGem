@@ -5,11 +5,13 @@
 
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Equipment;
+using Barbatos.SecsGemStudio.Domain.Graph;
 
 namespace Barbatos.SecsGemStudio.Shapes;
 
-// What is in the files of schema 1. These are not the records of the domain, so that a change there does not
-// change the files without anybody noticing. What has no default has to be in the file.
+// What is in the files of schema 2. These are not the records of the domain, so that a change there does not
+// change the files without anybody noticing. What has no default has to be in the file. Schema 1 is the same without
+// notes and without the colour of a frame, so it is read as it is.
 
 /// <summary><c>project.json</c>.</summary>
 internal sealed record ProjectFile
@@ -199,6 +201,8 @@ internal sealed record ScenarioFile
     public EdgeFile[] Edges { get; init; } = [];
 
     public GroupFile[] Groups { get; init; } = [];
+
+    public NoteFile[]? Notes { get; init; }
 }
 
 internal sealed record VariableValueFile
@@ -240,6 +244,22 @@ internal sealed record GroupFile
     public required string Title { get; init; }
 
     public string[] Nodes { get; init; } = [];
+
+    public CanvasColour? Colour { get; init; }
+
+    public bool? IsCollapsed { get; init; }
+}
+
+internal sealed record NoteFile
+{
+    public required string Id { get; init; }
+
+    public required string Text { get; init; }
+
+    public CanvasColour? Colour { get; init; }
+
+    /// <summary>The node that it is about, and goes with.</summary>
+    public string? Node { get; init; }
 }
 
 /// <summary><c>customers/&lt;id&gt;.json</c>: only what is different, by the identifiers that the project has.</summary>
@@ -316,8 +336,12 @@ internal sealed record LayoutFile
     public Dictionary<string, PlaceFile> Endpoints { get; init; } = [];
 
     public Dictionary<string, Dictionary<string, PointFile>> Scenarios { get; init; } = [];
+
+    public Dictionary<string, Dictionary<string, BoxFile>>? Notes { get; init; }
 }
 
 internal sealed record PlaceFile(double X, double Z, double Rotation = 0);
 
 internal sealed record PointFile(double X, double Y);
+
+internal sealed record BoxFile(double X, double Y, double Width, double Height);

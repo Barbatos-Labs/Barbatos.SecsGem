@@ -14,6 +14,7 @@ internal static class ScenarioLayout
     private const double Column = 290;
     private const double Row = 250;
     private const double Between = 90;
+    private const double Gap = 20;
 
     /// <summary>Gives them places: from left to right as they follow each other, and what has nothing to do with them below.</summary>
     /// <param name="scenario">The scenario with the new nodes.</param>
@@ -54,6 +55,31 @@ internal static class ScenarioLayout
         }
 
         return places;
+    }
+
+    /// <summary>Gives notes places: one about a node over it, and all others in a row over everything.</summary>
+    /// <param name="scenario">The scenario with the new notes, and with all nodes where they stay.</param>
+    /// <param name="unplaced">The new ones. All others stay where they are.</param>
+    public static IEnumerable<Note> Place(Scenario scenario, IReadOnlySet<Id<Note>> unplaced)
+    {
+        var placed = scenario.Notes.Where(note => !unplaced.Contains(note.Id)).ToList();
+        var top = scenario.Nodes.Select(node => node.Position.Y).DefaultIfEmpty(0).Min() - Between;
+        var left = scenario.Nodes.Select(node => node.Position.X).DefaultIfEmpty(0).Min();
+
+        foreach (var note in scenario.Notes.Where(note => unplaced.Contains(note.Id)))
+        {
+            var (x, y) = note.Node is { } about && scenario.FindNode(about) is { } node ? (node.Position.X, node.Position.Y - Gap - note.Height) : (left, top - note.Height);
+
+            // To the right of whichever is there already.
+            while (placed.Find(other => x < other.Position.X + other.Width && other.Position.X < x + note.Width && y < other.Position.Y + other.Height && other.Position.Y < y + note.Height) is { } taken)
+            {
+                x = taken.Position.X + taken.Width + Gap;
+            }
+
+            var there = note with { Position = new CanvasPoint(x, y) };
+            placed.Add(there);
+            yield return there;
+        }
     }
 
     /// <summary>Counts how many steps there are at most before each. A way back does not count.</summary>

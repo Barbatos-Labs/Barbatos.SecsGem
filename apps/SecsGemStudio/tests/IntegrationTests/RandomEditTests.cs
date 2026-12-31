@@ -176,7 +176,7 @@ public sealed class RandomEditTests
             // Those whose ports come from their fields are few, and it is about them that a change is hard.
             var special = nodes.Where(existing => Catalog.Find(existing.Type)?.PortsFromFields is not null).ToArray();
 
-            return Next(0, 31) switch
+            return Next(0, 34) switch
             {
                 0 => new RenameProject(Name()),
                 1 or 2 => new AddEndpoint(Endpoint()),
@@ -194,11 +194,21 @@ public sealed class RandomEditTests
                 18 => new RemoveNodes(scenario, [node.Id]),
                 < 24 => Connect(scenario, node, nodes),
                 24 => project.FindScenario(scenario) is { Edges: { Count: > 0 } edges } ? new Disconnect(scenario, Pick([.. edges])) : Connect(scenario, node, nodes),
-                25 => new PutGroup(scenario, new() { Id = Id<NodeGroup>(), Title = Name(), Nodes = [node.Id] }),
+                25 => new PutGroup(scenario, new() { Id = Id<NodeGroup>(), Title = Name(), Nodes = [node.Id], Colour = Pick(Enum.GetValues<CanvasColour>()), IsCollapsed = Next(0, 1) == 0 }),
                 < 28 when special.Length > 0 => Connect(scenario, Pick(special), nodes),
                 < 30 when special.Length > 0 => new ChangeNode(scenario, Node(Pick(special))),
                 < 31 => new PutMessage(new() { Id = Id<MessageTemplate>(), Sml = Pick("", "S1F1 W .\r\n", "\uFEFFS1F1", "é\u2028") }),
-                _ => new RemoveMessage(Id<MessageTemplate>()),
+                31 => new RemoveMessage(Id<MessageTemplate>()),
+                < 34 => new PutNote(scenario, new()
+                {
+                    Id = Id<Note>(),
+                    Text = Pick("", "a\r\n- b", "Ghi chú 🙂", "\u2028"),
+                    Colour = Pick(Enum.GetValues<CanvasColour>()),
+                    Node = Next(0, 1) == 0 ? node.Id : null,
+                    Position = new(_random.NextDouble(), -_random.NextDouble()),
+                    Width = 80 + _random.NextDouble(),
+                }),
+                _ => new RemoveNote(scenario, Id<Note>()),
             };
         }
 

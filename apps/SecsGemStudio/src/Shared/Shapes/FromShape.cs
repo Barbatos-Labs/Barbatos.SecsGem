@@ -82,7 +82,7 @@ internal static class FromShape
 
     private static LinkEnd End(LinkEndFile file) => new() { Endpoint = Id<Endpoint>(file.Endpoint), DeviceId = file.DeviceId, Mode = file.Mode };
 
-    public static Scenario Scenario(Id<Scenario> id, ScenarioFile file, Dictionary<string, PointFile> layout)
+    public static Scenario Scenario(Id<Scenario> id, ScenarioFile file, Dictionary<string, PointFile> layout, Dictionary<string, BoxFile>? notes = null)
     {
         var nodes = Once(Map(file.Nodes, node => Node(node, layout)), node => node.Id.Value, "node");
         var known = nodes.Select(node => node.Id).ToHashSet();
@@ -100,15 +100,37 @@ internal static class FromShape
 
             // A group is a title over what is there. That a node of it is gone needs nobody's attention.
             Groups = Once(
-                Map(file.Groups, group => new NodeGroup
-                {
-                    Id = Id<NodeGroup>(group.Id),
-                    Title = Name(group.Title),
-                    Nodes = Map(group.Nodes, Id<Node>).RemoveAll(node => !known.Contains(node)),
-                }),
+                Map(file.Groups, Group).Map(group => group with { Nodes = group.Nodes.RemoveAll(node => !known.Contains(node)) }),
                 group => group.Id.Value,
                 "group"),
+            Notes = Once(
+                Map(file.Notes ?? [], note => Note(note, notes?.GetValueOrDefault(note.Id)))
+                    .Map(note => note.Node is { } node && !known.Contains(node) ? note with { Node = null } : note),
+                note => note.Id.Value,
+                "note"),
         };
+    }
+
+    public static NodeGroup Group(GroupFile file) => new()
+    {
+        Id = Id<NodeGroup>(file.Id),
+        Title = Name(file.Title),
+        Nodes = Map(file.Nodes, Id<Node>),
+        Colour = file.Colour ?? CanvasColour.Grey,
+        IsCollapsed = file.IsCollapsed ?? false,
+    };
+
+    public static Note Note(NoteFile file, BoxFile? box)
+    {
+        var note = new Note
+        {
+            Id = Id<Note>(file.Id),
+            Text = file.Text,
+            Colour = file.Colour ?? CanvasColour.Yellow,
+            Node = file.Node is null ? null : Id<Node>(file.Node),
+        };
+
+        return box is null ? note : note with { Position = new CanvasPoint(box.X, box.Y), Width = box.Width, Height = box.Height };
     }
 
     public static Node Node(NodeFile file, Dictionary<string, PointFile> layout) => new()

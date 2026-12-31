@@ -90,6 +90,8 @@ public sealed class AgentToolTests
     [InlineData("""{ "kind": "teleport" }""", "teleport")]
     [InlineData("""{ "kind": "renameProject", "title": "Another" }""", "title")]
     [InlineData("""{ "kind": "removeEndpoint", "id": "Not an id" }""", "edits[0]")]
+    [InlineData("""{ "kind": "putNote", "scenario": "lot-start", "note": { "id": "n", "text": "\u0007" } }""", "no letter")]
+    [InlineData("""{ "kind": "putNote", "scenario": "lot-start", "note": { "id": "n", "text": "x", "colour": "beige" } }""", "note.colour")]
     [InlineData("""{ "kind": "putNodes", "scenario": "lot-start", "nodes": [ { "id": "a", "type": "flow.start", "parameters": 5 } ] }""", "edits[0]")]
     public async Task WhatCannotBeIsSaidInWords(string edit, string expected)
     {
@@ -100,6 +102,47 @@ public sealed class AgentToolTests
 
         Assert.Contains(expected, ErrorOf(refused), StringComparison.Ordinal);
         Assert.Empty(studio.Session.Current!.Undo);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ANoteFindsAPlaceWhereItCoversNothing()
+    {
+        await using var studio = new Studio(LotStart.WithNotes);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        var before = studio.Project.FindScenario(LotStart.Scenario)!;
+
+        await agent.AskAsync("project_apply_edits", """
+            { "label": "x", "edits": [
+              { "kind": "putNodes", "scenario": "lot-start", "nodes": [ { "id": "new", "type": "flow.delay", "parameters": { "seconds": 1 } } ] },
+              { "kind": "putNote", "scenario": "lot-start", "note": { "id": "note-1", "text": "Shorter", "colour": "green", "node": "send" } },
+              { "kind": "putNote", "scenario": "lot-start", "note": { "id": "about-new", "text": "New", "node": "new" } },
+              { "kind": "putNote", "scenario": "lot-start", "note": { "id": "about-send", "text": "Also", "node": "send" } },
+              { "kind": "putNote", "scenario": "lot-start", "note": { "id": "first", "text": "One" } },
+              { "kind": "putNote", "scenario": "lot-start", "note": { "id": "second", "text": "Two" } },
+              { "kind": "removeNote", "scenario": "lot-start", "id": "note-2" } ] }
+            """);
+
+        var after = studio.Project.FindScenario(LotStart.Scenario)!;
+        Assert.Equal(before.Notes[0] with { Text = "Shorter", Colour = CanvasColour.Green }, after.Notes[0]);
+        Assert.Equal(["note-1", "about-new", "about-send", "first", "second"], after.Notes.Select(note => note.Id.Value));
+
+        var (made, about) = (after.FindNode(new("new"))!, after.Notes[1]);
+        Assert.Equal(made.Position.X, about.Position.X);
+        Assert.InRange(about.Position.Y + about.Height, made.Position.Y - 50, made.Position.Y);
+        Assert.All(after.Notes.Skip(3), note => Assert.True(note.Position.Y + note.Height < after.Nodes.Min(node => node.Position.Y)));
+
+        foreach (var (one, other) in after.Notes.SelectMany(one => after.Notes.Where(other => other != one).Select(other => (one, other))))
+        {
+            Assert.False(
+                one.Position.X < other.Position.X + other.Width && other.Position.X < one.Position.X + one.Width
+                && one.Position.Y < other.Position.Y + other.Height && other.Position.Y < one.Position.Y + one.Height,
+                $"{one.Id} covers {other.Id}");
+        }
+
+        // As it reads it, so it can write it.
+        var read = (await agent.AskAsync("scenario_get", """{ "scenario": "lot-start" }""")).GetProperty("scenario").GetProperty("notes");
+        Assert.Equal("""{"id":"note-1","text":"Shorter","colour":"green","node":"send"}""", read[0].ToString().ReplaceLineEndings(string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal));
+        Assert.Single(studio.Session.Current!.Undo);
     }
 
     [Fact(Timeout = 30_000)]

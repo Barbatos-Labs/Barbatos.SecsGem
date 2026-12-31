@@ -433,7 +433,23 @@ internal sealed class AgentTools(
         {
             if (project.FindScenario(inScenario.Key) is { } scenario)
             {
-                yield return new MoveNodes(scenario.Id, [.. ScenarioLayout.Place(scenario, inScenario.ToHashSet()).Select(place => new NodeMove(place.Key, place.Value))]);
+                var places = ScenarioLayout.Place(scenario, inScenario.ToHashSet());
+                yield return new MoveNodes(scenario.Id, [.. places.Select(place => new NodeMove(place.Key, place.Value))]);
+
+                // A note finds its place by where the nodes are now.
+                scenario = scenario with { Nodes = scenario.Nodes.Map(node => places.TryGetValue(node.Id, out var place) ? node with { Position = place } : node) };
+                project = project.ReplaceScenario(scenario);
+            }
+        }
+
+        foreach (var inScenario in written.UnplacedNotes.GroupBy(note => note.Scenario, note => note.Note))
+        {
+            if (project.FindScenario(inScenario.Key) is { } scenario)
+            {
+                foreach (var note in ScenarioLayout.Place(scenario, inScenario.ToHashSet()))
+                {
+                    yield return new PutNote(scenario.Id, note);
+                }
             }
         }
 

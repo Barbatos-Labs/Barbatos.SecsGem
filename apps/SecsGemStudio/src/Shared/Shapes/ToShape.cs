@@ -97,6 +97,15 @@ internal static class ToShape
             Id = group.Id.Value,
             Title = group.Title,
             Nodes = [.. group.Nodes.Select(node => node.Value)],
+            Colour = group.Colour == CanvasColour.Grey ? null : group.Colour,
+            IsCollapsed = group.IsCollapsed ? true : null,
+        })],
+        Notes = scenario.Notes.Count == 0 ? null : [.. scenario.Notes.Select(note => new NoteFile
+        {
+            Id = note.Id.Value,
+            Text = note.Text,
+            Colour = note.Colour == CanvasColour.Yellow ? null : note.Colour,
+            Node = note.Node?.Value,
         })],
     };
 
