@@ -4,6 +4,7 @@
         xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
         xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
         xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
+        xmlns:docking="clr-namespace:Barbatos.SecsGemStudio.Presentation.Docking;assembly=Barbatos.SecsGemStudio.Presentation.Docking"
         xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown;assembly=Barbatos.SecsGemStudio.Presentation.TopDown"
         xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
         xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
@@ -17,10 +18,6 @@
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" PreviewKeyDown="OnPreviewKeyDown" PreviewTextInput="OnPreviewTextInput"
         AllowDrop="True" PreviewDragEnter="OnPreviewDragOver" PreviewDragOver="OnPreviewDragOver" PreviewDrop="OnPreviewDrop" DragEnter="OnDragOver" DragOver="OnDragOver">
   <Window.Resources>
-    <Style x:Key="Splitter" TargetType="GridSplitter">
-      <Setter Property="Background" Value="{StaticResource Look.Line}" />
-      <Setter Property="Focusable" Value="False" />
-    </Style>
     <Style x:Key="TabName" TargetType="TextBlock">
       <Setter Property="MaxWidth" Value="260" />
       <Setter Property="Margin" Value="6,0,0,0" />
@@ -34,52 +31,7 @@
         </Trigger>
       </Style.Triggers>
     </Style>
-    <Style x:Key="Tab" TargetType="TabItem">
-      <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="TabItem">
-            <!-- The hand is of the head alone. What is in a tab asks its item for a cursor as well. -->
-            <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="12,7" Cursor="Hand">
-              <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger SourceName="Back" Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
-              </Trigger>
-              <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
-                <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Tabs" TargetType="TabControl">
-      <Setter Property="Background" Value="{StaticResource Look.Panel}" />
-      <Setter Property="ItemContainerStyle" Value="{StaticResource Tab}" />
-      <Setter Property="graph:OpensUnderDrag.IsOn" Value="True" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="TabControl">
-            <DockPanel Background="{TemplateBinding Background}">
-              <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
-                <TabPanel IsItemsHost="True" />
-              </Border>
-              <ContentPresenter ContentSource="SelectedContent" />
-            </DockPanel>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
   </Window.Resources>
-
-  <Window.InputBindings>
-    <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewCommand}" />
-    <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenCommand}" />
-  </Window.InputBindings>
 
   <Grid>
     <DockPanel Background="{StaticResource Look.Canvas}">
@@ -104,94 +56,67 @@
       <Grid>
         <views:WelcomeView aq:Directives.Show="{aq:Expr '!HasProject'}" />
 
-        <Grid aq:Directives.Show="{Binding HasProject}">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="290" MinWidth="200" />
-            <ColumnDefinition Width="4" />
-            <ColumnDefinition Width="*" MinWidth="300" />
-            <ColumnDefinition Width="4" />
-            <ColumnDefinition Width="320" MinWidth="240" />
-          </Grid.ColumnDefinitions>
-          <Grid.RowDefinitions>
-            <RowDefinition Height="*" MinHeight="200" />
-            <RowDefinition Height="4" />
-            <RowDefinition Height="220" MinHeight="80" />
-          </Grid.RowDefinitions>
-
-          <DockPanel Grid.RowSpan="3" Background="{StaticResource Look.Panel}">
-            <views:GuideView DockPanel.Dock="Bottom" />
-            <TabControl x:Name="Side" Style="{StaticResource Tabs}">
-              <TabItem Header="{i18n:StringLocalizer Text='shell.tab-project'}">
-                <views:ProjectView Margin="8" />
-              </TabItem>
-              <TabItem x:Name="StepsTab" Header="{i18n:StringLocalizer Text='shell.tab-nodes'}">
-                <graph:PaletteView Margin="8" Chosen="OnStepChosen" />
-              </TabItem>
-              <TabItem x:Name="MessagesTab" Header="{i18n:StringLocalizer Text='shell.tab-messages'}">
-                <views:MessagesView Margin="8" />
-              </TabItem>
-            </TabControl>
-          </DockPanel>
-          <GridSplitter Grid.Column="1" Grid.RowSpan="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
-
-          <Grid Grid.Column="2">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="5*" MinHeight="0" />
-              <RowDefinition Height="4" />
-              <RowDefinition Height="6*" MinHeight="120" />
-            </Grid.RowDefinitions>
+        <!-- Each of them is here once. Where it is somebody else says: at first Studio, and from then on whoever moves it. -->
+        <docking:DockedPanels x:Name="Panels" aq:Directives.Show="{Binding HasProject}" WindowOpened="OnPanelWindowOpened">
+          <docking:DockedPanel Page="Project" Title="{i18n:StringLocalizer Text='shell.tab-project'}">
+            <views:ProjectView Margin="8" />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Steps" Title="{i18n:StringLocalizer Text='shell.tab-nodes'}">
+            <graph:PaletteView Margin="8" Chosen="OnStepChosen" />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Messages" Title="{i18n:StringLocalizer Text='shell.tab-messages'}">
+            <views:MessagesView Margin="8" />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Guide" Title="{i18n:StringLocalizer Text='shell.tab-guide'}">
+            <views:GuideView />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Floor" Title="{i18n:StringLocalizer Text='shell.tab-floor'}">
             <floor:TopDownView x:Name="Factory" graph:Menu.Source="{x:Type menus:FloorMenu}" />
-            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
-            <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
-              <TabItem>
-                <TabItem.Header>
-                  <!-- With the name of the one that is on the canvas. There can be ten of them. -->
-                  <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type canvas:ScenarioGraphViewModel}">
-                    <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-scenario'}" />
-                    <TextBlock Style="{StaticResource TabName}" Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
-                  </StackPanel>
-                </TabItem.Header>
-                <graph:GraphView x:Name="Drawing" />
-              </TabItem>
-              <TabItem x:Name="MachineTab">
-                <TabItem.Header>
-                  <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
-                    <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-machine'}" />
-                    <TextBlock Style="{StaticResource TabName}" Text="{Binding Name}" ToolTip="{Binding Name}" />
-                  </StackPanel>
-                </TabItem.Header>
-                <views:MachineView />
-              </TabItem>
-              <TabItem x:Name="CustomersTab" Header="{i18n:StringLocalizer Text='shell.tab-customers'}">
-                <views:CustomersView Opened="OnDifferenceOpened" />
-              </TabItem>
-            </TabControl>
-          </Grid>
-          <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Style="{StaticResource Splitter}" />
-
-          <DockPanel Grid.Column="4" Background="{StaticResource Look.Panel}">
-            <Border DockPanel.Dock="Top" Padding="12,7" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
-              <TextBlock Margin="0,0,0,2" Text="{i18n:StringLocalizer Text='inspector.title'}" />
-            </Border>
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Scenario" Title="{i18n:StringLocalizer Text='shell.tab-scenario'}">
+            <docking:DockedPanel.Head>
+              <DataTemplate>
+                <!-- With the name of the one that is on the canvas. There can be ten of them. -->
+                <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type canvas:ScenarioGraphViewModel}">
+                  <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-scenario'}" />
+                  <TextBlock Style="{StaticResource TabName}" Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
+                </StackPanel>
+              </DataTemplate>
+            </docking:DockedPanel.Head>
+            <graph:GraphView x:Name="Drawing" />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Machine" Title="{i18n:StringLocalizer Text='shell.tab-machine'}">
+            <docking:DockedPanel.Head>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
+                  <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-machine'}" />
+                  <TextBlock Style="{StaticResource TabName}" Text="{Binding Name}" ToolTip="{Binding Name}" />
+                </StackPanel>
+              </DataTemplate>
+            </docking:DockedPanel.Head>
+            <views:MachineView />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Customers" Title="{i18n:StringLocalizer Text='shell.tab-customers'}">
+            <views:CustomersView Opened="OnDifferenceOpened" />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Details" Title="{i18n:StringLocalizer Text='inspector.title'}">
             <graph:InspectorView />
-          </DockPanel>
-
-          <GridSplitter Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
-          <TabControl x:Name="Below" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Tabs}">
-            <TabItem x:Name="TraceTab" Header="{i18n:StringLocalizer Text='shell.tab-trace'}">
-              <views:TraceView />
-            </TabItem>
-            <TabItem x:Name="IssuesTab">
-              <TabItem.Header>
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Trace" Title="{i18n:StringLocalizer Text='shell.tab-trace'}">
+            <views:TraceView />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Issues" Title="{i18n:StringLocalizer Text='shell.tab-issues'}">
+            <docking:DockedPanel.Head>
+              <DataTemplate>
                 <views:IssuesHeader />
-              </TabItem.Header>
-              <views:IssuesView />
-            </TabItem>
-            <TabItem Header="{i18n:StringLocalizer Text='shell.tab-agents'}">
-              <views:AgentsView />
-            </TabItem>
-          </TabControl>
-        </Grid>
+              </DataTemplate>
+            </docking:DockedPanel.Head>
+            <views:IssuesView />
+          </docking:DockedPanel>
+          <docking:DockedPanel Page="Agents" Title="{i18n:StringLocalizer Text='shell.tab-agents'}">
+            <views:AgentsView />
+          </docking:DockedPanel>
+        </docking:DockedPanels>
       </Grid>
     </DockPanel>
 

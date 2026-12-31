@@ -6,12 +6,34 @@
 
 | Ở đâu | Có gì |
 | --- | --- |
-| Trên cùng | Mở và lưu, hoàn tác, **Chạy**, tốc độ, xem theo khách hàng nào, ngôn ngữ, và trợ giúp sau nút **?** |
+| Trên cùng | Mở và lưu, hoàn tác, menu **Xem**, **Chạy**, tốc độ, xem theo khách hàng nào, ngôn ngữ, và trợ giúp sau nút **?** |
 | Bên trái | **Project**: các kịch bản, máy và link. **Các bước**: những gì ghép thành kịch bản. **Bản tin**: đủ 514 bản tin của các tiêu chuẩn |
 | Ở giữa, phía trên | Mặt bằng: nhà máy nhìn từ trên xuống, có các bản tin đang chạy |
 | Ở giữa, phía dưới | **Kịch bản**: bản vẽ. **Máy**: máy có những gì. **Khách hàng**: mỗi khách khác nhau ở đâu |
 | Bên phải | **Chi tiết** của thứ đang chọn, với mọi chỗ sửa được |
 | Dưới cùng | **Trace**: những gì đã xảy ra. **Vấn đề**: project đang sai chỗ nào. **AI agent**: ai đang kết nối và đã làm gì |
+
+## Sắp xếp các panel
+
+Mỗi panel có một tên ở phía trên. Nắm tên đó và kéo đi thì panel đi theo, còn các dấu hiện ra trên cửa sổ cho biết
+thả vào đâu thì được gì: thả lên một mép là nằm cạnh, thả vào giữa là nằm chung một chỗ với panel đang ở đó. Thả
+ra ngoài cửa sổ thì panel có cửa sổ riêng, đặt được sang màn hình thứ hai. Phím tắt ở đó vẫn dùng được như thường.
+
+| Bạn muốn | Làm như sau |
+| --- | --- |
+| Rộng ra, hẹp lại | Kéo đường kẻ giữa hai panel |
+| Cất đi, chỉ để lại tên | Bấm hình ghim. Đưa chuột vào tên ở cạnh cửa sổ thì panel mở ra, bấm hình ghim lần nữa thì nó nằm yên ở đó |
+| Đóng | Bấm dấu × của panel |
+| Mở lại | Menu **Xem**, có đủ mọi panel. Panel về đúng chỗ cũ |
+| Đưa từ cửa sổ riêng về | Bấm hình mũi tên đi xuống khay, hoặc chuột phải vào tên rồi chọn **Đưa về cửa sổ chính** |
+| Về như lúc đầu | Menu **Xem**, **Đặt lại bố cục mặc định** |
+
+Menu **Xem** còn có ba bố cục làm sẵn. **Vẽ kịch bản** dành gần hết chỗ cho bản vẽ. **Theo dõi sản xuất** có mặt
+bằng thật lớn, trace nằm ngay dưới. **Gỡ lỗi** đặt trace ngay cạnh bản vẽ. Đã có bố cục vừa ý thì chọn **Lưu bố
+cục này…** và đặt tên cho nó, từ đó nó nằm trong cùng menu.
+
+Đóng Studio rồi mở lại, mọi panel vẫn ở chỗ bạn đã đặt. Bố cục là của riêng bạn trên máy này chứ không nằm trong
+project, nên người khác mở cùng project thì thấy bố cục của họ. Ctrl+K cũng tìm được mọi panel và mọi bố cục.
 
 ## Đang chọn cái gì, đang chạy tới đâu?
 

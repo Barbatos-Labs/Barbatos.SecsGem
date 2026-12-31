@@ -41,6 +41,7 @@
         <StackPanel Margin="16,20,24,20">
           <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock x:Name="Message" Margin="0,8,0,0" FontSize="13" LineHeight="20" Foreground="#C5CDD8" TextWrapping="Wrap" />
+          <TextBox x:Name="Field" Margin="0,12,0,0" Style="{StaticResource Look.Field}" MaxLength="80" Visibility="Collapsed" />
           <Border x:Name="DetailsBox" Margin="0,12,0,0" Background="{StaticResource Look.Canvas}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1" CornerRadius="4">
             <ScrollViewer MaxHeight="170" Focusable="False" VerticalScrollBarVisibility="Auto">
               <TextBox x:Name="Details" Padding="10,7" Background="Transparent" BorderThickness="0" FontFamily="Consolas" Foreground="{StaticResource Look.Text}" IsReadOnly="True" TextWrapping="Wrap">

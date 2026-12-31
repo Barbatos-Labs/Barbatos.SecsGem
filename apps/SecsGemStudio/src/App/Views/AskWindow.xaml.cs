@@ -103,33 +103,60 @@ public partial class AskWindow : Window
     public static int Ask(Window? owner, AskKind kind, string title, string text, string details, params IReadOnlyList<AskAnswer> answers)
     {
         var window = Make(kind, title, text, details, answers);
+        window.WaitBefore(owner);
+        return window.Chosen;
+    }
+
+    /// <summary>Shows it and waits for a few words.</summary>
+    /// <param name="owner">The window that it is in front of.</param>
+    /// <returns>What is in the field, or null if nothing is or another answer than the first one was given.</returns>
+    public string? AskForText(Window? owner)
+    {
+        WaitBefore(owner);
+        return Chosen == 0 && !string.IsNullOrWhiteSpace(Field.Text) ? Field.Text.Trim() : null;
+    }
+
+    /// <summary>Makes a window that asks for a few words.</summary>
+    /// <param name="title">The question in a few words.</param>
+    /// <param name="text">What somebody has to know to answer.</param>
+    /// <param name="proposed">What is in the field at first. It is marked, so that whoever types has something else.</param>
+    /// <param name="answers">The answers. The first one takes what is in the field.</param>
+    internal static AskWindow MakeForText(string title, string text, string proposed, params IReadOnlyList<AskAnswer> answers)
+    {
+        var window = Make(AskKind.Question, title, text, string.Empty, answers);
+        (window.Field.Text, window.Field.Visibility) = (proposed, Visibility.Visible);
+        window.Field.SelectAll();
+        FocusManager.SetFocusedElement(window, window.Field);
+        return window;
+    }
+
+    /// <summary>Makes the window and does not show it, for a picture of it.</summary>
+    internal static AskWindow Make(AskKind kind, string title, string text, string details, params IReadOnlyList<AskAnswer> answers) => new(kind, title, text, details, answers);
+
+    private void WaitBefore(Window? owner)
+    {
         var behind = owner?.Content as UIElement;
 
         if (owner is { IsVisible: true })
         {
-            window.Owner = owner;
+            Owner = owner;
         }
         else
         {
-            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
 
         behind?.Opacity = 0.45;
 
         try
         {
-            window.ShowDialog();
+            ShowDialog();
         }
         finally
         {
             behind?.Opacity = 1;
         }
-
-        return window.Chosen;
     }
-
-    /// <summary>Makes the window and does not show it, for a picture of it.</summary>
-    internal static AskWindow Make(AskKind kind, string title, string text, string details, params IReadOnlyList<AskAnswer> answers) => new(kind, title, text, details, answers);
 
     /// <summary>Leaves with the last answer, the one that changes nothing.</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

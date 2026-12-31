@@ -8,6 +8,7 @@ using Barbatos.i18n.DependencyInjection;
 using Barbatos.i18n.Json;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Agents;
+using Barbatos.SecsGemStudio.Presentation.Arranging;
 using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Editing;
@@ -79,6 +80,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<HelpViewModel>();
         services.TryAddSingleton<ManualReader>();
         services.TryAddSingleton<ShellViewModel>();
+        services.TryAddSingleton<PanelsViewModel>();
         services.TryAddSingleton<AgentsViewModel>();
         services.TryAddSingleton<Deeds>();
         services.TryAddSingleton<KeysViewModel>();
@@ -97,6 +99,7 @@ public static class PresentationServiceCollectionExtensions
         services.TryAddSingleton<MachineMenu>();
         services.TryAddSingleton<IssuesMenu>();
         services.TryAddSingleton<PaletteMenu>();
+        services.TryAddSingleton<ViewMenu>();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }

@@ -244,6 +244,7 @@ was reworded.
 - 219. Find anything with Ctrl+K, and move, cut and push without a menu
 - 220. A lot in SecsGemStudio is drawn by dragging alone, which ends phase 9
 - 221. A test of the data sets waits for what is said after the answer
+- 222. The panels of SecsGemStudio are where somebody wants them
 
 ## 0. The repository and its build
 
@@ -7583,7 +7584,7 @@ what it can become.
 
 ## 221. A test of the data sets waits for what is said after the answer
 
-test - its hash is added by the next chapter
+test - `f959d66`
 
 CI of `main` was red on Linux after chapter 220, in a test that has nothing to do with it: "it can be read a
 piece at a time and gone on with" found that nothing had been closed yet.
@@ -7595,3 +7596,42 @@ They wait for the event now, as two others already did.
 
 Seen in a copy whose event comes 60 ms late: six cases of the old tests fail, among them the one from CI, and
 none of the new.
+
+## 222. The panels of SecsGemStudio are where somebody wants them
+
+feat - its hash is added by the next chapter
+
+The window was a fixed grid: nothing in it could be moved, and nothing closed. Now each of its twelve panels has a
+name to take it by. It goes beside another, shares a place with it, or gets a window of its own for a second
+screen, and those at the sides can leave only their names at the edge. The new menu **View** opens what is closed,
+has three layouts that are ready, keeps those that somebody makes, and goes back to the default. When Studio is
+closed and opened again, all of it is where it was.
+
+**A layout is data of Studio and no file of AvalonDock.** `Arrangement` is a small tree in `Presentation`, which
+knows no WPF, so its tests run anywhere. `Presentation.Docking` is new. It makes AvalonDock's tree out of that one
+and reads it back, and is the only project that knows AvalonDock. What was written is mended before it is used: a
+panel that is there twice or not at all, a window with nothing in it, sizes that make no sense. A file that cannot
+be read is the default layout and no error, and a panel of a later version has a place beside its neighbour.
+A closed panel keeps its place, also over a restart.
+
+**A panel's window is still Studio.** Its keys work there, a step can be dragged out of it onto the drawing, a
+project can be dropped on it, and it goes when the main window goes.
+
+Three things had to be put right around AvalonDock: what is on top of a column at the left went to the top edge and
+not to the left one, a window that was torn off could reach over the edge of the screen, and the windows of panels
+stayed for two seconds after Studio was gone.
+
+**A fault of chapter 209 was found on the way.** Opened again with a panel in a window of its own, the drawing had no
+lines. The small map in the corner made the ports of every step as well, and those said that they are at the
+corner of the canvas, after the real ones had said where they are. The order in which WPF loads things had hidden
+that. The map draws only colours now.
+
+The self-check goes through all three layouts and through tearing off, closing, opening, putting back and
+tucking away. After each it writes the layout, reads it, compares, and asks whether every line knows where it ends.
+
+Twenty-nine rules were broken one at a time in a copy. One was not noticed, the name that is proposed for a layout
+when that name is taken, and a test has it now. With the old map the self-check ends with an error: twelve steps
+do not know where their lines end.
+
+Seen under Wine: every kind of drop, the menus, a layout kept under a name, a run started from the
+trace's own window, and Studio opened again with that window.

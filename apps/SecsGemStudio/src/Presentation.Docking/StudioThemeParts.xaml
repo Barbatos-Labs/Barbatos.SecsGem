@@ -1,0 +1,560 @@
+<ResourceDictionary x:Class="Barbatos.SecsGemStudio.Presentation.Docking.StudioThemeParts"
+                    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+                    xmlns:here="clr-namespace:Barbatos.SecsGemStudio.Presentation.Docking"
+                    xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
+                    xmlns:menus="clr-namespace:Barbatos.SecsGemStudio.Presentation.Menus;assembly=Barbatos.SecsGemStudio.Presentation"
+                    xmlns:dock="clr-namespace:AvalonDock;assembly=AvalonDock"
+                    xmlns:parts="clr-namespace:AvalonDock.Controls;assembly=AvalonDock"
+                    xmlns:chrome="clr-namespace:Microsoft.Windows.Shell;assembly=AvalonDock">
+
+  <!-- The parts of AvalonDock that somebody sees. What a part has to be called is said by AvalonDock. -->
+  <Geometry x:Key="Dock.Shape.Close">M 0,0 L 8,8 M 8,0 L 0,8</Geometry>
+  <Geometry x:Key="Dock.Shape.Pin">M 2,0.5 L 7,0.5 M 3,0.5 L 3,5 M 6,0.5 L 6,5 M 0.5,5.5 L 8.5,5.5 M 4.5,5.5 L 4.5,10</Geometry>
+  <Geometry x:Key="Dock.Shape.Back">M 0.5,2.5 L 0.5,9.5 L 9.5,9.5 L 9.5,2.5 M 5,0 L 5,6.5 M 2.5,4 L 5,6.5 L 7.5,4</Geometry>
+  <Geometry x:Key="Dock.Shape.Larger">M 0.5,0.5 L 8.5,0.5 L 8.5,8.5 L 0.5,8.5 Z</Geometry>
+  <Geometry x:Key="Dock.Shape.Smaller">M 2.5,2.5 L 2.5,0.5 L 9.5,0.5 L 9.5,7.5 L 7.5,7.5 M 0.5,2.5 L 7.5,2.5 L 7.5,9.5 L 0.5,9.5 Z</Geometry>
+
+  <Style x:Key="Dock.Button" TargetType="Button">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Margin" Value="0,0,2,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Back" Background="Transparent" CornerRadius="4">
+            <Path HorizontalAlignment="Center" VerticalAlignment="Center" Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.2" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+              <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ............................................................ Heads -->
+
+  <DataTemplate x:Key="Dock.Name">
+    <TextBlock Text="{Binding Content.Title}" TextTrimming="CharacterEllipsis" />
+  </DataTemplate>
+
+  <DataTemplate x:Key="Dock.Head">
+    <ContentPresenter x:Name="Own" Content="{Binding}" ContentTemplate="{Binding Content.Head}" />
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Content.Head}" Value="{x:Null}">
+        <Setter TargetName="Own" Property="ContentTemplate" Value="{StaticResource Dock.Name}" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- The head of a panel is the same in the middle and at the side. AvalonDock drags the one in another way than the other. -->
+  <Style x:Key="Dock.HeadBox" TargetType="Border">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="TextElement.Foreground" Value="{StaticResource Look.Dim}" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{StaticResource Look.Hover}" />
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Look.Text}" />
+      </Trigger>
+      <DataTrigger Binding="{Binding IsSelected}" Value="True">
+        <Setter Property="BorderBrush" Value="#8098A3B0" />
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Look.Text}" />
+      </DataTrigger>
+      <!-- Where the keyboard is. -->
+      <DataTrigger Binding="{Binding IsActive}" Value="True">
+        <Setter Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style TargetType="{x:Type parts:LayoutAnchorableTabItem}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutAnchorableTabItem}">
+          <Border Style="{StaticResource Dock.HeadBox}" graph:Menu.Source="{x:Type menus:ViewMenu}" graph:Menu.About="{Binding Content.Page}">
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Dock.Head}" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type parts:LayoutDocumentTabItem}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutDocumentTabItem}">
+          <Border Style="{StaticResource Dock.HeadBox}" graph:Menu.Source="{x:Type menus:ViewMenu}" graph:Menu.About="{Binding Content.Page}">
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Dock.Head}" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Dock.Item" TargetType="TabItem">
+    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+    <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabItem">
+          <ContentPresenter ContentSource="Header" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- What is free beside the heads: all that are in this place are dragged by it together. -->
+  <Style TargetType="{x:Type parts:AnchorablePaneTitle}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:AnchorablePaneTitle}">
+          <Border Background="Transparent" graph:Menu.Source="{x:Type menus:ViewMenu}" graph:Menu.About="{Binding Model.Content.Page, RelativeSource={RelativeSource TemplatedParent}}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ............................................................ Places -->
+
+  <Style x:Key="Dock.Side" TargetType="{x:Type parts:LayoutAnchorablePaneControl}">
+    <Setter Property="Background" Value="{StaticResource Look.Panel}" />
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="TabStripPlacement" Value="Top" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource Dock.Item}" />
+    <Setter Property="graph:OpensUnderDrag.IsOn" Value="True" />
+    <Setter Property="ItemTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <parts:LayoutAnchorableTabItem Model="{Binding}" />
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="ContentTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <parts:LayoutAnchorableControl Model="{Binding}" />
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutAnchorablePaneControl}">
+          <DockPanel Background="{TemplateBinding Background}" ClipToBounds="True" KeyboardNavigation.TabNavigation="Local">
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button x:Name="Back" Style="{StaticResource Dock.Button}" Click="OnDock" Tag="{TemplateBinding SelectedItem}" Content="{StaticResource Dock.Shape.Back}"
+                          ToolTip="{i18n:StringLocalizer Text='view.dock'}" Visibility="Collapsed" />
+                  <Button x:Name="Pin" Style="{StaticResource Dock.Button}" Click="OnTuck" Tag="{TemplateBinding SelectedItem}" Content="{StaticResource Dock.Shape.Pin}"
+                          ToolTip="{i18n:StringLocalizer Text='view.tuck'}" />
+                  <Button Style="{StaticResource Dock.Button}" Click="OnClose" Tag="{TemplateBinding SelectedItem}" Content="{StaticResource Dock.Shape.Close}"
+                          ToolTip="{i18n:StringLocalizer Text='view.close'}" />
+                </StackPanel>
+                <here:SideHeads x:Name="HeaderPanel" DockPanel.Dock="Left" IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+                <parts:AnchorablePaneTitle Model="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}" />
+              </DockPanel>
+            </Border>
+            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding Model.IsHostedInFloatingWindow, RelativeSource={RelativeSource Self}}" Value="True">
+              <Setter TargetName="Pin" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="Back" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Dock.Middle" TargetType="{x:Type parts:LayoutDocumentPaneControl}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Background" Value="{StaticResource Look.Panel}" />
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource Dock.Item}" />
+    <Setter Property="graph:OpensUnderDrag.IsOn" Value="True" />
+    <Setter Property="ItemTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <parts:LayoutDocumentTabItem Model="{Binding}" />
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="ContentTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <parts:LayoutDocumentControl Model="{Binding}" />
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutDocumentPaneControl}">
+          <DockPanel Background="{TemplateBinding Background}" ClipToBounds="True" KeyboardNavigation.TabNavigation="Local">
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Dock.Button}" Click="OnClose" Tag="{TemplateBinding SelectedItem}" Content="{StaticResource Dock.Shape.Close}"
+                        ToolTip="{i18n:StringLocalizer Text='view.close'}" />
+                <here:MiddleHeads x:Name="HeaderPanel" HorizontalAlignment="Left" IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+              </DockPanel>
+            </Border>
+            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+          </DockPanel>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Nothing is left where the work was. -->
+  <Style TargetType="{x:Type parts:LayoutDocumentPaneGroupControl}">
+    <Setter Property="Background" Value="{StaticResource Look.Canvas}" />
+  </Style>
+
+  <!-- Where the keyboard is stands in the head. A frame round all of it would say it again. -->
+  <Style TargetType="{x:Type parts:LayoutAnchorableControl}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutAnchorableControl}">
+          <ContentPresenter Content="{Binding LayoutItem.View, RelativeSource={RelativeSource TemplatedParent}}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type parts:LayoutDocumentControl}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutDocumentControl}">
+          <ContentPresenter Content="{Binding LayoutItem.View, RelativeSource={RelativeSource TemplatedParent}}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type parts:LayoutGridResizerControl}">
+    <Setter Property="Background" Value="{StaticResource Look.Line}" />
+    <Setter Property="BackgroundWhileDragging" Value="{StaticResource Look.Accent}" />
+    <Setter Property="OpacityWhileDragging" Value="0.7" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutGridResizerControl}">
+          <Border Background="{TemplateBinding Background}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="#4C6A8E" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- ............................................................ The edges -->
+
+  <ControlTemplate x:Key="Dock.Edge" TargetType="{x:Type parts:LayoutAnchorSideControl}">
+    <ItemsControl x:Name="Names" Background="{StaticResource Look.Panel}" ItemsSource="{Binding Children, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel>
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsTopSide, RelativeSource={RelativeSource AncestorType={x:Type parts:LayoutAnchorSideControl}}}" Value="True">
+                    <Setter Property="Orientation" Value="Horizontal" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding IsBottomSide, RelativeSource={RelativeSource AncestorType={x:Type parts:LayoutAnchorSideControl}}}" Value="True">
+                    <Setter Property="Orientation" Value="Horizontal" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+          </StackPanel>
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+    </ItemsControl>
+  </ControlTemplate>
+
+  <!-- Text at the left and at the right goes from the top down, as in any other program with such an edge. -->
+  <ControlTemplate x:Key="Dock.EdgeGroup" TargetType="{x:Type parts:LayoutAnchorGroupControl}">
+    <ItemsControl x:Name="Names" Margin="2" ItemsSource="{Binding Children, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+    </ItemsControl>
+    <ControlTemplate.Triggers>
+      <DataTrigger Binding="{Binding Model.Parent.Side, RelativeSource={RelativeSource Self}}" Value="Left">
+        <Setter TargetName="Names" Property="LayoutTransform">
+          <Setter.Value>
+            <RotateTransform Angle="90" />
+          </Setter.Value>
+        </Setter>
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Model.Parent.Side, RelativeSource={RelativeSource Self}}" Value="Right">
+        <Setter TargetName="Names" Property="LayoutTransform">
+          <Setter.Value>
+            <RotateTransform Angle="90" />
+          </Setter.Value>
+        </Setter>
+      </DataTrigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <ControlTemplate x:Key="Dock.EdgeName" TargetType="{x:Type parts:LayoutAnchorControl}">
+    <Border x:Name="Back" Margin="2,1" Padding="10,4" Background="Transparent" CornerRadius="4" Cursor="Hand" TextElement.Foreground="{StaticResource Look.Dim}"
+            graph:Menu.Source="{x:Type menus:ViewMenu}" graph:Menu.About="{Binding Model.Content.Page, RelativeSource={RelativeSource TemplatedParent}}">
+      <ContentPresenter Content="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" ContentTemplate="{StaticResource Dock.Head}" />
+    </Border>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+        <Setter TargetName="Back" Property="TextElement.Foreground" Value="{StaticResource Look.Text}" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <!-- What comes out of an edge lies over the others and has a head of its own, because it is alone there. -->
+  <Style TargetType="{x:Type parts:LayoutAutoHideWindowControl}">
+    <Setter Property="Background" Value="{StaticResource Look.Panel}" />
+    <Setter Property="AnchorableStyle">
+      <Setter.Value>
+        <Style TargetType="{x:Type parts:LayoutAnchorableControl}">
+          <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="{x:Type parts:LayoutAnchorableControl}">
+                <Border Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1" TextElement.Foreground="{StaticResource Look.Text}">
+                  <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource Look.Raised}" BorderBrush="{StaticResource Look.Line}" BorderThickness="0,0,0,1"
+                            graph:Menu.Source="{x:Type menus:ViewMenu}" graph:Menu.About="{Binding Model.Content.Page, RelativeSource={RelativeSource TemplatedParent}}">
+                      <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                          <Button Style="{StaticResource Dock.Button}" Click="OnTuck" Tag="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" Content="{StaticResource Dock.Shape.Back}"
+                                  ToolTip="{i18n:StringLocalizer Text='view.pin'}" />
+                          <Button Style="{StaticResource Dock.Button}" Click="OnClose" Tag="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" Content="{StaticResource Dock.Shape.Close}"
+                                  ToolTip="{i18n:StringLocalizer Text='view.close'}" />
+                        </StackPanel>
+                        <ContentPresenter Margin="12,7" Content="{Binding Model, RelativeSource={RelativeSource TemplatedParent}}" ContentTemplate="{StaticResource Dock.Head}" />
+                      </DockPanel>
+                    </Border>
+                    <ContentPresenter Content="{Binding LayoutItem.View, RelativeSource={RelativeSource TemplatedParent}}" />
+                  </DockPanel>
+                </Border>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ............................................................ A window of its own -->
+
+  <Style TargetType="{x:Type parts:LayoutAnchorableFloatingWindowControl}">
+    <Setter Property="Background" Value="{StaticResource Look.Raised}" />
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="BorderBrush" Value="#4A5360" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="chrome:WindowChrome.WindowChrome">
+      <Setter.Value>
+        <chrome:WindowChrome CaptionHeight="26" CornerRadius="0" GlassFrameThickness="0" ResizeBorderThickness="6" ShowSystemMenu="False" />
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:LayoutAnchorableFloatingWindowControl}">
+          <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <!-- The panels have a window in the window, and that would take the edge by which the window is made larger. -->
+            <DockPanel Margin="4,0,4,4">
+              <DockPanel DockPanel.Dock="Top" Height="29" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" chrome:WindowChrome.IsHitTestVisibleInChrome="True">
+                  <Button x:Name="Larger" Style="{StaticResource Dock.Button}" Command="{x:Static chrome:SystemCommands.MaximizeWindowCommand}"
+                          CommandParameter="{Binding RelativeSource={RelativeSource TemplatedParent}}" Content="{StaticResource Dock.Shape.Larger}" ToolTip="{i18n:StringLocalizer Text='view.larger'}" />
+                  <Button x:Name="Smaller" Style="{StaticResource Dock.Button}" Command="{x:Static chrome:SystemCommands.RestoreWindowCommand}" Visibility="Collapsed"
+                          CommandParameter="{Binding RelativeSource={RelativeSource TemplatedParent}}" Content="{StaticResource Dock.Shape.Smaller}" ToolTip="{i18n:StringLocalizer Text='view.smaller'}" />
+                  <Button Style="{StaticResource Dock.Button}" Command="{Binding HideWindowCommand, RelativeSource={RelativeSource TemplatedParent}}"
+                          Content="{StaticResource Dock.Shape.Close}" ToolTip="{i18n:StringLocalizer Text='view.close-window'}" />
+                </StackPanel>
+                <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Look.Dim}" Text="SecsGemStudio" />
+              </DockPanel>
+              <ContentPresenter Content="{TemplateBinding Content}" />
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsActive" Value="True">
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+            </Trigger>
+            <Trigger Property="WindowState" Value="Maximized">
+              <Setter TargetName="Frame" Property="Padding" Value="6" />
+              <Setter TargetName="Larger" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="Smaller" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ............................................................ Where a panel can be let go -->
+
+  <!-- A small window with the part of it filled that the panel would get. The padding says which part. -->
+  <Style x:Key="Dock.Mark" TargetType="ContentControl">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Margin" Value="2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContentControl">
+          <Border Background="{StaticResource Look.Raised}" BorderBrush="{StaticResource Look.Accent}" BorderThickness="1" CornerRadius="5">
+            <Grid Margin="7">
+              <Border BorderBrush="{StaticResource Look.Dim}" BorderThickness="1" />
+              <Border Margin="{TemplateBinding Padding}" Background="{StaticResource Look.Accent}" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type parts:OverlayWindow}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type parts:OverlayWindow}">
+          <Canvas x:Name="PART_DropTargetsContainer">
+            <Path x:Name="PART_PreviewBox" Fill="#554C9AFF" Stroke="{StaticResource Look.Accent}" StrokeThickness="2" />
+
+            <!-- At an edge of the whole window. -->
+            <Grid x:Name="PART_DockingManagerDropTargets">
+              <ContentControl x:Name="PART_DockingManagerDropTargetLeft" Style="{StaticResource Dock.Mark}" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0,0,14,0" />
+              <ContentControl x:Name="PART_DockingManagerDropTargetRight" Style="{StaticResource Dock.Mark}" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="14,0,0,0" />
+              <ContentControl x:Name="PART_DockingManagerDropTargetTop" Style="{StaticResource Dock.Mark}" Margin="8" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="0,0,0,14" />
+              <ContentControl x:Name="PART_DockingManagerDropTargetBottom" Style="{StaticResource Dock.Mark}" Margin="8" HorizontalAlignment="Center" VerticalAlignment="Bottom" Padding="0,14,0,0" />
+            </Grid>
+
+            <!-- Beside what is at a side, or as one more tab with it. -->
+            <Grid x:Name="PART_AnchorablePaneDropTargets">
+              <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ContentControl x:Name="PART_AnchorablePaneDropTargetTop" Style="{StaticResource Dock.Mark}" Grid.Column="1" Padding="0,0,0,10" />
+                <ContentControl x:Name="PART_AnchorablePaneDropTargetLeft" Style="{StaticResource Dock.Mark}" Grid.Row="1" Padding="0,0,10,0" />
+                <ContentControl x:Name="PART_AnchorablePaneDropTargetInto" Style="{StaticResource Dock.Mark}" Grid.Row="1" Grid.Column="1" Padding="0" />
+                <ContentControl x:Name="PART_AnchorablePaneDropTargetRight" Style="{StaticResource Dock.Mark}" Grid.Row="1" Grid.Column="2" Padding="10,0,0,0" />
+                <ContentControl x:Name="PART_AnchorablePaneDropTargetBottom" Style="{StaticResource Dock.Mark}" Grid.Row="2" Grid.Column="1" Padding="0,10,0,0" />
+              </Grid>
+            </Grid>
+
+            <!-- AvalonDock asks for these too. It has them for documents, and there are none in Studio. -->
+            <Grid x:Name="PART_DocumentPaneDropTargets">
+              <ContentControl x:Name="PART_DocumentPaneDropTargetTop" />
+              <ContentControl x:Name="PART_DocumentPaneDropTargetLeft" />
+              <ContentControl x:Name="PART_DocumentPaneDropTargetInto" />
+              <ContentControl x:Name="PART_DocumentPaneDropTargetRight" />
+              <ContentControl x:Name="PART_DocumentPaneDropTargetBottom" />
+            </Grid>
+
+            <!-- In the middle, the inner marks share what the work has, and the outer ones make a side beside it. -->
+            <Grid x:Name="PART_DocumentPaneFullDropTargets">
+              <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ContentControl x:Name="PART_DocumentPaneDropTargetTopAsAnchorablePane" Style="{StaticResource Dock.Mark}" Grid.Column="2" Padding="0,0,0,14" />
+                <ContentControl x:Name="PART_DocumentPaneFullDropTargetTop" Style="{StaticResource Dock.Mark}" Grid.Row="1" Grid.Column="2" Padding="0,0,0,10" />
+                <ContentControl x:Name="PART_DocumentPaneDropTargetLeftAsAnchorablePane" Style="{StaticResource Dock.Mark}" Grid.Row="2" Padding="0,0,14,0" />
+                <ContentControl x:Name="PART_DocumentPaneFullDropTargetLeft" Style="{StaticResource Dock.Mark}" Grid.Row="2" Grid.Column="1" Padding="0,0,10,0" />
+                <ContentControl x:Name="PART_DocumentPaneFullDropTargetInto" Style="{StaticResource Dock.Mark}" Grid.Row="2" Grid.Column="2" Padding="0" />
+                <ContentControl x:Name="PART_DocumentPaneFullDropTargetRight" Style="{StaticResource Dock.Mark}" Grid.Row="2" Grid.Column="3" Padding="10,0,0,0" />
+                <ContentControl x:Name="PART_DocumentPaneDropTargetRightAsAnchorablePane" Style="{StaticResource Dock.Mark}" Grid.Row="2" Grid.Column="4" Padding="14,0,0,0" />
+                <ContentControl x:Name="PART_DocumentPaneFullDropTargetBottom" Style="{StaticResource Dock.Mark}" Grid.Row="3" Grid.Column="2" Padding="0,10,0,0" />
+                <ContentControl x:Name="PART_DocumentPaneDropTargetBottomAsAnchorablePane" Style="{StaticResource Dock.Mark}" Grid.Row="4" Grid.Column="2" Padding="0,14,0,0" />
+              </Grid>
+            </Grid>
+          </Canvas>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ............................................................ All of it -->
+
+  <Style TargetType="{x:Type dock:DockingManager}">
+    <Setter Property="Background" Value="{StaticResource Look.Canvas}" />
+    <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+    <Setter Property="AnchorablePaneControlStyle" Value="{StaticResource Dock.Side}" />
+    <Setter Property="DocumentPaneControlStyle" Value="{StaticResource Dock.Middle}" />
+    <Setter Property="AnchorSideTemplate" Value="{StaticResource Dock.Edge}" />
+    <Setter Property="AnchorGroupTemplate" Value="{StaticResource Dock.EdgeGroup}" />
+    <Setter Property="AnchorTemplate" Value="{StaticResource Dock.EdgeName}" />
+    <!-- A panel has the menu of Studio. -->
+    <Setter Property="AnchorableContextMenu" Value="{x:Null}" />
+    <Setter Property="DocumentContextMenu" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type dock:DockingManager}">
+          <Grid Background="{TemplateBinding Background}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- Seen where no panel is. -->
+            <TextBlock Grid.Row="1" Grid.Column="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" TextAlignment="Center"
+                       TextWrapping="Wrap" Text="{i18n:StringLocalizer Text='view.nothing'}" />
+            <ContentPresenter Grid.Row="1" Grid.Column="1" Content="{TemplateBinding LayoutRootPanel}" />
+            <ContentPresenter Grid.Row="1" Grid.Column="2" Content="{TemplateBinding RightSidePanel}" />
+            <ContentPresenter Grid.Row="1" Content="{TemplateBinding LeftSidePanel}" />
+            <ContentPresenter Grid.ColumnSpan="3" Content="{TemplateBinding TopSidePanel}" />
+            <ContentPresenter Grid.Row="2" Grid.ColumnSpan="3" Content="{TemplateBinding BottomSidePanel}" />
+            <ContentPresenter x:Name="PART_AutoHideArea" Grid.Row="1" Grid.Column="1" HorizontalAlignment="{TemplateBinding HorizontalAlignment}" VerticalAlignment="{TemplateBinding VerticalAlignment}"
+                              Content="{TemplateBinding AutoHideWindow}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

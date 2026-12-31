@@ -51,14 +51,15 @@ public sealed class ArchitectureTests
             ["Application.Abstractions", "Mcp.Abstractions", "Presentation.Abstractions"],
             ["Barbatos.i18n.DependencyInjection", "Barbatos.i18n.Json", "CommunityToolkit.Mvvm"]),
 
-        // These three are the only ones that know WPF, and the first is the only one that knows the canvas.
+        // These three and the app are the only ones that know WPF. One knows the canvas and one the panels, and nobody else does.
+        ["Presentation.Docking"] = (["Presentation.Graph"], ["Barbatos.i18n.Wpf", "Dirkster.AvalonDock"]),
         ["Presentation.Graph"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius", "Nodify"]),
         ["Presentation.TopDown"] = (["Presentation"], ["Barbatos.i18n.Wpf", "Barbatos.Wpf.Aquarius"]),
 
         // Makes the pages of the manual while Studio is built. No other one knows it, and it knows none.
         ["Manual"] = ([], ["Markdig"]),
         ["App"] = (
-            ["Application", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
+            ["Application", "Manual", "Mcp", "Mcp.Bridge", "Persistence", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown", "SecsGem", "Simulation"],
             ["Barbatos.Wpf.Core"]),
     };
 
@@ -172,7 +173,7 @@ public sealed class ArchitectureTests
     {
         var withWindows = Projects(Path.Combine(Studio, "src")).Where(project => File.ReadAllText(project).Contains("<UseWPF>true</UseWPF>", StringComparison.Ordinal));
 
-        Assert.Equal(["App", "Presentation.Graph", "Presentation.TopDown"], withWindows.Select(ShortName).Order());
+        Assert.Equal(["App", "Presentation.Docking", "Presentation.Graph", "Presentation.TopDown"], withWindows.Select(ShortName).Order());
     }
 
     private static string FindRepository()

@@ -31,6 +31,46 @@ public enum StudioPage
 
     /// <summary>What is wrong with the project.</summary>
     Issues,
+
+    /// <summary>The machines from above, and what goes between them.</summary>
+    Floor,
+
+    /// <summary>What is selected, and what somebody can set of it.</summary>
+    Details,
+
+    /// <summary>What to do now in a sample.</summary>
+    Guide,
+
+    /// <summary>What an AI agent does here.</summary>
+    Agents,
+}
+
+/// <summary>What the pages are called.</summary>
+public static class StudioPageNames
+{
+    /// <summary>Gets all pages, in the order in which somebody reads them in a menu.</summary>
+    public static IReadOnlyList<StudioPage> All { get; } =
+    [
+        StudioPage.Project, StudioPage.Steps, StudioPage.Messages, StudioPage.Floor, StudioPage.Scenario, StudioPage.Machine, StudioPage.Customers,
+        StudioPage.Details, StudioPage.Trace, StudioPage.Issues, StudioPage.Agents, StudioPage.Guide,
+    ];
+
+    /// <summary>Gets the key of what a page is called.</summary>
+    public static string Key(StudioPage page) => page switch
+    {
+        StudioPage.Project => "shell.tab-project",
+        StudioPage.Steps => "shell.tab-nodes",
+        StudioPage.Messages => "shell.tab-messages",
+        StudioPage.Scenario => "shell.tab-scenario",
+        StudioPage.Machine => "shell.tab-machine",
+        StudioPage.Customers => "shell.tab-customers",
+        StudioPage.Trace => "shell.tab-trace",
+        StudioPage.Issues => "shell.tab-issues",
+        StudioPage.Floor => "shell.tab-floor",
+        StudioPage.Details => "inspector.title",
+        StudioPage.Guide => "shell.tab-guide",
+        _ => "shell.tab-agents",
+    };
 }
 
 /// <summary>Which page somebody wants to see.</summary>

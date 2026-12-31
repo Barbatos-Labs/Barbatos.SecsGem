@@ -31,6 +31,8 @@
     "tab-trace": "Trace",
     "tab-agents": "AI agent",
     "tab-issues": "Vấn đề",
+    "tab-floor": "Mặt bằng",
+    "tab-guide": "Hướng dẫn",
     "welcome": "Vẽ kịch bản, chạy thử, rồi đọc những gì đã đi trên đường truyền. Bấm F1 để mở tài liệu hướng dẫn.",
     "welcome-new": "Tạo project mới",
     "welcome-new-help": "Có sẵn một HOST và một kịch bản trống.",
@@ -43,6 +45,31 @@
     "real-time": "Thời gian thật",
     "real-time-tip": "Kịch bản này có bên ngoài Studio tham gia, nên một giây là một giây thật. Tạm dừng chỉ dừng các bước, không dừng được bên ngoài.",
     "no-project": "Chưa mở project nào"
+  },
+  "view": {
+    "button": "Xem",
+    "title": "Các panel và cách bố trí",
+    "panels": "Các panel",
+    "layout": "bố cục",
+    "drawing": "Vẽ kịch bản",
+    "watching": "Theo dõi sản xuất",
+    "debugging": "Gỡ lỗi",
+    "keep": "Lưu bố cục này…",
+    "forget": "Xóa một bố cục",
+    "reset": "Đặt lại bố cục mặc định",
+    "own-name": "Bố cục {number}",
+    "float": "Tách ra cửa sổ riêng",
+    "float-tip": "Để đặt sang màn hình khác. Cũng có thể nắm tên panel và kéo ra ngoài.",
+    "dock": "Đưa về cửa sổ chính",
+    "tuck": "Thu vào cạnh cửa sổ",
+    "tuck-tip": "Chỉ còn tên ở cạnh cửa sổ. Đưa chuột vào tên thì panel mở ra.",
+    "pin": "Ghim lại",
+    "close": "Đóng",
+    "larger": "Phóng to",
+    "smaller": "Thu nhỏ lại",
+    "close-window": "Đóng các panel trong cửa sổ này",
+    "menu-tip": "Những việc làm được với panel này",
+    "nothing": "Nắm tên một panel và kéo vào đây, hoặc mở panel trong menu “Xem”."
   },
   "run": {
     "running": "Đang chạy",
@@ -64,6 +91,11 @@
       "text": "Từ bây giờ kịch bản của project này sẽ gửi thật tới các địa chỉ dưới đây. Máy thật nhận lệnh nào là thi hành lệnh đó.",
       "yes": "Cho phép gửi",
       "no": "Không gửi"
+    },
+    "layout": {
+      "title": "Đặt tên cho bố cục này",
+      "text": "Bố cục được lưu cho riêng bạn trên máy này và có trong menu “Xem”. Nếu tên đã có thì bố cục cũ được thay.",
+      "yes": "Lưu"
     },
     "open-title": "Mở project",
     "save-title": "Lưu project vào thư mục nào?",

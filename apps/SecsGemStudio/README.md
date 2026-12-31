@@ -156,6 +156,7 @@ dotnet run --project apps/SecsGemStudio/src/Manual -- apps/SecsGemStudio/docs ar
 | [`Presentation.Abstractions`](src/Presentation.Abstractions) | What is selected, the texts, the thread of the window, its dialogs and settings |
 | [`Presentation`](src/Presentation) | Everything that is on the screen, without the screen, and all texts in both languages. No WPF, so its tests run anywhere |
 | [`Presentation.Graph`](src/Presentation.Graph) | The canvas, the list of steps and the inspector, in WPF with Nodify, and how Studio looks |
+| [`Presentation.Docking`](src/Presentation.Docking) | The panels: beside one another, at an edge, or in windows of their own, with AvalonDock. Where they are is an `Arrangement`, and that is in `Presentation` |
 | [`Presentation.TopDown`](src/Presentation.TopDown) | The factory from above, in one `Viewport3D`. Where everything is, and what is on its way, is in `Presentation` |
 | [`App`](src/App) | The window, its tables, its questions, and what puts it all together |
 | [`Manual`](src/Manual) | What the build of `App` starts to make the pages of the manual. It is not in Studio, only its pages are |

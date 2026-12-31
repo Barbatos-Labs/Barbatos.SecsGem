@@ -59,7 +59,7 @@ jobs:
           foreach ($language in 'en-US', 'vi-VN') {
             $out = (New-Item -ItemType Directory -Force "artifacts/studio/$language").FullName
             $run = Start-Process $exe -ArgumentList '--self-check', $out, '--language', $language -PassThru
-            $ended = $run.WaitForExit(90000)
+            $ended = $run.WaitForExit(150000)
             Get-ChildItem $out -Filter error.txt | Get-Content
             if (-not $ended) { $run.Kill($true); throw "Studio did not finish in $language." }
             if ($run.ExitCode -ne 0) { throw "Studio ended with $($run.ExitCode) in $language." }

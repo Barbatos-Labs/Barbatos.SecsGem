@@ -98,6 +98,7 @@
     <Project Path="apps/SecsGemStudio/src/Mcp/Barbatos.SecsGemStudio.Mcp.csproj" />
     <Project Path="apps/SecsGemStudio/src/Persistence/Barbatos.SecsGemStudio.Persistence.csproj" />
     <Project Path="apps/SecsGemStudio/src/Presentation.Abstractions/Barbatos.SecsGemStudio.Presentation.Abstractions.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Presentation.Docking/Barbatos.SecsGemStudio.Presentation.Docking.csproj" />
     <Project Path="apps/SecsGemStudio/src/Presentation.Graph/Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
     <Project Path="apps/SecsGemStudio/src/Presentation.TopDown/Barbatos.SecsGemStudio.Presentation.TopDown.csproj" />
     <Project Path="apps/SecsGemStudio/src/Presentation/Barbatos.SecsGemStudio.Presentation.csproj" />

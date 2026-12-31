@@ -47,6 +47,11 @@ public interface IStudioDialogs
     /// <summary>Asks what becomes of changes that are not saved.</summary>
     SaveAnswer AskToSave(string project);
 
+    /// <summary>Asks what somebody calls where they have put the panels.</summary>
+    /// <param name="name">A name to begin with.</param>
+    /// <returns>The name, or null if there is no answer.</returns>
+    string? AskWhatToCallArrangement(string name);
+
     /// <summary>Asks whether what others wrote in the meantime may go.</summary>
     bool AskToOverwrite(string files);
 
@@ -84,4 +89,10 @@ public interface IStudioSettings
 
     /// <summary>Gets or sets how the trace says when something was, or null if nobody has said so.</summary>
     string? TraceTime { get; set; }
+
+    /// <summary>Gets or sets where the panels were when the window was closed, or null if nobody has moved any.</summary>
+    string? Arrangement { get; set; }
+
+    /// <summary>Gets or sets the arrangements that somebody has kept under a name.</summary>
+    string? OwnArrangements { get; set; }
 }

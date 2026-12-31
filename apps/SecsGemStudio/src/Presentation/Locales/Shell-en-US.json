@@ -31,6 +31,8 @@
     "tab-trace": "Trace",
     "tab-agents": "AI agent",
     "tab-issues": "Issues",
+    "tab-floor": "Floor",
+    "tab-guide": "Guide",
     "welcome": "Draw a scenario, run it, and read what went over the wire. F1 opens the manual.",
     "welcome-new": "Begin a new project",
     "welcome-new-help": "With a host and an empty scenario.",
@@ -43,6 +45,31 @@
     "real-time": "Real time",
     "real-time-tip": "Somebody outside Studio takes part in this scenario, so a second is a second. Pause stops only the steps, and never whoever is outside.",
     "no-project": "No project is open"
+  },
+  "view": {
+    "button": "View",
+    "title": "Panels, and where they are",
+    "panels": "Panels",
+    "layout": "layout",
+    "drawing": "Draw scenarios",
+    "watching": "Watch production",
+    "debugging": "Find a fault",
+    "keep": "Keep this layout…",
+    "forget": "Forget a layout",
+    "reset": "Back to the default layout",
+    "own-name": "My layout {number}",
+    "float": "Give it a window of its own",
+    "float-tip": "To put it on another screen. It can also be dragged out by its name.",
+    "dock": "Put it back into the window",
+    "tuck": "Leave only its name",
+    "tuck-tip": "At the edge of the window. It opens when somebody points at it.",
+    "pin": "Keep it open",
+    "close": "Close",
+    "larger": "Make it larger",
+    "smaller": "Make it smaller again",
+    "close-window": "Close the panels in this window",
+    "menu-tip": "What can be done with this panel",
+    "nothing": "Drag a panel here by its name, or open one under “View”."
   },
   "run": {
     "running": "Running",
@@ -64,6 +91,11 @@
       "text": "From now on the scenarios of this project really send to the addresses below. A command that arrives at a real machine is carried out.",
       "yes": "Let them send",
       "no": "Do not send"
+    },
+    "layout": {
+      "title": "What is this layout called?",
+      "text": "It is kept for you on this computer, and is in the menu “View” from then on. One that has this name already is replaced.",
+      "yes": "Keep it"
     },
     "open-title": "Open a project",
     "save-title": "Where does the project go? It is a folder.",

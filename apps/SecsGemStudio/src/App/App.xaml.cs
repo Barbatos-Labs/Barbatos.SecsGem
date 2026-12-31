@@ -72,6 +72,8 @@ public partial class App : WpfApplication
         (_logger, _dialogs) = (Services.GetRequiredService<ILogger<App>>(), Services.GetRequiredService<IStudioDialogs>());
         DispatcherUnhandledException += OnUnhandledException;
 
+        // The windows of the panels are nothing without this one.
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow = Services.GetRequiredService<MainWindow>();
         MainWindow.Show();
         Services.GetRequiredService<AgentsViewModel>().Start();
@@ -109,7 +111,7 @@ public partial class App : WpfApplication
                 e.Cancel = true;
 
                 // One question is enough if it is being asked already.
-                if (window.OwnedWindows.Count == 0)
+                if (!window.OwnedWindows.OfType<Views.AskWindow>().Any())
                 {
                     _ = Dispatcher.InvokeAsync(window.Close);
                 }

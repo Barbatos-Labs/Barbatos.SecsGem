@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 221. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 222. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -138,10 +138,11 @@ customers, packages, faults on purpose, links to real machines, samples with the
 manual and a skill for agents.
 Open:
 
-- **The second round.** After the first real trial the design has phases 8 to 14, in its chapters 5.12 and 5.13.
-  Phase 8 is done: what is selected, open, waiting and under the pointer can be told apart, and the trace has
-  the time of day. So is phase 9: notes, frames, menus, breakpoints, one field that finds everything, and a lot
-  that is drawn by dragging alone. The next is phase 10, panels that can be moved and closed.
+- **The second round.** After the first real trial the design has phases 8 to 14, in its chapter 5.12, and what
+  came of each in the chapters after it. Phase 8 is done: what is selected, open, waiting and under the pointer can
+  be told apart, and the trace has the time of day. So is phase 9: notes, frames, menus, breakpoints, one field that
+  finds everything, and a lot that is drawn by dragging alone. So is phase 10: panels that are moved, closed, torn
+  off and where they were the next time. The next is phase 11, Studio tells of a new version of itself.
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
   minute. If 60 is not reached, the messages become a 2D layer over the scene. Where they are is known without
   WPF, so only `SceneView` and `PacketDrawing` change.

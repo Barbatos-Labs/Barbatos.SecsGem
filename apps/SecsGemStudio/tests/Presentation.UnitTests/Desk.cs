@@ -256,6 +256,14 @@ internal sealed class TestDialogs : IStudioDialogs
         return Answer;
     }
 
+    public string? ArrangementName { get; set; }
+
+    public string? AskWhatToCallArrangement(string name)
+    {
+        Asked.Add(name);
+        return ArrangementName;
+    }
+
     public bool AskToOverwrite(string files)
     {
         Asked.Add(files);
@@ -331,4 +339,8 @@ internal sealed class TestSettings : IStudioSettings
     public string? AgentAccess { get; set; }
 
     public string? TraceTime { get; set; }
+
+    public string? Arrangement { get; set; }
+
+    public string? OwnArrangements { get; set; }
 }

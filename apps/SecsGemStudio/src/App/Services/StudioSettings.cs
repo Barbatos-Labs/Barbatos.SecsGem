@@ -15,6 +15,8 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
     private const string RecentKey = "studio.recent";
     private const string AgentAccessKey = "studio.agent-access";
     private const string TraceTimeKey = "studio.trace-time";
+    private const string ArrangementKey = "studio.arrangement";
+    private const string OwnArrangementsKey = "studio.own-arrangements";
 
     /// <summary>The file in which the installer writes the language that it was asked to speak.</summary>
     private static readonly string LanguageFile = Path.Combine(AppContext.BaseDirectory, "language.txt");
@@ -38,10 +40,31 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
         set => preferences.Set(TraceTimeKey, value);
     }
 
+    /// <remarks>The check of Studio looks at the panels where everybody has them at first.</remarks>
+    public string? Arrangement
+    {
+        get => SelfCheck.IsRunning ? null : preferences.Get<string?>(ArrangementKey, null);
+        set => Keep(ArrangementKey, value);
+    }
+
+    public string? OwnArrangements
+    {
+        get => SelfCheck.IsRunning ? null : preferences.Get<string?>(OwnArrangementsKey, null);
+        set => Keep(OwnArrangementsKey, value);
+    }
+
     // No path has a line break in it.
     public IReadOnlyList<string> Recent
     {
         get => preferences.Get<string?>(RecentKey, null)?.Split('\n', StringSplitOptions.RemoveEmptyEntries) ?? [];
         set => preferences.Set(RecentKey, string.Join('\n', value));
+    }
+
+    private void Keep(string key, string? value)
+    {
+        if (!SelfCheck.IsRunning)
+        {
+            preferences.Set(key, value);
+        }
     }
 }

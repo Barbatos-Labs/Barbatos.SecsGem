@@ -106,6 +106,7 @@ Không project nào dưới `apps/` bị đóng gói, và không project nào d�
 | `Presentation` | Mọi thứ trên màn hình mà không cần màn hình: view model, tệp ngôn ngữ, kịch bản mẫu | `CommunityToolkit.Mvvm`, `Barbatos.i18n.DependencyInjection`, `.Json` | `net10.0` |
 | `Presentation.TopDown` | `Viewport3D`, camera, cảnh, hoạt cảnh gói tin | `Barbatos.Wpf.Aquarius`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
 | `Presentation.Graph` | Canvas của graph, danh sách bước, inspector, và bộ màu chung | như trên, `Nodify` (Q2) | `net10.0-windows…` |
+| `Presentation.Docking` | Các panel: xếp cạnh nhau, thu vào cạnh, tách ra cửa sổ riêng | `Dirkster.AvalonDock`, `Barbatos.i18n.Wpf` | `net10.0-windows…` |
 | `App` | Cửa sổ, bảng trace, bảng bản tin, bảng của máy, hộp thoại, cài đặt, panel AI | `Barbatos.Wpf.Core` | `net10.0-windows…` |
 
 Đến hết Giai đoạn 2 đã có bảy project: bốn project của Giai đoạn 1 (`Domain`, `Application.Abstractions`,
@@ -224,6 +225,8 @@ bước undo.
 | Trace: thời gian | link | chiều | SxFy | tên | node | SML                  |
 +----------------------------------------------------------------------------+
 ```
+
+Đây là bố cục mặc định. Từ Giai đoạn 10, người dùng dời được mọi panel (mục 5.15).
 
 Chọn ở đâu cũng sáng ở mọi nơi: bấm một dòng trace thì link trên 3D và node đã gửi bản tin cùng sáng.
 
@@ -1133,6 +1136,41 @@ hai chỗ còn thiếu:
 
 
 ---
+
+### 5.15 Kết quả Giai đoạn 10
+
+**Mười hai panel, chỗ nào cũng đặt được.** Nắm tên panel để kéo: đặt cạnh nhau, chung một chỗ, hoặc tách ra cửa sổ
+riêng cho màn hình thứ hai. Panel hai bên và phía dưới thu được vào cạnh cửa sổ, chỉ còn tên. Menu **Xem** mở lại
+panel đã đóng, có ba bố cục làm sẵn, giữ bố cục riêng của người dùng, và đặt lại mặc định.
+
+**Bố cục là một kiểu dữ liệu, không phải tệp của AvalonDock.** `Arrangement` là một cây: chia cột hoặc hàng, chỗ chứa
+các panel, cửa sổ riêng. Nó nằm trong `Presentation` nên test chạy được không cần WPF. `Presentation.Docking` dựng cây
+của AvalonDock từ đó rồi đọc ngược lại, và là project duy nhất biết tới AvalonDock. Có ba lợi ích:
+
+- Bố cục đọc từ tệp được sửa lại trước khi dùng: panel lặp, panel thiếu, cửa sổ rỗng, kích thước vô lý. Tệp hỏng hẳn
+  thì dùng bố cục mặc định, không báo lỗi. Panel của phiên bản sau này tự có chỗ, cạnh panel hàng xóm của nó.
+- Panel đã đóng vẫn nằm trong bố cục, nên mở lại là về đúng chỗ cũ, kể cả sau khi khởi động lại.
+- Bản vẽ và mặt bằng nhận phần cửa sổ rộng thêm, các danh sách bên cạnh giữ nguyên bề rộng.
+
+**Cửa sổ tách ra vẫn là Studio.** Phím tắt, kéo thả từ đó vào bản vẽ, thả tệp vào đó đều chạy. Đóng cửa sổ chính thì
+các cửa sổ này đóng theo. Màn hình hôm qua không còn thì cửa sổ về màn hình đang có.
+
+**AvalonDock được vẽ lại toàn bộ** cho hợp với Studio: tên panel, nút, vạch chia, dấu thả. Khi thiếu chỗ thì chỉ tên dài
+nhất bị rút ngắn, không phải mọi tên đều hẹp như nhau. Ba chỗ phải sửa hành vi của nó:
+
+- Panel ở phía trên của cột trái bị thu lên cạnh trên của cửa sổ, vì AvalonDock chỉ hỏi nhóm gần nhất. Studio hỏi
+  xem panel nằm phía nào của bản vẽ.
+- Cửa sổ tách ra lần đầu có thể tràn khỏi màn hình. Studio chọn chỗ và cỡ cho nó.
+- Đóng Studio thì cửa sổ riêng còn lại trên màn hình gần hai giây. Nay nó ẩn ngay.
+
+**Chạy thử tìm ra một lỗi có từ Giai đoạn 8.** Mở lại Studio khi có panel ở cửa sổ riêng thì mọi dây trong bản vẽ biến
+mất. Bản đồ nhỏ ở góc cũng dựng đủ các cổng của từng bước, và các cổng ẩn đó ghi vị trí 0 đè lên vị trí thật. Trước đây
+thứ tự nạp may mắn che đi lỗi này. Nay bản đồ nhỏ chỉ vẽ ô màu, nên cũng nhẹ hơn.
+
+**Tự kiểm tra** (`--self-check`) đi qua cả ba bố cục, tách, đóng, mở, gắn lại và thu một panel. Sau mỗi bước nó ghi bố
+cục ra chữ, đọc lại, so hai bên, rồi xem mọi dây có biết chỗ của mình không.
+
+**Còn thiếu.** Bố cục không điều khiển được qua MCP: nó là của người ngồi trước màn hình, không phải của project.
 
 ## 6. Các quyết định
 

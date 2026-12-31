@@ -8,31 +8,15 @@
              aq:Setup.ViewModel="{x:Type guides:GuideViewModel}">
 
   <!-- It is beside the work and never over it. -->
-  <Border Margin="8,4,8,8" Padding="12,9,12,11" Background="#1D3A30" BorderBrush="#2F6B55" BorderThickness="1" CornerRadius="6" aq:Directives.Show="{Binding IsOpen}">
-    <StackPanel>
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Margin="8,-2,-5,0" VerticalAlignment="Top" Style="{StaticResource Look.SmallButton}" Background="Transparent" BorderThickness="0"
-                Command="{Binding CloseCommand}" Content="×" ToolTip="{i18n:StringLocalizer Text='guide.close'}" />
+  <Border Margin="8" VerticalAlignment="Top" Padding="12,9,12,11" Background="#1D3A30" BorderBrush="#2F6B55" BorderThickness="1" CornerRadius="6" aq:Directives.Show="{Binding IsOpen}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top">
         <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Foreground="#A9BDB4" Text="{Binding Place}" />
         <TextBlock Foreground="#A9BDB4" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
       </DockPanel>
-      <TextBlock Margin="0,5,0,4" FontSize="15" FontWeight="SemiBold" Text="{Binding Heading}" TextWrapping="Wrap" />
-      <ScrollViewer MaxHeight="250" Focusable="False" VerticalScrollBarVisibility="Auto">
-        <TextBlock views:Marked.Text="{Binding Text}" LineHeight="18" TextWrapping="Wrap" />
-      </ScrollViewer>
+      <TextBlock DockPanel.Dock="Top" Margin="0,5,0,4" FontSize="15" FontWeight="SemiBold" Text="{Binding Heading}" TextWrapping="Wrap" />
 
-      <!-- It finds out by itself whether something was done. -->
-      <StackPanel Margin="0,8,0,0" Orientation="Horizontal" aq:Directives.Show="{Binding HasTask}">
-        <Grid Width="16" Height="16" Margin="0,0,7,0">
-          <Ellipse Stroke="#A9BDB4" StrokeThickness="1.5" aq:Directives.Show="{aq:Expr '!IsDone'}" />
-          <Ellipse Fill="{StaticResource Look.Good}" aq:Directives.Show="{Binding IsDone}" />
-          <Path Margin="4,5,4,4" Data="M 0,4 L 3,7 L 8,1" Stretch="Uniform" Stroke="White" StrokeThickness="1.8" aq:Directives.Show="{Binding IsDone}" />
-        </Grid>
-        <TextBlock Foreground="#A9BDB4" Text="{i18n:StringLocalizer Text='guide.to-do'}" aq:Directives.Show="{aq:Expr '!IsDone'}" />
-        <TextBlock Foreground="{StaticResource Look.Good}" FontWeight="SemiBold" Text="{i18n:StringLocalizer Text='guide.done'}" aq:Directives.Show="{Binding IsDone}" />
-      </StackPanel>
-
-      <DockPanel Margin="0,9,0,0" LastChildFill="False">
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,9,0,0" LastChildFill="False">
         <Button DockPanel.Dock="Left" Style="{StaticResource Look.SmallButton}" Command="{Binding ShowCommand}" Content="{i18n:StringLocalizer Text='guide.show'}" aq:Directives.Show="{Binding HasPlace}" />
         <Button DockPanel.Dock="Right" Command="{Binding NextCommand}">
           <Button.Style>
@@ -51,6 +35,22 @@
         </Button>
         <Button DockPanel.Dock="Right" Margin="0,0,5,0" Style="{StaticResource Look.SmallButton}" Command="{Binding BackCommand}" Content="{i18n:StringLocalizer Text='guide.back'}" aq:Directives.Show="{aq:Expr '!IsFirst'}" />
       </DockPanel>
-    </StackPanel>
+
+      <!-- It finds out by itself whether something was done. -->
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Orientation="Horizontal" aq:Directives.Show="{Binding HasTask}">
+        <Grid Width="16" Height="16" Margin="0,0,7,0">
+          <Ellipse Stroke="#A9BDB4" StrokeThickness="1.5" aq:Directives.Show="{aq:Expr '!IsDone'}" />
+          <Ellipse Fill="{StaticResource Look.Good}" aq:Directives.Show="{Binding IsDone}" />
+          <Path Margin="4,5,4,4" Data="M 0,4 L 3,7 L 8,1" Stretch="Uniform" Stroke="White" StrokeThickness="1.8" aq:Directives.Show="{Binding IsDone}" />
+        </Grid>
+        <TextBlock Foreground="#A9BDB4" Text="{i18n:StringLocalizer Text='guide.to-do'}" aq:Directives.Show="{aq:Expr '!IsDone'}" />
+        <TextBlock Foreground="{StaticResource Look.Good}" FontWeight="SemiBold" Text="{i18n:StringLocalizer Text='guide.done'}" aq:Directives.Show="{Binding IsDone}" />
+      </StackPanel>
+
+      <!-- The buttons stay where they are however little room there is. -->
+      <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+        <TextBlock views:Marked.Text="{Binding Text}" LineHeight="18" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </DockPanel>
   </Border>
 </UserControl>

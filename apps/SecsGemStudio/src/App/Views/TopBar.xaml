@@ -90,6 +90,13 @@
             <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Redo}" />
           </Button>
           <Border Style="{StaticResource Gap}" />
+          <Button Click="OnView" IsEnabled="{Binding HasProject}" ToolTip="{i18n:StringLocalizer Text='view.title'}">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Panels}" />
+              <TextBlock Margin="8,0,0,0" Text="{i18n:StringLocalizer Text='view.button'}" />
+            </StackPanel>
+          </Button>
+          <Border Style="{StaticResource Gap}" />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Margin="0,0,0,4" aq:Setup.ViewModel="{x:Type run:RunViewModel}">

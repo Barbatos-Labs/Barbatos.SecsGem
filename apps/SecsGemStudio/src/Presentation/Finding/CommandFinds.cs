@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.Windows.Input;
+using Barbatos.SecsGemStudio.Presentation.Arranging;
 using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
@@ -24,24 +25,26 @@ public sealed class CommandFinds(
     CustomersViewModel customers,
     HelpViewModel help,
     KeysViewModel keys,
+    PanelsViewModel panels,
     StudioPages pages,
     IStudioTexts texts) : IFindSource
 {
-    private static readonly (StudioPage Page, string Name)[] Pages =
-    [
-        (StudioPage.Project, "project"), (StudioPage.Steps, "nodes"), (StudioPage.Messages, "messages"), (StudioPage.Scenario, "scenario"),
-        (StudioPage.Machine, "machine"), (StudioPage.Customers, "customers"), (StudioPage.Trace, "trace"), (StudioPage.Issues, "issues"),
-    ];
-
     /// <inheritdoc/>
     public IEnumerable<Found> All() =>
     [
         .. StudioKeys.All.SelectMany(group => group.Keys).Select(OfKey).OfType<Found>(),
         .. Others(),
-        .. shell.HasProject ? Pages.Select(page => new Found(texts["find.page"], texts[$"shell.tab-{page.Name}"], () => pages.Show(page.Page))) : [],
+        .. StudioPageNames.All.Where(panels.CanToggle).Select(page => new Found(texts["find.page"], texts[StudioPageNames.Key(page)], () => pages.Show(page))),
+        .. panels.IsUsed ? Arrangements() : [],
         .. shell.Samples.Select(sample => new Found(texts["find.sample"], texts[sample.Title], () => shell.OpenSampleCommand.Execute(sample))),
         .. shell.Recent.Select(place => new Found(texts["find.recent"], Path.GetFileName(Path.TrimEndingDirectorySeparator(place)), () => shell.OpenRecentCommand.Execute(place)) { Detail = place }),
         .. shell.Languages.Where(language => language != shell.Language).Select(language => new Found(texts["find.language"], language.Name, () => shell.Language = language)),
+    ];
+
+    private IEnumerable<Found> Arrangements() =>
+    [
+        .. StandardArrangements.All.Select(standard => new Found(texts["view.layout"], texts[standard.Key], () => panels.Arrange(standard.Where))),
+        .. panels.Own.Select(own => new Found(texts["view.layout"], own.Name, () => panels.Arrange(own.Where))),
     ];
 
     private IEnumerable<Found> Others() => new[]
@@ -54,6 +57,8 @@ public sealed class CommandFinds(
         Of(texts["floor.replay"], floor.ReplayCommand),
         Of(texts["customers.add"], customers.AddCommand, shell.HasProject),
         Of(texts["customers.export"], customers.ExportCommand, shell.HasProject),
+        Of(texts["view.keep"], panels.KeepCommand, panels.IsUsed),
+        Of(texts["view.reset"], panels.ResetCommand, panels.IsUsed),
         Of(texts["help.logs"], help.ShowLogsCommand),
     }.OfType<Found>();
 

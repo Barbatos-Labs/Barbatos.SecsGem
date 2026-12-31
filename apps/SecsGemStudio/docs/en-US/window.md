@@ -6,12 +6,34 @@
 
 | Where | What is there |
 | --- | --- |
-| At the top | Open and save, take back, **Run**, how fast, as which customer, the language, and help behind **?** |
+| At the top | Open and save, take back, the menu **View**, **Run**, how fast, as which customer, the language, and help behind **?** |
 | On the left | **Project**: the scenarios, the machines and the links. **Steps**: what a scenario is made of. **Messages**: all 514 messages of the standards |
 | In the middle, above | The floor: the factory from above, with the messages on their way |
 | In the middle, below | **Scenario**: the drawing. **Machine**: what a machine has. **Customers**: what is different for each |
 | On the right | **Details** of what is selected, with everything that can be changed |
 | Below | **Trace**: what has happened. **Issues**: what is wrong with the project. **AI agent**: who is connected and what it has done |
+
+## Put the panels where you want them
+
+Every panel has its name at the top. Take it by that name and the panel comes along, and the marks on the window say
+what happens where you let go: at an edge it goes beside, and in the middle it shares the place with the panel that is
+there. Outside the window it gets a window of its own, which can go to a second screen. The keys work there as well.
+
+| You want | Do this |
+| --- | --- |
+| It wider or narrower | Drag the line between two panels |
+| It out of the way, with only its name left | Press the pin. Point at the name at the edge of the window and the panel comes out, press the pin again and it stays |
+| It closed | Press the × of the panel |
+| It back | The menu **View** has every panel. It comes back to where it was |
+| It back out of a window of its own | Press the arrow into the tray, or the name with the button on the right and then **Put it back into the window** |
+| All as it was at first | The menu **View**, **Back to the default layout** |
+
+The menu **View** also has three layouts that are ready. **Draw scenarios** gives the drawing nearly all the room.
+**Watch production** has a large floor, with the trace right below it. **Find a fault** has the trace right beside
+the drawing. When one suits you, **Keep this layout…** and give it a name, and it is in the same menu from then on.
+
+Close Studio and open it again, and every panel is where you put it. A layout is yours on this computer and no part
+of the project: whoever else opens the project sees their own. Ctrl+K finds every panel and every layout as well.
 
 ## What is selected, and what goes on
 

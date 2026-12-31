@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Where the panels of the window are, and how somebody moves them. What is in them is not known here. -->
+  <PropertyGroup>
+    <TargetFramework>$(StudioWindowsTargetFramework)</TargetFramework>
+    <RootNamespace>Barbatos.SecsGemStudio.Presentation.Docking</RootNamespace>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Barbatos.i18n.Wpf" />
+    <PackageReference Include="Dirkster.AvalonDock" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Presentation.Graph\Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
+  </ItemGroup>
+
+</Project>

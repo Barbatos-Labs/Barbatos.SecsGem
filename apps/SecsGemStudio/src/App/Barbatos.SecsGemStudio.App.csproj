@@ -39,6 +39,7 @@
     <ProjectReference Include="..\Mcp\Barbatos.SecsGemStudio.Mcp.csproj" />
     <ProjectReference Include="..\Mcp.Bridge\Barbatos.SecsGemStudio.Mcp.Bridge.csproj" />
     <ProjectReference Include="..\Persistence\Barbatos.SecsGemStudio.Persistence.csproj" />
+    <ProjectReference Include="..\Presentation.Docking\Barbatos.SecsGemStudio.Presentation.Docking.csproj" />
     <ProjectReference Include="..\Presentation.Graph\Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
     <ProjectReference Include="..\Presentation.TopDown\Barbatos.SecsGemStudio.Presentation.TopDown.csproj" />
     <ProjectReference Include="..\SecsGem\Barbatos.SecsGemStudio.SecsGem.csproj" />

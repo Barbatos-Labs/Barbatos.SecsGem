@@ -6,7 +6,10 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using Barbatos.SecsGemStudio.App.Services;
 using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Arranging;
+using Barbatos.SecsGemStudio.Presentation.Docking;
 using Barbatos.SecsGemStudio.Presentation.Finding;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Guides;
@@ -23,52 +26,73 @@ public partial class MainWindow : Window
     private readonly HelpViewModel _help;
     private readonly FinderViewModel _finder;
     private readonly KeysViewModel _keys;
+    private readonly PanelsViewModel _panels;
     private bool _mayClose;
     private (string? Path, bool IsProject) _dropped;
 
     /// <summary>Makes it.</summary>
-    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help, FinderViewModel finder, KeysViewModel keys)
+    public MainWindow(ShellViewModel shell, RunViewModel run, ScenarioGraphViewModel graph, StudioPages pages, HelpViewModel help, FinderViewModel finder, KeysViewModel keys, PanelsViewModel panels)
     {
         ArgumentNullException.ThrowIfNull(pages);
-        (_shell, _run, _graph, _help, _finder, _keys) = (shell, run, graph, help, finder, keys);
+        ArgumentNullException.ThrowIfNull(panels);
+        (_shell, _run, _graph, _help, _finder, _keys, _panels) = (shell, run, graph, help, finder, keys, panels);
         InitializeComponent();
         pages.Wanted += OnPageWanted;
 
         // On a small screen all of it is to be seen. "Maximized" from the start would lose the size to go back to.
         (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
+
+        if (panels.Begin(Panels) is { } place)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            (Left, Top, Width, Height) = (place.Left, place.Top, place.Width, place.Height);
+            WindowState = place.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+        }
     }
 
     /// <summary>Gets the floor, for a picture of it alone.</summary>
     internal FrameworkElement FloorPart => Factory;
 
-    /// <summary>Gets what is below the floor, for a picture of it alone.</summary>
-    internal FrameworkElement MiddlePart => Middle;
+    /// <summary>Gets what the drawing is in, for a picture of it alone.</summary>
+    internal FrameworkElement MiddlePart => Panels.PaneOf(StudioPage.Scenario)!;
 
-    /// <summary>Shows what is in the project.</summary>
-    internal void ShowProject() => Side.SelectedIndex = 0;
+    /// <summary>Shows a panel. The keyboard stays where it is.</summary>
+    internal void Show(StudioPage page) => Panels.Show(page);
 
-    /// <summary>Shows what the machine has.</summary>
-    internal void ShowMachine() => Middle.SelectedItem = MachineTab;
+    /// <inheritdoc/>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
 
-    /// <summary>Shows who the customers are, and what is different for them.</summary>
-    internal void ShowCustomers() => Middle.SelectedItem = CustomersTab;
-
-    /// <summary>Shows the drawing.</summary>
-    internal void ShowScenario() => Middle.SelectedIndex = 0;
-
-    /// <summary>Shows the kinds of steps there are.</summary>
-    internal void ShowSteps() => Side.SelectedItem = StepsTab;
-
-    /// <summary>Shows the messages of the standards.</summary>
-    internal void ShowMessages() => Side.SelectedItem = MessagesTab;
+        if (WindowStartupLocation == WindowStartupLocation.Manual && !Screens.CanReach(this))
+        {
+            // It was on a screen that is not there today.
+            var screen = SystemParameters.WorkArea;
+            (Width, Height) = (Math.Min(Width, screen.Width), Math.Min(Height, screen.Height));
+            (Left, Top) = (screen.Left + ((screen.Width - Width) / 2), screen.Top + ((screen.Height - Height) / 2));
+        }
+    }
 
     /// <inheritdoc/>
     protected override async void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
 
-        if (_mayClose || Services.SelfCheck.IsRunning)
+        if (!SelfCheck.IsRunning)
         {
+            // Now, because the windows of the panels go with this one. Whoever goes on after all has lost nothing by it.
+            var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+            _panels.End(new WindowPlace(bounds.Left, bounds.Top, bounds.Width, bounds.Height, WindowState == WindowState.Maximized));
+        }
+
+        if (_mayClose || SelfCheck.IsRunning)
+        {
+            // To stop everything takes a moment too, and a panel would be on the screen alone for as long.
+            foreach (var window in Panels.Windows.ToList())
+            {
+                window.Hide();
+            }
+
             return;
         }
 
@@ -103,6 +127,8 @@ public partial class MainWindow : Window
             (ModifierKeys.None, Key.F9) => _graph.ToggleBreakpointCommand,
             (ModifierKeys.None, Key.F10) => _run.StepCommand,
             (ModifierKeys.Control, Key.F10) => _run.RunToHereCommand,
+            (ModifierKeys.Control, Key.N) => _shell.NewCommand,
+            (ModifierKeys.Control, Key.O) => _shell.OpenCommand,
             (ModifierKeys.Control, Key.K) => _finder.OpenCommand,
             (ModifierKeys.Control, Key.F) => _finder.OpenDrawingCommand,
             (ModifierKeys.None, Key.F3) => _finder.NextCommand,
@@ -128,7 +154,13 @@ public partial class MainWindow : Window
 
             if (e.Key == Key.Tab)
             {
-                ShowScenario();
+                Show(StudioPage.Scenario);
+            }
+
+            if (sender != this && (command == _finder.OpenCommand || command == _finder.OpenDrawingCommand))
+            {
+                // It comes up in this window, and that may be on another screen than the one of a panel.
+                Activate();
             }
 
             if (command.CanExecute(null))
@@ -145,59 +177,47 @@ public partial class MainWindow : Window
     {
         if (e.Text == "?" && e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase)
         {
+            if (sender != this)
+            {
+                Activate();
+            }
+
             _keys.ToggleCommand.Execute(null);
             e.Handled = true;
         }
     }
 
-    /// <summary>Goes where a guide or a menu points to.</summary>
+    /// <summary>What a guide or a menu points to is shown by now. In the drawing somebody goes on with the keys.</summary>
     private void OnPageWanted(object? sender, PageWantedEventArgs e)
     {
-        switch (e.Page)
+        if (e.Page == StudioPage.Scenario)
         {
-            case StudioPage.Project:
-                ShowProject();
-                break;
-
-            case StudioPage.Steps:
-                ShowSteps();
-                break;
-
-            case StudioPage.Messages:
-                ShowMessages();
-                break;
-
-            case StudioPage.Scenario:
-                ShowScenario();
-                Drawing.TakeKeyboard();
-                break;
-
-            case StudioPage.Machine:
-                ShowMachine();
-                break;
-
-            case StudioPage.Customers:
-                ShowCustomers();
-                break;
-
-            case StudioPage.Trace:
-                Below.SelectedItem = TraceTab;
-                break;
-
-            case StudioPage.Issues:
-                Below.SelectedItem = IssuesTab;
-                break;
+            Drawing.TakeKeyboard();
         }
     }
 
-    private void OnShowCustomers(object sender, RoutedEventArgs e) => ShowCustomers();
+    /// <summary>In a window of a panel the keys do what they do in this one, and a project can be let go there too.</summary>
+    private void OnPanelWindowOpened(object? sender, WindowOpenedEventArgs e)
+    {
+        var window = e.Window;
+        window.AllowDrop = true;
+        window.PreviewKeyDown += OnPreviewKeyDown;
+        window.PreviewTextInput += OnPreviewTextInput;
+        window.PreviewDragEnter += OnPreviewDragOver;
+        window.PreviewDragOver += OnPreviewDragOver;
+        window.PreviewDrop += OnPreviewDrop;
+        window.DragEnter += OnDragOver;
+        window.DragOver += OnDragOver;
+    }
+
+    private void OnShowCustomers(object sender, RoutedEventArgs e) => Show(StudioPage.Customers);
 
     /// <summary>What a difference is about is on the drawing if it is a step. A machine and a link are beside it, and on the floor.</summary>
-    private void OnDifferenceOpened(object? sender, EventArgs e) => ShowScenario();
+    private void OnDifferenceOpened(object? sender, EventArgs e) => Show(StudioPage.Scenario);
 
     private void OnStepChosen(object? sender, StepChosenEventArgs e)
     {
-        ShowScenario();
+        Show(StudioPage.Scenario);
         _graph.AddNext(e.Item.Type);
     }
 

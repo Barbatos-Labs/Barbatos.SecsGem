@@ -3,7 +3,11 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Windows;
 using System.Windows.Controls;
+using Barbatos.SecsGemStudio.Presentation.Menus;
+using Barbatos.Wpf.Aquarius.Composition;
+using Menu = Barbatos.SecsGemStudio.Presentation.Graph.Menu;
 
 namespace Barbatos.SecsGemStudio.App.Views;
 
@@ -12,4 +16,10 @@ public partial class TopBar : UserControl
 {
     /// <summary>Makes it.</summary>
     public TopBar() => InitializeComponent();
+
+    private void OnView(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        Menu.Show(((IMenuSource)Setup.Resolve(typeof(ViewMenu))!).MenuFor(null), button, new Point(0, button.ActualHeight));
+    }
 }

@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Barbatos.SecsGemStudio.App.Views;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Presentation;
+using Barbatos.SecsGemStudio.Presentation.Arranging;
 using Barbatos.SecsGemStudio.Presentation.Customers;
 using Barbatos.SecsGemStudio.Presentation.Floor;
 using Barbatos.SecsGemStudio.Presentation.Graph;
@@ -26,7 +27,7 @@ namespace Barbatos.SecsGemStudio.App.Services;
 /// <c>SecsGemStudio --self-check folder [--language vi-VN]</c> ends with 0 if every scenario passed and nothing went wrong.
 /// The pictures that the manual has are in <c>manual</c> below that folder, under the names that it has for them.
 /// </remarks>
-internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
+internal sealed partial class SelfCheck(ShellViewModel shell, PanelsViewModel panels, RunViewModel run, TraceViewModel trace, FloorViewModel floor, ScenarioGraphViewModel graph, ProjectTreeViewModel tree, MessagesViewModel messages, CustomersViewModel customers, InspectorViewModel inspector, GuideViewModel guide, ISelection selection, IStudioTexts texts, FileLoggerProvider log)
 {
     /// <summary>What Studio ends with when its log has an error.</summary>
     public const int SomethingWentWrong = 3;
@@ -58,7 +59,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             await SettleAsync();
             Picture(window, folder, "2-scenario");
 
-            window.ShowSteps();
+            window.Show(StudioPage.Steps);
             graph.Show(graph.Scenario!.Id, new("send"));
             await SettleAsync();
             Picture(window, folder, "3-step");
@@ -78,7 +79,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             trace.Selected = trace.Rows.FirstOrDefault(row => row.Name == "S2F41");
             await SettleAsync();
             Picture(window, folder, "4-run");
-            window.ShowProject();
+            window.Show(StudioPage.Project);
             await SettleAsync();
             Picture(window, folder, $"{Manual}/window");
 
@@ -91,27 +92,27 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             Picture(window, folder, "4-replay");
             Picture(window, folder, $"{Manual}/run");
 
-            window.ShowMachine();
+            window.Show(StudioPage.Machine);
             tree.SelectCommand.Execute(tree.Links[0]);
             await SettleAsync();
             Picture(window, folder, "5-machine");
             Picture(window, folder, $"{Manual}/machine", window.MiddlePart);
 
-            window.ShowMessages();
+            window.Show(StudioPage.Messages);
             messages.Selected = messages.Rows.First(row => row.Key == "S2F41");
             await SettleAsync();
             Picture(window, folder, "6-messages");
 
             var wire = trace.Rows.Select(row => $"{row.Time} {row.From} {row.To} {row.Name} {row.Text}").ToList();
 
-            window.ShowCustomers();
+            window.Show(StudioPage.Customers);
             customers.Shown = customers.Choices[^1];
             tree.SelectCommand.Execute(tree.Links[0]);
             await SettleAsync();
             Picture(window, folder, "7-customer");
             Picture(window, folder, $"{Manual}/customers", window.MiddlePart);
 
-            window.ShowScenario();
+            window.Show(StudioPage.Scenario);
             customers.Shown = customers.Choices[1];
             graph.Show(graph.Scenario!.Id, new("send"));
             await SettleAsync();
@@ -160,6 +161,12 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
                 guide.NextCommand.Execute(null);
                 await SettleAsync();
                 Picture(window, folder, $"10-{sample.Key}");
+            }
+
+            if (await ArrangeAsync(window, folder) is { Count: > 0 } wrong)
+            {
+                await File.WriteAllLinesAsync(Path.Combine(folder, "error.txt"), wrong);
+                return SomethingWentWrong;
             }
 
             // Shown and not asked: nobody is there to answer.
@@ -219,6 +226,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             "192.0.2.10:5000\n192.0.2.11:5000",
             new AskAnswer(texts["dialog.go-outside.yes"], AnswerKind.Risky),
             new AskAnswer(texts["dialog.go-outside.no"], IsDefault: true)));
+        yield return ("11-ask-name", StudioDialogs.WhatToCallArrangement(texts, texts.Fill("view.own-name", ("number", "1"))));
     }
 
     /// <summary>Waits until the window has nothing left to do, twice: a layout can ask for another.</summary>
@@ -245,21 +253,32 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
         var content = (FrameworkElement)window.Content;
 
         // What is drawn begins where the content does, so its margin is in the picture.
-        var (width, height) = (content.ActualWidth + content.Margin.Left + content.Margin.Right, content.ActualHeight + content.Margin.Top + content.Margin.Bottom);
-        var picture = new RenderTargetBitmap((int)(width * Scale), (int)(height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+        var size = new Size(content.ActualWidth + content.Margin.Left + content.Margin.Right, content.ActualHeight + content.Margin.Top + content.Margin.Bottom);
 
         try
         {
-            picture.Render(content);
+            var picture = Drawn(content, size);
+            Keep(part is null ? picture : new CroppedBitmap(picture, PlaceOf(part, window)), folder, name);
         }
         catch (FileNotFoundException)
         {
             // WPF draws a picture without the graphics card, and Wine does not have what it needs to do that in 3D.
-            return;
         }
+    }
 
+    private static RenderTargetBitmap Drawn(FrameworkElement element) => Drawn(element, element.RenderSize);
+
+    private static RenderTargetBitmap Drawn(Visual visual, Size size)
+    {
+        var picture = new RenderTargetBitmap((int)(size.Width * Scale), (int)(size.Height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+        picture.Render(visual);
+        return picture;
+    }
+
+    private static void Keep(BitmapSource picture, string folder, string name)
+    {
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(part is null ? picture : new CroppedBitmap(picture, PlaceOf(part, window))));
+        encoder.Frames.Add(BitmapFrame.Create(picture));
         using var file = File.Create(Path.Combine(folder, $"{name}.png"));
         encoder.Save(file);
     }

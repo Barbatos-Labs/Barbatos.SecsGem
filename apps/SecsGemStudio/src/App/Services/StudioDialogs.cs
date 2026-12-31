@@ -65,6 +65,16 @@ internal sealed class StudioDialogs(IStudioTexts texts) : IStudioDialogs
         new AskAnswer(texts["dialog.overwrite.yes"], AnswerKind.Risky),
         new AskAnswer(texts["dialog.cancel"], IsDefault: true)) == 0;
 
+    public string? AskWhatToCallArrangement(string name) => WhatToCallArrangement(texts, name).AskForText(Owner);
+
+    /// <summary>Makes the window that asks for the name of an arrangement and does not show it.</summary>
+    internal static AskWindow WhatToCallArrangement(IStudioTexts texts, string name) => AskWindow.MakeForText(
+        texts["dialog.layout.title"],
+        texts["dialog.layout.text"],
+        name,
+        new AskAnswer(texts["dialog.layout.yes"], AnswerKind.Good, IsDefault: true),
+        new AskAnswer(texts["dialog.cancel"]));
+
     /// <remarks>What comes after an empty line are the words of whoever refused. Somebody may want to copy them.</remarks>
     public void Tell(string message)
     {

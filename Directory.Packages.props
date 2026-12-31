@@ -57,6 +57,7 @@
     <PackageVersion Include="Barbatos.Wpf.Aquarius" Version="2.6.0" />
     <PackageVersion Include="Barbatos.Wpf.Core" Version="2.6.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Dirkster.AvalonDock" Version="5.1.0" />
     <PackageVersion Include="Nodify" Version="7.3.0" />
     <!-- Makes the pages of Studio's manual while it is built. Nothing of it is in Studio. -->
     <PackageVersion Include="Markdig" Version="1.8.0" />

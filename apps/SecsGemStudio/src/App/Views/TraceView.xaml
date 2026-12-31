@@ -99,12 +99,18 @@
     </Style>
   </UserControl.Resources>
 
-  <Grid>
+  <!-- What a line says is beside the lines, or below them where the panel is narrow. -->
+  <Grid x:Name="Whole">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="3*" MinWidth="260" />
       <ColumnDefinition Width="4" />
       <ColumnDefinition Width="*" MinWidth="160" />
     </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition />
+      <RowDefinition Height="0" />
+      <RowDefinition Height="0" />
+    </Grid.RowDefinitions>
 
     <DockPanel Margin="8,4,0,4">
       <Grid DockPanel.Dock="Top" Margin="0,0,0,2">
@@ -181,9 +187,9 @@
       </Grid>
     </DockPanel>
 
-    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Focusable="False" Background="{StaticResource Look.Line}" />
+    <GridSplitter x:Name="Between" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Focusable="False" Background="{StaticResource Look.Line}" />
 
-    <DockPanel Grid.Column="2" Margin="10,6,8,8">
+    <DockPanel x:Name="Body" Grid.Column="2" Margin="10,6,8,8">
       <TextBlock DockPanel.Dock="Top" Margin="0,0,0,4" FontWeight="SemiBold" Text="{Binding DetailTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DetailTitle}" />
       <Grid>
         <TextBox IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" FontFamily="Consolas" Foreground="{StaticResource Look.Text}" VerticalContentAlignment="Top"
