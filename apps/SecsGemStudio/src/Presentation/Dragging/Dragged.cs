@@ -61,6 +61,11 @@ public sealed record DraggedScenario(string Title, Id<Scenario> Scenario) : Drag
 /// <param name="Machine">Which one.</param>
 public sealed record DraggedMachine(string Title, Id<Endpoint> Machine) : Dragged(Title);
 
+/// <summary>A link between a host and a machine.</summary>
+/// <param name="Title">What the label beside the pointer calls it.</param>
+/// <param name="Link">Which one.</param>
+public sealed record DraggedLink(string Title, Id<Link> Link) : Dragged(Title);
+
 /// <summary>What a machine can have several of.</summary>
 public enum MachinePart
 {

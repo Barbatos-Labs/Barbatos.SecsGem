@@ -75,6 +75,7 @@ would take it has a blue edge. If it can become several things, Studio asks whic
 | A row of the page **Machine**, by the dots in front of it | A step about this event, alarm, command or variable. The machine is filled in, and so are the parameters of a command |
 | A message from the **Trace** | The same as from **Messages**, about the same event or command. **Send message** has exactly what went over the link |
 | A machine or a scenario from **Project** | **Machine**, **Run scenario** |
+| A link from **Project** | **Connect**, or another step about the link, such as **Cut the cable** |
 | **Note (N)** | A note |
 
 Where you let go of it matters:
@@ -87,6 +88,20 @@ Where you let go of it matters:
 
 A tab opens if you hold something over it for a moment. So an event can go from the page **Machine** to the page
 **Scenario** in one go.
+
+The lot of this page needs hardly more than that. Let go of each of these on the step before it, and choose what it
+becomes where Studio asks:
+
+1. The link onto **Start**: **Connect**
+2. S1F13 from **Messages**: **Establish communications**
+3. The variable 2001 LotId from the page **Machine**: **Define reports**
+4. The event 102 ProcessEnd: **Link event reports**. The report with the lot is filled in already.
+5. The event 102 once more, onto the port **Done** of that step: **Enable events**
+6. The command START: **Send remote command**, with its parameter LOTID
+7. The event 102 again: **Wait for event**
+8. **Pass** from **Steps**
+
+If the scenario has a variable `lot`, it stands in LOTID and in the LotId of the event by itself.
 
 What is on the drawing already can do more, too:
 

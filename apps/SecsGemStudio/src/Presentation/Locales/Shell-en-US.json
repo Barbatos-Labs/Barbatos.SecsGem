@@ -266,6 +266,7 @@
     "show-scenario": "Show it",
     "scenario-into": "Call it from “{scenario}”",
     "machine-into": "Put it into “{scenario}”",
+    "link-into": "Connect it in “{scenario}”",
     "what-it-has": "What it has: events, alarms, commands",
     "on-floor": "Go to it on the floor",
     "machine-here": "Add a machine here",

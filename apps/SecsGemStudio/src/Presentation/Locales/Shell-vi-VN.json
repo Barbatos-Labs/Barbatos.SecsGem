@@ -266,6 +266,7 @@
     "show-scenario": "Mở ra xem",
     "scenario-into": "Gọi từ kịch bản “{scenario}”",
     "machine-into": "Đưa vào kịch bản “{scenario}”",
+    "link-into": "Kết nối nó trong kịch bản “{scenario}”",
     "what-it-has": "Khai báo của máy: event, alarm, lệnh",
     "on-floor": "Tới chỗ của nó trên mặt bằng",
     "machine-here": "Thêm máy ở đây",

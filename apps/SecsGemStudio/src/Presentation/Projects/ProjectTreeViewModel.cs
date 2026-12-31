@@ -41,6 +41,7 @@ public sealed partial class TreeRow(Selected target) : ObservableObject, IDragga
     {
         SelectedScenario scenario => new DraggedScenario(Name, scenario.Scenario),
         SelectedEndpoint endpoint => new DraggedMachine(Name, endpoint.Endpoint),
+        SelectedLink link => new DraggedLink(Name, link.Link),
         _ => null,
     };
 

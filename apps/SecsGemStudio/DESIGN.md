@@ -1122,6 +1122,15 @@ tài liệu mà không chạy.
 - Cắt nhiều dây bằng một nhát (Alt+kéo) và đẩy chỗ (Shift+kéo) cũng vậy. Khung đang thu gọn thì hoặc đi cả, hoặc đứng yên,
   vì người dùng không thấy bước nào bên trong nằm ở phía nào của đường đẩy.
 
+**Nghiệm thu: "Lot Start" vẽ được chỉ bằng kéo thả.** Một test đi từ project trống: thêm một máy, rồi kéo link, bản tin,
+biến, event và lệnh vào bản vẽ, mỗi thứ thả lên bước trước nó. Nó chạy đạt và HOST nhận đúng mã lô, ở cả hai ngôn ngữ,
+không lần nào phải nối dây hay chọn trong một ô. Chỉ còn số giây và lý do không đạt là phải viết. Làm test này mới thấy
+hai chỗ còn thiếu:
+
+- Không có gì để kéo ra bước **Kết nối**, bước mà kịch bản nào cũng bắt đầu bằng nó. Giờ kéo được một link.
+- Kéo một event vào **Gắn report vào event** thì chỗ report vẫn trống. Giờ nó tự nhận những report mà kịch bản đã định
+  nghĩa và có biến của event đó.
+
 
 ---
 

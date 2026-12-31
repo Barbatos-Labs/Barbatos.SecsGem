@@ -242,6 +242,7 @@ was reworded.
 - 217. A right click in SecsGemStudio offers what can be done there
 - 218. A run of SecsGemStudio pauses where somebody wants to look
 - 219. Find anything with Ctrl+K, and move, cut and push without a menu
+- 220. A lot in SecsGemStudio is drawn by dragging alone, which ends phase 9
 
 ## 0. The repository and its build
 
@@ -7512,7 +7513,7 @@ now.
 
 ## 219. Find anything with Ctrl+K, and move, cut and push without a menu
 
-feat - its hash is added by the next chapter
+feat - `94406f9`
 
 SecsGemStudio could do more and more things quickly, and nobody could know where. This is the second half
 of phase 9e: one field that knows everything, keys for what only the mouse could do, and one move of the
@@ -7552,3 +7553,29 @@ Tests: 21 new ones. Sixty rules were broken one at a time in a copy. Seven were 
 them now. Seen under Wine:
 the field, the sheet, the search in the drawing, the arrows, three lines cut at once and one Undo, and a
 frame that grows while what is in it is pushed.
+
+## 220. A lot in SecsGemStudio is drawn by dragging alone, which ends phase 9
+
+feat - its hash is added by the next chapter
+
+Phase 9 was to be done when somebody can draw "Lot Start" without choosing in a field or joining a line. A
+test does that now, in both languages: a new project, one machine, and then the link, two messages, a variable,
+two events and two commands, each let go on the step before it. The lot passes, and the host has heard which one
+it was. How long a delay is and why a scenario fails are all that is left to write.
+
+Two things were missing, and nobody had noticed before the test was written:
+
+**A link can be dragged.** Nearly every scenario begins with Connect, and nothing in any list became it. A link
+becomes Connect, and also Disconnect, Linktest, Deselect or a cable that is cut, each about the machine at its
+end. Its menu has "Connect it in" the scenario that is shown.
+
+**An event is linked to the reports that are about it.** Dragged into "Link event reports" it had none, and an
+event without a report says that something has happened and not to which lot. Now it takes the reports that the
+scenario defines for that machine with a variable of that event.
+
+The manual tells the same way, eight drags from an empty project. Its pictures are new: taken on Windows by the
+run of CI for the chapter before.
+
+Eight rules were broken one at a time in a copy. One was not noticed, because the sample has a single machine and
+Studio fills that in by itself; the test has a second one now. Seen under Wine: the link dragged onto Start, and
+what it can become.

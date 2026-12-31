@@ -37,6 +37,9 @@ public sealed class StepOffers(NodeCatalog nodes, IMessageCatalogue messages, IS
         [MachinePart.Command] = ["host.send-command", "equipment.on-command"],
     };
 
+    // What a scenario does with a link: the first of them begins nearly every one.
+    private static readonly string[] AtALink = ["link.connect", "link.disconnect", "link.linktest", "link.deselect", "fault.cut-cable"];
+
     /// <summary>Gives the steps that it can become, the likeliest first.</summary>
     internal IReadOnlyList<StepOffer> StepsFor(Dragged what, SimulationProject project, Scenario scenario)
     {
@@ -50,6 +53,9 @@ public sealed class StepOffers(NodeCatalog nodes, IMessageCatalogue messages, IS
 
             case DraggedMachine { Machine: var machine }:
                 return project.FindEndpoint(machine) is { Role: EndpointRole.Equipment } ? [Step("data.endpoint", machine)] : [];
+
+            case DraggedLink { Link: var link }:
+                return project.FindLink(link) is { Equipment.Endpoint: var end } ? [.. AtALink.Select(kind => Step(kind, end))] : [];
 
             case DraggedTemplate { Template: var template }:
                 var kept = new Field("template", template.Value);
@@ -145,7 +151,7 @@ public sealed class StepOffers(NodeCatalog nodes, IMessageCatalogue messages, IS
             [
                 .. Single(ParameterKind.Event, part.Id, [.. ValuesOf(type.Key, part, machine, scenario)]),
                 .. Added(ParameterKind.Events, part.Id, item => item == part.Id),
-                .. Added(ParameterKind.EventReports, Group(new("event", part.Id), new("reports", new ListValue([]))), item => item is GroupValue group && group["event"] == part.Id),
+                .. Added(ParameterKind.EventReports, Group(new("event", part.Id), new("reports", ReportsFor(part, machine, scenario))), item => item is GroupValue group && group["event"] == part.Id),
             ],
             MachinePart.Alarm => Single(ParameterKind.Alarm, part.Id),
             MachinePart.Command => Single(ParameterKind.Command, part.Id, [.. ValuesOf(type.Key, part, machine, scenario)]),
@@ -205,9 +211,28 @@ public sealed class StepOffers(NodeCatalog nodes, IMessageCatalogue messages, IS
             "host.define-reports" => [new("reports", new ListValue([Report(part, machine)]))],
             "host.read-constants" => [new("constants", one)],
             "host.enable-events" => [new("events", one)],
-            "host.link-events" => [new("events", new ListValue([Group(new("event", part.Id), new("reports", new ListValue([])))]))],
+            "host.link-events" => [new("events", new ListValue([Group(new("event", part.Id), new("reports", ReportsFor(part, machine, scenario)))]))],
             _ => [new(part.Part switch { MachinePart.Alarm => "alarm", MachinePart.Command => "command", _ => "event" }, part.Id), .. ValuesOf(kind, part, machine, scenario)],
         };
+    }
+
+    /// <summary>Gives the reports that belong to an event: those that the scenario defines with a variable of it.</summary>
+    /// <remarks>An event without a report says that something has happened, and not to which lot. Nobody links it to say only that.</remarks>
+    private static ListValue ReportsFor(DraggedPart part, EquipmentDefinition machine, Scenario scenario)
+    {
+        var variables = machine.Events.Find(item => item.Id == Number(part.Id))?.Variables ?? [];
+
+        return new ListValue(
+        [
+            .. scenario.Nodes
+                .Where(node => node.Type == "host.define-reports" && scenario.MachineOf(node) == part.Machine)
+                .SelectMany(node => Items(node["reports"]))
+                .OfType<GroupValue>()
+                .Where(report => Items(report["variables"]).Any(variable => variables.Contains(Number(variable))))
+                .Select(report => report["id"])
+                .OfType<ParameterValue>()
+                .Distinct(),
+        ]);
     }
 
     /// <summary>Gives the values that go along with an event that happens, or with a command that is sent. Somebody has only to write what they are.</summary>

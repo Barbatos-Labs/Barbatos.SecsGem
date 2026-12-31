@@ -71,6 +71,7 @@ nhận có viền xanh. Nếu có nhiều cách dùng, Studio hỏi khi bạn th
 | Một dòng ở trang **Máy**, nắm vào mấy dấu chấm đầu dòng | Một bước về đúng event, alarm, lệnh hoặc biến đó. Máy được điền sẵn, tham số của lệnh cũng vậy |
 | Một bản tin trong **Trace** | Giống như ở trang **Bản tin**, và nói về đúng event hay lệnh đó. **Gửi bản tin** giữ nguyên nội dung đã đi qua link |
 | Một máy hoặc một kịch bản ở trang **Project** | **Máy**, **Chạy kịch bản khác** |
+| Một link ở trang **Project** | **Kết nối**, hoặc một bước khác về link, ví dụ **Cắt cáp** |
 | **Ghi chú (N)** | Một ghi chú |
 
 Thả ở đâu thì kết quả theo đó:
@@ -83,6 +84,20 @@ Thả ở đâu thì kết quả theo đó:
 
 Giữ chuột một lúc trên một tab thì tab đó mở ra. Nhờ vậy kéo được một event từ trang **Máy** sang trang **Kịch bản**
 trong một lần.
+
+Lô ở đầu trang này gần như chỉ cần kéo thả là xong. Thả lần lượt từng thứ lên bước vừa có, và chọn nó thành gì khi
+Studio hỏi:
+
+1. Link, thả lên **Bắt đầu**: **Kết nối**
+2. S1F13 ở trang **Bản tin**: **Thiết lập giao tiếp**
+3. Biến 2001 LotId ở trang **Máy**: **Định nghĩa report**
+4. Event 102 ProcessEnd: **Gắn report vào event**. Report có mã lô đã được điền sẵn.
+5. Lại event 102, thả vào cổng **Xong** của bước đó: **Bật/tắt event**
+6. Lệnh START: **Gửi lệnh từ xa**, có sẵn tham số LOTID
+7. Lại event 102: **Chờ event**
+8. **Đạt** ở trang **Các bước**
+
+Nếu kịch bản có biến `lot` thì nó tự nằm vào LOTID và vào LotId của event.
 
 Những gì đã có trên bản vẽ cũng thao tác nhanh được:
 

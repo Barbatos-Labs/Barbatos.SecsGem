@@ -304,6 +304,10 @@ and fails if somebody asks for it by name.
 | Ctrl+D | Another one of what is selected: steps, notes, a frame, or a scenario or a machine in the list |
 | F2 | Write on the selected note, or a new title for the selected frame, or a new name for the row |
 
+What a list shows can be dragged onto the drawing: a kind of step, a message, an event or a command of a machine, a
+line of the trace, a link. Words beside the pointer say what it becomes there: a step behind the one under it, in a
+line, at a port, or a value in a field. A lot can be drawn that way and no other, and a test does it.
+
 A right click opens a menu wherever there is something to do, and Shift+F10 does so without the mouse. While a
 scenario runs, the menus of machines, links and steps do something by hand: an event, an alarm, a command, a cable
 that is cut. The trace says that it was by hand.

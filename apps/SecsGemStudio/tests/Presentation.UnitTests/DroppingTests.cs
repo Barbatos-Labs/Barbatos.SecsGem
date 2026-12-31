@@ -10,6 +10,7 @@ using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Dragging;
 using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.Presentation.Machines;
+using Barbatos.SecsGemStudio.Presentation.Menus;
 using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.Presentation.UnitTests;
@@ -291,9 +292,132 @@ public sealed class DroppingTests
         desk.Graph.Aim(desk.Tree.Endpoints.Single(row => !row.IsHost).Dragged!, Nowhere, null, 10).Ways[0].Do!();
         Assert.Equal(("data.endpoint", Etcher), (desk.Scenario.Nodes[^1].Type, desk.Scenario.Nodes[^1].Endpoint));
 
-        // A link is between two of them, and is nothing by itself.
-        Assert.Null(desk.Tree.Links.Single().Dragged);
+        // What somebody does with a link is about the machine at its end.
+        var link = desk.Tree.Links.Single().Dragged!;
+        Assert.Equal(["link.connect", "link.disconnect", "link.linktest", "link.deselect", "fault.cut-cable"], Kinds(desk, link));
+        MenuTests.Do(desk.Menu<ProjectMenu>(desk.Tree.Links.Single()), $"Connect it in “{desk.Scenario.Name}”");
+        Assert.Equal(("link.connect", Etcher), (desk.Scenario.Nodes[^1].Type, desk.Scenario.Nodes[^1].Endpoint));
+        desk.Tree.AddMachineCommand.Execute(null);
+        desk.Graph.Aim(desk.Tree.Links[^1].Dragged!, new CanvasPoint(5000, 3000), null, 10).Ways[0].Do!();
+        Assert.Equal(desk.Session.Current!.Project.Endpoints[^1].Id, desk.Scenario.Nodes[^1].Endpoint);
     });
+
+    /// <summary>What the scenario has said of a report is not to be said again.</summary>
+    [Fact(Timeout = 15_000)]
+    public Task AnEventIsLinkedToTheReportsThatAreAboutIt() => Desk.SampleAsync(desk =>
+    {
+        var started = Row(desk.Machine.Events, 0);
+        Assert.Equal(new ListValue([Linked(101, 10)]), Made());
+
+        // One without any variable of the event says nothing about it, and neither does one of another machine.
+        desk.Project.Apply("edit.parameter", new ChangeNode(desk.Scenario.Id, desk.Node("report").Model.With("reports", new ListValue([Report(10, 1001), Report(11, 1001, 2001), Report(12, 2001)]))));
+        Assert.Equal(new ListValue([Linked(101, 11, 12)]), Made());
+
+        // A step that links events already gets this one with all of that.
+        desk.Graph.Aim(started, desk.Node("link-events").Location, null, 0).Ways[0].Do!();
+        Assert.Equal(new ListValue([Linked(102, 10), Linked(101, 11, 12)]), desk.Node("link-events").Model["events"]);
+
+        desk.Tree.AddMachineCommand.Execute(null);
+        desk.Project.Apply("edit.parameter", new ChangeNode(desk.Scenario.Id, desk.Node("report").Model with { Endpoint = desk.Session.Current!.Project.Endpoints[^1].Id }));
+        Assert.Equal(new ListValue([Linked(101)]), Made());
+
+        ParameterValue? Made()
+        {
+            desk.Graph.Aim(started, Nowhere, null, 0).Ways[4].Do!();
+            var made = desk.Scenario.Nodes[^1];
+            desk.Shell.UndoCommand.Execute(null);
+            Assert.Equal("host.link-events", made.Type);
+            return made["events"];
+        }
+    });
+
+    /// <summary>What phase 9 was for: from an empty project to a lot that runs, and nothing is chosen in a field or joined by hand.</summary>
+    [Theory(Timeout = 15_000)]
+    [InlineData("en-US")]
+    [InlineData("vi-VN")]
+    public Task ALotStartIsDrawnByDraggingAlone(string culture) => Desk.EmptyAsync(
+        async desk =>
+        {
+            await desk.Shell.NewCommand.ExecuteAsync(null);
+            desk.Tree.AddMachineCommand.Execute(null);
+            desk.Project.Apply("edit.variables", new SetVariables(desk.Scenario.Id, [new ScenarioVariable("lot", "LOT-007")]));
+            var (events, commands, variables, alarms) = (desk.Machine.Events, desk.Machine.Commands, desk.Machine.Variables, desk.Machine.Alarms);
+
+            // The link, two messages, and what the machine has: each is let go on the step before it.
+            var connect = Drop(desk.Tree.Links.Single().Dragged!, On(desk.Node("start")), "link.connect");
+            var hello = Drop(Message("S1F13"), On(connect), "host.establish-communications");
+            var online = Drop(Message("S1F17"), On(hello), "host.request-online");
+            var report = Drop(Row(variables, 0), On(online), "host.define-reports");
+            var links = Drop(Row(events, 1), On(report), "host.link-events");
+            var enable = Drop(Row(events, 0), At(links, "done"), "host.enable-events");
+            Into(Row(events, 1), enable);
+            var send = Drop(Row(commands, 0), On(enable), "host.send-command");
+            var ended = Drop(Row(events, 1), On(send), "host.wait-for-event");
+            Drop(Kind("check.pass"), On(ended), "check.pass");
+            Drop(Kind("check.fail"), At(send, "refused"), "check.fail");
+            Drop(Kind("check.fail"), At(ended, "timeout"), "check.fail");
+
+            // The machine, below all of that, and what is done about an alarm.
+            var commanded = Drop(Row(commands, 0), new CanvasPoint(0, 1000), "equipment.on-command");
+            var warmUp = Drop(Kind("flow.delay"), On(commanded), "flow.delay");
+            var started = Drop(Row(events, 0), On(warmUp), "equipment.trigger-event");
+            var etch = Drop(Kind("flow.delay"), On(started), "flow.delay");
+            Drop(Row(events, 1), On(etch), "equipment.trigger-event");
+            var alarm = Drop(Row(alarms, 0), new CanvasPoint(0, 1500), "host.on-alarm");
+            Drop(Row(commands, 1), On(alarm), "host.send-command");
+
+            // A drag cannot say how long, and that is all that is left to write.
+            foreach (var delay in new[] { warmUp, etch })
+            {
+                desk.Project.Apply("edit.parameter", new ChangeNode(desk.Scenario.Id, Of(desk, delay).With("seconds", 2)));
+            }
+
+            foreach (var fail in desk.Scenario.Nodes.Where(node => node.Type == "check.fail").ToList())
+            {
+                desk.Project.Apply("edit.parameter", new ChangeNode(desk.Scenario.Id, fail.With("reason", "It did not")));
+            }
+
+            Assert.Equal([], desk.Project.State!.Issues.Select(issue => $"{issue}"));
+            Assert.Equal(new ListValue([101, 102]), Of(desk, enable)["events"]);
+
+            desk.Run.StartCommand.Execute(null);
+            Assert.True(desk.Run.IsRunning, desk.Notice.Text);
+            await desk.FinishAsync();
+            Assert.True(desk.Run.HasPassed, desk.Run.Status);
+
+            // The host has heard which lot it was.
+            Assert.Contains("LOT-007", $"{Assert.IsType<DraggedMessage>(desk.Trace.Rows.Last(row => row.Name == "S6F11").Dragged).Sml}", StringComparison.Ordinal);
+
+            Id<Node> Drop(Dragged what, CanvasPoint at, string kind)
+            {
+                var (before, nodes) = (desk.Session.Current!.Revision, desk.Scenario.Nodes.Count);
+                var way = desk.Graph.Aim(what, at, null, 1).Ways.Single(way => way.Title == desk.Texts[$"node.{kind}.name"] && way.Category == desk.Type(kind).Category && !(kind == "check.fail" && way.Detail.Length > 0));
+                way.Do!();
+                Assert.Equal((before + 1, nodes + 1, kind), (desk.Session.Current!.Revision, desk.Scenario.Nodes.Count, desk.Scenario.Nodes[^1].Type));
+                return desk.Scenario.Nodes[^1].Id;
+            }
+
+            void Into(Dragged what, Id<Node> step) => Assert.Single(desk.Graph.Aim(what, On(step), null, 1).Ways).Do!();
+
+            CanvasPoint On(object step) => (step as NodeViewModel ?? desk.Node($"{step}")).Area.Middle;
+
+            // Where a port is only the window knows.
+            CanvasPoint At(Id<Node> step, string name)
+            {
+                var node = desk.Node(step.Value);
+                var port = node.Outputs.Single(output => output.Definition.Name == name);
+                return port.Anchor = new CanvasPoint(node.Area.Right, node.Location.Y + 40);
+            }
+
+            Dragged Message(string key)
+            {
+                desk.Messages.Search = key;
+                return desk.Messages.Rows.Single(row => row.Key == key).Dragged;
+            }
+
+            Dragged Kind(string key) => new DraggedType(key, desk.Type(key));
+        },
+        culture);
 
     [Fact(Timeout = 15_000)]
     public Task ANoteGoesWhereItIsLetGo() => Desk.SampleAsync(desk =>
@@ -521,6 +645,8 @@ public sealed class DroppingTests
 
         return kinds;
     }
+
+    private static GroupValue Linked(int id, params int[] reports) => new([new("event", id), new("reports", new ListValue([.. reports.Select(report => (ParameterValue)report)]))]);
 
     private static GroupValue Report(int id, params int[] variables) => new([new("id", id), new("variables", new ListValue([.. variables.Select(variable => (ParameterValue)variable)]))]);
 }

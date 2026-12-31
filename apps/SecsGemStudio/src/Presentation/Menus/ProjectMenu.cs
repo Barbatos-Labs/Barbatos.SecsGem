@@ -79,7 +79,7 @@ public sealed class ProjectMenu(
 
     private IReadOnlyList<MenuEntry> OfHost(TreeRow row, Id<Endpoint> id) => MenuEntry.Groups([OnFloor(id)], [Rename(row)], [Remove(row)]);
 
-    private IReadOnlyList<MenuEntry> OfLink(TreeRow row, Link link) => MenuEntry.Groups(deeds.FaultsAt(link.Equipment.Endpoint), [Remove(row)]);
+    private IReadOnlyList<MenuEntry> OfLink(TreeRow row, Link link) => MenuEntry.Groups(deeds.FaultsAt(link.Equipment.Endpoint), Into(row, "menu.link-into"), [Remove(row)]);
 
     /// <summary>Gives the line that makes a step of it in the scenario that is shown.</summary>
     private IEnumerable<MenuEntry> Into(TreeRow row, string title)
