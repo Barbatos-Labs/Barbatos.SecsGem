@@ -2,6 +2,7 @@
 paths:
   - "tests/**"
   - "samples/**"
+  - "apps/*/tests/**"
 ---
 
 # Tests
@@ -14,6 +15,8 @@ got one, and skips rather than passes where it cannot.
   a reply that never comes hangs instead of failing. A runner has to notice a run with no summary
   line.
 - **Wait for what the assertion reads**, not for the harness's record of the message that caused it.
+- **A clock that a loop moves goes on when nobody is at work**, not after a number of turns or a while. Ten
+  seconds of it were over in 130 ms, and a computer that held one thread up for as long had T3 run out.
 - **An assertion that prints control characters can fail in silence**: the runner loses the message,
   leaves the test out of its count and says "Passed!". Compare bytes, or `Assert.True` with a plain
   text.

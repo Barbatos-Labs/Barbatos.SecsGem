@@ -233,6 +233,7 @@ was reworded.
 - 208. SecsGemStudio has a plan for its second round
 - 209. SecsGemStudio shows what is selected, what waits and when something was
 - 210. SecsGemStudio keeps the name of a working machine in sight
+- 211. Time in a test of SecsGemStudio goes on when nobody is at work
 
 ## 0. The repository and its build
 
@@ -7317,7 +7318,7 @@ cursor of its content too. No test sees that, and the design says it for the nex
 
 ## 210. SecsGemStudio keeps the name of a working machine in sight
 
-fix - its hash is added by the next chapter
+fix - `8d1fea5`
 
 The pictures that the self-check takes on Windows showed two things of chapter 209 that a smaller font under
 Wine had hidden. The bar of a machine at work made its label higher, and the name went under the buttons of
@@ -7326,3 +7327,18 @@ that somebody had just gone to wherever the canvas is low. It is there from 320 
 large as a screen and not in the one that Studio begins with.
 
 The tab of the machine page has the name of the machine that it shows, as the one of the scenario does.
+
+## 211. Time in a test of SecsGemStudio goes on when nobody is at work
+
+test - its hash is added by the next chapter
+
+A test of the guides failed on Windows, once: a scenario in which the host asks again after an answer that
+never came did not pass. The tests let time pass a hundredth of a second after every ten turns through the
+thread pool. Ten seconds of it, which is T3 in that sample, were over in 130 ms, so a computer that held up the
+one thread that was sending an answer had the timer run out. In a copy, a thread held up for 60 ms changed
+nothing, and one held up for 120 ms failed the same assertion every time.
+
+Time goes on now when the thread pool has nothing to do and nothing waits for the window. The same thread may be
+held up for a whole second, and with twelve programs on four cores the guides pass eighteen times out of eighteen,
+where four out of twenty-four were over their thirty seconds before. On a computer with nothing else to do all
+175 tests take 2.7 seconds, as they did. Studio itself is as it was.

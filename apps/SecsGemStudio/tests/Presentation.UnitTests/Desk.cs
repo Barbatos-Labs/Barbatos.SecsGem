@@ -152,30 +152,55 @@ internal sealed class Desk : IAsyncDisposable
 
     public NodeViewModel Node(string id) => Graph.Nodes.Single(node => node.Id.Value == id);
 
-    /// <summary>Lets the window and what runs behind it go on, until something is so.</summary>
-    /// <remarks>
-    /// A few turns through the thread pool, and not a millisecond. On a busy machine a millisecond is over before
-    /// the work of it is done, and with <see cref="FinishAsync"/> the timers of the protocol then run out.
-    /// </remarks>
+    /// <summary>Lets the window and what runs behind it go on, until something is so. No time passes.</summary>
     public static async Task UntilAsync(Func<bool> isSo)
     {
-        while (!isSo())
+        for (var wait = default(SpinWait); !isSo();)
         {
-            for (var turn = 0; turn < 10; turn++)
-            {
-                await Task.Run(static () => { }, TestContext.Current.CancellationToken);
-            }
+            wait.SpinOnce(sleep1Threshold: -1);
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();
         }
     }
 
-    /// <summary>Lets time pass until the run is over and its last line is shown.</summary>
-    public Task FinishAsync() => UntilAsync(() =>
+    /// <summary>Lets everything happen that can while the clock stands still.</summary>
+    /// <remarks>
+    /// Twice in a row, with what waits for the window in between: that may give the thread pool something to do again.
+    /// The pool is the one of all tests that run at the same time, so this waits for a little more than it has to.
+    /// </remarks>
+    public static Task SettleAsync()
     {
-        Time.Advance(TimeSpan.FromMilliseconds(10));
-        return !Run.IsRunning;
-    });
+        var quiet = 0;
+        return UntilAsync(() => (quiet = IsAnybodyAtWork() ? 0 : quiet + 1) > 2);
+    }
+
+    /// <summary>Lets time pass, a hundredth of a second at a time, until something is so.</summary>
+    /// <remarks>
+    /// It goes on when nobody is at work, and never because a while is over. Ten of its seconds take a tenth of a real
+    /// one, and a computer that holds one thread up for as long had the timers of the protocol run out.
+    /// </remarks>
+    public async Task PassAsync(Func<bool> isSo)
+    {
+        do
+        {
+            await SettleAsync();
+            Time.Advance(TimeSpan.FromMilliseconds(10));
+        }
+        while (!isSo());
+    }
+
+    /// <summary>Lets time pass until the run is over and its last line is shown.</summary>
+    public Task FinishAsync() => PassAsync(() => !Run.IsRunning);
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();
+
+    /// <summary>Asks whether the thread pool has work. A thread that has begun with its own counts, also while the computer lets it wait.</summary>
+    private static bool IsAnybodyAtWork()
+    {
+        ThreadPool.GetMaxThreads(out var most, out _);
+        ThreadPool.GetAvailableThreads(out var free, out _);
+        return free < most || ThreadPool.PendingWorkItemCount > 0;
+    }
 }
 
 internal sealed class TestDialogs : IStudioDialogs

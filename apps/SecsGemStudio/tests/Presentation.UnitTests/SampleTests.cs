@@ -133,9 +133,8 @@ public sealed class SampleTests
 
         desk.Run.StartCommand.Execute(null);
         Assert.True(desk.Run.IsRunning, desk.Notice.Text);
-        await Desk.UntilAsync(() =>
+        await desk.PassAsync(() =>
         {
-            desk.Time.Advance(TimeSpan.FromMilliseconds(10));
             desk.Floor.Advance(TimeSpan.FromMilliseconds(10));
             return desk.Floor.Packets.Count == desk.Floor.MostPackets;
         });

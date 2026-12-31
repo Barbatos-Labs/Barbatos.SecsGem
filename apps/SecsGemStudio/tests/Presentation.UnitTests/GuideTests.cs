@@ -176,7 +176,7 @@ public sealed partial class GuideTests
         // With a timer changed since, what ran is no longer what is there.
         desk.Selection.Select(new SelectedScenario(new("1-no-answer")));
         await follow.RunAsync();
-        Assert.True(desk.Guide.IsDone);
+        Assert.True(desk.Guide.IsDone, desk.Run.Status);
 
         while (!desk.Guide.Heading.Equals("Change a timer", StringComparison.Ordinal))
         {

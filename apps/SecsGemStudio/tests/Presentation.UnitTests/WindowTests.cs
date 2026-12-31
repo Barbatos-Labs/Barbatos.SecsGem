@@ -228,11 +228,7 @@ public sealed class WindowTests
         Assert.Equal("Start", desk.Trace.Rows.First(row => row.Event is NodeStarted).Step);
 
         // The next one waits for somebody to ask, however long that takes.
-        for (var turn = 0; turn < 100; turn++)
-        {
-            await Task.Run(static () => { }, TestContext.Current.CancellationToken);
-        }
-
+        await Desk.SettleAsync();
         Assert.Single(desk.Trace.Rows, row => row.Event is NodeStarted);
 
         desk.Run.StopCommand.Execute(null);

@@ -204,11 +204,7 @@ public sealed class GraphTests
     public Task ARunIsSeenOnTheCanvas() => Desk.SampleAsync(async desk =>
     {
         desk.Run.StartCommand.Execute(null);
-        await Desk.UntilAsync(() =>
-        {
-            desk.Time.Advance(TimeSpan.FromMilliseconds(10));
-            return desk.Node("ended").Activity == NodeActivity.Waiting;
-        });
+        await desk.PassAsync(() => desk.Node("ended").Activity == NodeActivity.Waiting);
 
         Assert.Equal(NodeActivity.Done, desk.Node("send").Activity);
         await desk.FinishAsync();
