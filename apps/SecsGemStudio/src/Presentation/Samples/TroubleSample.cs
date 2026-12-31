@@ -185,7 +185,7 @@ public static class TroubleSample
                     Step(3, 1.35, "say-ended", "equipment.trigger-event", fields: [("event", ProcessEnd), ("values", In(Idle))]),
                 ]),
             Edges = [.. joined],
-            Groups = [Frame("machine", texts["sample.group-machine"], "commanded", "say-started", "etch", "say-ended")],
+            Groups = [Frame("machine", CanvasColour.Orange, texts["sample.group-machine"], "commanded", "say-started", "etch", "say-ended")],
         };
 
         static ListValue In(int state) => List(Group(("name", "ProcessState"), ("value", state)));

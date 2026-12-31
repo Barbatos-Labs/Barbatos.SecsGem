@@ -8,6 +8,7 @@ using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Running;
 using Barbatos.SecsGemStudio.Presentation.Samples;
+using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Simulation;
 
 namespace Barbatos.SecsGemStudio.Presentation.UnitTests;
@@ -101,6 +102,9 @@ public sealed class SampleTests
             // The same drawing with other words: steps, lines and values that are none.
             Assert.Equal(english.Scenarios[0].Edges, vietnamese.Scenarios[0].Edges);
             Assert.Equal(english.Scenarios[0].Nodes.Select(node => (node.Id, node.Type, node.Position)), vietnamese.Scenarios[0].Nodes.Select(node => (node.Id, node.Type, node.Position)));
+            Assert.Contains($"“{texts.TitleOf(english.Scenarios[0].FindNode(new("commanded"))!)}”", english.Scenarios[0].Notes.Single().Text, StringComparison.Ordinal);
+            texts.Culture = new("vi-VN");
+            Assert.Contains($"“{texts.TitleOf(vietnamese.Scenarios[0].FindNode(new("commanded"))!)}”", vietnamese.Scenarios[0].Notes.Single().Text, StringComparison.Ordinal);
             Assert.All(
                 english.Scenarios[0].Nodes.Zip(vietnamese.Scenarios[0].Nodes).Where(pair => pair.First.Comment.Length > 0),
                 pair => Assert.NotEqual(pair.First.Comment, pair.Second.Comment));
@@ -112,6 +116,9 @@ public sealed class SampleTests
     [Fact(Timeout = 30_000)]
     public Task ItFailsWhenTheMachineRefuses() => Desk.SampleAsync(async desk =>
     {
+        // A note on the canvas says how: which step, and what to write there.
+        Assert.Contains($"“{desk.Node("commanded").Title}”", desk.Scenario.Notes.Single().Text, StringComparison.Ordinal);
+
         desk.Selection.Select(new SelectedNodes(desk.Scenario.Id, [new("commanded")]));
         var page = Assert.IsType<Inspector.NodePage>(desk.Inspector.Page);
         Assert.IsType<Inspector.TextParameterViewModel>(page.Parameters.Single(parameter => parameter.Definition.Name == "hcack")).Text = "2";

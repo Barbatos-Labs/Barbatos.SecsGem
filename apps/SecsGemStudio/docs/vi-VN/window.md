@@ -47,6 +47,8 @@ Bàn tay mở nghĩa là kéo đi được, bàn tay chỉ nghĩa là bấm đư
 | Space trong bản vẽ | Tìm một bước theo tên hoặc theo bản tin |
 | Delete, Ctrl+A, Ctrl+C, Ctrl+V | Xóa, chọn hết, chép và dán các bước. Delete cũng xóa dây đang chọn |
 | Ctrl+G, Ctrl+Shift+G | Tạo khung quanh các bước đang chọn, bỏ khung |
+| N | Đặt ghi chú ngay chỗ con trỏ |
+| F2 | Viết lên ghi chú đang chọn, hoặc đổi tiêu đề khung đang chọn |
 | F | Hiện cả kịch bản |
 | Home trên mặt bằng | Hiện cả mặt bằng |
 

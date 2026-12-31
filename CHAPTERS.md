@@ -236,6 +236,7 @@ was reworded.
 - 211. Time in a test of SecsGemStudio goes on when nobody is at work
 - 212. The manual of SecsGemStudio shows what waits
 - 213. A scenario of SecsGemStudio has notes, and its frames a colour
+- 214. Notes and frames are on the canvas of SecsGemStudio
 
 ## 0. The repository and its build
 
@@ -7360,7 +7361,7 @@ average, and were by 3.
 
 ## 213. A scenario of SecsGemStudio has notes, and its frames a colour
 
-feat - its hash is added by the next chapter
+feat - `fc67e55`
 
 The first part of phase 9, below the window: what a note is, and what can be done with it. A note has a text, one
 of six colours, a place and a size, and may be about a node. Then it goes where that node goes, whoever moves it.
@@ -7374,3 +7375,24 @@ the fixture for each is written by hand and not by the program that is tested wi
 Sixteen breaks in a copy were noticed. Three of them proved nothing at first: the copy had no folder for the
 skill, so every test of the agent's tools failed there with or without a break. The runner now sees the copy pass
 before it breaks anything.
+
+## 214. Notes and frames are on the canvas of SecsGemStudio
+
+feat - its hash is added by the next chapter
+
+The second part of phase 9: what chapter 213 put in the files can be drawn. N puts a note where the mouse is, and over
+a step it is about that step. It is written where it stands, and goes along while the step is being dragged. A frame is
+taken by its title or its line with all that is in it, a step that is dropped in it belongs to it, and folded up it is a
+card. The card says how many steps are in there, and in a run it says the most urgent of what they do. The samples have
+colours for what the host does, what the machine does and what an alarm does, and the first one has a note that says
+what to try.
+
+A frame is where its steps are, so one that lost the last of them was nowhere: nobody saw it, and nobody could throw it
+away. It goes with that step now, in the domain and not in the window, because an agent can take steps away too.
+
+Nodify moves steps faster if it says where they are only at the end. Then a frame stood still while its steps left it.
+That is switched off. With 207 steps the thread of the window takes 4 to 11 ms for each move of the mouse with one step,
+20 with a frame and 27 with everything. What a graphics card has to do could not be measured, for there is none.
+
+Thirty-three breaks in a copy were noticed. One was not at first: every note could be told to the project again with
+each drag, and then a dropped note was not tied to a step as soon as there were two. The test has a second note now.

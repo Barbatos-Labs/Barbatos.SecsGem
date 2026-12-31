@@ -154,8 +154,8 @@ public static class LotStartSample
                 Step(3, 2.6, "etch", "flow.delay", fields: ("seconds", 3)),
                 Step(4, 2.6, "say-ended", "equipment.trigger-event", fields: [("event", ProcessEnd), ("values", value)]),
 
-                Step(0, 3.45, "alarm", "host.on-alarm", comment: texts["sample.alarm"], fields: ("alarm", DoorOpen)),
-                Step(1, 3.45, "stop", "host.send-command", fields: ("command", "STOP"))),
+                Step(0, 3.6, "alarm", "host.on-alarm", comment: texts["sample.alarm"], fields: ("alarm", DoorOpen)),
+                Step(1, 3.6, "stop", "host.send-command", fields: ("command", "STOP"))),
             Edges =
             [
                 Join("start.next", "connect.in"),
@@ -183,11 +183,12 @@ public static class LotStartSample
             ],
             Groups =
             [
-                Frame("prepare", texts["sample.group-prepare"], "start", "connect", "hello", "online", "report", "link-events", "enable"),
-                Frame("lot", texts["sample.group-lot"], "send", "ended", "body", "reported-lot", "same-lot", "passed", "say-refused", "refused", "too-late"),
-                Frame("machine", texts["sample.group-machine"], "commanded", "warm-up", "say-started", "etch", "say-ended"),
-                Frame("alarm", texts["sample.group-alarm"], "alarm", "stop"),
+                Frame("prepare", CanvasColour.Blue, texts["sample.group-prepare"], "start", "connect", "hello", "online", "report", "link-events", "enable"),
+                Frame("lot", CanvasColour.Blue, texts["sample.group-lot"], "send", "ended", "body", "reported-lot", "same-lot", "passed", "say-refused", "refused", "too-late"),
+                Frame("machine", CanvasColour.Orange, texts["sample.group-machine"], "commanded", "warm-up", "say-started", "etch", "say-ended"),
+                Frame("alarm", CanvasColour.Pink, texts["sample.group-alarm"], "alarm", "stop"),
             ],
+            Notes = [Paper(5.1, 2.6, "try", texts["sample.try"])],
         };
     }
 }

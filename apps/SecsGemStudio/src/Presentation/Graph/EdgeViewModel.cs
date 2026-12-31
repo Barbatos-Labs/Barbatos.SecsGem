@@ -28,6 +28,10 @@ public sealed partial class EdgeViewModel(Edge model, PortViewModel source, Port
     [ObservableProperty]
     public partial bool IsFlowing { get; internal set; }
 
+    /// <summary>Gets a value indicating whether both of its ends are in the same frame, and that is folded up.</summary>
+    [ObservableProperty]
+    public partial bool IsHidden { get; internal set; }
+
     /// <summary>Gets a value indicating whether it is what somebody selected.</summary>
     [ObservableProperty]
     public partial bool IsSelected { get; internal set; }

@@ -102,6 +102,7 @@
     "path": "S6F11 gồm DATAID, CEID và các report. 2.0.1.0 là giá trị đầu của report đầu tiên.",
     "commanded": "Phần máy tự làm khi nhận START.",
     "alarm": "Chạy song song, độc lập với phần trên. Mẫu này không phát alarm; hãy thử thêm một bước “Báo alarm”.",
+    "try": "Thử nhé: chọn bước “Khi nhận lệnh từ xa” ở đầu hàng này, sửa HCACK thành 2 rồi chạy lại. HOST sẽ rẽ sang nhánh kia.\n\nBấm đúp để viết lên ghi chú. Bấm N để đặt ghi chú mới ngay chỗ con trỏ.",
     "refused-log": "Máy không nhận lệnh START. HCACK:",
     "refused": "Máy từ chối lệnh START",
     "too-late": "Không có ProcessEnd trong 60 giây",
@@ -183,7 +184,16 @@
     "remove-customer": "xóa khách hàng",
     "as-all": "dùng lại bản chung",
     "outside": "đưa ra ngoài Studio",
-    "inside": "cho Studio đóng vai"
+    "inside": "cho Studio đóng vai",
+    "note": "viết ghi chú",
+    "note-size": "đổi kích thước ghi chú",
+    "remove-notes": "xóa ghi chú",
+    "colour": "đổi màu",
+    "fold": "thu gọn khung",
+    "unfold": "mở khung",
+    "tie": "gắn ghi chú vào bước",
+    "untie": "gỡ ghi chú khỏi bước",
+    "take-out": "đưa bước ra khỏi khung"
   },
   "messages": {
     "search": "Tìm: S6F11, event, recipe…",

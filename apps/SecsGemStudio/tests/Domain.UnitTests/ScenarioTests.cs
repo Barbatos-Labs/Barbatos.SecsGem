@@ -61,6 +61,18 @@ public sealed class ScenarioTests
         Assert.Equal([new("reports"), new("enable")], left.Groups[0].Nodes);
     }
 
+    /// <summary>A group is where its nodes are, so one without any could neither be seen nor thrown away.</summary>
+    [Fact]
+    public void AGroupGoesWithTheLastOfItsNodes()
+    {
+        var kept = new NodeGroup { Id = new("empty"), Title = "Not filled yet" };
+        var scenario = Sample with { Groups = Sample.Groups.Add(kept) };
+
+        Assert.Equal([kept], scenario.RemoveNodes(Sample.Groups[0].Nodes.ToHashSet()).Groups);
+        Assert.Equal(scenario.Groups, scenario.Ungrouped(Sample.Groups[0].Nodes.ToHashSet(), butOf: Sample.Groups[0].Id).Groups);
+        Assert.Equal(scenario.Groups, scenario.Ungrouped(new HashSet<Id<Node>> { new("start") }).Groups);
+    }
+
     [Fact]
     public void ANoteStaysWhenTheNodeItIsAboutGoes()
     {

@@ -53,7 +53,11 @@ internal static class Drawing
     }
 
     /// <summary>Draws a frame around steps.</summary>
-    public static NodeGroup Frame(string id, string title, params ReadOnlySpan<string> nodes)
+    /// <param name="id">What names it.</param>
+    /// <param name="colour">Its colour: blue for what the host does, orange for what a machine does, as their steps have it.</param>
+    /// <param name="title">Its title.</param>
+    /// <param name="nodes">The steps.</param>
+    public static NodeGroup Frame(string id, CanvasColour colour, string title, params ReadOnlySpan<string> nodes)
     {
         List<Id<Node>> inside = [];
 
@@ -62,8 +66,12 @@ internal static class Drawing
             inside.Add(new(node));
         }
 
-        return new NodeGroup { Id = new(id), Title = title, Nodes = [.. inside] };
+        return new NodeGroup { Id = new(id), Title = title, Colour = colour, Nodes = [.. inside] };
     }
+
+    /// <summary>Puts a note beside the steps.</summary>
+    public static Note Paper(double column, double row, string id, string text)
+        => new() { Id = new(id), Text = text, Width = 260, Position = new CanvasPoint(column * Column, row * Row) };
 
     public static ListValue List(params ReadOnlySpan<ParameterValue> items) => new([.. items]);
 

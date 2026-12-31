@@ -37,9 +37,24 @@ internal static class Colours
 
     private static readonly Brush Unknown = Of("#7A3340");
 
+    // Paper is light and has dark letters on it. A frame is a dark line with a light name.
+    private static readonly Dictionary<CanvasColour, (Brush Paper, Brush Line)> Chosen = new()
+    {
+        [CanvasColour.Grey] = (Of("#CDD3DB"), Of("#66717F")),
+        [CanvasColour.Yellow] = (Of("#F6E08C"), Of("#A17F1E")),
+        [CanvasColour.Orange] = (Of("#F7BE85"), Of("#B4662A")),
+        [CanvasColour.Pink] = (Of("#F2ADC8"), Of("#AD4C78")),
+        [CanvasColour.Green] = (Of("#B1DDA5"), Of("#3C8557")),
+        [CanvasColour.Blue] = (Of("#A6CEF3"), Of("#3872B8")),
+    };
+
     public static Brush OfPort(PortKind kind) => Ports[kind];
 
     public static Brush OfCategory(string category) => Categories.GetValueOrDefault(category, Unknown);
+
+    public static Brush OfPaper(CanvasColour colour) => Chosen.GetValueOrDefault(colour, Chosen[CanvasColour.Grey]).Paper;
+
+    public static Brush OfLine(CanvasColour colour) => Chosen.GetValueOrDefault(colour, Chosen[CanvasColour.Grey]).Line;
 
     private static Brush Of(string colour)
     {
@@ -72,6 +87,28 @@ public sealed class CategoryBrushConverter : IValueConverter
     /// <inheritdoc/>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         => value is string category ? Colours.OfCategory(category) : DependencyProperty.UnsetValue;
+
+    /// <inheritdoc/>
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Gives the colour that somebody chose for a note, or for a frame if the parameter is <c>line</c>.</summary>
+public sealed class CanvasColourConverter : IValueConverter
+{
+    /// <summary>Gets the one there is.</summary>
+    public static CanvasColourConverter Instance { get; } = new();
+
+    /// <summary>Gets all that there are to choose from.</summary>
+    public static IReadOnlyList<CanvasColour> All { get; } = [CanvasColour.Yellow, CanvasColour.Orange, CanvasColour.Pink, CanvasColour.Green, CanvasColour.Blue, CanvasColour.Grey];
+
+    /// <inheritdoc/>
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => (value, parameter) switch
+    {
+        (CanvasColour colour, "name") => $"colour.{colour.ToString().ToLowerInvariant()}",
+        (CanvasColour colour, "line") => Colours.OfLine(colour),
+        (CanvasColour colour, _) => Colours.OfPaper(colour),
+        _ => DependencyProperty.UnsetValue,
+    };
 
     /// <inheritdoc/>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;

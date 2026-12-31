@@ -188,8 +188,12 @@ public sealed class EditTests
         Applied(studio.Apply(new PutGroup(LotStart.Scenario, new() { Id = id, Title = "Two", Nodes = [new("send")] })));
         Assert.Equal(["Chuẩn bị", "Two"], studio.Scenario.Groups.Select(group => group.Title));
 
+        // The first one has nothing left to be around.
+        Applied(studio.Apply(new PutGroup(LotStart.Scenario, new() { Id = id, Title = "Two", Nodes = [new("events"), new("send"), new("reports")] })));
+        Assert.Equal(["Two"], studio.Scenario.Groups.Select(group => group.Title));
+
         Applied(studio.Apply(new RemoveGroup(LotStart.Scenario, id)));
-        Assert.Single(studio.Scenario.Groups);
+        Assert.Empty(studio.Scenario.Groups);
         Assert.NotNull(studio.Scenario.FindNode(new("send")));
     }
 

@@ -35,7 +35,7 @@ public enum NodeActivity
 public sealed record NodeDetail(string Name, string Value);
 
 /// <summary>A step on the canvas.</summary>
-public sealed partial class NodeViewModel : ObservableObject
+public sealed partial class NodeViewModel : CanvasItemViewModel
 {
     private readonly NodeType? _type;
     private readonly IStudioTexts _texts;
@@ -82,20 +82,12 @@ public sealed partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<NodeDetail> Details { get; private set; } = [];
 
-    /// <summary>Gets or sets where it is. While somebody drags it, it is not where the project has it.</summary>
-    [ObservableProperty]
-    public partial CanvasPoint Location { get; set; }
-
-    /// <summary>Gets or sets how wide and high it is. The view says so.</summary>
-    [ObservableProperty]
-    public partial CanvasPoint Extent { get; set; } = new(220, 120);
-
-    /// <summary>Gets or sets a value indicating whether it is selected.</summary>
-    [ObservableProperty]
-    public partial bool IsSelected { get; set; }
+    /// <summary>Gets the frame that it is in, or null.</summary>
+    public GroupViewModel? Frame { get; internal set; }
 
     /// <summary>Gets or sets what it is doing.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Layer))]
     public partial NodeActivity Activity { get; set; }
 
     /// <summary>Gets how long it still waits, or how long it has waited if nobody knows the end, or null.</summary>
@@ -110,10 +102,6 @@ public sealed partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasEnd { get; private set; }
 
-    /// <summary>Gets or sets a value indicating whether an agent has just made or changed it.</summary>
-    [ObservableProperty]
-    public partial bool IsTouched { get; set; }
-
     /// <summary>Gets a value indicating whether the customer as whom the project is shown has something of it in another way.</summary>
     [ObservableProperty]
     public partial bool IsTheirs { get; internal set; }
@@ -126,6 +114,10 @@ public sealed partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasError { get; private set; }
 
+    /// <inheritdoc/>
+    /// <remarks>What somebody looks at is not to be under something else.</remarks>
+    public override int Layer => Activity == NodeActivity.Waiting ? 4 : IsSelected ? 2 : 0;
+
     /// <summary>Gets a value indicating whether it is passed over.</summary>
     public bool IsDisabled => Model.IsDisabled;
 
@@ -133,6 +125,8 @@ public sealed partial class NodeViewModel : ObservableObject
     public string Comment => Model.Comment;
 
     internal IEnumerable<PortViewModel> Ports => Inputs.Concat(Outputs);
+
+    internal override CanvasPoint Kept => Model.Position;
 
     /// <summary>Takes what the project has now.</summary>
     internal void Update(Node model, Scenario scenario, SimulationProject project)

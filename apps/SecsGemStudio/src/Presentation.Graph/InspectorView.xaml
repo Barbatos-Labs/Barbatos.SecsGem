@@ -4,6 +4,7 @@
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph"
+             xmlns:domain="clr-namespace:Barbatos.SecsGemStudio.Domain.Graph;assembly=Barbatos.SecsGemStudio.Domain"
              xmlns:page="clr-namespace:Barbatos.SecsGemStudio.Presentation.Inspector;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type page:InspectorViewModel}">
   <UserControl.Resources>
@@ -161,6 +162,43 @@
 
       <DataTemplate DataType="{x:Type page:ManyNodesPage}">
         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+      </DataTemplate>
+
+      <DataTemplate DataType="{x:Type page:NotePage}">
+        <StackPanel>
+          <TextBlock FontSize="16" FontWeight="SemiBold" Text="{i18n:StringLocalizer Text='inspector.note'}" />
+          <TextBox Margin="0,10,0,12" Style="{StaticResource Look.Field}" MinHeight="120" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" MaxLength="{x:Static domain:Note.MostLetters}"
+                   Text="{Binding Text, UpdateSourceTrigger=LostFocus}" />
+          <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.colour'}" />
+          <ListBox HorizontalAlignment="Left" Style="{StaticResource Look.Colours}" />
+          <TextBlock Margin="1,12,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.note-step'}" />
+          <ComboBox Style="{StaticResource Look.Choice}" ItemsSource="{Binding Steps}" SelectedItem="{Binding Step}" />
+          <Button HorizontalAlignment="Left" Margin="0,20,0,0" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveCommand}" Content="{i18n:StringLocalizer Text='inspector.remove'}" />
+        </StackPanel>
+      </DataTemplate>
+
+      <DataTemplate DataType="{x:Type page:GroupPage}">
+        <StackPanel>
+          <TextBlock FontSize="16" FontWeight="SemiBold" Text="{i18n:StringLocalizer Text='inspector.frame'}" />
+          <TextBlock Margin="1,10,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.frame-title'}" />
+          <TextBox Style="{StaticResource Look.Field}" Text="{Binding Title, UpdateSourceTrigger=LostFocus}" />
+          <TextBlock Margin="1,12,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.colour'}" />
+          <ListBox HorizontalAlignment="Left" Style="{StaticResource Look.Colours}" />
+          <CheckBox Style="{StaticResource Look.Tick}" Margin="0,10,0,0" IsChecked="{Binding IsCollapsed}" Content="{i18n:StringLocalizer Text='inspector.frame-folded'}" />
+          <TextBlock Style="{StaticResource Look.Heading}" Text="{i18n:StringLocalizer Text='inspector.frame-steps'}" />
+          <ItemsControl Focusable="False" ItemsSource="{Binding Steps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type page:StepChoice}">
+                <DockPanel Margin="0,0,0,2">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource Look.SmallButton}" Content="×" ToolTip="{i18n:StringLocalizer Text='inspector.frame-take-out'}"
+                          Command="{Binding DataContext.TakeOutCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                  <TextBlock VerticalAlignment="Center" Text="{Binding Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button HorizontalAlignment="Left" Margin="0,20,0,0" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveCommand}" Content="{i18n:StringLocalizer Text='inspector.frame-remove'}" />
+        </StackPanel>
       </DataTemplate>
 
       <DataTemplate DataType="{x:Type page:EdgePage}">

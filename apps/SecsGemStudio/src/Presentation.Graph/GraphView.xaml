@@ -5,6 +5,7 @@
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
              xmlns:nodify="https://miroiu.github.io/nodify"
              xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph"
+             xmlns:domain="clr-namespace:Barbatos.SecsGemStudio.Domain.Graph;assembly=Barbatos.SecsGemStudio.Domain"
              xmlns:model="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type model:ScenarioGraphViewModel}"
              AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver" PreviewKeyDown="OnPreviewKeyDown">
@@ -94,6 +95,298 @@
         </Border>
       </DataTemplate>
 
+      <DataTemplate DataType="{x:Type model:NodeViewModel}">
+        <!--
+          Four things that somebody has to tell apart, and each has a sign of its own: the pointer is over it (a pale
+          line), it is selected (a blue frame around it, away from the card), it runs or waits (the line of the card
+          itself), and what an agent has just touched (a white line).
+        -->
+        <Grid x:Name="Whole">
+          <Border x:Name="Halo" Margin="-10" CornerRadius="13" BorderBrush="#404C9AFF" IsHitTestVisible="False" Visibility="Collapsed" />
+          <Border x:Name="Frame" Margin="-5" CornerRadius="9" BorderBrush="{StaticResource Look.Accent}" IsHitTestVisible="False" Visibility="Collapsed" />
+          <Border x:Name="Ring" BorderBrush="Transparent" BorderThickness="2" CornerRadius="5">
+            <nodify:Node x:Name="Card" MinWidth="170"
+                         Header="{Binding}" HeaderTemplate="{StaticResource NodeHeader}"
+                         HeaderBrush="{Binding Category, Converter={x:Static graph:CategoryBrushConverter.Instance}, Mode=OneTime}"
+                         Background="{StaticResource Look.Raised}" ContentBrush="{StaticResource Look.Raised}"
+                         FooterBrush="{StaticResource Look.Panel}"
+                         Input="{Binding Inputs}" InputConnectorTemplate="{StaticResource InputPort}"
+                         Output="{Binding Outputs}" OutputConnectorTemplate="{StaticResource OutputPort}"
+                         Footer="{Binding}" FooterTemplate="{StaticResource NodeFooter}" />
+          </Border>
+          <Border x:Name="Live" Margin="-1" CornerRadius="6" BorderBrush="{StaticResource Look.Live}" IsHitTestVisible="False" Visibility="Collapsed" />
+          <!-- Over the card and not in it: a card that grew would move its lines. -->
+          <ContentControl x:Name="Wait" Margin="0,-30,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Focusable="False" IsHitTestVisible="False" RenderTransformOrigin="0,1" />
+        </Grid>
+        <DataTemplate.Triggers>
+          <Trigger SourceName="Whole" Property="IsMouseOver" Value="True">
+            <Setter TargetName="Ring" Property="BorderBrush" Value="#A0C8D2DE" />
+          </Trigger>
+          <DataTrigger Binding="{Binding HasError}" Value="True">
+            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsTouched}" Value="True">
+            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Text}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Running">
+            <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Waiting">
+            <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Wait}" />
+            <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+            <Setter TargetName="Wait" Property="Content" Value="{Binding}" />
+            <Setter TargetName="Wait" Property="ContentTemplate" Value="{StaticResource WaitBadge}" />
+            <Setter TargetName="Wait" Property="graph:Steady.Zoom" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Done">
+            <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Good}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Failed">
+            <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+            <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsSelected}" Value="True">
+            <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Halo" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=5}" />
+            <Setter TargetName="Frame" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Frame" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=2.5}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+            <Setter TargetName="Card" Property="Opacity" Value="0.5" />
+          </DataTrigger>
+        </DataTemplate.Triggers>
+      </DataTemplate>
+
+      <!-- A name that somebody can write over where it stands. Nothing but the letters is seen of the box. -->
+      <Style x:Key="Bare" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="-2,0" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource Look.Accent}" />
+        <Setter Property="graph:InPlace.IsOn" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="TextBox">
+              <ScrollViewer x:Name="PART_ContentHost" Background="{TemplateBinding Background}" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <Style x:Key="SignButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="Back" CornerRadius="4" Background="Transparent">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Back" Property="Background" Value="#33FFFFFF" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="Tools" TargetType="Border">
+        <Setter Property="Padding" Value="5,4" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Background" Value="{StaticResource Look.Panel}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Look.Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Cursor" Value="Arrow" />
+        <Setter Property="RenderTransformOrigin" Value="0,1" />
+        <Setter Property="graph:Steady.Zoom" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
+      </Style>
+
+      <!-- A note: paper with dark letters, so that nobody takes it for a step. -->
+      <DataTemplate DataType="{x:Type model:NoteViewModel}">
+        <Grid x:Name="Whole" Width="{Binding Width}" MinHeight="{Binding Height}">
+          <!-- What is beside the paper has no size of its own: it would make the note larger. -->
+          <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+            <Line x:Name="Thread" Stroke="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}}" StrokeThickness="1.5" StrokeDashArray="3,3" Opacity="0.8"
+                  X1="{Binding Thread.From.X, FallbackValue=0}" Y1="{Binding Thread.From.Y, FallbackValue=0}" X2="{Binding Thread.To.X, FallbackValue=0}" Y2="{Binding Thread.To.Y, FallbackValue=0}" />
+          </Canvas>
+          <Border x:Name="Halo" Margin="-10" CornerRadius="13" BorderBrush="#404C9AFF" IsHitTestVisible="False" Visibility="Collapsed" />
+          <Border x:Name="Frame" Margin="-5" CornerRadius="9" BorderBrush="{StaticResource Look.Accent}" IsHitTestVisible="False" Visibility="Collapsed" />
+          <Border x:Name="Paper" Background="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}}" CornerRadius="3" BorderThickness="1.5" BorderBrush="Transparent"
+                  Padding="11,9" MouseLeftButtonDown="OnNoteMouseDown">
+            <Grid TextElement.FontSize="13.5" TextElement.Foreground="#20242B">
+              <TextBlock x:Name="Words" Text="{Binding Text}" TextWrapping="Wrap" />
+              <TextBlock x:Name="Blank" Text="{i18n:StringLocalizer Text='graph.note-blank'}" FontStyle="Italic" Opacity="0.6" TextWrapping="Wrap" Visibility="Collapsed" />
+              <TextBox x:Name="Box" Style="{StaticResource Bare}" Foreground="#20242B" CaretBrush="#20242B" FontSize="13.5" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="{x:Static domain:Note.MostLetters}"
+                       Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Visibility="Collapsed" />
+            </Grid>
+          </Border>
+          <Thumb x:Name="Corner" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" Focusable="False" Visibility="Hidden"
+                 DragDelta="OnNoteCornerDrag" DragCompleted="OnNoteCornerDragged" ToolTip="{i18n:StringLocalizer Text='graph.resize'}">
+            <Thumb.Template>
+              <ControlTemplate TargetType="Thumb">
+                <Border Background="Transparent">
+                  <Path Margin="3" Stroke="#90202428" StrokeThickness="1.5" Data="M9,1 L1,9 M9,5 L5,9" />
+                </Border>
+              </ControlTemplate>
+            </Thumb.Template>
+          </Thumb>
+          <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <Border x:Name="Tools" Canvas.Left="-5" Canvas.Bottom="12" Style="{StaticResource Tools}" Visibility="Collapsed">
+              <StackPanel Orientation="Horizontal">
+                <ListBox Style="{StaticResource Look.Colours}" />
+                <Button x:Name="Tie" Margin="6,0,0,0" Style="{StaticResource SignButton}" Command="{Binding DataContext.TieCommand, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}"
+                        ToolTip="{i18n:StringLocalizer Text='graph.tie'}">
+                  <Path x:Name="TieSign" Stroke="{StaticResource Look.Text}" StrokeThickness="1.6" Data="M5,8 L9,4 M4,6 L2,8 A2.6,2.6 0 0 0 6,12 L8,10 M6,4 L8,2 A2.6,2.6 0 0 1 12,6 L10,8" />
+                </Button>
+              </StackPanel>
+            </Border>
+          </Canvas>
+        </Grid>
+        <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding Thread}" Value="{x:Null}">
+            <Setter TargetName="Thread" Property="Visibility" Value="Collapsed" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsBlank}" Value="True">
+            <Setter TargetName="Blank" Property="Visibility" Value="Visible" />
+          </DataTrigger>
+          <Trigger SourceName="Whole" Property="IsMouseOver" Value="True">
+            <Setter TargetName="Corner" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Paper" Property="BorderBrush" Value="White" />
+          </Trigger>
+          <DataTrigger Binding="{Binding IsTouched}" Value="True">
+            <Setter TargetName="Paper" Property="BorderBrush" Value="White" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsSelected}" Value="True">
+            <Setter TargetName="Corner" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Halo" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=5}" />
+            <Setter TargetName="Frame" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Frame" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=2.5}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsAlone}" Value="True">
+            <Setter TargetName="Tools" Property="Visibility" Value="Visible" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsTied}" Value="True">
+            <Setter TargetName="Tie" Property="ToolTip" Value="{i18n:StringLocalizer Text='graph.untie', Live=True}" />
+            <Setter TargetName="TieSign" Property="Stroke" Value="{StaticResource Look.Accent}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsWriting}" Value="True">
+            <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+            <Setter TargetName="Blank" Property="Visibility" Value="Collapsed" />
+            <Setter TargetName="Box" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Paper" Property="Cursor" Value="IBeam" />
+          </DataTrigger>
+        </DataTemplate.Triggers>
+      </DataTemplate>
+
+      <!--
+        A frame. Its name stands over it and is as large as it is however far away the canvas is. Its name and its line
+        are what somebody takes it by: what is inside belongs to the steps, and to whoever draws a rectangle there.
+      -->
+      <DataTemplate x:Key="Frame" DataType="{x:Type model:GroupViewModel}">
+        <Grid Width="{Binding Area.Width}" Height="{Binding Area.Height}">
+          <Grid x:Name="Open">
+            <Border x:Name="Fill" CornerRadius="8" Opacity="0.13" Background="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=line}" IsHitTestVisible="False" />
+            <Border x:Name="Line" CornerRadius="8" BorderBrush="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=line}" IsHitTestVisible="False"
+                    BorderThickness="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=1.3}" />
+            <Border x:Name="Edge" Margin="-3" BorderThickness="10" BorderBrush="Transparent" Cursor="{x:Static graph:Hands.Open}"
+                    MouseLeftButtonDown="OnFrameMouseDown" MouseMove="OnFrameMouseMove" MouseLeftButtonUp="OnFrameMouseUp" LostMouseCapture="OnFrameLost" />
+          </Grid>
+
+          <!-- Folded up it says how much is in it, and what goes on there. -->
+          <Grid x:Name="Folded" Visibility="Collapsed" Cursor="{x:Static graph:Hands.Open}"
+                MouseLeftButtonDown="OnFrameCardMouseDown" MouseMove="OnFrameMouseMove" MouseLeftButtonUp="OnFrameMouseUp" LostMouseCapture="OnFrameLost">
+            <Border x:Name="Halo" Margin="-10" CornerRadius="15" BorderBrush="#404C9AFF" IsHitTestVisible="False" Visibility="Collapsed" />
+            <Border x:Name="Around" Margin="-5" CornerRadius="11" BorderBrush="{StaticResource Look.Accent}" IsHitTestVisible="False" Visibility="Collapsed" />
+            <!-- A sheet behind the first, because more than one thing is in there. -->
+            <Border Margin="6,6,-5,-5" CornerRadius="7" Opacity="0.4" Background="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=line}" />
+            <Border x:Name="Card" CornerRadius="7" BorderThickness="2.5" BorderBrush="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=line}" Background="{StaticResource Look.Raised}">
+              <TextBlock Margin="12,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource Look.Text}" Text="{Binding Count}" />
+            </Border>
+            <ContentControl x:Name="Wait" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Focusable="False" IsHitTestVisible="False" RenderTransformOrigin="0,0.5"
+                            Content="{Binding Waiting}" ContentTemplate="{StaticResource WaitBadge}" graph:Steady.Zoom="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
+          </Grid>
+
+          <Canvas Width="0" Height="0" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <StackPanel Canvas.Left="0" Canvas.Bottom="4" Orientation="Horizontal" RenderTransformOrigin="0,1"
+                        graph:Steady.Zoom="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}">
+              <Border x:Name="Name" Height="26" Padding="3,0,10,0" CornerRadius="5" Background="{Binding Colour, Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=line}"
+                      BorderThickness="1.5" BorderBrush="Transparent" Cursor="{x:Static graph:Hands.Open}" ToolTip="{i18n:StringLocalizer Text='graph.frame-tip'}"
+                      MouseLeftButtonDown="OnFrameNameMouseDown" MouseMove="OnFrameMouseMove" MouseLeftButtonUp="OnFrameMouseUp" LostMouseCapture="OnFrameLost">
+                <StackPanel Orientation="Horizontal" TextElement.Foreground="White" TextElement.FontSize="13" TextElement.FontWeight="SemiBold">
+                  <Button x:Name="Fold" Style="{StaticResource SignButton}" Click="OnFold" ToolTip="{i18n:StringLocalizer Text='graph.fold'}">
+                    <Path x:Name="FoldSign" Stroke="White" StrokeThickness="1.8" Data="M0,0 L4.5,4.5 9,0" />
+                  </Button>
+                  <TextBlock x:Name="Words" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="360" />
+                  <TextBox x:Name="Box" VerticalAlignment="Center" Style="{StaticResource Bare}" Foreground="White" CaretBrush="White" MinWidth="120" MaxWidth="360"
+                           Text="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" Visibility="Collapsed" />
+                </StackPanel>
+              </Border>
+              <Border x:Name="Tools" Margin="6,0,0,0" Padding="4,1" CornerRadius="5" Background="{StaticResource Look.Panel}" BorderBrush="{StaticResource Look.Line}" BorderThickness="1" Visibility="Collapsed">
+                <ListBox Style="{StaticResource Look.Colours}" />
+              </Border>
+            </StackPanel>
+          </Canvas>
+        </Grid>
+        <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding IsWriting}" Value="True">
+            <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+            <Setter TargetName="Box" Property="Visibility" Value="Visible" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+            <Setter TargetName="Open" Property="Visibility" Value="Collapsed" />
+            <Setter TargetName="Folded" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Fold" Property="ToolTip" Value="{i18n:StringLocalizer Text='graph.unfold', Live=True}" />
+            <Setter TargetName="FoldSign" Property="Data" Value="M0,0 L4.5,4.5 0,9" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Waiting}" Value="{x:Null}">
+            <Setter TargetName="Wait" Property="Visibility" Value="Collapsed" />
+          </DataTrigger>
+          <Trigger SourceName="Name" Property="IsMouseOver" Value="True">
+            <Setter TargetName="Fill" Property="Opacity" Value="0.22" />
+          </Trigger>
+          <Trigger SourceName="Edge" Property="IsMouseOver" Value="True">
+            <Setter TargetName="Fill" Property="Opacity" Value="0.22" />
+          </Trigger>
+          <DataTrigger Binding="{Binding HasError}" Value="True">
+            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Running">
+            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Live}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Waiting">
+            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Wait}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Done">
+            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Good}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Activity}" Value="Failed">
+            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsLit}" Value="True">
+            <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Halo" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=5}" />
+            <Setter TargetName="Around" Property="Visibility" Value="Visible" />
+            <Setter TargetName="Around" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=2.5}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsSelected}" Value="True">
+            <Setter TargetName="Fill" Property="Opacity" Value="0.22" />
+            <Setter TargetName="Line" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+            <Setter TargetName="Line" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=2.5}" />
+            <Setter TargetName="Name" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+            <Setter TargetName="Tools" Property="Visibility" Value="Visible" />
+          </DataTrigger>
+        </DataTemplate.Triggers>
+      </DataTemplate>
+
       <Style x:Key="PendingLine" TargetType="{x:Type nodify:PendingConnection}" BasedOn="{StaticResource {x:Type nodify:PendingConnection}}">
         <Setter Property="Stroke" Value="{StaticResource Look.Bad}" />
         <Style.Triggers>
@@ -114,6 +407,9 @@
         <Setter Property="OutlineThickness" Value="6" />
         <Setter Property="nodify:BaseConnection.IsSelectable" Value="True" />
         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsHidden}" Value="True">
+            <Setter Property="Visibility" Value="Collapsed" />
+          </DataTrigger>
           <DataTrigger Binding="{Binding IsTaken}" Value="True">
             <Setter Property="Stroke" Value="{StaticResource Look.Good}" />
             <Setter Property="StrokeThickness" Value="3" />
@@ -148,6 +444,11 @@
         </Style.Triggers>
       </Style>
 
+      <!-- The editor would draw them over everything. The lines are at -1. -->
+      <Style TargetType="{x:Type nodify:DecoratorsControl}">
+        <Setter Property="Panel.ZIndex" Value="-2" />
+      </Style>
+
       <!-- The dots are part of the picture that moves, so that somebody sees that it does. -->
       <DrawingBrush x:Key="Dots" TileMode="Tile" Viewport="0,0,30,30" ViewportUnits="Absolute" Transform="{Binding ViewportTransform, ElementName=Editor}">
         <DrawingBrush.Drawing>
@@ -166,6 +467,7 @@
 
   <UserControl.InputBindings>
     <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" />
+    <KeyBinding Key="F2" Command="{Binding WriteCommand}" />
     <KeyBinding Key="C" Modifiers="Control" Command="{Binding CopyCommand}" />
     <KeyBinding Key="V" Modifiers="Control" Command="{Binding PasteCommand}" />
     <KeyBinding Key="A" Modifiers="Control" Command="{Binding SelectAllCommand}" />
@@ -174,14 +476,15 @@
   </UserControl.InputBindings>
 
   <Grid Background="{StaticResource Look.Canvas}">
-    <nodify:NodifyEditor x:Name="Editor" FocusVisualStyle="{x:Null}" SizeChanged="OnEditorSizeChanged" ViewportUpdated="OnViewportUpdated"
+    <nodify:NodifyEditor x:Name="Editor" FocusVisualStyle="{x:Null}" SizeChanged="OnEditorSizeChanged" ViewportUpdated="OnViewportUpdated" PreviewMouseLeftButtonDown="OnEditorMouseDown" MouseEnter="OnEditorMouseEnter"
                          Background="{StaticResource Dots}"
                          GridCellSize="10"
                          MinViewportZoom="0.15"
                          MaxViewportZoom="2"
-                         ItemsSource="{Binding Nodes}"
+                         ItemsSource="{Binding Items}"
                          Connections="{Binding Edges}"
                          Decorators="{Binding Groups}"
+                         DecoratorTemplate="{StaticResource Frame}"
                          SelectedConnection="{Binding SelectedLine, Mode=TwoWay}"
                          CanSelectMultipleConnections="False"
                          PendingConnection="{Binding Pending}"
@@ -217,90 +520,21 @@
           <Setter Property="SelectedBrush" Value="Transparent" />
           <Setter Property="HighlightBrush" Value="{StaticResource Look.Accent}" />
           <Setter Property="Cursor" Value="{x:Static graph:Hands.Open}" />
+          <Setter Property="Panel.ZIndex" Value="{Binding Layer}" />
           <Style.Triggers>
-            <!-- What somebody looks at is not to be under something else. -->
-            <DataTrigger Binding="{Binding IsSelected}" Value="True">
-              <Setter Property="Panel.ZIndex" Value="1" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Activity}" Value="Waiting">
-              <Setter Property="Panel.ZIndex" Value="2" />
+            <!-- Hidden and not collapsed: the frame that it is folded up in has to know how large it is. -->
+            <DataTrigger Binding="{Binding IsHidden}" Value="True">
+              <Setter Property="Visibility" Value="Hidden" />
             </DataTrigger>
           </Style.Triggers>
         </Style>
       </nodify:NodifyEditor.ItemContainerStyle>
 
-      <nodify:NodifyEditor.ItemTemplate>
-        <DataTemplate DataType="{x:Type model:NodeViewModel}">
-          <!--
-            Four things that somebody has to tell apart, and each has a sign of its own: the pointer is over it (a pale
-            line), it is selected (a blue frame around it, away from the card), it runs or waits (the line of the card
-            itself), and what an agent has just touched (a white line).
-          -->
-          <Grid x:Name="Whole">
-            <Border x:Name="Halo" Margin="-10" CornerRadius="13" BorderBrush="#404C9AFF" IsHitTestVisible="False" Visibility="Collapsed" />
-            <Border x:Name="Frame" Margin="-5" CornerRadius="9" BorderBrush="{StaticResource Look.Accent}" IsHitTestVisible="False" Visibility="Collapsed" />
-            <Border x:Name="Ring" BorderBrush="Transparent" BorderThickness="2" CornerRadius="5">
-              <nodify:Node x:Name="Card" MinWidth="170"
-                           Header="{Binding}" HeaderTemplate="{StaticResource NodeHeader}"
-                           HeaderBrush="{Binding Category, Converter={x:Static graph:CategoryBrushConverter.Instance}, Mode=OneTime}"
-                           Background="{StaticResource Look.Raised}" ContentBrush="{StaticResource Look.Raised}"
-                           FooterBrush="{StaticResource Look.Panel}"
-                           Input="{Binding Inputs}" InputConnectorTemplate="{StaticResource InputPort}"
-                           Output="{Binding Outputs}" OutputConnectorTemplate="{StaticResource OutputPort}"
-                           Footer="{Binding}" FooterTemplate="{StaticResource NodeFooter}" />
-            </Border>
-            <Border x:Name="Live" Margin="-1" CornerRadius="6" BorderBrush="{StaticResource Look.Live}" IsHitTestVisible="False" Visibility="Collapsed" />
-            <!-- Over the card and not in it: a card that grew would move its lines. -->
-            <ContentControl x:Name="Wait" Margin="0,-30,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Focusable="False" IsHitTestVisible="False" RenderTransformOrigin="0,1" />
-          </Grid>
-          <DataTemplate.Triggers>
-            <Trigger SourceName="Whole" Property="IsMouseOver" Value="True">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="#A0C8D2DE" />
-            </Trigger>
-            <DataTrigger Binding="{Binding HasError}" Value="True">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsTouched}" Value="True">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Text}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Activity}" Value="Running">
-              <Setter TargetName="Live" Property="Visibility" Value="Visible" />
-              <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Activity}" Value="Waiting">
-              <Setter TargetName="Live" Property="Visibility" Value="Visible" />
-              <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Wait}" />
-              <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
-              <Setter TargetName="Wait" Property="Content" Value="{Binding}" />
-              <Setter TargetName="Wait" Property="ContentTemplate" Value="{StaticResource WaitBadge}" />
-              <Setter TargetName="Wait" Property="graph:Steady.Zoom" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Activity}" Value="Done">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Good}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Activity}" Value="Failed">
-              <Setter TargetName="Live" Property="Visibility" Value="Visible" />
-              <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
-              <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsSelected}" Value="True">
-              <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
-              <Setter TargetName="Halo" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=5}" />
-              <Setter TargetName="Frame" Property="Visibility" Value="Visible" />
-              <Setter TargetName="Frame" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=2.5}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsDisabled}" Value="True">
-              <Setter TargetName="Card" Property="Opacity" Value="0.5" />
-            </DataTrigger>
-          </DataTemplate.Triggers>
-        </DataTemplate>
-      </nodify:NodifyEditor.ItemTemplate>
-
       <nodify:NodifyEditor.ConnectionTemplate>
         <DataTemplate DataType="{x:Type model:EdgeViewModel}">
           <nodify:Connection Style="{StaticResource Line}"
-                             Source="{Binding Source.Anchor, Converter={x:Static graph:CanvasPointConverter.Instance}}"
-                             Target="{Binding Target.Anchor, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
+                             Source="{Binding Source.Place, Converter={x:Static graph:CanvasPointConverter.Instance}}"
+                             Target="{Binding Target.Place, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
         </DataTemplate>
       </nodify:NodifyEditor.ConnectionTemplate>
 
@@ -316,19 +550,12 @@
 
       <nodify:NodifyEditor.DecoratorContainerStyle>
         <Style TargetType="{x:Type nodify:DecoratorContainer}" BasedOn="{StaticResource {x:Type nodify:DecoratorContainer}}">
-          <Setter Property="Location" Value="{Binding Location, Mode=OneWay, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
-          <Setter Property="IsHitTestVisible" Value="False" />
+          <Setter Property="Location" Value="{Binding Area.Corner, Mode=OneWay, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
+          <Setter Property="Focusable" Value="False" />
           <!-- Its own style keeps what is in it as large as it is however far away the canvas is. A frame goes with its steps. -->
           <Setter Property="RenderTransform" Value="{x:Static Transform.Identity}" />
         </Style>
       </nodify:NodifyEditor.DecoratorContainerStyle>
-      <nodify:NodifyEditor.DecoratorTemplate>
-        <DataTemplate DataType="{x:Type model:GroupViewModel}">
-          <Border Width="{Binding Width}" Height="{Binding Height}" CornerRadius="6" BorderThickness="1" BorderBrush="#4A5568" Background="#0FFFFFFF">
-            <TextBlock Margin="12,6" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Look.Dim}" Text="{Binding Model.Title}" />
-          </Border>
-        </DataTemplate>
-      </nodify:NodifyEditor.DecoratorTemplate>
     </nodify:NodifyEditor>
 
     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource Look.Dim}"
@@ -354,6 +581,9 @@
               <Setter Property="Height" Value="{Binding Extent.Y}" />
               <Setter Property="Background" Value="{Binding Category, Converter={x:Static graph:CategoryBrushConverter.Instance}, Mode=OneTime}" />
               <Style.Triggers>
+                <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                  <Setter Property="Opacity" Value="0.35" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Activity}" Value="Waiting">
                   <Setter Property="Background" Value="{StaticResource Look.Wait}" />
                 </DataTrigger>
@@ -368,8 +598,11 @@
           </nodify:Minimap.ItemContainerStyle>
         </nodify:Minimap>
       </Border>
-      <Button HorizontalAlignment="Right" Style="{StaticResource Look.SmallButton}"
-              Command="{Binding ShowAllCommand}" Content="{i18n:StringLocalizer Text='graph.show-all'}" />
+      <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+        <Button Margin="0,0,6,0" Style="{StaticResource Look.SmallButton}" Click="OnNoteClick" Content="{i18n:StringLocalizer Text='graph.note'}" ToolTip="{i18n:StringLocalizer Text='graph.note-tip'}"
+                aq:Directives.Show="{Binding HasScenario}" />
+        <Button Style="{StaticResource Look.SmallButton}" Command="{Binding ShowAllCommand}" Content="{i18n:StringLocalizer Text='graph.show-all'}" />
+      </StackPanel>
     </StackPanel>
 
     <!-- Why a line will not hold, while it is still being drawn. -->

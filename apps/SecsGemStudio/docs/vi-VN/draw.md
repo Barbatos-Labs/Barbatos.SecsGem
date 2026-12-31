@@ -59,6 +59,28 @@ Chỗ nào nối không hợp lý thì dây không dính, và Studio nói lý do
 trong **Chi tiết** thì không cần dây tím. Bấm vào một dây để chọn, rồi bấm Delete để bỏ nó đi. Khi có nhiều bước cùng nói về một máy, dùng một bước **Máy** nối tới
 tất cả sẽ đỡ việc hơn: muốn đổi máy thì chỉ sửa một chỗ.
 
+## Ghi chú và khung
+
+Bản vẽ còn để cho người khác đọc. Những thứ trong phần này không ảnh hưởng gì tới lúc chạy.
+
+Ghi chú nói vì sao chỗ này lại như vậy. Đưa chuột tới nơi cần ghi rồi bấm phím N, hoặc bấm nút **Ghi chú (N)**,
+rồi viết. Bấm ra ngoài hoặc bấm Esc là viết xong, bấm đúp để viết tiếp.
+
+- Bấm N khi chuột đang ở trên một bước thì ghi chú nói về bước đó: bước đi đâu, ghi chú theo tới đó, có một sợi chỉ
+  nối hai bên. Thả một ghi chú lên một bước cũng gắn nó vào bước ấy. Trong **Chi tiết**, ô **Nói về bước** cho biết
+  đang gắn vào bước nào.
+- Kéo góc ghi chú để đổi kích thước. Khi chọn một ghi chú, hàng màu nằm ngay phía trên nó.
+
+Khung gom các bước lại với nhau. Chọn vài bước bằng cách kéo một hình chữ nhật quanh chúng, hoặc giữ Ctrl rồi bấm
+từng bước, sau đó bấm Ctrl+G và viết tiêu đề.
+
+- Kéo tiêu đề hoặc đường viền để di chuyển cả khung, mọi thứ bên trong đi theo.
+- Thả một bước vào khung thì bước đó thuộc về khung. Muốn đưa ra, chọn khung rồi bấm dấu nhân sau tên bước ở mục
+  **Các bước trong khung**.
+- Mũi tên cạnh tiêu đề dùng để thu gọn khung. Khi đó chỉ còn một tấm thẻ ghi số bước bên trong. Lúc kịch bản chạy, thẻ
+  còn cho thấy các bước đang làm gì và còn chờ bao lâu.
+- Bấm Delete khi đang chọn khung chỉ bỏ khung đi, các bước vẫn còn.
+
 ## Giá trị có tên
 
 Mã lô thường cần ở nhiều chỗ. Hãy đặt tên cho nó: chọn kịch bản ở trang **Project** rồi thêm một dòng ở mục

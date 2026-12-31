@@ -146,4 +146,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 211 | **Time in a test of SecsGemStudio goes on when nobody is at work.** Ten seconds of it were over in 130 ms, and a computer that held one thread up for as long had the protocol's timer run out. | Done |
 | 212 | **The manual of SecsGemStudio shows what waits.** New pictures from Windows, one more in each language, and a script that puts them there with their greys grey. | Done |
 | 213 | **A scenario of SecsGemStudio has notes, and its frames a colour.** Paper beside the steps, in six colours, that goes with the step it is about. Schema 2 of the files, and schema 1 still opens. | Done |
+| 214 | **Notes and frames are on the canvas of SecsGemStudio.** Written where they stand, dragged with what they are about, and a frame folds up to a card that says what goes on in it. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

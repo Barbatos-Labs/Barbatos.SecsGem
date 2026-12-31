@@ -22,6 +22,9 @@ public partial class GraphView : UserControl
     private Point _place;
     private bool _isToShowAll;
 
+    // The frame that is in somebody's hand, and where on the canvas they took it.
+    private (GroupViewModel Frame, Point From)? _grip;
+
     // Where the canvas is when it shows all. Somebody who moves it wants it to stay where they have put it.
     private (Point Location, double Zoom)? _all;
 
@@ -30,6 +33,9 @@ public partial class GraphView : UserControl
         // Otherwise a click beside the steps selects the first of them, and moves the picture there.
         NodifyEditor.AutoFocusFirstElement = false;
         NodifyEditor.AutoPanOnNodeFocus = false;
+
+        // It would only draw what is dragged somewhere else and say at the end where that was. The frame around it and the notes about it are to go along.
+        NodifyEditor.EnableDraggingContainersOptimizations = false;
     }
 
     /// <summary>Makes it.</summary>
@@ -65,19 +71,19 @@ public partial class GraphView : UserControl
         }
     }
 
-    private void OnShowPlace(object? sender, ShowPlaceEventArgs e) => Show(e.Node);
+    private void OnShowPlace(object? sender, ShowPlaceEventArgs e) => Show(e.Item);
 
-    /// <summary>Shows a step or all of them, after the layout: what has just been added has no size before that.</summary>
-    private void Show(NodeViewModel? node) => Dispatcher.InvokeAsync(
+    /// <summary>Shows a step, a note or everything, after the layout: what has just been added has no size before that.</summary>
+    private void Show(CanvasItemViewModel? item) => Dispatcher.InvokeAsync(
         () =>
         {
-            if (node is null)
+            if (item is null || Graph is not { } graph)
             {
                 ShowAll();
                 return;
             }
 
-            var place = PlaceOf(node);
+            var place = Of(graph.PlaceOf(item));
             var seen = new Rect(Editor.ViewportLocation, Editor.ViewportSize);
 
             if (Editor.ViewportZoom < ReadableZoom || !seen.Contains(place))
@@ -89,7 +95,7 @@ public partial class GraphView : UserControl
         },
         DispatcherPriority.ContextIdle);
 
-    private static Rect PlaceOf(NodeViewModel node) => new(node.Location.X, node.Location.Y, node.Extent.X, node.Extent.Y);
+    private static Rect Of(CanvasArea area) => new(area.X, area.Y, area.Width, area.Height);
 
     /// <remarks>
     /// By the places of the steps, because the editor learns how far they go only when it has drawn them. A canvas on
@@ -101,7 +107,7 @@ public partial class GraphView : UserControl
 
         if (!_isToShowAll && Graph is { Nodes.Count: > 0 } graph)
         {
-            var all = graph.Nodes.Select(PlaceOf).Aggregate(Rect.Union);
+            var all = graph.Places.Select(Of).Aggregate(Rect.Union);
             all.Inflate(60, 60);
             Editor.FitToScreen(all);
             _all = (Editor.ViewportLocation, Editor.ViewportZoom);
@@ -124,7 +130,7 @@ public partial class GraphView : UserControl
     private void ShowMap()
     {
         var seen = new Rect(Editor.ViewportLocation, Editor.ViewportSize);
-        var isHidden = Graph is not { Nodes.Count: > 0 } graph || Editor.ActualWidth < 560 || Editor.ActualHeight < 320 || graph.Nodes.All(node => seen.Contains(PlaceOf(node)));
+        var isHidden = Graph is not { Nodes.Count: > 0 } graph || Editor.ActualWidth < 560 || Editor.ActualHeight < 320 || graph.Places.All(place => seen.Contains(Of(place)));
         MapPlace.Visibility = isHidden ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -150,6 +156,119 @@ public partial class GraphView : UserControl
                 Show(null);
                 e.Handled = true;
                 break;
+
+            case Key.N:
+                // On a step it is about that step. What the mouse is not over has no place under it.
+                var place = Editor.IsMouseOver ? Editor.MouseLocation : Middle;
+                graph.AddNote(Snapped(place), graph.StepAt(new CanvasPoint(place.X, place.Y)));
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private Point Middle => new(Editor.ViewportLocation.X + (Editor.ViewportSize.Width / 2), Editor.ViewportLocation.Y + (Editor.ViewportSize.Height / 2));
+
+    private void OnNoteClick(object sender, RoutedEventArgs e)
+    {
+        if (Graph is { } graph)
+        {
+            var selected = graph.Nodes.Where(node => node.IsSelected).Take(2).ToList();
+            graph.AddNote(Snapped(Middle), selected is [var step] ? step : null);
+        }
+    }
+
+    private void OnNoteMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && sender is FrameworkElement { DataContext: NoteViewModel note })
+        {
+            Graph?.WriteOn(note);
+            e.Handled = true;
+        }
+    }
+
+    private void OnNoteCornerDrag(object sender, DragDeltaEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: NoteViewModel note })
+        {
+            // From how high it is seen, which is more than it was made if there is much on it.
+            note.Resize(note.Width + e.HorizontalChange, note.Extent.Y + e.VerticalChange);
+        }
+    }
+
+    private void OnNoteCornerDragged(object sender, DragCompletedEventArgs e) => ((sender as FrameworkElement)?.DataContext as NoteViewModel)?.EndResize();
+
+    /// <summary>The keys of the canvas work where the mouse is, unless somebody is writing somewhere else.</summary>
+    private void OnEditorMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (Keyboard.FocusedElement is not (TextBoxBase or ComboBox or ComboBoxItem) && !Editor.IsKeyboardFocusWithin)
+        {
+            Editor.Focus();
+        }
+    }
+
+    /// <summary>A click beside everything selects nothing. The editor says that of what it selects itself, and a frame is not among that.</summary>
+    private void OnEditorMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!Around.Of(e.OriginalSource).Any(around => around is ItemContainer or DecoratorContainer or BaseConnection))
+        {
+            Graph?.LeaveFrame();
+        }
+    }
+
+    private void OnFold(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is GroupViewModel frame)
+        {
+            frame.IsCollapsed = !frame.IsCollapsed;
+        }
+    }
+
+    private void OnFrameNameMouseDown(object sender, MouseButtonEventArgs e) => Take(sender, e, frame => frame.BeginWriting());
+
+    private void OnFrameCardMouseDown(object sender, MouseButtonEventArgs e) => Take(sender, e, frame => frame.IsCollapsed = false);
+
+    private void OnFrameMouseDown(object sender, MouseButtonEventArgs e) => Take(sender, e, null);
+
+    private void Take(object sender, MouseButtonEventArgs e, Action<GroupViewModel>? twice)
+    {
+        if (sender is not FrameworkElement { DataContext: GroupViewModel frame } handle || Graph is not { } graph)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        Editor.Focus();
+        graph.Select(frame);
+
+        if (e.ClickCount == 2 && twice is not null)
+        {
+            twice(frame);
+        }
+        else if (handle.CaptureMouse())
+        {
+            _grip = (frame, Editor.GetLocationInsideEditor(e));
+            graph.BeginCarry(frame);
+        }
+    }
+
+    private void OnFrameMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_grip is { } grip)
+        {
+            var way = Editor.GetLocationInsideEditor(e) - grip.From;
+            Graph?.Carry(Editor.SnapToGrid(way.X), Editor.SnapToGrid(way.Y));
+        }
+    }
+
+    private void OnFrameMouseUp(object sender, MouseButtonEventArgs e) => (sender as UIElement)?.ReleaseMouseCapture();
+
+    /// <summary>The mouse may be taken away as well as let go. Where the frame is by then is where it stays.</summary>
+    private void OnFrameLost(object sender, MouseEventArgs e)
+    {
+        if (_grip is not null)
+        {
+            _grip = null;
+            Graph?.EndCarry();
         }
     }
 

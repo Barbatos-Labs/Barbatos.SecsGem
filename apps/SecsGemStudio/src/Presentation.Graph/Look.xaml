@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
                     xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph">
 
   <!-- The colours of the window. Those that carry a meaning on the canvas are in Colours.cs. -->
@@ -171,5 +172,49 @@
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="Padding" Value="6,0,0,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- The colours to choose from, beside what is to have one. -->
+  <Style x:Key="Look.ColourDot" TargetType="ListBoxItem">
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ToolTip" Value="{i18n:StringLocalizer BindText={Binding Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter=name}, Live=True}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Ring" Margin="1,0" Width="22" Height="22" CornerRadius="11" Background="Transparent" BorderBrush="Transparent" BorderThickness="2">
+            <Ellipse Margin="2" Fill="{Binding Converter={x:Static graph:CanvasColourConverter.Instance}, ConverterParameter={x:Null}}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Dim}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Ring" Property="BorderBrush" Value="White" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Look.Colours" TargetType="ListBox">
+    <Setter Property="ItemsSource" Value="{x:Static graph:CanvasColourConverter.All}" />
+    <Setter Property="SelectedItem" Value="{Binding Colour, Mode=TwoWay}" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource Look.ColourDot}" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="ItemsPanel">
+      <Setter.Value>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBox">
+          <ItemsPresenter />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 </ResourceDictionary>

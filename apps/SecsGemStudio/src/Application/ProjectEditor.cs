@@ -242,8 +242,14 @@ internal static class ProjectEditor
         }
 
         group = group with { Nodes = group.Nodes.Distinct().ToValueList() };
-        var others = scenario.Groups.Map(other => other.Id == group.Id ? group : other with { Nodes = other.Nodes.RemoveAll(group.Nodes.Contains) });
-        return scenario with { Groups = scenario.Groups.Find(other => other.Id == group.Id) is null ? others.Add(group) : others };
+
+        // A node is in one group at most.
+        scenario = scenario.Ungrouped(group.Nodes.ToHashSet(), butOf: group.Id);
+
+        return scenario with
+        {
+            Groups = scenario.Groups.Find(other => other.Id == group.Id) is null ? scenario.Groups.Add(group) : scenario.Groups.Map(other => other.Id == group.Id ? group : other),
+        };
     }
 
     /// <summary>A host has no definition, whatever it had before it was one.</summary>

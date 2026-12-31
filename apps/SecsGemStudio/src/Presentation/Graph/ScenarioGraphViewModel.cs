@@ -19,10 +19,10 @@ using CommunityToolkit.Mvvm.Input;
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
 /// <summary>Asks the view to show a place on the canvas.</summary>
-public sealed class ShowPlaceEventArgs(NodeViewModel? node) : EventArgs
+public sealed class ShowPlaceEventArgs(CanvasItemViewModel? item) : EventArgs
 {
-    /// <summary>Gets the step to show, or null for all of them.</summary>
-    public NodeViewModel? Node => node;
+    /// <summary>Gets the step or the note to show, or null for everything.</summary>
+    public CanvasItemViewModel? Item => item;
 }
 
 /// <summary>The scenario on the canvas.</summary>
@@ -51,6 +51,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private bool _isFlowing;
     private readonly ActivityBoard _board = new();
     private readonly Dictionary<Id<Node>, NodeViewModel> _nodes = [];
+    private readonly Dictionary<Id<Note>, NoteViewModel> _notes = [];
     private Clip? _clip;
     private Guid? _project;
     private Id<Scenario>? _shown;
@@ -94,6 +95,12 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     /// <summary>Gets the steps.</summary>
     public ObservableCollection<NodeViewModel> Nodes { get; } = [];
 
+    /// <summary>Gets the notes.</summary>
+    public ObservableCollection<NoteViewModel> Notes { get; } = [];
+
+    /// <summary>Gets the steps and the notes, which is what somebody can select together and drag.</summary>
+    public ObservableCollection<CanvasItemViewModel> Items { get; } = [];
+
     /// <summary>Gets the lines.</summary>
     public ObservableCollection<EdgeViewModel> Edges { get; } = [];
 
@@ -114,6 +121,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     public PortViewModel? WaitingPort { get; set; }
 
     private IEnumerable<NodeViewModel> SelectedNodes => Nodes.Where(node => node.IsSelected);
+
+    private IEnumerable<NoteViewModel> SelectedNotes => Notes.Where(note => note.IsSelected);
 
     /// <summary>Puts a scenario on the canvas.</summary>
     public void Show(Id<Scenario> scenario)
@@ -167,6 +176,12 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         };
 
         List<ProjectEdit> edits = [new AddNode(scenario.Id, node)];
+
+        // Whoever lets a step go in a frame wants it in there.
+        if (Groups.FirstOrDefault(frame => frame.Area.Contains(at)) is { } around)
+        {
+            edits.Add(new PutGroup(scenario.Id, around.Model with { Nodes = around.Model.Nodes.Add(id) }));
+        }
 
         if (from is not null && type.PortsOf(node).Find(port => port.Kind == from.Kind && port.Direction != from.Definition.Direction) is { } partner)
         {
@@ -320,21 +335,6 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         }
     }
 
-    /// <summary>Tells the project where the steps are that somebody has dragged.</summary>
-    [RelayCommand]
-    private void EndMove()
-    {
-        if (Scenario is { } scenario)
-        {
-            var moves = Nodes.Where(node => node.Location != node.Model.Position).Select(node => new NodeMove(node.Id, node.Location)).ToValueList();
-
-            if (moves.Count > 0)
-            {
-                _desk.Apply("edit.move", new MoveNodes(scenario.Id, moves));
-            }
-        }
-    }
-
     [RelayCommand]
     private void Delete()
     {
@@ -344,10 +344,38 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             return;
         }
 
-        if (Scenario is { } scenario && SelectedNodes.Select(node => node.Id).ToValueList() is { Count: > 0 } nodes
-            && _desk.Apply("edit.remove-nodes", new RemoveNodes(scenario.Id, nodes)))
+        if (Scenario is not { } scenario)
         {
-            _selection.Select(new SelectedScenario(scenario.Id));
+            return;
+        }
+
+        // The frame goes and its steps stay. Whoever wants them gone can select them.
+        if (SelectedFrame is { } frame)
+        {
+            Remove("edit.ungroup", new RemoveGroup(scenario.Id, frame.Id));
+            return;
+        }
+
+        List<ProjectEdit> edits = [.. SelectedNotes.Select(note => new RemoveNote(scenario.Id, note.Id))];
+        var label = "edit.remove-notes";
+
+        if (SelectedNodes.Select(node => node.Id).ToValueList() is { Count: > 0 } nodes)
+        {
+            edits.Add(new RemoveNodes(scenario.Id, nodes));
+            label = "edit.remove-nodes";
+        }
+
+        if (edits.Count > 0)
+        {
+            Remove(label, [.. edits]);
+        }
+
+        void Remove(string what, params ValueList<ProjectEdit> which)
+        {
+            if (_desk.Apply(what, which))
+            {
+                _selection.Select(new SelectedScenario(scenario.Id));
+            }
         }
     }
 
@@ -356,18 +384,29 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     {
         if (Scenario is { } scenario)
         {
-            _selection.Select(new SelectedNodes(scenario.Id, scenario.Nodes.Select(node => node.Id).ToValueList()));
+            _selection.Select(new SelectedNodes(scenario.Id, scenario.Nodes.Select(node => node.Id).ToValueList()) { Notes = scenario.Notes.Select(note => note.Id).ToValueList() });
         }
     }
 
     [RelayCommand]
     private void Copy()
     {
-        if (Scenario is { } scenario && SelectedNodes.Select(node => node.Id).ToHashSet() is { Count: > 0 } nodes)
+        if (Scenario is not { } scenario)
+        {
+            return;
+        }
+
+        // A frame is copied with all that is in it, and is a frame again where it goes.
+        var nodes = (SelectedFrame?.Nodes ?? SelectedNodes).Select(node => node.Id).ToHashSet();
+        var notes = (SelectedFrame is { } frame ? NotesIn(frame) : SelectedNotes).Select(note => note.Id).ToHashSet();
+
+        if (nodes.Count + notes.Count > 0)
         {
             _clip = new Clip(
                 [.. scenario.Nodes.Where(node => nodes.Contains(node.Id))],
-                [.. scenario.Edges.Where(edge => nodes.Contains(edge.From.Node) && nodes.Contains(edge.To.Node))]);
+                [.. scenario.Edges.Where(edge => nodes.Contains(edge.From.Node) && nodes.Contains(edge.To.Node))],
+                [.. scenario.Notes.Where(note => notes.Contains(note.Id))],
+                [.. scenario.Groups.Where(group => group.Nodes.Count > 0 && group.Nodes.All(nodes.Contains))]);
         }
     }
 
@@ -391,44 +430,44 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
             // What was copied in another project may be about a machine that this one does not have.
             var machine = node.Endpoint is { } endpoint && _desk.Project?.FindEndpoint(endpoint) is not null ? node.Endpoint : null;
-            edits.Add(new AddNode(scenario.Id, node with { Id = id, Endpoint = machine, Position = new CanvasPoint(node.Position.X + Aside, node.Position.Y + Aside) }));
+            edits.Add(new AddNode(scenario.Id, node with { Id = id, Endpoint = machine, Position = Beside(node.Position) }));
         }
 
         edits.AddRange(clip.Edges.Select(edge => new Connect(
             scenario.Id,
             new Edge(edge.From with { Node = names[edge.From.Node] }, edge.To with { Node = names[edge.To.Node] }))));
 
+        List<Id<Note>> notes = [];
+
+        foreach (var note in clip.Notes)
+        {
+            var id = ProjectDesk.NextId<Note>("note", id => _notes.ContainsKey(id) || notes.Contains(id));
+            notes.Add(id);
+            edits.Add(new PutNote(scenario.Id, note with { Id = id, Node = note.Node is { } about && names.TryGetValue(about, out var name) ? name : null, Position = Beside(note.Position) }));
+        }
+
+        List<Id<NodeGroup>> groups = [];
+
+        foreach (var group in clip.Groups)
+        {
+            var id = ProjectDesk.NextId<NodeGroup>("group", id => scenario.Groups.Find(group => group.Id == id) is not null || groups.Contains(id));
+            groups.Add(id);
+            edits.Add(new PutGroup(scenario.Id, group with { Id = id, Nodes = group.Nodes.Select(node => names[node]).ToValueList() }));
+        }
+
         if (_desk.Apply("edit.paste", [.. edits]))
         {
-            _selection.Select(new SelectedNodes(scenario.Id, given.ToValueList()));
+            _selection.Select(new SelectedNodes(scenario.Id, given.ToValueList()) { Notes = notes.ToValueList() });
 
             // The next one goes beside this one and not on it.
-            _clip = clip with { Nodes = [.. clip.Nodes.Select(node => node with { Position = new CanvasPoint(node.Position.X + Aside, node.Position.Y + Aside) })] };
-        }
-    }
-
-    [RelayCommand]
-    private void Group()
-    {
-        if (Scenario is { } scenario && SelectedNodes.Select(node => node.Id).ToValueList() is { Count: > 0 } nodes)
-        {
-            var id = ProjectDesk.NextId<NodeGroup>("group", id => scenario.Groups.Find(group => group.Id == id) is not null);
-            _desk.Apply("edit.group", new PutGroup(scenario.Id, new NodeGroup { Id = id, Title = _texts["graph.new-group"], Nodes = nodes }));
-        }
-    }
-
-    [RelayCommand]
-    private void Ungroup()
-    {
-        if (Scenario is { } scenario && SelectedNodes.Select(node => node.Id).ToHashSet() is { Count: > 0 } nodes)
-        {
-            var groups = scenario.Groups.Where(group => group.Nodes.Any(nodes.Contains)).ToList();
-
-            if (groups.Count > 0)
+            _clip = clip with
             {
-                _desk.Apply("edit.ungroup", [.. groups.Select(group => new RemoveGroup(scenario.Id, group.Id))]);
-            }
+                Nodes = clip.Nodes.Map(node => node with { Position = Beside(node.Position) }),
+                Notes = clip.Notes.Map(note => note with { Position = Beside(note.Position) }),
+            };
         }
+
+        static CanvasPoint Beside(CanvasPoint place) => new(place.X + Aside, place.Y + Aside);
     }
 
     [RelayCommand]
@@ -446,7 +485,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         var scenario = isAnother || Scenario is null ? null : project?.FindScenario(Scenario.Id);
         scenario ??= project?.Scenarios.FirstOrDefault();
 
-        if (isAnother || scenario is null || (Nodes.Count > 0 && scenario.Id != _shown))
+        if (isAnother || scenario?.Id != _shown)
         {
             Clear();
         }
@@ -472,18 +511,23 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     {
         foreach (var group in Groups)
         {
+            group.PropertyChanged -= OnFrameChanged;
             group.Release();
         }
 
-        foreach (var node in Nodes)
+        foreach (var item in Items)
         {
-            node.PropertyChanged -= OnNodeChanged;
+            item.PropertyChanged -= OnItemChanged;
+            (item as NoteViewModel)?.Release();
         }
 
         Groups.Clear();
         Edges.Clear();
         SelectedLine = null;
+        Items.Clear();
+        Notes.Clear();
         Nodes.Clear();
+        _notes.Clear();
         _nodes.Clear();
     }
 
@@ -493,7 +537,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         foreach (var node in Nodes.Where(node => !wanted.TryGetValue(node.Id, out var model) || model.Type != node.Model.Type).ToList())
         {
-            node.PropertyChanged -= OnNodeChanged;
+            node.PropertyChanged -= OnItemChanged;
+            Items.Remove(node);
             Nodes.Remove(node);
             _nodes.Remove(node.Id);
         }
@@ -509,13 +554,16 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
             node = new NodeViewModel(model, scenario, project, _catalog, _texts) { Activity = _board.Of(new NodeRef(scenario.Id, model.Id)), IsTheirs = IsTheirs(model) };
             node.IsSelected = _selection.Current is SelectedNodes selected && selected.Scenario == scenario.Id && selected.Nodes.Contains(model.Id);
-            node.PropertyChanged += OnNodeChanged;
+            node.PropertyChanged += OnItemChanged;
             _nodes.Add(model.Id, node);
             Nodes.Add(node);
+            Items.Add(node);
         }
 
+        FillNotes(scenario);
         FillEdges(scenario);
         FillGroups(scenario);
+        Fold();
 
         bool IsTheirs(Node node) => _desk.Customer?.For(scenario.Id, node.Id).IsEmpty == false;
     }
@@ -560,41 +608,30 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         }
     }
 
-    private void FillGroups(Scenario scenario)
-    {
-        foreach (var gone in Groups.Where(group => scenario.Groups.Find(model => model.Id == group.Model?.Id) is not { Nodes.Count: > 0 }).ToList())
-        {
-            gone.Release();
-            Groups.Remove(gone);
-        }
-
-        foreach (var model in scenario.Groups.Where(model => model.Nodes.Count > 0))
-        {
-            var group = Groups.FirstOrDefault(group => group.Model?.Id == model.Id);
-
-            if (group is null)
-            {
-                Groups.Add(group = new GroupViewModel());
-            }
-
-            group.Update(model, [.. model.Nodes.Select(id => _nodes.GetValueOrDefault(id)).OfType<NodeViewModel>()]);
-        }
-    }
-
     private PortViewModel? Find(PortRef port, bool isInput)
         => _nodes.TryGetValue(port.Node, out var node) ? (isInput ? node.Inputs : node.Outputs).FirstOrDefault(candidate => candidate.Definition.Name == port.Port) : null;
 
     private bool IsTaken(Scenario scenario, Edge edge) => _board.IsTaken(new NodeRef(scenario.Id, edge.From.Node), edge.From.Port);
 
-    private void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnItemChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(NodeViewModel.IsSelected) && !_isSelecting && Scenario is { } scenario)
+        if (e.PropertyName != nameof(CanvasItemViewModel.IsSelected) || _isSelecting || Scenario is not { } scenario)
         {
-            var nodes = SelectedNodes.Select(node => node.Id).ToValueList();
-            _isSelecting = true;
-            _selection.Select(nodes.Count == 0 ? new SelectedScenario(scenario.Id) : new SelectedNodes(scenario.Id, nodes));
-            _isSelecting = false;
+            return;
         }
+
+        _isSelecting = true;
+
+        // A rectangle that somebody draws goes over what is folded up as well.
+        if (sender is CanvasItemViewModel { IsHidden: true, IsSelected: true } hidden)
+        {
+            hidden.IsSelected = false;
+        }
+
+        var (nodes, notes) = (SelectedNodes.Select(node => node.Id).ToValueList(), SelectedNotes.Select(note => note.Id).ToValueList());
+        _selection.Select(nodes.Count + notes.Count == 0 ? new SelectedScenario(scenario.Id) : new SelectedNodes(scenario.Id, nodes) { Notes = notes });
+        ShowSelectedFrame();
+        _isSelecting = false;
     }
 
     private void OnSelectionChanged(object? sender, EventArgs e)
@@ -612,6 +649,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         if (_selection.Current is SelectedEdge { Scenario: var home })
         {
             Show(home);
+        }
+
+        if (_selection.Current is SelectedGroup { Scenario: var around })
+        {
+            Show(around);
         }
 
         // A line of the trace shows its step, on whichever scenario that is.
@@ -637,6 +679,12 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             };
         }
 
+        foreach (var note in Notes)
+        {
+            note.IsSelected = _selection.Current is SelectedNodes selected && selected.Scenario == Scenario?.Id && selected.Notes.Contains(note.Id);
+        }
+
+        ShowSelectedFrame();
         SelectedLine = _selection.Current is SelectedEdge chosen && chosen.Scenario == Scenario?.Id ? Edges.FirstOrDefault(edge => edge.Model == chosen.Edge) : null;
         _isSelecting = false;
     }
@@ -668,6 +716,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             foreach (var node in Nodes)
             {
                 node.Retell(scenario);
+            }
+
+            foreach (var frame in Groups)
+            {
+                frame.Retell();
             }
         }
     }
@@ -764,9 +817,19 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         foreach (var step in steps.TakeWhile(step => step != seen).Where(step => step.Origin.IsAgent))
         {
-            foreach (var node in step.After.FindScenario(scenario)?.Nodes ?? [])
+            var (before, after) = (step.Before.FindScenario(scenario), step.After.FindScenario(scenario));
+
+            foreach (var node in after?.Nodes ?? [])
             {
-                if (step.Before.FindScenario(scenario)?.FindNode(node.Id) != node && _nodes.TryGetValue(node.Id, out var shown))
+                if (before?.FindNode(node.Id) != node && _nodes.TryGetValue(node.Id, out var shown))
+                {
+                    isTouched = shown.IsTouched = true;
+                }
+            }
+
+            foreach (var note in after?.Notes ?? [])
+            {
+                if (before?.Notes.Find(other => other.Id == note.Id) != note && _notes.TryGetValue(note.Id, out var shown))
                 {
                     isTouched = shown.IsTouched = true;
                 }
@@ -782,9 +845,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     private void PutOut()
     {
-        foreach (var node in Nodes)
+        foreach (var item in Items)
         {
-            node.IsTouched = false;
+            item.IsTouched = false;
         }
     }
 
@@ -808,5 +871,5 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         ShowWaits();
     }
 
-    private sealed record Clip(ValueList<Node> Nodes, ValueList<Edge> Edges);
+    private sealed record Clip(ValueList<Node> Nodes, ValueList<Edge> Edges, ValueList<Note> Notes, ValueList<NodeGroup> Groups);
 }

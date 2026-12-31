@@ -102,6 +102,7 @@
     "path": "S6F11 is DATAID, CEID and the reports. 2.0.1.0 is the first value of the first report.",
     "commanded": "What the machine does by itself when START arrives.",
     "alarm": "Runs beside everything else. Nothing sets this alarm in the sample: add a step that does and see.",
+    "try": "Try it: select “On remote command” on the left, write 2 at HCACK, and run again. The host goes the other way.\n\nDouble-click to write on a note. N puts a new one where the mouse is.",
     "refused-log": "The machine did not take START. HCACK:",
     "refused": "The machine refused START",
     "too-late": "No ProcessEnd within 60 seconds",
@@ -183,7 +184,16 @@
     "remove-customer": "remove a customer",
     "as-all": "as all have it",
     "outside": "put it outside Studio",
-    "inside": "let Studio play it"
+    "inside": "let Studio play it",
+    "note": "write a note",
+    "note-size": "change the size of a note",
+    "remove-notes": "remove a note",
+    "colour": "change a colour",
+    "fold": "fold a frame up",
+    "unfold": "open a frame",
+    "tie": "keep a note at a step",
+    "untie": "take a note off a step",
+    "take-out": "take a step out of a frame"
   },
   "messages": {
     "search": "Search: S6F11, event, recipe…",

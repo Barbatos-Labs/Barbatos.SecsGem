@@ -287,7 +287,14 @@ and fails if somebody asks for it by name.
 | F | Show the whole scenario, or on the floor what is selected |
 | Home, the wheel, the arrows on the floor | Show all of it, nearer or farther, move over it |
 | Delete, Ctrl+A, C, V, Z, Y | As everywhere. Every change can be taken back, and the button says what it would be |
+| N | A note where the mouse is. Over a step it is about that step, and goes where the step goes |
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and none |
+| F2 | Write on the selected note, or a new title for the selected frame |
+
+A note is dropped on a step to be about it, and dragged at its corner to be larger. A frame is taken by its title
+or its line, and everything in it goes along; a step that is dropped in it belongs to it. The arrow beside the title
+folds it up: only a card is left, which says how many steps are in there and what they do, and the lines end at its
+sides. The colours to choose from are beside whatever is selected.
 
 On the floor the left button selects, and moves a machine; twice flies to it. With the middle button, or with
 the left one beside everything, the floor itself is moved, and the right one tilts it. A message can be

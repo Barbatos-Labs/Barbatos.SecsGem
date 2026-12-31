@@ -36,7 +36,13 @@ public sealed partial class PortViewModel(NodeViewModel node, PortDefinition def
 
     /// <summary>Gets or sets where on the canvas an edge ends. The view says so.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Place))]
     public partial CanvasPoint Anchor { get; set; }
+
+    /// <summary>Gets where the lines end that lead to it: at the port, or at the side of the frame that it is folded up in.</summary>
+    public CanvasPoint Place => node.Frame is { IsCollapsed: true } frame ? frame.Side(IsInput) : Anchor;
+
+    internal void Move() => OnPropertyChanged(nameof(Place));
 
     internal void Retell() => OnPropertyChanged(nameof(Title));
 }

@@ -48,6 +48,8 @@ over the ports, where lines begin.
 | Space in the drawing | Look for a step, by its name or its message |
 | Delete, Ctrl+A, Ctrl+C, Ctrl+V | Remove, select all, copy and paste steps. Delete also removes a line that is selected |
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and no frame |
+| N | A note where the mouse is |
+| F2 | Write on the selected note, or change the title of the selected frame |
 | F | Show the whole scenario |
 | Home on the floor | Show the whole floor |
 

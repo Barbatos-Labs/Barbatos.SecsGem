@@ -159,8 +159,10 @@ public sealed partial class ManualTests
                 desk.Trace.Rows.Select(row => row.Name).Where(name => MessageName().IsMatch(name)).Distinct(),
                 Text(culture, "first-lot").Split('\n').Where(line => line.StartsWith("| S", StringComparison.Ordinal)).SelectMany(line => MessageName().Matches(line.Split('|')[1])).Select(match => match.Value));
 
-            // The keys that the window listens to.
-            var listens = PressedKey().Matches(File.ReadAllText(Path.Combine(TextTests.Folder(), "src", "App", "MainWindow.xaml.cs"))).Select(match => match.Groups[1].Value);
+            // The keys that the window listens to, and those of the canvas.
+            var listens = new[] { Path.Combine("App", "MainWindow.xaml.cs"), Path.Combine("Presentation.Graph", "GraphView.xaml") }
+                .SelectMany(file => PressedKey().Matches(File.ReadAllText(Path.Combine(TextTests.Folder(), "src", file))))
+                .Select(match => match.Groups[1].Value);
             var written = WrittenKey().Matches(Text(culture, "window")).Select(match => match.Value);
             Assert.Equal(listens.Distinct().Order(StringComparer.Ordinal), written.Distinct().Order(StringComparer.Ordinal));
 
@@ -289,7 +291,7 @@ public sealed partial class ManualTests
     [GeneratedRegex(@"^S\d+F\d+$|(?<=\W)S\d+F\d+(?=\W)")]
     private static partial Regex MessageName();
 
-    [GeneratedRegex(@"Key\.(F\d+)\)")]
+    [GeneratedRegex(@"\bKey(?:\.|="")(F\d+)\b")]
     private static partial Regex PressedKey();
 
     [GeneratedRegex(@"\bF\d+\b")]

@@ -1017,6 +1017,26 @@ cách. Và trong một lần chạy bận rộn, mũi tên trên dây không bao
 Với bước chờ ngắn, máy có thể đã làm việc khi bản tin START còn đang bay. Nhịp chạy liên tục của Giai đoạn 12 phải
 giải quyết chỗ này.
 
+### 5.14 Kết quả Giai đoạn 9
+
+Giai đoạn này chia làm sáu phần, mỗi phần một chương: 9a mô hình của ghi chú và khung, 9b ghi chú và khung trên bản vẽ,
+9c kéo thả, 9d menu chuột phải, 9e điểm dừng và phím tắt, 9f nghiệm thu.
+
+**Ghi chú và khung là dữ liệu của project, không phải của lần chạy.** Engine không đọc tới chúng. Tệp project vì thế lên
+schema 2; tệp schema 1 vẫn mở được.
+
+- Ghi chú gắn vào bước nào thì đi theo bước đó, trong lúc kéo chứ không phải sau khi thả. Bước bị xóa thì ghi chú ở lại.
+- Khung là nơi các bước của nó đang đứng, nên khung không có vị trí riêng. Khung mất bước cuối cùng thì mất theo, vì
+  không còn chỗ nào để vẽ nó.
+- Khung thu gọn chỉ còn tiêu đề và một tấm thẻ. Dây từ ngoài vào kết thúc ở cạnh thẻ, dây giữa hai bước bên trong thì
+  ẩn. Khi chạy, thẻ hiện trạng thái cấp bách nhất của các bước bên trong: hỏng, chờ, đang làm, xong.
+- Ghi chú và tiêu đề khung viết ngay tại chỗ. Một lần viết là một lần sửa, nên Undo trả lại cả đoạn chữ.
+
+**Bỏ cách kéo tối ưu của Nodify.** Mặc định Nodify chỉ báo vị trí mới khi thả chuột, nên khung và ghi chú đứng yên trong
+lúc bước đang bị kéo. Tắt nó đi thì mọi thứ đi theo tay. Đo với 207 bước, mỗi lần chuột nhúc nhích luồng giao diện mất
+4–11 ms khi kéo một bước, 20 ms khi kéo một khung và 27 ms khi kéo tất cả cùng lúc. Phần card màn hình phải làm thì chưa
+đo: nơi đo là Wine, và ở đó mọi thứ được vẽ bằng CPU.
+
 ---
 
 ## 6. Các quyết định

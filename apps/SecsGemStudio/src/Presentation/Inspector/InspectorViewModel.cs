@@ -119,8 +119,10 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
     {
         InspectorPage? page = _selection.Current switch
         {
-            SelectedNodes { Nodes: [var node] } selected => new NodePage(selected.Scenario, node, _desk, _catalog, _texts),
-            SelectedNodes selected => new ManyNodesPage(selected.Nodes.Count, _texts),
+            SelectedNodes { Nodes: [var node], Notes: [] } selected => new NodePage(selected.Scenario, node, _desk, _catalog, _texts),
+            SelectedNodes { Nodes: [], Notes: [var note] } selected => new NotePage(selected.Scenario, note, _desk, _texts),
+            SelectedNodes selected => new ManyNodesPage(selected.Nodes.Count, selected.Notes.Count, _texts),
+            SelectedGroup selected => new GroupPage(selected.Scenario, selected.Group, _desk, _texts),
             SelectedEvent { Scenario: { } scenario, Node: { } node } => new NodePage(scenario, node, _desk, _catalog, _texts),
             SelectedEndpoint selected => new EndpointPage(selected.Endpoint, _desk, _selection, _texts),
             SelectedEdge selected => new EdgePage(selected.Scenario, selected.Edge, _desk, _texts),
@@ -135,11 +137,11 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>Several steps at once.</summary>
-public sealed class ManyNodesPage(int count, IStudioTexts texts) : InspectorPage
+/// <summary>Several steps and notes at once.</summary>
+public sealed class ManyNodesPage(int nodes, int notes, IStudioTexts texts) : InspectorPage
 {
     /// <summary>Gets what it says.</summary>
-    public string Text => texts.Fill("inspector.many", ("count", $"{count}"));
+    public string Text => notes == 0 ? texts.Fill("inspector.many", ("count", $"{nodes}")) : texts.Fill("inspector.many-notes", ("count", $"{nodes}"), ("notes", $"{notes}"));
 
     internal override bool Refresh(SimulationProject project) => true;
 }

@@ -83,12 +83,22 @@ public sealed record Scenario
         return LeadsBack(edge, catalog) ? IssueKinds.GoesInACircle.At(where with { Node = to.Id, Member = input.Name }) : null;
     }
 
+    /// <summary>Takes nodes out of their groups.</summary>
+    /// <remarks>A group is where its nodes are. One that loses the last of them would be nowhere, and nobody could find it to throw it away.</remarks>
+    /// <param name="nodes">The nodes.</param>
+    /// <param name="butOf">A group that stays as it is, or null.</param>
+    public Scenario Ungrouped(IReadOnlySet<Id<Node>> nodes, Id<NodeGroup>? butOf = null) => this with
+    {
+        Groups = Groups
+            .RemoveAll(group => group.Id != butOf && group.Nodes.Count > 0 && group.Nodes.All(nodes.Contains))
+            .Map(group => group.Id != butOf && group.Nodes.Any(nodes.Contains) ? group with { Nodes = group.Nodes.RemoveAll(nodes.Contains) } : group),
+    };
+
     /// <summary>Takes nodes out, with the edges at them and their places in groups.</summary>
-    public Scenario RemoveNodes(IReadOnlySet<Id<Node>> nodes) => this with
+    public Scenario RemoveNodes(IReadOnlySet<Id<Node>> nodes) => Ungrouped(nodes) with
     {
         Nodes = Nodes.RemoveAll(node => nodes.Contains(node.Id)),
         Edges = Edges.RemoveAll(edge => nodes.Contains(edge.From.Node) || nodes.Contains(edge.To.Node)),
-        Groups = Groups.Map(group => group with { Nodes = group.Nodes.RemoveAll(nodes.Contains) }),
 
         // What somebody wrote about a node may be worth more than the node was.
         Notes = Notes.Map(note => note.Node is { } node && nodes.Contains(node) ? note with { Node = null } : note),

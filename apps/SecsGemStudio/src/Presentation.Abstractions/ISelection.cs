@@ -26,7 +26,14 @@ public sealed record SelectedLink(Id<Link> Link) : Selected;
 public sealed record SelectedScenario(Id<Scenario> Scenario) : Selected;
 
 /// <summary>Steps of a scenario.</summary>
-public sealed record SelectedNodes(Id<Scenario> Scenario, ValueList<Id<Node>> Nodes) : Selected;
+public sealed record SelectedNodes(Id<Scenario> Scenario, ValueList<Id<Node>> Nodes) : Selected
+{
+    /// <summary>Gets the notes that are selected with them, or alone.</summary>
+    public ValueList<Id<Note>> Notes { get; init; } = [];
+}
+
+/// <summary>A frame around some steps of a scenario.</summary>
+public sealed record SelectedGroup(Id<Scenario> Scenario, Id<NodeGroup> Group) : Selected;
 
 /// <summary>A line between two steps of a scenario.</summary>
 public sealed record SelectedEdge(Id<Scenario> Scenario, Edge Edge) : Selected;

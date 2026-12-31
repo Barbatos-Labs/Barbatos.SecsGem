@@ -12,7 +12,17 @@
     "theirs": "giá trị riêng của khách này",
     "map": "Vị trí đang xem. Kéo để đi chỗ khác, lăn chuột để phóng to hay thu nhỏ.",
     "left": "còn {time}",
-    "waited": "đã chờ {time}"
+    "waited": "đã chờ {time}",
+    "frame-count": "Số bước: {count}",
+    "note": "Ghi chú (N)",
+    "note-tip": "Đặt một ghi chú lên bản vẽ: cạnh bước đang chọn, hoặc ở chỗ trống. Bấm phím N thì ghi chú nằm ngay chỗ con trỏ.",
+    "note-blank": "Bấm đúp để viết",
+    "tie": "Gắn vào bước gần nhất",
+    "untie": "Gỡ khỏi bước",
+    "resize": "Kéo để đổi kích thước",
+    "fold": "Thu gọn: chỉ còn tiêu đề",
+    "unfold": "Mở ra để xem các bước",
+    "frame-tip": "Kéo để di chuyển cả khung cùng các bước. Bấm đúp để đổi tiêu đề."
   },
   "palette": {
     "search": "Tìm: kết nối, S2F41…",
@@ -46,6 +56,25 @@
     "as-all": "Dùng bản chung",
     "theirs-tip": "Giá trị này là của riêng khách hàng này.",
     "outside": "Nằm ngoài Studio",
-    "outside-help": "Là máy hoặc MES thật, hoặc một chương trình khác. Studio chỉ đóng vai đầu bên kia của link, qua TCP."
+    "outside-help": "Là máy hoặc MES thật, hoặc một chương trình khác. Studio chỉ đóng vai đầu bên kia của link, qua TCP.",
+    "many-notes": "Đang chọn {count} bước và {notes} ghi chú.",
+    "note": "Ghi chú",
+    "note-step": "Nói về bước",
+    "note-free": "không gắn vào bước nào",
+    "colour": "Màu",
+    "frame": "Khung",
+    "frame-title": "Tiêu đề",
+    "frame-folded": "Thu gọn",
+    "frame-steps": "Các bước trong khung",
+    "frame-take-out": "Đưa ra khỏi khung",
+    "frame-remove": "Bỏ khung, giữ lại các bước"
+  },
+  "colour": {
+    "grey": "Xám",
+    "yellow": "Vàng",
+    "orange": "Cam",
+    "pink": "Hồng",
+    "green": "Xanh lá",
+    "blue": "Xanh dương"
   }
 }

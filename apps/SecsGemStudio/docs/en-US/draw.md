@@ -63,6 +63,27 @@ A line does not hold where it makes no sense, and Studio says why before you let
 of its own in **Details** needs no purple line. Click a line to select it, and press Delete to take it away. With many steps about one machine, one step **Machine** joined
 to all of them is less work: another machine is chosen in one place.
 
+## Notes and frames
+
+A drawing is read by others too. A run knows nothing of what is in this part: it is there for people.
+
+A note says why something is as it is. Hold the mouse where it belongs and press N, or press **Note (N)**, and
+write. A click beside it or Esc ends the writing, and a double click begins it again.
+
+- Over a step, N makes a note about that step. It goes along when the step is moved, and a thin line leads to it.
+  A note that you drop on a step is about it from then on. In **Details**, **About the step** says which one it is.
+- Drag its corner to make it larger. The colours are in the row above a selected note.
+
+A frame holds steps together. Select a few steps, by drawing a rectangle around them or by clicking them with Ctrl
+held, press Ctrl+G, and write its title.
+
+- Drag a frame by its title or its line, and everything in it goes along.
+- A step that you drop in a frame belongs to it. To get it out again, select the frame and press the cross behind the
+  step under **Steps in it**.
+- The arrow beside the title folds the frame up. What is left is a card that says how many steps are in it. When the
+  scenario runs, it also shows what they do and how long they wait.
+- Delete on a frame takes only the frame away. The steps stay.
+
 ## Values with a name
 
 A lot id is needed in several places. Give it a name: choose the scenario on the page **Project** and add a

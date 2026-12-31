@@ -37,6 +37,11 @@ public static class Typing
 
     private static void End(DependencyObject element)
     {
+        if (InPlace.End(element))
+        {
+            return;
+        }
+
         // An editable list has a text box in it, and what is bound is the text of the list.
         var owner = element is TextBox { TemplatedParent: ComboBox list } ? list : element;
         var property = owner is ComboBox ? ComboBox.TextProperty : TextBox.TextProperty;

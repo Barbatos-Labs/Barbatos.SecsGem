@@ -163,10 +163,10 @@ public static class TwoMachinesSample
             ],
             Groups =
             [
-                Frame("prepare", texts["sample.line.group-prepare"], "both", "connect-1", "hello-1", "online-1", "connect-2", "hello-2", "online-2", "ready"),
-                Frame("lot", texts["sample.line.group-lot"], "send-1", "ended-1", "send-2", "ended-2", "ask", "count", "all-done", "passed", "failed"),
-                Frame("alarm", texts["sample.line.group-alarm"], "alarm", "body", "code", "set-or-cleared", "resume", "note"),
-                Frame("machines", texts["sample.line.group-machines"], "does-1", "coat", "say-ended-1", "does-2", "etch", "set", "wait", "clear", "goes-on", "rest", "say-ended-2"),
+                Frame("prepare", CanvasColour.Blue, texts["sample.line.group-prepare"], "both", "connect-1", "hello-1", "online-1", "connect-2", "hello-2", "online-2", "ready"),
+                Frame("lot", CanvasColour.Blue, texts["sample.line.group-lot"], "send-1", "ended-1", "send-2", "ended-2", "ask", "count", "all-done", "passed", "failed"),
+                Frame("alarm", CanvasColour.Pink, texts["sample.line.group-alarm"], "alarm", "body", "code", "set-or-cleared", "resume", "note"),
+                Frame("machines", CanvasColour.Orange, texts["sample.line.group-machines"], "does-1", "coat", "say-ended-1", "does-2", "etch", "set", "wait", "clear", "goes-on", "rest", "say-ended-2"),
             ],
         };
     }

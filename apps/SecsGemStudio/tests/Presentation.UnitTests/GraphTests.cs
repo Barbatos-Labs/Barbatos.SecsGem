@@ -172,16 +172,16 @@ public sealed class GraphTests
     public Task AFrameGoesAroundItsSteps() => Desk.SampleAsync(desk =>
     {
         desk.Node("alarm").Extent = desk.Node("stop").Extent = new CanvasPoint(200, 100);
-        var frame = desk.Graph.Groups.Single(group => group.Model?.Title == "If there is an alarm");
+        var frame = desk.Graph.Groups.Single(group => group.Title == "If there is an alarm");
 
-        Assert.True(frame.Location.X < desk.Node("alarm").Location.X);
-        Assert.True(frame.Location.Y < desk.Node("alarm").Location.Y);
-        Assert.True(frame.Location.X + frame.Width > desk.Node("stop").Location.X + 200);
+        Assert.True(frame.Area.X < desk.Node("alarm").Location.X);
+        Assert.True(frame.Area.Y < desk.Node("alarm").Location.Y);
+        Assert.True(frame.Area.Right > desk.Node("stop").Location.X + 200);
 
         // It follows a step that is being dragged, before anybody lets go.
-        var before = frame.Width;
+        var before = frame.Area.Width;
         desk.Node("stop").Location = new CanvasPoint(desk.Node("stop").Location.X + 100, desk.Node("stop").Location.Y);
-        Assert.Equal(before + 100, frame.Width);
+        Assert.Equal(before + 100, frame.Area.Width);
     });
 
     [Fact(Timeout = 15_000)]
