@@ -13,8 +13,8 @@ src/Shared/   compile-linked source, not a package: the serialization hub regist
               chunked bytes three packages keep large contents in, the ACKA, ERRCODE and ERRTEXT
               of a service's reply, and how two items compare in a filter
 samples/      equipment (passive), host (active), transcode CLI
-apps/         applications on the libraries' projects, never packed, with a solution and a workflow of
-              their own: SecsGemStudio (apps/SecsGemStudio/README.md)
+apps/         applications on the libraries' projects, never packed, in the solution with them and with a
+              workflow of their own: SecsGemStudio (apps/SecsGemStudio/README.md)
 tests/        one xUnit project per package + IntegrationTests
 benchmarks/   BenchmarkDotNet
 build/        package icons, strong-name key (git-ignored), the package smoke test

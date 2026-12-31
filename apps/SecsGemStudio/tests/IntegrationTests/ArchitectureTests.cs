@@ -127,6 +127,18 @@ public sealed class ArchitectureTests
         Assert.Equal(there.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>Somebody who opens the repository finds Studio beside the packages. The spikes are not for them.</summary>
+    [Fact]
+    public void TheSolutionOfTheRepositoryHasStudio()
+    {
+        var there = XDocument.Load(Path.Combine(Repository, "Barbatos.SecsGem.slnx")).Descendants("Project")
+            .Select(project => (string)project.Attribute("Path")!).Where(path => path.StartsWith("apps/", StringComparison.Ordinal));
+
+        Assert.Equal(
+            Projects(Path.Combine(Studio, "src")).Concat(Projects(Path.Combine(Studio, "tests"))).Select(project => Path.GetRelativePath(Repository, project).Replace('\\', '/')).Order(StringComparer.Ordinal),
+            there.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void TheDomainNeedsTheRuntimeAndNothingElse()
         => Assert.All(typeof(SimulationProject).Assembly.GetReferencedAssemblies(), reference => Assert.StartsWith("System.", reference.Name, StringComparison.Ordinal));

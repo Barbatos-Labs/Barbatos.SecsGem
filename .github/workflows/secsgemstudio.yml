@@ -1,7 +1,7 @@
 name: secsgemstudio
 
-# The applications under apps/ have a solution of their own, so that the libraries' build, tests and
-# packages do not depend on them. WPF compiles on Linux and runs on Windows only.
+# What only an application needs: a screen, an installer, and somebody who uses it. ci.yml builds and tests it
+# with everything else. The solution here is the part of the whole one that is Studio's. WPF compiles on Linux and runs on Windows only.
 
 permissions:
   contents: read

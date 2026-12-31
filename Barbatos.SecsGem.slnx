@@ -67,6 +67,54 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Barbatos.SecsGem.Benchmarks/Barbatos.SecsGem.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/apps/">
+    <File Path="apps/Directory.Build.props" />
+  </Folder>
+  <Folder Name="/apps/SecsGemStudio/">
+    <File Path="apps/SecsGemStudio/.config/dotnet-tools.json" />
+    <File Path="apps/SecsGemStudio/DESIGN.md" />
+    <File Path="apps/SecsGemStudio/Directory.Build.props" />
+    <File Path="apps/SecsGemStudio/nuget.config" />
+    <File Path="apps/SecsGemStudio/README.md" />
+    <File Path="apps/SecsGemStudio/SecsGemStudio.slnx" />
+    <File Path="apps/SecsGemStudio/THIRD-PARTY-NOTICES.txt" />
+  </Folder>
+  <Folder Name="/apps/SecsGemStudio/eng/">
+    <File Path="apps/SecsGemStudio/eng/Build-Installer.ps1" />
+    <File Path="apps/SecsGemStudio/eng/Test-Installer.ps1" />
+  </Folder>
+  <Folder Name="/apps/SecsGemStudio/packaging/">
+    <File Path="apps/SecsGemStudio/packaging/Barbatos.SecsGemStudio.json" />
+    <File Path="apps/SecsGemStudio/packaging/identity.lock.json" />
+  </Folder>
+  <Folder Name="/apps/SecsGemStudio/src/">
+    <Project Path="apps/SecsGemStudio/src/App/Barbatos.SecsGemStudio.App.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Application.Abstractions/Barbatos.SecsGemStudio.Application.Abstractions.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Application/Barbatos.SecsGemStudio.Application.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Domain/Barbatos.SecsGemStudio.Domain.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Manual/Barbatos.SecsGemStudio.Manual.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Mcp.Abstractions/Barbatos.SecsGemStudio.Mcp.Abstractions.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Mcp.Bridge/Barbatos.SecsGemStudio.Mcp.Bridge.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Mcp/Barbatos.SecsGemStudio.Mcp.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Persistence/Barbatos.SecsGemStudio.Persistence.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Presentation.Abstractions/Barbatos.SecsGemStudio.Presentation.Abstractions.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Presentation.Graph/Barbatos.SecsGemStudio.Presentation.Graph.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Presentation.TopDown/Barbatos.SecsGemStudio.Presentation.TopDown.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Presentation/Barbatos.SecsGemStudio.Presentation.csproj" />
+    <Project Path="apps/SecsGemStudio/src/SecsGem/Barbatos.SecsGemStudio.SecsGem.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Simulation.Abstractions/Barbatos.SecsGemStudio.Simulation.Abstractions.csproj" />
+    <Project Path="apps/SecsGemStudio/src/Simulation/Barbatos.SecsGemStudio.Simulation.csproj" />
+  </Folder>
+  <Folder Name="/apps/SecsGemStudio/tests/">
+    <Project Path="apps/SecsGemStudio/tests/Application.UnitTests/Barbatos.SecsGemStudio.Application.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/Domain.UnitTests/Barbatos.SecsGemStudio.Domain.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/IntegrationTests/Barbatos.SecsGemStudio.IntegrationTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/Mcp.UnitTests/Barbatos.SecsGemStudio.Mcp.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/Persistence.UnitTests/Barbatos.SecsGemStudio.Persistence.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/Presentation.UnitTests/Barbatos.SecsGemStudio.Presentation.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/SecsGem.UnitTests/Barbatos.SecsGemStudio.SecsGem.UnitTests.csproj" />
+    <Project Path="apps/SecsGemStudio/tests/Simulation.UnitTests/Barbatos.SecsGemStudio.Simulation.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
     <File Path=".gitattributes" />
@@ -74,7 +122,6 @@
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
     <File Path="Directory.Packages.props" />
-    <File Path="global.json" />
     <File Path="nuget.config" />
     <File Path="README.md" />
     <File Path="API-REFERENCE.md" />
@@ -83,6 +130,8 @@
     <File Path="ThirdPartyNotices.txt" />
   </Folder>
   <Folder Name="/.github/">
+    <File Path=".github/workflows/barbatos-secsgem-cd-nuget.yml" />
     <File Path=".github/workflows/ci.yml" />
+    <File Path=".github/workflows/secsgemstudio.yml" />
   </Folder>
 </Solution>

@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 203. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 204. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -148,6 +148,9 @@ Open:
   Wine; the job `setup` is what tries it on Windows.
 - **The installer is not signed**, so Windows warns of it, and nothing is published. A GitHub Release of this
   repository pushes the NuGet packages, so Studio needs another way to its users, or a guard in that workflow.
+- **Publishing the packages builds and tests Studio too**, since it is in the solution. None of it is packed, but
+  a fault in it can hold up a release. A step in `barbatos-secsgem-cd-nuget.yml` that takes `/apps/` out of the
+  solution first would end that; the workflow is the owner's to change.
 - **No model has used the tools.** A test plays the agent, and sends every example of the skill
   `secsgem-studio`. `.claude/evals/secsgem-studio.json` has five requests for a real one. A chat inside the
   window, with `ConfigureMcp`, is not there either.

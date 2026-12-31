@@ -86,7 +86,8 @@ Mũi tên là chiều phụ thuộc. Ba tầng giao thức, graph và MCP không
 ### 2.2 Danh sách project
 
 Tên đầy đủ có tiền tố `Barbatos.SecsGemStudio.`. Mã nguồn nằm trong `apps/SecsGemStudio` của repo
-`Barbatos.SecsGem`, có solution và CI riêng. Các package SECS/GEM được tham chiếu bằng `ProjectReference`.
+`Barbatos.SecsGem`, và có mặt trong solution chính ở thư mục `apps`. Studio còn có một solution riêng cho ai chỉ cần
+Studio, và một workflow riêng cho những việc chỉ ứng dụng mới cần. Các package SECS/GEM được tham chiếu bằng `ProjectReference`.
 Không project nào dưới `apps/` bị đóng gói, và không project nào dưới `src/` được tham chiếu ngược lại.
 
 | Project | Nội dung | Phụ thuộc ngoài | TFM |

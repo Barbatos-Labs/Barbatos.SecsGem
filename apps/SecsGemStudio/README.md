@@ -31,8 +31,9 @@ dotnet test apps/SecsGemStudio/SecsGemStudio.slnx
 ```
 
 It compiles on Linux as well, and a window runs on Windows only. Nothing under `apps/` is packed: see
-[`apps/Directory.Build.props`](../Directory.Build.props). The libraries' solution does not contain it, and
-[its workflow](../../.github/workflows/secsgemstudio.yml) is its own.
+[`apps/Directory.Build.props`](../Directory.Build.props). It is in `Barbatos.SecsGem.slnx` as well, in the folder
+`apps`; this solution is for whoever wants Studio alone. [A workflow](../../.github/workflows/secsgemstudio.yml)
+does what only an application needs.
 
 ## Giving it to somebody
 

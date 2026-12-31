@@ -136,4 +136,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 201 | **A logo for SecsGemStudio.** A cable between a host and a machine in the shape of an S, with a message on its way. Drawn three times, so that it is readable at 16 pixels too. | Done |
 | 202 | **SecsGemStudio is packaged by `barbatos-pack`.** The packaging engine of Barbatos Labs makes the installer from a file, in place of a script of its own. Without access to the private feed there is the .zip alone. | Done |
 | 203 | **SecsGemStudio is laid out as the other applications.** What goes into the installer is in `packaging`, the scripts in `eng`, the version of the engine in `.config`. Somebody who can fetch the engine for another application can do it here. | Done |
+| 204 | **SecsGemStudio is in the solution of the repository.** Whoever opens it finds the application beside the packages. `global.json` is gone: it did nothing but pass over previews. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

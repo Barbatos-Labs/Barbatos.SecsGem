@@ -3,7 +3,6 @@ paths:
   - "**/*.csproj"
   - "Directory.Build.*"
   - "Directory.Packages.props"
-  - "global.json"
   - "build/**"
   - ".github/workflows/**"
 ---
@@ -33,5 +32,7 @@ strong name, which is how the publishing workflow calls it.
 - **Nobody pushes a package or a tag from a session.** A release is the owner's: see the skill
   [`barbatos-dev-release`](../skills/barbatos-dev-release/SKILL.md).
 - An action in a workflow is pinned to a major version that runs on a Node version GitHub still supports.
+- **The solution has the applications under `apps/` too, and nothing of them is packed**: `apps/Directory.Build.props`
+  says so. CI builds and tests them with the packages.
 - `dotnet restore`, `build` and `test` run on the solution. `-f` on the solution fails with
   `NETSDK1005`, because the source generator is `netstandard2.0`.

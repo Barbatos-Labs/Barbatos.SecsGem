@@ -243,7 +243,8 @@ dotnet build Barbatos.SecsGem.slnx
 dotnet test  Barbatos.SecsGem.slnx
 ```
 
-That needs the .NET 10 SDK, and the .NET 8 and 9 runtimes for the tests. Do not pass `-f` to the solution:
+That needs the .NET 10 SDK, and the .NET 8 and 9 runtimes for the tests. The applications under `apps/`
+are built with the packages. Do not pass `-f` to the solution:
 it forces that framework onto the `netstandard2.0` analyzer too, and fails with `NETSDK1005`. Pass it to one
 project:
 

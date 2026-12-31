@@ -226,6 +226,7 @@ was reworded.
 - 201. SecsGemStudio has a logo of its own
 - 202. SecsGemStudio is packaged as every application of Barbatos is
 - 203. SecsGemStudio is laid out as the other applications of Barbatos Labs are
+- 204. SecsGemStudio is in the solution of the repository
 
 ## 0. The repository and its build
 
@@ -7146,7 +7147,7 @@ file, the language file, the logs. Thirteen breaks in a copy were noticed.
 
 ## 203. SecsGemStudio is laid out as the other applications of Barbatos Labs are
 
-refactor - its hash is added by the next chapter
+refactor - `17971c9`
 
 Chapter 202 put everything that makes a package into one folder, scripts and tools as well. The other
 applications have it in three places, and somebody who knows one of them should find the same here:
@@ -7172,3 +7173,27 @@ for a package of that name: NuGet looks beside `.config` and not in the folder t
 Tried with a feed on this computer that wants a password: the right token, a wrong one, none, and the
 user's own settings. The installer it made was installed and removed under Wine. Two tests hold what
 belongs where, and noticed five breaks in a copy.
+
+## 204. SecsGemStudio is in the solution of the repository
+
+build - its hash is added by the next chapter
+
+Somebody who opened `Barbatos.SecsGem.slnx` did not find Studio in it. It had a solution of its own and
+the other one did not mention it, so that the packages would not depend on it. That is right for
+publishing and wrong for whoever opens the repository. Its projects are in the folder `apps` of the one
+solution now, with its profile, its scripts and its documents. Its own solution stays, for whoever wants
+Studio alone.
+
+The first attempt kept Studio out of a build in Release, which is how the packages are published. That
+is a trap: in an editor that is set to Release, Studio is skipped and nothing says so. It is built like
+everything else now, as in the other repositories of Barbatos Labs. What publishes packages should take
+the applications out of the solution first. It does not yet, and `HANDOVER.md` says so.
+
+`global.json` is gone. It asked for an SDK from 8.0.0 on and took the newest, which is what `dotnet`
+does without it, and it read as if the packages needed that SDK or were for that version. They are for
+.NET 8, 9 and 10, and building them needs the SDK of .NET 10 or later. All it did was to pass over
+previews. The folder of the workflows in the solution lists all three.
+
+The whole solution was built, packed and tested in Release as CI does it: 28 packages and none of
+Studio, and 16,010 tests. A test compares the projects of Studio with those in the solution, and noticed
+one that was taken out.

@@ -40,7 +40,7 @@
     <PackageIconSourceFile Condition="'$(PackageIconSourceFile)' == ''">nuget.png</PackageIconSourceFile>
   </PropertyGroup>
 
-  <!-- Language and analysis. C# 14 needs the .NET 10 SDK, which global.json rolls forward to;
+  <!-- Language and analysis. C# 14 needs the .NET 10 SDK or a later one, whatever a package targets;
        compiler-only features are fine on every runtime here, but anything whose TYPE ships with
        the runtime (System.Threading.Lock, for one) needs a #if NET9_0_OR_GREATER guard. -->
   <PropertyGroup>
