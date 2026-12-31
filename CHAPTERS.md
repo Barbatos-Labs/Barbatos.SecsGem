@@ -230,6 +230,7 @@ was reworded.
 - 205. SecsGemStudio gives an agent its skill over MCP
 - 206. The installer of SecsGemStudio is made and tried on Windows
 - 207. Publishing the packages leaves the applications out
+- 208. SecsGemStudio has a plan for its second round
 
 ## 0. The repository and its build
 
@@ -7243,7 +7244,7 @@ It is not signed, and nothing of it is published. `HANDOVER.md` says what is sti
 
 ## 207. Publishing the packages leaves the applications out
 
-ci - its hash is added by the next chapter
+ci - `87cdd22`
 
 SecsGemStudio is in the solution of the repository since chapter 204, and the workflow that publishes the
 packages restores, builds, tests and packs that solution. Nothing of Studio was packed, and still a fault in
@@ -7259,3 +7260,25 @@ The step was run word for word in a copy, and with it what comes after it but th
 while a source file of Studio did not compile: 28 packages, 15,177 tests and the smoke test passed. With a
 folder of Studio elsewhere, and with the packages in a folder below `/apps/`, the step stopped. The workflow
 itself has not run on GitHub yet. Started by hand it is the rehearsal, and it needs the key.
+
+## 208. SecsGemStudio has a plan for its second round
+
+docs - its hash is added by the next chapter
+
+The owner has used the first Studio on a real Windows and named eight things: panels that cannot be moved,
+hardly any quick way to do something, a trace that begins at zero, selections that are hard to see, a delay
+that shows no time, a guide that does not point, no way to learn of a new version, and samples that run one
+lot and stop.
+
+The code was read for the cause of each before anything was planned. Most are simple: there is no context
+menu at all, one place to drag from and one to drop on, and the border of what is selected has the colour of
+what is running. One is not. The variables of a scenario are shared by all that runs in it, so two lots at
+the same time would write over each other, and a machine that never stops needs another shape than a drawing
+that is run once.
+
+Seven phases, 8 to 14, are in `DESIGN.md`, 5.12, each with what it has to reach. The owner agreed to them, to
+AvalonDock and ZXing.Net, and to releases of Studio in this repository under tags of their own, `app-v` and
+the version. The check for a new version comes before the first of those tags: whoever has a Studio without it
+is never told that there is a newer one.
+
+Nothing of the program has changed yet.

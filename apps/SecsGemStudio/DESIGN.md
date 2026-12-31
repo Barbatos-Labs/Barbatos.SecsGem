@@ -933,6 +933,53 @@ sửa ở chương 190.
 
 ---
 
+### 5.12 Vòng 2: kế hoạch sau lần dùng thử đầu tiên
+
+Chủ dự án đã dùng thử bản đầu và nêu tám điểm. Rà mã cho thấy nguyên nhân của từng điểm:
+
+| Người dùng thấy | Nguyên nhân |
+| --- | --- |
+| Panel không kéo, không đóng, không mở lại được | Cửa sổ là một `Grid` cố định |
+| Gần như không có thao tác nhanh | Không có context menu nào, một nơi kéo và một nơi thả |
+| Con trỏ chuột không đổi | Chỉ ba chỗ đặt `Cursor` |
+| Kịch bản đang mở không được đánh dấu | Cây project chỉ biết "đang chọn", không biết "đang mở" |
+| Khó thấy thẻ đang chọn | Viền chọn trùng màu với viền của thẻ đang chạy |
+| Delay không có timer | Engine ghi thời điểm hết chờ vào trace, giao diện không dùng tới |
+| Trace bắt đầu từ 00:00 | Trace hiện thời gian đã trôi qua |
+| Máy chỉ chạy một lô | Mẫu gọi `START` một lần; biến của kịch bản dùng chung cho mọi nhánh |
+
+| Giai đoạn | Nội dung | Đạt khi |
+| --- | --- | --- |
+| **8** | Thấy rõ: chọn, rê chuột, con trỏ, căn hình, đếm ngược, giờ thật và sắp xếp trong Trace | Bốn trạng thái (rê, chọn, mở, chạy) phân biệt được ngay |
+| **9** | Thao tác nhanh: kéo thả, chuột phải, bảng lệnh, phím tắt, điểm dừng; thẻ Note; khung nhóm thật | Vẽ "Lot Start" chỉ bằng kéo thả từ trang máy và bản tin |
+| **10** | Bố cục panel: kéo, đóng, mở lại, đặt lại mặc định, ba bố cục có sẵn | Đóng Studio rồi mở lại, bố cục vẫn như cũ |
+| **11** | Phiên bản: kiểm tra bản mới, xem release note, cập nhật | Từ bản cũ lên được bản mới trên Windows của CI |
+| **12** | Sản xuất liên tục: sản phẩm, lộ trình, kế hoạch, điều phối, dữ liệu riêng cho từng lô, panel Lots | Một ca tám giờ chạy nhanh mà bộ nhớ không phình |
+| **13** | Ba dây chuyền mẫu: đóng gói chip, vòng lặp nhà máy wafer, SMT | Mỗi mẫu chạy không dừng, truy được từng sản phẩm |
+| **14** | Hướng dẫn tương tác: làm tối cửa sổ, sáng chỗ cần bấm, bàn tay mẫu | Test làm theo từng bài bằng cả hai ngôn ngữ |
+
+**Bố cục (10).** AvalonDock, chỉ `App` biết đến nó. Bố cục lưu theo người dùng, không nằm trong project. Tệp bố cục
+hỏng thì quay về mặc định.
+
+**Phiên bản (11).** Tag của Studio là `app-vX.Y.Z`, tag của các package vẫn là `vX.Y.Z`. Workflow NuGet chỉ chạy với
+tag của package. Studio hỏi GitHub nhiều nhất một lần mỗi ngày, tắt được, không gửi gì về người dùng. Bộ cài tải về
+phải đúng mã SHA-256 mà GitHub công bố. Phần này phải có trước tag đầu tiên: ai dùng bản không có nó sẽ không được báo
+có bản mới.
+
+**Sản xuất (12).** Một lô có nhận dạng, đơn hàng, điều độ, lịch sử qua từng công đoạn, vật liệu đã dùng và từng sản
+phẩm với mã riêng. Sản phẩm có lộ trình; mỗi công đoạn có một nhóm máy, recipe, thời gian và tỉ lệ lỗi. Kịch bản vẫn là
+sơ đồ người dùng vẽ, nhưng **chạy riêng cho từng lô trên từng máy**: thẻ dùng `{lot.id}`, `{unit.code}`. Mọi ngẫu nhiên
+có seed, nên chạy lại ra cùng kết quả. Trace chỉ giữ phần gần nhất trong bộ nhớ, phần còn lại nằm trong tệp tạm.
+
+**Mẫu (13).** Dựa trên quy trình tám bước đóng gói của SK hynix, sáu bước chính của ASML và một mô hình fab đã công bố
+(209 bước xử lý, lô 24 wafer, 175 máy xử lý). Mẫu rút gọn còn 6 đến 10 công đoạn, và nói rõ là đã rút gọn. Dùng GEM cơ
+bản; E87, E40 và E94 để lại vòng sau.
+
+**Chung cho mọi giai đoạn.** Thứ làm được bằng chuột cũng làm được qua MCP và hoàn tác được. Định dạng tệp lên
+`SchemaVersion` 2 đúng một lần, bản 1 vẫn mở được.
+
+---
+
 ## 6. Các quyết định
 
 | # | Câu hỏi | Đã chọn |
@@ -943,6 +990,11 @@ sửa ở chương 190.
 | Q4 | MCP server nằm ở đâu? | **Trong Studio** |
 | Q5 | Bắt đầu Giai đoạn 1? | Có. Giai đoạn 1 và 2 không phụ thuộc vào số FPS. Giai đoạn 4 đã làm mà chưa có số đó, xem 5.8 |
 | Q6 | Nếu máy văn phòng không đạt 60 FPS? | Vẽ gói tin bằng lớp 2D phủ lên; cảnh vẫn là `Viewport3D` |
+| Q7 | Vòng 2: bố cục panel? | **AvalonDock** 5.1.0, giấy phép Ms-PL, kèm giấy phép của nó trong bộ cài |
+| Q8 | Vòng 2: mã QR và Data Matrix? | **ZXing.Net** 0.16.11, giấy phép Apache-2.0. Vừa vẽ vừa đọc được |
+| Q9 | Vòng 2: phát hành Studio thế nào? | GitHub Release trong repo này, tag `app-vX.Y.Z`. Tag và release do chủ dự án tạo |
+| Q10 | Vòng 2: video trong hướng dẫn? | Không. Bàn tay mẫu tự diễn lại thao tác: luôn đúng với bản đang dùng, bằng cả hai ngôn ngữ |
+| Q11 | Vòng 2: dây chuyền mẫu nào trước? | Đóng gói chip |
 
 ---
 
@@ -953,3 +1005,16 @@ sửa ở chương 190.
 - [Graphics Rendering
   Tiers](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/graphics-rendering-tiers)
 - [Nodify](https://github.com/miroiu/nodify)
+- [AvalonDock](https://github.com/Dirkster99/AvalonDock), [ZXing.Net](https://github.com/micjahn/ZXing.Net)
+- [Semiconductor Back-End Process, Episode 6 - SK
+  hynix](https://news.skhynix.com/semiconductor-back-end-process-episode-6-conventional-packages/)
+- [6 crucial steps in semiconductor manufacturing -
+  ASML](https://www.asml.com/en/news/stories/2021/semiconductor-manufacturing-process-steps)
+- [Simulation analysis of semiconductor manufacturing with small lot size, WSC
+  2008](https://www.informs-sim.org/wsc08papers/262.pdf)
+- [Advanced MES Capabilities for
+  Semiconductor](https://www.criticalmanufacturing.com/wp-content/uploads/2024/09/Advanced-MES-Capabilities-for-Semiconductor.pdf)
+- [Highlighting guide, Tutorial Framework -
+  Unity](https://docs.unity3d.com/Packages/com.unity.learn.iet-framework@5.0/manual/highlight-guide.html)
+- [Releases now expose digests for release
+  assets](https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/)
