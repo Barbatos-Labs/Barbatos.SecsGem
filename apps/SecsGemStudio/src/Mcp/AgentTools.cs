@@ -4,6 +4,7 @@
 // All Rights Reserved.
 
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Customers;
@@ -87,6 +88,18 @@ internal sealed record WhatRun
     public string? Customer { get; init; }
 }
 
+internal sealed record WhatDeed
+{
+    [Description("The type of a node that does something by itself, such as equipment.trigger-event, equipment.set-alarm, host.send-command or fault.cut-cable. Not one that waits, listens or leads somewhere.")]
+    public required string Type { get; init; }
+
+    [Description("The id of the machine that it is about.")]
+    public required string Endpoint { get; init; }
+
+    [Description("Its fields, as they are in a node of a scenario.")]
+    public ParameterValue? Parameters { get; init; }
+}
+
 internal sealed record HowLong
 {
     [Description("How long to wait at most, up to 50 seconds.")]
@@ -104,6 +117,7 @@ internal enum TraceKind
     Log,
     Issue,
     Fault,
+    Hand,
     End,
 }
 
@@ -202,6 +216,7 @@ internal sealed class AgentTools(
         Tool<WhoseProject>("customer_export", "Asks the user to write the project into one file (.sgspkg) for somebody else, as a customer has it or as all have it. A dialog asks them where, so tell them before what it is for. Nothing is written if they do not want it.", AgentAccess.Edit, ExportAsync),
         Tool<WhatRun>("run_start", "Runs a scenario. There is one run at a time.", AgentAccess.Edit, Start),
         Tool<HowLong>("run_wait", "Waits until the run is over, or until the time is up, and says how it ended.", AgentAccess.Read, WaitAsync),
+        Tool<WhatDeed>("run_do", "Does something at once in the run that goes on, beside what the scenario does: a machine has an event or an alarm, the host sends a command, a cable is cut. The project stays as it is, and the trace says that it was done by hand.", AgentAccess.Edit, DoAsync),
         Tool<Nothing>("run_stop", "Stops the run that an agent has started.", AgentAccess.Edit, Stop),
         Tool<WhichTrace>("trace_query", "What happened in the last run, in its order: messages, states, alarms, logs and issues. `at` is in seconds after the `startedAt` of run_wait. The user sees both together as the time of day.", AgentAccess.Read, Query),
     ];
@@ -518,6 +533,34 @@ internal sealed class AgentTools(
             result?.Outcome.ToString() ?? run.State.ToString());
     }
 
+    private async Task<AgentAnswer> DoAsync(WhatDeed what, CancellationToken cancellationToken)
+    {
+        if (catalog.Find(what.Type) is not { IsDeed: true })
+        {
+            throw new AgentRefusal($"'{what.Type}' does nothing by itself. These do: {Names(catalog.Types.Where(type => type.IsDeed).Select(type => type.Key))}.");
+        }
+
+        if (runs.Current is { State: not RunState.Ended, Request.LeavesStudio: true })
+        {
+            throw new AgentRefusal("This run reaches a real system over TCP, and only a person does something in one that does.");
+        }
+
+        var deed = FromShape.Node(new NodeFile { Id = "by-hand", Type = what.Type, Endpoint = what.Endpoint, Parameters = what.Parameters }, []);
+
+        try
+        {
+            var result = await runs.DoAsync(deed).WaitAsync(_patience, time, cancellationToken).ConfigureAwait(false);
+
+            return result.Reason is { } reason
+                ? new AgentAnswer(new { IsDone = false, Reason = Shown(reason) }, $"{what.Type}: {reason.Code}", IsRefused: true)
+                : new AgentAnswer(new { IsDone = true, result.Port }, what.Type);
+        }
+        catch (TimeoutException)
+        {
+            return new AgentAnswer(new { IsDone = false, Reason = "It is on its way and has not been answered yet. If the run stands still, it goes on when somebody lets it." }, what.Type);
+        }
+    }
+
     private AgentAnswer Stop(Nothing nothing)
     {
         var run = runs.Current;
@@ -571,6 +614,7 @@ internal sealed class AgentTools(
         AlarmChanged => TraceKind.Alarm,
         IssueNoted => TraceKind.Issue,
         FaultHappened => TraceKind.Fault,
+        DoneByHand => TraceKind.Hand,
         RunEnded => TraceKind.End,
         _ => TraceKind.Log,
     };
@@ -629,6 +673,11 @@ internal sealed class AgentTools(
                 shown["machine"] = alarm.Machine.Value;
                 shown["alarm"] = alarm.Alarm;
                 shown["isSet"] = alarm.IsSet;
+                break;
+            case DoneByHand { Deed: var deed }:
+                shown["machine"] = deed.Endpoint?.Value;
+                shown["what"] = deed.Type;
+                shown["parameters"] = JsonSerializer.SerializeToNode<ParameterValue>(new GroupValue(deed.Parameters), AgentJson.Options);
                 break;
             case LogWritten log:
                 shown["text"] = log.Text;

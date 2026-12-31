@@ -43,4 +43,10 @@ public interface IRunControl
     /// <param name="customer">Whose it is, or nothing for what all have.</param>
     /// <returns>The run, or why there is none: errors in what it would run, or another that goes on.</returns>
     RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null);
+
+    /// <summary>Does something at once in the run that goes on: an event of a machine, a command of a host, a cable that is cut.</summary>
+    /// <param name="deed">What to do, written as a node of the scenario is. The identifier does not matter.</param>
+    /// <returns>What became of it, or why nothing did: an error in it, or no run.</returns>
+    /// <exception cref="ArgumentException">It is of a type that is no <see cref="NodeType.IsDeed"/>.</exception>
+    Task<DeedResult> DoAsync(Node deed);
 }

@@ -9,6 +9,7 @@ using Barbatos.SecsGemStudio.Domain.Customers;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Editing;
+using Barbatos.SecsGemStudio.Simulation;
 using Barbatos.SecsGemStudio.Tests;
 using Microsoft.Extensions.Time.Testing;
 
@@ -27,11 +28,11 @@ public sealed class AgentToolTests
         var tools = await agent.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["customer_export", "customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
+            ["customer_export", "customer_get", "equipment_get", "message_search", "node_catalog", "project_apply_edits", "project_get", "project_validate", "run_do", "run_start", "run_stop", "run_wait", "scenario_get", "trace_query"],
             tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
         Assert.All(tools, tool => Assert.Equal("object", tool.JsonSchema.GetProperty("type").GetString()));
         Assert.Equal(
-            ["customer_export", "project_apply_edits", "run_start", "run_stop"],
+            ["customer_export", "project_apply_edits", "run_do", "run_start", "run_stop"],
             tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name).Order(StringComparer.Ordinal));
 
         // Every kind of edit is in it by its name, and a value says what it can be.
@@ -64,11 +65,20 @@ public sealed class AgentToolTests
     [Fact(Timeout = 30_000)]
     public async Task AnAgentStartsNothingThatReachesARealMachine()
     {
-        await using var studio = new Studio(LotStart.With((Link link) => link with { Delay = TimeSpan.Zero, Transport = new TcpTransport { Address = "127.0.0.1", Port = 5000 } }));
+        var place = new TcpTransport { Address = "127.0.0.1", Port = 5000 };
+        await using var studio = new Studio(LotStart.With((Link link) => link with { Delay = TimeSpan.Zero, Transport = place }));
         await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
 
         Assert.Contains("only a person", ErrorOf(await agent.RefusedAsync("run_start", """{ "scenario": "lot-start", "speed": 1 }""")), StringComparison.Ordinal);
         Assert.Null(studio.Runs.Current);
+
+        // And in one that a person has started it sends nothing there either.
+        studio.Outside.Allowed = [place];
+        var run = studio.Runs.Start(LotStart.Scenario, isPaused: true).Run!;
+        Assert.Contains("only a person", ErrorOf(await agent.RefusedAsync("run_do", """{ "type": "host.send-command", "endpoint": "etch-01", "parameters": { "command": "START" } }""")), StringComparison.Ordinal);
+        Assert.Empty(run.Trace.Read());
+        run.Stop();
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 30_000)]
@@ -243,6 +253,41 @@ public sealed class AgentToolTests
         await agent.AskAsync("run_start", """{ "scenario": "lot-start", "speed": 0.1 }""");
         await agent.AskAsync("run_stop");
         Assert.Equal("stopped", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+    }
+
+    /// <summary>What somebody can do with the mouse in a run an agent can do too, and the trace says that it was done by hand.</summary>
+    [Fact(Timeout = 30_000)]
+    public async Task AnAgentDoesSomethingInARun()
+    {
+        await using var studio = new Studio(LotStart.Project);
+        await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
+        const string Ends = """{ "type": "equipment.trigger-event", "endpoint": "etch-01", "parameters": { "event": 102 } }""";
+
+        Assert.Equal("SGS3016", (await agent.RefusedAsync("run_do", Ends)).GetProperty("reason").GetProperty("code").GetString());
+
+        // The machine takes its time here, so there is some for it.
+        var run = studio.Runs.Start(LotStart.Scenario, speed: 0.1).Run!;
+        await run.SeeAsync<FrameSent>(frame => frame.Name == "S2F42", TestContext.Current.CancellationToken);
+        var revision = studio.Session.Current!.Revision;
+        var done = await agent.AskAsync("run_do", Ends);
+        Assert.True(done.GetProperty("isDone").GetBoolean());
+        Assert.Equal("next", done.GetProperty("port").GetString());
+        Assert.Equal(revision, studio.Session.Current!.Revision);
+
+        var shown = Assert.Single((await agent.AskAsync("trace_query", """{ "kinds": [ "hand" ] }""")).GetProperty("events").EnumerateArray());
+        Assert.Equal(("etch-01", "equipment.trigger-event", 102), (shown.GetProperty("machine").GetString(), shown.GetProperty("what").GetString(), shown.GetProperty("parameters").GetProperty("event").GetInt32()));
+
+        // The same things are wrong with it as with a step, and are said in the same way.
+        Assert.Equal("SGS2001", (await agent.RefusedAsync("run_do", Ends.Replace("102", "999", StringComparison.Ordinal))).GetProperty("reason").GetProperty("code").GetString());
+        Assert.Equal("SGS2005", (await agent.RefusedAsync("run_do", Ends.Replace("etch-01", "nobody", StringComparison.Ordinal))).GetProperty("reason").GetProperty("code").GetString());
+        Assert.Equal("SGS2007", (await agent.RefusedAsync("run_do", Ends.Replace("102", "\"last\"", StringComparison.Ordinal))).GetProperty("reason").GetProperty("code").GetString());
+        Assert.Single(run.Trace.Read().OfType<DoneByHand>());
+        var refusal = ErrorOf(await agent.RefusedAsync("run_do", """{ "type": "host.wait-for-event", "endpoint": "etch-01", "parameters": { "event": 102 } }"""));
+        Assert.Contains("fault.cut-cable", refusal, StringComparison.Ordinal);
+        Assert.DoesNotContain("host.on-event", refusal, StringComparison.Ordinal);
+
+        run.Stop();
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 60_000)]

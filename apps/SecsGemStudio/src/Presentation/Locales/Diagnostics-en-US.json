@@ -57,6 +57,7 @@
     "SGS3013": "The {what} {id} is not reported to the host: {reason}.",
     "SGS3014": "The answer cannot be read: {error}",
     "SGS3015": "There was no connection over {address} port {port}: {error}",
+    "SGS3016": "No scenario is running, so there is nothing that this could be done in.",
     "SGS4001": "The machine has {what} {id} more than once.",
     "SGS4002": "{where} names {what} {id}, which the machine does not have.",
     "SGS4003": "{what} {id} is {format}, and {value} does not go into that.",
@@ -119,6 +120,7 @@
     "Passive": "passive"
   },
   "trace": {
+    "by-hand": "By hand · {what}",
     "unknown-message": "a message that the catalogue does not have",
     "frame": {
       "SelectRequest": "asks to select the link",

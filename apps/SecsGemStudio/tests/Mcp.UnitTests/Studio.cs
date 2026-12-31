@@ -58,6 +58,8 @@ internal sealed class Studio : IAsyncDisposable
 
     public IRunControl Runs => _services.GetRequiredService<IRunControl>();
 
+    public IOutsideAccess Outside => _services.GetRequiredService<IOutsideAccess>();
+
     public SimulationProject Project => Session.Current!.Project;
 
     public async Task<Agent> EnterAsync(string name, CancellationToken cancellationToken)

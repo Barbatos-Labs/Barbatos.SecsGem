@@ -519,6 +519,7 @@ Claude Code, Claude Desktop, Cursor
 | `project_validate` | Kiểm tra, trả mã lỗi | Tự do |
 | `project_apply_edits` | Loạt sửa node, edge, endpoint, link; có `baseRevision` và `dryRun` | Sửa được, hoàn tác được |
 | `run_start`, `run_wait`, `run_stop` | Chạy kịch bản, chờ kết quả | Tự do với link trong bộ nhớ |
+| `run_do` | Làm ngay một việc trong lần chạy: phát event, bật alarm, gửi lệnh, cắt cáp | Tự do với link trong bộ nhớ |
 | `trace_query` | Lọc trace theo link, SxFy, node, thời gian; có phân trang | Tự do |
 | `customer_export` | Xuất `.sgspkg` | Hỏi người dùng |
 
@@ -1057,6 +1058,18 @@ cạnh con trỏ, và các cách dùng. Không cách nào là không thả đư�
 - **Kéo dùng sự kiện `Preview`.** Ô chữ của WPF nuốt mất `DragOver` đi từ dưới lên, nên thả lên một ghi chú hay một ô trong
   bảng sẽ không ai hay. Bản vẽ chỉ tự cuộn khi con trỏ dừng ở mép nửa giây, nếu không thì chỉ kéo ngang qua mép là bản vẽ
   đã trôi mất.
+
+**Làm bằng tay trong lúc chạy.** `ISimulationRun.DoAsync` nhận một node không có trong bản vẽ và làm ngay, bên cạnh những gì
+kịch bản đang làm. Chỉ những loại node tự nó đã trọn một việc (`NodeType.IsDeed`): phát event, bật alarm, gửi lệnh, cắt
+cáp. Node chờ, node lắng nghe và node rẽ nhánh đứng một mình thì vô nghĩa.
+
+- Nó dùng biến của kịch bản đang chạy, nên `$lot` là lô hiện tại chứ không phải giá trị ban đầu.
+- Nó không làm hỏng lần chạy. Lỗi của nó chỉ báo cho người vừa bấm, không phải lý do kịch bản không đạt.
+- Trace có dòng riêng cho nó (`DoneByHand`) và các bản tin của nó không thuộc bước nào, để sau này đọc lại không ai nhầm
+  đó là việc của kịch bản.
+- Trước khi làm, nó được kiểm tra đúng như một bước trong bản vẽ, nên báo cùng mã lỗi.
+- Cửa sổ và agent (`run_do`) đi cùng một đường, `IRunControl.DoAsync`. Lần chạy có nối ra ngoài Studio thì agent bị từ chối.
+
 
 ---
 

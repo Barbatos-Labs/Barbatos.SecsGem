@@ -267,6 +267,11 @@ của máy.
 *Cảnh báo.* Không có ai trả lời ở địa chỉ này, hoặc bên đó không dùng HSMS. Hãy xem lại địa chỉ, port, tường
 lửa, và chương trình bên kia có đang chạy không. Xem [Máy thật](real-machines.md).
 
+### SGS3016
+
+Phát event, bật alarm hay gửi lệnh bằng tay chỉ làm được trong lúc kịch bản đang chạy. Hãy bấm **Chạy** trước. Nếu
+kịch bản kết thúc đúng lúc đó, bạn cũng gặp thông báo này.
+
 ## Khai báo của máy
 
 ### SGS4001

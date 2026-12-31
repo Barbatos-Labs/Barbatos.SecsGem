@@ -148,4 +148,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 213 | **A scenario of SecsGemStudio has notes, and its frames a colour.** Paper beside the steps, in six colours, that goes with the step it is about. Schema 2 of the files, and schema 1 still opens. | Done |
 | 214 | **Notes and frames are on the canvas of SecsGemStudio.** Written where they stand, dragged with what they are about, and a frame folds up to a card that says what goes on in it. | Done |
 | 215 | **What a list of SecsGemStudio shows can be dragged onto the drawing.** A step, a message, an event of a machine, a line of the trace: where it is let go says what becomes of it, and one Undo takes it back. | Done |
+| 216 | **A run of SecsGemStudio takes something that is done by hand.** An event, an alarm, a command or a cut cable at once, for a person and for an agent, and the trace says so. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

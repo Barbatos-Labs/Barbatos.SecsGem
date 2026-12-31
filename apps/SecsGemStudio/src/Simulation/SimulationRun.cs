@@ -19,6 +19,8 @@ internal sealed partial class SimulationRun : ISimulationRun
     private readonly CancellationTokenSource _ending = new();
     private readonly ConcurrentDictionary<Id<Scenario>, ScenarioMap?> _maps = [];
     private readonly Lock _gate = new();
+    private readonly TaskCompletionSource<ScenarioRun> _main = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly List<Task> _deeds = [];
     private readonly bool _isReal;
     private RunResult? _result;
     private bool _isOver;
@@ -91,6 +93,31 @@ internal sealed partial class SimulationRun : ISimulationRun
     public void Step() => Change(Gate.Step);
 
     /// <inheritdoc/>
+    public Task<DeedResult> DoAsync(Node deed)
+    {
+        ArgumentNullException.ThrowIfNull(deed);
+
+        if (_catalog.Find(deed.Type) is not { IsDeed: true })
+        {
+            throw new ArgumentException($"A '{deed.Type}' does nothing by itself.", nameof(deed));
+        }
+
+        lock (_gate)
+        {
+            if (_result is not null)
+            {
+                return Task.FromResult(TooLate);
+            }
+
+            // Not on the thread of whoever asks, which may be the one of a window.
+            var doing = Task.Run(() => ActAsync(deed));
+            _deeds.RemoveAll(other => other.IsCompleted);
+            _deeds.Add(doing);
+            return doing;
+        }
+    }
+
+    /// <inheritdoc/>
     public void Stop() => End(new RunResult(RunOutcome.Stopped));
 
     /// <inheritdoc/>
@@ -99,6 +126,9 @@ internal sealed partial class SimulationRun : ISimulationRun
         Stop();
         await Completion.ConfigureAwait(false);
     }
+
+    /// <summary>Says that the scenario that was asked for is on its way.</summary>
+    public void Began(ScenarioRun scenario) => _main.TrySetResult(scenario);
 
     public ScenarioMap? FindMap(Id<Scenario> id)
         => _maps.GetOrAdd(id, id => Request.Project.FindScenario(id) is { } scenario ? new ScenarioMap(scenario, _catalog) : null);
@@ -166,6 +196,9 @@ internal sealed partial class SimulationRun : ISimulationRun
         // What is put away may wait for a moment, and a clock that stands still has none.
         Clock.IsPaused = false;
 
+        // Nothing is added any more, since it is said how it ended.
+        await Task.WhenAll(_deeds).ConfigureAwait(false);
+
         foreach (var set in Enumerable.Reverse(sets))
         {
             try
@@ -191,6 +224,33 @@ internal sealed partial class SimulationRun : ISimulationRun
         Clock.Dispose();
         StateChanged?.Invoke(this, EventArgs.Empty);
         return result;
+    }
+
+    private static DeedResult TooLate => new(null, IssueKinds.NothingRuns.At(IssueLocation.Project));
+
+    /// <summary>Does something, and never fails. What goes wrong with it is said, and is nothing to the run.</summary>
+    private async Task<DeedResult> ActAsync(Node deed)
+    {
+        ScenarioRun? main = null;
+
+        try
+        {
+            main = await _main.Task.WaitAsync(_ending.Token).ConfigureAwait(false);
+            return await main.DoAsync(new ScenarioMap(main.Map.Scenario with { Nodes = [deed], Edges = [] }, _catalog, isDrawn: false)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (main?.Token.IsCancellationRequested ?? _ending.IsCancellationRequested)
+        {
+            return main is null ? TooLate : new DeedResult(null);
+        }
+        catch (NodeFailedException exception)
+        {
+            return new DeedResult(null, exception.Issue);
+        }
+        catch (Exception exception)
+        {
+            LogUnexpected(_logger, exception, Request.Scenario.Value, deed.Type);
+            return new DeedResult(null, IssueKinds.Unexpected.At(new IssueLocation { Endpoint = deed.Endpoint }, ("error", exception.Message)));
+        }
     }
 
     private void Change(Action change)

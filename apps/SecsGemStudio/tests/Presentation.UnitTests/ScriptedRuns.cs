@@ -32,6 +32,8 @@ internal sealed class ScriptedRuns : IRunControl
         Changed?.Invoke(this, EventArgs.Empty);
         return new RunStart(Last, []);
     }
+
+    public Task<DeedResult> DoAsync(Node deed) => Last!.DoAsync(deed);
 }
 
 /// <summary>A run that never says that it is over, unless in its trace.</summary>
@@ -104,6 +106,18 @@ internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) 
 
     public void Step()
     {
+    }
+
+    /// <summary>Gets what somebody did in it by hand.</summary>
+    public List<Node> Deeds { get; } = [];
+
+    /// <summary>Gets or sets what becomes of that.</summary>
+    public DeedResult Result { get; set; } = new("next");
+
+    public Task<DeedResult> DoAsync(Node deed)
+    {
+        Deeds.Add(deed);
+        return Task.FromResult(Result);
     }
 
     public void Stop()

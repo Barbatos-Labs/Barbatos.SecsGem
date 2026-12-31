@@ -19,11 +19,12 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
     private readonly IProjectSession _session;
     private readonly ISimulationEngine _engine;
     private readonly IOutsideAccess _outside;
+    private readonly ProjectValidator _validator;
     private volatile ISimulationRun? _current;
 
-    public RunControl(IProjectSession session, ISimulationEngine engine, IOutsideAccess outside)
+    public RunControl(IProjectSession session, ISimulationEngine engine, IOutsideAccess outside, ProjectValidator validator)
     {
-        (_session, _engine, _outside) = (session, engine, outside);
+        (_session, _engine, _outside, _validator) = (session, engine, outside, validator);
         outside.Changed += OnOutsideChanged;
     }
 
@@ -70,6 +71,25 @@ internal sealed class RunControl : IRunControl, IAsyncDisposable, IDisposable
 
         Changed?.Invoke(this, EventArgs.Empty);
         return start;
+    }
+
+    /// <inheritdoc/>
+    public Task<DeedResult> DoAsync(Node deed)
+    {
+        ArgumentNullException.ThrowIfNull(deed);
+
+        if (_current is not { } run || run.Request.Project.FindScenario(run.Request.Scenario) is not { } scenario)
+        {
+            return Task.FromResult(new DeedResult(null, IssueKinds.NothingRuns.At(IssueLocation.Project)));
+        }
+
+        // It is looked at as a step of the scenario would be, so that the same things are wrong with it.
+        deed = deed with { Id = Enumerable.Range(1, int.MaxValue).Select(number => new Id<Node>($"by-hand-{number}")).First(id => scenario.FindNode(id) is null) };
+        var project = run.Request.Project.ReplaceScenario(scenario with { Nodes = scenario.Nodes.Add(deed) });
+
+        return _validator.Validate(project).Find(issue => issue.Severity == IssueSeverity.Error && issue.Where.Scenario == scenario.Id && issue.Where.Node == deed.Id) is { } wrong
+            ? Task.FromResult(new DeedResult(null, wrong with { Where = new IssueLocation { Endpoint = deed.Endpoint } }))
+            : run.DoAsync(deed);
     }
 
     /// <summary>Tells the run to stop, and does not wait for it.</summary>

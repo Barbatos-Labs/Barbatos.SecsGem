@@ -267,6 +267,66 @@ which one. The timers are those of the link, 45 seconds for T3 unless the link h
 What to tell the user about it: no answer is not a refusal. The machine may be running the lot, so the host
 asks before it sends START again.
 
+## While it runs
+
+The user wants an event, an alarm or a command now, in the run that goes on: "set the alarm on ETCH-01", "cut the
+cable". `run_do` does it at once and beside the scenario. Nothing in the project changes, so there is nothing to
+take back, and the trace has it with the kind `hand`. A way that is wanted each time belongs in the scenario as a
+node instead.
+
+```json project_apply_edits
+{
+  "label": "The machine is played by hand",
+  "edits": [
+    { "kind": "putScenario", "id": "by-hand", "name": "The machine is played by hand" },
+    { "kind": "putNodes", "scenario": "by-hand", "nodes": [
+      { "id": "start", "type": "flow.start" },
+      { "id": "connect", "type": "link.connect", "endpoint": "etch-01" },
+      { "id": "hello", "type": "host.establish-communications", "endpoint": "etch-01" },
+      { "id": "online", "type": "host.request-online", "endpoint": "etch-01" },
+      { "id": "enable", "type": "host.enable-events", "endpoint": "etch-01" },
+      { "id": "ended", "type": "host.wait-for-event", "endpoint": "etch-01", "parameters": { "event": 102, "seconds": 900 } },
+      { "id": "passed", "type": "check.pass" },
+      { "id": "too-late", "type": "check.fail", "parameters": { "reason": "Nobody had the machine do it" } } ] },
+    { "kind": "connect", "scenario": "by-hand", "edges": [
+      { "from": "start.next", "to": "connect.in" }, { "from": "connect.selected", "to": "hello.in" },
+      { "from": "hello.done", "to": "online.in" }, { "from": "online.done", "to": "enable.in" },
+      { "from": "enable.done", "to": "ended.in" }, { "from": "ended.received", "to": "passed.in" },
+      { "from": "ended.timeout", "to": "too-late.in" } ] }
+  ]
+}
+```
+
+```json run_start
+{ "scenario": "by-hand" }
+```
+
+Give the link its time first. An event that comes before the host has turned it on is not reported, and the trace
+says so with SGS3013.
+
+```json run_wait
+{ "seconds": 3 }
+```
+
+```json run_do
+{ "type": "equipment.trigger-event", "endpoint": "etch-01", "parameters": { "event": 102 } }
+```
+
+```json answer
+{ "isDone": true }
+```
+
+```json run_wait
+{}
+```
+
+```json answer
+{ "outcome": "passed" }
+```
+
+The answer has a `port` too, where a scenario would go on: `refused` or `timeout` of a command is an answer, and not a
+mistake of yours. There is none if the run ended by it, as here. SGS3016 means that no run went on any more.
+
 ## A customer
 
 Two customers want the same scenario with other numbers. Do not copy the project. Make the customer, then

@@ -238,6 +238,7 @@ was reworded.
 - 213. A scenario of SecsGemStudio has notes, and its frames a colour
 - 214. Notes and frames are on the canvas of SecsGemStudio
 - 215. What a list of SecsGemStudio shows can be dragged onto the drawing
+- 216. A run of SecsGemStudio takes something that is done by hand
 
 ## 0. The repository and its build
 
@@ -7400,7 +7401,7 @@ each drag, and then a dropped note was not tied to a step as soon as there were 
 
 ## 215. What a list of SecsGemStudio shows can be dragged onto the drawing
 
-feat - its hash is added by the next chapter
+feat - `9397e20`
 
 The third part of phase 9. A step, a message of the standards or of the project, a row of a machine's tables, a line of
 the trace, a machine, another scenario and a note can be dragged onto the canvas. Where something is let go says what
@@ -7423,3 +7424,26 @@ pointer passed, and the canvas then flew to the step of that row while somebody 
 
 Of 37 breaks in a copy six were not noticed at first. Two were rules that something else kept already, and those lines
 are gone. For the other four the tests were missing, and one of them would have moved the note of a dragged step twice.
+
+## 216. A run of SecsGemStudio takes something that is done by hand
+
+feat - its hash is added by the next chapter
+
+An event of a machine, an alarm, a command of the host, a cable that is cut: until now each of them had to be drawn before
+it could happen. ISimulationRun.DoAsync does it at once, beside what the scenario does and with the variables that it has
+at that moment. IRunControl is the one way there for the window and for an agent, whose tool is run_do. The menus on the
+machines come with the next chapter.
+
+A deed is written as a node, and only a kind of node that does something by itself can be one. What waits, listens or
+leads somewhere means nothing alone. It is looked at as a step would be, and the same things are wrong with it. What goes
+wrong while it is done is told to whoever asked, and is not why the scenario failed. The trace has a line of its own for
+it, and its messages come from no step, so that nobody who reads it later takes it for a part of the scenario.
+
+A deed can end the run: the event that everybody waited for comes, the scenario passes, and the deed is still waiting for
+its answer. That was told as too late at first, which was wrong. It was done, and only what came of it is not known.
+The example in the skill found that, because it is sent to a Studio with each test.
+
+An agent does nothing in a run that reaches a real machine, whoever has started it.
+
+Eighteen breaks in a copy. Three were not noticed: one was a line that something else made unnecessary, and is gone, and
+two had no test. One of the two was the refusal for a real machine.

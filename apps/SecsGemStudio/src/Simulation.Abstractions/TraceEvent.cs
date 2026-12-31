@@ -55,6 +55,11 @@ public sealed record NodeFinished(TraceStamp Stamp, string? Port) : TraceEvent(S
 /// <summary>A line that somebody wants to read later.</summary>
 public sealed record LogWritten(TraceStamp Stamp, string Text) : TraceEvent(Stamp);
 
+/// <summary>Somebody did something in the run that is no step of the scenario.</summary>
+/// <param name="Stamp">Where and when. It has no node.</param>
+/// <param name="Deed">What it was, written as a node is.</param>
+public sealed record DoneByHand(TraceStamp Stamp, Node Deed) : TraceEvent(Stamp);
+
 /// <summary>Something that is not as it should be, and does not end the run.</summary>
 public sealed record IssueNoted(TraceStamp Stamp, Issue Issue) : TraceEvent(Stamp);
 

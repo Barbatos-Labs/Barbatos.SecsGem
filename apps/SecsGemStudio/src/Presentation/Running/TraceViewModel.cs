@@ -300,6 +300,9 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
             case AlarmChanged change:
                 return (NameOf(change.Machine), string.Empty);
 
+            case DoneByHand { Deed.Endpoint: { } machine }:
+                return (NameOf(machine), string.Empty);
+
             default:
                 return (string.Empty, string.Empty);
         }
@@ -324,6 +327,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         NodeFinished { Port: { } port } => _texts.Fill("trace.finished-at", ("port", _texts.PortName(port))),
         NodeFinished => _texts["trace.finished"],
         LogWritten log => log.Text,
+        DoneByHand done => _texts.Fill("trace.by-hand", ("what", _texts.Deed(done.Deed, _feed.Run?.Request.Project))),
         IssueNoted noted => $"{noted.Issue.Code}: {_texts.Of(noted.Issue)}",
         FaultHappened fault => _texts[$"trace.fault.{fault.Fault}"],
         LinkChanged change => _texts[$"trace.link.{change.State}"],

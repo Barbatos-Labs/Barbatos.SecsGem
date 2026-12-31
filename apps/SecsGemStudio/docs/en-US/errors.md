@@ -270,6 +270,11 @@ compare it with the manual of the machine.
 *Warning.* Nobody answered at this address, or whoever did speaks no HSMS. Look at the address, the port, the
 firewall, and whether the other program is running. See [Real machines](real-machines.md).
 
+### SGS3016
+
+An event, an alarm or a command by hand happens in a run, and none goes on. Press **Run** first. A run that ends in
+the same moment says this too.
+
 ## What a machine has
 
 ### SGS4001

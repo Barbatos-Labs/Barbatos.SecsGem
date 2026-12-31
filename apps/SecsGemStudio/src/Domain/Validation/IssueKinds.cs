@@ -182,6 +182,9 @@ public static class IssueKinds
     /// <summary>Nobody at the other end of a TCP link, or nobody who speaks HSMS.</summary>
     public static IssueKind NoConnection { get; } = new("SGS3015", IssueSeverity.Warning, "There was no connection over {address} port {port}: {error}");
 
+    /// <summary>Something is to be done in a run, and there is none.</summary>
+    public static IssueKind NothingRuns { get; } = new("SGS3016", IssueSeverity.Error, "No scenario is running, so there is nothing that this could be done in.");
+
     /// <summary>Two of the same number or name.</summary>
     public static IssueKind DefinedTwice { get; } = new("SGS4001", IssueSeverity.Error, "The machine has {what} {id} more than once.");
 
@@ -207,7 +210,7 @@ public static class IssueKinds
         NotDefined, NoTimeout, UnknownType, NoEndpoint, MissingParameter, BadParameter, BadEdge, Unreachable, RunsItself, NoSuchVariable,
         MissingInput, NotInProject, DiffersFromCatalogue, BadSml, NotOurs,
         SpeedWithTcp, OutsideNotAllowed, Failed, NotAsExpected, LeadsNowhere, NoValue, BadValue, LinkDown, Unexpected, StillRunning,
-        NeverWaits, CannotAnswer, NotReported, Unreadable, NoConnection,
+        NeverWaits, CannotAnswer, NotReported, Unreadable, NoConnection, NothingRuns,
         DefinedTwice, PartNotDefined, DoesNotFit, AlarmZero,
         LostOverride,
     ];

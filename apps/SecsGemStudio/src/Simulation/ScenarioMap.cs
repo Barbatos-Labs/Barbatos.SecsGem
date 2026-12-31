@@ -14,15 +14,19 @@ namespace Barbatos.SecsGemStudio.Simulation;
 internal sealed class ScenarioMap
 {
     private readonly NodeCatalog _catalog;
+    private readonly bool _isDrawn;
     private readonly Dictionary<Id<Node>, Node> _nodes;
     private readonly Dictionary<PortRef, Edge> _outOf = [];
     private readonly Dictionary<PortRef, Edge> _into = [];
     private readonly ILookup<Id<Node>, Id<Node>> _before;
     private readonly ConcurrentDictionary<(Id<Node> Target, Id<Node>? Without), HashSet<Id<Node>>> _reaching = [];
 
-    public ScenarioMap(Scenario scenario, NodeCatalog catalog)
+    /// <param name="scenario">The scenario.</param>
+    /// <param name="catalog">The types of nodes.</param>
+    /// <param name="isDrawn">Whether somebody can find its nodes in the project. What is done by hand is no step of it.</param>
+    public ScenarioMap(Scenario scenario, NodeCatalog catalog, bool isDrawn = true)
     {
-        _catalog = catalog;
+        (_catalog, _isDrawn) = (catalog, isDrawn);
         _nodes = scenario.Nodes.DistinctBy(node => node.Id).ToDictionary(node => node.Id);
         Scenario = scenario;
 
@@ -47,7 +51,7 @@ internal sealed class ScenarioMap
             ? type
             : throw new NodeFailedException(IssueKinds.UnknownType.At(Where(node), ("type", node.Type), ("version", node.TypeVersion.Invariant())));
 
-    public IssueLocation Where(Node node) => new() { Scenario = Scenario.Id, Node = node.Id };
+    public IssueLocation Where(Node node) => _isDrawn ? new() { Scenario = Scenario.Id, Node = node.Id } : new() { Endpoint = node.Endpoint };
 
     /// <summary>Gets the node that an output leads to.</summary>
     public Id<Node>? After(Node node, string port) => _outOf.GetValueOrDefault(new PortRef(node.Id, port))?.To.Node;

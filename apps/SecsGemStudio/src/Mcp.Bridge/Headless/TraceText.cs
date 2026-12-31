@@ -56,6 +56,7 @@ internal static class TraceText
         AlarmChanged alarm => $"{alarm.Machine}: alarm {alarm.Alarm} {(alarm.IsSet ? "set" : "cleared")}",
         IssueNoted noted => noted.Issue.ToString(),
         LogWritten log => log.Text,
+        DoneByHand done => $"by hand: {done.Deed.Type} {string.Join(", ", done.Deed.Parameters.Select(field => $"{field.Name}={field.Value}"))}".TrimEnd(),
         RunEnded ended => ended.Result.ToString(),
         _ => happened.GetType().Name,
     };

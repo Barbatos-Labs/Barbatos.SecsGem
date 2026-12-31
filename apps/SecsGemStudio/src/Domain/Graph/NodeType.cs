@@ -203,6 +203,10 @@ public sealed class NodeType
     /// <remarks>That may never happen, where an answer that does not come is what T3 is for.</remarks>
     public bool IsWait { get; init; }
 
+    /// <summary>Gets a value indicating whether it does something with a machine or a link by itself.</summary>
+    /// <remarks>That can be done at any moment of a run, without a step for it. What waits, listens or leads somewhere means nothing without the others.</remarks>
+    public bool IsDeed => NeedsEndpoint && !IsWait && Ports.Any(port => port is { Kind: PortKind.Flow, Direction: PortDirection.Input });
+
     /// <summary>Gets the ports that every node of this type has.</summary>
     public ValueList<PortDefinition> Ports { get; init; } = [];
 

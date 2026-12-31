@@ -54,6 +54,18 @@ public static class TextExtensions
     /// <summary>Gives the title of a node: what it does, in the language of whoever reads it.</summary>
     public static string TitleOf(this IStudioTexts texts, Node node) => texts.Find(NodeName(node.Type)) ?? node.Type;
 
+    /// <summary>Says what somebody does with a machine: what it is, and with which event, alarm or command.</summary>
+    public static string Deed(this IStudioTexts texts, Node deed, SimulationProject? project)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        ArgumentNullException.ThrowIfNull(deed);
+        var first = StandardNodes.Catalog.Find(deed.Type)?.Parameters.FirstOrDefault(parameter => parameter.Kind is ParameterKind.Event or ParameterKind.Alarm or ParameterKind.Command);
+
+        return project is not null && first is not null && deed[first.Name] is { } value
+            ? $"{texts.TitleOf(deed)}: {new ValueTexts(texts, project, deed.Endpoint is { } id ? project.FindEndpoint(id) : null).Of(first, value)}"
+            : texts.TitleOf(deed);
+    }
+
     /// <summary>Gives the name of a port.</summary>
     public static string PortName(this IStudioTexts texts, string port)
         => port.StartsWith("case:", StringComparison.Ordinal) ? port["case:".Length..]

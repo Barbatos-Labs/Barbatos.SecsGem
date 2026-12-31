@@ -202,6 +202,18 @@ public sealed class SeeingTests
         return Task.CompletedTask;
     });
 
+    /// <summary>What somebody did by hand is no step, and the line for it says what it was and with which machine.</summary>
+    [Fact(Timeout = 15_000)]
+    public Task ALineSaysWhatWasDoneByHand() => RunningAsync(async (desk, run) =>
+    {
+        await HappensAsync(desk, run, 0, stamp => new DoneByHand(stamp, By("equipment.trigger-event", new Field("event", 102))));
+        await HappensAsync(desk, run, 0, stamp => new DoneByHand(stamp, By("fault.cut-cable")));
+        Assert.Equal(["By hand · Trigger event: 102 ProcessEnd", "By hand · Cut the cable"], desk.Trace.Rows.Select(row => row.Text));
+        Assert.All(desk.Trace.Rows, row => Assert.Equal(("ETCH-01", string.Empty, TraceKind.Log), (row.From, row.Step, row.Kind)));
+
+        static Node By(string type, params ValueList<Field> fields) => new() { Id = new("by-hand"), Type = type, Endpoint = new("etch-01"), Parameters = fields };
+    });
+
     [Fact(Timeout = 15_000)]
     public Task TheTraceIsPutInOrder() => RunningAsync(async (desk, run) =>
     {

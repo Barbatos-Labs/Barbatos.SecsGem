@@ -82,6 +82,11 @@ internal sealed class ScenarioRun
         {
             scenario.Listen(listening);
 
+            if (depth == 0)
+            {
+                run.Began(scenario);
+            }
+
             var starts = map.Scenario.Nodes.Where(node => node.Type == "flow.start").Select(node => from.Branch(node.Id)).ToArray();
 
             if (starts.Length > 0)
@@ -108,6 +113,16 @@ internal sealed class ScenarioRun
             await ending.CancelAsync().ConfigureAwait(false);
             await scenario.TriggeredAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Does something that is not drawn, on a way of its own and with the variables of this scenario.</summary>
+    public async Task<DeedResult> DoAsync(ScenarioMap deed)
+    {
+        var node = deed.Scenario.Nodes[0];
+        var step = _run.Executors.GetValueOrDefault(node.Type) as IStep ?? throw new NodeFailedException(IssueKinds.UnknownType.At(deed.Where(node), ("type", node.Type), ("version", node.TypeVersion.Invariant())));
+        var done = _run.Trace.Add(stamp => new DoneByHand(stamp, node));
+        var context = new NodeContext(_run, new ScenarioRun(_run, deed, _variables, _depth, _ending), node, deed.TypeOf(node), new Way { At = node.Id, Since = done.Sequence });
+        return new DeedResult(await step.RunAsync(context, Token).ConfigureAwait(false));
     }
 
     public bool IsJoin(Id<Node> id) => Map.Find(id) is { Type: "flow.join", IsDisabled: false };

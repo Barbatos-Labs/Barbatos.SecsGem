@@ -65,6 +65,12 @@ public sealed record RunResult(RunOutcome Outcome, Issue? Reason = null)
     public override string ToString() => Reason is null ? Outcome.ToString() : $"{Outcome}: {Reason}";
 }
 
+/// <summary>What became of something that somebody did in a run by hand.</summary>
+/// <remarks>With neither it was done, and the run ended before anybody could say what came of it. It may have ended by that.</remarks>
+/// <param name="Port">Where a scenario would go on from there: done, refused, timeout.</param>
+/// <param name="Reason">Why it was not done.</param>
+public sealed record DeedResult(string? Port, Issue? Reason = null);
+
 /// <summary>What a run is doing.</summary>
 public enum RunState
 {
@@ -120,6 +126,12 @@ public interface ISimulationRun : IAsyncDisposable
 
     /// <summary>Has it run one node, and the clock until the next one is about to begin.</summary>
     void Step();
+
+    /// <summary>Does something in it at once, beside what the scenario does. The run goes on whatever comes of it.</summary>
+    /// <param name="deed">What to do, written as a node of the scenario is. A variable in it is the scenario's.</param>
+    /// <returns>What became of it. In a run that stands still that may take until it goes on.</returns>
+    /// <exception cref="ArgumentException">It is of a type that is no <see cref="NodeType.IsDeed"/>.</exception>
+    Task<DeedResult> DoAsync(Node deed);
 
     /// <summary>Ends it.</summary>
     void Stop();

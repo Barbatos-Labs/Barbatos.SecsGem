@@ -5,6 +5,7 @@
 
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
+using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Simulation;
 using Barbatos.SecsGemStudio.Tests;
 using static Barbatos.SecsGemStudio.SecsGem.UnitTests.Floor;
@@ -29,6 +30,48 @@ public sealed class FaultTests
         Assert.Contains("> S1F1 W", run.Messages());
         Assert.DoesNotContain("< S1F2", run.Messages());
         Assert.Equal((FaultKind.Lost, EndpointRole.Equipment, "S1F2"), Struck(run));
+    }
+
+    /// <summary>Somebody plays the machine by hand, and the scenario cannot tell that from a step.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task AnEventByHandIsHeardAndACableByHandIsCut()
+    {
+        var run = _floor.Start(Connected(
+            "s",
+            [
+                About("began", "host.wait-for-event", new Field("event", 101), new Field("seconds", 3000)), About("ask", "host.are-you-there"),
+                LotStart.Step("rest", "flow.delay", new Field("seconds", 3000)),
+            ],
+            "connect.selected > began.in",
+            "began.received > ask.in",
+            "ask.timeout > rest.in",
+            "rest.next > done.in"));
+
+        await run.SeeWaitingAsync("began", TestContext.Current.CancellationToken);
+
+        // The host has not turned this one on. The machine goes on all the same, and the trace says why nobody heard of it.
+        Assert.Equal(new DeedResult("next"), await run.DoAsync(About("by-hand", "equipment.trigger-event", new Field("event", 102))).WaitAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(("SGS3013", new IssueLocation { Endpoint = LotStart.Etcher }), (run.Trace.Read().OfType<IssueNoted>().Single() is { Issue: var issue } ? (issue.Code, issue.Where) : default));
+
+        Assert.Equal(new DeedResult("next"), await run.DoAsync(About("by-hand", "fault.no-reply", new Field("message", "S1F2"))).WaitAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(new DeedResult("next"), await run.DoAsync(About("by-hand", "equipment.trigger-event", new Field("event", 101))).WaitAsync(TestContext.Current.CancellationToken));
+
+        // The answer that was kept back by hand is the one that the scenario waits for now.
+        Assert.Equal((FaultKind.Lost, "S1F2"), await run.SeeAsync<FaultHappened>(_ => true, TestContext.Current.CancellationToken) is var fault ? (fault.Fault, fault.Name) : default);
+        Assert.Equal("ask", (await run.SeeAsync<FrameSent>(frame => frame.Name == "S1F1", TestContext.Current.CancellationToken)).Node?.Node.Value);
+
+        // Nobody has drawn the messages of it, so they come from no step.
+        Assert.Null(run.Trace.Read().OfType<FrameSent>().Single(frame => frame.Name == "S6F11").Node);
+
+        // A cable that is cut while somebody asks something ends the run, and nothing more could be done in it.
+        await run.SeeWaitingAsync("ask", TestContext.Current.CancellationToken);
+        _floor.Time.Advance(TimeSpan.FromSeconds(45));
+        await run.SeeWaitingAsync("rest", TestContext.Current.CancellationToken);
+        Assert.Equal(new DeedResult("next"), await run.DoAsync(About("by-hand", "fault.cut-cable")).WaitAsync(TestContext.Current.CancellationToken));
+        await run.SeeAsync<LinkChanged>(change => change.State == LinkState.NotConnected && change.End == EndpointRole.Host && change.Sequence > 5, TestContext.Current.CancellationToken);
+        Assert.Equal("SGS3008", (await run.DoAsync(About("by-hand", "host.are-you-there")).WaitAsync(TestContext.Current.CancellationToken)).Reason?.Code);
+        run.Stop();
+        await run.Completion.WaitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 15_000)]

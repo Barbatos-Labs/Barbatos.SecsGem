@@ -386,6 +386,7 @@ when a tool, a kind of step or an answer changes, change them too.
 | `project_validate` | What is wrong, with a code for each |
 | `project_apply_edits` | A batch of changes, all or none. `dryRun` only says what would come of it |
 | `run_start`, `run_wait`, `run_stop` | A run, one at a time. It cannot stop one that a person started |
+| `run_do` | An event, an alarm, a command or a cut cable at once, in whichever run goes on. The project stays as it is |
 | `trace_query` | What went over the links, in parts, with the SML if it is asked for |
 | `customer_export` | Asks you where a package is to go, and writes it there. Nothing without your answer |
 

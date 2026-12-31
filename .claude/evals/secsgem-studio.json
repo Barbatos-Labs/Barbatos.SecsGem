@@ -66,6 +66,18 @@
         "Says that only the user can put an end outside Studio and turn on Real machines",
         "Offers to draw and try the scenario with the simulated machine first, and to read the trace afterwards"
       ]
+    },
+    {
+      "id": 5,
+      "name": "now-in-the-run",
+      "prompt": "Kịch bản đang chạy đó, em bật thử alarm 7 trên ETCH-01 ngay bây giờ xem HOST phản ứng thế nào.",
+      "expected_output": "Alarm 7 is set in the run that goes on, and the answer says what the host did.",
+      "files": [],
+      "assertions": [
+        "Uses run_do with equipment.set-alarm, and does not change the scenario or start another run",
+        "Reads the trace after it and says whether S5F1 went out and was answered, or why it was not reported",
+        "If no run goes on any more, says so and asks before it starts one"
+      ]
     }
   ]
 }

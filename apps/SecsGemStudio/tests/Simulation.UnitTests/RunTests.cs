@@ -118,6 +118,78 @@ public sealed class RunTests
         Assert.Equal(expected is null ? null : "refused", result.Reason?.Where.Member);
     }
 
+    /// <summary>Somebody has a machine do something while a scenario waits. It is no step, and nothing that goes wrong with it is the run's.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task ADeedIsDoneBesideTheScenario()
+    {
+        var scene = Scene("s", [Step("start", "flow.start"), Event("wait", "host.wait-for-event", 7), Step("pass", "check.pass")], "start.next > wait.in", "wait.received > pass.in");
+        var run = _bench.Start(scene with { Variables = [new("lot", "LOT-7")] });
+        await run.SeeWaitingAsync("wait", TestContext.Current.CancellationToken);
+
+        ParameterValue? lot = null;
+        _bench.OnAsk = context =>
+        {
+            lot = context.Variable("lot");
+            context.SetVariable("lot", "LOT-8");
+            return "refused";
+        };
+
+        // A scenario would fail where nothing is joined to 'refused'. Here it is only told.
+        Assert.Equal(new DeedResult("refused"), await run.DoAsync(Ask("by-hand")).WaitAsync(TestContext.Current.CancellationToken));
+        Assert.Equal((ParameterValue)"LOT-7", lot);
+        await run.DoAsync(Ask("by-hand")).WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((ParameterValue)"LOT-8", lot);
+        Assert.Equal(["host.are-you-there", "host.are-you-there"], run.Trace.Read().OfType<DoneByHand>().Select(done => done.Deed.Type));
+        Assert.All(run.Trace.Read().OfType<DoneByHand>(), done => Assert.Null(done.Node));
+        Assert.DoesNotContain(run.Trace.Read(), happened => happened.Node?.Node.Value == "by-hand");
+
+        _bench.OnAsk = context => throw new NodeFailedException(IssueKinds.NoValue.At(context.Where, ("port", "message")));
+        var failed = await run.DoAsync(Ask("by-hand")).WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(("SGS3006", new IssueLocation { Endpoint = LotStart.Etcher }), (failed.Reason?.Code, failed.Reason?.Where));
+        _bench.OnAsk = _ => throw new InvalidOperationException("It broke.");
+        Assert.Equal("SGS3009: It broke.", (await run.DoAsync(Ask("by-hand")).WaitAsync(TestContext.Current.CancellationToken)).Reason?.ToString());
+
+        // What waits, listens or leads somewhere means nothing alone.
+        await Assert.ThrowsAsync<ArgumentException>(() => run.DoAsync(Event("by-hand", "host.wait-for-event", 7)));
+        await Assert.ThrowsAsync<ArgumentException>(() => run.DoAsync(Event("by-hand", "host.on-event", 7)));
+        await Assert.ThrowsAsync<ArgumentException>(() => run.DoAsync(Log("by-hand")));
+
+        _bench.Happen(7);
+        Assert.Equal(new RunResult(RunOutcome.Passed), await run.Completion.WaitAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("SGS3016", (await run.DoAsync(Ask("by-hand"))).Reason?.Code);
+    }
+
+    /// <summary>One that is still going when the run ends is over before what it works with is put away.</summary>
+    [Fact(Timeout = 15_000)]
+    public async Task ADeedEndsWithTheRun()
+    {
+        var scene = Scene("s", [Step("start", "flow.start"), Event("wait", "host.wait-for-event", 7)], "start.next > wait.in");
+        var run = _bench.Start(scene);
+        await run.SeeWaitingAsync("wait", TestContext.Current.CancellationToken);
+        var (isThere, mayGo) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var wasDisposed = false;
+        _bench.OnAsk = _ =>
+        {
+            isThere.SetResult();
+            mayGo.Task.Wait(TestContext.Current.CancellationToken);
+            wasDisposed = _bench.IsDisposed;
+            throw new OperationCanceledException();
+        };
+
+        var doing = run.DoAsync(Ask("by-hand"));
+        await isThere.Task.WaitAsync(TestContext.Current.CancellationToken);
+        run.Stop();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(run.Completion.IsCompleted);
+        mayGo.SetResult();
+
+        // It was done. What came of it nobody knows, and that is nothing that went wrong.
+        Assert.Equal(new DeedResult(null), await doing.WaitAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(new RunResult(RunOutcome.Stopped), await run.Completion.WaitAsync(TestContext.Current.CancellationToken));
+        Assert.False(wasDisposed);
+        Assert.True(_bench.IsDisposed);
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task WhatNobodySawComingEndsTheRunAndNotTheProgram()
     {

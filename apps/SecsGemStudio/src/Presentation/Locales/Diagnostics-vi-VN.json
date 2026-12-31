@@ -57,6 +57,7 @@
     "SGS3013": "HOST không nhận được {what} {id}: {reason}.",
     "SGS3014": "Không đọc được câu trả lời: {error}",
     "SGS3015": "Không kết nối được qua {address} cổng {port}: {error}",
+    "SGS3016": "Không có kịch bản nào đang chạy, nên việc này không có chỗ để làm.",
     "SGS4001": "Máy khai báo {what} {id} nhiều hơn một lần.",
     "SGS4002": "{where} nhắc tới {what} {id}, nhưng máy không có.",
     "SGS4003": "{what} {id} có kiểu {format}, không chứa được {value}.",
@@ -119,6 +120,7 @@
     "Passive": "thụ động (passive)"
   },
   "trace": {
+    "by-hand": "Làm bằng tay · {what}",
     "unknown-message": "bản tin không có trong catalogue",
     "frame": {
       "SelectRequest": "xin chọn link",
