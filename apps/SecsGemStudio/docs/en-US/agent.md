@@ -12,7 +12,17 @@ server for as long as it is open, so any client that knows MCP can work with it.
 claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 ```
 
-Another client is given the same program as its server. As soon as an agent is there, the page has its name.
+3. Copy the second command as well. It gives Claude Code a skill: a text that shows how to work with Studio,
+   with examples that run.
+
+```
+robocopy "<folder of Studio>\skills" "<your folder>\.claude\skills" /E
+```
+
+It takes nothing away that you have there. Do it once more when you have installed a newer Studio.
+
+Another client is given the same program as its server, and the file `skills\secsgem-studio\SKILL.md` in the
+folder of Studio to read. As soon as an agent is there, the page has its name.
 
 ## What to ask for
 

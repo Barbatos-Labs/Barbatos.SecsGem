@@ -1,7 +1,7 @@
 # Barbatos.SecsGem skills
 
 Claude Code finds each `<name>/SKILL.md` here when it opens the repository. It lists the
-descriptions and loads a body when a task calls for it. There are two kinds, for two readers.
+descriptions and loads a body when a task calls for it. There are three kinds, for three readers.
 
 ## For applications that use the packages: `barbatos-secsgem-*`
 
@@ -19,6 +19,14 @@ They are part of the product, and distributed with the repository.
 **To use them in an application**, copy the six folders into that repository's `.claude/skills/`, or
 into `~/.claude/skills/` for every project. On claude.ai, zip each folder and upload it as a skill.
 A copy does not update itself: copy again after changing the package version.
+
+## For whoever works in SecsGemStudio: `secsgem-studio`
+
+[`secsgem-studio`](secsgem-studio/SKILL.md) shows an agent how to draw, run and read a scenario with the
+tools of [Studio](../../apps/SecsGemStudio/README.md). It is shipped with Studio, in the folder `skills`
+beside the program, and the page "AI agent" there has the command that copies it to the user's own skills.
+Its examples are one session. `SkillTests` in `apps/SecsGemStudio/tests/Mcp.UnitTests` sends them to a
+Studio, in their order, and compares what comes back.
 
 ## For work on this repository: `barbatos-dev-*`
 
@@ -46,4 +54,4 @@ CI compiles them too. The compiler does not see a sentence that is wrong, so run
 claims before writing it.
 [`../evals/barbatos-secsgem-skills.json`](../evals/barbatos-secsgem-skills.json) has prompts and
 what a right answer to each contains; an entry that expects old behaviour marks a right answer as
-wrong.
+wrong. [`../evals/secsgem-studio.json`](../evals/secsgem-studio.json) has the same for Studio.

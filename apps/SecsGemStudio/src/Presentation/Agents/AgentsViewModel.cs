@@ -79,6 +79,13 @@ public sealed partial class AgentsViewModel : ObservableObject, IDisposable
     /// <summary>Gets what to type once, so that Claude Code knows of this Studio.</summary>
     public string Command { get; } = $"claude mcp add secsgem-studio -- \"{Path.Combine(AppContext.BaseDirectory, "SecsGemStudio.Bridge.exe")}\"";
 
+    /// <summary>Gets what to type so that Claude Code also knows how to work with it.</summary>
+    /// <remarks>
+    /// A person types it. What stands in that folder is read by every agent of theirs, so Studio puts nothing there
+    /// by itself. The command takes nothing away that is there already.
+    /// </remarks>
+    public string SkillCommand { get; } = $"robocopy \"{Path.Combine(AppContext.BaseDirectory, "skills")}\" \"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills")}\" /E";
+
     /// <summary>Lets the agents in.</summary>
     public void Start() => _host.Start();
 

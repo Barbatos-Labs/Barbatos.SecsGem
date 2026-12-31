@@ -38,6 +38,11 @@
     <ProjectReference Include="..\Simulation\Barbatos.SecsGemStudio.Simulation.csproj" />
   </ItemGroup>
 
+  <!-- What shows an agent how to work with Studio goes with it, so that the two are of the same day. -->
+  <ItemGroup>
+    <None Include="..\..\..\..\.claude\skills\secsgem-studio\**\*" Link="skills\secsgem-studio\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The manual is beside the program, in both languages. -->
   <ItemGroup>
     <ManualText Include="..\..\docs\**\*.md;..\..\docs\**\*.png" />

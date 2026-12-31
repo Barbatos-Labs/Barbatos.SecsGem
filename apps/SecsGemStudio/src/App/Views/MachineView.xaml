@@ -112,7 +112,7 @@
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
             <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="70" Header="{i18n:StringLocalizer Text='machine.id'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
@@ -126,21 +126,21 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="130" Header="{i18n:StringLocalizer Text='machine.data'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="130" Header="{i18n:StringLocalizer Text='machine.data'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <CheckBox Style="{StaticResource Look.Tick}" HorizontalAlignment="Left" Margin="8,0,0,0" IsChecked="{Binding IsData, UpdateSourceTrigger=PropertyChanged}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="80" Header="{i18n:StringLocalizer Text='machine.units'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="80" Header="{i18n:StringLocalizer Text='machine.units'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Units}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="100" Header="{i18n:StringLocalizer Text='machine.format'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="100" Header="{i18n:StringLocalizer Text='machine.format'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <ComboBox Style="{StaticResource Look.Choice}" BorderThickness="0" Background="Transparent" ItemsSource="{x:Static machines:MachineViewModel.Formats}"
@@ -164,7 +164,7 @@
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
             <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="70" Header="{i18n:StringLocalizer Text='machine.id'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
@@ -178,14 +178,14 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="80" Header="{i18n:StringLocalizer Text='machine.units'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="80" Header="{i18n:StringLocalizer Text='machine.units'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Units}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="100" Header="{i18n:StringLocalizer Text='machine.format'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="100" Header="{i18n:StringLocalizer Text='machine.format'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <ComboBox Style="{StaticResource Look.Choice}" BorderThickness="0" Background="Transparent" ItemsSource="{x:Static machines:MachineViewModel.Formats}"
@@ -193,28 +193,28 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="110" Header="{i18n:StringLocalizer Text='machine.value'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="110" Header="{i18n:StringLocalizer Text='machine.value'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Value}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="90" Header="{i18n:StringLocalizer Text='machine.minimum'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="90" Header="{i18n:StringLocalizer Text='machine.minimum'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Minimum}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="90" Header="{i18n:StringLocalizer Text='machine.maximum'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="90" Header="{i18n:StringLocalizer Text='machine.maximum'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Maximum}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="90" Header="{i18n:StringLocalizer Text='machine.read-only'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="90" Header="{i18n:StringLocalizer Text='machine.read-only'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <CheckBox Style="{StaticResource Look.Tick}" HorizontalAlignment="Left" Margin="8,0,0,0" IsChecked="{Binding IsReadOnly, UpdateSourceTrigger=PropertyChanged}" />
@@ -230,7 +230,7 @@
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
             <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="70" Header="{i18n:StringLocalizer Text='machine.id'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
@@ -251,7 +251,7 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="150" Header="{i18n:StringLocalizer Text='machine.enabled'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="150" Header="{i18n:StringLocalizer Text='machine.enabled'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <CheckBox Style="{StaticResource Look.Tick}" HorizontalAlignment="Left" Margin="8,0,0,0" IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" />
@@ -267,7 +267,7 @@
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
             <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="70" Header="{i18n:StringLocalizer Text='machine.id'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
@@ -290,7 +290,7 @@
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
             <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="70" Header="{i18n:StringLocalizer Text='machine.id'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="70" Header="{i18n:StringLocalizer Text='machine.id'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Id}" />
@@ -304,21 +304,21 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="120" Header="{i18n:StringLocalizer Text='machine.set-event'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="120" Header="{i18n:StringLocalizer Text='machine.set-event'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding SetEvent}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="120" Header="{i18n:StringLocalizer Text='machine.clear-event'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="120" Header="{i18n:StringLocalizer Text='machine.clear-event'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding ClearEvent}" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="150" Header="{i18n:StringLocalizer Text='machine.enabled'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="150" Header="{i18n:StringLocalizer Text='machine.enabled'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <CheckBox Style="{StaticResource Look.Tick}" HorizontalAlignment="Left" Margin="8,0,0,0" IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" />
@@ -334,7 +334,7 @@
             <ContentControl DockPanel.Dock="Bottom" Focusable="False" Template="{StaticResource Buttons}" />
             <DataGrid Style="{StaticResource Table}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
               <DataGrid.Columns>
-                <DataGridTemplateColumn Width="160" Header="{i18n:StringLocalizer Text='machine.name'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="160" Header="{i18n:StringLocalizer Text='machine.name'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <TextBox Style="{StaticResource Cell}" Text="{Binding Name}" />
@@ -348,7 +348,7 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="130" Header="{i18n:StringLocalizer Text='machine.remote'}">
+                <DataGridTemplateColumn Width="SizeToHeader" MinWidth="130" Header="{i18n:StringLocalizer Text='machine.remote'}">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
                       <CheckBox Style="{StaticResource Look.Tick}" HorizontalAlignment="Left" Margin="8,0,0,0" IsChecked="{Binding NeedsRemote, UpdateSourceTrigger=PropertyChanged}" />

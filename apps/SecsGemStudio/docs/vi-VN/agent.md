@@ -12,8 +12,17 @@ Studio là một MCP server, nên chương trình nào biết MCP cũng làm vi�
 claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 ```
 
-Với chương trình khác, khai báo cũng chính tệp này làm server. Khi có agent kết nối, trang này hiện tên của
-nó.
+3. Chép cả câu lệnh thứ hai. Nó thêm cho Claude Code một skill: bài hướng dẫn cách làm việc với Studio, có ví
+   dụ chạy được.
+
+```
+robocopy "<folder of Studio>\skills" "<your folder>\.claude\skills" /E
+```
+
+Lệnh này không xóa gì đang có ở đó. Khi cài bản Studio mới, hãy chạy lại một lần.
+
+Với chương trình khác, khai báo cũng chính tệp chạy đó làm server, và cho agent đọc tệp
+`skills\secsgem-studio\SKILL.md` trong thư mục của Studio. Khi có agent kết nối, trang này hiện tên của nó.
 
 ## Nhờ việc gì?
 

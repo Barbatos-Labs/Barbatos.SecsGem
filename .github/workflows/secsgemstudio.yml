@@ -11,6 +11,7 @@ on:
     # Studio is on the libraries' projects and not on their packages, so what changes them changes it.
     paths:
       - 'apps/**'
+      - '.claude/skills/secsgem-studio/**'
       - 'src/**'
       - 'Directory.*'
       - '.github/workflows/secsgemstudio.yml'

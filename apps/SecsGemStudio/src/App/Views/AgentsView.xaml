@@ -11,10 +11,20 @@
       <TextBlock Margin="12,0,8,0" VerticalAlignment="Center" DockPanel.Dock="Right" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='agents.may'}" />
       <TextBlock VerticalAlignment="Center" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
     </DockPanel>
-    <DockPanel DockPanel.Dock="Bottom" Margin="8,6,8,0">
+    <Grid DockPanel.Dock="Bottom" Margin="8,6,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
       <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='agents.command'}" />
-      <TextBox FontFamily="Consolas" IsReadOnly="True" Text="{Binding Command, Mode=OneTime}" />
-    </DockPanel>
+      <TextBox Grid.Column="1" FontFamily="Consolas" IsReadOnly="True" Text="{Binding Command, Mode=OneTime}" />
+      <TextBlock Grid.Row="1" Margin="0,4,8,0" VerticalAlignment="Center" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='agents.skill'}" />
+      <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,0,0" FontFamily="Consolas" IsReadOnly="True" Text="{Binding SkillCommand, Mode=OneTime}" />
+    </Grid>
     <Grid>
       <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Look.Help}" aq:Directives.Show="{Binding IsQuiet}" Text="{i18n:StringLocalizer Text='agents.quiet'}" />
       <ItemsControl Focusable="False" ItemsSource="{Binding Calls}">

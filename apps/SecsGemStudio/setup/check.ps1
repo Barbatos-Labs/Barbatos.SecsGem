@@ -77,7 +77,7 @@ $run.WaitForExit()
 # ---- as somebody who speaks Vietnamese
 
 Invoke-Program 'It installs' 180 $setup ($silent + '/LANG=vi')
-foreach ($file in $studio, $bridge, (Join-Path $program 'LICENSE.txt'), (Join-Path $program 'THIRD-PARTY-NOTICES.txt')) {
+foreach ($file in $studio, $bridge, (Join-Path $program 'LICENSE.txt'), (Join-Path $program 'THIRD-PARTY-NOTICES.txt'), (Join-Path $program 'skills/secsgem-studio/SKILL.md')) {
     if (-not (Test-Path $file)) { throw "$file was not installed." }
 }
 

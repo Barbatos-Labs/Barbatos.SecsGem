@@ -9,12 +9,11 @@ Whoever uses it reads the manual, [in English](docs/en-US/index.md) or [in Vietn
 which F1 opens in Studio. This page is for whoever changes it. [`DESIGN.md`](DESIGN.md) is the design, in
 Vietnamese: the layers, the data, the scene, the graph, the agent and the plan in phases.
 
-Phase 6 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
-factory from above with its messages on their way, and a way in for an AI agent. A project can have customers,
-each with what is different for them, and a scenario works with a real machine over TCP when a person allows
-it. Phase 7 has begun: there are three samples, each with a guide that goes along with it, an installer and a
-manual. What is left is a skill for agents. The code under `spikes/` is what phase 0 tried before, and is
-thrown away when nothing needs it any more.
+There is a window, in English and Vietnamese, where a scenario is drawn, run and read, the factory from above
+with its messages on their way, and a way in for an AI agent. A project can have customers, each with what is
+different for them, and a scenario works with a real machine over TCP when a person allows it. Three samples
+each have a guide that goes along with it, and there are an installer, a manual and a skill for agents. The
+code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs it any more.
 
 On Windows, with the .NET 10 SDK:
 
@@ -106,8 +105,8 @@ dotnet run --project apps/SecsGemStudio/src/Manual -- apps/SecsGemStudio/docs ar
 | [`App`](src/App) | The window, its tables, its questions, and what puts it all together |
 | [`Manual`](src/Manual) | What the build of `App` starts to make the pages of the manual. It is not in Studio, only its pages are |
 
-Which may refer to which is a table in
-[`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs). A new project needs a row there.
+Which may refer to which is a table in [`ArchitectureTests.cs`](tests/IntegrationTests/ArchitectureTests.cs).
+A new project needs a row there.
 
 - **Everything that changes a project is a `ProjectEdit`** and goes through `IProjectCommandBus.Apply`, from
   the window as from an agent. A new kind of change is a record in `ProjectEdit.cs` and a line in
@@ -305,6 +304,13 @@ claude mcp add secsgem-studio -- "<folder of Studio>\SecsGemStudio.Bridge.exe"
 Another client is given the same program. Then "build a MES and an etcher, start a lot and wait until it is
 done" is something to ask for.
 
+The second command there gives Claude Code the skill
+[`secsgem-studio`](../../.claude/skills/secsgem-studio/SKILL.md), which goes with Studio in the folder
+`skills` beside the program. An agent finds its way with the tools alone. The skill has what they cannot say:
+a lot from an empty project to `passed`, what a failure looks like in the trace and where it mostly comes
+from, and what is for the user to do. Its examples are one session, and `SkillTests` sends them to a Studio:
+when a tool, a kind of step or an answer changes, change them too.
+
 | Tool | |
 | --- | --- |
 | `project_get`, `equipment_get`, `scenario_get`, `customer_get` | What is open |
@@ -378,8 +384,8 @@ is the likely reason, and an office machine will tell.
   so two ends of it practically never use the same one, and a test between them does not notice a match
   without the direction. Two ends that both count from one collide at once.
 - One clock for all containers, up to 200 times as fast. At 500 the links break: T6 is ten milliseconds then.
-- `MessageHeader` could not be compared or hashed, so a record with a header in it threw. It can since
-  chapter 178.
+- `MessageHeader` could not be compared or hashed, so a record with a header in it threw. It can since chapter
+  178.
 
 **The window**
 

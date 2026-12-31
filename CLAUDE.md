@@ -44,7 +44,8 @@ A rule loads by itself when a file it is about is opened. Read it before plannin
 | [`barbatos-dev-release`](.claude/skills/barbatos-dev-release/SKILL.md) | Public API changes, versions, and what the publishing workflow does |
 
 The `barbatos-secsgem-*` skills are for applications that use the packages. They are part of the product, and
-the reference here for how something should look to a user.
+the reference here for how something should look to a user. `secsgem-studio` is for an agent that works in
+SecsGemStudio, and is shipped with it.
 
 The three layering rules that no change may break:
 

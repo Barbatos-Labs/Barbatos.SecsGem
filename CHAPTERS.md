@@ -221,6 +221,7 @@ was reworded.
 - 196. SecsGemStudio teaches itself, with three samples and a guide for each
 - 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
 - 198. SecsGemStudio has a manual in English and Vietnamese, and F1 opens it
+- 199. A skill for the agent that works in SecsGemStudio
 
 ## 0. The repository and its build
 
@@ -6947,85 +6948,127 @@ What goes wrong on purpose is seen on the floor. Before, a test of T3 was a pict
 
 fix - `ff7fb5c`
 
-SecsGemStudio's own check failed now and then: its log had an error, and nothing was wrong. One of its samples cuts
-the cable while a lot is worked on. The host had just taken an S6F11 and wanted to answer it, and the log said that
-its handler threw.
+SecsGemStudio's own check failed now and then: its log had an error, and nothing was wrong. One of
+its samples cuts the cable while a lot is worked on. The host had just taken an S6F11 and wanted to
+answer it, and the log said that its handler threw.
 
-So it does with every link that drops while reports come in, which is when links drop. Whoever reads that log looks
-for a mistake in a handler that has none. It is a warning now, and it says that the link closed. It no longer says
-either that the peer will wait out T3, because there is no peer. What a handler throws on a link that is there is an
-error as before.
+So it does with every link that drops while reports come in, which is when links drop. Whoever reads
+that log looks for a mistake in a handler that has none. It is a warning now, and it says that the
+link closed. It no longer says either that the peer will wait out T3, because there is no peer. What
+a handler throws on a link that is there is an error as before.
 
-Three things say that a link is over, and any of them can be the first: the session is no longer the current one, it
-was cancelled, or a send finds that nobody reads what it wrote. The third was known only to that send, and now it is
-known to whoever asks.
+Three things say that a link is over, and any of them can be the first: the session is no longer the
+current one, it was cancelled, or a send finds that nobody reads what it wrote. The third was known
+only to that send, and now it is known to whoever asks.
 
-A test of the events of a machine failed once on the way, and it was the test. It listened while the event of the
-control state was still coming. With that event made late in a copy, the old test fails and the new one does not.
+A test of the events of a machine failed once on the way, and it was the test. It listened while the
+event of the control state was still coming. With that event made late in a copy, the old test fails
+and the new one does not.
 
 ## 196. SecsGemStudio teaches itself, with three samples and a guide for each
 
 feat - `e151e69`
 
-Whoever opened Studio saw one sample and had to know what to do with it. Now there are three. A lot on one machine,
-a lot through two of them with an alarm in the middle, and what happens when the line fails: nothing answers, a
-message is spoiled, the cable is cut. A guide goes with each. It says what to do, shows where, and notices by itself
-that it was done, from the project, the run and what is selected. It never does the work and never holds anybody up.
+Whoever opened Studio saw one sample and had to know what to do with it. Now there are three. A lot
+on one machine, a lot through two of them with an alarm in the middle, and what happens when the
+line fails: nothing answers, a message is spoiled, the cable is cut. A guide goes with each. It says
+what to do, shows where, and notices by itself that it was done, from the project, the run and what
+is selected. It never does the work and never holds anybody up.
 
-A guide is wrong as soon as the window changes, and nobody notices. So the tests do what each one says, word for word
-and in both languages, and a word in bold has to be a word of the window. The first time they did, the guide asked for
-a T3 of 3 seconds, which Studio refuses because T6 is longer.
+A guide is wrong as soon as the window changes, and nobody notices. So the tests do what each one
+says, word for word and in both languages, and a word in bold has to be a word of the window. The
+first time they did, the guide asked for a T3 of 3 seconds, which Studio refuses because T6 is
+longer.
 
-The owner found the questions of Studio ugly, and they were: message boxes of Windows, with buttons in the language of
-Windows. They are Studio's own now. A button says what it does, the red one is never what Enter gives, and Esc changes
-nothing. A sample that nobody has changed no longer asks to be saved.
+The owner found the questions of Studio ugly, and they were: message boxes of Windows, with buttons
+in the language of Windows. They are Studio's own now. A button says what it does, the red one is
+never what Enter gives, and Esc changes nothing. A sample that nobody has changed no longer asks to
+be saved.
 
-22 rules were broken in a copy. A test noticed 17, and 5 have stricter tests now. The window was tried at 1440 and at
-1024 points. The check of Studio runs all three samples.
+22 rules were broken in a copy. A test noticed 17, and 5 have stricter tests now. The window was
+tried at 1440 and at 1024 points. The check of Studio runs all three samples.
 
 ## 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
 
 feat - `538c806`
 
-To try Studio somebody needed the .NET SDK and this repository. Now one script makes an installer in English and
-Vietnamese and a .zip with the same program. .NET is in both. The installer needs no administrator, Studio speaks the
-language that was chosen in it, and a double click on a package opens it. Removing takes the program and its logs, and
-leaves the projects and what somebody has set.
+To try Studio somebody needed the .NET SDK and this repository. Now one script makes an installer in
+English and Vietnamese and a .zip with the same program. .NET is in both. The installer needs no
+administrator, Studio speaks the language that was chosen in it, and a double click on a package
+opens it. Removing takes the program and its logs, and leaves the projects and what somebody has
+set.
 
-A newer Studio is installed over one that is open, and that found a defect. When Windows tells a program to end, WPF
-closes the window without waiting for an answer, and what was not saved was gone, at every shutdown as well. Studio
-says no now, asks, and closes by itself if it may. Tried with the message that Windows sends: the old one ended, the
-new one asked.
+A newer Studio is installed over one that is open, and that found a defect. When Windows tells a
+program to end, WPF closes the window without waiting for an answer, and what was not saved was
+gone, at every shutdown as well. Studio says no now, asks, and closes by itself if it may. Tried
+with the message that Windows sends: the old one ended, the new one asked.
 
-The bridge said of a name that is written wrong that a file is missing in the project. It says that nothing is there.
+The bridge said of a name that is written wrong that a file is missing in the project. It says that
+nothing is there.
 
-Every push makes both on Windows, installs, uses and removes them, and keeps them for two weeks. What Studio brings
-from others is in a list with the licenses, and the script stops when a package is not in it. Neither file is signed,
-so Windows warns of them, and nothing is published: a release of this repository pushes the NuGet packages.
+Every push makes both on Windows, installs, uses and removes them, and keeps them for two weeks.
+What Studio brings from others is in a list with the licenses, and the script stops when a package
+is not in it. Neither file is signed, so Windows warns of them, and nothing is published: a release
+of this repository pushes the NuGet packages.
 
-Changes under `src/` build and test Studio as well from now on. Nine rules were broken in a copy, and a test noticed
-each.
+Changes under `src/` build and test Studio as well from now on. Nine rules were broken in a copy,
+and a test noticed each.
 
 ## 198. SecsGemStudio has a manual in English and Vietnamese, and F1 opens it
 
-feat - its hash is added by the next chapter
+feat - `375028a`
 
-Whoever got Studio had the guides of its samples and nobody to ask after them. There is a manual now, thirteen pages
-in each language: installing, the first ten minutes, the window and its keys, a scenario drawn from nothing, what a
-machine has, a link that fails, customers, real machines, a build server, an AI agent, every code and the words of
-SECS/GEM. A code in the list of issues opens what it means and what to do about it.
+Whoever got Studio had the guides of its samples and nobody to ask after them. There is a manual
+now, thirteen pages in each language: installing, the first ten minutes, the window and its keys, a
+scenario drawn from nothing, what a machine has, a link that fails, customers, real machines, a
+build server, an AI agent, every code and the words of SECS/GEM. A code in the list of issues opens
+what it means and what to do about it.
 
-The texts are Markdown in docs/, and the build of Studio makes pages of them that lie beside the program. They have no
-script and need no network, because a computer in a factory often has none. Where nothing can show a page, Studio says
-where the pages are.
+The texts are Markdown in docs/, and the build of Studio makes pages of them that lie beside the
+program. They have no script and need no network, because a computer in a factory often has none.
+Where nothing can show a page, Studio says where the pages are.
 
-A manual that is wrong is worse than none, so tests hold it against Studio. One does what the page about drawing says,
-until the scenario passes and until it fails as the page says. The others compare the messages, the keys, the codes, the
-options of the bridge and every bold word with what there is, and one language with the other. That found two samples
-under names that they do not have, in the README too. Reading it beside the code found a switch that is only there when
-it is needed, which the page did not say.
+A manual that is wrong is worse than none, so tests hold it against Studio. One does what the page
+about drawing says, until the scenario passes and until it fails as the page says. The others
+compare the messages, the keys, the codes, the options of the bridge and every bold word with what
+there is, and one language with the other. That found two samples under names that they do not have,
+in the README too. Reading it beside the code found a switch that is only there when it is needed,
+which the page did not say.
 
-The self-check draws the pictures of the manual as well, on a screen as large as one in an office. They come from the
-next run on Windows.
+The self-check draws the pictures of the manual as well, on a screen as large as one in an office.
+They come from the next run on Windows.
 
 Fourteen rules were broken in a copy, and a test noticed each.
+
+## 199. A skill for the agent that works in SecsGemStudio
+
+feat - its hash is added by the next chapter
+
+An agent finds its way in Studio with the tools alone, but the tools cannot say what a good scenario
+is. The skill `secsgem-studio` does: from an empty project to a lot that passes, an alarm in the
+middle of it, an answer that is lost, a customer with other numbers, where a failure mostly comes
+from, and what only the user can do.
+
+An agent follows a skill as surely when it is wrong. So every block in it is what goes to a tool,
+and together they are one session: a test sends them to a Studio in their order and compares what
+comes back. Each row of the table "what you see, what it mostly is" that is about a message is made
+to happen as well. That found three sentences that sounded right and were not:
+
+- A command that nobody listens for is not refused. The machine takes it with HCACK 0, and nothing
+  comes of it.
+- A body that is not as the message has to be gets an HCACK and no S9F7. S9F7 is for one that nobody
+  can read.
+- A machine of Studio begins on-line, so S2F0 does not come from a request that is missing.
+
+The skill goes with Studio, in a folder beside the program, and is therefore of the same day as the
+tools. The page "AI agent" has a second command, which copies it to where Claude Code looks. Studio
+does not put it there by itself: every agent of the user reads that folder.
+
+All blocks were also sent through the bridge to the window itself, under Wine. No model has used the
+skill yet. Five requests with what a right answer to each contains are in `.claude/evals`.
+
+The pictures of the last run on Windows showed that a heading in the tables of a machine was cut
+off, "Numbe". A column is now as wide as its heading at least.
+
+Twelve rules were broken in a copy, and a test noticed each but one: how a run ended, as the trace
+has it for an agent. There is a test for that now, and it was broken again.

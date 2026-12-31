@@ -1,7 +1,7 @@
 # SecsGemStudio: tài liệu thiết kế kỹ thuật
 
-Bản 2, 27/12/2026. Trạng thái: **Giai đoạn 0 đã làm xong, trừ số đo 60 FPS trên máy văn phòng. Giai đoạn 1
-đã duyệt.** Kết quả ở mục 5.4.
+Bản 3, 31/12/2026. Trạng thái: **đã làm xong từ Giai đoạn 0 đến Giai đoạn 7, trừ số đo 60 FPS trên máy văn
+phòng.** Kết quả ở các mục 5.4 đến 5.11.
 
 Tài liệu dựa trên mã nguồn hiện tại của `Barbatos.SecsGem` 0.1.0, `Barbatos.Wpf` 2.6.0 và `Barbatos.i18n`
 2.0.0. Những gì chưa kiểm chứng được ghi rõ ở mục 1.4.
@@ -615,7 +615,8 @@ Mỗi giai đoạn kết thúc bằng thứ chạy được và một điểm du
 
 **Giai đoạn 7. Phát hành**
 - Bộ cài, ba kịch bản mẫu có hướng dẫn, tài liệu người dùng song ngữ, skill cho AI agent.
-- *Đạt khi:* cài trên máy sạch và làm theo hướng dẫn được mà không cần hỗ trợ. Đang làm, xem mục 5.11.
+- *Đạt khi:* cài trên máy sạch và làm theo hướng dẫn được mà không cần hỗ trợ. **Đã đạt trên Windows của CI**,
+  xem mục 5.11; chưa có người dùng mới nào thử.
 
 ### 5.4 Kết quả Giai đoạn 0
 
@@ -865,7 +866,7 @@ sửa ở chương 190.
 | Ba kịch bản mẫu có hướng dẫn | Xong |
 | Bộ cài và bản portable | Xong. CI cài, dùng và gỡ thử trên Windows ở mỗi lần push |
 | Tài liệu người dùng song ngữ | Xong. Mở bằng F1, không cần mạng |
-| Skill cho AI agent | Chưa làm |
+| Skill cho AI agent | Xong. Đi kèm Studio, mọi ví dụ trong đó đều chạy trong test |
 
 **Kịch bản mẫu và hướng dẫn**
 
@@ -903,6 +904,18 @@ sửa ở chương 190.
 - Test giữ cho tài liệu khớp với Studio: làm đúng theo trang "Tự vẽ một kịch bản" cho tới khi chạy đạt, so bản tin,
   phím tắt, mã lỗi và tùy chọn dòng lệnh với những gì có thật, và so hai ngôn ngữ với nhau. Đối chiếu như
   vậy đã tìm ra hai tên mẫu ghi sai, và một công tắc chỉ hiện khi cần mà tài liệu chưa nói.
+
+**Skill cho AI agent**
+
+- `.claude/skills/secsgem-studio`: từ project trống tới một lô chạy đạt, alarm giữa chừng, mất trả lời, một
+  khách hàng có số khác, cách tìm lý do kịch bản không đạt, và những việc chỉ người dùng được làm.
+- Mọi ví dụ là một phiên làm việc nối tiếp nhau. Test gửi từng ví dụ vào Studio theo đúng thứ tự rồi so kết quả.
+  Các dòng của bảng "thấy gì, thường là do đâu" được làm cho xảy ra thật. Cách này đã tìm ra ba câu viết sai
+  trước khi có ai đọc.
+- Skill nằm trong thư mục `skills` cạnh chương trình, nên luôn đúng với bản Studio đang dùng. Trang "AI agent" có
+  câu lệnh để chép nó cho Claude Code. Studio không tự ghi vào thư mục đó, vì mọi agent của người dùng đều đọc nó.
+- Vẫn chưa thử với một mô hình thật. `.claude/evals/secsgem-studio.json` có sẵn năm yêu cầu để thử, kèm những gì
+  một câu trả lời đúng phải có.
 
 ---
 

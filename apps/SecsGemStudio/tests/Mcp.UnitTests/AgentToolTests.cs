@@ -169,6 +169,10 @@ public sealed class AgentToolTests
         var one = await agent.AskAsync("trace_query", """{ "message": "s2f41" }""");
         Assert.All(one.GetProperty("events").EnumerateArray(), happened => Assert.Equal("S2F41", happened.GetProperty("message").GetString()));
         Assert.NotEmpty(one.GetProperty("events").EnumerateArray());
+
+        // Whoever reads to the end finds there how it ended.
+        var end = (await agent.AskAsync("trace_query", """{ "most": 300, "kinds": [ "end" ] }""")).GetProperty("events").EnumerateArray();
+        Assert.Equal("passed", Assert.Single(end).GetProperty("outcome").GetString());
     }
 
     [Fact(Timeout = 30_000)]

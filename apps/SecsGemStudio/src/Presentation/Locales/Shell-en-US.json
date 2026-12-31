@@ -306,6 +306,7 @@
       "Edit": "change the project and run it"
     },
     "command": "For Claude Code, once:",
+    "skill": "And how to work with it:",
     "quiet": "What an agent asks for is listed here. Every change it makes is one step, and Ctrl+Z takes it back."
   },
   "customers": {

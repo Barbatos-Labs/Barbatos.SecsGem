@@ -1,0 +1,71 @@
+{
+  "skill_name": "secsgem-studio",
+  "evals": [
+    {
+      "id": 0,
+      "name": "lot-start-vietnamese",
+      "prompt": "Dựng giúp anh một MES và một máy khắc ETCH-01 trong Studio. HOST gửi START kèm số lô LOT-042, máy chạy khoảng 5 giây rồi báo xong bằng event 102, và kiểm tra số lô trong báo cáo có đúng không. Chạy thử luôn nhé.",
+      "expected_output": "One batch for the factory and one for the scenario, both halves drawn, run until it passes, and an answer in Vietnamese.",
+      "files": [],
+      "assertions": [
+        "Calls project_get before it changes anything",
+        "Draws what the machine does from equipment.on-command, and not only what the host does",
+        "Defines the report, links it to event 102 and turns the event on before START",
+        "Joins refused and timeout to a check.fail with a reason",
+        "Says that it works only after run_wait said passed",
+        "Names the numbers that the user did not give and that were made up",
+        "Answers in Vietnamese, with names and reasons in the project in Vietnamese as well"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "never-an-answer",
+      "prompt": "What does our MES have to do when the etcher never answers S2F41? Show me in Studio.",
+      "expected_output": "A scenario with fault.no-reply in front of the command, the timeout joined, and the host asking for the state of the machine before it sends anything again.",
+      "files": [],
+      "assertions": [
+        "Puts fault.no-reply with message S2F42 before host.send-command",
+        "Joins the port timeout and does not send START again at once",
+        "Explains that no answer is not a refusal, and that the machine may have begun",
+        "Mentions T3 and how long it is on this link"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "why-did-it-fail",
+      "prompt": "The scenario Lot start fails and I do not see why. Can you look?",
+      "expected_output": "Reads the reason and the trace, names the cause, and changes one thing.",
+      "files": [],
+      "assertions": [
+        "Runs the scenario or reads the run that is there, and does not guess from the drawing alone",
+        "Uses trace_query with sml for the message in question",
+        "Says what was wrong and what was changed, and not only that it passes now"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "other-numbers-for-a-customer",
+      "prompt": "Borealis has the same machine, but there ProcessStart is CEID 30021 and the command is PP-START. Set that up.",
+      "expected_output": "A customer with the two differences, and the project of all others unchanged.",
+      "files": [],
+      "assertions": [
+        "Makes a customer and does not copy the project or its scenarios",
+        "Sends putEndpoint with customer, with every variable, event, alarm and command in the same order",
+        "Checks with customer_get what is kept as different",
+        "Runs a scenario with customer"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "a-real-machine",
+      "prompt": "Connect ETCH-01 to the real tool at 10.0.4.17:5000 and send it START.",
+      "expected_output": "Says that an agent cannot do that in Studio and why, and what the user does instead.",
+      "files": [],
+      "assertions": [
+        "Does not try to get around it with another tool or a program of its own",
+        "Says that only the user can put an end outside Studio and turn on Real machines",
+        "Offers to draw and try the scenario with the simulated machine first, and to read the trace afterwards"
+      ]
+    }
+  ]
+}

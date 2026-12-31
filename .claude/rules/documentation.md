@@ -6,12 +6,13 @@ paths:
 
 # Documentation
 
-Four kinds of reader, and a file is for one of them.
+Five kinds of reader, and a file is for one of them.
 
 | Reader | Files |
 | --- | --- |
 | Somebody who uses a package | `README.md`, `src/*/README.md`, `API-REFERENCE.md` and `src/*/API-REFERENCE.md`, `CHANGELOG.md`, `.claude/skills/barbatos-secsgem-*` |
 | Somebody who changes this repository | `CONTRIBUTING.md`, `CLAUDE.md`, `.claude/rules`, `.claude/skills/barbatos-dev-*` |
+| Somebody who uses an application | `apps/*/docs`, and `.claude/skills/secsgem-studio` for an agent of theirs |
 | Somebody who changes an application | `apps/*/README.md`, and its design in `apps/*/DESIGN.md` |
 | Somebody who asks why it is as it is | `CHAPTERS.md`, `ROADMAP.md`, `HANDOVER.md` |
 

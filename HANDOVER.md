@@ -1,6 +1,6 @@
 # Handover
 
-Where this repository stands, and what is unfinished. Brought up to date by chapter 198. **Read
+Where this repository stands, and what is unfinished. Brought up to date by chapter 199. **Read
 [`CLAUDE.md`](CLAUDE.md) first** - it is the working agreement. Every chapter's own account is in
 [`CHAPTERS.md`](CHAPTERS.md); earlier versions of this file argued from a catalogue that has been
 replaced, and are in the history if one is ever wanted.
@@ -132,10 +132,10 @@ Facts only; none of either's prose belongs here.
 
 An application under `apps/`, begun with chapter 177. [Its README](apps/SecsGemStudio/README.md) has what
 phase 0 asked and found, and [its design](apps/SecsGemStudio/DESIGN.md) the plan in phases. The code under
-`spikes/` is thrown away when nothing needs it any more. Phases 1 to 6 are done: the data, the changes, the
+`spikes/` is thrown away when nothing needs it any more. All seven phases are done: the data, the changes, the
 files, the engine, a window to draw and run a scenario in, the factory from above, an MCP server for agents,
-customers, packages, faults on purpose and links to real machines. Phase 7 is under way: the samples with
-their guides, the installer and the manual are there, and a skill for agents is not.
+customers, packages, faults on purpose, links to real machines, samples with their guides, an installer, a
+manual and a skill for agents.
 Open:
 
 - **The frame rate on an office machine.** `SecsGemStudio.exe --measure <folder>` writes it down in half a
@@ -145,8 +145,11 @@ Open:
 - **No real machine of a fab was tried.** Over TCP it was the sample machine of this repository, and nothing else.
 - **The installer is not signed**, so Windows warns of it, and nothing is published. A GitHub Release of this
   repository pushes the NuGet packages, so Studio needs another way to its users, or a guard in that workflow.
-- **No model has used the tools.** A test plays the agent, from an empty project to a scenario that passes. A
-  chat inside the window, with `ConfigureMcp`, is not there either.
+- **No model has used the tools.** A test plays the agent, and sends every example of the skill
+  `secsgem-studio`. `.claude/evals/secsgem-studio.json` has five requests for a real one. A chat inside the
+  window, with `ConfigureMcp`, is not there either.
+- **Nobody new to Studio has tried it.** A test follows the guides and the manual word by word, and CI installs
+  it on a Windows that has never seen it. Whether they explain enough is for a person to say.
 
 ## Before the first release
 
