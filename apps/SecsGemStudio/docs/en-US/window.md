@@ -29,6 +29,8 @@ the step that has sent it.
 | Arrows that run along a line | The scenario has just gone this way |
 | A thin green frame, a red one | The step is done, the step has failed |
 
+![A scenario that runs: the host waits for the event, the machine is at work, and both steps count down](waiting.png)
+
 An open hand says that you can move what is under it, and a pointing one that you can click it. A cross is
 over the ports, where lines begin.
 

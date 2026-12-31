@@ -234,6 +234,7 @@ was reworded.
 - 209. SecsGemStudio shows what is selected, what waits and when something was
 - 210. SecsGemStudio keeps the name of a working machine in sight
 - 211. Time in a test of SecsGemStudio goes on when nobody is at work
+- 212. The manual of SecsGemStudio shows what waits
 
 ## 0. The repository and its build
 
@@ -7330,7 +7331,7 @@ The tab of the machine page has the name of the machine that it shows, as the on
 
 ## 211. Time in a test of SecsGemStudio goes on when nobody is at work
 
-test - its hash is added by the next chapter
+test - `aa6c3aa`
 
 A test of the guides failed on Windows, once: a scenario in which the host asks again after an answer that
 never came did not pass. The tests let time pass a hundredth of a second after every ten turns through the
@@ -7342,3 +7343,16 @@ Time goes on now when the thread pool has nothing to do and nothing waits for th
 held up for a whole second, and with twelve programs on four cores the guides pass eighteen times out of eighteen,
 where four out of twenty-four were over their thirty seconds before. On a computer with nothing else to do all
 175 tests take 2.7 seconds, as they did. Studio itself is as it was.
+
+## 212. The manual of SecsGemStudio shows what waits
+
+docs - its hash is added by the next chapter
+
+Its pictures are those of the window as it is since chapter 209, taken by the self-check on Windows, and there is
+one more in each language: a scenario that runs, with the time that is left at the two steps that wait.
+
+`eng/make-pictures.py` puts them into the manual now. How to reduce them to 256 colours was a sentence in the
+README, and done by hand it gave the greys, which are nearly all of a picture, a tint of brown and green. The
+colours are still chosen by how far they are from each other, so that the red of an alarm stays red, and are then
+moved to the middle of what they stand for: in the picture of the whole window they are off by 0.4 of 255 on
+average, and were by 3.

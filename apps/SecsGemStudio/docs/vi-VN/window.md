@@ -29,6 +29,8 @@ và bước đã gửi nó.
 | Mũi tên chạy dọc một dây | Kịch bản vừa đi qua đường này |
 | Khung xanh lá mảnh, khung đỏ | Bước đã xong, bước bị lỗi |
 
+![Một kịch bản đang chạy: HOST chờ event, máy đang làm việc, cả hai bước đều đếm ngược](waiting.png)
+
 Bàn tay mở nghĩa là kéo đi được, bàn tay chỉ nghĩa là bấm được. Dấu cộng hiện ở các cổng, nơi bắt đầu một dây.
 
 ## Phím tắt
