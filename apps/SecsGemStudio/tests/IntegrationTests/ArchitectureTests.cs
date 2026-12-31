@@ -122,7 +122,7 @@ public sealed class ArchitectureTests
     public void EveryProjectIsInTheSolution()
     {
         var listed = XDocument.Load(Path.Combine(Studio, "SecsGemStudio.slnx")).Descendants("Project").Select(project => (string)project.Attribute("Path")!);
-        var there = Projects(Studio).Select(project => Path.GetRelativePath(Studio, project).Replace('\\', '/')).Where(project => project != "packaging/Setup.csproj");
+        var there = Projects(Studio).Select(project => Path.GetRelativePath(Studio, project).Replace('\\', '/')).Where(project => project != "eng/InnoSetup.csproj");
 
         Assert.Equal(there.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
     }

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Compiles nothing. It is how build.ps1 gets the compiler of the installer: in the version that
+  <!-- Compiles nothing. It is how Build-Installer.ps1 gets the compiler of the installer: in the version that
        Directory.Packages.props says, from where every other package comes from. -->
   <PropertyGroup>
     <TargetFramework>$(StudioTargetFramework)</TargetFramework>

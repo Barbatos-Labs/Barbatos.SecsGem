@@ -1,5 +1,7 @@
-// What an installer of SecsGemStudio is made of. barbatos-pack reads it, build.ps1 calls that, and the
-// paths are from the folder of Studio, which is the one above this.
+// What an installer of SecsGemStudio is made of. barbatos-pack reads it, eng/Build-Installer.ps1 calls that,
+// and the paths are from the folder of Studio, which is the one above this.
+//
+// This folder has what goes into the installer and nothing that runs: the scripts are in eng.
 {
   "ProfileVersion": 1,
 
@@ -80,7 +82,7 @@
 
   "Release": {
     "Feed": {
-      // Nothing is sent anywhere. This is where build.ps1 leaves what it makes.
+      // Nothing is sent anywhere. This is where the installer is left.
       "Root": "../../artifacts/setup",
       "Channels": [ "stable" ],
       "DefaultChannel": "stable",

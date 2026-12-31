@@ -9,12 +9,16 @@
 
 .DESCRIPTION
     Both have .NET in them, so the computer needs nothing beforehand. What they are made of is in
-    Barbatos.SecsGemStudio.json, beside this file, and they go to artifacts/setup. What an earlier run
-    left there is replaced.
+    packaging/Barbatos.SecsGemStudio.json, and they go to artifacts/setup. What an earlier run left there
+    is replaced.
 
     The installer is made by barbatos-pack, the packaging engine of Barbatos Labs. That comes from a
-    private feed, with a token in BARBATOS_PACKAGES_TOKEN, and the compiler that it calls is a program for
-    Windows. Without the one or the other there is the .zip, and a line that says so.
+    private feed, and the compiler that it calls is a program for Windows. Without the one or the other
+    there is the .zip, and a line that says so.
+
+    The feed asks who it is. That is a token in BARBATOS_PACKAGES_TOKEN, or what the user's own
+    NuGet.Config has for barbatos-internal. With a token that does not work this stops: whoever gave one
+    wants an installer.
 
     Nothing is published. A GitHub Release of this repository starts the workflow that pushes the NuGet
     packages, so do not make one for Studio alone.
@@ -23,14 +27,14 @@
     A barbatos-pack in place of the one from the feed, for whoever changes the engine.
 
 .EXAMPLE
-    pwsh apps/SecsGemStudio/packaging/build.ps1
+    pwsh apps/SecsGemStudio/eng/Build-Installer.ps1
 #>
 [CmdletBinding()]
 param([string] $Engine)
 
 $ErrorActionPreference = 'Stop'
 $studio = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$recipe = Join-Path $PSScriptRoot 'Barbatos.SecsGemStudio.json'
+$recipe = Join-Path $studio 'packaging/Barbatos.SecsGemStudio.json'
 $said = Get-Content $recipe -Raw | ConvertFrom-Json -AsHashtable
 $build = $said.Build
 $version = $said.Identity.Version
@@ -42,18 +46,35 @@ if (Test-Path $output) { Remove-Item $output -Recurse -Force }
 
 # ---- the engine, and the compiler that it calls
 
-$missing = @()
-if (-not $Engine -and -not $env:BARBATOS_PACKAGES_TOKEN) { $missing += 'BARBATOS_PACKAGES_TOKEN is not set, which barbatos-pack is fetched with' }
+$missing = $null
+$compiler = Get-Command ISCC.exe -ErrorAction Ignore
 
-if (-not (Get-Command ISCC.exe -ErrorAction Ignore)) {
-    if ($IsWindows) {
-        $tools = Join-Path $PSScriptRoot 'Setup.csproj'
-        dotnet restore $tools --nologo -v quiet
-        if ($LASTEXITCODE -ne 0) { throw 'The compiler of the installer was not found.' }
+if (-not $compiler -and -not $IsWindows) { $missing = 'the compiler that makes one runs on Windows only' }
+elseif (-not $Engine) {
+    # NuGet reads this name, and so the token is in no file and in no command line.
+    $secret = 'NuGetPackageSourceCredentials_barbatos-internal'
+    if ($env:BARBATOS_PACKAGES_TOKEN) { [Environment]::SetEnvironmentVariable($secret, "Username=Barbatos-Labs;Password=$env:BARBATOS_PACKAGES_TOKEN;ValidAuthenticationTypes=basic") }
 
-        $env:PATH = (Split-Path (dotnet msbuild $tools -getProperty:InnoSetupCompiler)) + [System.IO.Path]::PathSeparator + $env:PATH
+    # The version is in .config there, and where the feed is in nuget.config beside that.
+    Push-Location $studio
+    try { dotnet tool restore }
+    finally {
+        Pop-Location
+        if ($env:BARBATOS_PACKAGES_TOKEN) { [Environment]::SetEnvironmentVariable($secret, $null) }
     }
-    else { $missing += 'the compiler that makes one runs on Windows only' }
+
+    if ($LASTEXITCODE -ne 0) {
+        if ($env:BARBATOS_PACKAGES_TOKEN) { throw 'barbatos-pack is not in the feed in that version, or the token may not read it.' }
+        $missing = 'barbatos-pack was not fetched. It needs a token in BARBATOS_PACKAGES_TOKEN'
+    }
+}
+
+if (-not $missing -and -not $compiler) {
+    $tools = Join-Path $PSScriptRoot 'InnoSetup.csproj'
+    dotnet restore $tools --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw 'The compiler of the installer was not found.' }
+
+    $env:PATH = (Split-Path (dotnet msbuild $tools -getProperty:InnoSetupCompiler)) + [System.IO.Path]::PathSeparator + $env:PATH
 }
 
 # ---- the program, and the installer with it
@@ -63,13 +84,8 @@ Write-Host "SecsGemStudio $version"
 if (-not $missing) {
     if ($Engine) { & $Engine release --profile $recipe }
     else {
-        # The version of the tool is in .config here, and a tool is looked for from the current folder up.
-        Push-Location $PSScriptRoot
-        try {
-            dotnet tool restore --configfile engine.nuget.config
-            if ($LASTEXITCODE -ne 0) { throw 'barbatos-pack was not found in the feed, or the token may not read it.' }
-            dotnet tool run barbatos-pack release --profile $recipe
-        }
+        Push-Location $studio
+        try { dotnet tool run barbatos-pack release --profile $recipe }
         finally { Pop-Location }
     }
 
@@ -81,7 +97,7 @@ else {
         -r $build.RuntimeIdentifier --self-contained -o $program @properties --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw 'Studio was not published.' }
 
-    Write-Warning "No installer: $($missing -join '; ')."
+    Write-Warning "No installer: $missing."
 }
 
 # ---- whose work is in it

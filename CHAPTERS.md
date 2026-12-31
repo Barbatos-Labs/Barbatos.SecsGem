@@ -225,6 +225,7 @@ was reworded.
 - 200. The manual of SecsGemStudio has its pictures
 - 201. SecsGemStudio has a logo of its own
 - 202. SecsGemStudio is packaged as every application of Barbatos is
+- 203. SecsGemStudio is laid out as the other applications of Barbatos Labs are
 
 ## 0. The repository and its build
 
@@ -7113,7 +7114,7 @@ them.
 
 ## 202. SecsGemStudio is packaged as every application of Barbatos is
 
-feat - its hash is added by the next chapter
+feat - `8c5c9bc`
 
 Studio had an Inno Setup script of its own. `barbatos-pack`, the packaging engine of Barbatos Labs,
 makes the installer now, from a file that says what Studio is:
@@ -7142,3 +7143,32 @@ the same for everybody with /ALLUSERS. On Windows it has not been tried.
 
 Tests hold that the file for the engine and Studio say the same: the version, who it is, the kind of
 file, the language file, the logs. Thirteen breaks in a copy were noticed.
+
+## 203. SecsGemStudio is laid out as the other applications of Barbatos Labs are
+
+refactor - its hash is added by the next chapter
+
+Chapter 202 put everything that makes a package into one folder, scripts and tools as well. The other
+applications have it in three places, and somebody who knows one of them should find the same here:
+
+- `packaging` has what goes into the installer: the file that says what Studio is, who it is, the
+  pictures and the translation. Nothing in it runs.
+- `eng` has the two scripts, `Build-Installer.ps1` and `Test-Installer.ps1`.
+- `.config` and `nuget.config` are at the top of Studio, with the version of the engine and where it
+  comes from. `dotnet tool restore` and `barbatos-pack validate` now work there as they are.
+
+The notices of others' work moved to the top as well: they are for whoever reads the source too.
+
+The private feed was in a file that only the script named, for fear that somebody who builds Studio
+would be asked for a token. It is in `nuget.config` now, and nobody is: the engine is the one package
+that is mapped to it, and only nuget.org is asked for what is known to be vulnerable. A restore of the
+whole solution from nothing sent that feed no request. In return, a computer that is set up for
+another application needs no token here: the script uses what the user's own NuGet settings have. A
+token in the environment still works, and it is in no file and in no command line.
+
+The first attempt had `nuget.config` beside the scripts. The tool never read it, and asked nuget.org
+for a package of that name: NuGet looks beside `.config` and not in the folder that it is called from.
+
+Tried with a feed on this computer that wants a password: the right token, a wrong one, none, and the
+user's own settings. The installer it made was installed and removed under Wine. Two tests hold what
+belongs where, and noticed five breaks in a copy.

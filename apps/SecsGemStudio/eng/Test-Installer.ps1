@@ -5,12 +5,12 @@
 
 <#
 .SYNOPSIS
-    Installs what build.ps1 made, uses it as somebody would, and removes it again. Then the .zip.
+    Installs what Build-Installer.ps1 made, uses it as somebody would, and removes it again. Then the .zip.
 
 .DESCRIPTION
     For a build server or a virtual machine: it changes the computer that it runs on. It stops where
-    Studio is installed already, because it would remove that one. Where build.ps1 could make no
-    installer it looks at the .zip alone, and says so.
+    Studio is installed already, because it would remove that one. Where no installer could be made it
+    looks at the .zip alone, and says so.
 
 .PARAMETER From
     The folder with the installer and the .zip. artifacts/setup by default.

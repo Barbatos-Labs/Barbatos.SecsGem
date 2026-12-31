@@ -79,6 +79,35 @@ public sealed class PackagingTests
         Assert.True(File.Exists(Path.Combine(Studio, "packaging/languages/Vietnamese.isl")));
     }
 
+    /// <summary>
+    /// Every application of Barbatos Labs has this folder, and in it what goes into its installer. What runs is
+    /// in eng, and the version of the engine in .config, where a tool is looked for.
+    /// </summary>
+    [Fact]
+    public void ItHasWhatGoesIntoTheInstallerAndNothingThatRuns()
+    {
+        Assert.Subset(
+            new HashSet<string?>(["Barbatos.SecsGemStudio.json", "identity.lock.json", "branding", "certificates", "languages"]),
+            Directory.EnumerateFileSystemEntries(Path.Combine(Studio, "packaging")).Select(Path.GetFileName).ToHashSet());
+
+        Assert.True(File.Exists(Path.Combine(Studio, ".config/dotnet-tools.json")));
+    }
+
+    /// <summary>
+    /// The feed is private and this repository is not. So there is no token in it, and nobody needs one who only
+    /// builds Studio: what is mapped to that feed is the engine and nothing else.
+    /// </summary>
+    [Fact]
+    public void ThePrivateFeedIsForTheEngineAlone()
+    {
+        var feeds = XDocument.Load(Path.Combine(Studio, "nuget.config"));
+        var mapped = feeds.Descendants("packageSource").Single(source => (string?)source.Attribute("key") == "barbatos-internal");
+
+        Assert.Empty(feeds.Descendants("packageSourceCredentials"));
+        Assert.Equal(["Barbatos.PackagingEngine.*"], mapped.Elements("package").Select(package => (string)package.Attribute("pattern")!));
+        Assert.Equal(["nuget.org"], feeds.Descendants("auditSources").Elements("add").Select(source => (string)source.Attribute("key")!));
+    }
+
     private static string Text(JsonElement from, params string[] path)
         => path.Aggregate(from, (element, name) => element.GetProperty(name)).GetString()!;
 

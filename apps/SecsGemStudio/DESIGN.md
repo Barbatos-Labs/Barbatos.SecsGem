@@ -883,11 +883,13 @@ sửa ở chương 190.
 
 **Bộ cài**
 
-- `packaging/build.ps1` tạo bộ cài và một bản `.zip` không cần cài. Trong cả hai đã có .NET, nên máy không cần có sẵn
+- `eng/Build-Installer.ps1` tạo bộ cài và một bản `.zip` không cần cài. Trong cả hai đã có .NET, nên máy không cần có sẵn
   gì.
 - Bộ cài do `barbatos-pack` tạo, là engine đóng gói chung của Barbatos Labs, từ hồ sơ
   `packaging/Barbatos.SecsGemStudio.json`. Engine nằm trên feed riêng: máy nào không có token thì chỉ tạo được bản `.zip`,
   và script nói rõ lý do.
+- `packaging` chỉ chứa những gì đi vào bộ cài: hồ sơ, `identity.lock.json`, hình và bản dịch. Script nằm trong `eng`,
+  phiên bản của engine nằm trong `.config`. Mọi ứng dụng của Barbatos Labs đều sắp như vậy.
 - Bộ cài có tiếng Anh và tiếng Việt. Chọn tiếng nào lúc cài thì Studio nói tiếng đó.
 - Không cần quyền quản trị: cài cho riêng người dùng. `/ALLUSERS` cài cho cả máy.
 - Nhấp đúp tệp `.sgspkg` là mở được trong Studio.

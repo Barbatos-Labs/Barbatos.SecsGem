@@ -121,11 +121,11 @@ jobs:
         shell: pwsh
         env:
           BARBATOS_PACKAGES_TOKEN: ${{ secrets.BARBATOS_PACKAGES_TOKEN }}
-        run: apps/SecsGemStudio/packaging/build.ps1
+        run: apps/SecsGemStudio/eng/Build-Installer.ps1
 
       - name: Install, use, remove
         shell: pwsh
-        run: apps/SecsGemStudio/packaging/check.ps1
+        run: apps/SecsGemStudio/eng/Test-Installer.ps1
 
       - name: Upload what was made
         uses: actions/upload-artifact@v7

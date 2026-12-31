@@ -3,7 +3,7 @@ SecsGemStudio - Third Party Notices
 
 SecsGemStudio is under the MIT license, in LICENSE.txt beside this file. It comes
 with the packages below, each under its own license. Their texts follow the list.
-build.ps1 refuses to make an installer with a package that is not in the list.
+Build-Installer.ps1 refuses to make an installer with a package that is not in the list.
 
 Anthropic                                                Apache-2.0    Copyright 2023 Anthropic, PBC
 Barbatos.i18n.DependencyInjection                        MIT           (c) 2026 Pham The Hung and Barbatos.i18n Contributors

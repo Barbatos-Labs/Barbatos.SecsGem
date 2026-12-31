@@ -37,7 +37,7 @@ It compiles on Linux as well, and a window runs on Windows only. Nothing under `
 ## Giving it to somebody
 
 ```
-pwsh apps/SecsGemStudio/packaging/build.ps1
+pwsh apps/SecsGemStudio/eng/Build-Installer.ps1
 ```
 
 makes three files in `artifacts/setup`:
@@ -48,15 +48,32 @@ makes three files in `artifacts/setup`:
 | `secsgemstudio-v<version>-portable.zip` | The same program in a folder, for a computer where nothing may be installed |
 | `SHA256SUMS.txt` | How to tell that a copy is the one that was made |
 
-The .zip is made anywhere. **The installer needs two things**: Windows, and `BARBATOS_PACKAGES_TOKEN`. It is
-made by `barbatos-pack`, the packaging engine of Barbatos Labs, which is in a private feed of GitHub, and the
-token is a classic one that may read packages there (`read:packages`). In the workflow it is a secret of this
-repository with the same name. Without it there is the .zip alone, and the script says why.
+The .zip is made anywhere. **The installer needs two things**: Windows, and access to the private feed of
+Barbatos Labs, where `barbatos-pack` is, the packaging engine. That is a classic token of GitHub that may read
+packages (`read:packages`), in one of two places:
 
-What the installer is and does is in [`Barbatos.SecsGemStudio.json`](packaging/Barbatos.SecsGemStudio.json),
-and the version of the engine in [`dotnet-tools.json`](packaging/.config/dotnet-tools.json). The version of
-Studio is in that file and in [`Directory.Build.props`](Directory.Build.props), and a test compares them. When
-the engine is asked to `validate`, it writes `identity.lock.json`, which belongs into the commit.
+- your own NuGet settings, once for a computer: `dotnet nuget add source` with that feed, your name and the
+  token, and `barbatos-internal` as the name of the source. If you have it for another application, it is there.
+- `BARBATOS_PACKAGES_TOKEN` in the environment. In the workflow it is a secret of this repository with that name.
+
+Without either there is the .zip alone, and the script says why. Whoever only builds Studio is never asked.
+
+| | |
+| --- | --- |
+| [`packaging`](packaging) | What goes into the installer, as in every application of Barbatos Labs, and nothing that runs |
+| [`packaging/Barbatos.SecsGemStudio.json`](packaging/Barbatos.SecsGemStudio.json) | What the installer is and does |
+| [`packaging/identity.lock.json`](packaging/identity.lock.json) | Who Studio is. `validate` writes it, and it belongs into the commit |
+| [`eng`](eng) | The two scripts: one makes the files, the other tries them |
+| [`.config/dotnet-tools.json`](.config/dotnet-tools.json) | The version of the engine |
+| [`nuget.config`](nuget.config) | Where the engine comes from |
+
+The version of Studio is in the first file and in [`Directory.Build.props`](Directory.Build.props), and a test
+compares them. To see what the engine says of the file, from this folder:
+
+```
+dotnet tool restore
+dotnet tool run barbatos-pack validate --profile packaging/Barbatos.SecsGemStudio.json
+```
 
 - **Nothing is needed beforehand.** .NET is in both. Windows 10 1809 or later, 64 bits.
 - **No administrator.** It is installed for whoever installs it, in `%LOCALAPPDATA%\Programs\Barbatos
@@ -71,7 +88,7 @@ the engine is asked to `validate`, it writes `identity.lock.json`, which belongs
   knows by it that a newer one is the same program.
 
 [The workflow](../../.github/workflows/secsgemstudio.yml) makes them on every push, installs, uses and removes
-them with [`check.ps1`](packaging/check.ps1), and keeps them for two weeks as the artifact `setup`.
+them with [`Test-Installer.ps1`](eng/Test-Installer.ps1), and keeps them for two weeks as the artifact `setup`.
 
 **Do not make a GitHub Release for Studio.** A release of this repository starts the workflow that pushes the
 NuGet packages, whatever its tag is.
@@ -80,7 +97,7 @@ The compiler of the installer is [Inno Setup](https://jrsoftware.org/isinfo.php)
 and its author asks companies that use it commercially to buy a license.
 
 A package that Studio has not used before has to be in
-[`THIRD-PARTY-NOTICES.txt`](packaging/THIRD-PARTY-NOTICES.txt), or `build.ps1` stops and says which one is
+[`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt), or `Build-Installer.ps1` stops and says which one is
 missing.
 
 ## The logo
