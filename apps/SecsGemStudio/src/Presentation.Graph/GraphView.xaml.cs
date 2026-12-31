@@ -120,11 +120,11 @@ public partial class GraphView : UserControl
 
     private void OnViewportUpdated(object sender, RoutedEventArgs e) => ShowMap();
 
-    /// <summary>Shows the small picture of the whole for as long as a step is out of sight.</summary>
+    /// <summary>Shows the small picture of the whole for as long as a step is out of sight, and where it would not cover what is.</summary>
     private void ShowMap()
     {
         var seen = new Rect(Editor.ViewportLocation, Editor.ViewportSize);
-        var isHidden = Graph is not { Nodes.Count: > 0 } graph || Editor.ActualWidth < 480 || Editor.ActualHeight < 220 || graph.Nodes.All(node => seen.Contains(PlaceOf(node)));
+        var isHidden = Graph is not { Nodes.Count: > 0 } graph || Editor.ActualWidth < 560 || Editor.ActualHeight < 320 || graph.Nodes.All(node => seen.Contains(PlaceOf(node)));
         MapPlace.Visibility = isHidden ? Visibility.Collapsed : Visibility.Visible;
     }
 

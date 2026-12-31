@@ -7,6 +7,7 @@
         xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown;assembly=Barbatos.SecsGemStudio.Presentation.TopDown"
         xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
         xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+        xmlns:machines="clr-namespace:Barbatos.SecsGemStudio.Presentation.Machines;assembly=Barbatos.SecsGemStudio.Presentation"
         xmlns:canvas="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation"
         xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
         aq:Setup.ViewModel="{x:Type shell:ShellViewModel}"
@@ -17,6 +18,19 @@
     <Style x:Key="Splitter" TargetType="GridSplitter">
       <Setter Property="Background" Value="{StaticResource Look.Line}" />
       <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style x:Key="TabName" TargetType="TextBlock">
+      <Setter Property="MaxWidth" Value="260" />
+      <Setter Property="Margin" Value="6,0,0,0" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Look.Accent}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Style.Triggers>
+        <!-- A machine can be on no page yet, and then it has no name. -->
+        <Trigger Property="Text" Value="">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="Tab" TargetType="TabItem">
       <Setter Property="Foreground" Value="{StaticResource Look.Dim}" />
@@ -130,13 +144,18 @@
                 <!-- With the name of the one that is on the canvas. There can be ten of them. -->
                 <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type canvas:ScenarioGraphViewModel}">
                   <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-scenario'}" />
-                  <TextBlock MaxWidth="260" Margin="6,0,0,0" FontWeight="SemiBold" Foreground="{StaticResource Look.Accent}" TextTrimming="CharacterEllipsis"
-                             Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
+                  <TextBlock Style="{StaticResource TabName}" Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
                 </StackPanel>
               </TabItem.Header>
               <graph:GraphView />
             </TabItem>
-            <TabItem x:Name="MachineTab" Header="{i18n:StringLocalizer Text='shell.tab-machine'}">
+            <TabItem x:Name="MachineTab">
+              <TabItem.Header>
+                <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type machines:MachineViewModel}">
+                  <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-machine'}" />
+                  <TextBlock Style="{StaticResource TabName}" Text="{Binding Name}" ToolTip="{Binding Name}" />
+                </StackPanel>
+              </TabItem.Header>
               <views:MachineView />
             </TabItem>
             <TabItem x:Name="CustomersTab" Header="{i18n:StringLocalizer Text='shell.tab-customers'}">

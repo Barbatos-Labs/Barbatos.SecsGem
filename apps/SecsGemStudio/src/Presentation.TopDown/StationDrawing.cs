@@ -131,9 +131,10 @@ internal sealed class StationDrawing
         Label.Visibility = HasRoomForName(metre) ? Visibility.Visible : Visibility.Hidden;
         Label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
-        // Whole pixels. Between them a text is blurred.
+        // Whole pixels. Between them a text is blurred. How far the machine is with its work hangs over the machine:
+        // the name stays where it was, and does not go under the buttons above it.
         _place.X = Math.Round(((left.X + right.X) / 2) - (Label.DesiredSize.Width / 2));
-        _place.Y = Math.Round(left.Y - Label.DesiredSize.Height - 4);
+        _place.Y = Math.Round(left.Y - Label.DesiredSize.Height + _work.DesiredSize.Height - 4);
     }
 
     private static Geometry Sign(string data)

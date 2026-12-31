@@ -232,6 +232,7 @@ was reworded.
 - 207. Publishing the packages leaves the applications out
 - 208. SecsGemStudio has a plan for its second round
 - 209. SecsGemStudio shows what is selected, what waits and when something was
+- 210. SecsGemStudio keeps the name of a working machine in sight
 
 ## 0. The repository and its build
 
@@ -7286,7 +7287,7 @@ Nothing of the program has changed yet.
 
 ## 209. SecsGemStudio shows what is selected, what waits and when something was
 
-feat - its hash is added by the next chapter
+feat - `238775c`
 
 The first of the seven phases of the second round. What is under the pointer, what is selected, which
 scenario is open and what goes on were hard to tell apart, because the border of a selected step had the
@@ -7313,3 +7314,15 @@ unnoticed at first, and the tests say more since.
 
 Seen under Wine, the hand of a tab was the pointer over everything in the tab: a `TabItem` is asked for the
 cursor of its content too. No test sees that, and the design says it for the next one.
+
+## 210. SecsGemStudio keeps the name of a working machine in sight
+
+fix - its hash is added by the next chapter
+
+The pictures that the self-check takes on Windows showed two things of chapter 209 that a smaller font under
+Wine had hidden. The bar of a machine at work made its label higher, and the name went under the buttons of
+the floor. The bar hangs over the machine now, and the name stays where it is. The small map covered the step
+that somebody had just gone to wherever the canvas is low. It is there from 320 pixels on, so in a window as
+large as a screen and not in the one that Studio begins with.
+
+The tab of the machine page has the name of the machine that it shows, as the one of the scenario does.
