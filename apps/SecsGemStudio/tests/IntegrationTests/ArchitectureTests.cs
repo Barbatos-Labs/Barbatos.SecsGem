@@ -112,11 +112,14 @@ public sealed class ArchitectureTests
             reference => reference.Contains("spikes", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// But the one that only fetches the compiler of the installer: 70 MB that nobody needs who builds Studio.
+    /// </summary>
     [Fact]
     public void EveryProjectIsInTheSolution()
     {
         var listed = XDocument.Load(Path.Combine(Studio, "SecsGemStudio.slnx")).Descendants("Project").Select(project => (string)project.Attribute("Path")!);
-        var there = Projects(Studio).Select(project => Path.GetRelativePath(Studio, project).Replace('\\', '/'));
+        var there = Projects(Studio).Select(project => Path.GetRelativePath(Studio, project).Replace('\\', '/')).Where(project => project != "setup/Setup.csproj");
 
         Assert.Equal(there.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
     }

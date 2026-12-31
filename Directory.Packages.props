@@ -57,6 +57,8 @@
     <PackageVersion Include="Barbatos.Wpf.Core" Version="2.6.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Nodify" Version="7.3.0" />
+    <!-- The compiler of the installer. Nothing of it is in what it makes but the installer itself. -->
+    <PackageVersion Include="Tools.InnoSetup" Version="7.1.1" />
   </ItemGroup>
 
   <ItemGroup Label="Benchmarks">

@@ -104,6 +104,11 @@ internal static class HeadlessRun
 
         var session = services.GetRequiredService<IProjectSession>();
 
+        if (!Path.Exists(options.Project))
+        {
+            throw new IOException($"There is nothing at {Path.GetFullPath(options.Project)}");
+        }
+
         var all = File.Exists(options.Project)
             ? session.New(await services.GetRequiredService<IProjectPackages>().ReadAsync(options.Project))
             : await session.OpenAsync(options.Project);

@@ -227,6 +227,50 @@ public sealed class CustomersTests
         static int Properties<T>() => typeof(T).GetProperties().Count(property => property.CanWrite && property.Name is not ("Endpoint" or "Link" or "Scenario" or "Node"));
     });
 
+    /// <summary>Windows starts Studio with the path of what somebody has double-clicked.</summary>
+    [Fact(Timeout = 15_000)]
+    public Task WhatIsDoubleClickedOpens() => Desk.SampleAsync(async desk =>
+    {
+        using var folder = new TemporaryFolder();
+        var saved = Path.Combine(folder.Path, "Fab12.sgs");
+        (desk.Dialogs.Save, desk.Dialogs.Export) = (saved, Path.Combine(folder.Path, "ALL.SGSPKG"));
+        await desk.Shell.SaveCommand.ExecuteAsync(null);
+        await desk.Customers.ExportCommand.ExecuteAsync(null);
+        var project = desk.Project.Project!;
+        desk.Dialogs.Asked.Clear();
+
+        // A project is where it was, by its folder and by the file in it, and from wherever Studio is started.
+        foreach (var path in new[] { saved, saved + Path.DirectorySeparatorChar, Path.Combine(saved, "project.json"), Path.GetRelativePath(Environment.CurrentDirectory, saved) })
+        {
+            await desk.Shell.NewCommand.ExecuteAsync(null);
+            await desk.Shell.OpenAtAsync(path);
+            Assert.Equal((project.Id, saved), (desk.Project.Project!.Id, desk.Project.State!.Location));
+            Assert.Equal([saved], desk.Shell.Recent);
+        }
+
+        // A package is a project of its own, whatever its letters.
+        await desk.Shell.OpenAtAsync(desk.Dialogs.Export);
+        Assert.Equal(project.Name, desk.Project.Project!.Name);
+        Assert.NotEqual(project.Id, desk.Project.Project.Id);
+        Assert.Null(desk.Project.State!.Location);
+        Assert.Empty(desk.Dialogs.Asked);
+
+        // One that is not there is said, and what is open stays.
+        var open = desk.Project.Project;
+        await desk.Shell.OpenAtAsync(Path.Combine(folder.Path, "gone.sgspkg"));
+        await desk.Shell.OpenAtAsync(Path.Combine(folder.Path, "gone.sgs"));
+        Assert.Equal(2, desk.Dialogs.Asked.Count);
+        Assert.Same(open, desk.Project.Project);
+        Assert.Equal([saved], desk.Shell.Recent);
+
+        // And what is not saved is asked for first.
+        desk.Shell.NewCommand.Execute(null);
+        desk.Project.Apply("edit.rename", new RenameProject("Mine"));
+        desk.Dialogs.Answer = SaveAnswer.Cancel;
+        await desk.Shell.OpenAtAsync(saved);
+        Assert.Equal("Mine", desk.Project.Project!.Name);
+    });
+
     [Fact(Timeout = 15_000)]
     public Task APackageHasTheProjectAsItIsShown() => Desk.SampleAsync(async desk =>
     {

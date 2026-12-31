@@ -11,8 +11,8 @@ and the plan in phases.
 Phase 6 is done: there is a window, in English and Vietnamese, where a scenario is drawn, run and read, the
 factory from above with its messages on their way, and a way in for an AI agent. A project can have customers, each
 with what is different for them, and a scenario works with a real machine over TCP when a person allows it. Phase 7
-has begun: there are three samples, each with a guide that goes along with it. What is left is an installer, a manual
-and a skill for agents. The code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs
+has begun: there are three samples, each with a guide that goes along with it, and an installer. What is left is a
+manual and a skill for agents. The code under `spikes/` is what phase 0 tried before, and is thrown away when nothing needs
 it any more.
 
 On Windows, with the .NET 10 SDK:
@@ -31,6 +31,44 @@ dotnet test apps/SecsGemStudio/SecsGemStudio.slnx
 It compiles on Linux as well, and a window runs on Windows only. Nothing under `apps/` is packed: see
 [`apps/Directory.Build.props`](../Directory.Build.props). The libraries' solution does not contain it, and
 [its workflow](../../.github/workflows/secsgemstudio.yml) is its own.
+
+## Giving it to somebody
+
+```
+pwsh apps/SecsGemStudio/setup/build.ps1
+```
+
+makes three files in `artifacts/setup`. The installer needs Windows to be made, the rest is made anywhere:
+
+| File | |
+| --- | --- |
+| `SecsGemStudio-<version>-setup.exe` | Installs it, in English or Vietnamese. Studio then speaks the language that was chosen |
+| `SecsGemStudio-<version>-portable.zip` | The same program in a folder, for a computer where nothing may be installed |
+| `SHA256SUMS.txt` | How to tell that a copy is the one that was made |
+
+- **Nothing is needed beforehand.** .NET is in both. Windows 10 1809 or later, 64 bits.
+- **No administrator.** It is installed for whoever installs it, in `%LOCALAPPDATA%\Programs\SecsGemStudio`. For
+  everybody on a computer, and then an administrator is needed: `setup.exe /ALLUSERS`. Without a question, for many computers:
+  `/VERYSILENT /LANG=vi`.
+- **Windows warns of it**, because neither file is signed: "Windows protected your PC", and "Run anyway" is behind
+  "More info". To sign them needs a certificate, and that has to be bought.
+- **A newer one goes over the older one.** A Studio that is open is closed for it, and one with work that is not saved
+  asks first.
+- **What is removed is the program and its logs.** The projects stay where they are, and so do the settings, in
+  `%LOCALAPPDATA%\Barbatos Labs\SecsGemStudio`.
+
+The version is in [`Directory.Build.props`](Directory.Build.props). [Its workflow](../../.github/workflows/secsgemstudio.yml)
+makes both on every push, installs, uses and removes them with [`check.ps1`](setup/check.ps1), and keeps them for two
+weeks as the artifact `setup`.
+
+**Do not make a GitHub Release for Studio.** A release of this repository starts the workflow that pushes the NuGet
+packages, whatever its tag is.
+
+The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php). Its license allows any use, and its author asks
+companies that use it commercially to buy a license.
+
+A package that Studio has not used before has to be in [`THIRD-PARTY-NOTICES.txt`](setup/THIRD-PARTY-NOTICES.txt), or
+`build.ps1` stops and says which one is missing.
 
 ## What there is
 
@@ -190,6 +228,9 @@ over a link is not: that is in the trace.
 
 `SecsGemStudio.exe --self-check <folder>` opens the samples, runs them, writes a picture of each page and ends with
 0 when every scenario passed and nothing went wrong. The workflow does it in both languages on Windows.
+
+`SecsGemStudio.exe <project>` opens a folder of a project, its `project.json` or a `.sgspkg`, which is what a double
+click on a package does where Studio was installed.
 
 `SecsGemStudio.exe --measure <folder>` runs a factory with 50 machines and writes to `floor.md` how many
 pictures a second this computer draws of it. It takes half a minute, with the window in front.

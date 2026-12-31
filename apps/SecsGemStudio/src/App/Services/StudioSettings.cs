@@ -15,9 +15,13 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
     private const string RecentKey = "studio.recent";
     private const string AgentAccessKey = "studio.agent-access";
 
+    /// <summary>The file in which the installer writes the language that it was asked to speak.</summary>
+    private static readonly string LanguageFile = Path.Combine(AppContext.BaseDirectory, "language.txt");
+
+    /// <remarks>Whoever has not chosen one in Studio has the one that they chose when they installed it.</remarks>
     public string? Culture
     {
-        get => preferences.Get<string?>(CultureKey, null);
+        get => preferences.Get<string?>(CultureKey, null) ?? (File.Exists(LanguageFile) ? File.ReadAllText(LanguageFile).Trim() : null);
         set => preferences.Set(CultureKey, value);
     }
 

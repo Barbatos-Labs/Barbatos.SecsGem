@@ -1,0 +1,15 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Its own, and not that of the packages: Studio is released when it has something new, and so are they.
+         The projects under src/ of the repository keep theirs, because this file is not above them. -->
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0</AssemblyVersion>
+    <FileVersion>0.1.0</FileVersion>
+    <Product>SecsGemStudio</Product>
+    <Copyright>(c) 2026 Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors. All rights reserved.</Copyright>
+  </PropertyGroup>
+
+</Project>

@@ -8,8 +8,11 @@ permissions:
 
 on:
   push:
+    # Studio is on the libraries' projects and not on their packages, so what changes them changes it.
     paths:
       - 'apps/**'
+      - 'src/**'
+      - 'Directory.*'
       - '.github/workflows/secsgemstudio.yml'
 
 jobs:
@@ -91,4 +94,40 @@ jobs:
         with:
           name: phase0
           path: artifacts/phase0
+          if-no-files-found: warn
+
+  # What is given to somebody: made, installed, used and removed on a Windows that has never seen it.
+  # Nothing is published. The two files are an artifact of the run, for whoever wants to try them.
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: The installer and the .zip
+        shell: pwsh
+        run: apps/SecsGemStudio/setup/build.ps1
+
+      - name: Install, use, remove
+        shell: pwsh
+        run: apps/SecsGemStudio/setup/check.ps1
+
+      - name: Upload what was made
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: artifacts/setup
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-check
+          path: artifacts/setup-check
           if-no-files-found: warn

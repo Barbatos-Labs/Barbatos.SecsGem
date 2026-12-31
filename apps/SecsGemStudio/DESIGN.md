@@ -863,7 +863,7 @@ sửa ở chương 190.
 | Việc | Kết quả |
 | --- | --- |
 | Ba kịch bản mẫu có hướng dẫn | Xong |
-| Bộ cài | Chưa làm |
+| Bộ cài và bản portable | Xong. CI cài, dùng và gỡ thử trên Windows ở mỗi lần push |
 | Tài liệu người dùng song ngữ | Chưa làm |
 | Skill cho AI agent | Chưa làm |
 
@@ -879,6 +879,20 @@ sửa ở chương 190.
   này đã tìm ra một chỗ sai: hướng dẫn bảo đặt T3 bằng 3 giây, trong khi Studio đòi T3 phải lớn hơn T6.
 - Hộp hỏi là của Studio, không phải của Windows: đúng ngôn ngữ đang chọn, nút ghi rõ việc sẽ làm. Việc không lấy lại
   được có nút đỏ và không bao giờ là nút mặc định.
+
+**Bộ cài**
+
+- `setup/build.ps1` tạo bộ cài và một bản `.zip` không cần cài. Trong cả hai đã có .NET, nên máy không cần có sẵn gì.
+- Bộ cài bằng Inno Setup, có tiếng Anh và tiếng Việt. Chọn tiếng nào lúc cài thì Studio nói tiếng đó.
+- Không cần quyền quản trị: cài cho riêng người dùng. `/ALLUSERS` cài cho cả máy.
+- Nhấp đúp tệp `.sgspkg` là mở được trong Studio.
+- Cài bản mới đè lên bản cũ được, kể cả khi Studio đang mở. Việc này đã tìm ra một lỗi thật: khi Windows bảo đóng, WPF
+  đóng ngay mà không chờ câu trả lời, nên việc chưa lưu sẽ mất. Giờ Studio từ chối đóng và hỏi trước.
+- Gỡ thì xóa chương trình và log. Project và cài đặt của người dùng được giữ lại.
+- **Chưa ký số**, nên Windows hiện cảnh báo SmartScreen khi chạy bộ cài. Muốn ký thì phải mua chứng thư ký mã.
+- **Không tạo GitHub Release cho Studio**: mọi release của repo này đều khởi động workflow đẩy các package lên nuget.org.
+- Giấy phép Inno Setup cho phép mọi mục đích sử dụng, và tác giả đề nghị công ty dùng cho mục đích thương mại mua giấy
+  phép. Đây là quyết định của chủ dự án.
 
 ---
 

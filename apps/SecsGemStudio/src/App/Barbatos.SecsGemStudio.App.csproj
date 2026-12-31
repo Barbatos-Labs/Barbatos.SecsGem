@@ -8,6 +8,11 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Studio.ico</ApplicationIcon>
+    <AssemblyTitle>SecsGemStudio</AssemblyTitle>
+
+    <!-- Studio has its texts in its own files. These are what WPF says by itself, and English is always there. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

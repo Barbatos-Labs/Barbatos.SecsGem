@@ -26,6 +26,9 @@ public sealed record StoredProject(SimulationProject Project, ProjectStamp Stamp
 /// <summary>Keeps projects.</summary>
 public interface IProjectStore
 {
+    /// <summary>The file that makes a folder a project.</summary>
+    const string FileName = "project.json";
+
     /// <summary>Reads a project.</summary>
     /// <exception cref="ProjectFormatException">What is there cannot be read as a project.</exception>
     Task<StoredProject> LoadAsync(string location, CancellationToken cancellationToken = default);

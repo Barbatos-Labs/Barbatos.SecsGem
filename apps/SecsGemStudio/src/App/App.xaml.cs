@@ -12,6 +12,7 @@ using Barbatos.SecsGemStudio.Mcp;
 using Barbatos.SecsGemStudio.Persistence;
 using Barbatos.SecsGemStudio.Presentation;
 using Barbatos.SecsGemStudio.Presentation.Agents;
+using Barbatos.SecsGemStudio.Presentation.Graph;
 using Barbatos.SecsGemStudio.SecsGem;
 using Barbatos.SecsGemStudio.Simulation;
 using Barbatos.Wpf.Aquarius.Composition;
@@ -80,6 +81,37 @@ public partial class App : WpfApplication
         else if (Measurement.Folder(e.Args) is { } report)
         {
             Shutdown(await Services.GetRequiredService<Measurement>().RunAsync((MainWindow)MainWindow, report));
+        }
+        else if (e.Args is [{ } path, ..] && !path.StartsWith("--", StringComparison.Ordinal))
+        {
+            // What Windows passes on when somebody double-clicks a package.
+            await Services.GetRequiredService<ShellViewModel>().OpenAtAsync(path);
+        }
+    }
+
+    /// <summary>Windows is ending, or a newer Studio is being installed over this one.</summary>
+    /// <remarks>
+    /// WPF would close the window without waiting for an answer, and what is not saved would be gone. So
+    /// Studio says no, asks, and closes by itself if it may. Both of them show that they wait for it.
+    /// </remarks>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+
+        if (MainWindow is { } window)
+        {
+            Typing.End();
+
+            if (!SelfCheck.IsRunning && Services.GetRequiredService<ShellViewModel>().HasSomethingToLose)
+            {
+                e.Cancel = true;
+
+                // One question is enough if it is being asked already.
+                if (window.OwnedWindows.Count == 0)
+                {
+                    _ = Dispatcher.InvokeAsync(window.Close);
+                }
+            }
         }
     }
 

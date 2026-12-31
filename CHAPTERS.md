@@ -219,6 +219,7 @@ was reworded.
 - 194. SecsGemStudio shows customers, packages and real machines
 - 195. A link that closes under a handler is no error of the handler
 - 196. SecsGemStudio teaches itself, with three samples and a guide for each
+- 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
 
 ## 0. The repository and its build
 
@@ -6963,7 +6964,7 @@ control state was still coming. With that event made late in a copy, the old tes
 
 ## 196. SecsGemStudio teaches itself, with three samples and a guide for each
 
-feat - its hash is added by the next chapter
+feat - `e151e69`
 
 Whoever opened Studio saw one sample and had to know what to do with it. Now there are three. A lot on one machine,
 a lot through two of them with an alarm in the middle, and what happens when the line fails: nothing answers, a
@@ -6980,3 +6981,26 @@ nothing. A sample that nobody has changed no longer asks to be saved.
 
 22 rules were broken in a copy. A test noticed 17, and 5 have stricter tests now. The window was tried at 1440 and at
 1024 points. The check of Studio runs all three samples.
+
+## 197. SecsGemStudio has an installer, and a .zip for where nothing may be installed
+
+feat - its hash is added by the next chapter
+
+To try Studio somebody needed the .NET SDK and this repository. Now one script makes an installer in English and
+Vietnamese and a .zip with the same program. .NET is in both. The installer needs no administrator, Studio speaks the
+language that was chosen in it, and a double click on a package opens it. Removing takes the program and its logs, and
+leaves the projects and what somebody has set.
+
+A newer Studio is installed over one that is open, and that found a defect. When Windows tells a program to end, WPF
+closes the window without waiting for an answer, and what was not saved was gone, at every shutdown as well. Studio
+says no now, asks, and closes by itself if it may. Tried with the message that Windows sends: the old one ended, the
+new one asked.
+
+The bridge said of a name that is written wrong that a file is missing in the project. It says that nothing is there.
+
+Every push makes both on Windows, installs, uses and removes them, and keeps them for two weeks. What Studio brings
+from others is in a list with the licenses, and the script stops when a package is not in it. Neither file is signed,
+so Windows warns of them, and nothing is published: a release of this repository pushes the NuGet packages.
+
+Changes under `src/` build and test Studio as well from now on. Nine rules were broken in a copy, and a test noticed
+each.

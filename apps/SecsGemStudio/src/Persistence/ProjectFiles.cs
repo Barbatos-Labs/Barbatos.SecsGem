@@ -6,6 +6,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Shapes;
 
 namespace Barbatos.SecsGemStudio.Persistence;
@@ -17,7 +18,7 @@ internal static class ProjectFiles
     public const int SchemaVersion = 1;
 
     /// <summary>Who is there and what joins them.</summary>
-    public const string Project = "project.json";
+    public const string Project = IProjectStore.FileName;
 
     /// <summary>Where everything is on the floor and on the canvas.</summary>
     public const string Layout = "layout.json";

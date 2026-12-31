@@ -112,17 +112,41 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _texts.Changed -= OnLanguageChanged;
     }
 
-    /// <summary>Asks what becomes of what is not saved.</summary>
+    /// <summary>Gets a value indicating whether work would be gone if Studio ended now.</summary>
     /// <remarks>A sample, a new project or a package in which nobody has changed anything can go: it can be had again.</remarks>
+    public bool HasSomethingToLose => _session.Current is { IsDirty: true } state && state is not { Location: null, Undo.Count: 0 };
+
+    /// <summary>Asks what becomes of what is not saved.</summary>
     /// <returns>Whether the project can go.</returns>
-    public async Task<bool> CanLeaveAsync() => _session.Current is not { IsDirty: true } state
-        || state is { Location: null, Undo.Count: 0 }
+    public async Task<bool> CanLeaveAsync() => !HasSomethingToLose
+        || _session.Current is not { } state
         || _dialogs.AskToSave(state.Project.Name) switch
         {
             SaveAnswer.Save => await WriteAsync(state.Location),
             SaveAnswer.Discard => true,
             _ => false,
         };
+
+    /// <summary>Opens what somebody has double-clicked, or named when they started Studio.</summary>
+    /// <param name="path">A package, the folder of a project, or the file in it that makes it one.</param>
+    public async Task OpenAtAsync(string path)
+    {
+        if (!await CanLeaveAsync())
+        {
+            return;
+        }
+
+        if (string.Equals(Path.GetExtension(path), IProjectPackages.Extension, StringComparison.OrdinalIgnoreCase))
+        {
+            await ReadAsync(path, () => OpenPackageAsync(path));
+            return;
+        }
+
+        // Remembered as it is, so it has to be good for a later day, when Studio is started from somewhere else.
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var location = string.Equals(Path.GetFileName(full), IProjectStore.FileName, StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(full)! : full;
+        await ReadAsync(location, () => OpenFolderAsync(location));
+    }
 
     /// <summary>Opens a sample with its guide, the first one if nobody says which. Nobody has to save it.</summary>
     [RelayCommand]
@@ -183,7 +207,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         if (await CanLeaveAsync() && _dialogs.AskWhichPackage() is { } file)
         {
-            await ReadAsync(file, async () => _session.New(await _packages.ReadAsync(file)));
+            await ReadAsync(file, () => OpenPackageAsync(file));
         }
     }
 
@@ -207,6 +231,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _texts.Culture = value.Culture;
         }
     }
+
+    private async Task OpenPackageAsync(string file) => _session.New(await _packages.ReadAsync(file));
 
     private async Task OpenFolderAsync(string location)
     {

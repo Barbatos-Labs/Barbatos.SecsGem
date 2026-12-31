@@ -153,7 +153,7 @@ public sealed class HeadlessTests : IDisposable
     [InlineData("'Lot Start' is no identifier", ".", "--scenario", "Lot Start")]
     [InlineData("There is no scenario 'lot-end'. There is: lot-start.", ".", "--scenario", "lot-end")]
     [InlineData("There is no customer 'zephyr'. There is: acme, borealis.", ".", "--customer", "zephyr")]
-    [InlineData("project.json: There is none", "nowhere")]
+    [InlineData("There is nothing at ", "nowhere")]
     public async Task ItSaysWhatItDoesNotUnderstand(string why, params string[] args)
     {
         await SaveAsync(LotStart.ForTwo);
