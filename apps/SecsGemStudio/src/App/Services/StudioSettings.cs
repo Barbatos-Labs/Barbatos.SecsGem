@@ -14,6 +14,7 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
     private const string CultureKey = "studio.culture";
     private const string RecentKey = "studio.recent";
     private const string AgentAccessKey = "studio.agent-access";
+    private const string TraceTimeKey = "studio.trace-time";
 
     /// <summary>The file in which the installer writes the language that it was asked to speak.</summary>
     private static readonly string LanguageFile = Path.Combine(AppContext.BaseDirectory, "language.txt");
@@ -29,6 +30,12 @@ internal sealed class StudioSettings(IPreferences preferences) : IStudioSettings
     {
         get => preferences.Get<string?>(AgentAccessKey, null);
         set => preferences.Set(AgentAccessKey, value);
+    }
+
+    public string? TraceTime
+    {
+        get => preferences.Get<string?>(TraceTimeKey, null);
+        set => preferences.Set(TraceTimeKey, value);
     }
 
     // No path has a line break in it.

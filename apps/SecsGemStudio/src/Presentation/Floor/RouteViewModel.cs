@@ -45,6 +45,10 @@ public sealed partial class RouteViewModel(Link model, FloorRoute way) : Observa
     [ObservableProperty]
     public partial bool IsSelected { get; internal set; }
 
+    /// <summary>Gets a value indicating whether the pointer is over it.</summary>
+    [ObservableProperty]
+    public partial bool IsPointedAt { get; internal set; }
+
     internal static RouteLook After(RouteLook before, LinkState state) => state switch
     {
         LinkState.Selected => RouteLook.Selected,

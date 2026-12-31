@@ -23,4 +23,15 @@ public sealed partial class EdgeViewModel(Edge model, PortViewModel source, Port
     /// <summary>Gets or sets a value indicating whether this run has gone this way.</summary>
     [ObservableProperty]
     public partial bool IsTaken { get; set; }
+
+    /// <summary>Gets a value indicating whether it has just gone this way, so that somebody can follow it with their eyes.</summary>
+    [ObservableProperty]
+    public partial bool IsFlowing { get; internal set; }
+
+    /// <summary>Gets a value indicating whether it is what somebody selected.</summary>
+    [ObservableProperty]
+    public partial bool IsSelected { get; internal set; }
+
+    /// <summary>Gets or sets when it has gone this way, on the clock of the window.</summary>
+    internal long FlowedAt { get; set; }
 }

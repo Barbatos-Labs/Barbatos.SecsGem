@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Hands\*.cur" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Barbatos.i18n.Wpf" />
     <PackageReference Include="Barbatos.Wpf.Aquarius" />
     <PackageReference Include="Nodify" />

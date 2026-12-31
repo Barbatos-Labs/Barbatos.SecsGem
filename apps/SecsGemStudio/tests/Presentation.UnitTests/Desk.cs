@@ -279,4 +279,6 @@ internal sealed class TestSettings : IStudioSettings
     public IReadOnlyList<string> Recent { get; set; } = [];
 
     public string? AgentAccess { get; set; }
+
+    public string? TraceTime { get; set; }
 }

@@ -978,6 +978,45 @@ bản; E87, E40 và E94 để lại vòng sau.
 **Chung cho mọi giai đoạn.** Thứ làm được bằng chuột cũng làm được qua MCP và hoàn tác được. Định dạng tệp lên
 `SchemaVersion` 2 đúng một lần, bản 1 vẫn mở được.
 
+### 5.13 Kết quả Giai đoạn 8
+
+**Bốn trạng thái, bốn dấu hiệu khác nhau.** Không dấu hiệu nào chỉ dựa vào màu:
+
+| Trạng thái | Trên sơ đồ | Trong cây project | Trên mặt bằng |
+| --- | --- | --- | --- |
+| Rê chuột | Viền nhạt quanh thẻ, dây đậm lên | Nền sáng hơn | Tấm nền xám dưới máy hoặc link |
+| Đang chọn | Khung xanh dương tách khỏi thẻ, dây hai phía đậm lên | Nền xanh | Tấm nền xanh dương |
+| Đang mở | Tên kịch bản nằm trên đầu trang | Vạch xanh, chữ đậm | – |
+| Đang chạy | Viền vàng cam, đồng hồ đếm ngược; mũi tên chạy trên dây vừa đi qua | – | Thanh tiến độ ở máy |
+
+- Khung và đồng hồ nằm ngoài thẻ, nên không làm thẻ đổi kích thước và dây không nhảy.
+- Độ dày của khung và cỡ đồng hồ bù theo mức zoom, nên cả sơ đồ 25 bước thu nhỏ vẫn đọc được.
+- Cây project tách ba khái niệm: đang chọn, đang mở, và liên quan tới thứ đang chọn.
+- Dây nối chọn được, có trang chi tiết riêng, bấm Delete để bỏ.
+
+**Con trỏ.** Windows không có bàn tay mở và bàn tay nắm. `eng/make-hands.py` vẽ hai tệp `.cur` với ba cỡ 32, 48 và 64
+điểm. Một `TabItem` có con trỏ thì mọi thứ trong tab cũng nhận con trỏ đó, nên con trỏ chỉ đặt ở phần đầu của tab.
+
+**Đếm ngược.** Engine đã ghi thời điểm hết chờ (`NodeWaiting.Until`), giao diện nay dùng tới. Một nhịp chung mười lần
+mỗi giây cập nhật đồng hồ, thẻ đang chờ và thanh tiến độ. Bước Delay không ghi thuộc máy nào, nên Studio đi ngược
+đường luồng để tìm: nếu bước trước đó là việc của máy thì đây là thời gian máy làm việc, nếu là việc của HOST thì
+không.
+
+**Trace.** Giờ trong Trace là giờ thật lúc bấm Chạy cộng với đồng hồ mô phỏng, theo múi giờ của máy. Có ba cách hiện:
+đủ phần nghìn giây, gọn tới giây, hoặc tính từ lúc bắt đầu. Khi tốc độ khác 1× hoặc có lúc tạm dừng, đồng hồ này lệch
+với giờ thật, và thanh trên cùng nói rõ "giờ mô phỏng". Bấm vào tên cột để sắp xếp; dòng mới chèn đúng chỗ. AI agent
+vẫn nhận số giây, kèm `startedAt` để nói cùng một giờ với người dùng.
+
+**Căn hình.** Sơ đồ tự vừa khung khi cửa sổ đổi cỡ, cho tới khi người dùng tự kéo hoặc phóng to. Khi có bước nằm ngoài
+tầm nhìn thì hiện bản đồ nhỏ.
+
+**Test tìm ra hai lỗi trước khi có người gặp.** Dòng không có người gửi được xếp lên đầu vì khóa sắp xếp là một dấu
+cách. Và trong một lần chạy bận rộn, mũi tên trên dây không bao giờ dừng, vì mỗi dây mới lại đặt lại bộ hẹn giờ.
+
+**Còn thiếu.** Mặt bằng chiếu bản tin chậm hơn thực tế để kịp nhìn, còn thanh tiến độ theo đồng hồ thật của lần chạy.
+Với bước chờ ngắn, máy có thể đã làm việc khi bản tin START còn đang bay. Nhịp chạy liên tục của Giai đoạn 12 phải
+giải quyết chỗ này.
+
 ---
 
 ## 6. Các quyết định

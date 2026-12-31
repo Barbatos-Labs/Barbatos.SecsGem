@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Barbatos.SecsGemStudio.Domain.Graph;
 using Nodify;
+using Nodify.Events;
 
 namespace Barbatos.SecsGemStudio.Presentation.Graph;
 
@@ -20,6 +21,9 @@ public partial class GraphView : UserControl
 
     private Point _place;
     private bool _isToShowAll;
+
+    // Where the canvas is when it shows all. Somebody who moves it wants it to stay where they have put it.
+    private (Point Location, double Zoom)? _all;
 
     static GraphView()
     {
@@ -100,16 +104,31 @@ public partial class GraphView : UserControl
             var all = graph.Nodes.Select(PlaceOf).Aggregate(Rect.Union);
             all.Inflate(60, 60);
             Editor.FitToScreen(all);
+            _all = (Editor.ViewportLocation, Editor.ViewportZoom);
+            ShowMap();
         }
     }
 
+    /// <summary>Whoever has not moved the canvas sees all of it in whatever room it has.</summary>
     private void OnEditorSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (_isToShowAll)
+        if (_isToShowAll || _all == (Editor.ViewportLocation, Editor.ViewportZoom))
         {
             Show(null);
         }
     }
+
+    private void OnViewportUpdated(object sender, RoutedEventArgs e) => ShowMap();
+
+    /// <summary>Shows the small picture of the whole for as long as a step is out of sight.</summary>
+    private void ShowMap()
+    {
+        var seen = new Rect(Editor.ViewportLocation, Editor.ViewportSize);
+        var isHidden = Graph is not { Nodes.Count: > 0 } graph || Editor.ActualWidth < 480 || Editor.ActualHeight < 220 || graph.Nodes.All(node => seen.Contains(PlaceOf(node)));
+        MapPlace.Visibility = isHidden ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnMapZoom(object sender, ZoomEventArgs e) => Editor.ZoomAtPosition(e.Zoom, e.Location);
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {

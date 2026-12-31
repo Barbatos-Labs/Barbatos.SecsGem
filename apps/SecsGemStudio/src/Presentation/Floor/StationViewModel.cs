@@ -66,4 +66,16 @@ public sealed partial class StationViewModel(Endpoint model) : ObservableObject
     /// <summary>Gets a value indicating whether it is what somebody selected, or what that is about.</summary>
     [ObservableProperty]
     public partial bool IsSelected { get; internal set; }
+
+    /// <summary>Gets a value indicating whether the pointer is over it.</summary>
+    [ObservableProperty]
+    public partial bool IsPointedAt { get; internal set; }
+
+    /// <summary>Gets how far it is with what it does, from 0 to 1, or null if it does nothing that takes time.</summary>
+    [ObservableProperty]
+    public partial double? WorkPart { get; internal set; }
+
+    /// <summary>Gets how long that still takes, in words.</summary>
+    [ObservableProperty]
+    public partial string WorkText { get; internal set; } = string.Empty;
 }

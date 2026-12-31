@@ -34,6 +34,14 @@ public sealed partial class TreeRow(Selected target) : ObservableObject
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
+    /// <summary>Gets a value indicating whether it is the scenario on the canvas. That is one, whatever is selected.</summary>
+    [ObservableProperty]
+    public partial bool IsShown { get; internal set; }
+
+    /// <summary>Gets a value indicating whether what is selected is about it: the machine of a step, or the link of a message.</summary>
+    [ObservableProperty]
+    public partial bool IsAbout { get; internal set; }
+
     /// <summary>Gets how far a link is in the run that is shown, or null.</summary>
     [ObservableProperty]
     public partial LinkState? State { get; internal set; }
@@ -56,6 +64,7 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
         _selection.Changed += OnSelectionChanged;
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
+        _graph.PropertyChanged += OnGraphChanged;
         Refresh();
     }
 
@@ -75,6 +84,7 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
         _selection.Changed -= OnSelectionChanged;
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
+        _graph.PropertyChanged -= OnGraphChanged;
     }
 
     [RelayCommand]
@@ -172,6 +182,14 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
 
     private void OnSelectionChanged(object? sender, EventArgs e) => ShowSelection();
 
+    private void OnGraphChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ScenarioGraphViewModel.Scenario))
+        {
+            ShowSelection();
+        }
+    }
+
     private void Refresh()
     {
         var project = _desk.Project;
@@ -215,10 +233,18 @@ public sealed partial class ProjectTreeViewModel : ObservableObject, IDisposable
 
     private void ShowSelection()
     {
+        var reach = SelectionReach.Of(_selection.Current, _desk.Project);
+
         foreach (var row in Endpoints.Concat(Links).Concat(Scenarios))
         {
-            row.IsSelected = row.Target == _selection.Current
-                || (row.Target is SelectedLink link && _selection.Current is SelectedEvent happened && happened.Link == link.Link);
+            row.IsSelected = row.Target == _selection.Current;
+            row.IsAbout = !row.IsSelected && row.Target switch
+            {
+                SelectedEndpoint endpoint => reach.Endpoints.Contains(endpoint.Endpoint),
+                SelectedLink link => reach.Link == link.Link,
+                _ => false,
+            };
+            row.IsShown = row.Target is SelectedScenario scenario && scenario.Scenario == _graph.Scenario?.Id;
         }
     }
 

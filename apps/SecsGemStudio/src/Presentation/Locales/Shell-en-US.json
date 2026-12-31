@@ -19,6 +19,8 @@
     "pause-tip": "Stop the clock, or let it go on (F6)",
     "step-tip": "Let one step run (F10)",
     "stop-tip": "End the run (Shift+F5)",
+    "simulated": "simulated time",
+    "simulated-tip": "The clock of this run is no longer with the one on the wall, because its speed is not 1× or it was paused. The times in the trace are of this clock, which began at the real time when Run was pressed.",
     "speed-tip": "How fast the clock runs",
     "tab-project": "Project",
     "tab-nodes": "Steps",

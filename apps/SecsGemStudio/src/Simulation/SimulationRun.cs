@@ -61,6 +61,9 @@ internal sealed partial class SimulationRun : ISimulationRun
     }
 
     /// <inheritdoc/>
+    public DateTimeOffset StartedAt => Clock.Origin;
+
+    /// <inheritdoc/>
     public TimeSpan Elapsed => Clock.Elapsed;
 
     /// <inheritdoc/>

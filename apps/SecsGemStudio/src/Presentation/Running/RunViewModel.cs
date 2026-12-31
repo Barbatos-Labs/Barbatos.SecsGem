@@ -27,8 +27,6 @@ public sealed record SpeedChoice(double Speed)
 /// <summary>Run, pause, step and stop.</summary>
 public sealed partial class RunViewModel : ObservableObject, IDisposable
 {
-    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(100);
-
     private readonly ProjectDesk _desk;
     private readonly IRunControl _runs;
     private readonly RunFeed _feed;
@@ -36,22 +34,22 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     private readonly Notice _notice;
     private readonly IStudioTexts _texts;
     private readonly IUiThread _ui;
-    private readonly ITimer _timer;
+    private readonly TimeProvider _time;
     private ISimulationRun? _run;
     private RunResult? _result;
 
     /// <summary>Makes it.</summary>
-    public RunViewModel(ProjectDesk desk, IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider? time = null)
+    public RunViewModel(ProjectDesk desk, IRunControl runs, RunFeed feed, ScenarioGraphViewModel graph, Notice notice, IStudioTexts texts, IUiThread ui, TimeProvider time)
     {
-        (_desk, _runs, _feed, _graph, _notice, _texts, _ui) = (desk, runs, feed, graph, notice, texts, ui);
+        (_desk, _runs, _feed, _graph, _notice, _texts, _ui, _time) = (desk, runs, feed, graph, notice, texts, ui, time);
         Speed = Speeds.First(choice => choice.Speed == 1);
 
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
+        _feed.Ticked += OnTicked;
         _graph.PropertyChanged += OnGraphChanged;
         _desk.Changed += OnDeskChanged;
         _texts.Changed += OnLanguageChanged;
-        _timer = (time ?? TimeProvider.System).CreateTimer(_ => _ui.InvokeAsync(ShowTime), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>Gets the speeds to choose from.</summary>
@@ -78,6 +76,10 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string Elapsed { get; private set; } = "00:00.0";
 
+    /// <summary>Gets a value indicating whether the clock of the run says something else than the one on the wall, with which it began.</summary>
+    [ObservableProperty]
+    public partial bool IsClockItsOwn { get; private set; }
+
     /// <summary>Gets what came of the last run, or how this one is.</summary>
     [ObservableProperty]
     public partial string Status { get; private set; } = string.Empty;
@@ -95,10 +97,10 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
     {
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
+        _feed.Ticked -= OnTicked;
         _graph.PropertyChanged -= OnGraphChanged;
         _desk.Changed -= OnDeskChanged;
         _texts.Changed -= OnLanguageChanged;
-        _timer.Dispose();
     }
 
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -174,10 +176,11 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         _run?.StateChanged -= OnRunStateChanged;
         (_run, _result) = (_feed.Run, null);
         _run?.StateChanged += OnRunStateChanged;
-        _timer.Change(Tick, Tick);
         HasPassed = null;
         ShowState();
     }
+
+    private void OnTicked(object? sender, EventArgs e) => ShowTime();
 
     private void OnRunStateChanged(object? sender, EventArgs e) => _ui.InvokeAsync(ShowState);
 
@@ -188,7 +191,6 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         if (e.Events[^1] is RunEnded end)
         {
             _result = end.Result;
-            _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             ShowState();
         }
     }
@@ -232,6 +234,12 @@ public sealed partial class RunViewModel : ObservableObject, IDisposable
         if (_run is { } run)
         {
             Elapsed = run.Elapsed.ToString(run.Elapsed.TotalHours >= 1 ? @"h\:mm\:ss\.f" : @"mm\:ss\.f", CultureInfo.InvariantCulture);
+
+            // When it is over it stays as it was, for as long as its trace is there to be read.
+            if (_result is null && run.State != RunState.Ended)
+            {
+                IsClockItsOwn = (run.StartedAt + run.Elapsed - _time.GetUtcNow()).Duration() > TimeSpan.FromSeconds(1);
+            }
         }
     }
 }

@@ -9,13 +9,19 @@
     "no-scenario": "There is no scenario yet.",
     "hint": "Double-click a step on the left, or press Space here. Then draw from a port on the right of a step to one on the left of the next.",
     "disabled": "passed over",
-    "theirs": "another value for this customer"
+    "theirs": "another value for this customer",
+    "map": "Where you are. Drag to go somewhere else, and turn the wheel to come nearer.",
+    "left": "{time} left",
+    "waited": "waiting {time}"
   },
   "palette": {
     "search": "Search: connect, S2F41…",
     "help": "Double-click to put it after the selected step, or drag it onto the canvas."
   },
   "inspector": {
+    "edge-from": "From",
+    "edge-to": "To",
+    "edge-remove": "Take the line away (Delete)",
     "title": "Details",
     "empty": "Select something to see it here.",
     "many": "{count} steps are selected.",

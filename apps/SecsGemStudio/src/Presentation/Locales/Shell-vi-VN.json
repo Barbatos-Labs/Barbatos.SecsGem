@@ -19,6 +19,8 @@
     "pause-tip": "Dừng đồng hồ, hoặc cho chạy tiếp (F6)",
     "step-tip": "Cho chạy đúng một bước (F10)",
     "stop-tip": "Kết thúc lần chạy (Shift+F5)",
+    "simulated": "giờ mô phỏng",
+    "simulated-tip": "Đồng hồ của lần chạy đã lệch với giờ thật, vì tốc độ khác 1× hoặc vì có lúc tạm dừng. Giờ trong Trace là giờ của đồng hồ này, bắt đầu từ giờ thật lúc bấm Chạy.",
     "speed-tip": "Đồng hồ mô phỏng chạy nhanh bao nhiêu",
     "tab-project": "Project",
     "tab-nodes": "Các bước",

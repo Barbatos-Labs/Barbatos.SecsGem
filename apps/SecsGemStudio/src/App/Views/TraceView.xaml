@@ -3,16 +3,18 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
              xmlns:run="clr-namespace:Barbatos.SecsGemStudio.Presentation.Running;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type run:TraceViewModel}">
   <UserControl.Resources>
     <Style x:Key="Line" TargetType="ListViewItem">
       <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListViewItem">
-            <Border x:Name="Back" Background="Transparent" Padding="4,2">
+            <Border x:Name="Back" Background="Transparent" Padding="1,2,4,2" BorderBrush="Transparent" BorderThickness="3,0,0,0">
               <GridViewRowPresenter />
             </Border>
             <ControlTemplate.Triggers>
@@ -21,6 +23,7 @@
               </Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
+                <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -54,11 +57,18 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="Head" TargetType="GridViewColumnHeader">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="ToolTip" Value="{i18n:StringLocalizer Text='column.sort', Live=True}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="GridViewColumnHeader">
-            <Grid Background="Transparent">
-              <TextBlock Margin="6,3" HorizontalAlignment="Left" FontSize="11.5" Foreground="{StaticResource Look.Dim}" Text="{TemplateBinding Content}" />
+            <Grid x:Name="Back" Background="Transparent">
+              <StackPanel Margin="6,3" Orientation="Horizontal">
+                <TextBlock x:Name="Words" FontSize="11.5" Foreground="{StaticResource Look.Dim}" Text="{TemplateBinding Content}" />
+                <!-- Which way the lines are in order, beside the column that they are in the order of. -->
+                <TextBlock x:Name="Way" Margin="5,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{StaticResource Look.Accent}"
+                           Text="{Binding Column.(views:TraceView.Way), RelativeSource={RelativeSource TemplatedParent}}" />
+              </StackPanel>
               <Thumb x:Name="PART_HeaderGripper" Width="6" HorizontalAlignment="Right" Cursor="SizeWE">
                 <Thumb.Template>
                   <ControlTemplate TargetType="Thumb">
@@ -67,7 +77,29 @@
                 </Thumb.Template>
               </Thumb>
             </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+                <Setter TargetName="Words" Property="Foreground" Value="{StaticResource Look.Text}" />
+              </Trigger>
+              <!-- What is right of the last column is no column. -->
+              <Trigger Property="Role" Value="Padding">
+                <Setter TargetName="Back" Property="Visibility" Value="Collapsed" />
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="TimeHead" TargetType="GridViewColumnHeader" BasedOn="{StaticResource Head}">
+      <Setter Property="ToolTip" Value="{i18n:StringLocalizer Text='column.time-tip', Live=True}" />
+      <Setter Property="ContextMenu">
+        <Setter.Value>
+          <ContextMenu>
+            <MenuItem Header="{i18n:StringLocalizer Text='column.time-clock'}" Command="{Binding ShowTimeCommand}" CommandParameter="{x:Static run:TraceTime.Clock}" IsChecked="{Binding IsClock, Mode=OneWay}" />
+            <MenuItem Header="{i18n:StringLocalizer Text='column.time-short'}" Command="{Binding ShowTimeCommand}" CommandParameter="{x:Static run:TraceTime.Short}" IsChecked="{Binding IsShort, Mode=OneWay}" />
+            <MenuItem Header="{i18n:StringLocalizer Text='column.time-elapsed'}" Command="{Binding ShowTimeCommand}" CommandParameter="{x:Static run:TraceTime.Elapsed}" IsChecked="{Binding IsElapsed, Mode=OneWay}" />
+          </ContextMenu>
         </Setter.Value>
       </Setter>
     </Style>
@@ -99,19 +131,20 @@
       </Grid>
 
       <Grid>
-        <ListView x:Name="Lines" Background="Transparent" BorderThickness="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+        <ListView x:Name="Lines" FocusVisualStyle="{x:Null}" Background="Transparent" BorderThickness="0" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
                   ItemContainerStyle="{StaticResource Line}" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.ScrollChanged="OnScrolled"
-                  PreviewMouseWheel="OnMouseWheel" ScrollBar.Scroll="OnScrollBar" PreviewKeyDown="OnPreviewKeyDown">
+                  PreviewMouseWheel="OnMouseWheel" ScrollBar.Scroll="OnScrollBar" PreviewKeyDown="OnPreviewKeyDown"
+                  GridViewColumnHeader.Click="OnHeadClicked" SelectionChanged="OnLineSelected">
           <ListView.View>
             <GridView ColumnHeaderContainerStyle="{StaticResource Head}">
-              <GridViewColumn Width="84" Header="{i18n:StringLocalizer Text='column.time'}">
+              <GridViewColumn Width="104" views:TraceView.Column="Time" HeaderContainerStyle="{StaticResource TimeHead}" Header="{i18n:StringLocalizer Text='column.time'}">
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
-                    <TextBlock FontFamily="Consolas" Text="{Binding Time, Mode=OneTime}" />
+                    <TextBlock FontFamily="Consolas" Text="{Binding Time, Mode=OneTime}" ToolTip="{Binding TimeTip, Mode=OneTime}" />
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
               </GridViewColumn>
-              <GridViewColumn Width="180" Header="{i18n:StringLocalizer Text='column.from'}">
+              <GridViewColumn Width="180" views:TraceView.Column="From" Header="{i18n:StringLocalizer Text='column.from'}">
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock TextTrimming="CharacterEllipsis">
@@ -125,21 +158,21 @@
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
               </GridViewColumn>
-              <GridViewColumn Width="70" Header="{i18n:StringLocalizer Text='column.name'}">
+              <GridViewColumn Width="94" views:TraceView.Column="Name" Header="{i18n:StringLocalizer Text='column.name'}">
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F2994A" Text="{Binding Name, Mode=OneTime}" />
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
               </GridViewColumn>
-              <GridViewColumn Width="290" Header="{i18n:StringLocalizer Text='column.text'}">
+              <GridViewColumn Width="290" views:TraceView.Column="Text" Header="{i18n:StringLocalizer Text='column.text'}">
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding Text, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </GridViewColumn.CellTemplate>
               </GridViewColumn>
-              <GridViewColumn Width="150" Header="{i18n:StringLocalizer Text='column.step'}">
+              <GridViewColumn Width="150" views:TraceView.Column="Step" Header="{i18n:StringLocalizer Text='column.step'}">
                 <GridViewColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Foreground="{StaticResource Look.Dim}" Text="{Binding Step, Mode=OneTime}" TextTrimming="CharacterEllipsis" />

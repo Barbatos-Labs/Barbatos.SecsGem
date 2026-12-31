@@ -13,8 +13,24 @@
 | On the right | **Details** of what is selected, with everything that can be changed |
 | Below | **Trace**: what has happened. **Issues**: what is wrong with the project. **AI agent**: who is connected and what it has done |
 
+## What is selected, and what goes on
+
 What is selected in one place is selected in all of them: a message on the floor, its line in the trace, and
 the step that has sent it.
+
+| What you see | What it means |
+| --- | --- |
+| A blue frame around a step, and a white one in the small map | It is selected. The lines that lead to it and away from it are thicker |
+| A blue bar and bold letters in the list on the left | This scenario is on the canvas. The tab above it has its name as well |
+| A thin blue frame in the list on the left | What is selected is about this machine or this link |
+| A pale line around something | A click takes this one |
+| An amber frame around a step, with a time above it | It waits. The ring empties, and the time says how much is left, or how long it has waited if nobody knows the end |
+| A yellow bar at a machine | It is at work, for as long as the delay after what it has done |
+| Arrows that run along a line | The scenario has just gone this way |
+| A thin green frame, a red one | The step is done, the step has failed |
+
+An open hand says that you can move what is under it, and a pointing one that you can click it. A cross is
+over the ports, where lines begin.
 
 ## Keys
 
@@ -28,7 +44,7 @@ the step that has sent it.
 | Ctrl+S, Ctrl+Shift+S | Save, save somewhere else |
 | Ctrl+Z, Ctrl+Y | Take back, do again |
 | Space in the drawing | Look for a step, by its name or its message |
-| Delete, Ctrl+A, Ctrl+C, Ctrl+V | Remove, select all, copy and paste steps |
+| Delete, Ctrl+A, Ctrl+C, Ctrl+V | Remove, select all, copy and paste steps. Delete also removes a line that is selected |
 | Ctrl+G, Ctrl+Shift+G | A frame around the selected steps, and no frame |
 | F | Show the whole scenario |
 | Home on the floor | Show the whole floor |
@@ -59,9 +75,14 @@ way.
 - **Steps** also shows when each step has begun and ended.
 - **Follow** always shows the newest line.
 - **Search** finds a machine, a message or a word.
+- A click on the head of a column puts the lines in its order, and another click turns it round. The arrow
+  says which column it is. The newest line is on top if you click **Time** once more.
+- A right click on **Time** chooses how the time is shown: the clock with thousandths, the clock to the second,
+  or how long after the beginning. Studio remembers it. The date is in the tip of the time.
 
-The time is that of the simulated clock. With a speed of 20× a minute is over in three seconds, and the timers
-of the protocol go as fast.
+The run begins at the time on the wall, and has a clock of its own from then on. With a speed of 20× a minute is
+over in three seconds, and the timers of the protocol go as fast. Whenever that clock is no longer the one on
+the wall, because of the speed or a pause, **simulated time** is written beside it at the top.
 
 ## Save and open
 

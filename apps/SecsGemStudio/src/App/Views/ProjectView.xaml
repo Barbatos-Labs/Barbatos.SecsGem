@@ -3,32 +3,45 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:aq="http://schemas.barbatos.co/aquarius/2026/xaml"
              xmlns:i18n="clr-namespace:Barbatos.i18n.Wpf;assembly=Barbatos.i18n.Wpf"
+             xmlns:graph="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation.Graph"
              xmlns:project="clr-namespace:Barbatos.SecsGemStudio.Presentation.Projects;assembly=Barbatos.SecsGemStudio.Presentation"
              xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
              aq:Setup.ViewModel="{x:Type project:ProjectTreeViewModel}">
   <UserControl.Resources>
     <!-- One selection for all three lists, so a row is a button and not an item of a list that has its own. -->
+    <!-- Blue is what is selected, with a blue line around it what that is about, and the bar is beside what is on the canvas. -->
     <DataTemplate x:Key="Row" DataType="{x:Type project:TreeRow}">
-      <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+      <Button graph:InSight.When="{Binding IsSelected}" Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
         <Button.Style>
           <Style TargetType="Button" BasedOn="{StaticResource Look.Button}">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="8,4" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Style.Triggers>
               <DataTrigger Binding="{Binding IsSelected}" Value="True">
                 <Setter Property="Background" Value="{StaticResource Look.Chosen}" />
+                <Setter Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsAbout}" Value="True">
+                <Setter Property="BorderBrush" Value="#804C9AFF" />
+                <Setter Property="Background" Value="#203A5575" />
               </DataTrigger>
             </Style.Triggers>
           </Style>
         </Button.Style>
         <DockPanel>
+          <Border x:Name="Bar" DockPanel.Dock="Left" Width="3" Margin="-7,-1,4,-1" CornerRadius="1.5" Background="Transparent" />
           <Ellipse x:Name="Mark" DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,9,0" Fill="#5B6675" />
-          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="Title" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
         </DockPanel>
       </Button>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsShown}" Value="True">
+          <Setter TargetName="Bar" Property="Background" Value="{StaticResource Look.Accent}" />
+          <Setter TargetName="Mark" Property="Fill" Value="{StaticResource Look.Accent}" />
+          <Setter TargetName="Title" Property="FontWeight" Value="Bold" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsHost}" Value="True">
           <Setter TargetName="Mark" Property="Fill" Value="#4C9AFF" />
         </DataTrigger>

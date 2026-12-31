@@ -123,6 +123,7 @@ public sealed partial class InspectorViewModel : ObservableObject, IDisposable
             SelectedNodes selected => new ManyNodesPage(selected.Nodes.Count, _texts),
             SelectedEvent { Scenario: { } scenario, Node: { } node } => new NodePage(scenario, node, _desk, _catalog, _texts),
             SelectedEndpoint selected => new EndpointPage(selected.Endpoint, _desk, _selection, _texts),
+            SelectedEdge selected => new EdgePage(selected.Scenario, selected.Edge, _desk, _texts),
             SelectedLink selected => new LinkPage(selected.Link, _desk, _selection, _texts),
             SelectedScenario selected => new ScenarioPage(selected.Scenario, _desk, _selection),
             _ => null,

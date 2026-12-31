@@ -24,14 +24,20 @@ public sealed class RunFeed : IDisposable
 {
     private const int MostAtOnce = 500;
 
+    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(100);
+
     private readonly IRunControl _runs;
     private readonly IUiThread _ui;
     private readonly CancellationTokenSource _stop = new();
+    private readonly ITimer _timer;
+    private int _isTicking;
 
     /// <summary>Makes it.</summary>
-    public RunFeed(IRunControl runs, IUiThread ui)
+    public RunFeed(IRunControl runs, IUiThread ui, TimeProvider time)
     {
+        ArgumentNullException.ThrowIfNull(time);
         (_runs, _ui) = (runs, ui);
+        _timer = time.CreateTimer(_ => LetTick(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _runs.Changed += OnRunsChanged;
     }
 
@@ -41,6 +47,9 @@ public sealed class RunFeed : IDisposable
     /// <summary>Occurs when something has happened in it.</summary>
     public event EventHandler<TraceArrivedEventArgs>? Arrived;
 
+    /// <summary>Occurs ten times a second for as long as a run goes on, for whatever shows its time.</summary>
+    public event EventHandler? Ticked;
+
     /// <summary>Gets the run that is shown, or null.</summary>
     public ISimulationRun? Run { get; private set; }
 
@@ -48,6 +57,7 @@ public sealed class RunFeed : IDisposable
     public void Dispose()
     {
         _runs.Changed -= OnRunsChanged;
+        _timer.Dispose();
         _stop.Cancel();
         _stop.Dispose();
     }
@@ -58,9 +68,23 @@ public sealed class RunFeed : IDisposable
         {
             Run = run;
             Started?.Invoke(this, EventArgs.Empty);
+            _timer.Change(Tick, Tick);
             _ = FollowAsync(run, _stop.Token);
         }
     });
+
+    /// <summary>A window that is busy misses a tick. It does not get all of them afterwards.</summary>
+    private void LetTick()
+    {
+        if (Interlocked.Exchange(ref _isTicking, 1) == 0)
+        {
+            _ = _ui.InvokeAsync(() =>
+            {
+                Volatile.Write(ref _isTicking, 0);
+                Ticked?.Invoke(this, EventArgs.Empty);
+            });
+        }
+    }
 
     private async Task FollowAsync(ISimulationRun run, CancellationToken cancellationToken)
     {
@@ -75,6 +99,11 @@ public sealed class RunFeed : IDisposable
                 {
                     if (run == Run)
                     {
+                        if (events[^1] is RunEnded)
+                        {
+                            _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                        }
+
                         Arrived?.Invoke(this, new TraceArrivedEventArgs(events));
                     }
                 }).ConfigureAwait(false);

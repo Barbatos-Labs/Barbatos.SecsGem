@@ -3,6 +3,7 @@
 // Copyright (C) Barbatos Labs | Pham The Hung and Barbatos.SecsGem Contributors.
 // All Rights Reserved.
 
+using System.Globalization;
 using System.Text;
 using Barbatos.SecsGemStudio.Domain;
 using Barbatos.SecsGemStudio.Domain.Graph;
@@ -38,6 +39,16 @@ public static class TextExtensions
         ArgumentNullException.ThrowIfNull(texts);
         ArgumentNullException.ThrowIfNull(issue);
         return texts.Fill($"issue.{issue.Code}", issue.Arguments.Select(argument => (argument.Name, texts.Word(argument.Name, argument.Value))));
+    }
+
+    /// <summary>Says how long something takes: with a tenth of a second for as long as that can be read, and as a clock from a minute on.</summary>
+    public static string Length(this IStudioTexts texts, TimeSpan time)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+
+        return time >= TimeSpan.FromHours(1) ? time.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+            : time >= TimeSpan.FromMinutes(1) ? time.ToString(@"m\:ss", CultureInfo.InvariantCulture)
+            : $"{time.TotalSeconds.ToString("0.0", texts.Culture)} s";
     }
 
     /// <summary>Gives the title of a node: what it does, in the language of whoever reads it.</summary>

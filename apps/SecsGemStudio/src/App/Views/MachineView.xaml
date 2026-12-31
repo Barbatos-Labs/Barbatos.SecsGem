@@ -54,8 +54,11 @@
             <Setter Property="Background" Value="Transparent" />
             <EventSetter Event="GotKeyboardFocus" Handler="OnRowFocused" />
             <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource Look.Raised}" />
+              </Trigger>
               <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="#263A52" />
+                <Setter Property="Background" Value="{StaticResource Look.Chosen}" />
               </Trigger>
               <DataTrigger Binding="{Binding IsWrong}" Value="True">
                 <Setter Property="Background" Value="#4A2529" />
@@ -79,13 +82,17 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">
-            <Border x:Name="Back" Margin="0,0,4,0" CornerRadius="4" Background="Transparent" Padding="10,4">
+            <Border x:Name="Back" Margin="0,0,4,0" CornerRadius="4" Background="Transparent" Padding="10,4" Cursor="Hand">
               <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
             </Border>
             <ControlTemplate.Triggers>
+              <Trigger SourceName="Back" Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Raised}" />
+              </Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
+                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Chosen}" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>

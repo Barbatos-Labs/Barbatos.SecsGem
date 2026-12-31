@@ -23,16 +23,19 @@ internal sealed class ScriptedRuns : IRunControl
     /// <summary>Gets the project that the next one is of.</summary>
     public Func<SimulationProject> Project { get; set; } = null!;
 
+    /// <summary>Gets or sets what the clock on the wall says when one begins.</summary>
+    public Func<DateTimeOffset> Clock { get; set; } = () => new(2026, 12, 31, 7, 32, 7, TimeSpan.Zero);
+
     public RunStart Start(Id<Scenario> scenario, double speed = 1, bool isPaused = false, Id<CustomerProfile>? customer = null)
     {
-        Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused });
+        Last = new ScriptedRun(new RunRequest(Project(), scenario) { Speed = speed, IsPaused = isPaused }, Clock());
         Changed?.Invoke(this, EventArgs.Empty);
         return new RunStart(Last, []);
     }
 }
 
 /// <summary>A run that never says that it is over, unless in its trace.</summary>
-internal sealed class ScriptedRun(RunRequest request) : ISimulationRun, ITraceLog
+internal sealed class ScriptedRun(RunRequest request, DateTimeOffset startedAt) : ISimulationRun, ITraceLog
 {
     private readonly List<TraceEvent> _events = [];
     private TaskCompletionSource _more = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,7 +52,9 @@ internal sealed class ScriptedRun(RunRequest request) : ISimulationRun, ITraceLo
 
     public double Speed { get; set; } = request.Speed;
 
-    public TimeSpan Elapsed => TimeSpan.Zero;
+    public DateTimeOffset StartedAt => startedAt;
+
+    public TimeSpan Elapsed { get; set; }
 
     public ITraceLog Trace => this;
 

@@ -20,14 +20,14 @@
       </DataTemplate>
 
       <DataTemplate x:Key="InputPort" DataType="{x:Type model:PortViewModel}">
-        <nodify:NodeInput Header="{Binding}"
+        <nodify:NodeInput Header="{Binding}" Cursor="Cross"
                           HeaderTemplate="{StaticResource PortName}" Background="Transparent"
                           BorderBrush="{Binding Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}"
                           IsConnected="{Binding IsConnected}"
                           Anchor="{Binding Anchor, Mode=OneWayToSource, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
       </DataTemplate>
       <DataTemplate x:Key="OutputPort" DataType="{x:Type model:PortViewModel}">
-        <nodify:NodeOutput Header="{Binding}"
+        <nodify:NodeOutput Header="{Binding}" Cursor="Cross"
                            HeaderTemplate="{StaticResource PortName}" Background="Transparent"
                            BorderBrush="{Binding Kind, Converter={x:Static graph:PortBrushConverter.Instance}, Mode=OneTime}"
                            IsConnected="{Binding IsConnected}"
@@ -84,6 +84,16 @@
         </DataTemplate.Triggers>
       </DataTemplate>
 
+      <!-- How long a step still waits. It can be read from far away as well. -->
+      <DataTemplate x:Key="WaitBadge" DataType="{x:Type model:NodeViewModel}">
+        <Border Padding="6,3,9,3" CornerRadius="13" Background="#F0322A18" BorderBrush="{StaticResource Look.Wait}" BorderThickness="1">
+          <StackPanel Orientation="Horizontal">
+            <graph:WaitRing Width="17" Height="17" Part="{Binding WaitPart}" HasEnd="{Binding HasEnd}" Brush="{StaticResource Look.Wait}" Track="#55E0A33A" />
+            <TextBlock Margin="7,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Look.Text}" Text="{Binding Countdown}" />
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+
       <Style x:Key="PendingLine" TargetType="{x:Type nodify:PendingConnection}" BasedOn="{StaticResource {x:Type nodify:PendingConnection}}">
         <Setter Property="Stroke" Value="{StaticResource Look.Bad}" />
         <Style.Triggers>
@@ -98,11 +108,42 @@
         <Setter Property="StrokeThickness" Value="2" />
         <Setter Property="Opacity" Value="0.65" />
         <Setter Property="ArrowSize" Value="7,7" />
+        <Setter Property="Cursor" Value="Hand" />
+        <!-- Nobody sees it, and it is as wide as somebody can point. -->
+        <Setter Property="OutlineBrush" Value="Transparent" />
+        <Setter Property="OutlineThickness" Value="6" />
+        <Setter Property="nodify:BaseConnection.IsSelectable" Value="True" />
         <Style.Triggers>
           <DataTrigger Binding="{Binding IsTaken}" Value="True">
             <Setter Property="Stroke" Value="{StaticResource Look.Good}" />
             <Setter Property="StrokeThickness" Value="3" />
             <Setter Property="Opacity" Value="1" />
+          </DataTrigger>
+          <!-- Of a step that is selected somebody wants to know where it leads. -->
+          <DataTrigger Binding="{Binding Source.Node.IsSelected}" Value="True">
+            <Setter Property="StrokeThickness" Value="3.5" />
+            <Setter Property="Opacity" Value="1" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Target.Node.IsSelected}" Value="True">
+            <Setter Property="StrokeThickness" Value="3.5" />
+            <Setter Property="Opacity" Value="1" />
+          </DataTrigger>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="StrokeThickness" Value="4" />
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="OutlineBrush" Value="#30FFFFFF" />
+          </Trigger>
+          <DataTrigger Binding="{Binding IsSelected}" Value="True">
+            <Setter Property="StrokeThickness" Value="4" />
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="OutlineBrush" Value="#904C9AFF" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding IsFlowing}" Value="True">
+            <Setter Property="Stroke" Value="{StaticResource Look.Live}" />
+            <Setter Property="StrokeThickness" Value="4" />
+            <Setter Property="DirectionalArrowsCount" Value="3" />
+            <Setter Property="DirectionalArrowsAnimationDuration" Value="0.9" />
+            <Setter Property="IsAnimatingDirectionalArrows" Value="True" />
           </DataTrigger>
         </Style.Triggers>
       </Style>
@@ -133,7 +174,7 @@
   </UserControl.InputBindings>
 
   <Grid Background="{StaticResource Look.Canvas}">
-    <nodify:NodifyEditor x:Name="Editor" FocusVisualStyle="{x:Null}" SizeChanged="OnEditorSizeChanged"
+    <nodify:NodifyEditor x:Name="Editor" FocusVisualStyle="{x:Null}" SizeChanged="OnEditorSizeChanged" ViewportUpdated="OnViewportUpdated"
                          Background="{StaticResource Dots}"
                          GridCellSize="10"
                          MinViewportZoom="0.15"
@@ -141,35 +182,81 @@
                          ItemsSource="{Binding Nodes}"
                          Connections="{Binding Edges}"
                          Decorators="{Binding Groups}"
+                         SelectedConnection="{Binding SelectedLine, Mode=TwoWay}"
+                         CanSelectMultipleConnections="False"
                          PendingConnection="{Binding Pending}"
                          ConnectionCompletedCommand="{Binding EndLineCommand}"
                          DisconnectConnectorCommand="{Binding ReleaseCommand}"
                          RemoveConnectionCommand="{Binding RemoveEdgeCommand}"
                          ItemsDragCompletedCommand="{Binding EndMoveCommand}">
+      <nodify:NodifyEditor.Style>
+        <Style TargetType="{x:Type nodify:NodifyEditor}" BasedOn="{StaticResource {x:Type nodify:NodifyEditor}}">
+          <Style.Triggers>
+            <Trigger Property="IsPanning" Value="True">
+              <Setter Property="Cursor" Value="{x:Static graph:Hands.Closed}" />
+              <Setter Property="ForceCursor" Value="True" />
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+              <Setter Property="Cursor" Value="SizeAll" />
+              <Setter Property="ForceCursor" Value="True" />
+            </Trigger>
+            <Trigger Property="IsSelecting" Value="True">
+              <Setter Property="Cursor" Value="Cross" />
+              <Setter Property="ForceCursor" Value="True" />
+            </Trigger>
+          </Style.Triggers>
+        </Style>
+      </nodify:NodifyEditor.Style>
       <nodify:NodifyEditor.ItemContainerStyle>
         <Style TargetType="{x:Type nodify:ItemContainer}" BasedOn="{StaticResource {x:Type nodify:ItemContainer}}">
           <Setter Property="Location" Value="{Binding Location, Mode=TwoWay, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
           <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
           <Setter Property="ActualSize" Value="{Binding Extent, Mode=OneWayToSource, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
-          <Setter Property="BorderBrush" Value="{StaticResource Look.Line}" />
-          <Setter Property="SelectedBrush" Value="{StaticResource Look.Accent}" />
+          <!-- The template of a step says all that there is to say about it. -->
+          <Setter Property="BorderBrush" Value="Transparent" />
+          <Setter Property="SelectedBrush" Value="Transparent" />
           <Setter Property="HighlightBrush" Value="{StaticResource Look.Accent}" />
+          <Setter Property="Cursor" Value="{x:Static graph:Hands.Open}" />
+          <Style.Triggers>
+            <!-- What somebody looks at is not to be under something else. -->
+            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+              <Setter Property="Panel.ZIndex" Value="1" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Activity}" Value="Waiting">
+              <Setter Property="Panel.ZIndex" Value="2" />
+            </DataTrigger>
+          </Style.Triggers>
         </Style>
       </nodify:NodifyEditor.ItemContainerStyle>
 
       <nodify:NodifyEditor.ItemTemplate>
         <DataTemplate DataType="{x:Type model:NodeViewModel}">
-          <Border x:Name="Ring" BorderBrush="Transparent" BorderThickness="2" CornerRadius="5">
-            <nodify:Node x:Name="Card" MinWidth="170"
-                         Header="{Binding}" HeaderTemplate="{StaticResource NodeHeader}"
-                         HeaderBrush="{Binding Category, Converter={x:Static graph:CategoryBrushConverter.Instance}, Mode=OneTime}"
-                         Background="{StaticResource Look.Raised}" ContentBrush="{StaticResource Look.Raised}"
-                         FooterBrush="{StaticResource Look.Panel}"
-                         Input="{Binding Inputs}" InputConnectorTemplate="{StaticResource InputPort}"
-                         Output="{Binding Outputs}" OutputConnectorTemplate="{StaticResource OutputPort}"
-                         Footer="{Binding}" FooterTemplate="{StaticResource NodeFooter}" />
-          </Border>
+          <!--
+            Four things that somebody has to tell apart, and each has a sign of its own: the pointer is over it (a pale
+            line), it is selected (a blue frame around it, away from the card), it runs or waits (the line of the card
+            itself), and what an agent has just touched (a white line).
+          -->
+          <Grid x:Name="Whole">
+            <Border x:Name="Halo" Margin="-10" CornerRadius="13" BorderBrush="#404C9AFF" IsHitTestVisible="False" Visibility="Collapsed" />
+            <Border x:Name="Frame" Margin="-5" CornerRadius="9" BorderBrush="{StaticResource Look.Accent}" IsHitTestVisible="False" Visibility="Collapsed" />
+            <Border x:Name="Ring" BorderBrush="Transparent" BorderThickness="2" CornerRadius="5">
+              <nodify:Node x:Name="Card" MinWidth="170"
+                           Header="{Binding}" HeaderTemplate="{StaticResource NodeHeader}"
+                           HeaderBrush="{Binding Category, Converter={x:Static graph:CategoryBrushConverter.Instance}, Mode=OneTime}"
+                           Background="{StaticResource Look.Raised}" ContentBrush="{StaticResource Look.Raised}"
+                           FooterBrush="{StaticResource Look.Panel}"
+                           Input="{Binding Inputs}" InputConnectorTemplate="{StaticResource InputPort}"
+                           Output="{Binding Outputs}" OutputConnectorTemplate="{StaticResource OutputPort}"
+                           Footer="{Binding}" FooterTemplate="{StaticResource NodeFooter}" />
+            </Border>
+            <Border x:Name="Live" Margin="-1" CornerRadius="6" BorderBrush="{StaticResource Look.Live}" IsHitTestVisible="False" Visibility="Collapsed" />
+            <!-- Over the card and not in it: a card that grew would move its lines. -->
+            <ContentControl x:Name="Wait" Margin="0,-30,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Focusable="False" IsHitTestVisible="False" RenderTransformOrigin="0,1" />
+          </Grid>
           <DataTemplate.Triggers>
+            <Trigger SourceName="Whole" Property="IsMouseOver" Value="True">
+              <Setter TargetName="Ring" Property="BorderBrush" Value="#A0C8D2DE" />
+            </Trigger>
             <DataTrigger Binding="{Binding HasError}" Value="True">
               <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
             </DataTrigger>
@@ -177,16 +264,30 @@
               <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Text}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Activity}" Value="Running">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Accent}" />
+              <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Activity}" Value="Waiting">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Wait}" />
+              <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Wait}" />
+              <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+              <Setter TargetName="Wait" Property="Content" Value="{Binding}" />
+              <Setter TargetName="Wait" Property="ContentTemplate" Value="{StaticResource WaitBadge}" />
+              <Setter TargetName="Wait" Property="graph:Steady.Zoom" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Activity}" Value="Done">
               <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Good}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Activity}" Value="Failed">
-              <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+              <Setter TargetName="Live" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Live" Property="BorderBrush" Value="{StaticResource Look.Bad}" />
+              <Setter TargetName="Live" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=3}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+              <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Halo" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=5}" />
+              <Setter TargetName="Frame" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Frame" Property="BorderThickness" Value="{Binding ViewportZoom, RelativeSource={RelativeSource AncestorType=nodify:NodifyEditor}, Converter={x:Static graph:SteadyThicknessConverter.Instance}, ConverterParameter=2.5}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsDisabled}" Value="True">
               <Setter TargetName="Card" Property="Opacity" Value="0.5" />
@@ -237,8 +338,39 @@
                Foreground="{StaticResource Look.Dim}" IsHitTestVisible="False"
                aq:Directives.Show="{Binding IsNearlyEmpty}" Text="{i18n:StringLocalizer Text='graph.hint'}" />
 
-    <Button HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10" Style="{StaticResource Look.SmallButton}"
-            Command="{Binding ShowAllCommand}" Content="{i18n:StringLocalizer Text='graph.show-all'}" />
+    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10">
+      <!-- Where one is. It is there only while something is out of sight. -->
+      <Border x:Name="MapPlace" Margin="0,0,0,8" BorderBrush="{StaticResource Look.Line}" BorderThickness="1" CornerRadius="4" Background="#F6181B20" Visibility="Collapsed">
+        <nodify:Minimap x:Name="Map" Width="156" Height="84" Margin="4" Background="Transparent" Cursor="{x:Static graph:Hands.Open}"
+                        ItemsSource="{Binding Nodes}"
+                        ViewportLocation="{Binding ViewportLocation, ElementName=Editor, Mode=TwoWay}"
+                        ViewportSize="{Binding ViewportSize, ElementName=Editor}"
+                        ResizeToViewport="False" Zoom="OnMapZoom"
+                        ToolTip="{i18n:StringLocalizer Text='graph.map'}">
+          <nodify:Minimap.ItemContainerStyle>
+            <Style TargetType="{x:Type nodify:MinimapItem}" BasedOn="{StaticResource {x:Type nodify:MinimapItem}}">
+              <Setter Property="Location" Value="{Binding Location, Converter={x:Static graph:CanvasPointConverter.Instance}}" />
+              <Setter Property="Width" Value="{Binding Extent.X}" />
+              <Setter Property="Height" Value="{Binding Extent.Y}" />
+              <Setter Property="Background" Value="{Binding Category, Converter={x:Static graph:CategoryBrushConverter.Instance}, Mode=OneTime}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Activity}" Value="Waiting">
+                  <Setter Property="Background" Value="{StaticResource Look.Wait}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Activity}" Value="Failed">
+                  <Setter Property="Background" Value="{StaticResource Look.Bad}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                  <Setter Property="Background" Value="White" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </nodify:Minimap.ItemContainerStyle>
+        </nodify:Minimap>
+      </Border>
+      <Button HorizontalAlignment="Right" Style="{StaticResource Look.SmallButton}"
+              Command="{Binding ShowAllCommand}" Content="{i18n:StringLocalizer Text='graph.show-all'}" />
+    </StackPanel>
 
     <!-- Why a line will not hold, while it is still being drawn. -->
     <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12" Padding="12,6" CornerRadius="4" Background="#A8372F"

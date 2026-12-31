@@ -118,6 +118,8 @@
                           ToolTip="{i18n:StringLocalizer Text='outside.tip'}" ToolTipService.ShowDuration="30000" />
           </StackPanel>
           <TextBlock VerticalAlignment="Center" MinWidth="70" FontFamily="Consolas" FontSize="15" Text="{Binding Elapsed}" />
+          <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{StaticResource Look.Wait}" Text="{i18n:StringLocalizer Text='shell.simulated'}"
+                     aq:Directives.Show="{Binding IsClockItsOwn}" ToolTip="{i18n:StringLocalizer Text='shell.simulated-tip'}" ToolTipService.ShowDuration="30000" />
           <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Status}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">

@@ -203,7 +203,7 @@ internal sealed class AgentTools(
         Tool<WhatRun>("run_start", "Runs a scenario. There is one run at a time.", AgentAccess.Edit, Start),
         Tool<HowLong>("run_wait", "Waits until the run is over, or until the time is up, and says how it ended.", AgentAccess.Read, WaitAsync),
         Tool<Nothing>("run_stop", "Stops the run that an agent has started.", AgentAccess.Edit, Stop),
-        Tool<WhichTrace>("trace_query", "What happened in the last run, in its order: messages, states, alarms, logs and issues.", AgentAccess.Read, Query),
+        Tool<WhichTrace>("trace_query", "What happened in the last run, in its order: messages, states, alarms, logs and issues. `at` is in seconds after the `startedAt` of run_wait. The user sees both together as the time of day.", AgentAccess.Read, Query),
     ];
 
     private static object Shown(Issue issue) => new
@@ -491,6 +491,9 @@ internal sealed class AgentTools(
             {
                 Scenario = run.Request.Scenario.Value,
                 run.State,
+
+                // The user reads the time on the wall in the trace, and an agent seconds. This is what they have in common.
+                StartedAt = TimeZoneInfo.ConvertTime(run.StartedAt, time.LocalTimeZone),
                 ElapsedSeconds = Math.Round(run.Elapsed.TotalSeconds, 3),
                 result?.Outcome,
                 Reason = result?.Reason is { } reason ? Shown(reason) : null,

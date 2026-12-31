@@ -70,6 +70,15 @@ internal static class Paints
 
     public static Material Chosen { get; } = Paint(Of(76, 154, 255));
 
+    /// <summary>Gets what lies under whatever the pointer is over.</summary>
+    public static Material Pointed { get; } = Paint(Of(126, 138, 154));
+
+    /// <summary>Gets how much of the work of a machine is done.</summary>
+    public static Brush Work { get; } = Brush(Of(240, 190, 40));
+
+    /// <summary>Gets how much of it there is.</summary>
+    public static Brush WorkTrack { get; } = Brush(Color.FromArgb(90, 240, 190, 40));
+
     public static Material Of(LampState lamp) => LampPaints[lamp];
 
     public static Material Of(RouteLook look) => Routes[look];

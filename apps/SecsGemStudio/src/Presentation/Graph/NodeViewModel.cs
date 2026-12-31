@@ -98,6 +98,18 @@ public sealed partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     public partial NodeActivity Activity { get; set; }
 
+    /// <summary>Gets how long it still waits, or how long it has waited if nobody knows the end, or null.</summary>
+    [ObservableProperty]
+    public partial string? Countdown { get; private set; }
+
+    /// <summary>Gets how much of the wait is over, from 0 to 1. It is 0 if nobody knows the end.</summary>
+    [ObservableProperty]
+    public partial double WaitPart { get; private set; }
+
+    /// <summary>Gets a value indicating whether somebody knows when the wait is over.</summary>
+    [ObservableProperty]
+    public partial bool HasEnd { get; private set; }
+
     /// <summary>Gets or sets a value indicating whether an agent has just made or changed it.</summary>
     [ObservableProperty]
     public partial bool IsTouched { get; set; }
@@ -142,6 +154,35 @@ public sealed partial class NodeViewModel : ObservableObject
             OnPropertyChanged(nameof(IsDisabled));
             OnPropertyChanged(nameof(Comment));
         }
+    }
+
+    /// <summary>Shows how long it still waits.</summary>
+    /// <param name="wait">The wait, or null if it does not wait.</param>
+    /// <param name="now">The time on the clock of the run.</param>
+    internal void Show(Wait? wait, TimeSpan now)
+    {
+        if (wait is not { } shown)
+        {
+            (Countdown, WaitPart, HasEnd) = (null, 0, false);
+            return;
+        }
+
+        var gone = Positive(now - shown.Since);
+        HasEnd = shown.Until is not null;
+
+        if (shown.Until is { } until)
+        {
+            var whole = until - shown.Since;
+            WaitPart = whole > TimeSpan.Zero ? Math.Min(1, gone / whole) : 1;
+            Countdown = _texts.Fill("graph.left", ("time", _texts.Length(Positive(until - now))));
+        }
+        else
+        {
+            WaitPart = 0;
+            Countdown = _texts.Fill("graph.waited", ("time", _texts.Length(gone)));
+        }
+
+        static TimeSpan Positive(TimeSpan time) => time > TimeSpan.Zero ? time : TimeSpan.Zero;
     }
 
     /// <summary>Takes what was found wrong with it.</summary>

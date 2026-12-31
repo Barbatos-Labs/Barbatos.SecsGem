@@ -7,6 +7,7 @@
         xmlns:floor="clr-namespace:Barbatos.SecsGemStudio.Presentation.TopDown;assembly=Barbatos.SecsGemStudio.Presentation.TopDown"
         xmlns:views="clr-namespace:Barbatos.SecsGemStudio.App.Views"
         xmlns:shell="clr-namespace:Barbatos.SecsGemStudio.Presentation;assembly=Barbatos.SecsGemStudio.Presentation"
+        xmlns:canvas="clr-namespace:Barbatos.SecsGemStudio.Presentation.Graph;assembly=Barbatos.SecsGemStudio.Presentation"
         xmlns:customers="clr-namespace:Barbatos.SecsGemStudio.Presentation.Customers;assembly=Barbatos.SecsGemStudio.Presentation"
         aq:Setup.ViewModel="{x:Type shell:ShellViewModel}"
         Title="{Binding Title}" Width="1440" Height="860" MinWidth="960" MinHeight="600"
@@ -22,12 +23,14 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">
-            <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="12,7">
+            <!-- The hand is of the head alone. What is in a tab asks its item for a cursor as well. -->
+            <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="12,7" Cursor="Hand">
               <ContentPresenter ContentSource="Header" TextElement.Foreground="{TemplateBinding Foreground}" />
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
+              <Trigger SourceName="Back" Property="IsMouseOver" Value="True">
                 <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
+                <Setter TargetName="Back" Property="Background" Value="{StaticResource Look.Hover}" />
               </Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Foreground" Value="{StaticResource Look.Text}" />
@@ -122,7 +125,15 @@
           <floor:TopDownView x:Name="Factory" />
           <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Rows" Style="{StaticResource Splitter}" />
           <TabControl x:Name="Middle" Grid.Row="2" Style="{StaticResource Tabs}">
-            <TabItem Header="{i18n:StringLocalizer Text='shell.tab-scenario'}">
+            <TabItem>
+              <TabItem.Header>
+                <!-- With the name of the one that is on the canvas. There can be ten of them. -->
+                <StackPanel Orientation="Horizontal" aq:Setup.ViewModel="{x:Type canvas:ScenarioGraphViewModel}">
+                  <TextBlock Text="{i18n:StringLocalizer Text='shell.tab-scenario'}" />
+                  <TextBlock MaxWidth="260" Margin="6,0,0,0" FontWeight="SemiBold" Foreground="{StaticResource Look.Accent}" TextTrimming="CharacterEllipsis"
+                             Text="{Binding Scenario.Name}" ToolTip="{Binding Scenario.Name}" />
+                </StackPanel>
+              </TabItem.Header>
               <graph:GraphView />
             </TabItem>
             <TabItem x:Name="MachineTab" Header="{i18n:StringLocalizer Text='shell.tab-machine'}">

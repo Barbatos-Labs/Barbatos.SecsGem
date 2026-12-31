@@ -38,6 +38,7 @@ public sealed class SceneView : Grid
     private readonly GeometryModel3D _floor = new() { Material = Paints.Floor };
     private readonly GeometryModel3D _grid = new() { Material = Paints.Grid };
     private readonly GeometryModel3D _chosen = new() { Material = Paints.Chosen };
+    private readonly GeometryModel3D _pointed = new() { Material = Paints.Pointed };
     private readonly Dictionary<RouteLook, GeometryModel3D> _routes = Enum.GetValues<RouteLook>().ToDictionary(look => look, look => new GeometryModel3D { Material = Paints.Of(look) });
     private readonly Dictionary<StationViewModel, StationDrawing> _stations = [];
     private readonly List<PacketDrawing> _packets = [];
@@ -65,7 +66,7 @@ public sealed class SceneView : Grid
                 [
                     new AmbientLight(Color.FromRgb(120, 120, 126)),
                     new DirectionalLight(Color.FromRgb(170, 170, 166), new Vector3D(-0.4, -1, -0.5)),
-                    _floor, _grid, _chosen, .. _routes.Values, _stationModels, _packetModels,
+                    _floor, _grid, _pointed, _chosen, .. _routes.Values, _stationModels, _packetModels,
                 ],
             },
         });
@@ -136,18 +137,27 @@ public sealed class SceneView : Grid
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        if (_drag is not { } drag || _model is not { } model)
+        if (_model is not { } model)
         {
             return;
         }
 
         var at = At(e);
+
+        if (_drag is not { } drag)
+        {
+            Point(at);
+            return;
+        }
+
         drag.IsUnderWay |= Math.Abs(at.X - drag.Last.X) + Math.Abs(at.Y - drag.Last.Y) > Trembling;
 
         if (!drag.IsUnderWay)
         {
             return;
         }
+
+        ShowHand(drag.Kind switch { DragKind.Station => Cursors.SizeAll, DragKind.Tilt => Cursors.SizeNS, _ => Hand("Look.Grabbing", Cursors.SizeAll) });
 
         switch (drag.Kind)
         {
@@ -171,9 +181,21 @@ public sealed class SceneView : Grid
     /// <inheritdoc/>
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        ArgumentNullException.ThrowIfNull(e);
+
         if (_drag is not null)
         {
             End(stays: true);
+            Point(At(e));
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        if (_drag is null)
+        {
+            Point(null);
         }
     }
 
@@ -234,6 +256,25 @@ public sealed class SceneView : Grid
         var at = e.GetPosition(this);
         return new ScreenPoint(at.X, at.Y);
     }
+
+    /// <summary>Marks what is under the pointer, and gives the pointer the hand that says what can be done with it.</summary>
+    private void Point(ScreenPoint? at) => ShowHand(_model?.PointAt(at) switch
+    {
+        FloorTarget.Station => Hand("Look.Grab", Cursors.Hand),
+        FloorTarget.Link or FloorTarget.Message => Cursors.Hand,
+        _ => null,
+    });
+
+    private void ShowHand(Cursor? hand)
+    {
+        if (Cursor != hand)
+        {
+            Cursor = hand;
+        }
+    }
+
+    /// <summary>The hands that Windows does not have are in the resources of the application.</summary>
+    private Cursor Hand(string name, Cursor otherwise) => TryFindResource(name) as Cursor ?? otherwise;
 
     private void Begin(Drag drag)
     {
@@ -318,7 +359,29 @@ public sealed class SceneView : Grid
         AskToRefresh();
     }
 
-    private void OnPartChanged(object? sender, PropertyChangedEventArgs e) => AskToRefresh();
+    private void OnPartChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Two things change often, and neither of them moves anything that stands on the floor.
+        switch (e.PropertyName)
+        {
+            case nameof(StationViewModel.WorkPart) or nameof(StationViewModel.WorkText):
+                if (_model is { } model && sender is StationViewModel station && _stations.TryGetValue(station, out var drawing))
+                {
+                    drawing.RefreshWork();
+                    drawing.PlaceLabel(model.Camera);
+                }
+
+                break;
+
+            case nameof(StationViewModel.IsPointedAt):
+                _pointed.Geometry = Under(one => one.IsPointedAt && !one.IsSelected, one => one.IsPointedAt && !one.IsSelected);
+                break;
+
+            default:
+                AskToRefresh();
+                break;
+        }
+    }
 
     private void OnPlanChanged(object? sender, EventArgs e) => AskToRefresh();
 
@@ -387,21 +450,28 @@ public sealed class SceneView : Grid
             drawn.Geometry = mesh.Build();
         }
 
-        var chosen = new MeshBuilder();
-
-        foreach (var station in stations.Where(station => station.IsSelected))
-        {
-            chosen.Plate(station.Area.Grown(0.22), 0.01, 0.06);
-        }
-
-        foreach (var route in _model?.Routes.Where(route => route.IsSelected) ?? [])
-        {
-            chosen.Strip(route.Way, 0.26, 0.005);
-        }
-
-        _chosen.Geometry = chosen.Build();
+        _chosen.Geometry = Under(station => station.IsSelected, route => route.IsSelected);
+        _pointed.Geometry = Under(station => station.IsPointedAt && !station.IsSelected, route => route.IsPointedAt && !route.IsSelected);
         ShowFloor(stations);
         ShowCamera();
+    }
+
+    /// <summary>Makes what lies under some of those that are on the floor, and is seen around them.</summary>
+    private Geometry3D? Under(Func<StationViewModel, bool> isStation, Func<RouteViewModel, bool> isRoute)
+    {
+        var mesh = new MeshBuilder();
+
+        foreach (var station in _model?.Stations.Where(isStation) ?? [])
+        {
+            mesh.Plate(station.Area.Grown(0.22), 0.01, 0.06);
+        }
+
+        foreach (var route in _model?.Routes.Where(isRoute) ?? [])
+        {
+            mesh.Strip(route.Way, 0.26, 0.005);
+        }
+
+        return mesh.Build();
     }
 
     private void ShowFloor(IReadOnlyCollection<StationViewModel> stations)

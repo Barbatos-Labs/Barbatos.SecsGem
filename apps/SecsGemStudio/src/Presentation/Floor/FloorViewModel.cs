@@ -9,11 +9,28 @@ using Barbatos.SecsGemStudio.Domain.Graph;
 using Barbatos.SecsGemStudio.Editing;
 using Barbatos.SecsGemStudio.Presentation.Editing;
 using Barbatos.SecsGemStudio.Presentation.Running;
+using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Simulation;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Barbatos.SecsGemStudio.Presentation.Floor;
+
+/// <summary>What is under the pointer.</summary>
+public enum FloorTarget
+{
+    /// <summary>The floor.</summary>
+    Nothing,
+
+    /// <summary>A host or a machine.</summary>
+    Station,
+
+    /// <summary>A link.</summary>
+    Link,
+
+    /// <summary>A message on its way.</summary>
+    Message,
+}
 
 /// <summary>The factory from above: who stands where, how they are, and the messages between them.</summary>
 /// <remarks>
@@ -43,18 +60,20 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     private readonly List<Strike> _strikes = [];
 
     private (CameraPlace From, CameraPlace To, TimeSpan Flown)? _flight;
+    private readonly Workplaces _work;
     private StationViewModel? _held;
     private Guid? _project;
     private bool _isToShowAll = true;
 
     /// <summary>Makes it.</summary>
-    public FloorViewModel(ProjectDesk desk, ISelection selection, RunFeed feed, IStudioTexts texts)
+    public FloorViewModel(ProjectDesk desk, ISelection selection, RunFeed feed, IStudioTexts texts, NodeCatalog catalog)
     {
-        (_desk, _selection, _feed, _texts) = (desk, selection, feed, texts);
+        (_desk, _selection, _feed, _texts, _work) = (desk, selection, feed, texts, new Workplaces(catalog));
         _desk.Changed += OnDeskChanged;
         _selection.Changed += OnSelectionChanged;
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
+        _feed.Ticked += OnTicked;
         _texts.Changed += OnLanguageChanged;
         Refresh();
     }
@@ -107,6 +126,7 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
         _selection.Changed -= OnSelectionChanged;
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
+        _feed.Ticked -= OnTicked;
         _texts.Changed -= OnLanguageChanged;
     }
 
@@ -178,6 +198,42 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     /// <returns>The host or the machine, if it is one.</returns>
     public StationViewModel? SelectAt(ScreenPoint at)
     {
+        var (packet, station, route) = Find(at);
+
+        if (packet is { First: var frame })
+        {
+            _selection.Select(new SelectedEvent(frame.Sequence, frame.Node?.Scenario, frame.Node?.Node, frame.Link));
+        }
+        else
+        {
+            _selection.Select(station is not null ? new SelectedEndpoint(station.Id) : route is not null ? new SelectedLink(route.Id) : null);
+        }
+
+        return station;
+    }
+
+    /// <summary>Marks what is under the pointer, so that somebody sees what a click would take.</summary>
+    /// <param name="at">The pointer, or null if it is somewhere else.</param>
+    public FloorTarget PointAt(ScreenPoint? at)
+    {
+        var (packet, station, route) = at is { } point ? Find(point) : default;
+
+        foreach (var one in Stations)
+        {
+            one.IsPointedAt = one == station;
+        }
+
+        foreach (var one in Routes)
+        {
+            one.IsPointedAt = one == route;
+        }
+
+        return packet is not null ? FloorTarget.Message : station is not null ? FloorTarget.Station : route is not null ? FloorTarget.Link : FloorTarget.Nothing;
+    }
+
+    /// <summary>Finds what is at a point of the screen. It is one of the three, or nothing.</summary>
+    private (Packet? Packet, StationViewModel? Station, RouteViewModel? Route) Find(ScreenPoint at)
+    {
         const double Near = 14;
 
         // A message is small and on top of its link. It has the first say.
@@ -190,23 +246,20 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
             .Select(one => one.Packet)
             .FirstOrDefault();
 
-        if (packet is { First: var frame })
+        if (packet is not null)
         {
-            _selection.Select(new SelectedEvent(frame.Sequence, frame.Node?.Scenario, frame.Node?.Node, frame.Link));
-            return null;
+            return (packet, null, null);
         }
 
         if (StationAt(at) is { } station)
         {
-            _selection.Select(new SelectedEndpoint(station.Id));
-            return station;
+            return (null, station, null);
         }
 
         var floor = Camera.FloorAt(at);
         var metres = Near * Camera.Place.Distance / (Camera.Width / 2) * Math.Tan(TopDownCamera.FieldOfView / 2 * Math.PI / 180) / 2;
         var route = Routes.Select(route => (Route: route, Away: route.Way.DistanceTo(floor))).Where(one => one.Away <= metres).OrderBy(one => one.Away).FirstOrDefault().Route;
-        _selection.Select(route is null ? null : new SelectedLink(route.Id));
-        return null;
+        return (null, null, route);
     }
 
     /// <summary>Finds who is at a point of the screen.</summary>
@@ -447,29 +500,16 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
 
     private void ShowSelection()
     {
-        var link = _selection.Current switch
-        {
-            SelectedLink selected => selected.Link,
-            SelectedEvent happened => happened.Link,
-            _ => null,
-        };
-
-        HashSet<Id<Endpoint>> chosen = _selection.Current switch
-        {
-            SelectedEndpoint selected => [selected.Endpoint],
-            SelectedNodes nodes when _desk.Project?.FindScenario(nodes.Scenario) is { } scenario
-                => [.. nodes.Nodes.Select(scenario.FindNode).OfType<Node>().Select(scenario.MachineOf).OfType<Id<Endpoint>>()],
-            _ => [],
-        };
+        var reach = SelectionReach.Of(_selection.Current, _desk.Project);
 
         foreach (var station in Stations)
         {
-            station.IsSelected = chosen.Contains(station.Id);
+            station.IsSelected = reach.Endpoints.Contains(station.Id);
         }
 
         foreach (var route in Routes)
         {
-            route.IsSelected = route.Id == link;
+            route.IsSelected = route.Id == reach.Link;
         }
     }
 
@@ -494,11 +534,18 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
     private void OnRunStarted(object? sender, EventArgs e)
     {
         Forget();
+        _work.Clear();
+        ShowWork();
         CanReplay = true;
     }
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
     {
+        if (_feed.Run is { Request.Project: var project } && e.Events.Aggregate(false, (isOther, happened) => _work.Note(happened, project) || isOther))
+        {
+            ShowWork();
+        }
+
         // Who looks at the run again has all of it already, up to where it was then.
         foreach (var happened in e.Events)
         {
@@ -513,6 +560,35 @@ public sealed partial class FloorViewModel : ObservableObject, IDisposable
         }
 
         IsMoving = _player.IsMoving || _strikes.Count > 0 || _replay.Count > 0 || _flight is not null;
+    }
+
+    private void OnTicked(object? sender, EventArgs e)
+    {
+        if (!_work.IsIdle)
+        {
+            ShowWork();
+        }
+    }
+
+    /// <summary>Shows how far the machines are with what they do.</summary>
+    private void ShowWork()
+    {
+        var now = _feed.Run?.Elapsed ?? TimeSpan.Zero;
+
+        foreach (var station in Stations)
+        {
+            if (_work.Of(station.Id) is { Until: { } until } wait)
+            {
+                var left = until > now ? until - now : TimeSpan.Zero;
+                var whole = until - wait.Since;
+                station.WorkPart = whole > TimeSpan.Zero ? 1 - Math.Min(1, left / whole) : 1;
+                station.WorkText = _texts.Length(left);
+            }
+            else
+            {
+                (station.WorkPart, station.WorkText) = (null, string.Empty);
+            }
+        }
     }
 
     private void Take(TraceEvent happened)

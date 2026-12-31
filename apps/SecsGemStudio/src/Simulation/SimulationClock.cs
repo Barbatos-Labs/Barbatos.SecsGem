@@ -47,6 +47,9 @@ public sealed class SimulationClock : TimeProvider, IDisposable
     /// <inheritdoc/>
     public override TimeZoneInfo LocalTimeZone => _real.LocalTimeZone;
 
+    /// <summary>Gets when it began to go, on the real clock.</summary>
+    public DateTimeOffset Origin => _origin;
+
     /// <summary>Gets how much of its time has gone by.</summary>
     public TimeSpan Elapsed
     {

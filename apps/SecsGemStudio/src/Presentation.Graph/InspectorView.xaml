@@ -163,6 +163,16 @@
         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
       </DataTemplate>
 
+      <DataTemplate DataType="{x:Type page:EdgePage}">
+        <StackPanel>
+          <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.edge-from'}" />
+          <TextBlock Margin="1,0,0,12" Text="{Binding From, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.edge-to'}" />
+          <TextBlock Margin="1,0,0,16" Text="{Binding To, Mode=OneWay}" TextWrapping="Wrap" />
+          <Button HorizontalAlignment="Left" Style="{StaticResource Look.SmallButton}" Command="{Binding RemoveCommand}" Content="{i18n:StringLocalizer Text='inspector.edge-remove'}" />
+        </StackPanel>
+      </DataTemplate>
+
       <DataTemplate DataType="{x:Type page:ScenarioPage}">
         <StackPanel>
           <TextBlock Margin="1,0,0,3" FontSize="12" Foreground="{StaticResource Look.Dim}" Text="{i18n:StringLocalizer Text='inspector.name'}" />

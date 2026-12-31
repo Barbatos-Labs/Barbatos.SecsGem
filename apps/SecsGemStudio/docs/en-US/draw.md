@@ -60,7 +60,7 @@ through it:
 | green | A value |
 
 A line does not hold where it makes no sense, and Studio says why before you let go. A step that has a machine
-of its own in **Details** needs no purple line. With many steps about one machine, one step **Machine** joined
+of its own in **Details** needs no purple line. Click a line to select it, and press Delete to take it away. With many steps about one machine, one step **Machine** joined
 to all of them is less work: another machine is chosen in one place.
 
 ## Values with a name

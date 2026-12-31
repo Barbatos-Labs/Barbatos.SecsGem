@@ -159,6 +159,11 @@
   },
   "column": {
     "time": "Thời gian",
+    "sort": "Bấm để sắp xếp theo cột này, bấm lần nữa để đảo ngược.",
+    "time-tip": "Bấm để sắp xếp, bấm lần nữa để đảo ngược. Bấm chuột phải để chọn cách hiện giờ.",
+    "time-clock": "Giờ thật, tới phần nghìn giây",
+    "time-short": "Giờ thật, gọn tới giây",
+    "time-elapsed": "Tính từ lúc bắt đầu chạy",
     "from": "Từ",
     "to": "Đến",
     "name": "Bản tin",

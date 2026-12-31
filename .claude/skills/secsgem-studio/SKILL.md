@@ -165,6 +165,9 @@ When it failed:
    after it is where to look, with `"sml": true`.
 3. Change one thing, run again. Tell the user what was wrong, not only that it passes now.
 
+`at` in a trace is in seconds after the `startedAt` of `run_wait`. The user reads the time of day in the window,
+so say that time when you point at a line: 14:32:08.250 and not 1.25.
+
 | What you see | What it mostly is |
 | --- | --- |
 | No S6F11, and the wait times out | The event is not turned on, or the machine's half never came to `equipment.trigger-event` |

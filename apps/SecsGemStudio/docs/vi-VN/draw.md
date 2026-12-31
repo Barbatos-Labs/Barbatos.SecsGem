@@ -56,7 +56,7 @@ Dây đi từ cổng bên phải của một bước tới cổng bên trái c�
 | xanh lá | Một giá trị |
 
 Chỗ nào nối không hợp lý thì dây không dính, và Studio nói lý do trước khi bạn thả chuột. Bước nào đã chọn máy
-trong **Chi tiết** thì không cần dây tím. Khi có nhiều bước cùng nói về một máy, dùng một bước **Máy** nối tới
+trong **Chi tiết** thì không cần dây tím. Bấm vào một dây để chọn, rồi bấm Delete để bỏ nó đi. Khi có nhiều bước cùng nói về một máy, dùng một bước **Máy** nối tới
 tất cả sẽ đỡ việc hơn: muốn đổi máy thì chỉ sửa một chỗ.
 
 ## Giá trị có tên

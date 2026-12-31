@@ -146,8 +146,15 @@ public sealed class AgentToolTests
         await using var agent = await studio.EnterAsync("Tester", TestContext.Current.CancellationToken);
         Assert.Contains("run_start", ErrorOf(await agent.RefusedAsync("trace_query")), StringComparison.Ordinal);
 
+        var before = DateTimeOffset.Now;
         await agent.AskAsync("run_start", """{ "scenario": "lot-start" }""");
-        Assert.Equal("passed", (await agent.AskAsync("run_wait")).GetProperty("outcome").GetString());
+        var ended = await agent.AskAsync("run_wait");
+        Assert.Equal("passed", ended.GetProperty("outcome").GetString());
+
+        // The user reads the time of day in the window. With this an agent can say it as well.
+        var startedAt = ended.GetProperty("startedAt").GetDateTimeOffset();
+        Assert.InRange(startedAt, before, DateTimeOffset.Now);
+        Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(startedAt), startedAt.Offset);
 
         List<long> parts = [];
         long? next = 0;

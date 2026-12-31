@@ -64,8 +64,16 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             Picture(window, folder, "3-step");
             graph.ShowAllCommand.Execute(null);
 
-            run.Speed = run.Speeds[^1];
+            // At its own pace until the machine is at work, to see how long that still takes.
+            selection.Select(null);
             run.StartCommand.Execute(null);
+            await UntilAsync(() => graph.Nodes.Any(node => node.Id.Value == "etch" && node.Countdown is not null), TimeSpan.FromSeconds(30));
+            await Task.Delay(700);
+            Picture(window, folder, "4-waiting");
+            Picture(window, folder, $"{Manual}/waiting", window.MiddlePart);
+            var hasCounted = graph.Nodes.Any(node => node.WaitPart > 0) && floor.Stations.Any(station => station.WorkPart > 0);
+
+            run.Speed = run.Speeds[^1];
             await UntilAsync(() => !run.IsRunning, TimeSpan.FromSeconds(30));
             trace.Selected = trace.Rows.FirstOrDefault(row => row.Name == "S2F41");
             await SettleAsync();
@@ -117,7 +125,7 @@ internal sealed class SelfCheck(ShellViewModel shell, RunViewModel run, TraceVie
             Picture(window, folder, "9-outside");
 
             await File.WriteAllLinesAsync(Path.Combine(folder, "wire.txt"), wire);
-            var hasPassed = run.HasPassed == true && lamps.TrueForAll(lamp => lamp == LampState.Ready);
+            var hasPassed = hasCounted && run.HasPassed == true && lamps.TrueForAll(lamp => lamp == LampState.Ready);
 
             // Nobody is there to say whether that may go, and with nothing changed nobody has to.
             while (shell.CanUndo)

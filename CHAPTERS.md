@@ -231,6 +231,7 @@ was reworded.
 - 206. The installer of SecsGemStudio is made and tried on Windows
 - 207. Publishing the packages leaves the applications out
 - 208. SecsGemStudio has a plan for its second round
+- 209. SecsGemStudio shows what is selected, what waits and when something was
 
 ## 0. The repository and its build
 
@@ -7263,7 +7264,7 @@ itself has not run on GitHub yet. Started by hand it is the rehearsal, and it ne
 
 ## 208. SecsGemStudio has a plan for its second round
 
-docs - its hash is added by the next chapter
+docs - `e8ab895`
 
 The owner has used the first Studio on a real Windows and named eight things: panels that cannot be moved,
 hardly any quick way to do something, a trace that begins at zero, selections that are hard to see, a delay
@@ -7282,3 +7283,33 @@ the version. The check for a new version comes before the first of those tags: w
 is never told that there is a newer one.
 
 Nothing of the program has changed yet.
+
+## 209. SecsGemStudio shows what is selected, what waits and when something was
+
+feat - its hash is added by the next chapter
+
+The first of the seven phases of the second round. What is under the pointer, what is selected, which
+scenario is open and what goes on were hard to tell apart, because the border of a selected step had the
+colour of a running one, the list knew only what is selected, and the pointer was an arrow nearly everywhere.
+Each of the four has a sign of its own now, and none of them is a colour alone.
+
+A step that waits counts down above its card, and is read from far away too: the badge and the frames grow
+as the canvas shrinks. The engine had written the end of every wait into the trace all along. On the floor
+the machine at work has a bar. A delay belongs to nobody in a project, so the way is followed back to whoever
+acted last: after what a machine does it is the machine's time, and after what the host does it is nobody's.
+Lines can be selected and deleted, and those that were just taken have arrows running along them. The canvas
+fits itself to a window that changes, until somebody has moved it.
+
+The trace has the time of day, in three ways that a right click chooses between. A run begins at the time on
+the wall and has a clock of its own from then on, so the window says "simulated time" when the two are no
+longer the same. Each column puts the lines in its order, and a line that arrives later goes where it
+belongs. An agent still gets seconds, and `startedAt` with them, so that it can say the same time as the
+window does.
+
+The tests found two faults before anybody met them. A line that nobody sent was sorted before all others,
+because its key was one blank. And in a run with much to do the arrows on a line never came to rest: each
+line that was taken set the timer anew. Twenty-seven rules were broken in a copy. Four of them went
+unnoticed at first, and the tests say more since.
+
+Seen under Wine, the hand of a tab was the pointer over everything in the tab: a `TabItem` is asked for the
+cursor of its content too. No test sees that, and the design says it for the next one.

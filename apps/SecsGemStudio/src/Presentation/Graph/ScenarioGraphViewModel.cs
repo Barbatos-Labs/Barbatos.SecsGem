@@ -33,6 +33,7 @@ public sealed class ShowPlaceEventArgs(NodeViewModel? node) : EventArgs
 public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposable
 {
     private static readonly TimeSpan HowLongTouched = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan HowLongFlowing = TimeSpan.FromMilliseconds(900);
 
     private const double Across = 280;
     private const double Aside = 40;
@@ -46,6 +47,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     private readonly TimeProvider _time;
     private HistoryEntry? _seen;
     private ITimer? _touched;
+    private readonly ITimer _flown;
+    private bool _isFlowing;
     private readonly ActivityBoard _board = new();
     private readonly Dictionary<Id<Node>, NodeViewModel> _nodes = [];
     private Clip? _clip;
@@ -59,12 +62,14 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         (_desk, _catalog, _selection, _texts, _feed, _ui, _time) = (desk, catalog, selection, texts, feed, ui, time);
         Pending = new PendingEdgeViewModel(WhyNot);
         QuickSearch = new PaletteViewModel(catalog, texts);
+        _flown = time.CreateTimer(_ => _ = _ui.InvokeAsync(EndFlows), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         _desk.Changed += OnDeskChanged;
         _selection.Changed += OnSelectionChanged;
         _texts.Changed += OnLanguageChanged;
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
+        _feed.Ticked += OnTicked;
         Refresh();
     }
 
@@ -94,6 +99,10 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     /// <summary>Gets the frames.</summary>
     public ObservableCollection<GroupViewModel> Groups { get; } = [];
+
+    /// <summary>Gets or sets the line that is selected, or null.</summary>
+    [ObservableProperty]
+    public partial EdgeViewModel? SelectedLine { get; set; }
 
     /// <summary>Gets the line that is being drawn.</summary>
     public PendingEdgeViewModel Pending { get; }
@@ -233,7 +242,9 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         _texts.Changed -= OnLanguageChanged;
         _feed.Started -= OnRunStarted;
         _feed.Arrived -= OnTraceArrived;
+        _feed.Ticked -= OnTicked;
         _touched?.Dispose();
+        _flown.Dispose();
     }
 
     private static Edge? EdgeOf(PortViewModel one, PortViewModel other)
@@ -327,6 +338,12 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
     [RelayCommand]
     private void Delete()
     {
+        if (SelectedLine is { } line)
+        {
+            RemoveEdge(line);
+            return;
+        }
+
         if (Scenario is { } scenario && SelectedNodes.Select(node => node.Id).ToValueList() is { Count: > 0 } nodes
             && _desk.Apply("edit.remove-nodes", new RemoveNodes(scenario.Id, nodes)))
         {
@@ -465,6 +482,7 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
         Groups.Clear();
         Edges.Clear();
+        SelectedLine = null;
         Nodes.Clear();
         _nodes.Clear();
     }
@@ -517,6 +535,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             else
             {
                 Edges.RemoveAt(index);
+
+                if (SelectedLine == edge)
+                {
+                    SelectedLine = null;
+                }
             }
         }
 
@@ -586,6 +609,11 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             Show(wanted);
         }
 
+        if (_selection.Current is SelectedEdge { Scenario: var home })
+        {
+            Show(home);
+        }
+
         // A line of the trace shows its step, on whichever scenario that is.
         if (_selection.Current is SelectedEvent { Scenario: { } place, Node: { } step })
         {
@@ -609,7 +637,28 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
             };
         }
 
+        SelectedLine = _selection.Current is SelectedEdge chosen && chosen.Scenario == Scenario?.Id ? Edges.FirstOrDefault(edge => edge.Model == chosen.Edge) : null;
         _isSelecting = false;
+    }
+
+    partial void OnSelectedLineChanged(EdgeViewModel? oldValue, EdgeViewModel? newValue)
+    {
+        oldValue?.IsSelected = false;
+        newValue?.IsSelected = true;
+
+        if (_isSelecting || Scenario is not { } scenario)
+        {
+            return;
+        }
+
+        if (newValue is not null)
+        {
+            _selection.Select(new SelectedEdge(scenario.Id, newValue.Model));
+        }
+        else if (_selection.Current is SelectedEdge)
+        {
+            _selection.Select(new SelectedScenario(scenario.Id));
+        }
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
@@ -631,12 +680,71 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
 
     private void OnTraceArrived(object? sender, TraceArrivedEventArgs e)
     {
+        HashSet<PortRef> gone = [];
+
         foreach (var happened in e.Events)
         {
             _board.Note(happened);
+
+            if (happened is NodeFinished { Node: { } node, Port: { } port } && node.Scenario == Scenario?.Id)
+            {
+                gone.Add(new PortRef(node.Node, port));
+            }
         }
 
         ShowActivity();
+        ShowFlows(gone);
+    }
+
+    private void OnTicked(object? sender, EventArgs e) => ShowWaits();
+
+    /// <summary>Lets the lines that have just been taken move for a moment.</summary>
+    private void ShowFlows(HashSet<PortRef> gone)
+    {
+        var isAny = false;
+
+        foreach (var edge in Edges.Where(edge => gone.Contains(edge.Model.From)))
+        {
+            (edge.IsFlowing, edge.FlowedAt, isAny) = (true, _time.GetTimestamp(), true);
+        }
+
+        // The timer goes by the first one. Set anew for each it would never come in a run that has much to do.
+        if (isAny && !_isFlowing)
+        {
+            _isFlowing = true;
+            _flown.Change(HowLongFlowing, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void EndFlows()
+    {
+        var flowing = Edges.Where(edge => edge.IsFlowing).ToList();
+
+        foreach (var edge in flowing.Where(edge => _time.GetElapsedTime(edge.FlowedAt) >= HowLongFlowing).ToList())
+        {
+            edge.IsFlowing = false;
+            flowing.Remove(edge);
+        }
+
+        _isFlowing = flowing.Count > 0;
+
+        if (_isFlowing)
+        {
+            _flown.Change(HowLongFlowing - flowing.Max(edge => _time.GetElapsedTime(edge.FlowedAt)), Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void ShowWaits()
+    {
+        if (Scenario is { } scenario && _feed.Run is { } run)
+        {
+            var now = run.Elapsed;
+
+            foreach (var node in Nodes)
+            {
+                node.Show(_board.WaitOf(new NodeRef(scenario.Id, node.Id)), now);
+            }
+        }
     }
 
     /// <summary>Lights up for a while what an agent has made or changed, because nobody saw a hand do it.</summary>
@@ -696,6 +804,8 @@ public sealed partial class ScenarioGraphViewModel : ObservableObject, IDisposab
         {
             edge.IsTaken = IsTaken(scenario, edge.Model);
         }
+
+        ShowWaits();
     }
 
     private sealed record Clip(ValueList<Node> Nodes, ValueList<Edge> Edges);

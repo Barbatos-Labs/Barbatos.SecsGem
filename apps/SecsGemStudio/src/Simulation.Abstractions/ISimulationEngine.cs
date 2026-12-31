@@ -95,6 +95,13 @@ public interface ISimulationRun : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The run leaves Studio, where a second is a second.</exception>
     double Speed { get; set; }
 
+    /// <summary>Gets when it began, as the wall clock had it.</summary>
+    /// <remarks>
+    /// What happened in the run was at this time and as much later as its stamp says. A run that goes at another speed,
+    /// or was paused, is on its own clock from there on, and that is what the messages have in them as well.
+    /// </remarks>
+    DateTimeOffset StartedAt { get; }
+
     /// <summary>Gets how much simulated time has gone by.</summary>
     TimeSpan Elapsed { get; }
 

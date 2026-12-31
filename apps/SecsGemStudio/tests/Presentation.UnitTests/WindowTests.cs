@@ -136,7 +136,7 @@ public sealed class WindowTests
 
         // The step that it came from is shown on the canvas, and its link in the list.
         Assert.Equal("Send remote command", desk.Trace.Selected.Step);
-        Assert.True(desk.Tree.Links[0].IsSelected);
+        Assert.Equal((false, true), (desk.Tree.Links[0].IsSelected, desk.Tree.Links[0].IsAbout));
         Assert.Equal(LinkState.Selected, desk.Tree.Links[0].State);
 
         var before = desk.Trace.Rows.Count;

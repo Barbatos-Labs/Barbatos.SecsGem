@@ -114,6 +114,9 @@ A cable between a host and a machine, in the shape of an S, with a message on it
 
 What is made of them is called as the engine looks for it.
 
+Windows has no cursor for a hand that takes hold of something. `python3 eng/make-hands.py` draws the open and the
+closed one, in three sizes, into `src/Presentation.Graph/Hands`.
+
 ## The manual
 
 It is Markdown in [`docs`](docs), a folder for each language with the same pages in both. A build of `App`

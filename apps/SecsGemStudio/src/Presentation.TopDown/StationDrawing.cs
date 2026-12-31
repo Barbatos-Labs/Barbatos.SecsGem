@@ -36,6 +36,9 @@ internal sealed class StationDrawing
     private readonly TextBlock _words = new() { FontSize = 11, Margin = new Thickness(5, 0, 0, 0) };
     private readonly Path _sign = new() { Width = 8, Height = 8, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _line;
+    private readonly ScaleTransform _done = new(0, 1);
+    private readonly TextBlock _left = new() { FontSize = 11, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly DockPanel _work;
     private readonly TranslateTransform _place = new();
 
     public StationDrawing(StationViewModel station)
@@ -43,13 +46,33 @@ internal sealed class StationDrawing
         Station = station;
         _line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _sign, _words } };
         _name.HorizontalAlignment = HorizontalAlignment.Center;
+        DockPanel.SetDock(_left, Dock.Right);
+        _work = new DockPanel
+        {
+            MinWidth = 84,
+            Margin = new Thickness(0, 2, 0, 1),
+            Children =
+            {
+                _left,
+                new Grid
+                {
+                    Height = 4,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new Rectangle { Fill = Paints.WorkTrack, RadiusX = 2, RadiusY = 2 },
+                        new Rectangle { Fill = Paints.Work, RadiusX = 2, RadiusY = 2, RenderTransform = _done },
+                    },
+                },
+            },
+        };
         Label = new Border
         {
             Background = Paints.Plate,
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(7, 2, 7, 3),
             RenderTransform = _place,
-            Child = new StackPanel { Children = { _name, _line } },
+            Child = new StackPanel { Children = { _name, _line, _work } },
         };
         Label.SetResourceReference(TextBlock.ForegroundProperty, "Look.Text");
         Refresh();
@@ -81,6 +104,15 @@ internal sealed class StationDrawing
         _lamp.Material = Paints.Of(Station.Lamp);
         (_name.Text, _words.Text) = (Station.Name, Station.LampText);
         (_sign.Data, _sign.Fill) = (Signs[Station.Lamp], Paints.BrushOf(Station.Lamp));
+        RefreshWork();
+    }
+
+    /// <summary>Takes over how far it is with what it does. That changes ten times a second, and nothing but this with it.</summary>
+    public void RefreshWork()
+    {
+        _work.Visibility = Station.WorkPart is null ? Visibility.Collapsed : Visibility.Visible;
+        _done.ScaleX = Station.WorkPart ?? 0;
+        _left.Text = Station.WorkText;
     }
 
     /// <summary>Tells whether a name can be read where the camera is.</summary>

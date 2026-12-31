@@ -81,4 +81,7 @@ public interface IStudioSettings
 
     /// <summary>Gets or sets what the agents may do, or null if nobody has said so.</summary>
     string? AgentAccess { get; set; }
+
+    /// <summary>Gets or sets how the trace says when something was, or null if nobody has said so.</summary>
+    string? TraceTime { get; set; }
 }

@@ -159,6 +159,11 @@
   },
   "column": {
     "time": "Time",
+    "sort": "Click to sort by this column, and again to turn it round.",
+    "time-tip": "Click to sort, and again to turn it round. Right-click to choose how the time is shown.",
+    "time-clock": "Clock time, with thousandths",
+    "time-short": "Clock time, to the second",
+    "time-elapsed": "Since the run began",
     "from": "From",
     "to": "To",
     "name": "Message",

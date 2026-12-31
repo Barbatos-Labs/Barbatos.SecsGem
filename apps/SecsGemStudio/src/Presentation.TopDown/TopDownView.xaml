@@ -38,7 +38,7 @@
       <Button Command="{Binding ReplayCommand}" ToolTip="{i18n:StringLocalizer Text='floor.replay'}">
         <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Replay}" />
       </Button>
-      <CheckBox Margin="8,0,4,0" Focusable="False" VerticalAlignment="Center" Foreground="{StaticResource Look.Text}"
+      <CheckBox Margin="8,0,4,0" Focusable="False" Cursor="Hand" VerticalAlignment="Center" Foreground="{StaticResource Look.Text}"
                 IsChecked="{Binding IsFollowing}" Content="{i18n:StringLocalizer Text='floor.follow'}" />
       <Button Command="{Binding ArrangeCommand}" ToolTip="{i18n:StringLocalizer Text='floor.arrange'}">
         <Path Style="{StaticResource Shape}" Data="{StaticResource Shape.Arrange}" />

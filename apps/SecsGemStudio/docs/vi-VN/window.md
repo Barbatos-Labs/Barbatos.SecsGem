@@ -13,8 +13,23 @@
 | Bên phải | **Chi tiết** của thứ đang chọn, với mọi chỗ sửa được |
 | Dưới cùng | **Trace**: những gì đã xảy ra. **Vấn đề**: project đang sai chỗ nào. **AI agent**: ai đang kết nối và đã làm gì |
 
+## Đang chọn cái gì, đang chạy tới đâu?
+
 Chọn một thứ ở nơi này thì nó cũng được chọn ở mọi nơi khác: bản tin trên mặt bằng, dòng của nó trong trace,
 và bước đã gửi nó.
+
+| Bạn thấy | Ý nghĩa |
+| --- | --- |
+| Khung xanh dương quanh một bước, ô trắng trong bản đồ nhỏ | Bước này đang được chọn. Các dây tới nó và đi từ nó đậm hơn |
+| Vạch xanh và chữ đậm trong danh sách bên trái | Kịch bản này đang hiện trong bản vẽ. Tên nó cũng nằm trên đầu trang |
+| Khung xanh mảnh trong danh sách bên trái | Thứ đang chọn có liên quan tới máy hoặc link này |
+| Viền nhạt quanh một thứ | Bấm chuột là chọn đúng thứ này |
+| Khung vàng cam quanh một bước, phía trên có giờ | Bước đang chờ. Vòng tròn vơi dần, con số cho biết còn bao lâu, hoặc đã chờ bao lâu nếu không ai biết khi nào xong |
+| Thanh vàng ở một máy | Máy đang làm việc, lâu bằng bước chờ nằm sau việc máy vừa làm |
+| Mũi tên chạy dọc một dây | Kịch bản vừa đi qua đường này |
+| Khung xanh lá mảnh, khung đỏ | Bước đã xong, bước bị lỗi |
+
+Bàn tay mở nghĩa là kéo đi được, bàn tay chỉ nghĩa là bấm được. Dấu cộng hiện ở các cổng, nơi bắt đầu một dây.
 
 ## Phím tắt
 
@@ -28,7 +43,7 @@ và bước đã gửi nó.
 | Ctrl+S, Ctrl+Shift+S | Lưu, lưu sang chỗ khác |
 | Ctrl+Z, Ctrl+Y | Hoàn tác, làm lại |
 | Space trong bản vẽ | Tìm một bước theo tên hoặc theo bản tin |
-| Delete, Ctrl+A, Ctrl+C, Ctrl+V | Xóa, chọn hết, chép và dán các bước |
+| Delete, Ctrl+A, Ctrl+C, Ctrl+V | Xóa, chọn hết, chép và dán các bước. Delete cũng xóa dây đang chọn |
 | Ctrl+G, Ctrl+Shift+G | Tạo khung quanh các bước đang chọn, bỏ khung |
 | F | Hiện cả kịch bản |
 | Home trên mặt bằng | Hiện cả mặt bằng |
@@ -59,9 +74,14 @@ luôn trong tầm nhìn.
 - **Các bước** cho thấy thêm mỗi bước bắt đầu và kết thúc lúc nào.
 - **Cuộn theo** luôn hiện dòng mới nhất.
 - **Tìm** giúp tìm một máy, một bản tin hoặc một chữ.
+- Bấm vào tên một cột để sắp xếp theo cột đó, bấm lần nữa để đảo ngược. Mũi tên cho biết đang xếp theo cột
+  nào. Bấm **Thời gian** thêm một lần thì dòng mới nhất nằm trên cùng.
+- Bấm chuột phải vào **Thời gian** để chọn cách hiện giờ: giờ thật tới phần nghìn giây, giờ thật gọn tới giây,
+  hoặc tính từ lúc bắt đầu chạy. Studio nhớ lựa chọn này. Ngày tháng nằm trong chú thích của ô giờ.
 
-Thời gian là của đồng hồ mô phỏng. Với tốc độ 20×, một phút trôi qua trong ba giây, và các timer của giao thức
-cũng nhanh theo như vậy.
+Lần chạy bắt đầu đúng giờ thật, rồi từ đó có đồng hồ riêng. Với tốc độ 20×, một phút trôi qua trong ba giây, và
+các timer của giao thức cũng nhanh theo như vậy. Khi đồng hồ này lệch với giờ thật, vì tốc độ hoặc vì tạm dừng,
+dòng trên cùng có thêm chữ **giờ mô phỏng**.
 
 ## Lưu và mở
 

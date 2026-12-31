@@ -28,6 +28,9 @@ public sealed record SelectedScenario(Id<Scenario> Scenario) : Selected;
 /// <summary>Steps of a scenario.</summary>
 public sealed record SelectedNodes(Id<Scenario> Scenario, ValueList<Id<Node>> Nodes) : Selected;
 
+/// <summary>A line between two steps of a scenario.</summary>
+public sealed record SelectedEdge(Id<Scenario> Scenario, Edge Edge) : Selected;
+
 /// <summary>A line of the trace, with the step that it came from and the link that it went over.</summary>
 public sealed record SelectedEvent(long Sequence, Id<Scenario>? Scenario, Id<Node>? Node, Id<Link>? Link) : Selected;
 

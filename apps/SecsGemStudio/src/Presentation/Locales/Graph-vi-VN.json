@@ -9,13 +9,19 @@
     "no-scenario": "Chưa có kịch bản nào.",
     "hint": "Bấm đúp vào một bước ở cột trái, hoặc bấm phím Space tại đây. Sau đó kéo dây từ cổng bên phải của bước này sang cổng bên trái của bước sau.",
     "disabled": "bỏ qua",
-    "theirs": "giá trị riêng của khách này"
+    "theirs": "giá trị riêng của khách này",
+    "map": "Vị trí đang xem. Kéo để đi chỗ khác, lăn chuột để phóng to hay thu nhỏ.",
+    "left": "còn {time}",
+    "waited": "đã chờ {time}"
   },
   "palette": {
     "search": "Tìm: kết nối, S2F41…",
     "help": "Bấm đúp để đặt sau bước đang chọn, hoặc kéo thả vào vùng vẽ."
   },
   "inspector": {
+    "edge-from": "Từ",
+    "edge-to": "Tới",
+    "edge-remove": "Bỏ dây nối (Delete)",
     "title": "Chi tiết",
     "empty": "Chọn một đối tượng để xem chi tiết.",
     "many": "Đang chọn {count} bước.",

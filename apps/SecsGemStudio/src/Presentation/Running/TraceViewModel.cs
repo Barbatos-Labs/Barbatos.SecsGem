@@ -10,6 +10,7 @@ using Barbatos.SecsGemStudio.Domain.Validation;
 using Barbatos.SecsGemStudio.Presentation.Texts;
 using Barbatos.SecsGemStudio.Simulation;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Barbatos.SecsGemStudio.Presentation.Running;
 
@@ -47,6 +48,38 @@ public enum TraceKind
     Failed,
 }
 
+/// <summary>How the trace says when something was.</summary>
+public enum TraceTime
+{
+    /// <summary>As the clock on the wall has it, with thousandths of a second.</summary>
+    Clock,
+
+    /// <summary>As the clock on the wall has it, to the second.</summary>
+    Short,
+
+    /// <summary>How long after the run began.</summary>
+    Elapsed,
+}
+
+/// <summary>A column of the trace, to put the lines in its order.</summary>
+public enum TraceColumn
+{
+    /// <summary>When it was. What came first is first.</summary>
+    Time,
+
+    /// <summary>Who sent it, or whom it is about.</summary>
+    From,
+
+    /// <summary>The short name of a message.</summary>
+    Name,
+
+    /// <summary>What it says.</summary>
+    Text,
+
+    /// <summary>The step that it came from.</summary>
+    Step,
+}
+
 /// <summary>A line of the trace.</summary>
 public sealed class TraceRow
 {
@@ -60,8 +93,11 @@ public sealed class TraceRow
     /// <summary>Gets what kind of line it is.</summary>
     public TraceKind Kind => TraceViewModel.KindOf(Event);
 
-    /// <summary>Gets when, on the clock of the run.</summary>
-    public string Time => Event.At.ToString(Event.At.TotalHours >= 1 ? @"h\:mm\:ss\.fff" : @"mm\:ss\.fff", CultureInfo.InvariantCulture);
+    /// <summary>Gets when it was, in the way that somebody chose.</summary>
+    public string Time => _trace.TimeOf(Event.At);
+
+    /// <summary>Gets when it was, with the day, and how long after the run began.</summary>
+    public string TimeTip => _trace.TimeTipOf(Event.At);
 
     /// <summary>Gets who sent it, or whom it is about.</summary>
     public string From => _trace.Names(Event).From;
@@ -85,6 +121,22 @@ public sealed class TraceRow
 
     /// <summary>Gets the step that it came from, or nothing.</summary>
     public string Step => _trace.StepOf(Event);
+
+    /// <summary>Gets or sets what the order of the lines goes by. It is asked for often, and is not read again each time.</summary>
+    internal string Key { get; set; } = string.Empty;
+}
+
+/// <summary>Where in the list a line is.</summary>
+public enum TraceEnd
+{
+    /// <summary>It is the last one.</summary>
+    Bottom,
+
+    /// <summary>It is the first one.</summary>
+    Top,
+
+    /// <summary>Nobody can say.</summary>
+    Anywhere,
 }
 
 /// <summary>What happened in the run, a line for each.</summary>
@@ -97,12 +149,16 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     private readonly ISelection _selection;
     private readonly IStudioTexts _texts;
     private readonly IFrameReader _reader;
+    private readonly IStudioSettings _settings;
+    private readonly TimeProvider _time;
     private readonly List<TraceRow> _all = [];
 
     /// <summary>Makes it.</summary>
-    public TraceViewModel(RunFeed feed, ISelection selection, IStudioTexts texts, IFrameReader reader)
+    public TraceViewModel(RunFeed feed, ISelection selection, IStudioTexts texts, IFrameReader reader, IStudioSettings settings, TimeProvider time)
     {
-        (_feed, _selection, _texts, _reader) = (feed, selection, texts, reader);
+        ArgumentNullException.ThrowIfNull(settings);
+        (_feed, _selection, _texts, _reader, _settings, _time) = (feed, selection, texts, reader, settings, time);
+        ShownTime = Enum.TryParse<TraceTime>(settings.TraceTime, out var kept) ? kept : TraceTime.Clock;
         _feed.Started += OnRunStarted;
         _feed.Arrived += OnTraceArrived;
         _selection.Changed += OnSelectionChanged;
@@ -127,6 +183,33 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     /// <summary>Gets or sets what somebody looks for.</summary>
     [ObservableProperty]
     public partial string Search { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how the lines say when they were.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClock), nameof(IsShort), nameof(IsElapsed))]
+    public partial TraceTime ShownTime { get; set; }
+
+    /// <summary>Gets a value indicating whether they have the time on the wall, with thousandths.</summary>
+    public bool IsClock => ShownTime == TraceTime.Clock;
+
+    /// <summary>Gets a value indicating whether they have the time on the wall, to the second.</summary>
+    public bool IsShort => ShownTime == TraceTime.Short;
+
+    /// <summary>Gets a value indicating whether they have how long after the beginning it was.</summary>
+    public bool IsElapsed => ShownTime == TraceTime.Elapsed;
+
+    /// <summary>Gets the column that the lines are in the order of.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Newest))]
+    public partial TraceColumn SortedBy { get; private set; }
+
+    /// <summary>Gets a value indicating whether what would be last is first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Newest))]
+    public partial bool IsDescending { get; private set; }
+
+    /// <summary>Gets where the line of what happened last is: at the end, at the beginning, or anywhere.</summary>
+    public TraceEnd Newest => SortedBy != TraceColumn.Time ? TraceEnd.Anywhere : IsDescending ? TraceEnd.Top : TraceEnd.Bottom;
 
     /// <summary>Gets or sets a value indicating whether the last line stays in sight.</summary>
     [ObservableProperty]
@@ -166,6 +249,18 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         RunEnded => TraceKind.Passed,
         _ => TraceKind.Log,
     };
+
+    /// <summary>Says when something was.</summary>
+    internal string TimeOf(TimeSpan at) => ShownTime switch
+    {
+        TraceTime.Elapsed => at.ToString(at.TotalHours >= 1 ? @"h\:mm\:ss\.fff" : @"mm\:ss\.fff", CultureInfo.InvariantCulture),
+        TraceTime.Short => OnTheWall(at).ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+        _ => OnTheWall(at).ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>Says all that is known of when something was.</summary>
+    internal string TimeTipOf(TimeSpan at)
+        => $"{OnTheWall(at).ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)}\n+{at.TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture)} s";
 
     /// <summary>Gives the names of who it is between, or whom it is about.</summary>
     internal (string From, string To) Names(TraceEvent happened)
@@ -208,7 +303,7 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         FrameSent { Kind: FrameKind.Data } frame => _reader.NameOf(frame) ?? _texts["trace.unknown-message"],
         FrameSent frame => _texts[$"trace.frame.{frame.Kind}"],
         NodeStarted => _texts["trace.started"],
-        NodeWaiting { Until: { } until } => _texts.Fill("trace.waiting-until", ("time", Seconds(until))),
+        NodeWaiting { Until: { } until } => _texts.Fill("trace.waiting-until", ("time", TimeOf(until))),
         NodeWaiting => _texts["trace.waiting"],
         NodeFinished { Port: { } port } => _texts.Fill("trace.finished-at", ("port", _texts.PortName(port))),
         NodeFinished => _texts["trace.finished"],
@@ -227,7 +322,19 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
     internal string StepOf(TraceEvent happened)
         => happened.Node is { } place && _feed.Run?.Request.Project.FindScenario(place.Scenario)?.FindNode(place.Node) is { } node ? _texts.TitleOf(node) : string.Empty;
 
-    private static string Seconds(TimeSpan time) => time.ToString(@"mm\:ss\.fff", CultureInfo.InvariantCulture);
+    /// <summary>Gives the time of the clock on the wall. The run has a clock of its own that began there.</summary>
+    private DateTimeOffset OnTheWall(TimeSpan at) => TimeZoneInfo.ConvertTime((_feed.Run?.StartedAt ?? default) + at, _time.LocalTimeZone);
+
+    /// <summary>Puts the lines in the order of a column, or the other way round if they are in it.</summary>
+    [RelayCommand]
+    private void Sort(TraceColumn column)
+    {
+        (SortedBy, IsDescending) = (column, column == SortedBy && !IsDescending);
+        Fill();
+    }
+
+    [RelayCommand]
+    private void ShowTime(TraceTime time) => ShownTime = time;
 
     private string AlarmOf(AlarmChanged change)
         => _feed.Run?.Request.Project.FindEndpoint(change.Machine)?.Definition.Alarms.Find(alarm => alarm.Id == change.Alarm) is { } known ? $"{known.Id} {known.Text}" : $"{change.Alarm}";
@@ -248,13 +355,14 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
 
             if (Fits(row))
             {
-                Rows.Add(row);
+                row.Key = KeyOf(row);
+                Rows.Insert(PlaceOf(row), row);
             }
         }
 
-        while (Rows.Count > MostRows)
+        if (Rows.Count > MostRows)
         {
-            Rows.RemoveAt(0);
+            LeaveOut(Rows.Count - MostRows);
         }
 
         IsEmpty = Rows.Count == 0;
@@ -275,6 +383,13 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
+        Fill();
+        Tell(Selected);
+    }
+
+    partial void OnShownTimeChanged(TraceTime value)
+    {
+        _settings.TraceTime = value.ToString();
         Fill();
         Tell(Selected);
     }
@@ -321,14 +436,85 @@ public sealed partial class TraceViewModel : ObservableObject, IDisposable
         var selected = Selected;
         Rows.Clear();
 
-        foreach (var row in _all.Where(Fits).TakeLast(MostRows))
-        {
-            // A row that is the same object is not read again by whoever shows it.
-            Rows.Add(new TraceRow(this, row.Event));
-        }
+        // A row that is the same object is not read again by whoever shows it.
+        var rows = _all.Where(Fits).TakeLast(MostRows).Select(row => new TraceRow(this, row.Event)).ToList();
+        rows.ForEach(row => row.Key = KeyOf(row));
+        rows.Sort(Compare);
+        rows.ForEach(Rows.Add);
 
         Selected = selected is null ? null : Rows.FirstOrDefault(row => row.Event == selected.Event);
         IsEmpty = Rows.Count == 0;
+    }
+
+    private string KeyOf(TraceRow row) => SortedBy switch
+    {
+        TraceColumn.From => $"{row.From} {row.To}".Trim(),
+        TraceColumn.Name => OrderOf(row.Name),
+        TraceColumn.Text => row.Text,
+        TraceColumn.Step => row.Step,
+        _ => string.Empty,
+    };
+
+    /// <summary>S2F41 comes before S10F3, which it does not as a text.</summary>
+    private static string OrderOf(string name)
+        => name.Split('S', 'F') is [_, var stream, var function] && int.TryParse(stream, CultureInfo.InvariantCulture, out var one) && int.TryParse(function, CultureInfo.InvariantCulture, out var other)
+            ? $"{one:000}{other:000}"
+            : name;
+
+    /// <summary>Of two that are the same in a column the older one comes first, whichever way the column goes.</summary>
+    private int Compare(TraceRow one, TraceRow other)
+    {
+        // What has nothing there is no answer to what somebody looks for, so it is always below.
+        if (SortedBy != TraceColumn.Time && one.Key.Length == 0 != (other.Key.Length == 0))
+        {
+            return one.Key.Length == 0 ? 1 : -1;
+        }
+
+        var order = SortedBy == TraceColumn.Time ? one.Event.Sequence.CompareTo(other.Event.Sequence) : string.Compare(one.Key, other.Key, _texts.Culture, CompareOptions.IgnoreCase);
+        return order != 0 ? (IsDescending ? -order : order) : one.Event.Sequence.CompareTo(other.Event.Sequence);
+    }
+
+    /// <summary>Finds where a line belongs that is newer than all there are.</summary>
+    private int PlaceOf(TraceRow row)
+    {
+        if (Newest == TraceEnd.Bottom)
+        {
+            return Rows.Count;
+        }
+
+        var (from, to) = (0, Rows.Count);
+
+        while (from < to)
+        {
+            var middle = (from + to) / 2;
+            (from, to) = Compare(Rows[middle], row) <= 0 ? (middle + 1, to) : (from, middle);
+        }
+
+        return from;
+    }
+
+    /// <summary>Leaves out the oldest lines, wherever they are.</summary>
+    private void LeaveOut(int count)
+    {
+        if (Newest == TraceEnd.Bottom)
+        {
+            for (; count > 0; count--)
+            {
+                Rows.RemoveAt(0);
+            }
+
+            return;
+        }
+
+        var last = Rows.Select(row => row.Event.Sequence).Order().ElementAt(count - 1);
+
+        for (var index = Rows.Count - 1; index >= 0; index--)
+        {
+            if (Rows[index].Event.Sequence <= last)
+            {
+                Rows.RemoveAt(index);
+            }
+        }
     }
 
     private bool Fits(TraceRow row) => row.Kind switch
