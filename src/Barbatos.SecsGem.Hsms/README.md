@@ -324,7 +324,8 @@ to the protocol code; and SECS-I over RS-232 has somewhere to go later.
 `TcpSecsTransport` uses `Socket.ReceiveAsync(Memory<byte>)` straight into pipe-owned memory and
 `Socket.SendAsync(ReadOnlyMemory<byte>)` straight out - there is no `NetworkStream` anywhere in it.
 A passive transport binds in `ConnectAsync` rather than in its constructor, with `Listen(backlog: 1)`,
-because HSMS-SS permits one selected connection at a time.
+because HSMS-SS permits one selected connection at a time. Closing sends what was written first, so a
+message that is posted right before the program ends arrives; a peer that takes nothing more is given T8.
 
 `InMemorySecsTransport.CreatePair()` wires two transports to each other, which is how a host and a
 piece of equipment run a full conformance test in one process:

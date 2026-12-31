@@ -212,6 +212,7 @@ was reworded.
 - 187. SecsGemStudio says what an agent only tried
 - 188. SecsGemStudio knows what is different for a customer
 - 189. SecsGemStudio makes a link fail on purpose
+- 190. Closing a TCP connection sends what was written to it first
 
 ## 0. The repository and its build
 
@@ -6794,7 +6795,7 @@ others after their tests had been made to look closer.
 
 ## 189. SecsGemStudio makes a link fail on purpose
 
-feat - its hash is added by the next chapter
+feat - `fcc7cc9`
 
 Whoever writes the software of a host wants to know what it does when a machine does not answer, answers too
 late, sends something that nobody can read, or goes silent in the middle of a message. A real machine does that
@@ -6820,3 +6821,22 @@ taught its customers numbers of things that it does not have any more.
 
 20 rules were broken one at a time in a copy. Two of them needed a closer look by their tests, and one turned out
 to be no rule at all and is gone.
+
+## 190. Closing a TCP connection sends what was written to it first
+
+fix - its hash is added by the next chapter
+
+Whoever posted a message and closed the connection right after lost it, 9 times in 10: 446 of 500 on the
+loopback address with a message of 50 bytes, 500 of 500 with one of 60,000, of which 4 arrived in part. The
+sender was told nothing. For PostAsync a message has been sent when it is in the pipe, and closing cancelled the
+loop that carries it from there to the socket.
+
+Closing now tells the send loop to take what is there, send it and end, and waits for that. It does not complete
+the writer, because somebody may be writing at this moment, and what they get has to stay a SecsException. A
+peer that takes nothing more is given T8, by the clock of the connection, for which TcpSecsTransport has a
+second constructor with a TimeProvider. After that the rest is dropped, as before.
+
+SecsGemStudio found it. A scenario there says goodbye with a Separate.req and hangs up, and over TCP nobody
+would have heard it.
+
+Five rules were broken one at a time in a copy, and each was noticed.

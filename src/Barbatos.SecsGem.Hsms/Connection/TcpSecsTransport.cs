@@ -28,11 +28,17 @@ namespace Barbatos.SecsGem.Hsms;
 /// into an exception while the dependency-injection container is still building its graph - far
 /// from the code that could report it usefully.
 /// </para>
+/// <para>
+/// Closing a connection sends what was written to it first. A message is written to a pipe and is
+/// on its way as far as its sender knows, so posting a last word and closing has to deliver it. A
+/// peer that takes nothing more is given T8 for that, and then the rest is dropped.
+/// </para>
 /// </remarks>
 public sealed class TcpSecsTransport : ISecsTransport
 {
     private readonly SecsGemOptions _options;
     private readonly ILogger<TcpSecsTransport> _logger;
+    private readonly TimeProvider _timeProvider;
     private readonly IPEndPoint _endPoint;
     private Socket? _listener;
     private bool _disposed;
@@ -41,12 +47,23 @@ public sealed class TcpSecsTransport : ISecsTransport
     /// <param name="options">The connection options.</param>
     /// <param name="logger">Where connection progress is reported.</param>
     public TcpSecsTransport(IOptions<SecsGemOptions> options, ILogger<TcpSecsTransport> logger)
+        : this(options, logger, TimeProvider.System)
+    {
+    }
+
+    /// <summary>Initialises a new instance from configuration, with a clock.</summary>
+    /// <param name="options">The connection options.</param>
+    /// <param name="logger">Where connection progress is reported.</param>
+    /// <param name="timeProvider">The clock that limits how long closing waits for the last bytes to go.</param>
+    public TcpSecsTransport(IOptions<SecsGemOptions> options, ILogger<TcpSecsTransport> logger, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
         _options = options.Value;
         _logger = logger;
+        _timeProvider = timeProvider;
         _endPoint = new IPEndPoint(IPAddress.Parse(_options.IpAddress), _options.Port);
     }
 
@@ -69,7 +86,7 @@ public sealed class TcpSecsTransport : ISecsTransport
         socket.ReceiveBufferSize = _options.SocketReceiveBufferSize;
 
         _logger.LogInformation("SECS link established with {Remote} over {Transport}.", socket.RemoteEndPoint, Description);
-        return new SocketConnection(socket, _options.SocketReceiveBufferSize);
+        return new SocketConnection(socket, _options.SocketReceiveBufferSize, _options.T8, _timeProvider);
     }
 
     /// <inheritdoc/>
@@ -126,6 +143,8 @@ public sealed class TcpSecsTransport : ISecsTransport
     private sealed class SocketConnection : ISecsTransportConnection
     {
         private readonly Socket _socket;
+        private readonly TimeSpan _closingLimit;
+        private readonly TimeProvider _timeProvider;
         private readonly Pipe _receive;
         private readonly Pipe _send;
         private readonly CancellationTokenSource _shutdown = new();
@@ -133,9 +152,11 @@ public sealed class TcpSecsTransport : ISecsTransport
         private readonly Task _sendLoop;
         private bool _disposed;
 
-        internal SocketConnection(Socket socket, int bufferSize)
+        internal SocketConnection(Socket socket, int bufferSize, TimeSpan closingLimit, TimeProvider timeProvider)
         {
             _socket = socket;
+            _closingLimit = closingLimit;
+            _timeProvider = timeProvider;
 
             // Resume reading once the consumer has drained to half the high mark: the pause
             // threshold IS the back pressure that keeps a slow handler from turning into
@@ -166,6 +187,11 @@ public sealed class TcpSecsTransport : ISecsTransport
             }
 
             _disposed = true;
+
+            // The send loop takes what is there, sends it and ends. It is not told by completing the
+            // writer, because somebody may be writing into it at this moment.
+            _send.Reader.CancelPendingRead();
+            await _sendLoop.WaitAsync(_closingLimit, _timeProvider).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
             await _shutdown.CancelAsync().ConfigureAwait(false);
 
@@ -244,7 +270,8 @@ public sealed class TcpSecsTransport : ISecsTransport
 
                     _send.Reader.AdvanceTo(buffer.End);
 
-                    if (result.IsCompleted)
+                    // Cancelled is closing, and this was the last there is.
+                    if (result.IsCompleted || result.IsCanceled)
                     {
                         break;
                     }

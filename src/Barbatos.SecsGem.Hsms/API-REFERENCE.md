@@ -387,6 +387,14 @@ Socket async throughout - `Socket.ReceiveAsync(Memory<byte>)` into pipe-owned me
 `SecsGemOptions.Mode`. A passive transport binds in `ConnectAsync` rather than in its constructor,
 with `Listen(backlog: 1)`, because HSMS-SS permits a single selected connection.
 
+| Member | Signature | Notes |
+| --- | --- | --- |
+| ctor | `TcpSecsTransport(IOptions<SecsGemOptions>, ILogger<TcpSecsTransport>)` | With the clock of the system. |
+| ctor | `TcpSecsTransport(IOptions<SecsGemOptions>, ILogger<TcpSecsTransport>, TimeProvider)` | The clock limits how long closing waits. |
+
+Closing a connection sends what was written to it first: a message that was posted right before arrives.
+A peer that takes nothing more is given `SecsGemOptions.T8` for it, and then the rest is dropped.
+
 ### `InMemorySecsTransport`
 
 `public sealed class InMemorySecsTransport : ISecsTransport`
