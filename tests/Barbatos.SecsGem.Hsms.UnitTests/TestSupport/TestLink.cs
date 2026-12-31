@@ -35,12 +35,14 @@ internal sealed class TestLink : IAsyncDisposable
         InMemorySecsTransport transport,
         HsmsConnection connection,
         SecsGemOptions options,
-        FakeTimeProvider clock)
+        FakeTimeProvider clock,
+        RecordingLogger<HsmsConnection> log)
     {
         _transport = transport;
         Connection = connection;
         Options = options;
         Clock = clock;
+        Log = log;
         _encoder = new HsmsPipeEncoder(options);
 
         PeerDecoder = new HsmsPipeDecoder(options);
@@ -65,6 +67,9 @@ internal sealed class TestLink : IAsyncDisposable
 
     /// <summary>Gets the clock every timer runs on.</summary>
     public FakeTimeProvider Clock { get; }
+
+    /// <summary>Gets what the connection wrote to its log.</summary>
+    public RecordingLogger<HsmsConnection> Log { get; }
 
     /// <summary>Gets the task running the connection's own loop.</summary>
     public Task Running { get; }
@@ -106,9 +111,10 @@ internal sealed class TestLink : IAsyncDisposable
 
         var clock = new FakeTimeProvider();
         var transport = new InMemorySecsTransport(active);
-        var connection = new HsmsConnection(options, transport, routerBuilder.Build(), clock);
+        var log = new RecordingLogger<HsmsConnection>();
+        var connection = new HsmsConnection(options, transport, routerBuilder.Build(), clock, log);
 
-        return new TestLink(transport, connection, options, clock);
+        return new TestLink(transport, connection, options, clock, log);
     }
 
     /// <summary>Completes the Select handshake, whichever side is supposed to start it.</summary>
@@ -198,6 +204,14 @@ internal sealed class TestLink : IAsyncDisposable
             ? _inbound.Current
             : throw new InvalidOperationException("The connection closed its output instead of sending a frame.");
     }
+
+    /// <summary>Stops reading what the connection sends, and says nothing of it.</summary>
+    /// <returns>A task that completes once nobody reads any longer.</returns>
+    public ValueTask StopReadingAsync() => _transport.PeerPipe.Input.CompleteAsync();
+
+    /// <summary>Closes the peer's side, as a peer does that goes away.</summary>
+    /// <returns>A task that completes once the connection can see it.</returns>
+    public ValueTask HangUpAsync() => _transport.PeerPipe.Output.CompleteAsync();
 
     /// <summary>Waits for the connection to reach a state.</summary>
     /// <param name="state">The state.</param>

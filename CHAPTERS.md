@@ -217,6 +217,7 @@ was reworded.
 - 192. A call that nobody answers is not one that nobody made
 - 193. SecsGemStudio goes into one file, and runs without its window
 - 194. SecsGemStudio shows customers, packages and real machines
+- 195. A link that closes under a handler is no error of the handler
 
 ## 0. The repository and its build
 
@@ -6919,7 +6920,7 @@ copies want the same port. There are stricter tests for those two now.
 
 ## 194. SecsGemStudio shows customers, packages and real machines
 
-feat - its hash is added by the next chapter
+feat - `4c54bbb`
 
 Phase 6 had everything but a window. Now a list on the bar says as which customer the project is shown, and all of
 the window follows it: the canvas, the inspector, the floor, what is wrong, and the run. What is changed goes to the
@@ -6938,3 +6939,23 @@ What goes wrong on purpose is seen on the floor. Before, a test of T3 was a pict
 
 42 rules were broken in a copy. A test noticed 37, and 5 have stricter tests now. The window was tried at 1440 and at
 1024 points, where the table of a customer had no room at all: the sentence beside a button had taken it.
+
+## 195. A link that closes under a handler is no error of the handler
+
+fix - its hash is added by the next chapter
+
+SecsGemStudio's own check failed now and then: its log had an error, and nothing was wrong. One of its samples cuts
+the cable while a lot is worked on. The host had just taken an S6F11 and wanted to answer it, and the log said that
+its handler threw.
+
+So it does with every link that drops while reports come in, which is when links drop. Whoever reads that log looks
+for a mistake in a handler that has none. It is a warning now, and it says that the link closed. It no longer says
+either that the peer will wait out T3, because there is no peer. What a handler throws on a link that is there is an
+error as before.
+
+Three things say that a link is over, and any of them can be the first: the session is no longer the current one, it
+was cancelled, or a send finds that nobody reads what it wrote. The third was known only to that send, and now it is
+known to whoever asks.
+
+A test of the events of a machine failed once on the way, and it was the test. It listened while the event of the
+control state was still coming. With that event made late in a copy, the old test fails and the new one does not.

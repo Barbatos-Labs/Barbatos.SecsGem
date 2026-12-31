@@ -73,7 +73,7 @@ public sealed class GemEventOccurredTests
         _ = TestContext.Current.CancellationToken;
         await using var link = GemLink.Start(Model, static options => options.EventReportsExpectReply = true);
 
-        await link.OpenAsync();
+        await OpenAsync(link);
         await EnableAsync(link, false);
         await EnableAsync(link, true, Done);
         await DefineAsync(link);
@@ -99,7 +99,7 @@ public sealed class GemEventOccurredTests
         _ = TestContext.Current.CancellationToken;
         await using var link = GemLink.Start(Model, static options => options.EventReportsExpectReply = false);
 
-        await link.OpenAsync();
+        await OpenAsync(link);
         await EnableAsync(link, false);
         await EnableAsync(link, true, Done);
         link.Equipment.EventOccurred += static (_, _) => throw new InvalidOperationException("the recipe is gone");
@@ -113,7 +113,7 @@ public sealed class GemEventOccurredTests
         _ = TestContext.Current.CancellationToken;
         await using var link = GemLink.Start(Model);
 
-        await link.OpenAsync();
+        await OpenAsync(link);
         await EnableAsync(link, false);
         await EnableAsync(link, true, Broken);
         await DefineAsync(link);
@@ -165,6 +165,16 @@ public sealed class GemEventOccurredTests
     }
 
     // ----------------------------------------------------------------- the pieces
+
+    /// <summary>Opens the link and waits for the event that this has: the machine is on-line a moment after the host is.</summary>
+    /// <remarks>Whoever listens only after that hears what the test does, and nothing that was on its way.</remarks>
+    private static async Task OpenAsync(GemLink link)
+    {
+        var heard = Listen(link);
+
+        await link.OpenAsync();
+        await GemLink.WaitUntilAsync(() => heard.Contains(Remote) || heard.Contains(Local), "the control state");
+    }
 
     private static ConcurrentQueue<uint> Listen(GemLink link, Action<uint>? then = null)
     {

@@ -122,7 +122,8 @@ watching.
 
 `ReplyAsync` refuses to answer a message sent with W clear, and refuses to answer twice. A handler
 that returns without replying to a W=1 primary is logged as an error, because the symptom the peer
-sees is a T3 expiry several seconds later and a long way from the cause.
+sees is a T3 expiry several seconds later and a long way from the cause. So is what a handler throws,
+except when the link closed under it: then its reply had nowhere to go, and that is a warning.
 
 ### When the far end says no
 

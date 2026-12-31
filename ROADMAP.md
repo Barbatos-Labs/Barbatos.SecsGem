@@ -127,4 +127,5 @@ they delivered. What a version brings to somebody who uses it is in [`CHANGELOG.
 | 192 | **A call that nobody answers.** An end of SecsGemStudio that calls a machine behind a firewall said that nobody came. It says that nobody answered. Two tests knew only how Linux refuses a call. | Done |
 | 193 | SecsGemStudio packages (.sgspkg) and runs without a window for a build server | Done |
 | 194 | **SecsGemStudio shows customers and real machines.** Phase 6 is done: the window shows the project as one customer has it, with what is theirs marked and in a table. A person says yes to each address outside, and says where a package goes, an agent only asks. What fails on purpose is seen on the floor. | Done |
+| 195 | **A link that closes under a handler.** The log called it a mistake of the handler, with every link that dropped while reports came in. It is a warning now that says what happened. Found by the check of SecsGemStudio. | Done |
 | next | **The last of the standards' tables.** The variables, events and constants the two manuals print for substrates, beside the packages here. See [`HANDOVER.md`](HANDOVER.md). | Open |

@@ -419,7 +419,7 @@ public sealed class HsmsConnection : IAsyncDisposable
         using var linkTest = new EventTimer(_timeProvider, () => events.Writer.TryWrite(new SessionEvent(SessionEventKind.LinkTestDue)));
 
         var pump = PumpAsync(decoder, connection.Pipe.Input, events.Writer, sessionCts.Token);
-        var dispatch = DispatchAsync(primaries.Reader, sessionCts.Token);
+        var dispatch = DispatchAsync(session, primaries.Reader, sessionCts.Token);
 
         try
         {
@@ -832,7 +832,7 @@ public sealed class HsmsConnection : IAsyncDisposable
         await TryPostErrorReportAsync(session, report).ConfigureAwait(false);
     }
 
-    private async Task DispatchAsync(ChannelReader<Dispatch> primaries, CancellationToken cancellationToken)
+    private async Task DispatchAsync(Session session, ChannelReader<Dispatch> primaries, CancellationToken cancellationToken)
     {
         try
         {
@@ -855,6 +855,16 @@ public sealed class HsmsConnection : IAsyncDisposable
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
                         return;
+                    }
+                    catch (SecsException ex) when (HasLinkEnded(session))
+                    {
+                        // Not the handler's mistake. It did its work, and there was nobody left to
+                        // tell. Nobody waits out T3 either, so the line below would be wrong too.
+                        _logger.LogWarning(
+                            "The link closed while {Transaction} was being handled: {Reason}",
+                            transaction,
+                            ex.Message);
+                        continue;
                     }
                     catch (Exception ex)
                     {
@@ -1016,6 +1026,7 @@ public sealed class HsmsConnection : IAsyncDisposable
 
             if (result.IsCompleted)
             {
+                session.HasNobodyReading = true;
                 throw new SecsException($"The link closed before {header} could be sent.");
             }
         }
@@ -1171,16 +1182,19 @@ public sealed class HsmsConnection : IAsyncDisposable
 
     // ----------------------------------------------------------------- plumbing
 
-    /// <summary>Whether this session has stopped being the live one, by either observable measure.</summary>
+    /// <summary>Whether this session has stopped being the live one, by any observable measure.</summary>
     /// <param name="session">The session a caller took before it started sending.</param>
     /// <returns><see langword="true"/> when the link it belonged to is going away or gone.</returns>
     /// <remarks>
-    /// Two signals because they fire in either order. The actor clears the field when it finishes,
+    /// Three signals because they fire in any order. The actor clears the field when it finishes,
     /// and a dispose or a drop cancels the session first - so a caller mid-send can see the
-    /// cancellation before the swap, or the swap before anything else.
+    /// cancellation before the swap, or the swap before anything else. And a send can be the first
+    /// to find that nothing reads what it wrote, before the actor has heard of it.
     /// </remarks>
     private bool HasLinkEnded(Session session)
-        => !ReferenceEquals(Volatile.Read(ref _session), session) || session.Cts.IsCancellationRequested;
+        => !ReferenceEquals(Volatile.Read(ref _session), session)
+            || session.Cts.IsCancellationRequested
+            || session.HasNobodyReading;
 
     private Session RequireSession()
     {
@@ -1300,6 +1314,8 @@ public sealed class HsmsConnection : IAsyncDisposable
         CancellationTokenSource cts,
         ChannelWriter<SessionEvent> events)
     {
+        private volatile bool _hasNobodyReading;
+
         public ISecsTransportConnection Connection { get; } = connection;
 
         public HsmsPipeDecoder Decoder { get; } = decoder;
@@ -1310,6 +1326,13 @@ public sealed class HsmsConnection : IAsyncDisposable
         public ChannelWriter<SessionEvent> Events { get; } = events;
 
         public SemaphoreSlim SendLock { get; } = new(1, 1);
+
+        /// <summary>Gets or sets whether a send found the transport no longer taking anything.</summary>
+        public bool HasNobodyReading
+        {
+            get => _hasNobodyReading;
+            set => _hasNobodyReading = value;
+        }
     }
 
     /// <summary>A timer whose only job is to post an event to the actor.</summary>
